@@ -137,6 +137,25 @@ internal static class NativeJobResultChecks
                 rolled.Results.Single().InboxKey == selected && rolled.Journal == before.Journal &&
                 (await cold.ProjectedAsync(0)).Written == current.Position,
                 "a failed application restores the pending result, both wait registrations, original state and journal position");
+            // The owner can enter the model at preparation and lose the model before the fence.
+            // Only the transaction sees the incompatible host. Keep the original result for its compatible retry.
+            Contract.IActorType available = fresh;
+            var entered = visits;
+            var declined = await cold.ApplyJobRootResultAsync(scope, reference, selected, 4, current, lease,
+                h => available.Withholds(h), async (h,r,m,ct) =>
+                {
+                    var stagedTurn = await Receive(available, successor, h,r,m,ct);
+                    available = new PublicActor([]);
+                    return stagedTurn;
+                });
+            Check(!declined.Landed && visits == entered + 1,
+                "the fenced application declines a result that the model staged before its host became incompatible");
+            var retained = (await db.ReadJobRootCheckpointAsync(scope, reference))!;
+            Check(retained.Image.Revision == before.Image.Revision && retained.Image.State == before.Image.State &&
+                retained.Image.Jobs == before.Image.Jobs && retained.Image.NextJobGeneration == before.Image.NextJobGeneration &&
+                retained.Results.SequenceEqual(before.Results) && retained.Tickets.SequenceEqual(before.Tickets) &&
+                retained.Journal == before.Journal && (await db.ProjectedAsync(0)).Written == current.Position,
+                "the commit-time eligibility refusal retains the authenticated result, sibling, registry, revision, state and journal position");
             var marker = await cold.Database.GetCollection<BsonDocument>("meta").Find(new BsonDocument("_id", "partitions")).SingleAsync();
             var expectedHandle = FoundationRootCreator.MessageHandle(marker["rootIssuer"].AsBsonBinaryData.Bytes, "inbox:" + selected.Id);
             Check((await Apply(current)).Landed && fresh.ResultId == expectedHandle, "the successor supplies the issuer's stable opaque result handle to the public turn");
