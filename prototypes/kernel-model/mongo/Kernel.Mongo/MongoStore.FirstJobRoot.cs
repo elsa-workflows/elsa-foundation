@@ -110,46 +110,48 @@ public sealed partial class MongoStore
     {
         if (!_options.ScopedJobRoots) throw new NotSupportedException("Qualified job roots require the staged provider.");
         using var session = await _client.StartSessionAsync(cancellationToken: cancellationToken);
-        return await session.WithTransactionAsync(async (tx, token) =>
+        return await session.WithTransactionAsync((tx, token) => ReadJobRootCheckpointAsync(tx, scope, reference, token), Transaction, cancellationToken);
+    }
+
+    private async Task<JobRootCheckpoint?> ReadJobRootCheckpointAsync(IClientSessionHandle tx, BoundScope scope, string reference, CancellationToken token)
+    {
+        await RequireVersionsAsync(tx, token);
+        var birth = await _meta.Find(tx, new BsonDocument { { "_id", BirthId(reference) }, { "tenant", scope.Tenant } }).FirstOrDefaultAsync(token);
+        if (birth is null) return null;
+        var bound = new BsonDocument { { "_id", birth["actor"] }, { "tenant", scope.Tenant }, { "rootRef", reference } };
+        var row = await _instances.Find(tx, bound).FirstOrDefaultAsync(token);
+        if (row is null) return null;
+        var image = BoundJobRootImage(row, birth);
+        var jobs = JobRegistry.Read(image.Jobs);
+        var expected = jobs.ToDictionary(e => InboxKey.Ticket(image.Actor, e.Key, image.Creation, e.Generation));
+        var docs = await _messages.Find(tx, new BsonDocument { { "partition", birth["partition"] },
+            { "rootRef", reference }, { "tenant", scope.Tenant }, { "target", image.Actor },
+            { "kind", _options.ScopedJobResults ? new BsonDocument("$in", new BsonArray { Kinds.Job, Kinds.JobFinished }) : (BsonValue)Kinds.Job },
+            { "done", false } }).Sort(_options.ScopedJobResume ? new BsonDocument { { "inputOrder", 1 }, { "seq", 1 } } : new BsonDocument("seq", 1)).ToListAsync(token);
+        var tickets = new List<Message>();
+        var results = new List<Message>();
+        foreach (var doc in docs)
         {
-            await RequireVersionsAsync(tx, token);
-            var birth = await _meta.Find(tx, new BsonDocument { { "_id", BirthId(reference) }, { "tenant", scope.Tenant } }).FirstOrDefaultAsync(token);
-            if (birth is null) return null;
-            var bound = new BsonDocument { { "_id", birth["actor"] }, { "tenant", scope.Tenant }, { "rootRef", reference } };
-            var row = await _instances.Find(tx, bound).FirstOrDefaultAsync(token);
-            if (row is null) return null;
-            var image = BoundJobRootImage(row, birth);
-            var jobs = JobRegistry.Read(image.Jobs);
-            var expected = jobs.ToDictionary(e => InboxKey.Ticket(image.Actor, e.Key, image.Creation, e.Generation));
-            var docs = await _messages.Find(tx, new BsonDocument { { "partition", birth["partition"] },
-                { "rootRef", reference }, { "tenant", scope.Tenant }, { "target", image.Actor },
-                { "kind", _options.ScopedJobResults ? new BsonDocument("$in", new BsonArray { Kinds.Job, Kinds.JobFinished }) : (BsonValue)Kinds.Job },
-                { "done", false } }).Sort(new BsonDocument("seq", 1)).ToListAsync(token);
-            var tickets = new List<Message>();
-            var results = new List<Message>();
-            foreach (var doc in docs)
-            {
-                var msg = ToStored(doc).Message;
-                bool result = msg.Kind == Kinds.JobFinished;
-                var key = result ? msg.Read<JobFinished>().Key : msg.Read<JobTicket>().Key;
-                var ticket = InboxKey.Ticket(image.Actor, key, image.Creation, msg.JobGeneration);
-                if (!expected.Remove(ticket) || msg.Sender != image.Actor || msg.SenderCreation != image.Creation || msg.TargetCreation != image.Creation ||
-                    msg.InboxKey != (result ? InboxKey.JobResult(image.Actor, key, image.Creation, msg.JobGeneration) : ticket) ||
-                    result && !doc.GetValue("resultOf", BsonNull.Value).Equals(InboxId(ticket)))
-                    throw new StoreException(Failure.Definite, "The pending ticket or result conflicts with the job checkpoint.");
-                if (result) results.Add(msg with { FoundationJobResult = true });
-                else tickets.Add(msg);
-            }
-            if (expected.Count != 0)
-                throw new StoreException(Failure.Definite, "The job checkpoint is missing a pending ticket or result.");
-            var journalRevision = _options.ApplyJobSuspend ? row.GetValue("journalRevision", image.Revision).AsInt64 : image.Revision;
-            if (journalRevision < 1 || journalRevision > image.Revision)
-                throw new StoreException(Failure.Definite, "The journal revision exceeds the scoped checkpoint.");
-            var journal = await _journal.Find(tx, new BsonDocument { { "partition", birth["partition"] }, { "instance", image.Actor },
-                { "revision", journalRevision }, { "tenant", scope.Tenant }, { "rootRef", reference } }).SingleAsync(token);
-            return new JobRootCheckpoint(image, tickets, new JournalRow(birth["partition"].AsInt32, journal["position"].AsInt64,
-                image.Actor, journalRevision, journal["entries"].AsString))
-                { Results = results, Suspended = row.GetValue("suspended", false).AsBoolean };
-        }, Transaction, cancellationToken);
+            var msg = ToStored(doc).Message;
+            bool result = msg.Kind == Kinds.JobFinished;
+            var key = result ? msg.Read<JobFinished>().Key : msg.Read<JobTicket>().Key;
+            var ticket = InboxKey.Ticket(image.Actor, key, image.Creation, msg.JobGeneration);
+            if (!expected.Remove(ticket) || msg.Sender != image.Actor || msg.SenderCreation != image.Creation || msg.TargetCreation != image.Creation ||
+                msg.InboxKey != (result ? InboxKey.JobResult(image.Actor, key, image.Creation, msg.JobGeneration) : ticket) ||
+                result && !doc.GetValue("resultOf", BsonNull.Value).Equals(InboxId(ticket)))
+                throw new StoreException(Failure.Definite, "The pending ticket or result conflicts with the job checkpoint.");
+            if (result) results.Add(msg with { FoundationJobResult = true });
+            else tickets.Add(msg);
+        }
+        if (expected.Count != 0)
+            throw new StoreException(Failure.Definite, "The job checkpoint is missing a pending ticket or result.");
+        var journalRevision = _options.ApplyJobSuspend ? row.GetValue("journalRevision", image.Revision).AsInt64 : image.Revision;
+        if (journalRevision < 1 || journalRevision > image.Revision)
+            throw new StoreException(Failure.Definite, "The journal revision exceeds the scoped checkpoint.");
+        var journal = await _journal.Find(tx, new BsonDocument { { "partition", birth["partition"] }, { "instance", image.Actor },
+            { "revision", journalRevision }, { "tenant", scope.Tenant }, { "rootRef", reference } }).SingleAsync(token);
+        return new JobRootCheckpoint(image, tickets, new JournalRow(birth["partition"].AsInt32, journal["position"].AsInt64,
+            image.Actor, journalRevision, journal["entries"].AsString))
+            { Results = results, Suspended = row.GetValue("suspended", false).AsBoolean };
     }
 }

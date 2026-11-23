@@ -9,6 +9,9 @@ internal static class FoundationRootCreator
     internal static string OperationDigest(string id) =>
         Convert.ToHexString(SHA256.HashData(DurableKeyJson.CodeUnits(id)));
 
+    internal static string MessageHandle(byte[] issuerKey, string value) =>
+        "~" + Convert.ToHexString(HMACSHA256.HashData(issuerKey, DurableKeyJson.CodeUnits(value)));
+
     internal static string ReferenceFor(byte[] issuerKey, string tenant, CreationAddress address)
     {
         var id = Convert.ToBase64String(DurableKeyJson.CodeUnits(address.Id));

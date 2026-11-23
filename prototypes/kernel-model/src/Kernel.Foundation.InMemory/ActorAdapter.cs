@@ -314,7 +314,7 @@ internal sealed partial class ActorAdapter(Durable.InMemoryStore store, Contract
                 TypeData = outcome.FoundationHeader?.TypeData ?? header.TypeData,
                 Labels = outcome.FoundationHeader?.Labels ?? header.Labels
             };
-            ValidateTerminalEnvelope(nextRow, nextHeader);
+            ValidateTerminalEnvelope(actor, nextRow, nextHeader);
             if (nextRow.ParkCohort is { } cohort && (nextRow.Status != Durable.InstanceStatus.Running ||
                 store.FirstUnheldRecoveryInput(nextRow, cohort, key =>
                     outcome.Consumed.Exists(input => input.Message.InboxKey == key) || outcome.Cancelled.Contains(key)) is null))
@@ -352,7 +352,7 @@ internal sealed partial class ActorAdapter(Durable.InMemoryStore store, Contract
         return outcome;
     }
 
-    private void ValidateTerminalEnvelope(Durable.InstanceRow row, Contract.ActorHeader header)
+    private static void ValidateTerminalEnvelope(Contract.IActorType actor, Durable.InstanceRow row, Contract.ActorHeader header)
     {
         var growth = row.Status == Durable.InstanceStatus.Running ? actor.TerminalGrowth(header, row.State) : 0;
         // This is the built-in in-memory encoding. Keep enough space for the terminal registry even when the live row is smaller.

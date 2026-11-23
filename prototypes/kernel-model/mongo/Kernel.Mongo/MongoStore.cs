@@ -200,10 +200,10 @@ public sealed partial class MongoStore : IKernelStore
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default) =>
         CommitAsync(batch, null, null, cancellationToken);
 
-    private async ValueTask<Committed> CommitAsync(CommitBatch batch, FirstJobWrite? firstJob, JobResultWrite? settlement, CancellationToken cancellationToken, RootSuspendWrite? suspend = null)
+    private async ValueTask<Committed> CommitAsync(CommitBatch batch, FirstJobWrite? firstJob, JobResultWrite? settlement, CancellationToken cancellationToken, RootSuspendWrite? suspend = null, RootResultWrite? application = null)
     {
         StoreBatchRules.Validate(batch, ownedSets: true, supportsJobTrialClear: SupportsJobTrialClear);
-        if (firstJob is null && settlement is null && suspend is null) CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
+        if (firstJob is null && settlement is null && suspend is null && application is null) CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         CommitClockFacts.RejectUnsupported(batch);
         if (!_options.JobGenerations && batch.Turns.Any(t => t.Row?.NextJobGeneration is not null || t.Sent.Any(m => m.JobGeneration != 0)))
             throw new StoreFormatException("Job generations require schema=2, message protocol=2.");
@@ -305,6 +305,11 @@ public sealed partial class MongoStore : IKernelStore
                 await session.AbortTransactionAsync(cancellationToken);
                 return new Committed(false, 0, []);
             }
+            if (application is not null && !await StageResultApplicationAsync(session, application, models, checks, cancellationToken))
+            {
+                await session.AbortTransactionAsync(cancellationToken);
+                return new Committed(false, 0, []);
+            }
             var counted = owned ? CheckKind.Bound : CheckKind.Count;
             foreach (var turn in batch.Turns)
             {
@@ -319,7 +324,7 @@ public sealed partial class MongoStore : IKernelStore
                 }
                 if (turn.Delete)
                     models.Add(new BulkWriteDeleteManyModel<BsonDocument>(_journal.CollectionNamespace, new BsonDocument { { "partition", home }, { "instance", turn.Instance }, { "revision", new BsonDocument("$gt", 0L) }, { "rootRef", new BsonDocument("$exists", false) } }));
-                if (turn.Row is { } row)
+                if (application is null && turn.Row is { } row)
                 {
                     var doc = firstJob is null ? ToDocument(row, home) : new BsonDocument
                     {
@@ -396,7 +401,8 @@ public sealed partial class MongoStore : IKernelStore
                     {
                         { "_id", new BsonDocument { { "p", home }, { "n", at } } }, { "partition", home }, { "position", at },
                         { "instance", turn.Instance }, { "revision", turn.Delete ? -1L : turn.Row?.Revision ?? 0L }, { "entries", turn.Journal },
-                        { "rootRef", firstJob?.Reference, firstJob is not null }, { "tenant", firstJob?.Tenant, firstJob is not null },
+                        { "rootRef", firstJob?.Reference ?? application?.Reference, firstJob is not null || application is not null },
+                        { "tenant", firstJob?.Tenant ?? application?.Scope.Tenant, firstJob is not null || application is not null },
                     }));
                 }
             }
