@@ -4,7 +4,7 @@ A profile runs `Elsa.Foundation.Host.dll`. `packages.txt` selects the NuGet pack
 
 | Profile | Intended use |
 | --- | --- |
-| [Essentials](essentials/shells.json) | Design, publish and execute a workflow with a small activity set, local identity and SQLite. Actor Foundation serves the runtime API with HTTP, cron and timer triggers switched off. The shell keeps the recurring-schedule projection that publishing requires. |
+| [Essentials](essentials/shells.json) | Design, publish and execute a workflow with a small activity set, local identity and SQLite. Actor Foundation serves the runtime API and enables authored HTTP, Cron and Timer starts. |
 | [Curated Essentials](essentials-curated/README.md) | The published server Essentials composition, including the shared token store, package registry, standard Production overlays, and a writable add-on feed. |
 | [Elsa 3 import](elsa3-import/shells.json) | Analyze and import Elsa 3 reusable activity definitions through the migration API. Includes mapping, publishing, persistence and expressions used by the import path. Native and Flowchart consumers execute on the built-in Actor Foundation. The same image can [run already-converted Elsa 4 files](elsa3-import/migrated-files.md) from a read-only `migrated/` mount. |
 | [Archived Full](full-compatibility.md) | The published classic server composition for deployments that still need the previous runner. Use its exact image and matching deployment data. |
@@ -124,9 +124,9 @@ so the mounted shell can switch either trigger family off. To disable HTTP, set 
 `KernelActivitiesHttp` and `WorkflowsRuntimeStandaloneHttp` to `false`. To disable authored
 Cron and Timer, set `KernelActivitiesScheduling` to `false`.
 
-The standalone trigger management API is disabled by default. To manage standalone triggers,
-enable `StandaloneTriggersApi` and `StandaloneHttpTriggerAuthoring` for HTTP,
-or `StandaloneScheduleTriggerAuthoring` and `PreparedStandaloneScheduleTriggers` for Cron and Timer.
+The standalone trigger management API is disabled by default. Enable `StandaloneTriggersApi`
+to manage standalone triggers. For HTTP, also enable `StandaloneHttpTriggerAuthoring`. For Cron
+and Timer, also enable `StandaloneScheduleTriggerAuthoring` and `PreparedStandaloneScheduleTriggers`.
 Lean Essentials excludes workflow templates by default.
 Before disabling a transport in a shell that keeps its databases, unpublish the active slots that require it.
 On startup the host reloads those publications and requires the transports they use. An existing Actor
