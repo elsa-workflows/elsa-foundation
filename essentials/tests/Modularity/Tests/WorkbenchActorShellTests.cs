@@ -41,24 +41,27 @@ public sealed class WorkbenchActorShellTests
         KernelToolbox.Register(services);
         using var shell = services.BuildServiceProvider();
         var evaluator = new DefaultActivityAvailabilityEvaluator(shell.GetRequiredService<IOptions<ActivityAvailabilityOptions>>().Value);
-        var catalog = NativeActivityCatalog.Unsupported.Append("Custom.Hidden").Append("Custom.Shown").Select(key => new Activity(key));
+        var catalog = NativeActivityCatalog.Unsupported
+            .Append("Custom.Hidden")
+            .Append("Custom.Shown")
+            .Append(EvaluateDecision.ActivityType)
+            .Select(key => new Activity(key));
         return [.. evaluator.FilterAddable(catalog).Select(activity => activity.ActivityTypeKey)];
     }
 
     [Fact]
-    public void The_kernel_shell_toolbox_hides_the_eight_beside_its_own_exclusions()
+    public void The_kernel_shell_toolbox_hides_unsupported_and_configured_exclusions()
     {
         Assert.Contains("Elsa.Agent.Review.Activities.HumanReview", NativeActivityCatalog.Unsupported);
-        Assert.Contains("Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision", NativeActivityCatalog.Unsupported);
         Assert.Contains("Elsa.Etl.Workflows.Runtime.Activities.RunEtl", NativeActivityCatalog.Unsupported);
         Assert.Contains("Elsa.Rules.Workflows.Runtime.Activities.RunRules", NativeActivityCatalog.Unsupported);
-        Assert.Equal(["Custom.Shown"], Addable(servesOnKernel: true));
+        Assert.Equal(["Custom.Shown", EvaluateDecision.ActivityType], Addable(servesOnKernel: true));
     }
 
     [Fact]
     public void Another_shell_toolbox_keeps_them()
     {
-        Assert.Equal([.. NativeActivityCatalog.Unsupported, "Custom.Shown"], Addable(servesOnKernel: false));
+        Assert.Equal([.. NativeActivityCatalog.Unsupported, "Custom.Shown", EvaluateDecision.ActivityType], Addable(servesOnKernel: false));
     }
 
     [Theory]
