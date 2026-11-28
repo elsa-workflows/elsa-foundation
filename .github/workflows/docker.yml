@@ -407,6 +407,9 @@ jobs:
           if [ "$PROFILE" = essentials-curated ]; then
             cp -r "docker/profiles/$PROFILE/settings" "$bundle/"
             cp "docker/profiles/$PROFILE/shells.Production.json" "$bundle/"
+          elif [ "$PROFILE" = elsa3-import ]; then
+            cp "docker/profiles/$PROFILE/"{migrated-files.features.json,composition-reasons.json} "$bundle/"
+            cp -r "docker/profiles/$PROFILE/example-migrated" "$bundle/"
           fi
           printf '%s' "$PACKAGE_VERSIONS" | base64 -d | gunzip > "$bundle/package-versions.props"
           builder_id=$(docker image inspect --format '{{.Id}}' "$PROFILE_BUILDER_IMAGE")
