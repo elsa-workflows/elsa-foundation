@@ -10,9 +10,12 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 internal sealed partial class EfRuntimeKernelExecutablePinStore
 {
-    private async Task AssignOrdinalsAsync(PersistenceScope scope, RuntimeKernelExecutablePinEntity[] pins, CancellationToken token)
+    private async Task AssignOrdinalsAsync(PersistenceScope scope, RuntimeKernelExecutablePinEntity[] pins, CancellationToken token, bool lockAllocation)
     {
-        var state = await ScanState(scope).SingleOrDefaultAsync(token);
+        var state = lockAllocation
+            ? await PostgresAdmissionRowLock.ReadAsync<RuntimeKernelExecutablePinScanEntity>(context, Hash(scope.Value), token,
+                keyProperty: nameof(RuntimeKernelExecutablePinScanEntity.ScopeKeyHash), forUpdate: true)
+            : await ScanState(scope).SingleOrDefaultAsync(token);
         if (state is null)
         {
             state = NewState(scope);

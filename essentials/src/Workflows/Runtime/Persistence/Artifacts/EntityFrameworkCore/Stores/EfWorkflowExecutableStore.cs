@@ -480,6 +480,24 @@ public sealed partial class EfWorkflowExecutableStore(
             cancellationToken);
     }
 
+    internal async ValueTask<bool> TryShareLockDependencyFreeRootAsync(WorkflowExecutableIdentity root, CancellationToken cancellationToken)
+    {
+        var scope = RequireScope();
+        var id = CreateId(scope, root.ArtifactId);
+        // The collector must update this row to acquire a deletion guard and delete it to remove material.
+        // The shared lock covers admission until commit without a separately committed, timed lease row.
+        var coordination = await PostgresAdmissionRowLock.ReadAsync<WorkflowExecutableCoordinationEntity>(context, id, cancellationToken);
+        if (coordination is null || ReadCoordination(coordination, scope, root.ArtifactId, id).Guard is not null)
+            return false;
+        var artifact = await context.WorkflowExecutables.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
+        if (artifact is null || !StringComparer.Ordinal.Equals(artifact.IncarnationId, coordination.IncarnationId))
+            return false;
+        var material = ReadMaterial(artifact, scope, root.ArtifactId, id);
+        if (!WorkflowExecutableIdentityComparer.MatchesPinnedSnapshot(material.Identity, root))
+            return false;
+        return material.Model is { } model ? model.Dependencies.Count == 0 : material.NativeWorkflow!.Dependencies.Count == 0;
+    }
+
     internal async ValueTask<IReadOnlyList<(WorkflowExecutableRootWriteLease Grant, DateTimeOffset ExpiresAt)>> FenceRootWriteLeasesAsync(IReadOnlyList<WorkflowExecutableRootWriteLease> leases,
         TimeProvider clock, CancellationToken cancellationToken, IReadOnlyCollection<WorkflowExecutableIdentity>? expectedRoots = null)
     {

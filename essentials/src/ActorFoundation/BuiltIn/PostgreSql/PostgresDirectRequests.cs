@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
@@ -69,7 +70,22 @@ public sealed class PostgresDirectRequests : IReplyTransport
                 token, caller, WakeProtectedStart));
     }
 
-    private void WakeProtectedStart(InstanceRef actor) => Volatile.Read(ref _protectedStartWake)?.Send(actor);
+    internal IProtectedRootStarts BindAtomicPublishedStarts(Contract.BoundScope scope,
+        Func<PendingRootStart, Func<DbTransaction, CancellationToken, ValueTask<bool>>, CancellationToken, CancellationToken, ValueTask<bool>> protect)
+    {
+        if (_startType is not { } actorType || _protectRootStart is null)
+            throw new InvalidOperationException("Atomic published starts require the protected PostgreSQL runtime.");
+        return new BoundProtectedRootStarts(actorType,
+            (operation, spec, token, caller) => admission.AdmitAtomicRootStartAsync(scope.Tenant, operation, spec, protect,
+                token, caller, WakeProtectedStart));
+    }
+
+    private void WakeProtectedStart(InstanceRef actor)
+    {
+        var wake = Volatile.Read(ref _protectedStartWake);
+        if (wake is PostgresWakeSignal postgres) postgres.SendCommittedCreator(actor);
+        else wake?.Send(actor);
+    }
 
     internal void AttachProtectedStartWake(IWakeSignal wake)
     {

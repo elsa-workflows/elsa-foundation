@@ -8,6 +8,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfRuntimeOperationalStoreSupport;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
@@ -15,7 +16,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext context, IPersistenceAccessContextAccessor access,
     IWorkflowExecutableStore executables, IWorkflowExecutableRootWriteLeaseManager leases, TimeProvider clock,
     IWorkflowExecutableSourceReferenceStore? sourceReferences = null)
-    : IRuntimeKernelExecutablePinStore, IRuntimeKernelExecutablePinScanStore, IRuntimeMaterialRetentionRootSource
+    : IRuntimeKernelExecutablePinStore, IRuntimeKernelExecutablePinScanStore, IRuntimeMaterialRetentionRootSource,
+        IAtomicPublishedExecutablePins
 {
     private static readonly UTF8Encoding PinEncoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly EfWriteRetry Writes = new(EfWriteRetry.DefaultMaxAttempts, error =>
@@ -35,7 +37,22 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
     public bool SupportsPublishedPinBatches => context.Database.ProviderName == EfProviderNames.PostgreSql;
 
     public ValueTask<bool> TryPinPublishedBatchAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
-        WorkflowExecutableSourceReference source, CancellationToken cancellationToken = default)
+        WorkflowExecutableSourceReference source, CancellationToken cancellationToken = default) =>
+        TryPinPublicationAsync(pins, slot, source, cancellationToken);
+
+    bool IAtomicPublishedExecutablePins.CanShareTransaction(string connectionString) =>
+        context.Database.ProviderName == EfProviderNames.PostgreSql &&
+        string.Equals(context.Database.GetConnectionString(), connectionString, StringComparison.Ordinal);
+
+    ValueTask<bool> IAtomicPublishedExecutablePins.TryPinAndAdmitAsync(RuntimeKernelExecutablePin pin, WorkflowActivationSlot slot,
+        WorkflowExecutableSourceReference source, Func<DbTransaction, CancellationToken, ValueTask<bool>> admit,
+        CancellationToken budget, CancellationToken caller) =>
+        TryPinPublicationAsync([pin], slot, source, budget, new(admit, caller));
+
+    private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, CancellationToken Caller);
+
+    private ValueTask<bool> TryPinPublicationAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
+        WorkflowExecutableSourceReference source, CancellationToken cancellationToken, SharedAdmission? shared = null)
     {
         ArgumentNullException.ThrowIfNull(pins);
         ArgumentNullException.ThrowIfNull(slot);
@@ -48,7 +65,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             throw new ArgumentException("The selected source and slot must belong to every published executable pin.", nameof(source));
         if (sourceReferences is not EfWorkflowExecutableSourceReferenceStore physical || !ReferenceEquals(physical.Context, context))
             throw new NotSupportedException("Published executable pins require the physical Runtime source reference store.");
-        return TryPinAsync(pins, new(slot, source, physical), null, cancellationToken);
+        return TryPinAsync(pins, new(slot, source, physical), null, cancellationToken, shared);
     }
 
     public ValueTask<bool> TryPinTestRunAsync(RuntimeKernelExecutablePin pin, WorkflowTestScope scope,
@@ -81,7 +98,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         EfWorkflowExecutableSourceReferenceStore Physical, WorkflowTestRunActorBinding? ObservedBinding, bool Attached);
 
     private async ValueTask<bool> TryPinAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, PublishedPin? published, TestPin? test,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, SharedAdmission? shared = null)
     {
         ArgumentNullException.ThrowIfNull(pins);
         RuntimeStorePageRequest.ValidateLimit(pins.Count, nameof(pins));
@@ -109,12 +126,13 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         async ValueTask<bool> TryWriteAsync()
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var initial = await ReadBatchAsync(desired, cancellationToken);
-            if (initial.Released) return false;
-            if (initial.Missing.Count == 0 && test is null) return true;
-            var accepted = false;
             try
             {
+                if (shared is not null && await TrySharedMaterialLockAsync() is { } sharedResult) return sharedResult;
+                var initial = await ReadBatchAsync(desired, cancellationToken);
+                if (initial.Released) return false;
+                if (initial.Missing.Count == 0 && test is null) return true;
+                var accepted = false;
                 // Acquire all immutable material dependencies before starting the Runtime transaction. Foundation
                 // can commit the actor birth only after this transaction makes the pins visible to Runtime GC.
                 await leases.ExecuteFencedAsync(Roots(initial.Missing),
@@ -132,39 +150,63 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
                             }
                             var roots = Roots(current.Missing);
                             var deadlines = await material.FenceRootWriteLeasesAsync(grants, clock, token, expectedRoots: roots);
-                            if (published is { } authority && (!await EfAdmissionTargetFence.LockSlotAsync(context, scope.Value,
-                                authority.Slot.WorkflowDefinitionId, authority.Slot.SlotName, authority.Slot, token) ||
-                                !await EfAdmissionTargetFence.LockSourceAsync(authority.Physical, scope.Value, authority.Source, token) ||
-                                !authority.Source.IsLive(clock.GetUtcNow()))) return;
-                            if (test is { } selected && (!await EfAdmissionTargetFence.LockSourceAsync(selected.Physical, scope.Value,
-                                selected.Source, token) || !await StageTestScopeAsync(selected, scope.Value, pins.Single(), token))) return;
-                            var pending = current.Missing.Select(Create).OrderBy(row => row.Id, StringComparer.Ordinal).ToArray();
-                            if (pending.Length > 0)
-                            {
-                                await AssignOrdinalsAsync(scope, pending, token);
-                                context.KernelExecutablePins.AddRange(pending);
-                            }
-                            await context.SaveChangesAsync(token);
-                            foreach (var (grant, expires) in deadlines)
-                                if (clock.GetUtcNow() >= expires)
-                                    throw new WorkflowExecutableRootWriteLeaseLostException(grant.ArtifactId, grant.LeaseId);
-                            if ((published?.Source ?? test?.Source) is { } source && !source.IsLive(clock.GetUtcNow())) return;
-                            await transaction.CommitAsync(token);
-                            accepted = true;
+                            accepted = await StageAndCommitAsync(transaction, current.Missing, deadlines, false, token);
                         }
                         finally { context.ChangeTracker.Clear(); }
                     }, cancellationToken);
+                return accepted;
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) when ((shared?.Caller ?? cancellationToken).IsCancellationRequested) { throw; }
             catch
             {
                 // Reconcile an identical concurrent insert or a commit whose acknowledgement was lost.
-                var current = await ReadBatchAsync(desired, cancellationToken);
+                var current = await ReadBatchAsync(desired, shared?.Caller ?? cancellationToken);
                 if (current.Released) return false;
                 if (test is not null || current.Missing.Count != 0) throw;
                 return true;
             }
-            return accepted;
+        }
+
+        async ValueTask<bool?> TrySharedMaterialLockAsync()
+        {
+            // Every accepting authority is an existing row locked through commit. A missing row refuses or
+            // falls back, so no successful admission relies on protecting an absent row or predicate here.
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            try
+            {
+                var current = await ReadBatchAsync(desired, cancellationToken);
+                if (current.Released) return false;
+                if (current.Missing.Count == 0) return true;
+                if (!await material.TryShareLockDependencyFreeRootAsync(current.Missing.Single().Executable, cancellationToken)) return null;
+                return await StageAndCommitAsync(transaction, current.Missing, [], true, cancellationToken);
+            }
+            finally { context.ChangeTracker.Clear(); }
+        }
+
+        async ValueTask<bool> StageAndCommitAsync(IDbContextTransaction transaction, IReadOnlyCollection<RuntimeKernelExecutablePin> missing,
+            IReadOnlyList<(WorkflowExecutableRootWriteLease Grant, DateTimeOffset ExpiresAt)> deadlines, bool shareLock, CancellationToken token)
+        {
+            if (published is { } authority && (!await EfAdmissionTargetFence.LockSlotAsync(context, scope.Value,
+                authority.Slot.WorkflowDefinitionId, authority.Slot.SlotName, authority.Slot, token, shareLock) ||
+                !await EfAdmissionTargetFence.LockSourceAsync(authority.Physical, scope.Value, authority.Source, token, shareLock) ||
+                !authority.Source.IsLive(clock.GetUtcNow()))) return false;
+            if (test is { } selected && (!await EfAdmissionTargetFence.LockSourceAsync(selected.Physical, scope.Value,
+                selected.Source, token) || !await StageTestScopeAsync(selected, scope.Value, pins.Single(), token))) return false;
+            var pending = missing.Select(Create).OrderBy(row => row.Id, StringComparer.Ordinal).ToArray();
+            if (pending.Length > 0)
+            {
+                await AssignOrdinalsAsync(scope, pending, token, lockAllocation: shareLock);
+                context.KernelExecutablePins.AddRange(pending);
+            }
+            await context.SaveChangesAsync(token);
+            if (shared is { } admission && !await admission.Write(transaction.GetDbTransaction(), token)) return false;
+            foreach (var (grant, expires) in deadlines)
+                if (clock.GetUtcNow() >= expires)
+                    throw new WorkflowExecutableRootWriteLeaseLostException(grant.ArtifactId, grant.LeaseId);
+            if ((published?.Source ?? test?.Source) is { } source && !source.IsLive(clock.GetUtcNow())) return false;
+            token.ThrowIfCancellationRequested();
+            await transaction.CommitAsync(shared?.Caller ?? token);
+            return true;
         }
 
         WorkflowExecutableIdentity[] Roots(IEnumerable<RuntimeKernelExecutablePin> missing) =>

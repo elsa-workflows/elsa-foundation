@@ -24,7 +24,7 @@ internal delegate ValueTask<InlineStartOutcome> StartPublishedInlineRun(string o
 
 /// <summary>Admits ordinary published Execute requests through the installed actor foundation.</summary>
 internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, KernelServing serving, PersistenceScope persistence,
-    StartPublishedKernelRun start, StartPublishedInlineRun? inline = null) : IWorkflowStartDispatcher
+    StartPublishedKernelRun start, StartPublishedInlineRun? inline = null, bool fencesPublicationAtAdmission = false) : IWorkflowStartDispatcher
 {
     public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
         WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
@@ -56,10 +56,15 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         foreach (var (name, value) in inputs) input.Add(name, JsonNode.Parse(value.GetRawText()));
         var mode = KernelPersistenceMode.Resolve(services, executable);
 
-        // Recheck after policy and input work, using the physical publication ledger as well as the served slot.
-        var selected = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
-        if (!WorkflowExecutableSourceReferenceComparer.SameSnapshot(source, selected) || await ReadServedAsync(selected) != published)
-            throw Rejected();
+        // Atomic admission rechecks the exact physical source and slot under its commit locks. Inline starts
+        // and separate-store admission retain the dispatcher recheck after policy and input work.
+        if (!fencesPublicationAtAdmission || mode == PersistenceMode.Ephemeral)
+        {
+            var selected = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
+            if (!WorkflowExecutableSourceReferenceComparer.SameSnapshot(source, selected) || await ReadServedAsync(selected) != published)
+                throw Rejected();
+        }
+        else if (serving.Find(published.SlotId) != published) throw Rejected();
 
         var subjectId = request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-kind") == "persisted-user"
             ? request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-id") : null;

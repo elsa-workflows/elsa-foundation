@@ -17,6 +17,7 @@ public sealed class PostgresWakeSignal : IWakeSignal
     private readonly string _listener;
     private readonly string _sender;
     private readonly Func<int, bool>? _ownsPartition;
+    internal Func<InstanceRef, bool>? LocalCreator { get; set; }
     private readonly InProcessWakeSignal _received = new();
     private readonly Channel<int> _pending = Channel.CreateBounded<int>(new BoundedChannelOptions(256)
     {
@@ -56,6 +57,12 @@ public sealed class PostgresWakeSignal : IWakeSignal
         if ((uint)partition >= (uint)_partitions) return;
         if (_ownsPartition?.Invoke(partition) == true) _received.Send(actor);
         else _pending.Writer.TryWrite(partition);
+    }
+
+    internal void SendCommittedCreator(InstanceRef actor)
+    {
+        if (_ownsPartition?.Invoke(actor.Partition) == true && LocalCreator?.Invoke(actor) == true) return;
+        Send(actor);
     }
 
     /// <summary>Run beside one runtime node and stop with that node.</summary>

@@ -171,6 +171,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
     private volatile bool _woken;
     private readonly object _wakeSync = new();
     private volatile HashSet<int>? _wokenPartitions;
+    private volatile HashSet<InstanceRef>? _committedCreators;
     private readonly object _turnSync = new(); // serialize asynchronous turn completion with stand-down fencing
     private string _refusal = "";
     private IReadOnlyList<Delivery> TrialItems => _gate.Selected(this);
@@ -494,6 +495,16 @@ public sealed class Worker : IScopeActivation, ITurnServices
         return ValueTask.CompletedTask;
     }
 
+    internal bool WakeCommittedCreator(InstanceRef actor)
+    {
+        lock (_wakeSync)
+        {
+            if (_committedCreators is { Count: >= 128 }) return false;
+            (_committedCreators ??= []).Add(actor);
+            return true;
+        }
+    }
+
     /// <summary>
     /// One pass, as the hosts drive a worker: read the inbox if woken, load, read kept events, run a budget of
     /// ready turns in rotating order, and flush. Zero when the pass found work or received a job result. Otherwise,
@@ -543,12 +554,15 @@ public sealed class Worker : IScopeActivation, ITurnServices
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         PolledLookups? lookups = null;
         HashSet<int>? partitions = null;
-        if (_wokenPartitions is not null)
+        HashSet<InstanceRef>? creators = null;
+        if (_wokenPartitions is not null || _committedCreators is not null)
         {
             lock (_wakeSync)
             {
                 partitions = _wokenPartitions;
                 _wokenPartitions = null;
+                creators = _committedCreators;
+                _committedCreators = null;
             }
         }
         if (_woken)
@@ -556,8 +570,13 @@ public sealed class Worker : IScopeActivation, ITurnServices
             _woken = false;
             lookups = await PollAsync(includeLookups: true, cancellationToken);
         }
+        else if (creators is not null && partitions is null)
+            lookups = await PollAsync(includeLookups: true, cancellationToken, creators.Select(actor => actor.Partition).ToHashSet(), creators);
         else if (partitions is not null)
+        {
+            if (creators is not null) partitions.UnionWith(creators.Select(actor => actor.Partition));
             lookups = await PollAsync(includeLookups: true, cancellationToken, partitions);
+        }
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         if (_backlog is not null)
@@ -608,7 +627,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
         }
         if (!Owns) return null;
         Evict();
-        if (busy || turns > 0 || _wokenPartitions is not null || cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
+        if (busy || turns > 0 || _wokenPartitions is not null || _committedCreators is not null || cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         var now = Now;
         var next = _items.Values.Where(i => !i.Taken && i.Message.Due is { } due && due > now).Select(i => i.Message.Due!.Value - now)
             .Concat(_slots.Values.Where(s => s.Unwritten && s.Until > now).Select(s => s.Until - now)).DefaultIfEmpty(long.MaxValue).Min();
@@ -1201,7 +1220,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
     internal long Monotonic => _options.Monotonic();
 
     /// <summary>A wake, a job result or a deferred job came since the last pass: the next call must run a pass.</summary>
-    internal bool PassWanted => _woken || _wokenPartitions is not null || AnswerWaiting || !_inlineStarts.IsEmpty || QueuedInlineRootCount != 0 ||
+    internal bool PassWanted => _woken || _wokenPartitions is not null || _committedCreators is not null || AnswerWaiting || !_inlineStarts.IsEmpty || QueuedInlineRootCount != 0 ||
         !_jobPublications.IsEmpty || Volatile.Read(ref _jobsDeferredByCancellation) != 0 || _schedulerRetries.Count > 0;
 
     internal int QueuedInlineRootCount { get { lock (_turnSync) return _queuedInlineRoots.Count; } }
@@ -1512,7 +1531,8 @@ public sealed class Worker : IScopeActivation, ITurnServices
     public async Task PollAsync(CancellationToken cancellationToken = default) =>
         await PollAsync(includeLookups: false, cancellationToken);
 
-    private async Task<PolledLookups?> PollAsync(bool includeLookups, CancellationToken cancellationToken, IReadOnlySet<int>? partitions = null)
+    private async Task<PolledLookups?> PollAsync(bool includeLookups, CancellationToken cancellationToken, IReadOnlySet<int>? partitions = null,
+        IReadOnlyCollection<InstanceRef>? creators = null)
     {
         if (_polling || !LeaseUsable()) return null;
         var owned = Fences;
@@ -1534,7 +1554,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
                     if (generation != _generation || cancellationToken.IsCancellationRequested || !owned.SequenceEqual(Fences)) return [];
                     candidates = SelectPollLookups(page);
                     return candidates?.Keys.ToArray() ?? [];
-                }, cancellationToken, claimOwner: partitions is null ? null : Node);
+                }, cancellationToken, claimOwner: partitions is null ? null : Node, creators: creators);
             else
                 polled = fences.Count == 1 ? await _store.PollAsync(fences[0].Partition, fences[0].Epoch, _options.Horizon, _options.PollLimit, cancellationToken)
                     : await _store.PollAsync(fences, _options.Horizon, _options.PollLimit, cancellationToken);
@@ -1592,7 +1612,8 @@ public sealed class Worker : IScopeActivation, ITurnServices
 
         // Finding F1: caught up when a poll comes back short and every row this owner wrote meanwhile has come back with it.
         // A poll proves it only for the set it read: a partition gained while it was in flight has not been read yet.
-        if (polled.Messages.Count < _options.PollLimit && _behind.Count == 0 && Fences.Select(f => f.Partition).SequenceEqual(fences.Select(f => f.Partition))) _caughtUp = true;
+        if (creators is null && polled.Messages.Count < _options.PollLimit && _behind.Count == 0 &&
+            Fences.Select(f => f.Partition).SequenceEqual(fences.Select(f => f.Partition))) _caughtUp = true;
         // A saturated poll that read something new is read on at the next pass without waiting for another hint.
         if (polled.Messages.Count >= _options.PollLimit && read > 0)
         {

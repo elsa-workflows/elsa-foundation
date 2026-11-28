@@ -1,0 +1,14 @@
+using System.Data.Common;
+using Elsa.Workflows.Runtime.Core.Models;
+
+namespace Elsa.Workflows.Runtime.Core.Contracts;
+
+// A PostgreSQL Runtime store can admit the prepared root on its own physical transaction.
+internal interface IAtomicPublishedExecutablePins
+{
+    bool CanShareTransaction(string connectionString);
+
+    ValueTask<bool> TryPinAndAdmitAsync(RuntimeKernelExecutablePin pin, WorkflowActivationSlot slot,
+        WorkflowExecutableSourceReference source, Func<DbTransaction, CancellationToken, ValueTask<bool>> admit,
+        CancellationToken budget, CancellationToken caller);
+}

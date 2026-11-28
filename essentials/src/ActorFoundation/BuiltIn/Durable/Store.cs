@@ -156,7 +156,8 @@ internal interface IOwnerPollLookups
     const int MaximumActors = 8;
     bool CanPollLookups { get; }
     ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
-        TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken, string? claimOwner = null);
+        TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken, string? claimOwner = null,
+        IReadOnlyCollection<InstanceRef>? creators = null);
 }
 
 internal sealed class PollClaimOutcomeUnknown(Exception cause) : Exception("The inbox claim may have committed.", cause);

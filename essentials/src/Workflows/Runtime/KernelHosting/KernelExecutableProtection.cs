@@ -25,6 +25,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     private static readonly TimeSpan HeldRetryDelay = TimeSpan.FromMilliseconds(200);
     private readonly PublishedExecutablePinBatcher _publishedPins = new();
     private bool _batchPublishedPins;
+    private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, CancellationToken Caller);
 
     internal async Task RequireAsync(CancellationToken token)
     {
@@ -33,6 +34,10 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         var store = runtime.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinStore>();
         _ = await store.ReadOpenTailAsync(scope, token);
         _batchPublishedPins = store.SupportsPublishedPinBatches;
+        if (foundation.AtomicPostgresAdmission &&
+            (foundation.AtomicAdmissionConnectionString is not { } connection ||
+             store is not IAtomicPublishedExecutablePins atomic || !atomic.CanShareTransaction(connection)))
+            throw new InvalidOperationException("Atomic PostgreSQL admission requires the Runtime and Actor Foundation to use the same PostgreSQL connection string.");
     }
 
     internal async ValueTask<ChildBirthProtectionOutcome> ProtectAsync(IReadOnlyList<PendingChildBirth> births, CancellationToken token)
@@ -128,7 +133,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             try
             {
                 return _batchPublishedPins && selected.PublishedStart is not null
-                    ? await _publishedPins.ProtectAsync(selected, pins[0], TryPinAsync, token)
+                    ? await _publishedPins.ProtectAsync(selected, pins[0], (batch, ct, authority) => TryPinAsync(batch, ct, authority), token)
                     : await TryPinAsync(pins, token, selected);
             }
             catch (Exception error) when (error is WorkflowExecutableDependencyGraphException or InvalidDataException)
@@ -141,6 +146,32 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             {
                 token.ThrowIfCancellationRequested();
                 logger.LogDebug(error, "Held executable protection will retry for tenant {Tenant}.", actors.Tenant);
+                await Task.Delay(HeldRetryDelay, clock, token);
+            }
+        }
+    }
+
+    internal async ValueTask<bool> ProtectAndCommitAsync(PendingRootStart start,
+        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token, CancellationToken caller)
+    {
+        if (scope.Value != actors.Tenant || start.Tenant != actors.Tenant ||
+            KernelExecutableSelection.Read(start.Type, start.TypeData) is not { Executable: { } exact, PublishedStart: not null } selected)
+            return false;
+        var pin = new RuntimeKernelExecutablePin(scope, actors.Tenant, start.Actor.Id, exact, start.Issuance);
+        var shared = new SharedAdmission(write, caller);
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            try { return await TryPinAsync([pin], token, selected, shared); }
+            catch (Exception error) when (error is WorkflowExecutableDependencyGraphException or InvalidDataException)
+            {
+                logger.LogWarning(error, "Atomic executable protection refused the selected identity for tenant {Tenant}.", actors.Tenant);
+                return false;
+            }
+            catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException ||
+                IsTransientHeldStorageFailure(error))
+            {
+                token.ThrowIfCancellationRequested();
                 await Task.Delay(HeldRetryDelay, clock, token);
             }
         }
@@ -177,7 +208,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     }
 
     private async ValueTask<bool> TryPinAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, CancellationToken token,
-        KernelExecutableSelection? selected = null)
+        KernelExecutableSelection? selected = null, SharedAdmission? shared = null)
     {
         using var bounded = Limit(token);
         await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
@@ -221,6 +252,9 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             .FindAsync(selected.Definition, publication.SlotName, bounded.Token);
         if (slot is null || slot.SlotId != publication.SlotId || slot.ActiveActivationId != publication.ActivationId ||
             slot.Revision != publication.SlotRevision) return false;
+        if (shared is { } atomic)
+            return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins.Single(), slot, source, atomic.Write,
+                bounded.Token, atomic.Caller);
         return pins.Count == 1
             ? await store.TryPinPublishedAsync(pins.Single(), slot, source, bounded.Token)
             : await store.TryPinPublishedBatchAsync(pins, slot, source, bounded.Token);

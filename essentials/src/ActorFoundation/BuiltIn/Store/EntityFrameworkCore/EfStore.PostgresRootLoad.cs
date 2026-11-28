@@ -8,7 +8,7 @@ public sealed partial class EfStore
 
     async ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> IOwnerPollLookups.PollLookupsAsync(
         IReadOnlyCollection<PartitionFence> fences, TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups,
-        CancellationToken token, string? claimOwner)
+        CancellationToken token, string? claimOwner, IReadOnlyCollection<InstanceRef>? creators)
     {
         if (fences.Count == 0) return (new([], 0), null);
         StoreBatchRules.RequireDistinct(fences);
@@ -24,6 +24,20 @@ public sealed partial class EfStore
             var marker = canClaim
                 ? await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal: false, token)
                 : null;
+            if (marker is { } exactMarker && creators is not null)
+            {
+                var exact = await ClaimCommittedCreatorsAsync(db, scope, exactMarker, claimOwner!, fences, creators, token);
+                if (exact.Messages.Count == 0) return (exact, null);
+                var exactIds = selectLookups(exact);
+                // The targeted claim checked that no checkpoint exists for any of its creators.
+                var fresh = exact.Messages.Select(row => row.Message.Target.Id).ToHashSet(StringComparer.Ordinal);
+                var exactLookups = exactIds is { Length: > 0 } && exactIds.All(fresh.Contains) ? ActorLookup.Ordinal(exactIds, []) : null;
+                token.ThrowIfCancellationRequested();
+                committing = true;
+                await pinned!.CommitAsync(token);
+                return (exact, exactLookups);
+            }
+
             var poll = fences.Count == 1 || scope.FixedPartition is not null
                 ? await PollOneAsync(db, fences.Single().Partition, fences.Single().Epoch, horizon, limit, token)
                 : await PollOwnedAsync(db, fences, horizon, limit, token);
@@ -58,12 +72,71 @@ public sealed partial class EfStore
         }
     }
 
+    private async Task<Polled> ClaimCommittedCreatorsAsync(KernelDb db, WorkerRoots scope, uint marker, string owner,
+        IReadOnlyCollection<PartitionFence> fences, IReadOnlyCollection<InstanceRef> creators, CancellationToken token)
+    {
+        var owned = fences.ToDictionary(fence => fence.Partition);
+        var actors = creators.Where(actor => owned.ContainsKey(actor.Partition)).ToArray();
+        var partitions = actors.Select(actor => owned[actor.Partition]).ToArray();
+        var page = await db.Database.SqlQuery<GeneratedPollRow>($"""
+            WITH source AS MATERIALIZED (
+                SELECT c.relnamespace FROM "KernelStoreVersions" v JOIN pg_catalog.pg_class c ON c.oid = v.tableoid
+                WHERE v."Id" = {StoreVersionEntity.MarkerId} AND c.oid::bigint = {(long)marker}
+            ), wanted AS MATERIALIZED (
+                SELECT * FROM unnest({actors.Select(actor => actor.Id).ToArray()}::text[],
+                    {partitions.Select(fence => fence.Partition).ToArray()}::integer[],
+                    {partitions.Select(fence => fence.Epoch).ToArray()}::bigint[],
+                    {partitions.Select(fence => fence.Position).ToArray()}::bigint[]) AS w(actor, partition, epoch, position)
+            ), held AS MATERIALIZED (
+                SELECT p."Id" FROM (SELECT DISTINCT partition, epoch, position FROM wanted) w
+                JOIN "Partitions" p ON p."Id" = w.partition AND p."Epoch" = w.epoch AND p."Position" = w.position
+                JOIN pg_catalog.pg_class c ON c.oid = p.tableoid JOIN source s ON s.relnamespace = c.relnamespace
+                WHERE p."Owner" = {owner}
+                ORDER BY p."Id" FOR UPDATE OF p
+            ), claimed AS (
+                UPDATE "Messages" m SET "Seen" = w.epoch
+                FROM wanted w JOIN held h ON h."Id" = w.partition
+                JOIN "FoundationRootBirths" b ON b."Partition" = w.partition AND b."Actor" = w.actor
+                    AND b."Creator" = 'root:' || w.actor AND b."Creation" = 1
+                CROSS JOIN source s
+                WHERE m."Partition" = w.partition AND m."Target" = w.actor AND m."Id" = b."Creator"
+                    AND m."InboxScope" = 0 AND m."EventMatch" IS NULL AND NOT m."Done"
+                    AND m."Seen" = 0 AND m."Attempts" = 0 AND m."Trial" = 0 AND m."Due" = 0
+                    AND m."ReplyTo" IS NULL AND m."Sender" IS NULL
+                    AND EXISTS (SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = m.tableoid AND c.relnamespace = s.relnamespace)
+                    AND EXISTS (
+                        SELECT 1 FROM "Nodes" n JOIN pg_catalog.pg_class c ON c.oid = n.tableoid
+                        WHERE n."Id" = {owner} AND n."LeaseUntil" >= floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint
+                            AND c.relnamespace = s.relnamespace)
+                    AND NOT EXISTS (SELECT 1 FROM "Instances" i WHERE i."Partition" = w.partition AND i."Id" = w.actor)
+                    AND NOT EXISTS (SELECT 1 FROM "Messages" prior WHERE prior."Partition" = w.partition
+                        AND prior."Target" = w.actor AND NOT prior."Done" AND prior."Seq" < m."Seq")
+                RETURNING m.*, b."Partition" AS "BirthPartition", b."Tenant" AS "BirthTenant",
+                    b."Reference" AS "BirthReference", b."Fingerprint" AS "BirthFingerprint", b.tableoid::bigint AS "BirthTableOid"
+            )
+            SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS "Now",
+                m."Id", NULL::bytea AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind",
+                m."Payload", m."Sender", m."Start", m."Due", 0::bigint AS "Seen", m."Attempts", m."Trial", m."KeepUntil",
+                m."ReplyTo", m."JobGeneration", FALSE AS "SplitEventPayload", m."BirthPartition",
+                m."BirthTenant", m."BirthReference", m."BirthFingerprint", m."BirthTableOid"
+            FROM (SELECT 1) clock LEFT JOIN claimed m ON TRUE
+            ORDER BY m."Seq"
+            """).ToListAsync(token);
+        var poll = ToGeneratedPoll(page, scope, db);
+        // Inspect the decoded creator before allowing its mark to commit. Unknown shapes still get the regular path.
+        return poll.Messages.All(IsFreshCreator)
+            ? poll with { Messages = poll.Messages.Select(row => row with { ClaimedEpoch = owned[row.Message.Target.Partition].Epoch }).ToArray() }
+            : new([], poll.Now);
+    }
+
+    private static bool IsFreshCreator(Stored row) =>
+        row is { Seen: 0, Trial: 0, Attempts: 0, PersistedHold: false, ReleasedBy: null, RootCreator: PostgresCreatorWitness } &&
+        row.Message is { Kind: Kinds.Start, Sender: null, ReplyTo: null, Due: null, Start: { Ephemeral: false, Parent: null } };
+
     private static async Task<Polled?> ClaimFreshCreatorsAsync(KernelDb db, uint marker, string node,
         IReadOnlyCollection<PartitionFence> fences, Polled poll, CancellationToken token)
     {
-        var creators = poll.Messages.Where(row =>
-            row is { Seen: 0, Trial: 0, Attempts: 0, PersistedHold: false, ReleasedBy: null, RootCreator: PostgresCreatorWitness } &&
-            row.Message is { Kind: Kinds.Start, Sender: null, ReplyTo: null, Due: null, Start: { Ephemeral: false, Parent: null } }).ToArray();
+        var creators = poll.Messages.Where(IsFreshCreator).ToArray();
         if (creators.Length == 0) return null;
 
         var byPartition = fences.ToDictionary(fence => fence.Partition);

@@ -535,6 +535,13 @@ public static partial class PostgresPreviewHosting
             AfterReleaseAsync = relay is null ? null : relay.FlushAsync
         };
         Volatile.Write(ref reporter, runtime);
+        if (wake is not null && host.NodeWorker is { } worker)
+            wake.LocalCreator = actor =>
+            {
+                if (!worker.WakeCommittedCreator(actor)) return false;
+                runtime.WakeLocal(actor);
+                return true;
+            };
         try
         {
             if (relay is not null)

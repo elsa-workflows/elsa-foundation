@@ -159,9 +159,10 @@ public sealed class WatchedStore(Watchdog watchdog, IKernelStore inner) : IKerne
         watchdog.RunAsync("poll", cancellationToken, token => inner.PollAsync(owned, horizon, limit, token));
     bool IOwnerPollLookups.CanPollLookups => inner is IOwnerPollLookups { CanPollLookups: true };
     ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> IOwnerPollLookups.PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
-        TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken, string? claimOwner) =>
+        TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken, string? claimOwner,
+        IReadOnlyCollection<InstanceRef>? creators) =>
         watchdog.RunAsync("poll and load", cancellationToken,
-            token => ((IOwnerPollLookups)inner).PollLookupsAsync(fences, horizon, limit, selectLookups, token, claimOwner));
+            token => ((IOwnerPollLookups)inner).PollLookupsAsync(fences, horizon, limit, selectLookups, token, claimOwner, creators));
     public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
         watchdog.RunAsync("load", cancellationToken, token => inner.LoadAsync(ids, token));
     public ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) =>
