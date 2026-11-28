@@ -100,7 +100,8 @@ export function isNavigationRequirementMet(
 }
 
 function satisfiesNavigationPermissions(required: StudioNavigationRequirement | undefined, granted: readonly string[] = []): boolean {
-  const available = granted.map(permission => normalizeRequirement(permission).normalize("NFC"));
+  const available = granted.filter(permission => permission === permission.trim())
+    .map(permission => normalizeRequirement(permission).normalize("NFC"));
   return asRequirementList(required).every(permission => {
     const key = normalizeRequirement(permission).normalize("NFC");
     if (available.includes(key) || available.includes("*")) return true;

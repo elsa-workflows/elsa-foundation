@@ -292,7 +292,7 @@ describe("navigation sections", () => {
       }))).toBe(true);
     }
     expect(hasDiagnostics(getStudioNavigation([tool], {
-      access: { authenticated: true, permissions: ["diagnostics/opentelemetry:read"] }
+      access: { authenticated: true, permissions: ["diagnostics/opentelemetry:read", " * ", "diagnostics/*:read "] }
     }))).toBe(false);
   });
 
