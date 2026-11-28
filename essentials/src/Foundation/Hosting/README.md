@@ -45,5 +45,7 @@ The module-management endpoints need `AddNuplaneAdmin()` and the host's `ManualR
 
 Host authors who previously registered `ShellActivationAttentionContributor` from
 `Elsa.Foundation.Hosting` should enable `AttentionApi` from `Elsa.Attention.Api` and remove
-the direct contributor registration. The feature uses the host's shared activation tracker.
+the direct contributor registration. Upgrade the host and `Elsa.Attention.Api` together so the
+feature can use the new shared activation tracker contract. If your feed inherits the sample
+Foundation pins, select an Attention API version from the matching release before upgrading.
 Enable `ModularityAttention` from the same package for catalog and schema diagnostics.
