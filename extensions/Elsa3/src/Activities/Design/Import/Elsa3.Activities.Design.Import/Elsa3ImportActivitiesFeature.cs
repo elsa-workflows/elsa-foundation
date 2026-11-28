@@ -1,6 +1,7 @@
 using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Api.AspNetCore;
+using Elsa.Api.Capabilities.Extensions;
 using Elsa.Events.Core.Extensions;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
@@ -44,6 +45,7 @@ public class Elsa3ImportActivitiesFeature : IWebShellFeature
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddElsaEndpoints();
+        services.AddApiCapabilitySource<Elsa3ImportApiCapabilitySource>();
         foreach (var source in WorkflowCollectionSourceTypes)
         {
             var type = Type.GetType(source)

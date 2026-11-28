@@ -15,6 +15,7 @@ namespace Elsa3.Activities.Design.Import.Endpoints;
 public static class ReusableActivityImportApi
 {
     internal const string OwnerId = "Elsa3.Activities.Design.Import";
+    internal const string CollectionsRoute = "migration/elsa3/reusable-activities/collections";
 
     public static void MapReusableActivityImportApi(IEndpointRouteBuilder endpoints)
     {
