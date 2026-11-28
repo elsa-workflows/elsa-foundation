@@ -2,11 +2,14 @@ using CShells.Features;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Constants;
 using Elsa.Activities.Http.Middleware;
+using Elsa.Activities.Http.StandaloneTriggers;
 using Elsa.Api.AspNetCore;
 using Elsa.Http.Core.Options;
 using Elsa.Activities.Http.Options;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -68,6 +71,58 @@ public sealed class KernelActivitiesHttpFeatureTests
         Assert.Equal(TimeSpan.FromSeconds(12), settings.SyncRequestTimeout);
         Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(HttpTestRunIngressMiddleware));
 
+    }
+
+    [Theory]
+    [InlineData("/gateway/hooks/", "/gateway/hooks/entry", true)]
+    [InlineData("/gateway/hooks/", "/GATEWAY/HOOKS/entry", true)]
+    [InlineData("/gateway/hooks/", "/gateway/hooks", false)]
+    [InlineData("/gateway/hooks/", "/gateway/hookset/entry", false)]
+    [InlineData("/gateway/hooks/", "/runtime/workflows/instances/some-execution", false)]
+    [InlineData("/", "/gateway/hooks/entry", false)]
+    public async Task StandaloneIngressResolvesMiddlewareOnlyUnderTheConfiguredMount(string mount, string path, bool matches)
+    {
+        var feature = new KernelActivitiesHttpFeature();
+        var services = new ServiceCollection();
+        feature.ConfigureServices(services);
+        services.Configure<HttpEndpointOptions>(options => options.BasePath = mount);
+        services.AddScoped<StandaloneHttpTriggerMiddleware>(_ => throw new InvalidOperationException("Probe handles activation."));
+        var factory = new StandaloneIngressProbeFactory();
+        services.AddSingleton<IMiddlewareFactory>(factory);
+        using var provider = services.BuildServiceProvider();
+        var app = new ApplicationBuilder(provider);
+        feature.UseMiddleware(app, environment: null);
+        app.Run(context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+            return Task.CompletedTask;
+        });
+
+        var context = new DefaultHttpContext { RequestServices = provider };
+        context.Request.Path = path;
+        await app.Build()(context);
+
+        Assert.Equal(matches ? 1 : 0, factory.Activations);
+        Assert.Equal(StatusCodes.Status204NoContent, context.Response.StatusCode);
+    }
+
+    private sealed class StandaloneIngressProbeFactory : IMiddlewareFactory
+    {
+        public int Activations { get; private set; }
+
+        public IMiddleware Create(Type middlewareType)
+        {
+            Assert.Equal(typeof(StandaloneHttpTriggerMiddleware), middlewareType);
+            Activations++;
+            return new PassThroughMiddleware();
+        }
+
+        public void Release(IMiddleware middleware) { }
+
+        private sealed class PassThroughMiddleware : IMiddleware
+        {
+            public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+        }
     }
 
     [Fact]

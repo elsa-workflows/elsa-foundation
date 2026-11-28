@@ -129,6 +129,9 @@ public sealed class KernelActivitiesHttpFeature : IShellFeature, IMiddlewareShel
         if (shellServices.IsService(typeof(HttpTestRunIngressMiddleware)))
             app.UseMiddleware<HttpTestRunIngressMiddleware>();
         if (shellServices.IsService(typeof(StandaloneHttpTriggerMiddleware)))
-            app.UseMiddleware<StandaloneHttpTriggerMiddleware>();
+            app.UseWhen(
+                static context => StandaloneHttpTriggerMiddleware.TryGetMountLength(context.Request.Path,
+                    context.RequestServices.GetRequiredService<IOptions<HttpEndpointOptions>>().Value.BasePath, out _),
+                static branch => branch.UseMiddleware<StandaloneHttpTriggerMiddleware>());
     }
 }
