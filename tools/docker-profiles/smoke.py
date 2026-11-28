@@ -276,6 +276,14 @@ def verify_lean_triggers(container, expected_types):
         raise RuntimeError(f"Lean Essentials omitted underlying trigger definitions: {sorted(missing_definitions)}")
 
     capabilities = {value["id"] for value in read_json(container, "/capabilities")["capabilities"]}
+    expects_trigger_api = bool(expected_types)
+    if ("elsa.api.standalone-triggers" in capabilities) != expects_trigger_api:
+        raise RuntimeError("Lean Essentials advertised the wrong standalone trigger API capability")
+    if not expects_trigger_api:
+        status, _, _ = request(container, "/runtime/standalone-trigger-types")
+        if status != 404:
+            raise RuntimeError(f"Lean Essentials served the standalone trigger catalog with HTTP {status}")
+
     expects_http = "http" in expected_types
     if ("elsa.http.workflow-endpoints" in capabilities) != expects_http:
         raise RuntimeError("Lean Essentials advertised the wrong authored HTTP endpoint capability")
@@ -478,14 +486,13 @@ def verify_profile(args):
                 smoke_migrated_files(args, directory)
             return
 
-        args.omit_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
         smoke(args)
         shell_file = read_image_file(args.image_id, "/app/shells.json")
         for trigger, feature_names in OPTIONAL_TRIGGER_FEATURES.items():
             mounted = copy.copy(args)
             enabled_types = OPTIONAL_TRIGGER_TYPES[trigger]
             mounted.expect_trigger = [*args.expect_trigger, *enabled_types]
-            mounted.omit_trigger = [name for name in args.omit_trigger if name not in enabled_types]
+            mounted.omit_trigger = [name for name in ALL_OPTIONAL_TRIGGER_TYPES if name not in enabled_types]
             mounted.shells = directory / f"{trigger}.json"
             if args.log:
                 mounted.log = args.log.with_suffix(f".{trigger}-enabled.log")
@@ -493,6 +500,7 @@ def verify_profile(args):
             features = composition["CShells"]["Shells"]["default"]["Features"]
             for name in OPTIONAL_TRIGGER_FEATURE_NAMES:
                 features.pop(name, None)
+            features["StandaloneTriggersApi"] = {}
             features.update({name: {} for name in feature_names})
             mounted.shells.write_text(json.dumps(composition))
             smoke(mounted)

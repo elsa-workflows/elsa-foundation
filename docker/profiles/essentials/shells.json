@@ -44,7 +44,7 @@
           "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
           "WorkflowsRuntimePreparedStandaloneSourcePump": {},
-          "StandaloneTriggersApi": {},
+          "StandaloneTriggersApi": false,
           "StandaloneEventTriggerAuthoring": false,
           "FoundationIdentityAbstractions": {},
           "FoundationIdentityAspNetCoreIdentity": {
