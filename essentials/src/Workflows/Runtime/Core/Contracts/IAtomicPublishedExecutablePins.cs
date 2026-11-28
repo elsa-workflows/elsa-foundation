@@ -8,7 +8,7 @@ internal interface IAtomicPublishedExecutablePins
 {
     bool CanShareTransaction(string connectionString);
 
-    ValueTask<bool> TryPinAndAdmitAsync(RuntimeKernelExecutablePin pin, WorkflowActivationSlot slot,
+    ValueTask<bool> TryPinAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
         WorkflowExecutableSourceReference source, Func<DbTransaction, CancellationToken, ValueTask<bool>> admit,
         CancellationToken budget, CancellationToken caller);
 }

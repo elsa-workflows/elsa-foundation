@@ -16,6 +16,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal abstract class KernelShellStorage
 {
     internal bool AtomicPostgresAdmission { get; set; }
+    internal bool AtomicPostgresFirstTurn { get; set; }
     internal virtual string? AtomicAdmissionConnectionString => null;
     internal virtual IProtectedRootStarts BindAtomicPublishedStarts(BoundScope scope, KernelExecutableProtection protection) =>
         throw new InvalidOperationException("Atomic admission requires the PostgreSQL kernel.");

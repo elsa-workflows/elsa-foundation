@@ -1,7 +1,12 @@
+using System.Data.Common;
 using Kernel.EntityFramework;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Foundation.Hosting;
+
+internal delegate ValueTask<bool> ProtectInlineCommitAsync(IReadOnlyList<PendingRootStart> starts,
+    Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token);
+
 
 /// <summary>The owner's observed outcome for a qualified inline root start.</summary>
 public enum InlineStartDisposition { Volatile, Committed, Refused, Unavailable, Unknown }
@@ -24,6 +29,8 @@ public readonly record struct InlineHeldStartOutcome(InlineStartOutcome Start, C
 public sealed class InlineRootRequests(Contract.BoundScope scope, string actorType,
     Func<Contract.StartSpec, object, bool> validate, ProtectRootStartAsync protect)
 {
+    internal ProtectInlineCommitAsync? AtomicPrimaryProtection { get; init; }
+
     private readonly object _gate = new();
     private readonly Contract.BoundScope? _additionalScope;
     private readonly Func<Contract.ActorStatus, bool>? _allowAdditionalWriteFreeCompletion;
@@ -53,7 +60,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         return store.EnableInlinePromotionAsync(scope,
             (spec, material) => spec.Model == actorType &&
                 validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), material),
-            protect, TimeSpan.FromHours(1), token, _additionalScope, _allowAdditionalWriteFreeCompletion);
+            protect, TimeSpan.FromHours(1), token, _additionalScope, _allowAdditionalWriteFreeCompletion, AtomicPrimaryProtection);
     }
 
     internal void Attach(EfStore store, Worker worker, Action<Kernel.Runtime.InstanceRef> wake, HeldRootRequests? replies = null)
@@ -89,6 +96,11 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     /// <summary>Offers an exact start and its trusted local material to this owner, then observes its outcome.</summary>
     public ValueTask<InlineStartOutcome> StartAsync(string operationId, Contract.StartSpec start, object material,
         CancellationToken token) => StartCoreAsync(scope, operationId, start, material, null, token);
+
+    internal ValueTask<InlineStartOutcome> StartCommittedAsync(string operationId, Contract.StartSpec start, object material,
+        CancellationToken token) => AtomicPrimaryProtection is not null && !start.Ephemeral
+        ? StartCoreAsync(scope, operationId, start with { Ephemeral = true }, material, null, token, requiresCommit: true)
+        : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Refused));
 
     /// <summary>Offers an exact start and its trusted local material to the additional scope bound at composition.</summary>
     /// <remarks>Settlement of an accepted owner receipt continues when the caller stops waiting.</remarks>
@@ -176,9 +188,10 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     }
 
     private async ValueTask<InlineStartOutcome> StartCoreAsync(Contract.BoundScope selectedScope, string operationId,
-        Contract.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle, CancellationToken token)
+        Contract.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle, CancellationToken token,
+        bool requiresCommit = false)
     {
-        var offer = Offer(selectedScope, operationId, start, material, settle, token);
+        var offer = Offer(selectedScope, operationId, start, material, settle, token, requiresCommit: requiresCommit);
         if (offer.Receipt is not { } receipt)
         {
             // Before the queue accepts work, a cancelled caller still has a definite no-actor outcome.
@@ -201,7 +214,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
 
     private InlineOffer Offer(Contract.BoundScope selectedScope,
         string operationId, Contract.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
-        CancellationToken token, HeldRootRequest? held = null)
+        CancellationToken token, HeldRootRequest? held = null, bool requiresCommit = false)
     {
         if (token.IsCancellationRequested) return new(new(InlineStartDisposition.Unavailable));
         if (start.Type != actorType || EfStore.CreateInlineRootSpec(operationId, start) is not { } trusted || !validate(start, material))
@@ -217,7 +230,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
                 return new(new(InlineStartDisposition.Unavailable)
                     { RefusalReason = admission.Reason, RetryAfter = admission.RetryAfter });
             }
-            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted, material, owner.Wake, selectedScope, held) is not { } admitted)
+            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted with { RequiresInlineCommit = requiresCommit }, material, owner.Wake, selectedScope, held) is not { } admitted)
                 return new(new(InlineStartDisposition.Unavailable));
             // Queued authored work spends its start permit even if it finishes without a checkpoint.
             attempt.Committed();

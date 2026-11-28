@@ -151,18 +151,27 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         }
     }
 
-    internal async ValueTask<bool> ProtectAndCommitAsync(PendingRootStart start,
+    internal ValueTask<bool> ProtectAndCommitAsync(PendingRootStart start,
+        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token, CancellationToken caller) =>
+        ProtectAndCommitAsync([start], write, token, caller);
+
+    internal ValueTask<bool> ProtectInlineCommitAsync(IReadOnlyList<PendingRootStart> starts,
+        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token) =>
+        ProtectAndCommitAsync(starts, write, token, token);
+
+    private async ValueTask<bool> ProtectAndCommitAsync(IReadOnlyList<PendingRootStart> starts,
         Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token, CancellationToken caller)
     {
-        if (scope.Value != actors.Tenant || start.Tenant != actors.Tenant ||
-            KernelExecutableSelection.Read(start.Type, start.TypeData) is not { Executable: { } exact, PublishedStart: not null } selected)
+        if (starts.Count == 0 || scope.Value != actors.Tenant ||
+            KernelExecutableSelection.Read(starts[0].Type, starts[0].TypeData) is not { Executable: { } exact, PublishedStart: not null } selected ||
+            starts.Any(start => start.Tenant != actors.Tenant || start.Type != starts[0].Type || start.TypeData != starts[0].TypeData))
             return false;
-        var pin = new RuntimeKernelExecutablePin(scope, actors.Tenant, start.Actor.Id, exact, start.Issuance);
+        var pins = starts.Select(start => new RuntimeKernelExecutablePin(scope, actors.Tenant, start.Actor.Id, exact, start.Issuance)).ToArray();
         var shared = new SharedAdmission(write, caller);
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            try { return await TryPinAsync([pin], token, selected, shared); }
+            try { return await TryPinAsync(pins, token, selected, shared); }
             catch (Exception error) when (error is WorkflowExecutableDependencyGraphException or InvalidDataException)
             {
                 logger.LogWarning(error, "Atomic executable protection refused the selected identity for tenant {Tenant}.", actors.Tenant);
@@ -253,7 +262,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         if (slot is null || slot.SlotId != publication.SlotId || slot.ActiveActivationId != publication.ActivationId ||
             slot.Revision != publication.SlotRevision) return false;
         if (shared is { } atomic)
-            return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins.Single(), slot, source, atomic.Write,
+            return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins, slot, source, atomic.Write,
                 bounded.Token, atomic.Caller);
         return pins.Count == 1
             ? await store.TryPinPublishedAsync(pins.Single(), slot, source, bounded.Token)

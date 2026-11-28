@@ -44,10 +44,10 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         context.Database.ProviderName == EfProviderNames.PostgreSql &&
         string.Equals(context.Database.GetConnectionString(), connectionString, StringComparison.Ordinal);
 
-    ValueTask<bool> IAtomicPublishedExecutablePins.TryPinAndAdmitAsync(RuntimeKernelExecutablePin pin, WorkflowActivationSlot slot,
+    ValueTask<bool> IAtomicPublishedExecutablePins.TryPinAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
         WorkflowExecutableSourceReference source, Func<DbTransaction, CancellationToken, ValueTask<bool>> admit,
         CancellationToken budget, CancellationToken caller) =>
-        TryPinPublicationAsync([pin], slot, source, budget, new(admit, caller));
+        TryPinPublicationAsync(pins, slot, source, budget, new(admit, caller));
 
     private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, CancellationToken Caller);
 
@@ -177,7 +177,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
                 var current = await ReadBatchAsync(desired, cancellationToken);
                 if (current.Released) return false;
                 if (current.Missing.Count == 0) return true;
-                if (!await material.TryShareLockDependencyFreeRootAsync(current.Missing.Single().Executable, cancellationToken)) return null;
+                if (!await material.TryShareLockDependencyFreeRootAsync(Roots(current.Missing).Single(), cancellationToken)) return null;
                 return await StageAndCommitAsync(transaction, current.Missing, [], true, cancellationToken);
             }
             finally { context.ChangeTracker.Clear(); }

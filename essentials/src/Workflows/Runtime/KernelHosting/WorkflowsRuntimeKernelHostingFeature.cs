@@ -67,6 +67,13 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         Category = "Persistence")]
     public bool AtomicPostgresAdmission { get; set; }
 
+    /// <summary>Qualifies a bounded synchronous first turn for selected published Balanced workflows.</summary>
+    [ManifestSetting(DisplayName = "Atomic PostgreSQL first turn",
+        Description = "Run eligible published Balanced workflows synchronously and commit their first turn with executable protection.",
+        Category = "Persistence")]
+    public bool AtomicPostgresFirstTurn { get; set; }
+
+
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's kernel ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
 
@@ -107,6 +114,9 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         var storage = KernelShellStorage.Create(Provider, SqlitePath, PostgresConnectionString, publisherScope,
             ActorUserTaskWaits, UpgradeActorStoreFormat);
         storage.AtomicPostgresAdmission = AtomicPostgresAdmission;
+        if (AtomicPostgresFirstTurn && (!AtomicPostgresAdmission || storage.AtomicAdmissionConnectionString is null || !storage.TakesPreparedStarts))
+            throw new InvalidOperationException("The synchronous first turn requires shared PostgreSQL admission and protected published starts.");
+        storage.AtomicPostgresFirstTurn = AtomicPostgresFirstTurn;
         PreparedStandaloneHttpFanOut = storage.TakesRetainedHttpResponse;
         PreparedStandaloneHttpResponses = storage.TakesRetainedHttpResponse;
         ConfigureServices(services, storage, protectChildExecutables: storage.TakesPreparedStarts);
@@ -208,7 +218,8 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
                 var runtime = sp.GetRequiredService<KernelShellRuntime>();
                 var dispatcher = new KernelPublishedRunDispatcher(sp.GetRequiredService<IServiceScopeFactory>(),
                     sp.GetRequiredService<KernelServing>(), persistenceScope, runtime.StartPublishedAsync,
-                    storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null, storage.AtomicPostgresAdmission);
+                    storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null, storage.AtomicPostgresAdmission,
+                    storage.AtomicPostgresFirstTurn ? runtime.StartDurableInlinePublishedAsync : null);
                 return new WorkflowExecutionStartService(dispatcher, tenant.Tenant, sp.GetService<IHttpContextAccessor>(),
                     sp.GetService<NormalizedPrincipalValidator>());
             }));

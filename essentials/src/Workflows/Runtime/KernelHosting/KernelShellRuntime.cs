@@ -144,10 +144,16 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             var recordCompletion = runtime.ServiceProvider.GetRequiredService<PersistenceModeOptions>().RecordCompletion;
             inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync,
                 testTenant ?? throw new InvalidOperationException("Inline Test Runs require the isolated tenant."),
-                status => !recordCompletion && status == ActorStatus.Finished);
+                status => !recordCompletion && status == ActorStatus.Finished)
+            {
+                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null
+            };
         }
-        else if (storage.TakesInlineStarts)
-            inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync);
+        else if (storage.TakesInlineStarts || storage.AtomicPostgresFirstTurn)
+            inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync)
+            {
+                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null
+            };
 
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
@@ -366,6 +372,15 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         token.ThrowIfCancellationRequested();
         return Volatile.Read(ref _publishedInlineStarts) is { } inline
             ? inline.Requests.StartAsync(operationId, start, inline.Model.CaptureInlineMaterial(executable), token)
+            : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable));
+    }
+
+    internal ValueTask<InlineStartOutcome> StartDurableInlinePublishedAsync(string operationId, StartSpec start, Workflow executable,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return Volatile.Read(ref _publishedInlineStarts) is { } inline
+            ? inline.Requests.StartCommittedAsync(operationId, start, inline.Model.CaptureInlineMaterial(executable), token)
             : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable));
     }
 
