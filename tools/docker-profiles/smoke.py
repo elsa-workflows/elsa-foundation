@@ -38,6 +38,7 @@ OPTIONAL_TRIGGER_ACTIVITIES = {
     "cron": "Elsa.Activities.Scheduling.Activities.Cron",
     "timer": "Elsa.Activities.Scheduling.Activities.Timer",
 }
+STANDALONE_TRIGGER_CAPABILITY = "elsa.api.standalone-triggers"
 ALL_OPTIONAL_TRIGGER_TYPES = [kind for family in OPTIONAL_TRIGGER_TYPES.values() for kind in family]
 OPTIONAL_TRIGGER_FEATURE_NAMES = {name for group in OPTIONAL_TRIGGER_FEATURES.values() for name in group}
 
@@ -186,7 +187,9 @@ def run_workflow(container, args):
     if args.expect_trigger or args.omit_trigger:
         path = "/runtime/standalone-trigger-types"
         status, body, _ = request(container, path)
-        if status == 404 and not args.expect_trigger and args.variant == LEAN and args.shells is None:
+        if (status == 404 and not args.expect_trigger and all(
+                item["id"] != STANDALONE_TRIGGER_CAPABILITY
+                for item in read_json(container, "/capabilities")["capabilities"])):
             trigger_types = []
         elif 200 <= status < 300:
             trigger_types = sorted({item["typeKey"] for item in json.loads(body)["items"]})
@@ -283,7 +286,7 @@ def verify_lean_triggers(container, expected_types):
 
     capabilities = {value["id"] for value in read_json(container, "/capabilities")["capabilities"]}
     expects_trigger_api = bool(expected_types)
-    if ("elsa.api.standalone-triggers" in capabilities) != expects_trigger_api:
+    if (STANDALONE_TRIGGER_CAPABILITY in capabilities) != expects_trigger_api:
         raise RuntimeError("Lean Essentials advertised the wrong standalone trigger API capability")
     if not expects_trigger_api:
         status, _, _ = request(container, "/runtime/standalone-trigger-types")
