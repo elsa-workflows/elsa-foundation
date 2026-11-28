@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Kernel.EntityFramework;
+using Kernel.Foundation.Postgres;
 using Kernel.Native.Preview;
 using Microsoft.EntityFrameworkCore;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
@@ -13,6 +14,50 @@ internal static class PostgresRootWorkerChecks
     // An ASCII value large enough to exercise the checkpoint envelope while leaving the
     // workflow's state framing and terminal header room to grow.
     private const int LargeApprovalLength = 16_410_000;
+
+    internal static async Task<int> RunCreatorMarksAsync()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var stop = limit.Token;
+        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
+        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType, protectsStarts: true);
+        await using var db = Open();
+        if (!await PostgresFixtureDatabase.IsEmptyAsync(db, stop))
+            throw new InvalidOperationException("Creator marks require an empty fixture database.");
+        var store = new EfStore(Open, postgres: true);
+        await store.CreateAsync(1);
+        await store.InstallPreviewRootSchemaAsync(stop);
+        await store.EnableRootSelfSendsAsync(stop);
+        await store.EnableRootJobsAsync(stop);
+        await store.EnableRootChildrenAsync(stop);
+        store.BindWorkerNode();
+        var ingress = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var spec = PublicActor.Start(NativeExecutionModel.Start(DirectApprovalWorkflow.Definition, Modes.Balanced));
+        var lease = TimeSpan.FromSeconds(30);
+        var (first, second) = (await AdmitAsync("first"), await AdmitAsync("second"));
+        var fence = (await store.TakeAsync([0], "creator-marks", lease, stop)).Taken.Single();
+        var batch = CommitBatch.Owned([fence], lease, false, [], [first, second], []);
+
+        await db.Messages.Where(row => row.Id == second.Id).ExecuteUpdateAsync(change => change.SetProperty(row => row.Done, true), stop);
+        if ((await store.CommitAsync(batch, stop)).Landed ||
+            await db.Messages.Where(row => row.Id == first.Id).Select(row => row.Seen).SingleAsync(stop) != 0)
+            throw new InvalidOperationException("A missing eligible creator must roll back the other creator's mark.");
+        await db.Messages.Where(row => row.Id == second.Id).ExecuteUpdateAsync(change => change.SetProperty(row => row.Done, false), stop);
+        if (!(await store.CommitAsync(batch, stop)).Landed ||
+            await db.Messages.CountAsync(row => (row.Id == first.Id || row.Id == second.Id) && row.Seen == fence.Epoch && row.Trial == 0, stop) != 2)
+            throw new InvalidOperationException("Both creators must be marked under the same fence without changing Trial.");
+        Console.WriteLine("Creator Seen writes batch atomically; a missing eligible row rolls back the other mark.");
+        return 0;
+
+        async Task<InboxKey> AdmitAsync(string operation)
+        {
+            var receipt = await ingress.AdmitAsync("marks", operation, new(spec.Type, spec.TypeData, spec.Input), cancellationToken: stop);
+            var root = await ingress.ResolveAsync("marks", receipt.Reference, stop) ?? throw new InvalidOperationException("Missing birth.");
+            return new InboxKey("root:" + root.Id);
+        }
+    }
 
     internal static async Task<int> RunAsync(string phase, string? reference, string mode = Modes.Balanced)
     {

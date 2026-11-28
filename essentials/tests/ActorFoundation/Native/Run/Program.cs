@@ -447,6 +447,7 @@ if (args is ["pg-root-worker", "budget-birth", var budgetMode] && budgetMode is 
 if (args is ["pg-root-worker", "budget-restart", var budgetReference])
     return await PostgresRootWorkerChecks.RunAsync("budget-restart", budgetReference);
 if (args is ["pg-root-worker", "birth"]) return await PostgresRootWorkerChecks.RunAsync("birth", null);
+if (args is ["pg-root-worker", "creator-marks"]) return await PostgresRootWorkerChecks.RunCreatorMarksAsync();
 if (args is ["pg-root-worker", var phase and ("restart" or "bounds"), var reference]) return await PostgresRootWorkerChecks.RunAsync(phase, reference);
 if (args is ["deadlines"]) return await Deadlines.RunAsync();
 if (args is ["smoke"]) return await Smoke.RunAsync();

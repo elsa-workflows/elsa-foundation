@@ -354,6 +354,36 @@ public sealed partial class EfStore
         }
     }
 
+    // The owner still commits Seen before any of these inputs can enter a turn. Each creator keeps
+    // its own fence and qualified address, and a missing row refuses the whole batch.
+    private sealed record PostgresCreatorMarks(string[] Ids, string[] Actors, int[] Partitions, long[] Epochs,
+        PostgresRootAdmission.PinnedMarkSource? Source) : QualifiedRootCheckpoint(0)
+    {
+        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
+        {
+            FormattableString mark = $"""
+                UPDATE "Messages" AS m SET "Seen" = wanted.epoch
+                FROM unnest({Ids}::text[], {Actors}::text[], {Partitions}::integer[], {Epochs}::bigint[])
+                    AS wanted(id, actor, partition, epoch)
+                WHERE m."Id" = wanted.id AND m."Target" = wanted.actor AND m."Partition" = wanted.partition
+                    AND m."InboxScope" = 0 AND m."EventMatch" IS NULL AND NOT m."Done"
+                """;
+            if (Source is { } source)
+            {
+                var guarded = mark.Format + "\n" + """
+                    AND m.tableoid::bigint = {4} AND EXISTS (
+                        SELECT 1 FROM "KernelStoreVersions" v JOIN pg_catalog.pg_class c ON c.oid = v.tableoid
+                        WHERE v."Id" = {5} AND c.oid::bigint = {6} AND c.relnamespace::bigint = {7}
+                            AND c.oid = pg_catalog.to_regclass('"KernelStoreVersions"')
+                    )
+                    """;
+                mark = FormattableStringFactory.Create(guarded,
+                    [.. mark.GetArguments(), (long)source.Messages, StoreVersionEntity.MarkerId, (long)source.Marker, (long)source.Namespace]);
+            }
+            return await db.Database.ExecuteSqlInterpolatedAsync(mark, cancellationToken) == Ids.Length;
+        }
+    }
+
     private sealed record TerminalRootInputs(WorkerRoot Root, IReadOnlyList<InboxKey> Keys, FoundationSelfIssuer? Issue,
         Message? HeldOperator, string[] SettledJobs, Func<string, CreationAddress, string>? ChildReference,
         Func<string, string>? ChildHandle) : QualifiedRootCheckpoint(0)
@@ -467,7 +497,7 @@ public sealed partial class EfStore
                 checkFence ? fences : null, token);
             if (matches.Any(root => !Scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition)) throw RootShape();
             var roots = new WorkerRoots(Scope.FixedPartition, matches);
-            var checkpoints = Store.WorkerCheckpoints(PrepareWorkerMarks(roots, Batch, fences.ToDictionary(fence => fence.Partition), source), [], []);
+            var checkpoints = Store.WorkerCheckpoints(Store.PrepareWorkerMarks(roots, Batch, fences.ToDictionary(fence => fence.Partition), source), [], []);
             return (checkpoints, checkFence, fenceTime);
         }
 
@@ -636,9 +666,19 @@ public sealed partial class EfStore
         return new(scope.FixedPartition, found);
     }
 
-    private static List<QualifiedRootCheckpoint> PrepareWorkerMarks(WorkerRoots roots, CommitBatch batch,
+    private List<QualifiedRootCheckpoint> PrepareWorkerMarks(WorkerRoots roots, CommitBatch batch,
         IReadOnlyDictionary<int, PartitionFence> byPartition, PostgresRootAdmission.PinnedMarkSource? postgresSource = null)
     {
+        if (postgres && batch.Seen.Count > 1 && batch.Trial.Count == 0 &&
+            batch.Seen.All(key => key is { Scope: 0, Match: null } && key.Id.StartsWith("root:", StringComparison.Ordinal)))
+        {
+            var bindings = batch.Seen.Select(roots.ForInput).ToArray();
+            var epochs = bindings.Select(root => byPartition.TryGetValue(root.Partition, out var fence)
+                ? fence.Epoch : throw RootShape()).ToArray();
+            return [new PostgresCreatorMarks(batch.Seen.Select(key => key.Id).ToArray(),
+                bindings.Select(root => root.Actor).ToArray(), bindings.Select(root => root.Partition).ToArray(), epochs, postgresSource)];
+        }
+
         var seen = batch.Seen.ToLookup(roots.ForInput);
         var trials = batch.Trial.ToLookup(roots.ForInput);
         var commands = new List<QualifiedRootCheckpoint>();

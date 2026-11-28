@@ -522,7 +522,7 @@ public static partial class PostgresPreviewHosting
             error => Volatile.Read(ref reporter)?.RecordLoopError(error), cancellationToken);
         var workers = new WorkerOptions
         {
-            Partitions = partitions, Backlog = pressure?.Backlog,
+            Partitions = partitions, Backlog = pressure?.Backlog, PollWokenPartitions = wake is not null,
             OnDrainStoreError = error => Volatile.Read(ref reporter)?.RecordLoopError(error)
         };
         var host = DurableHost.ForNode(node, watched, adapter, partitions, replies is null ? workers : workers with { Transport = replies });
