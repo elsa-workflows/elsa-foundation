@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.UserTasks;
@@ -16,6 +17,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
     DisplayName = "User Task Journal and Forms EF Core Persistence",
     Description = "Reads the durable user task journal and stores reusable form drafts and versions.",
     DependsOn = new object[] { "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence" })]
+[UsesEfModule("Workflows.Runtime")]
 public sealed class RuntimeUserTaskArchiveEntityFrameworkCoreFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)

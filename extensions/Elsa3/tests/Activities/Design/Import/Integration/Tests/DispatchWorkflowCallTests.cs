@@ -25,7 +25,8 @@ public sealed class DispatchWorkflowCallTests
         var problem = await published.Content.ReadAsStringAsync();
 
         Assert.True(published.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.BadRequest, problem);
-        Assert.Contains("CancelChildOnParentCancellation", problem, StringComparison.Ordinal);
+        Assert.True(problem.Contains("CancelChildOnParentCancellation", StringComparison.Ordinal), problem);
+        Assert.Contains("this host always cancels a waited child with its parent", problem, StringComparison.Ordinal);
         Assert.Null(await host.ActivePublicationAsync(callerFixture));
     }
 }
