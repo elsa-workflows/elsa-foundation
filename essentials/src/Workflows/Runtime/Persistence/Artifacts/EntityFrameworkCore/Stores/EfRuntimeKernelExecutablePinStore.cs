@@ -249,8 +249,18 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             var pending = missing.Select(Create).OrderBy(row => row.Id, StringComparer.Ordinal).ToArray();
             if (pending.Length > 0)
             {
-                await AssignOrdinalsAsync(scope, pending, token, lockAllocation: shareLock);
-                context.KernelExecutablePins.AddRange(pending);
+                var written = shared?.CanCommit is not null && shareLock
+                    ? await TryInsertSharedPinsAsync(scope, pending, token)
+                    : null;
+                if (written is { } count)
+                {
+                    if (count != pending.Length) return false;
+                }
+                else
+                {
+                    await AssignOrdinalsAsync(scope, pending, token, lockAllocation: shareLock);
+                    context.KernelExecutablePins.AddRange(pending);
+                }
             }
             await context.SaveChangesAsync(token);
             if (shared is { CanCommit: null } oneWay && !await oneWay.Write(transaction.GetDbTransaction(), token)) return false;
