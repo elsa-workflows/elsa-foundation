@@ -4,7 +4,7 @@ public sealed partial class EfStore
 {
     // The owning transaction verifies its exact append independently of the projector. The row
     // may already have been retired in the same transaction, in which case its indexes cascade.
-    private static string PostgresPlaybackValidationBody(bool reuseObservations) => ("\n" + $"""
+    private static string PostgresPlaybackValidationBody(bool reuseObservations, string? observations = null) => ("\n" + $"""
         BEGIN
             IF NOT EXISTS (
                 SELECT 1 FROM pg_catalog.pg_class selected
@@ -17,7 +17,7 @@ public sealed partial class EfStore
                     AND (NOT EXISTS (
                             SELECT 1 FROM "{SequencedJournalName}" live
                             WHERE live."Partition" = NEW."Partition" AND live."Position" = NEW."Position")
-                        OR ({PostgresPlaybackAppendMatches(reuseObservations)}))
+                        OR ({PostgresPlaybackAppendMatches(reuseObservations, observations)}))
             ) THEN
                 RAISE EXCEPTION 'The retained Playback projection does not match its journal append'
                     USING ERRCODE = '23514', CONSTRAINT = '{PlaybackScopeGuard}';
@@ -35,6 +35,8 @@ public sealed partial class EfStore
 
     private static readonly Lazy<string> PostgresPlaybackValidatorDigest = new(() =>
         PostgresPlaybackDigest(PostgresPlaybackValidationBody(reuseObservations: true)));
+    private static readonly Lazy<string> PreviousPostgresPlaybackValidatorDigest = new(() =>
+        PostgresPlaybackDigest(PostgresPlaybackValidationBody(reuseObservations: true, PostgresPlaybackObservations)));
     private static readonly Lazy<string> LegacyPostgresPlaybackValidatorDigest = new(() =>
         PostgresPlaybackDigest(PostgresPlaybackValidationBody(reuseObservations: false)));
 
@@ -47,10 +49,11 @@ public sealed partial class EfStore
                 AND guard.tgconstraint <> 0 AND guard.tgdeferrable AND guard.tginitdeferred
                 AND guard.tgqual IS NULL AND guard.tgnargs = 0 AND body.proconfig IS NULL AND NOT body.prosecdef
                 AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(body.prosrc, 'UTF8')), 'hex') IN
-                    ('{PostgresPlaybackValidatorDigest.Value}', '{LegacyPostgresPlaybackValidatorDigest.Value}'))
+                    ('{PostgresPlaybackValidatorDigest.Value}', '{PreviousPostgresPlaybackValidatorDigest.Value}',
+                     '{LegacyPostgresPlaybackValidatorDigest.Value}'))
         """;
 
-    private static string PostgresPlaybackAppendMatches(bool reuseObservations)
+    private static string PostgresPlaybackAppendMatches(bool reuseObservations, string? decoded)
     {
         var observations = reuseObservations ? "SELECT * FROM observations" : PostgresPlaybackObservations;
         var matches = $"""
@@ -74,7 +77,7 @@ public sealed partial class EfStore
                 """)}
             """;
         return reuseObservations ? $"""
-            WITH observations AS MATERIALIZED ({PostgresPlaybackObservations})
+            WITH observations AS MATERIALIZED ({decoded ?? PostgresPlaybackRecordObservations})
             SELECT {matches}
             """ : matches;
     }
