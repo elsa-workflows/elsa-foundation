@@ -78,7 +78,7 @@ const activityDefinitionWorkspace: StudioRouteWorkspaceOptions = {
   }
 };
 
-const elsa3ImportRequirements = [{ id: "elsa.api.elsa3-import", contractVersion: "1", relations: ["import-collections"] }];
+const elsa3ImportRequirements = [{ id: "elsa.api.elsa3-import", contractVersion: "1", relations: ["import-collections", "apply-drafts"] }];
 const elsa3ImportPath = "/workflows/activity-definitions/import-elsa3";
 
 export function register(api: ElsaStudioModuleApi) {

@@ -31,7 +31,7 @@ namespace Elsa3.Activities.Design.Import;
     // The Tasks feature runs the recurring sweep that deletes expired collection uploads. The importer judges every
     // activity node it maps through the credential-literal rule, which WorkflowDesignValidations
     // registers.
-    DependsOn = new object[] { "Elsa3Mapping", "Tasks", "WorkflowDesignValidations" }
+    DependsOn = new object[] { "ApiCapabilities", "Elsa3Mapping", "Tasks", "WorkflowDesignValidations" }
 )]
 public class Elsa3ImportActivitiesFeature : IWebShellFeature
 {

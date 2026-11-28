@@ -162,7 +162,7 @@ describe("workflows module", () => {
     expect(nodes[2].position.x).toBe(600);
   });
 
-  it("requires the Elsa 3 collection upload capability for importer navigation and bookmarks", () => {
+  it("requires Elsa 3 collection upload and draft apply for importer navigation and bookmarks", () => {
     const api = testApi();
     const capabilities = capabilityDocument();
     const session = {
@@ -183,11 +183,16 @@ describe("workflows module", () => {
       expect(evaluateBackendRequirements(session, entry?.requiresBackend).state).toBe("unavailable");
     }
 
-    capabilities.capabilities.push({
+    const importCapability = {
       id: "elsa.api.elsa3-import",
       contractVersion: "1",
       links: [{ rel: "import-collections", href: "migration/elsa3/reusable-activities/collections" }]
-    });
+    };
+    capabilities.capabilities.push(importCapability);
+    for (const entry of entries)
+      expect(evaluateBackendRequirements(session, entry?.requiresBackend).state).toBe("unavailable");
+
+    importCapability.links.push({ rel: "apply-drafts", href: "migration/elsa3/reusable-activities/collections/{collectionHandle}/apply-drafts" });
     for (const entry of entries)
       expect(evaluateBackendRequirements(session, entry?.requiresBackend).state).toBe("available");
   });
