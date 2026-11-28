@@ -50,7 +50,6 @@ using Elsa.Locking.Database;
 using Elsa.Locking.FileSystem;
 using Elsa.Mediator;
 using Elsa.Modularity.Api;
-using Elsa.Modularity.Api.Attention;
 using Elsa.Modularity.Api.ModuleManagement;
 using Elsa.Modularity.Core.Contracts;
 using Elsa.Modularity.EntityFramework.Extensions;
@@ -378,7 +377,6 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Workflows.Design.Validations.WorkflowDesignValidationsFeature).Assembly,
 
             typeof(ModularityApiFeature).Assembly,
-            typeof(ModularityAttentionFeature).Assembly,
             typeof(SecretsAttentionFeature).Assembly,
             typeof(ConnectionsFeature).Assembly,
             typeof(Elsa.Decisions.DecisionsFeature).Assembly,

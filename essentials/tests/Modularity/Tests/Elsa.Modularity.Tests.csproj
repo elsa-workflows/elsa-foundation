@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../../extensions/Attention/src/Api/Elsa.Attention.Api.csproj" />
     <ProjectReference Include="..\..\..\..\server\apps\Elsa.Workbench.Host\Elsa.Workbench.Host.csproj" />
     <ProjectReference Include="..\..\..\..\server\apps\Elsa.Foundation.Host\Elsa.Foundation.Host.csproj" />
     <ProjectReference Include="..\..\..\src\Modularity\Api\Elsa.Modularity.Api.csproj" />

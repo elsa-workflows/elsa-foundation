@@ -3,11 +3,10 @@ using System.Text;
 using Elsa.Attention.Core;
 using Elsa.Cluster.Core.Contracts;
 using Elsa.Cluster.Core.Models;
-using Elsa.Modularity.Api.Authorization;
 using Elsa.Modularity.Core.Contracts;
 using Elsa.Modularity.Core.Models;
 
-namespace Elsa.Modularity.Api.Attention;
+namespace Elsa.Attention.Api;
 
 /// <summary>
 /// Turns the feature catalog's problems into Attention items: a manifest that could not be read (critical), a missing
@@ -27,7 +26,7 @@ public sealed class ModularityAttentionContributor(
     public AttentionContributorDescriptor Descriptor { get; } = new(
         "modularity",
         "Module management",
-        ModuleManagementPermissionKeys.Read);
+        ShellActivationAttentionContributor.RequiredPermission);
 
     public async ValueTask<AttentionContribution> EvaluateAsync(
         AttentionContributorContext context,

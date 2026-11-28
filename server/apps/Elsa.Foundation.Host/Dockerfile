@@ -88,7 +88,6 @@ RUN dotnet restore server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj 
 # Now the host and shared infrastructure sources.
 COPY server/apps/Elsa.Foundation.Host/ server/apps/Elsa.Foundation.Host/
 COPY essentials/src/Api/AspNetCore/ essentials/src/Api/AspNetCore/
-COPY essentials/src/Attention/Core/ essentials/src/Attention/Core/
 COPY essentials/src/Caching/Core/ essentials/src/Caching/Core/
 COPY essentials/src/Cluster/Core/ essentials/src/Cluster/Core/
 COPY essentials/src/Cluster/EntityFrameworkCore/ essentials/src/Cluster/EntityFrameworkCore/

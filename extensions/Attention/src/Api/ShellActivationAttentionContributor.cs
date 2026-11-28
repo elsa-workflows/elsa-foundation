@@ -1,12 +1,12 @@
 using Elsa.Attention.Core;
-using Elsa.Foundation.Hosting;
+using Elsa.Modularity.Core.Contracts;
 
 namespace Elsa.Attention.Api;
 
 /// <summary>
 /// One Attention item for every recorded activation failure whose shell is not currently active: a warning for a fault, critical
 /// when an EF module refused activation and an operator has to resolve it. Its retry time describes the last selected decision;
-/// it does not promise another attempt after startup recovery ends (see <see cref="ShellActivationTracker"/>).
+/// it does not promise another attempt after startup recovery ends (see <see cref="IShellActivationDiagnostics"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,7 +25,7 @@ namespace Elsa.Attention.Api;
 /// reports, restated here because the host compiles no feature in.
 /// </para>
 /// </remarks>
-public sealed class ShellActivationAttentionContributor(ShellActivationTracker tracker) : IAttentionContributor
+public sealed class ShellActivationAttentionContributor(IShellActivationDiagnostics diagnostics) : IAttentionContributor
 {
     /// <summary>The permission of <c>ModuleManagementPermissionKeys.Read</c> in <c>Elsa.Modularity.Api</c>.</summary>
     public const string RequiredPermission = "module-management:read";
@@ -34,26 +34,26 @@ public sealed class ShellActivationAttentionContributor(ShellActivationTracker t
 
     public ValueTask<AttentionContribution> EvaluateAsync(AttentionContributorContext context, CancellationToken cancellationToken = default)
     {
-        var observedAt = tracker.TimeProvider.GetUtcNow();
-        AttentionItem[] items = [.. tracker.Failing().Select(failure => Item(failure, observedAt))];
+        var snapshot = diagnostics.Read();
+        AttentionItem[] items = [.. snapshot.Failures.Select(failure => Item(failure, snapshot.ObservedAt))];
         return ValueTask.FromResult(AttentionContribution.Ready(items));
     }
 
-    private static AttentionItem Item(ShellActivationFailure failure, DateTimeOffset observedAt)
+    private static AttentionItem Item(ShellActivationDiagnostic failure, DateTimeOffset observedAt)
     {
-        var refusal = failure.Refusal;
-        var cause = refusal is null
+        var refusingModule = failure.RefusingModule;
+        var cause = refusingModule is null
             ? $"Activation failed {failure.Attempts} time(s), the last with {failure.FailureType}; the host log has the exception. The last retry decision was due"
-            : $"EF module '{refusal.Module}' refused the activation ({refusal.Code}{(refusal.PendingMigrations.Count == 0 ? "" : $": {string.Join(", ", refusal.PendingMigrations)}")}), which an operator resolves. The last recheck decision was due";
+            : $"EF module '{refusingModule}' refused the activation ({failure.RefusalCode}{(failure.PendingMigrations.Count == 0 ? "" : $": {string.Join(", ", failure.PendingMigrations)}")}), which an operator resolves. The last recheck decision was due";
         const string currentReadiness = "Check live readiness: startup recovery may have ended after another activation path completed.";
         List<AttentionCorrelation> correlations = [new("shell", failure.Shell)];
-        if (refusal is not null)
-            correlations.Add(new("module", refusal.Module));
+        if (refusingModule is not null)
+            correlations.Add(new("module", refusingModule));
 
         return new(
             $"shell-activation:{failure.Shell}",
-            $"{failure.FailureType}:{refusal?.Code}",
-            refusal is null ? AttentionSeverity.Warning : AttentionSeverity.Critical,
+            $"{failure.FailureType}:{failure.RefusalCode}",
+            refusingModule is null ? AttentionSeverity.Warning : AttentionSeverity.Critical,
             $"Shell '{failure.Shell}' is not active",
             $"{cause} at {failure.NextAttemptAt:u}. {currentReadiness}",
             failure.FirstFailedAt,

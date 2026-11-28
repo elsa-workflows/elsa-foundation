@@ -1,3 +1,4 @@
+using Elsa.Modularity.Core.Contracts;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
@@ -56,7 +57,7 @@ public sealed class FoundationHostEagerActivationTests : IAsyncDisposable
         using var bareProvider = bareShell.BuildServiceProvider();
         Assert.Empty(bareProvider.GetServices<IAttentionContributor>());
 
-        var foundationShell = new ServiceCollection().AddSingleton(_tracker);
+        var foundationShell = new ServiceCollection().AddSingleton<IShellActivationDiagnostics>(_tracker);
         new AttentionApiFeature().ConfigureServices(foundationShell);
         using var foundationProvider = foundationShell.BuildServiceProvider();
         Assert.IsType<ShellActivationAttentionContributor>(Assert.Single(foundationProvider.GetServices<IAttentionContributor>()));

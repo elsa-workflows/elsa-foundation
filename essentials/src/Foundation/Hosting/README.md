@@ -40,9 +40,3 @@ if (moduleManagement.Enabled)
 ```
 
 The module-management endpoints need `AddNuplaneAdmin()` and the host's `ManualReconcileCoordinator` and `INuplaneAdminOperations` shared with shells, as `Elsa.Foundation.Host` composes them.
-
-## Cross-domain contributions
-
-This package implements a contributor contract from another domain:
-
-  - Catalog: none yet; the Attention domain has no `EXTENSION_POINTS.md`.

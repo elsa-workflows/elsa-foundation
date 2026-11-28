@@ -92,7 +92,6 @@ public sealed class HostProvidedPackagesGuardTests
             },
             ["Elsa.Foundation.Host"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["Elsa.Foundation.Hosting"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Caching.Core"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Cluster.Core"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Events.Core"] = FoundationHostSourceBuildVersion,
