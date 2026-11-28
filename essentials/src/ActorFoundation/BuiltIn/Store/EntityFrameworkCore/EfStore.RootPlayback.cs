@@ -163,16 +163,28 @@ public sealed partial class EfStore
 
     private static string PostgresPlaybackProjectorBody(bool descendants) => ("\n" + $"""
         BEGIN
+            WITH observations AS MATERIALIZED ({PostgresPlaybackObservations}), inserted AS (
+                {PlaybackInsert("SELECT * FROM observations", bounded: descendants)}
+            )
+            {PlaybackInvalidInsert("SELECT * FROM observations")};{(descendants ? $"\n    {PostgresPlaybackScopeInsert};" : "")}
+            RETURN NULL;
+        END
+        """ + "\n").ReplaceLineEndings("\n");
+
+    private static string LegacyPostgresPlaybackProjectorBody(bool descendants) => ("\n" + $"""
+        BEGIN
             {PlaybackInsert(PostgresPlaybackObservations, bounded: descendants)};
             {PlaybackInvalidInsert(PostgresPlaybackObservations)};{(descendants ? $"\n    {PostgresPlaybackScopeInsert};" : "")}
             RETURN NULL;
         END
         """ + "\n").ReplaceLineEndings("\n");
 
-    // PostgreSQL keeps the source between the dollar quotes. Qualify that same canonical body
-    // so a restore or CREATE OR REPLACE cannot silently leave materialization stale.
+    // PostgreSQL stores the exact trigger body. Accept the original and optimized bodies so
+    // existing database installs keep their qualified projector and independent validator.
     private static readonly Lazy<string> PostgresPlaybackScopeProjectorDigest = new(() =>
         PostgresPlaybackDigest(PostgresPlaybackProjectorBody(descendants: true)));
+    private static readonly Lazy<string> LegacyPostgresPlaybackScopeProjectorDigest = new(() =>
+        PostgresPlaybackDigest(LegacyPostgresPlaybackProjectorBody(descendants: true)));
 
     private static string PostgresPlaybackDigest(string body) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(body)));
