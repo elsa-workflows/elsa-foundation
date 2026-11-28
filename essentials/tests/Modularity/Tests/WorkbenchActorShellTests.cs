@@ -28,7 +28,7 @@ public sealed class WorkbenchActorShellTests
     }
 
     /// <summary>A shell's toolbox as configuration leaves it: one set of its own, excluded; and the host's toolbox rule.</summary>
-    private static IReadOnlyCollection<string> Addable(bool servesOnKernel)
+    private static IReadOnlyCollection<string> Addable(bool servesOnKernel, bool decisions = false)
     {
         var services = new ServiceCollection();
         new ActivitiesDesignApiFeature().ConfigureServices(services);
@@ -37,7 +37,11 @@ public sealed class WorkbenchActorShellTests
             options.Sets["mine"] = ["Custom.Hidden"];
             options.Exclude.Sets = ["mine"];
         });
-        if (servesOnKernel) services.AddSingleton<IWorkflowTriggerBindingExtractor, KernelTriggerBindingExtractor>();
+        if (servesOnKernel)
+        {
+            services.AddSingleton<IWorkflowTriggerBindingExtractor, KernelTriggerBindingExtractor>();
+            services.AddSingleton(new KernelServing(capabilities: new KernelHostCapabilities { Decisions = decisions }));
+        }
         KernelToolbox.Register(services);
         using var shell = services.BuildServiceProvider();
         var evaluator = new DefaultActivityAvailabilityEvaluator(shell.GetRequiredService<IOptions<ActivityAvailabilityOptions>>().Value);
@@ -49,13 +53,16 @@ public sealed class WorkbenchActorShellTests
         return [.. evaluator.FilterAddable(catalog).Select(activity => activity.ActivityTypeKey)];
     }
 
-    [Fact]
-    public void The_kernel_shell_toolbox_hides_unsupported_and_configured_exclusions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_kernel_shell_toolbox_hides_exclusions_and_checks_decision_support(bool decisions)
     {
         Assert.Contains("Elsa.Agent.Review.Activities.HumanReview", NativeActivityCatalog.Unsupported);
         Assert.Contains("Elsa.Etl.Workflows.Runtime.Activities.RunEtl", NativeActivityCatalog.Unsupported);
         Assert.Contains("Elsa.Rules.Workflows.Runtime.Activities.RunRules", NativeActivityCatalog.Unsupported);
-        Assert.Equal(["Custom.Shown", EvaluateDecision.ActivityType], Addable(servesOnKernel: true));
+        var expected = decisions ? new[] { "Custom.Shown", EvaluateDecision.ActivityType } : ["Custom.Shown"];
+        Assert.Equal(expected, Addable(servesOnKernel: true, decisions: decisions));
     }
 
     [Fact]

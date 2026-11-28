@@ -60,7 +60,8 @@ public sealed class UsesEfModuleGuardTests
         ("WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence", ["Workflows.Runtime"], true),
         ("WorkflowsRuntimePreparedStandaloneEntityFrameworkCorePersistence", ["Workflows.Runtime"], false),
         ("WorkflowsRuntimePublicationEntityFrameworkCorePersistence", ["Workflows.Runtime"], false),
-        ("WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence", ["Workflows.Runtime"], true)
+        ("WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence", ["Workflows.Runtime"], true),
+        ("WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore", ["Workflows.Runtime"], false)
     ];
 
     [Fact]
