@@ -10,6 +10,10 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 internal static class PostgresAdmissionRowLock
 {
     internal static Task<TEntity?> ReadAsync<TEntity>(RuntimeDbContext context, string id, CancellationToken token,
+        string keyProperty = "Id", bool forUpdate = false) where TEntity : class =>
+        Query<TEntity>(context, id, keyProperty, forUpdate).SingleOrDefaultAsync(token);
+
+    internal static IQueryable<TEntity> Query<TEntity>(RuntimeDbContext context, string id,
         string keyProperty = "Id", bool forUpdate = false) where TEntity : class
     {
         if (context.Database.ProviderName != EfProviderNames.PostgreSql || context.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel is not
@@ -25,6 +29,6 @@ internal static class PostgresAdmissionRowLock
         var sql = "SELECT * FROM " + quote.DelimitIdentifier(table, schema) + " WHERE " + quote.DelimitIdentifier(idColumn) + " = {0}" +
             (forUpdate ? " FOR UPDATE" : " FOR SHARE");
         var rows = context.Set<TEntity>().FromSqlRaw(sql, id);
-        return (forUpdate ? rows : rows.AsNoTracking()).SingleOrDefaultAsync(token);
+        return forUpdate ? rows : rows.AsNoTracking();
     }
 }

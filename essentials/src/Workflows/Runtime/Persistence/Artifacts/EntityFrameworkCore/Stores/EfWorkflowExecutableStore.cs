@@ -486,13 +486,17 @@ public sealed partial class EfWorkflowExecutableStore(
         var id = CreateId(scope, root.ArtifactId);
         // The collector must update this row to acquire a deletion guard and delete it to remove material.
         // The shared lock covers admission until commit without a separately committed, timed lease row.
-        var coordination = await PostgresAdmissionRowLock.ReadAsync<WorkflowExecutableCoordinationEntity>(context, id, cancellationToken);
-        if (coordination is null || ReadCoordination(coordination, scope, root.ArtifactId, id).Guard is not null)
+        var pair = await (from coordination in PostgresAdmissionRowLock.Query<WorkflowExecutableCoordinationEntity>(context, id)
+            join artifact in context.WorkflowExecutables.AsNoTracking() on coordination.Id equals artifact.Id into artifacts
+            from artifact in artifacts.DefaultIfEmpty()
+            select new { Coordination = coordination, Artifact = artifact }).SingleOrDefaultAsync(cancellationToken);
+        if (pair is null || ReadCoordination(pair.Coordination, scope, root.ArtifactId, id).Guard is not null ||
+            pair.Artifact is not { } artifactRow ||
+            !StringComparer.Ordinal.Equals(artifactRow.IncarnationId, pair.Coordination.IncarnationId))
             return false;
-        var artifact = await context.WorkflowExecutables.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
-        if (artifact is null || !StringComparer.Ordinal.Equals(artifact.IncarnationId, coordination.IncarnationId))
-            return false;
-        var material = ReadMaterial(artifact, scope, root.ArtifactId, id);
+        // A PostgreSQL row lock may follow an update made after this statement's snapshot. The incarnation
+        // comparison above prevents pairing that newer coordination row with stale material.
+        var material = ReadMaterial(artifactRow, scope, root.ArtifactId, id);
         if (!WorkflowExecutableIdentityComparer.MatchesPinnedSnapshot(material.Identity, root))
             return false;
         return material.Model is { } model ? model.Dependencies.Count == 0 : material.NativeWorkflow!.Dependencies.Count == 0;
