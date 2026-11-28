@@ -44,6 +44,20 @@ public sealed partial class EfStore
                     AND key.conkey = ARRAY[1, 2]::smallint[] AND key.confkey = ARRAY[1, 2]::smallint[]) AS "Value"
         """;
 
+    // Only a qualified, real terminal snapshot can prove absence. The actor, history checkpoint and any output
+    // projection become visible together. The probe never reads output names or values.
+    private static readonly string PostgresTerminalOutputAbsent = $$"""
+        CASE WHEN l."Status" = {{(int)InstanceStatus.Finished}} AND l."EndedAt" IS NOT NULL
+                AND l."TerminalRevision" IS NOT NULL AND ({{CheckTerminalOutputRelations}})
+            THEN NOT EXISTS (
+                SELECT 1 FROM "FoundationWorkflowTerminalOutputs" output
+                JOIN "FoundationWorkflowHistory" history USING ("Tenant", "Reference")
+                WHERE output."Tenant" = l."Tenant" AND output."Reference" = l."Reference"
+                    AND output."CapturedAt" = l."EndedAt"
+                    AND history."Revision" = output."Revision" AND history."UpdatedAt" = output."CapturedAt")
+            ELSE false END
+        """;
+
     private const string ReadTerminalOutputSql = """
         SELECT output."CapturedAt", output."Names", output."Output" IS NULL AS "Omitted",
             CASE WHEN {0} THEN output."Output" END AS "Values"

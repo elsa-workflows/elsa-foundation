@@ -7,7 +7,7 @@ using Bookmark = Kernel.Durable.FoundationJournalPaging.Bookmark;
 namespace Kernel.EntityFramework;
 
 internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, int pageSize, string provider)
-    : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
+    : IActorReads, IActorTerminalOutputReads, IActorTerminalOutputPresenceReads, IActorSequencedJournalReads, IActorPlaybackReads,
       IActorRetentionReads, IActorParkInboxReads
 {
     private readonly int _pageSize = pageSize is > 0 and < int.MaxValue
@@ -103,13 +103,20 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         return await store.ReadRootTerminalOutputAsync(scope.Tenant, actor.Id, endedAt, includeValues, cancellationToken);
     }
 
-    public async ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
+    public async ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default) =>
+        (await GetPointAsync(scope, actor, probeOutput: false, cancellationToken)).View;
+
+    public ValueTask<(ActorView? View, bool OutputAbsent)> GetWithTerminalOutputPresenceAsync(BoundScope scope, ActorRef actor,
+        CancellationToken cancellationToken = default) => GetPointAsync(scope, actor, probeOutput: true, cancellationToken);
+
+    private async ValueTask<(ActorView? View, bool OutputAbsent)> GetPointAsync(BoundScope scope, ActorRef actor,
+        bool probeOutput, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return null;
-        var read = await store.ReadRootActorAsync(scope.Tenant, actor.Id, cancellationToken);
-        return read is { } found ? View(scope, found.Item, found.AsOf) : null;
+        if (!PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return (null, false);
+        var read = await store.ReadRootActorAsync(scope.Tenant, actor.Id, cancellationToken, probeOutput);
+        return read is { } found ? (View(scope, found.Item, found.AsOf), found.Item.TerminalOutputAbsent) : (null, false);
     }
 
     public async ValueTask<Page<ActorView>> ListAsync(BoundScope scope, ActorQuery query, PageToken? from = null,

@@ -403,6 +403,10 @@ internal static class InlineRootPromotionChecks
                             is { Values: null, Omitted: false } metadata &&
                         metadata.Names == jobOutput.Names && metadata.CapturedAt == jobOutput.CapturedAt,
                         "the owner stores the terminal output once and its metadata read withholds the value bytes");
+                    if (postgres)
+                        Check(await physical.ReadRootActorAsync(scope.Tenant, runningJob.Reference.Id, token, probeTerminalOutput: true) is
+                            { Item: { Status: InstanceStatus.Finished, TerminalOutputAbsent: false } },
+                            "the point query never skips the output read when the exact terminal projection has a job result");
                     var refusedChild = QueueExpected("refused-child", parent, 2);
                     refusedParent = refusedChild.Reference.Id;
                     await WaitForAsync(refusedChild.Outcome);
@@ -485,6 +489,10 @@ internal static class InlineRootPromotionChecks
                     var settled = await cold.ReadFirstRootAsync(scope.Tenant, reference, token);
                     Check(settled is { Status: InstanceStatus.Finished },
                         $"the cold continuation finishes (checkpoint {settled?.Status}, {observed} observed, {turns} turns, {settled?.Fault})");
+                    if (postgres)
+                        Check(await cold.ReadRootActorAsync(scope.Tenant, reference, token, probeTerminalOutput: true) is
+                            { Item: { Status: InstanceStatus.Finished, TerminalOutputAbsent: true } },
+                            "the point query proves absence for the actual terminal checkpoint with no output");
                     var after = await cold.ReadRootSequencedJournalAsync(scope.Tenant, reference, before!.UpperSequence, null, 64, token);
                     Check(after is { CapturedFromStart: true } && after.Items.Count > 0 && after.Items.All(entry => entry.Revision == 4) &&
                         trace.ToString().Split("volatile work", StringSplitOptions.None).Length == 2 &&

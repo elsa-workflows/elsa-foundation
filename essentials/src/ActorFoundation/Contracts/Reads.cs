@@ -93,6 +93,14 @@ public interface IActorTerminalOutputReads
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>Optional actor lookup that also proves output absence at the same terminal checkpoint.</summary>
+public interface IActorTerminalOutputPresenceReads
+{
+    /// <summary>OutputAbsent is true only when the snapshot proves the returned actor has no matching terminal output.</summary>
+    ValueTask<(ActorView? View, bool OutputAbsent)> GetWithTerminalOutputPresenceAsync(BoundScope scope, ActorRef actor,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>Optional bounded access to the retained, actor-local sequence of committed journal entries.</summary>
 public interface IActorSequencedJournalReads
 {

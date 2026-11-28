@@ -13,13 +13,14 @@ public sealed partial class EfStore
         internal long? ParkRevision { get; init; }
         internal string? ParkResolution { get; init; }
         internal string? ParentReference { get; init; }
+        internal bool TerminalOutputAbsent { get; init; }
     }
     internal sealed record RootListPage(IReadOnlyList<RootListItem> Items, long AsOf);
 
     private sealed record RootListRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf, bool SourceReady,
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? DefinitionStamp, string? ParentReference);
     private sealed record RootPointRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf, bool SourceReady,
-        int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? DefinitionStamp, string? ParentReference);
+        int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? DefinitionStamp, string? ParentReference, bool TerminalOutputAbsent);
 
     internal static async Task RequirePreviewInstallSchemaAsync(KernelDb db, CancellationToken token)
     {
@@ -228,7 +229,8 @@ public sealed partial class EfStore
             WHERE child."FoundationReference" = l."Reference" AND child."FoundationTenant" = l."Tenant")
         """;
 
-    private static FormattableString ActorListQuery(KernelDb db, ActorListProjection projection, FormattableString query)
+    private static FormattableString ActorListQuery(KernelDb db, ActorListProjection projection, FormattableString query,
+        bool probeTerminalOutput = false)
     {
         var args = query.GetArguments();
         var triggers = projection.ListTriggers;
@@ -256,6 +258,7 @@ public sealed partial class EfStore
             .Replace("/*park-revision*/", projection.ParkRevisionColumn, StringComparison.Ordinal)
             .Replace("/*park-resolution*/", projection.ParkResolutionColumn, StringComparison.Ordinal)
             .Replace("/*parent*/", db.UsesRootChildren ? RootChildParentProjection : "NULL::text", StringComparison.Ordinal)
+            .Replace("/*terminal-output-absent*/", probeTerminalOutput ? PostgresTerminalOutputAbsent : "false", StringComparison.Ordinal)
             .Replace("/*filter*/", projection.SchemaBound ? "" : "kernel_actor_list_filter", StringComparison.Ordinal)
             .Replace("/*filter-cast*/", projection.SchemaBound ? "::jsonb" : "", StringComparison.Ordinal);
         return FormattableStringFactory.Create(StoreDefinitionsRevision.AddPostgresStampSql(sql), [.. args, triggers, projection.SchemaBound, triggers.Length]);
@@ -271,7 +274,7 @@ public sealed partial class EfStore
     }, RegexOptions.CultureInvariant);
 
     internal async Task<(RootListItem Item, long AsOf)?> ReadRootActorAsync(string tenant, string reference,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool probeTerminalOutput = false)
     {
         if (Engine is not null) throw new NotSupportedException("Qualified root actor reads require the local store.");
         await using var db = create();
@@ -279,6 +282,7 @@ public sealed partial class EfStore
         if (!postgres) throw new NotSupportedException("Qualified root actor reads require PostgreSQL or a shipped SQLite root store.");
         var expected = db.RequiredFormat;
         var projection = ActorListProjection.Of(db);
+        var capturePresence = probeTerminalOutput && db.UsesRootTerminalOutput && projection.TerminalMarks;
         RootPointRow row;
         try
         {
@@ -287,13 +291,18 @@ public sealed partial class EfStore
                     /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference",
                     kernel."StoreSchema", kernel."MessageProtocol", kernel."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp",
                     floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf",
-                    /*actor-list-ready*/ AS "SourceReady"
+                    /*actor-list-ready*/ AS "SourceReady", /*terminal-output-absent*/ AS "TerminalOutputAbsent"
                 FROM (VALUES (1)) stamp(id)
                 LEFT JOIN "KernelStoreVersions" kernel ON kernel."Id" = {StoreVersionEntity.MarkerId}
                 LEFT JOIN "FoundationActorList" l ON l."Tenant" = {tenant} AND l."Reference" = {reference}
                     AND kernel."StoreSchema" = {expected.StoreSchema} AND kernel."MessageProtocol" = {expected.MessageProtocol}
                     AND kernel."JournalCodec" = {expected.JournalCodec}
-                """)).SingleAsync(cancellationToken);
+                """, capturePresence)).SingleAsync(cancellationToken);
+        }
+        catch (PostgresException) when (capturePresence && !cancellationToken.IsCancellationRequested)
+        {
+            // The ordinary actor read still gives its usual result when the optional output source is unreadable.
+            return await ReadRootActorAsync(tenant, reference, cancellationToken);
         }
         catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
         {
@@ -310,7 +319,7 @@ public sealed partial class EfStore
         RequireRootActorListSource(row.SourceReady);
         return row.Reference is null ? null : (ToRootListItem(row.Reference, row.Status!.Value, row.EndedAt, row.TerminalRevision,
             row.Header!, projection.TerminalMarks, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution)
-            with { ParentReference = row.ParentReference }, row.AsOf);
+            with { ParentReference = row.ParentReference, TerminalOutputAbsent = row.TerminalOutputAbsent }, row.AsOf);
     }
 
     internal async Task<RootListPage> ReadRootActorListAsync(string tenant, string after, string? type, int? status,
