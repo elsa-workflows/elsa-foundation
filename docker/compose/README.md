@@ -82,7 +82,8 @@ to discard this demo's stored data as well.
 Use the [optional Elsa 3 import override](docker-compose.elsa3-import.yml) with the published-image
 Compose file. It selects the Studio Workbench image and enables the import modules on the Workbench
 server. The Workbench release must include the import modules, and Studio must support saving the
-import as drafts. Use the image digests from a verified release receipt. The default `:latest` tags can
+import as drafts. Use the image digests from the [verified candidate manifest](https://github.com/elsa-workflows/elsa-foundation/issues/2085#issuecomment-7241857355).
+The default `:latest` tags can
 resolve to an earlier pair.
 
 Download both files:
