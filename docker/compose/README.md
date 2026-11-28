@@ -77,6 +77,31 @@ later commands. Stop this stack with Ctrl+C, then remove its containers with
 `docker compose -p elsa-demo -f docker-compose.images.yml down`. Add `--volumes` only when you intend
 to discard this demo's stored data as well.
 
+### Import an Elsa 3 definition in Studio
+
+Use the [optional Elsa 3 import override](docker-compose.elsa3-import.yml) with the published-image
+Compose file. It selects the Studio Workbench image and enables the import modules on the Workbench
+server. Use a matching Workbench and Studio build that supports this override. For a reproducible
+deployment, pin Workbench in the base file and Studio Workbench in the override by image digest.
+
+Download both files, bind both published ports to loopback as above, and use the **same** unique
+project name for every command:
+
+```bash
+curl -fLO https://raw.githubusercontent.com/elsa-workflows/elsa-foundation/main/docker/compose/docker-compose.elsa3-import.yml
+docker compose -p elsa-import -f docker-compose.images.yml -f docker-compose.elsa3-import.yml config --quiet
+docker compose -p elsa-import -f docker-compose.images.yml -f docker-compose.elsa3-import.yml up --detach
+```
+
+Sign in to Studio as usual. Open **Library → Import from Elsa 3**, upload the export, and review its
+diagnostics and required dependencies before saving editable drafts. The import and workflow design
+modules use the same Workbench database. Keep its named data volume when replacing the container.
+Existing Elsa 3 instances continue on Elsa 3. This process imports definitions and the supported
+dependencies they need.
+
+Use both Compose files for `down` as well. The standalone [Elsa 3 import image](../profiles/README.md#use-a-released-profile)
+serves the import API. Use the Workbench override for the authenticated Studio journey.
+
 ### With the Docker CLI
 
 The following alternative uses Bash and OpenSSL. Before running it, check that the container names
