@@ -398,8 +398,11 @@ internal static class InlineRootPromotionChecks
                     Check(await physical.ReadFirstRootAsync(scope.Tenant, runningJob.Reference.Id, token) is
                         { Revision: 4, NextJobGeneration: 1, Jobs: null, Status: InstanceStatus.Finished } jobEnd &&
                         await physical.ReadRootTerminalOutputAsync(scope.Tenant, runningJob.Reference.Id, jobEnd.TerminalAt!.Value, true, token) is { Values: not null } jobOutput &&
-                        System.Text.Encoding.UTF8.GetString(jobOutput.Values).Contains("answer of inline-service", StringComparison.Ordinal),
-                        "the normal owner records and delivers the job result and stores the terminal output exactly once");
+                        System.Text.Encoding.UTF8.GetString(jobOutput.Values).Contains("answer of inline-service", StringComparison.Ordinal) &&
+                        await physical.ReadRootTerminalOutputAsync(scope.Tenant, runningJob.Reference.Id, jobEnd.TerminalAt.Value, false, token)
+                            is { Values: null, Omitted: false } metadata &&
+                        metadata.Names == jobOutput.Names && metadata.CapturedAt == jobOutput.CapturedAt,
+                        "the owner stores the terminal output once and its metadata read withholds the value bytes");
                     var refusedChild = QueueExpected("refused-child", parent, 2);
                     refusedParent = refusedChild.Reference.Id;
                     await WaitForAsync(refusedChild.Outcome);
