@@ -10,8 +10,10 @@ public sealed partial class EfStore
     {
         if (db.Database.CurrentTransaction?.GetDbTransaction() is not NpgsqlTransaction { Connection: { } connection } transaction)
             throw new StoreFormatException("The first-turn checkpoint requires a shared PostgreSQL transaction.");
-        var source = await PinInlineRootSourceAsync(db, token);
-        if (source.Postgres is not { } physical || physical.Marker != db.RootCommitMarker ||
+        var source = db.SharedInlineCommitSource ??
+            throw new StoreFormatException("The first-turn checkpoint has no pinned PostgreSQL source.");
+        var physical = source.Physical;
+        if (physical.Marker != db.RootCommitMarker ||
             cohort.Any(item => item.SharedStart is null || item.Postgres != physical || item.LeaseRemaining?.Invoke() <= TimeSpan.Zero ||
                 item.JournalRevision != 1 || item.Output is not null || item.Park is not null || item.Job is not null ||
                 item.Publications.Count != 0 || item.First.ChildEffects is { Starts.Length: > 0 } or { Inputs.Length: > 0 } or { Notice: not null } or { Cascade: not null } ||
@@ -46,6 +48,8 @@ public sealed partial class EfStore
                 INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
                 SELECT w.tenant, w.operation, w.reference, t.now + w.receipt_window FROM t CROSS JOIN wanted w
                 {{currentOwner}}
+                AND pg_catalog.to_regclass('"KernelStoreVersions"')::oid::bigint = $2
+                AND pg_catalog.to_regclass('"FoundationPreparedRootStarts"')::oid::bigint = $3
                 ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = EXCLUDED."Reference", "Until" = EXCLUDED."Until"
                     WHERE "FoundationRootReceipts"."Until" < (SELECT now FROM t)
                 RETURNING "Tenant", "Operation", "Reference"
@@ -82,6 +86,12 @@ public sealed partial class EfStore
         {
             var command = new NpgsqlBatchCommand(commands[index]);
             command.Parameters.Add(new NpgsqlParameter<string> { NpgsqlDbType = NpgsqlDbType.Jsonb, TypedValue = payload });
+            if (index == 0)
+            {
+                // Recheck the relation identities at the write edge because schema renames can redirect name resolution.
+                command.Parameters.Add(new NpgsqlParameter<long> { TypedValue = physical.Marker });
+                command.Parameters.Add(new NpgsqlParameter<long> { TypedValue = physical.Table });
+            }
             if (index == commands.Length - 1)
             {
                 command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = RootStatePrefix(db) });

@@ -73,7 +73,7 @@ public sealed partial class EfStore
             catch (Exception error) { throw new RootMarkPreparationFailure(error); }
         }
         else if (db.Database.IsNpgsql() && (db.UsesRootParkOpening || root is not null && db.UsesRootRetirement))
-            marker = await PinRootNamespaceForCommitAsync(db, batch, cancellationToken);
+            marker = await PinRootNamespaceForCommitAsync(db, batch, cancellationToken, sharedInline: borrowed is not null);
         if (db.UsesRootScheduleInventory && root is RootCheckpoints qualifiedRoots) root = qualifiedRoots.BindRefusalSource(marker);
         (batch, root, var retentionRefusals) = await BindRetentionPoliciesAsync(db, batch, root, marker, cancellationToken);
         var publications = (root as RootCheckpoints)?.Publications;

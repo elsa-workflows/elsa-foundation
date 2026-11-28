@@ -23,7 +23,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         internal InstanceRef? EnqueuedActor { get; init; }
     }
     private sealed record Issuer(byte[] Key, int Partitions);
-    private sealed record PinnedRootSource(uint Marker, uint Namespace, Issuer? Issuer);
+    private sealed record PinnedRootSource(uint Marker, uint Namespace, Issuer? Issuer, long? PreparedTable = null);
     private sealed record StartClaim(bool SourceReady, bool Claimed);
     private sealed record StartWrite(bool SourceReady, bool Claimed, bool Enqueued);
     private sealed record StartReceipt(bool SourceReady, string? Reference);
