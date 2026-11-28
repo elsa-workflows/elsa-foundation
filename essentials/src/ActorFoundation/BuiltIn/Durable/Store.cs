@@ -55,6 +55,7 @@ public sealed record Stored(Message Message, long Seq, long Seen, int Attempts, 
     internal int PayloadLength { get; init; }
     internal string? ReplyTenant { get; init; }
     internal RootCreatorWitness? RootCreator { get; init; }
+    internal long? ClaimedEpoch { get; init; }
 }
 
 // A provider can carry exact creator evidence from its poll to its own first-checkpoint writer.
@@ -155,8 +156,10 @@ internal interface IOwnerPollLookups
     const int MaximumActors = 8;
     bool CanPollLookups { get; }
     ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
-        TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken);
+        TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken, string? claimOwner = null);
 }
+
+internal sealed class PollClaimOutcomeUnknown(Exception cause) : Exception("The inbox claim may have committed.", cause);
 
 /// <summary>A partition the node heartbeat found owned by its node, at the epoch the store has for it.</summary>
 public sealed record OwnedEpoch(int Partition, long Epoch);

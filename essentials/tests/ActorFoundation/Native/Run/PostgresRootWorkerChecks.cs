@@ -1,9 +1,11 @@
+using System.Data.Common;
 using System.Text;
 using System.Text.Json;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Postgres;
 using Kernel.Native.Preview;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
 
 namespace Kernel.Native.Run;
@@ -14,6 +16,124 @@ internal static class PostgresRootWorkerChecks
     // An ASCII value large enough to exercise the checkpoint envelope while leaving the
     // workflow's state framing and terminal header room to grow.
     private const int LargeApprovalLength = 16_410_000;
+
+    internal static async Task<int> RunCreatorClaimsAsync()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var stop = limit.Token;
+        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
+            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
+        var cut = new ClaimCommitCut();
+        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
+        var observed = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(cut).Options;
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType, protectsStarts: true);
+        var store = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(observed, PublicActor.ActorType, protectsStarts: true), postgres: true);
+        await using var db = Open();
+        Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "Use an empty creator claim database.");
+        await store.CreateAsync(2);
+        await store.InstallPreviewRootSchemaAsync(stop);
+        await store.EnableRootSelfSendsAsync(stop);
+        await store.EnableRootJobsAsync(stop);
+        await store.EnableRootChildrenAsync(stop);
+        var roots = store.BindWorkerNode();
+        const string definition = "creator-claim";
+        var registry = new WorkflowRegistry().Add(Wf.Workflow(definition, Wf.WriteLine("write", "creator claim ran")));
+        var model = PostgresNativeRootOwner.Adapter(store, roots, registry);
+        var ingress = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var spec = PublicActor.Start(NativeExecutionModel.Start(definition, Modes.Balanced));
+        var actorSpec = new StartSpec(spec.Type, spec.TypeData, spec.Input);
+        List<InstanceRef> turns = [];
+        var settings = new WorkerOptions { Partitions = 2, PollWokenPartitions = true, OnTurn = (actor, _, _) => turns.Add(actor) };
+        await using var owner = new Worker("claim-owner", 0, store, model, settings);
+        await owner.GainSetAsync([0, 1], stop);
+        await owner.WokenAsync(null, stop);
+        await owner.RunAsync(stop);
+
+        var first = await AdmitAsync("first");
+        var fence = owner.Fences.Single(f => f.Partition == first.Partition);
+        var reader = (IOwnerPollLookups)store;
+        var (unclaimed, _) = await reader.PollLookupsAsync([fence with { Position = fence.Position + 1 }], TimeSpan.Zero,
+            8, _ => [], stop, claimOwner: owner.Node);
+        Require(unclaimed.Messages is [{ ClaimedEpoch: null }] && await SeenAsync(first) == 0,
+            "A mismatched fence must return the ordinary unread creator without marking it.");
+
+        var firstCommitObserved = false;
+        cut.AfterCommit = async () =>
+        {
+            Require(turns.Count == 0 && await SeenAsync(first) == fence.Epoch,
+                "The first seen mark is durable before the workflow enters its turn.");
+            firstCommitObserved = true;
+        };
+        await owner.WokenAsync(first, stop);
+        await owner.RunAsync(stop);
+        Require(firstCommitObserved && turns.SequenceEqual([first]) && await CompletedAsync(first),
+            "A successful hinted poll runs and commits the first turn in the same pass.");
+
+        var lost = await AdmitAsync("lost-ack");
+        var oldEpoch = owner.EpochOf(lost.Partition);
+        var lostAck = false;
+        cut.AfterCommit = async () =>
+        {
+            Require(await SeenAsync(lost) == oldEpoch, "The injected acknowledgement loss follows a real PostgreSQL commit.");
+            lostAck = true;
+            throw new IOException("fixture lost the poll claim acknowledgement");
+        };
+        await owner.WokenAsync(lost, stop);
+        await owner.RunAsync(stop);
+        Require(lostAck && turns.SequenceEqual([first]) && owner.EpochOf(lost.Partition) > oldEpoch,
+            "An unknown claim enters no model turn and recovery takes a fresh fence.");
+        await FinishAsync(owner, lost);
+
+        var transferred = await AdmitAsync("owner-loss");
+        fence = owner.Fences.Single(f => f.Partition == transferred.Partition);
+        var (claimed, _) = await reader.PollLookupsAsync([fence], TimeSpan.Zero, 8, _ => [], stop, claimOwner: owner.Node);
+        Require(claimed.Messages is [var delivery] && delivery.ClaimedEpoch == fence.Epoch, "The old owner claimed the creator.");
+        await owner.DisposeAsync();
+        await using var successor = new Worker("claim-successor", 0, store, model, settings);
+        await successor.GainSetAsync([0, 1], stop);
+        await successor.WokenAsync(null, stop); // runtime activation requests the initial full poll
+        await FinishAsync(successor, transferred);
+        Require(turns.SequenceEqual([first, lost, transferred]), "Each admitted workflow entered exactly one turn.");
+        Console.WriteLine("A stale fence refused the claim. Acknowledged claims run after commit. Lost acknowledgement and owner transfer recovered once without another hint.");
+        return 0;
+
+        async Task<InstanceRef> AdmitAsync(string operation)
+        {
+            var receipt = await ingress.AdmitAsync("claims", operation, actorSpec, cancellationToken: stop);
+            var replay = await ingress.AdmitAsync("claims", operation, actorSpec, cancellationToken: stop);
+            Require(replay.Duplicate && replay.Reference == receipt.Reference, "A replay must keep the original admission.");
+            var root = await ingress.ResolveAsync("claims", receipt.Reference, stop) ?? throw new InvalidOperationException("Missing birth.");
+            return new(root.Id);
+        }
+
+        Task<long> SeenAsync(InstanceRef actor) => db.Messages.AsNoTracking().Where(row => row.Id == "root:" + actor.Id)
+            .Select(row => row.Seen).SingleAsync(stop);
+
+        Task<bool> CompletedAsync(InstanceRef actor) => db.Instances.AsNoTracking().AnyAsync(row =>
+            row.Id == actor.Id && row.Status == InstanceStatus.Finished && row.Revision == 1, stop);
+
+        async Task FinishAsync(Worker worker, InstanceRef actor)
+        {
+            for (var pass = 0; pass < 6 && !await CompletedAsync(actor); pass++) await worker.RunAsync(stop);
+            Require(await CompletedAsync(actor), "A committed creator must still finish under a fresh fence.");
+            Require((await store.ReadJournalOfAsync(actor.Partition, actor.Id, 0, stop)).Count == 1,
+                "Recovery must produce one committed journal revision.");
+        }
+
+        static void Require(bool condition, string failure)
+        {
+            if (!condition) throw new InvalidOperationException(failure);
+        }
+    }
+
+    private sealed class ClaimCommitCut : DbTransactionInterceptor
+    {
+        internal Func<Task>? AfterCommit;
+
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default) =>
+            Interlocked.Exchange(ref AfterCommit, null)?.Invoke() ?? Task.CompletedTask;
+    }
 
     internal static async Task<int> RunCreatorMarksAsync()
     {

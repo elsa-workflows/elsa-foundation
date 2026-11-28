@@ -1534,10 +1534,17 @@ public sealed class Worker : IScopeActivation, ITurnServices
                     if (generation != _generation || cancellationToken.IsCancellationRequested || !owned.SequenceEqual(Fences)) return [];
                     candidates = SelectPollLookups(page);
                     return candidates?.Keys.ToArray() ?? [];
-                }, cancellationToken);
+                }, cancellationToken, claimOwner: partitions is null ? null : Node);
             else
                 polled = fences.Count == 1 ? await _store.PollAsync(fences[0].Partition, fences[0].Epoch, _options.Horizon, _options.PollLimit, cancellationToken)
                     : await _store.PollAsync(fences, _options.Horizon, _options.PollLimit, cancellationToken);
+        }
+        catch (PollClaimOutcomeUnknown)
+        {
+            // Seen at this epoch hides the input from ordinary polls. Recover it under a fresh
+            // epoch, just as after losing the answer to a standalone fenced commit.
+            await FailAsync([], generation, cancellationToken);
+            return null;
         }
         catch (Exception)
         {
@@ -1556,12 +1563,14 @@ public sealed class Worker : IScopeActivation, ITurnServices
         foreach (var row in polled.Messages)
         {
             if (_retiredRootsDuringPoll.Contains(row.Message.Target.Id)) continue;
+            var claimed = row.ClaimedEpoch is not null;
+            if (claimed && row.ClaimedEpoch != EpochOf(row.Message.Target.Partition)) continue;
             if (!_items.ContainsKey(row.Message.InboxKey) && !_consumed.Contains(row.Message.InboxKey))
             {
                 read++;
                 _options.OnObservedDelivery?.Invoke(row);
             }
-            Hold(row.Message, row.Seq, durable: true, marked: false, attempts: row.Attempts,
+            Hold(row.Message, row.Seq, durable: true, marked: claimed, attempts: row.Attempts,
                 // A released hold is local to the owner that made it. A cold owner requalifies it by trial.
                 suspect: (!row.PersistedHold || row.ReleasedBy is not null) && Suspect(row, polled.Now), again: row.Seen > 0 || row.Trial > 0,
                 cancellationToken: cancellationToken, persistedHold: row.PersistedHold && row.ReleasedBy is null, releasedBy: row.ReleasedBy,
