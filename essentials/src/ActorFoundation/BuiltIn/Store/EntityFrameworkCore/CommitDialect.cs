@@ -31,8 +31,13 @@ internal sealed class OwnedCommand(CommitDialect dialect)
     /// <summary>A parameter typed as the column it is compared with or written to.</summary>
     public string P(IProperty column, object? value)
     {
+        return P(column.GetRelationalTypeMapping(), value);
+    }
+
+    internal string P(RelationalTypeMapping mapping, object? value)
+    {
         var name = "@p" + Parameters.Count;
-        Parameters.Add((name, value, column.GetRelationalTypeMapping()));
+        Parameters.Add((name, value, mapping));
         return name;
     }
 
