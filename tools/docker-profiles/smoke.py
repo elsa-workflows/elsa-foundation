@@ -269,7 +269,7 @@ def submit_lean_sequence(container, name, activities):
     return draft["definition"]["id"], version
 
 
-def verify_lean_triggers(container, expected_types):
+def verify_lean_triggers(container, expected_types, expects_trigger_api):
     marker = f"elsa-lean-trigger-{uuid4().hex}"
     route = f"/workflows/http/{marker}"
     catalog = read_json(container, "/design/activities/catalog?availability=Addable")
@@ -280,15 +280,11 @@ def verify_lean_triggers(container, expected_types):
 
     catalog = read_json(container, "/design/activities/catalog?availability=All")
     all_types = {value["activityTypeKey"] for value in catalog["activities"]}
-    expected_definitions = {type_key for kind, type_key in OPTIONAL_TRIGGER_ACTIVITIES.items() if kind != "http"}
-    missing_definitions = expected_definitions - all_types
-    if OPTIONAL_TRIGGER_ACTIVITIES["http"] in all_types:
-        raise RuntimeError("Lean Essentials includes the HTTP trigger activity without the HTTP package pack")
+    missing_definitions = set(OPTIONAL_TRIGGER_ACTIVITIES.values()) - all_types
     if missing_definitions:
         raise RuntimeError(f"Lean Essentials omitted underlying trigger definitions: {sorted(missing_definitions)}")
 
     capabilities = {value["id"]: value for value in read_json(container, "/capabilities")["capabilities"]}
-    expects_trigger_api = bool(expected_types)
     if (STANDALONE_TRIGGER_CAPABILITY in capabilities) != expects_trigger_api:
         raise RuntimeError("Lean Essentials advertised the wrong standalone trigger API capability")
     if not expects_trigger_api:
@@ -296,17 +292,31 @@ def verify_lean_triggers(container, expected_types):
         if status != 404:
             raise RuntimeError(f"Lean Essentials served the standalone trigger catalog with HTTP {status}")
 
-    if "elsa.http.workflow-endpoints" in capabilities:
-        raise RuntimeError("Lean Essentials advertised authored HTTP endpoints without the HTTP package pack")
     workflow_design = capabilities["elsa.api.workflow-design"]
     if any(link["rel"] == "workflow-templates" for link in workflow_design["links"]):
         raise RuntimeError("Lean Essentials advertised the workflow template catalog")
-
     if "elsa.api.elsa3-import" in capabilities or "elsa.api.attention" in capabilities:
         raise RuntimeError("Lean Essentials advertised Elsa 3 import or Attention")
+
+    expects_http = "http" in expected_types
+    if ("elsa.http.workflow-endpoints" in capabilities) != expects_http:
+        raise RuntimeError("Lean Essentials advertised the wrong authored HTTP endpoint capability")
+
     result = {"authoredHttp": "disabled", "addableTriggerActivities": sorted(addable_triggers)}
-    if request(container, route, {})[0] != 404:
-        raise RuntimeError("Lean Essentials served an authored HTTP route without the HTTP package pack")
+    if expects_http:
+        _, version = submit_lean_sequence(container, marker, [
+            profile_activity(container, OPTIONAL_TRIGGER_ACTIVITIES["http"], "http",
+                             {"Path": marker, "SupportedMethods": ["POST"], "CanStartWorkflow": True}),
+            profile_activity(container, "Elsa.Activities.Http.Activities.WriteHttpResponse", "respond",
+                             {"StatusCode": 201, "Body": marker}),
+        ])
+        read_json(container, f"/publishing/workflows/{version}/publish", {})
+        status, body, _ = request(container, route, {})
+        if status != 201 or body.strip('"') != marker:
+            raise RuntimeError(f"The authored Actor HTTP endpoint returned HTTP {status}: {body}")
+        result["authoredHttp"] = "verified"
+    elif request(container, route, {})[0] != 404:
+        raise RuntimeError("Lean Essentials served the authored HTTP route without the HTTP feature")
 
     definition, version = submit_lean_sequence(container, marker + "-timer", [
         profile_activity(container, OPTIONAL_TRIGGER_ACTIVITIES["timer"], "timer", {"Interval": "PT4S"}),
@@ -383,7 +393,7 @@ def smoke(args, migrated_directory=None):
                     results.update(run_workflow(container, args))
                     results.update(verify_variant(args.variant, request_json))
                     if args.variant == LEAN:
-                        results.update(verify_lean_triggers(container, args.expect_trigger))
+                        results.update(verify_lean_triggers(container, args.lean_authored_triggers, bool(args.expect_trigger)))
                     if args.variant == CURATED:
                         results.update(verify_curated_profile(container, args))
                 lines = docker("logs", container).splitlines()
@@ -463,21 +473,16 @@ def smoke_migrated_files(args, directory):
     smoke(mounted, MIGRATED_FIXTURE)
 
 
-def verify_lean_packages(image_id):
+def verify_lean_foundation(image_id):
     libraries = json.loads(read_image_file(image_id, "/app/Elsa.Foundation.Host.deps.json"))["libraries"]
     if any(package.split("/", 1)[0].casefold() == "elsa.attention.core" for package in libraries):
         raise RuntimeError("The Foundation host carries Elsa.Attention.Core")
-    manifest = json.loads(read_image_file(image_id, "/app/profile-desired.json"))
-    forbidden = {"elsa.http", "elsa.activities.http", "elsa.workflows.runtime.http", "elsa.attention.core"}
-    shipped = {package["id"].casefold() for package in manifest["packages"]}
-    if unwanted := forbidden & shipped:
-        raise RuntimeError(f"Lean Essentials contains optional packages: {sorted(unwanted)}")
 
 
 def verify_profile(args):
     args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == CURATED)
     if args.variant == LEAN:
-        verify_lean_packages(args.image_id)
+        verify_lean_foundation(args.image_id)
     with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:
         directory = Path(temporary)
         args.env_file = directory / "smoke.env"
@@ -503,26 +508,29 @@ def verify_profile(args):
                 smoke_migrated_files(args, directory)
             return
 
+        args.lean_authored_triggers = ALL_OPTIONAL_TRIGGER_TYPES
         smoke(args)
         shell_file = read_image_file(args.image_id, "/app/shells.json")
-        mounted = copy.copy(args)
-        enabled_types = OPTIONAL_TRIGGER_TYPES["cron"]
-        mounted.expect_trigger = [*args.expect_trigger, *enabled_types]
-        mounted.omit_trigger = [
-            name for name in dict.fromkeys([*args.omit_trigger, *ALL_OPTIONAL_TRIGGER_TYPES])
-            if name not in enabled_types
-        ]
-        mounted.shells = directory / "cron.json"
-        if args.log:
-            mounted.log = args.log.with_suffix(".cron-enabled.log")
-        composition = json.loads(shell_file)
-        features = composition["CShells"]["Shells"]["default"]["Features"]
-        for name in OPTIONAL_TRIGGER_FEATURE_NAMES:
-            features.pop(name, None)
-        features["StandaloneTriggersApi"] = {}
-        features.update({name: {} for name in OPTIONAL_TRIGGER_FEATURES["cron"]})
-        mounted.shells.write_text(json.dumps(composition))
-        smoke(mounted)
+        for trigger, feature_names in OPTIONAL_TRIGGER_FEATURES.items():
+            mounted = copy.copy(args)
+            enabled_types = OPTIONAL_TRIGGER_TYPES[trigger]
+            mounted.lean_authored_triggers = enabled_types
+            mounted.expect_trigger = [*args.expect_trigger, *enabled_types]
+            mounted.omit_trigger = [
+                name for name in dict.fromkeys([*args.omit_trigger, *ALL_OPTIONAL_TRIGGER_TYPES])
+                if name not in enabled_types
+            ]
+            mounted.shells = directory / f"{trigger}.json"
+            if args.log:
+                mounted.log = args.log.with_suffix(f".{trigger}-enabled.log")
+            composition = json.loads(shell_file)
+            features = composition["CShells"]["Shells"]["default"]["Features"]
+            for name in OPTIONAL_TRIGGER_FEATURE_NAMES:
+                features.pop(name, None)
+            features["StandaloneTriggersApi"] = {}
+            features.update({name: {} for name in feature_names})
+            mounted.shells.write_text(json.dumps(composition))
+            smoke(mounted)
 
 
 def main():

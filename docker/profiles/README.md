@@ -118,13 +118,16 @@ image. Keep that image and its volumes for existing run history and rollback. St
 dedicated Actor database and keep its matching control-plane database. Follow the same drain, history and storage
 sequence as [Curated Essentials](essentials-curated/README.md#workflow-execution).
 
-Lean Essentials excludes workflow templates and disables the standalone trigger management API by default. To use standalone triggers,
-enable `StandaloneTriggersApi` in the mounted shell alongside the selected trigger features.
-For HTTP, build a profile that adds `@http-trigger` to its package recipe. In its shell, enable `Http`,
-`KernelActivitiesHttp`, `WorkflowsRuntimeStandaloneHttp`, and `StandaloneHttpTriggerAuthoring`. For standalone Timer and Cron, enable `KernelActivitiesScheduling`,
-`StandaloneScheduleTriggerAuthoring`, and `PreparedStandaloneScheduleTriggers`.
-The existing `WorkflowsRuntimeKernelHosting` selector includes HTTP. Lean Essentials uses
-`WorkflowsRuntimeKernelOptionalHttpHosting` to keep those routes off until the shell selects them.
+Lean Essentials enables authored HTTP endpoints, Cron and Timer by default. The profile bakes the
+`@http-trigger` and `@schedule-trigger` packs and uses `WorkflowsRuntimeKernelOptionalHttpHosting`
+so the mounted shell can switch either trigger family off. To disable HTTP, set `Http`,
+`KernelActivitiesHttp` and `WorkflowsRuntimeStandaloneHttp` to `false`. To disable authored
+Cron and Timer, set `KernelActivitiesScheduling` to `false`.
+
+The standalone trigger management API is disabled by default. To manage standalone triggers,
+enable `StandaloneTriggersApi` and `StandaloneHttpTriggerAuthoring` for HTTP,
+or `StandaloneScheduleTriggerAuthoring` and `PreparedStandaloneScheduleTriggers` for Cron and Timer.
+Lean Essentials excludes workflow templates by default.
 Before disabling a transport in a shell that keeps its databases, unpublish the active slots that require it.
 On startup the host reloads those publications and requires the transports they use.
 
@@ -135,7 +138,7 @@ the import profile.
 
 ## Build in GitHub Actions
 
-Use **build_profiles** on a manual **Docker Images** dispatch to build only the profile builder and profiles. The workflow publishes a run-specific Foundation base tag for the build. That mode uses release-specific Foundation tags. It generates one lock set per profile for the native Linux AMD64 and ARM64 builds. Each image runs the profile smoke with networking disabled and an empty Nuplane cache before export. Essentials also runs with a mounted shell that enables scheduling.
+Use **build_profiles** on a manual **Docker Images** dispatch to build only the profile builder and profiles. The workflow publishes a run-specific Foundation base tag for the build. That mode uses release-specific Foundation tags. It generates one lock set per profile for the native Linux AMD64 and ARM64 builds. Each image runs the profile smoke with networking disabled and an empty Nuplane cache before export. Essentials also runs with mounted shells that exercise each trigger family independently.
 
 Artifacts are retained for seven days. Download the artifact for your architecture and run `docker load -i image.tar.gz` to import the tested runtime image. The profile files and both locks are the build context for replay. To replay using the artifact references, load the native builder artifact's `image.tar.gz` too. Use the `builderImage`, `foundationImage` and `platform` values in the profile artifact's `build.json` as the `PROFILE_BUILDER_IMAGE` and `FOUNDATION_IMAGE` build arguments and the `--platform` option.
 
