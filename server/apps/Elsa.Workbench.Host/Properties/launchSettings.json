@@ -18,6 +18,19 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
+    },
+    "elsa3-import": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "https://localhost:7243;http://localhost:5095",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "CShells__Shells__default__Features__Elsa3Mapping": "true",
+        "CShells__Shells__default__Features__Elsa3ImportJsonActivities": "true",
+        "CShells__Shells__default__Features__Elsa3ImportActivitiesPublishing": "true",
+        "CShells__Shells__default__Features__Elsa3ImportActivitiesEntityFrameworkCore__ConnectionName": "Elsa"
+      }
     }
   }
 }

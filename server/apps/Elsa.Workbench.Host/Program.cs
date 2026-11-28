@@ -311,6 +311,11 @@ var shellActivation = builder.AddFoundationShellHosting(shells =>
             typeof(WorkflowsDesignReconciliationFeature).Assembly,
             typeof(JsonWorkflowReconciliationFeature).Assembly,
 
+            typeof(Elsa3.Mapping.Elsa3MappingFeature).Assembly,
+            typeof(Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature).Assembly,
+            typeof(Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature).Assembly,
+            typeof(Elsa3.Activities.Design.Import.Publishing.Elsa3ImportActivitiesPublishingFeature).Assembly,
+
             // The bridge: publishing endpoints that construct a live activity from a catalog row.
             typeof(WorkflowsPublishingApiFeature).Assembly,
             typeof(Elsa.Workflows.Publishing.WorkflowsPublishingFeature).Assembly,
