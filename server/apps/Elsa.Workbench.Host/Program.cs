@@ -27,7 +27,6 @@ using Elsa.Weaver.Workflows;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities;
 using Elsa.Attention.Api;
-using Elsa.Attention.Core;
 using Elsa.Caching.Memory;
 using Elsa.Cluster.Hosting;
 using Elsa.Cluster.Readability;
@@ -243,7 +242,7 @@ builder.Services.AddShellStartupValidation();
 // Elsa.Foundation.Hosting composes CShells with Nuplane feature discovery, this host's configuration as the blueprint source,
 // the shared activation runner and the optional eager activation (Elsa:Boot:EagerShellActivation:Enabled, off in this host's
 // appsettings.json). The tracker records the eager run's failed attempts for the Attention item below.
-var shellActivation = builder.AddFoundationShellHosting(shells =>
+builder.AddFoundationShellHosting(shells =>
 {
     shells
         .WithHostAssemblies()
@@ -431,8 +430,6 @@ var shellActivation = builder.AddFoundationShellHosting(shells =>
         .ConfigureAllShells(shell => new WorkbenchEfToolingShellDefaults().Configure(shell, configuration));
 });
 
-// Each shell's Attention endpoint lists the shells the eager activation could not activate.
-builder.Services.AddSingleton<IAttentionContributor>(new ShellActivationAttentionContributor(shellActivation));
 
 // Root authentication/authorization services. Registered after AddCShellsAspNetCore so the shell
 // delegating scheme/policy providers (WithAuthenticationAndAuthorization) stay in place — both

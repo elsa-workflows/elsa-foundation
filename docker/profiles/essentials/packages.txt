@@ -1,5 +1,4 @@
-# Engine and available trigger packages for shells.json.
+# Engine, scheduling and SQLite packages.
 @actor-engine
-@http-trigger
 @schedule-trigger
 @sqlite

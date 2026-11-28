@@ -1,3 +1,5 @@
+using Elsa.Attention.Core;
+using Elsa.Foundation.Hosting;
 using Elsa.Api.Capabilities;
 using Elsa.Api.Capabilities.Extensions;
 using Elsa.Api.Capabilities.Models;
@@ -8,6 +10,7 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Foundation.Identity.Extensions;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace Elsa.Attention.Api;
@@ -30,6 +33,8 @@ public sealed class AttentionApiFeature : IWebShellFeature
             [new("attention-items", "_elsa/attention/items")],
             "AttentionApi"));
         services.AddAttentionCore();
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(ShellActivationTracker)))
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IAttentionContributor, ShellActivationAttentionContributor>());
         services.AddPermissionContributor<AttentionPermissionContributor>();
     }
 

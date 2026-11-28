@@ -1,6 +1,7 @@
 using Elsa.Attention.Core;
+using Elsa.Foundation.Hosting;
 
-namespace Elsa.Foundation.Hosting;
+namespace Elsa.Attention.Api;
 
 /// <summary>
 /// One Attention item for every recorded activation failure whose shell is not currently active: a warning for a fault, critical
@@ -9,9 +10,8 @@ namespace Elsa.Foundation.Hosting;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A host-level <see cref="IAttentionContributor"/>, registered as an instance on the host's container, which CShells copies into
-/// every shell, so any active shell's Attention endpoint lists it: the contract the modules contribute through, from the one
-/// place that records a shell's failed activation.
+/// An <see cref="IAttentionContributor"/> for shells that enable the Attention API on a Foundation host.
+/// It observes the same activation tracker as the readiness endpoint.
 /// </para>
 /// <para>
 /// It is served by an active shell, so when the only shell is the one that is down, nothing can serve it. That host's operators

@@ -29,7 +29,9 @@
             }
           },
           "WorkflowsDesignApi": {},
-          "WorkflowsDesignEntityFrameworkCore": {},
+          "WorkflowsDesignEntityFrameworkCore": {
+            "WorkflowTemplatesEnabled": false
+          },
           "WorkflowDesignValidations": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},

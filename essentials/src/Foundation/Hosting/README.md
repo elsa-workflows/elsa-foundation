@@ -27,11 +27,8 @@ Eager activation and automatic shell reload after package changes are enabled by
 ```csharp
 const string HostOwner = "My.Host";
 
-var shellActivation = builder.AddFoundationShellHosting(shells => shells
+builder.AddFoundationShellHosting(shells => shells
     .WithWebRouting(options => options.ExcludePaths = ["/health/live", "/health/ready"]));
-
-// The shell-activation Attention item, served by every active shell's Attention endpoint.
-builder.Services.AddSingleton<IAttentionContributor>(new ShellActivationAttentionContributor(shellActivation));
 
 var app = builder.Build();
 app.MapFoundationHealth(HostOwner); // /health/live and /health/ready
@@ -48,6 +45,4 @@ The module-management endpoints need `AddNuplaneAdmin()` and the host's `ManualR
 
 This package implements a contributor contract from another domain:
 
-- **`IAttentionContributor`** *(Core, `Elsa.Attention.Core`)*: `ShellActivationAttentionContributor` adds one Attention item for each shell whose activation failed and that is not active now: a warning for a fault, critical when an EF module refused activation. The host registers it on its root container and CShells copies it into each shell, so every active shell's Attention endpoint lists it.
-  - Known impl: `ShellActivationAttentionContributor`.
   - Catalog: none yet; the Attention domain has no `EXTENSION_POINTS.md`.
