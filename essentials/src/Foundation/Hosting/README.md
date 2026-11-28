@@ -40,3 +40,10 @@ if (moduleManagement.Enabled)
 ```
 
 The module-management endpoints need `AddNuplaneAdmin()` and the host's `ManualReconcileCoordinator` and `INuplaneAdminOperations` shared with shells, as `Elsa.Foundation.Host` composes them.
+
+## Optional Attention
+
+Host authors who previously registered `ShellActivationAttentionContributor` from
+`Elsa.Foundation.Hosting` should enable `AttentionApi` from `Elsa.Attention.Api` and remove
+the direct contributor registration. The feature uses the host's shared activation tracker.
+Enable `ModularityAttention` from the same package for catalog and schema diagnostics.

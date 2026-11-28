@@ -463,8 +463,21 @@ def smoke_migrated_files(args, directory):
     smoke(mounted, MIGRATED_FIXTURE)
 
 
+def verify_lean_packages(image_id):
+    libraries = json.loads(read_image_file(image_id, "/app/Elsa.Foundation.Host.deps.json"))["libraries"]
+    if any(package.split("/", 1)[0].casefold() == "elsa.attention.core" for package in libraries):
+        raise RuntimeError("The Foundation host carries Elsa.Attention.Core")
+    manifest = json.loads(read_image_file(image_id, "/app/profile-desired.json"))
+    forbidden = {"elsa.http", "elsa.activities.http", "elsa.workflows.runtime.http", "elsa.attention.core"}
+    shipped = {package["id"].casefold() for package in manifest["packages"]}
+    if unwanted := forbidden & shipped:
+        raise RuntimeError(f"Lean Essentials contains optional packages: {sorted(unwanted)}")
+
+
 def verify_profile(args):
     args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == CURATED)
+    if args.variant == LEAN:
+        verify_lean_packages(args.image_id)
     with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:
         directory = Path(temporary)
         args.env_file = directory / "smoke.env"
