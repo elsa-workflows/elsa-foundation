@@ -7,6 +7,7 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// A best-effort PostgreSQL transport for the built-in runtime. It sends a virtual partition number after admission
 /// has committed. Separate sessions and a bounded queue keep notification failures outside the inbox transaction.
+/// When the sending node already owns the partition it can wake its worker directly.
 /// </summary>
 public sealed class PostgresWakeSignal : IWakeSignal
 {
@@ -15,6 +16,7 @@ public sealed class PostgresWakeSignal : IWakeSignal
     private readonly int _partitions;
     private readonly string _listener;
     private readonly string _sender;
+    private readonly Func<int, bool>? _ownsPartition;
     private readonly InProcessWakeSignal _received = new();
     private readonly Channel<int> _pending = Channel.CreateBounded<int>(new BoundedChannelOptions(256)
     {
@@ -24,9 +26,15 @@ public sealed class PostgresWakeSignal : IWakeSignal
     private int _started;
 
     public PostgresWakeSignal(string connectionString, int partitions)
+        : this(connectionString, partitions, ownsPartition: null)
+    {
+    }
+
+    internal PostgresWakeSignal(string connectionString, int partitions, Func<int, bool>? ownsPartition)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
         _partitions = partitions;
+        _ownsPartition = ownsPartition;
         var connection = new NpgsqlConnectionStringBuilder(connectionString)
         {
             ApplicationName = "elsa-kernel-wake-listener",
@@ -45,7 +53,9 @@ public sealed class PostgresWakeSignal : IWakeSignal
     public void Send(InstanceRef actor)
     {
         var partition = actor.Partition;
-        if ((uint)partition < (uint)_partitions) _pending.Writer.TryWrite(partition);
+        if ((uint)partition >= (uint)_partitions) return;
+        if (_ownsPartition?.Invoke(partition) == true) _received.Send(actor);
+        else _pending.Writer.TryWrite(partition);
     }
 
     /// <summary>Run beside one runtime node and stop with that node.</summary>
