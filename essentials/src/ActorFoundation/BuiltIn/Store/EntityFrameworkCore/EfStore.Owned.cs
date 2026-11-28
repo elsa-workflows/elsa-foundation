@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
-using Npgsql;
 
 namespace Kernel.EntityFramework;
 
@@ -216,19 +215,6 @@ public sealed partial class EfStore
         rows.Flush(c);
         if (c.Text.Length > 0) commands.Add(c);
 
-        var combinedRoot = false;
-        if (borrowed is NpgsqlTransaction { Connection.PostgreSqlVersion.Major: >= 13 } &&
-            !Unfenced && !FenceIgnoresCount && !UnorderedFenceLocks &&
-            commands is [var ownedWrite] && ownedWrite.HasFence && batch.ClearJobTrials.Count == 0 &&
-            root is RootCheckpoints terminal && fences.All(fence => terminal.Commands.Any(item =>
-                item is InlineRootCheckpoint inline && inline.Stage.Partition == fence.Id)))
-        {
-            if (!terminal.MatchesStore(db) || !TryAppendSharedTerminalInline(db, ownedWrite,
-                terminal.Commands.Cast<InlineRootCheckpoint>().ToArray()))
-                return new Committed(false, 0, []);
-            combinedRoot = true;
-        }
-
         var (now, seqs) = (checkedMarkTime ?? 0L, new List<long>());
         foreach (var command in commands)
         {
@@ -249,7 +235,7 @@ public sealed partial class EfStore
         }
         if (batch.ClearJobTrials.Count != 0 && !await ClearJobTrialsAsync(db, batch, cancellationToken))
             return new Committed(false, 0, []);
-        if (!combinedRoot && root is not null && !await root.BindCheckpointAsync(db, cancellationToken)) return new Committed(false, 0, []);
+        if (root is not null && !await root.BindCheckpointAsync(db, cancellationToken)) return new Committed(false, 0, []);
         if (newKeeping.Count != 0)
             await RootPublicEventLiveWaits.CaptureAsync(db, newKeeping, now, bindEventSource, cancellationToken);
         if (publications is { Count: > 0 })

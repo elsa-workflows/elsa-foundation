@@ -467,14 +467,13 @@ public sealed partial class EfStore
             foreach (var command in Commands) await command.CheckBeforeWriteAsync(db, cancellationToken);
         }
 
-        internal bool MatchesStore(KernelDb db) => db.UsesSqliteRootRuntime == SqliteRuntime &&
-            db.UsesRootJobProtocol == JobProfile && db.UsesRootTimedJobIssuance == TimedJobIssuance &&
-            db.UsesRootTimedJobSettlement == TimedJobSettlement && db.UsesRootTimedJobPreview == TimedJobPreview &&
-            db.UsesRootValueProtocol == ValueProfile;
-
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
         {
-            if (!MatchesStore(db)) return false;
+            if (db.UsesSqliteRootRuntime != SqliteRuntime) return false;
+            if (db.UsesRootJobProtocol != JobProfile || db.UsesRootTimedJobIssuance != TimedJobIssuance ||
+                db.UsesRootTimedJobSettlement != TimedJobSettlement || db.UsesRootTimedJobPreview != TimedJobPreview ||
+                db.UsesRootValueProtocol != ValueProfile)
+                return false;
             if (Commands.Count > 0 && Commands.All(command => command is InlineRootCheckpoint { SharedStart: not null }))
                 return await BindSharedTerminalInlineAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
             foreach (var command in Commands)
