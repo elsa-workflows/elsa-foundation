@@ -27,6 +27,14 @@ internal static class EfAdmissionTargetFence
             .ExecuteUpdateAsync(update => update.SetProperty(item => item.Revision, row.Revision), cancellationToken) == 1;
     }
 
+    internal static async ValueTask<WorkflowActivationSlot?> ReadLockedSlotAsync(RuntimeDbContext context, string scope,
+        string definitionId, string slotName, CancellationToken cancellationToken)
+    {
+        var id = CompositeId(scope, WorkflowActivationSlotIdentity.Create(definitionId, slotName));
+        var row = await PostgresAdmissionRowLock.ReadAsync<WorkflowActivationSlotEntity>(context, id, cancellationToken);
+        return row is null ? null : EfWorkflowActivationAuthority.Read(row, scope, definitionId, slotName);
+    }
+
     internal static async ValueTask<bool> LockSourceAsync(EfWorkflowExecutableSourceReferenceStore sources, string scope,
         WorkflowExecutableSourceReference expected, CancellationToken cancellationToken, bool shareLock = false)
     {

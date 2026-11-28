@@ -248,25 +248,36 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         // exact current rows before it makes the pin and its GC root visible.
         if (publication is not { SourceReferenceId.Length: > 0, SlotName.Length: > 0, ActivationId.Length: > 0, SlotRevision: > 0 } ||
             publication.SubjectId is not null && string.IsNullOrWhiteSpace(publication.SubjectId)) return false;
-        var source = await services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>()
-            .FindAsync(publication.SourceReferenceId, bounded.Token);
-        if (source is null || source.ArtifactId != selected.Workflow || source.DefinitionId != selected.Definition ||
-            source.Scope != WorkflowExecutableReferenceScope.Published || source.ActivationId != publication.ActivationId ||
-            source.SourceKind != publication.SourceKind || source.SourceId != publication.SourceId || source.SourceVersion != publication.SourceVersion ||
-            source.DefinitionVersionId != publication.DefinitionVersionId || source.ArtifactVersion != publication.ArtifactVersion ||
-            source.SlotId != publication.SlotId || (source.TenantId ?? PersistenceScope.DefaultValue) != actors.Tenant ||
-            source.PublicationScope is { } protectedScope && protectedScope != scope || !source.IsLive(clock.GetUtcNow()) ||
-            KernelSourceStamp.Digest(source) != publication.SourceDigest) return false;
-        var slot = await services.GetRequiredService<IWorkflowActivationAuthority>()
-            .FindAsync(selected.Definition, publication.SlotName, bounded.Token);
-        if (slot is null || slot.SlotId != publication.SlotId || slot.ActiveActivationId != publication.ActivationId ||
-            slot.Revision != publication.SlotRevision) return false;
-        if (shared is { } atomic)
-            return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins, slot, source, atomic.Write, atomic.CanCommit,
-                bounded.Token, atomic.Caller);
+        var sources = services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>();
+        var slots = services.GetRequiredService<IWorkflowActivationAuthority>();
+        if (shared is { } atomic && ((IAtomicPublishedExecutablePins)store).HasPhysicalPublicationAuthority(slots, sources))
+            return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins,
+                new(selected.Definition, publication.SlotName, publication.SourceReferenceId,
+                    (slot, source) => MatchesSlot(slot) && MatchesSource(source)),
+                atomic.Write, atomic.CanCommit, bounded.Token, atomic.Caller);
+
+        var source = await sources.FindAsync(publication.SourceReferenceId, bounded.Token);
+        if (source is null || !MatchesSource(source)) return false;
+        var slot = await slots.FindAsync(selected.Definition, publication.SlotName, bounded.Token);
+        if (slot is null || !MatchesSlot(slot)) return false;
+        if (shared is { } observed)
+            return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins, slot, source,
+                observed.Write, observed.CanCommit, bounded.Token, observed.Caller);
         return pins.Count == 1
             ? await store.TryPinPublishedAsync(pins.Single(), slot, source, bounded.Token)
             : await store.TryPinPublishedBatchAsync(pins, slot, source, bounded.Token);
+
+        bool MatchesSource(WorkflowExecutableSourceReference source) =>
+            source.ArtifactId == selected.Workflow && source.DefinitionId == selected.Definition &&
+            source.Scope == WorkflowExecutableReferenceScope.Published && source.ActivationId == publication.ActivationId &&
+            source.SourceKind == publication.SourceKind && source.SourceId == publication.SourceId && source.SourceVersion == publication.SourceVersion &&
+            source.DefinitionVersionId == publication.DefinitionVersionId && source.ArtifactVersion == publication.ArtifactVersion &&
+            source.SlotId == publication.SlotId && (source.TenantId ?? PersistenceScope.DefaultValue) == actors.Tenant &&
+            (source.PublicationScope is null || source.PublicationScope == scope) && source.IsLive(clock.GetUtcNow()) &&
+            KernelSourceStamp.Digest(source) == publication.SourceDigest;
+
+        bool MatchesSlot(WorkflowActivationSlot slot) =>
+            slot.SlotId == publication.SlotId && slot.ActiveActivationId == publication.ActivationId && slot.Revision == publication.SlotRevision;
     }
 
     private async ValueTask<(WorkflowTestScopeRecord Current, WorkflowExecutableSourceReference Source)?> ReadTestRunAuthorityAsync(
