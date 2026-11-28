@@ -42,7 +42,7 @@ The named `elsa-data` volume holds the Actor SQLite database, the workflow platf
 
 For a Production deployment, supply your own credentials and keys, configure TLS and trusted origins, and apply the module migrations before startup. Curated Essentials can use a dedicated PostgreSQL database for Actor execution with separate module storage. Keep Actor and matching workflow control data together across replacement or rollback. [Curated Essentials deployment guide](https://github.com/elsa-workflows/elsa-foundation/blob/0c894b03895f4c54ee3c4f507dc8fd3d21165a31/docker/profiles/essentials-curated/README.md#workflow-execution)
 
-The browser journeys for this pair ran on Linux ARM64 with fresh SQLite stores. The [candidate manifest](https://github.com/elsa-workflows/elsa-foundation/issues/2085#issuecomment-7241857355) identifies the platform image manifests. The qualification record links the earlier PostgreSQL provider evidence. [Candidate qualification](https://github.com/elsa-workflows/elsa-foundation/issues/5633)
+The browser journeys for this pair ran on Linux ARM64 with fresh SQLite stores. The [candidate manifest](https://github.com/elsa-workflows/elsa-foundation/issues/2085#issuecomment-7241857355) identifies the platform image manifests. The qualification record links the earlier PostgreSQL provider evidence. [Candidate qualification](https://github.com/elsa-workflows/elsa-foundation/issues/5633#issuecomment-7241954474)
 
 ## Stop the demo
 

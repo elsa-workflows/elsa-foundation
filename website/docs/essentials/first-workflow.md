@@ -9,13 +9,13 @@ Start the [local Workbench and Studio demo](quickstart.md) and sign in to Studio
 1. Open **Workflows → Definitions** and select **New workflow**.
 2. Enter a display name, select **Flowchart**, and select **Create**.
 3. In the activity palette, search for **Write Line** and select it. In the activity properties, give **Text** a recognizable message, such as `Hello from my first Elsa workflow`.
-4. When the draft is saved, select **Review & publish**. Review the publication details, then select **Publish** in the **Publish workflow** dialog. Note the published artifact identifier.
+4. When the draft is saved, select **Review & publish**. Review the publication details, then select **Publish** in the **Publish workflow** dialog. Note the **Executable** value shown after publishing.
 
 Use **Test Run** in the editor when you want to check a draft before publishing.
 
 ## Run the published workflow
 
-Open **Workflows → Executables** and select **Run** on the row for your artifact. Open the run from **Runs** under **Operate**. Check that its artifact identifier matches and its status is **Completed**. In **Executed activities**, select **Write Line** to inspect its result.
+Open **Workflows → Executables** and select **Run** on the row for your artifact. Open the run from **Runs** under **Operate**. Check that the run is **Completed** and that **Details → Executable** matches the value shown after publishing. In **Activities**, select **Write Line** to inspect its result.
 
 In your demo terminal, look for your message in the Workbench logs.
 

@@ -22,12 +22,12 @@ Sign in and open **Library → Import from Elsa 3**. Studio shows the entry when
 ## Review and save the import
 
 1. Choose the export files and select **Upload once**, then **Analyze collection**.
-2. Check the diagnostics and select the workflow versions to import. For a missing reusable definition, add an export containing the reported definition and version, upload the updated collection, and analyze it again.
+2. Check the diagnostics and select the workflow versions to import. For a missing reusable definition, select **Back**. Choose the original exports together with an export containing the reported version, then select **Upload once** and **Analyze collection** again.
 3. Choose **Review exact import** and inspect the selected workflows and their dependencies.
 4. Choose **Apply reviewed import**, then **Open workflow draft**.
 5. Review the converted inputs, expressions, and trigger bindings. Validate and test the draft before publishing. Prove the expected business outcome using the target deployment's persistence and integrations.
 
-The candidate test imported a Flowchart with a durable Event wait, replaced the Workbench container with its volume intact, then completed the same execution by publishing the event from another imported workflow. [Qualification record](https://github.com/elsa-workflows/elsa-foundation/issues/5633)
+The candidate test imported a Flowchart with a durable Event wait, replaced the Workbench container with its volume intact, then completed the same execution by publishing the event from another imported workflow. [Qualification record](https://github.com/elsa-workflows/elsa-foundation/issues/5633#issuecomment-7241954474)
 
 ## Cut over new executions
 
