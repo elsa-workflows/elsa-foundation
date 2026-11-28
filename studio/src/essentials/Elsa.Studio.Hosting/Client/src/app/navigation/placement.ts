@@ -99,6 +99,30 @@ export function isNavigationRequirementMet(
   return needed.every(value => available.has(normalizeRequirement(value)));
 }
 
+function satisfiesNavigationPermissions(required: StudioNavigationRequirement | undefined, granted: readonly string[] = []): boolean {
+  const available = granted.filter(permission => permission === permission.trim())
+    .map(permission => normalizeRequirement(permission).normalize("NFC"));
+  return asRequirementList(required).every(permission => {
+    const key = normalizeRequirement(permission).normalize("NFC");
+    if (available.includes(key) || available.includes("*")) return true;
+
+    const [resource, verb, extra] = key.split(":");
+    if (!resource || !verb || extra !== undefined) return false;
+
+    // Mirror Foundation identity's resource and verb grants for navigation affordances.
+    return available.some(grant => {
+      const [grantedResource, grantedVerb, remainder] = grant.split(":");
+      if (!grantedResource || !grantedVerb || remainder !== undefined) return false;
+
+      const matchesResource = grantedResource === "*" || grantedResource === resource
+        || (grantedResource.endsWith("/*") &&
+          (resource === grantedResource.slice(0, -2) || resource.startsWith(grantedResource.slice(0, -1))));
+      const matchesVerb = grantedVerb === "*" || grantedVerb === verb || (grantedVerb === "manage" && verb === "read");
+      return matchesResource && matchesVerb;
+    });
+  });
+}
+
 /** Pass `navigation` so unset children inherit placement before the admin/settings gate runs. */
 export function isNavigationItemAccessible(
   item: StudioNavigationContribution,
@@ -118,7 +142,7 @@ export function isNavigationItemAccessible(
     if (!isNavigationRequirementMet(item.requiresRole, access.roles)) {
       return false;
     }
-    if (!isNavigationRequirementMet(item.requiresPermission, access.permissions)) {
+    if (!satisfiesNavigationPermissions(item.requiresPermission, access.permissions)) {
       return false;
     }
   }
