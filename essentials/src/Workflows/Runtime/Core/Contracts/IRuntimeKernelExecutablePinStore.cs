@@ -40,6 +40,17 @@ public interface IRuntimeKernelExecutablePinStore
         WorkflowExecutableSourceReference source, CancellationToken cancellationToken = default) =>
         ValueTask.FromException<bool>(new NotSupportedException("The Runtime provider does not fence published executable pins."));
 
+    /// <summary>Whether the store can protect multiple starts of one exact publication together.</summary>
+    bool SupportsPublishedPinBatches => false;
+
+    /// <summary>
+    /// Verifies the exact live publication and protects all prepared roots in one Runtime transaction.
+    /// A false result authorizes no start. The caller may resolve individual pins through <see cref="TryPinPublishedAsync"/>.
+    /// </summary>
+    ValueTask<bool> TryPinPublishedBatchAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
+        WorkflowExecutableSourceReference source, CancellationToken cancellationToken = default) =>
+        ValueTask.FromException<bool>(new NotSupportedException("The Runtime provider does not batch published executable pins."));
+
     /// <summary>Protects one prepared test root and verifies its live source and open exact test scope in the same transaction.</summary>
     /// <remarks>The selected binding must remain unchanged. A caller proposing a different actor must first prove
     /// that the previously observed issuance is permanently disarmed.</remarks>

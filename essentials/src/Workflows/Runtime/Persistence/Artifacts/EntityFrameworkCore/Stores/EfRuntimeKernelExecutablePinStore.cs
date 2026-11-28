@@ -29,16 +29,26 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         WorkflowExecutableSourceReference source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pin);
+        return TryPinPublishedBatchAsync([pin], slot, source, cancellationToken);
+    }
+
+    public bool SupportsPublishedPinBatches => context.Database.ProviderName == EfProviderNames.PostgreSql;
+
+    public ValueTask<bool> TryPinPublishedBatchAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
+        WorkflowExecutableSourceReference source, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(pins);
         ArgumentNullException.ThrowIfNull(slot);
         ArgumentNullException.ThrowIfNull(source);
         if (source.ActivationId is not { } activation || slot.ActiveActivationId != activation || slot.SlotId != source.SlotId ||
             source.SourceReferenceId != WorkflowActivationReferenceIdentity.Create(activation) || slot.WorkflowDefinitionId != source.DefinitionId ||
-            source.Scope != WorkflowExecutableReferenceScope.Published || source.ArtifactId != pin.Executable.ArtifactId ||
-            (source.TenantId ?? PersistenceScope.DefaultValue) != pin.Tenant || source.PublicationScope is { } scope && scope != pin.Scope)
-            throw new ArgumentException("The selected source and slot must belong to this published executable pin.", nameof(source));
+            source.Scope != WorkflowExecutableReferenceScope.Published || pins.Any(pin => pin is null ||
+                source.ArtifactId != pin.Executable.ArtifactId || (source.TenantId ?? PersistenceScope.DefaultValue) != pin.Tenant ||
+                source.PublicationScope is { } scope && scope != pin.Scope))
+            throw new ArgumentException("The selected source and slot must belong to every published executable pin.", nameof(source));
         if (sourceReferences is not EfWorkflowExecutableSourceReferenceStore physical || !ReferenceEquals(physical.Context, context))
             throw new NotSupportedException("Published executable pins require the physical Runtime source reference store.");
-        return TryPinAsync([pin], new(slot, source, physical), null, cancellationToken);
+        return TryPinAsync(pins, new(slot, source, physical), null, cancellationToken);
     }
 
     public ValueTask<bool> TryPinTestRunAsync(RuntimeKernelExecutablePin pin, WorkflowTestScope scope,

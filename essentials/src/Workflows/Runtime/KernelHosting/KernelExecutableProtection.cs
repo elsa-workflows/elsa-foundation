@@ -23,12 +23,16 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     private static readonly TimeSpan CleanupCadence = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan OperationBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan HeldRetryDelay = TimeSpan.FromMilliseconds(200);
+    private readonly PublishedExecutablePinBatcher _publishedPins = new();
+    private bool _batchPublishedPins;
 
     internal async Task RequireAsync(CancellationToken token)
     {
         await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
         _ = runtime.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinScanStore>();
-        _ = await runtime.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinStore>().ReadOpenTailAsync(scope, token);
+        var store = runtime.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinStore>();
+        _ = await store.ReadOpenTailAsync(scope, token);
+        _batchPublishedPins = store.SupportsPublishedPinBatches;
     }
 
     internal async ValueTask<ChildBirthProtectionOutcome> ProtectAsync(IReadOnlyList<PendingChildBirth> births, CancellationToken token)
@@ -121,7 +125,12 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            try { return await TryPinAsync(pins, token, selected); }
+            try
+            {
+                return _batchPublishedPins && selected.PublishedStart is not null
+                    ? await _publishedPins.ProtectAsync(selected, pins[0], TryPinAsync, token)
+                    : await TryPinAsync(pins, token, selected);
+            }
             catch (Exception error) when (error is WorkflowExecutableDependencyGraphException or InvalidDataException)
             {
                 logger.LogWarning(error, "Held executable protection refused the selected identity for tenant {Tenant}.", actors.Tenant);
@@ -212,7 +221,9 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             .FindAsync(selected.Definition, publication.SlotName, bounded.Token);
         if (slot is null || slot.SlotId != publication.SlotId || slot.ActiveActivationId != publication.ActivationId ||
             slot.Revision != publication.SlotRevision) return false;
-        return await store.TryPinPublishedAsync(pins.Single(), slot, source, bounded.Token);
+        return pins.Count == 1
+            ? await store.TryPinPublishedAsync(pins.Single(), slot, source, bounded.Token)
+            : await store.TryPinPublishedBatchAsync(pins, slot, source, bounded.Token);
     }
 
     private async ValueTask<(WorkflowTestScopeRecord Current, WorkflowExecutableSourceReference Source)?> ReadTestRunAuthorityAsync(
