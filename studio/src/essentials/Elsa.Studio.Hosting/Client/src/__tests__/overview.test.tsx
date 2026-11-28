@@ -279,16 +279,21 @@ describe("navigation sections", () => {
       parentId: "diagnostics",
       label: "Structured logs",
       path: "/diagnostics/structured-logs",
-      requiresPermission: "structured-logs:read"
+      requiresPermission: "diagnostics/structured-logs:read"
     };
     const hasDiagnostics = (items: StudioNavigationContribution[]) => items.some(item => item.id === "diagnostics");
 
     expect(hasDiagnostics(getStudioNavigation([]))).toBe(false);
     expect(hasDiagnostics(getStudioNavigation([], { hasDiagnosticWidgets: true }))).toBe(true);
     expect(hasDiagnostics(getStudioNavigation([tool], { access: { authenticated: true, permissions: [] } }))).toBe(false);
+    for (const permission of ["diagnostics/structured-logs:read", "diagnostics/*:manage", "*"]) {
+      expect(hasDiagnostics(getStudioNavigation([tool], {
+        access: { authenticated: true, permissions: [permission] }
+      }))).toBe(true);
+    }
     expect(hasDiagnostics(getStudioNavigation([tool], {
-      access: { authenticated: true, permissions: ["structured-logs:read"] }
-    }))).toBe(true);
+      access: { authenticated: true, permissions: ["diagnostics/opentelemetry:read"] }
+    }))).toBe(false);
   });
 
   it("resolves the legacy Overview path as Dashboard", () => {
