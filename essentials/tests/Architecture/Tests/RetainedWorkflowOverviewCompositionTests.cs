@@ -1,3 +1,4 @@
+using Elsa.Modularity.Api;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -145,7 +146,7 @@ public sealed class RetainedWorkflowOverviewCompositionTests
                 typeof(WorkflowsDesignApiFeature).Assembly, typeof(WorkflowDesignValidationsFeature).Assembly, typeof(TasksFeature).Assembly,
                 typeof(EventsFeature).Assembly, typeof(SerializationFeature).Assembly, typeof(ApiCapabilitiesFeature).Assembly,
                 typeof(FoundationIdentityAbstractionsFeature).Assembly,
-                typeof(AttentionApiFeature).Assembly)
+                typeof(AttentionApiFeature).Assembly, typeof(ModularityApiFeature).Assembly)
             .WithConfigurationProvider(builder.Configuration)
             .WithWebRouting(options => options.EnablePathRouting = true)
             .WithAuthenticationAndAuthorization());
