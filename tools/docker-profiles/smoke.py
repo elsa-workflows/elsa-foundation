@@ -50,9 +50,11 @@ def docker(*args, input_text=None, strip=True):
     return output.strip() if strip else output
 
 
-def request(container, path, data=None, *, authenticated=True, header_file=COOKIE_HEADER):
+def request(container, path, data=None, *, method=None, authenticated=True, header_file=COOKIE_HEADER):
     args = ["exec", "-i", container, "curl", "-sS", "--max-time", "5",
             "-w", "\n%{http_code}\n%{redirect_url}"]
+    if method:
+        args.extend(["-X", method])
     if authenticated:
         args.extend(["-H", f"@{header_file}"])
     elif path == LOGIN_PATH:
@@ -347,7 +349,11 @@ def verify_authored_schedule(container, marker, kind, inputs, enabled):
                 continue
             execution = instance["workflowExecutionId"]
             full = read_json(container, f"/runtime/workflows/instances/{execution}")["instance"]
-            return verify_actor_workflow_history(container, full, execution, version, publication, scheduled=True)
+            history_event = verify_actor_workflow_history(container, full, execution, version, publication, scheduled=True)
+            status, body, _ = request(container, f"/publishing/workflows/{definition}/slots/default", method="DELETE")
+            if not 200 <= status < 300:
+                raise RuntimeError(f"Could not retire the {kind} smoke workflow: HTTP {status}: {body}")
+            return history_event
         time.sleep(0.25)
     raise RuntimeError(f"The authored Actor {kind} did not complete its published workflow")
 
@@ -501,6 +507,7 @@ def verify_profile(args):
         if args.variant == CURATED:
             settings["Secrets__EncryptionKey"] = secrets.token_hex(32)
         lines = [f"{feature}{name}={value}\n" for name, value in settings.items()]
+        lines.append("Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command=Warning\n")
         if args.variant == CURATED:
             args.management_key = secrets.token_hex(32)
             lines.append(f"Elsa__ModuleManagement__ApiKey={args.management_key}\n")

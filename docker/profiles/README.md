@@ -129,7 +129,10 @@ enable `StandaloneTriggersApi` and `StandaloneHttpTriggerAuthoring` for HTTP,
 or `StandaloneScheduleTriggerAuthoring` and `PreparedStandaloneScheduleTriggers` for Cron and Timer.
 Lean Essentials excludes workflow templates by default.
 Before disabling a transport in a shell that keeps its databases, unpublish the active slots that require it.
-On startup the host reloads those publications and requires the transports they use.
+On startup the host reloads those publications and requires the transports they use. An existing Actor
+database is bound to its schedule owner mode. Keep the previous scheduling setting when reusing that
+database. To change the owner mode, settle pending work and start with a fresh Actor database. Keep the
+previous database for run history and rollback.
 
 The Elsa 3 import image keeps `elsa.db` and `elsa-kernel.db` separately under `/app/data`.
 Persist the directory so publication material, executable pins, and Actor state survive together.
