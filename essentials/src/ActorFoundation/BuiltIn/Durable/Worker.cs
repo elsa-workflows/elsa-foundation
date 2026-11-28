@@ -4179,7 +4179,18 @@ public sealed class Worker : IScopeActivation, ITurnServices
         ReleaseExplicit(unit, early: false);
         // A load, poll or gate release can encounter any of this actor's jobs while its checkpoint is busy.
         foreach (var ticket in slot.Inbox.Where(i => i.Key is not null).ToArray()) StartJob(ticket, cancellationToken);
-        if (slot.Row is null && slot.Inbox.Count == 0) RemoveSlot(unit.Instance);
+        if (slot.Row is null && slot.Inbox.Count == 0)
+            RemoveSlot(unit.Instance);
+        else if (inlineReceipt is not null && release == ReplyRelease.AfterCommit &&
+            unit.Row is { Status: InstanceStatus.Finished, FoundationDispatchHeader.RefreshTerminal: true } &&
+            unit.Consumed is [var creator] && creator.Message.Start?.RequiresInlineCommit == true &&
+            slot.Inbox.Count == 0 && slot.Replies.Count == 0 && slot.PendingReferences == 0 &&
+            !slot.Unwritten && !slot.DetachedAuthoredTurn)
+        {
+            // A later input creates its own slot and loads the committed terminal state, including
+            // the authoritative timestamp. An idle first turn does not need that read.
+            RemoveSlot(unit.Instance);
+        }
         Evict();
     }
 
