@@ -318,33 +318,38 @@ def verify_lean_triggers(container, expected_types, expects_trigger_api):
     elif request(container, route, {})[0] != 404:
         raise RuntimeError("Lean Essentials served the authored HTTP route without the HTTP feature")
 
-    definition, version = submit_lean_sequence(container, marker + "-timer", [
-        profile_activity(container, OPTIONAL_TRIGGER_ACTIVITIES["timer"], "timer", {"Interval": "PT4S"}),
+    result["authoredCron"] = verify_authored_schedule(
+        container, marker, "cron", {"Expression": "*/4 * * * * *"}, "cron" in expected_types)
+    result["authoredTimer"] = verify_authored_schedule(
+        container, marker, "timer", {"Interval": "PT4S"}, "timer" in expected_types)
+    return result
+
+
+def verify_authored_schedule(container, marker, kind, inputs, enabled):
+    definition, version = submit_lean_sequence(container, f"{marker}-{kind}", [
+        profile_activity(container, OPTIONAL_TRIGGER_ACTIVITIES[kind], kind, inputs),
         profile_activity(container, WRITE_LINE, WRITE_LINE_NODE, {"text": marker}),
     ])
     publish = f"/publishing/workflows/{version}/publish"
-    if "timer" in expected_types:
-        publication = read_json(container, publish, {})
-        query = urlencode({"definitionId": definition, "take": 10})
-        deadline = time.monotonic() + 35
-        while time.monotonic() < deadline:
-            instances = read_json(container, f"/runtime/workflows/instances/page?{query}")["items"]
-            for instance in instances:
-                if instance["status"] not in ("Completed", "Finished"):
-                    continue
-                execution = instance["workflowExecutionId"]
-                full = read_json(container, f"/runtime/workflows/instances/{execution}")["instance"]
-                history_event = verify_actor_workflow_history(container, full, execution, version, publication, scheduled=True)
-                result["authoredTimer"] = history_event
-                return result
-            time.sleep(0.25)
-        raise RuntimeError("The mounted Actor Timer did not complete its published workflow")
+    if not enabled:
+        status, body, _ = request(container, publish, {})
+        if status < 400 or "definition_unsupported" not in body:
+            raise RuntimeError(f"Lean Essentials accepted an authored {kind} with scheduling disabled: HTTP {status}: {body}")
+        return "disabled"
 
-    status, body, _ = request(container, publish, {})
-    if status < 400 or "definition_unsupported" not in body:
-        raise RuntimeError(f"Lean Essentials accepted an authored Timer with scheduling disabled: HTTP {status}: {body}")
-    result["authoredTimer"] = "disabled"
-    return result
+    publication = read_json(container, publish, {})
+    query = urlencode({"definitionId": definition, "take": 10})
+    deadline = time.monotonic() + 35
+    while time.monotonic() < deadline:
+        instances = read_json(container, f"/runtime/workflows/instances/page?{query}")["items"]
+        for instance in instances:
+            if instance["status"] not in ("Completed", "Finished"):
+                continue
+            execution = instance["workflowExecutionId"]
+            full = read_json(container, f"/runtime/workflows/instances/{execution}")["instance"]
+            return verify_actor_workflow_history(container, full, execution, version, publication, scheduled=True)
+        time.sleep(0.25)
+    raise RuntimeError(f"The authored Actor {kind} did not complete its published workflow")
 
 
 def smoke(args, migrated_directory=None):
