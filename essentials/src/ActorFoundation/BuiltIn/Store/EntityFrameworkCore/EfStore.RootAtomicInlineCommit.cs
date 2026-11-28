@@ -99,8 +99,15 @@ public sealed partial class EfStore
             }
             batch.BatchCommands.Add(command);
         }
+        if (db.UsesRootPlaybackDescendants)
+        {
+            // The actor append is complete. Validate it while the Runtime side has yet to acquire
+            // the shared retention ordinal row, and restore the constraint's initial mode.
+            batch.BatchCommands.Add(new($"""SET CONSTRAINTS "{PlaybackScopeGuard}" IMMEDIATE"""));
+            batch.BatchCommands.Add(new($"""SET CONSTRAINTS "{PlaybackScopeGuard}" DEFERRED"""));
+        }
         await batch.ExecuteNonQueryAsync(token);
-        return batch.BatchCommands.Cast<NpgsqlBatchCommand>().All(command => command.RecordsAffected == cohort.Length) &&
+        return batch.BatchCommands.Cast<NpgsqlBatchCommand>().Take(commands.Length).All(command => command.RecordsAffected == cohort.Length) &&
             cohort.All(item => item.LeaseRemaining?.Invoke() > TimeSpan.Zero);
     }
 }
