@@ -146,13 +146,15 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
                 testTenant ?? throw new InvalidOperationException("Inline Test Runs require the isolated tenant."),
                 status => !recordCompletion && status == ActorStatus.Finished)
             {
-                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null
+                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
+                CommitOwners = storage.AtomicPostgresFirstTurnOwners
             };
         }
         else if (storage.TakesInlineStarts || storage.AtomicPostgresFirstTurn)
             inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync)
             {
-                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null
+                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
+                CommitOwners = storage.AtomicPostgresFirstTurnOwners
             };
 
         bool MatchesInlineMaterial(StartSpec spec, object material) =>

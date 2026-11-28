@@ -5,7 +5,7 @@ using Contract = Kernel.Foundation.Contracts;
 namespace Kernel.Foundation.Hosting;
 
 internal delegate ValueTask<bool> ProtectInlineCommitAsync(IReadOnlyList<PendingRootStart> starts,
-    Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token);
+    Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token);
 
 
 /// <summary>The owner's observed outcome for a qualified inline root start.</summary>
@@ -30,11 +30,14 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     Func<Contract.StartSpec, object, bool> validate, ProtectRootStartAsync protect)
 {
     internal ProtectInlineCommitAsync? AtomicPrimaryProtection { get; init; }
+    internal int CommitOwners { get; init; } = 1;
 
     private readonly object _gate = new();
     private readonly Contract.BoundScope? _additionalScope;
     private readonly Func<Contract.ActorStatus, bool>? _allowAdditionalWriteFreeCompletion;
-    private (EfStore Store, Worker Worker, Action<Kernel.Runtime.InstanceRef> Wake, HeldRootRequests? Replies)? _owner;
+    private sealed record Owner(EfStore Store, Worker Worker, Action<Kernel.Runtime.InstanceRef> Wake, HeldRootRequests? Replies);
+    private readonly List<Owner> _owners = [];
+    private int _nextCommitOwner;
     private bool _closed;
     private int _pendingSettlements;
     private TaskCompletionSource? _settlementsDrained;
@@ -67,8 +70,9 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     {
         lock (_gate)
         {
-            if (_closed || _owner is not null) throw new InvalidOperationException("The local start edge cannot be attached twice.");
-            _owner = (store, worker, wake, replies);
+            if (_closed || _owners.Count >= CommitOwners || _owners.Exists(owner => ReferenceEquals(owner.Worker, worker)))
+                throw new InvalidOperationException("The local start edge received an unexpected owner attachment.");
+            _owners.Add(new(store, worker, wake, replies));
         }
     }
 
@@ -78,7 +82,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         lock (_gate)
         {
             _closed = true;
-            _owner = null;
+            _owners.Clear();
         }
     }
 
@@ -123,7 +127,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         ArgumentNullException.ThrowIfNull(settle);
         ArgumentNullException.ThrowIfNull(settleUnqueued);
         HeldRootRequests? replies;
-        lock (_gate) replies = _owner?.Replies;
+        lock (_gate) replies = _owners.FirstOrDefault()?.Replies;
         var offer = new InlineOffer(new(InlineStartDisposition.Unavailable));
         if (_additionalScope is not { } scope || replies is null)
         {
@@ -221,7 +225,23 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
             return new(new(InlineStartDisposition.Refused));
         lock (_gate)
         {
-            if (token.IsCancellationRequested || _owner is not { } owner) return new(new(InlineStartDisposition.Unavailable));
+            if (token.IsCancellationRequested || _owners.Count == 0) return new(new(InlineStartDisposition.Unavailable));
+            if (requiresCommit && _owners.Count > 1)
+            {
+                var startAt = _nextCommitOwner;
+                _nextCommitOwner = (_nextCommitOwner + 1) % _owners.Count;
+                for (var offset = 0; offset < _owners.Count; offset++)
+                {
+                    var outcome = OfferTo(_owners[(startAt + offset) % _owners.Count]);
+                    if (outcome.Receipt is not null) return outcome;
+                }
+                return new(new(InlineStartDisposition.Unavailable));
+            }
+            return OfferTo(_owners[0]);
+        }
+
+        InlineOffer OfferTo(Owner owner)
+        {
             using var attempt = owner.Store.AdmissionPressure!.BeginInlineStart(selectedScope.Tenant);
             try { attempt.RequireInlineTenantRate(); }
             catch (RootAdmissionRefused refusal)

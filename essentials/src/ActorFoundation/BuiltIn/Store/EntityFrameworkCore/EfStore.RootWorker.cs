@@ -562,7 +562,8 @@ public sealed partial class EfStore
         CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         CommitClockFacts.RejectUnsupported(batch);
         var waits = Waits(batch);
-        var offers = checkpoints.Commands.Cast<InlineRootCheckpoint>().Select(command => command.SharedStart!).ToArray();
+        var starts = checkpoints.Commands.Cast<InlineRootCheckpoint>().ToArray();
+        var offers = starts.Select(command => command.SharedStart!).ToArray();
         Committed staged = new(false, 0, []);
         try
         {
@@ -570,7 +571,7 @@ public sealed partial class EfStore
             {
                 staged = await CommitOwnedAsync(batch, waits, sentAt, checkpoints, ct, transaction);
                 return staged.Landed;
-            }, token);
+            }, () => !PastCommitStep(sentAt, batch) && starts.All(start => start.LeaseRemaining?.Invoke() > TimeSpan.Zero), token);
             return accepted && staged.Landed ? staged : new(false, 0, []);
         }
         catch (Exception error) when (error is not OperationCanceledException)

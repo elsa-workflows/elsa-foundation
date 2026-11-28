@@ -25,7 +25,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     private static readonly TimeSpan HeldRetryDelay = TimeSpan.FromMilliseconds(200);
     private readonly PublishedExecutablePinBatcher _publishedPins = new();
     private bool _batchPublishedPins;
-    private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, CancellationToken Caller);
+    private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, Func<bool>? CanCommit, CancellationToken Caller);
 
     internal async Task RequireAsync(CancellationToken token)
     {
@@ -153,21 +153,21 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
 
     internal ValueTask<bool> ProtectAndCommitAsync(PendingRootStart start,
         Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token, CancellationToken caller) =>
-        ProtectAndCommitAsync([start], write, token, caller);
+        ProtectAndCommitAsync([start], write, null, token, caller);
 
     internal ValueTask<bool> ProtectInlineCommitAsync(IReadOnlyList<PendingRootStart> starts,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token) =>
-        ProtectAndCommitAsync(starts, write, token, token);
+        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token) =>
+        ProtectAndCommitAsync(starts, write, canCommit, token, token);
 
     private async ValueTask<bool> ProtectAndCommitAsync(IReadOnlyList<PendingRootStart> starts,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token, CancellationToken caller)
+        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool>? canCommit, CancellationToken token, CancellationToken caller)
     {
         if (starts.Count == 0 || scope.Value != actors.Tenant ||
             KernelExecutableSelection.Read(starts[0].Type, starts[0].TypeData) is not { Executable: { } exact, PublishedStart: not null } selected ||
             starts.Any(start => start.Tenant != actors.Tenant || start.Type != starts[0].Type || start.TypeData != starts[0].TypeData))
             return false;
         var pins = starts.Select(start => new RuntimeKernelExecutablePin(scope, actors.Tenant, start.Actor.Id, exact, start.Issuance)).ToArray();
-        var shared = new SharedAdmission(write, caller);
+        var shared = new SharedAdmission(write, canCommit, caller);
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -262,7 +262,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         if (slot is null || slot.SlotId != publication.SlotId || slot.ActiveActivationId != publication.ActivationId ||
             slot.Revision != publication.SlotRevision) return false;
         if (shared is { } atomic)
-            return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins, slot, source, atomic.Write,
+            return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins, slot, source, atomic.Write, atomic.CanCommit,
                 bounded.Token, atomic.Caller);
         return pins.Count == 1
             ? await store.TryPinPublishedAsync(pins.Single(), slot, source, bounded.Token)

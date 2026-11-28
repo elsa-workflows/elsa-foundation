@@ -45,11 +45,11 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         string.Equals(context.Database.GetConnectionString(), connectionString, StringComparison.Ordinal);
 
     ValueTask<bool> IAtomicPublishedExecutablePins.TryPinAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
-        WorkflowExecutableSourceReference source, Func<DbTransaction, CancellationToken, ValueTask<bool>> admit,
+        WorkflowExecutableSourceReference source, Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
         CancellationToken budget, CancellationToken caller) =>
-        TryPinPublicationAsync(pins, slot, source, budget, new(admit, caller));
+        TryPinPublicationAsync(pins, slot, source, budget, new(admit, canCommit, caller));
 
-    private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, CancellationToken Caller);
+    private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, Func<bool>? CanCommit, CancellationToken Caller);
 
     private ValueTask<bool> TryPinPublicationAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
         WorkflowExecutableSourceReference source, CancellationToken cancellationToken, SharedAdmission? shared = null)
@@ -192,6 +192,19 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
                 !authority.Source.IsLive(clock.GetUtcNow()))) return false;
             if (test is { } selected && (!await EfAdmissionTargetFence.LockSourceAsync(selected.Physical, scope.Value,
                 selected.Source, token) || !await StageTestScopeAsync(selected, scope.Value, pins.Single(), token))) return false;
+            if (shared is { CanCommit: not null } admission)
+            {
+                // Actor writes already hold their owner fence, and publication/material authority stays locked.
+                // Allocate retention ordinals only after those writes so independent owners do not wait on
+                // this scope's ordinal row for an entire actor checkpoint.
+                var path = await context.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_setting('search_path') AS "Value" """)
+                    .SingleAsync(token);
+                if (!await admission.Write(transaction.GetDbTransaction(), token)) return false;
+                // The borrowed Actor DbContext pins its own namespace with SET LOCAL. Restore the original
+                // Runtime path before resolving any Runtime row, also when the modules use different schemas.
+                await context.Database.ExecuteSqlInterpolatedAsync(
+                    $"""SELECT pg_catalog.set_config('search_path', {path}, true)""", token);
+            }
             var pending = missing.Select(Create).OrderBy(row => row.Id, StringComparer.Ordinal).ToArray();
             if (pending.Length > 0)
             {
@@ -199,11 +212,12 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
                 context.KernelExecutablePins.AddRange(pending);
             }
             await context.SaveChangesAsync(token);
-            if (shared is { } admission && !await admission.Write(transaction.GetDbTransaction(), token)) return false;
+            if (shared is { CanCommit: null } oneWay && !await oneWay.Write(transaction.GetDbTransaction(), token)) return false;
             foreach (var (grant, expires) in deadlines)
                 if (clock.GetUtcNow() >= expires)
                     throw new WorkflowExecutableRootWriteLeaseLostException(grant.ArtifactId, grant.LeaseId);
             if ((published?.Source ?? test?.Source) is { } source && !source.IsLive(clock.GetUtcNow())) return false;
+            if (shared?.CanCommit?.Invoke() == false) return false;
             token.ThrowIfCancellationRequested();
             await transaction.CommitAsync(shared?.Caller ?? token);
             return true;

@@ -73,6 +73,11 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         Category = "Persistence")]
     public bool AtomicPostgresFirstTurn { get; set; }
 
+    [ManifestSetting(DisplayName = "Atomic first-turn local owners",
+        Description = "Run multiple independent PostgreSQL owners in the same host for the synchronous first-turn experiment.",
+        Category = "Performance", DefaultValue = "1")]
+    public int AtomicPostgresFirstTurnOwners { get; set; } = 1;
+
 
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's kernel ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
@@ -117,6 +122,9 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         if (AtomicPostgresFirstTurn && (!AtomicPostgresAdmission || storage.AtomicAdmissionConnectionString is null || !storage.TakesPreparedStarts))
             throw new InvalidOperationException("The synchronous first turn requires shared PostgreSQL admission and protected published starts.");
         storage.AtomicPostgresFirstTurn = AtomicPostgresFirstTurn;
+        if (AtomicPostgresFirstTurnOwners is < 1 or > 4 || AtomicPostgresFirstTurnOwners != 1 && !AtomicPostgresFirstTurn)
+            throw new InvalidOperationException("One to four local owners can be selected for the atomic PostgreSQL first turn.");
+        storage.AtomicPostgresFirstTurnOwners = AtomicPostgresFirstTurnOwners;
         PreparedStandaloneHttpFanOut = storage.TakesRetainedHttpResponse;
         PreparedStandaloneHttpResponses = storage.TakesRetainedHttpResponse;
         ConfigureServices(services, storage, protectChildExecutables: storage.TakesPreparedStarts);
