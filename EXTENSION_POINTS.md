@@ -61,6 +61,7 @@ not automatic constitution violations.
 | Locking (distributed lock provider) | [`essentials/src/Locking/FileSystem/EXTENSION_POINTS.md`](essentials/src/Locking/FileSystem/EXTENSION_POINTS.md) |
 | Cluster (membership provider, member report sources and the shared schema dormancy check) | [`essentials/src/Cluster/Core/EXTENSION_POINTS.md`](essentials/src/Cluster/Core/EXTENSION_POINTS.md) |
 | Modularity API (shell feature-management surface; feature-catalog contributors and activation guards) | [`essentials/src/Modularity/Api/EXTENSION_POINTS.md`](essentials/src/Modularity/Api/EXTENSION_POINTS.md) |
+| Attention (contributors and aggregation) | [`extensions/Attention/src/Api/EXTENSION_POINTS.md`](extensions/Attention/src/Api/EXTENSION_POINTS.md) |
 
 ### Expressions
 

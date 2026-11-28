@@ -47,6 +47,12 @@ still return 200 for a shell with skipped feature requests; use the catalog flag
 | `IRuntimeFeatureCatalogAccessor` | `RuntimeFeatureCatalogAccessor` (`Elsa.Modularity.Nuplane`) | The host uses another runtime catalog source instead of CShells feature assembly providers. |
 | `IRuntimeFeatureCatalogRefresher` | `RuntimeFeatureCatalogRefresher` (`Elsa.Modularity.Nuplane`) | The host needs custom refresh/reload reporting semantics. |
 
+## Host diagnostics contract
+
+`IShellActivationDiagnostics` exposes safe metadata for activation failures that have not recovered.
+Foundation Hosting supplies its shared tracker as a singleton. The optional Attention API uses it
+to report failed activations.
+
 ## Activation context preparation
 
 `IFeatureActivationContextPreparer` (`Elsa.Modularity.Core`) is the single replacement seam for preparing
@@ -69,7 +75,6 @@ for current/candidate evaluation, refusal semantics, and limits.
 
 | Contract | Purpose |
 |---|---|
-| `IShellActivationDiagnostics` | Exposes safe metadata for activation failures that have not recovered. Foundation Hosting supplies its existing shared tracker. The optional Attention API uses it to report failed activations. |
 | `IFeatureCatalogContributor` | Adds runtime, package, or host-specific metadata to the feature catalog returned by `IFeatureManagementService`. |
 | `IFeatureActivationGuard` | Refuses an apply request before `FeatureManagementService.ApplyAsync` saves it. Every registered guard runs after the request is validated and before the save, so a refusal leaves `shells.json`, the runtime catalog and the shells untouched, and surfaces as an HTTP 409. A guard must keep the request's restored secrets - connection strings above all - out of its refusal, out of any exception, and out of any log (spec 171 FR-059-FR-061, ADR 0076 D9). |
 
