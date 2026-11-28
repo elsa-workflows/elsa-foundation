@@ -223,10 +223,16 @@ public sealed partial class EfStore
     internal static Task InstallRootActorListAsync(KernelDb db, CancellationToken cancellationToken) =>
         db.Database.ExecuteSqlRawAsync(ActorListProjection.Of(db).InstallSql, cancellationToken);
 
+    // Seek the child through the birth and the Instances primary key. The physical actor key
+    // uses the database default collation; the birth and public references use ordinal text.
     private const string RootChildParentProjection = """
-        (SELECT p."Reference" FROM "Instances" child JOIN "FoundationRootBirths" p
-            ON p."Actor" = child."Parent" AND p."Tenant" = child."FoundationTenant" AND p."Creation" = 1
-            WHERE child."FoundationReference" = l."Reference" AND child."FoundationTenant" = l."Tenant")
+        (SELECT parent."Reference" FROM "FoundationRootBirths" birth
+            JOIN "Instances" child ON child."Id" = birth."Actor" COLLATE pg_catalog."default"
+                AND child."Id" COLLATE pg_catalog."C" = birth."Actor" AND child."Partition" = birth."Partition"
+                AND child."FoundationReference" = birth."Reference" AND child."FoundationTenant" = birth."Tenant"
+            JOIN "FoundationRootBirths" parent
+                ON parent."Actor" = child."Parent" AND parent."Tenant" = child."FoundationTenant" AND parent."Creation" = 1
+            WHERE birth."Reference" = l."Reference" AND birth."Tenant" = l."Tenant")
         """;
 
     private static FormattableString ActorListQuery(KernelDb db, ActorListProjection projection, FormattableString query,
