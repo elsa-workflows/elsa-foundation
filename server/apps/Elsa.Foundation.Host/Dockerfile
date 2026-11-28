@@ -51,7 +51,6 @@ COPY *.props *.targets .editorconfig NuGet.config ./
 COPY server/apps/ComputedProductionSettings.targets server/apps/
 COPY server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj server/apps/Elsa.Foundation.Host/packages.lock.json server/apps/Elsa.Foundation.Host/
 COPY essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj essentials/src/Api/AspNetCore/packages.lock.json essentials/src/Api/AspNetCore/
-COPY essentials/src/Attention/Core/Elsa.Attention.Core.csproj essentials/src/Attention/Core/packages.lock.json essentials/src/Attention/Core/
 COPY essentials/src/Caching/Core/Elsa.Caching.Core.csproj essentials/src/Caching/Core/packages.lock.json essentials/src/Caching/Core/
 COPY essentials/src/Cluster/Core/Elsa.Cluster.Core.csproj essentials/src/Cluster/Core/packages.lock.json essentials/src/Cluster/Core/
 COPY essentials/src/Cluster/EntityFrameworkCore/Elsa.Cluster.EntityFrameworkCore.csproj essentials/src/Cluster/EntityFrameworkCore/packages.lock.json essentials/src/Cluster/EntityFrameworkCore/
@@ -89,7 +88,6 @@ RUN dotnet restore server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj 
 # Now the host and shared infrastructure sources.
 COPY server/apps/Elsa.Foundation.Host/ server/apps/Elsa.Foundation.Host/
 COPY essentials/src/Api/AspNetCore/ essentials/src/Api/AspNetCore/
-COPY essentials/src/Attention/Core/ essentials/src/Attention/Core/
 COPY essentials/src/Caching/Core/ essentials/src/Caching/Core/
 COPY essentials/src/Cluster/Core/ essentials/src/Cluster/Core/
 COPY essentials/src/Cluster/EntityFrameworkCore/ essentials/src/Cluster/EntityFrameworkCore/

@@ -1,7 +1,6 @@
 using CShells.AspNetCore.Configuration;
 using CShells.AspNetCore.Extensions;
 using CShells.DependencyInjection;
-using Elsa.Attention.Core;
 using Elsa.Cluster.Hosting;
 using Elsa.Cluster.Readability;
 using Elsa.Foundation.DataProtection;
@@ -82,7 +81,7 @@ if (configuration.GetValue<bool>("Elsa:Persistence:EntityFramework:Migrate:Guard
 // ---------------------------------------------------------------------------------------------------------
 // CShells — activate shells, map them, own per-shell middleware.
 // ---------------------------------------------------------------------------------------------------------
-var shellActivation = builder.AddFoundationShellHosting(shells =>
+builder.AddFoundationShellHosting(shells =>
 {
     // The host carries CShells' FastEndpoints feature. Shells opt in by enabling FastEndpoints in shells.json.
     shells.WithHostAssemblies()
@@ -96,8 +95,6 @@ var shellActivation = builder.AddFoundationShellHosting(shells =>
         shells.WithAuthenticationAndAuthorization();
 });
 
-// Each shell's Attention endpoint can read the same tracker as the host's readiness probe.
-builder.Services.AddSingleton<IAttentionContributor>(new ShellActivationAttentionContributor(shellActivation));
 
 // Register ASP.NET Core auth after CShells so its per-shell scheme and policy providers stay in place.
 if (shellAuthenticationEnabled)
