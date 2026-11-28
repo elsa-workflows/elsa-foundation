@@ -64,6 +64,7 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public void Publish(string key, string? payload, TimeSpan keep) => turn.Publish(key, payload, keep);
     public void Emit(string channel, object? item) => turn.Emit(channel, item);
     public void Record(string entry) => turn.Record(entry);
+    public void RecordAssignmentCapture(System.Text.Json.JsonElement entry) => turn.Record(entry);
     internal void RecordClock()
     {
         if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Turn, Now));

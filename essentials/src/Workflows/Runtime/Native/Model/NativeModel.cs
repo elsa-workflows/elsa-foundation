@@ -72,6 +72,8 @@ public class NativeExecutionOptions
     /// <summary>Uses versioned structural journal records for an opted-in host.</summary>
     public bool UseStructuralJournal { get; init; }
 
+    internal AssignmentCaptureSelection? AssignmentCaptureExperiment { get; init; }
+
     /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
     public bool AuthoredEventStarts { get; init; }
 
@@ -258,6 +260,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private Workflow _wf => executable ?? registry.Get(turn.Workflow); // metadata-only turns never resolve authored definitions
     private Contract.ActorStatus _status = Contract.ActorStatus.Running;
     private int _executed;
+    private readonly AssignmentCaptureJournal? _assignmentCapture = options.AssignmentCaptureExperiment is { } selection
+        ? new(selection)
+        : null;
     private long? _burstStart;
 
     internal static bool HandlesMetadata(string kind) => kind is InvocationInput.Kind or ReceiptQuery.Kind;
@@ -1051,7 +1056,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         foreach (var scope in VisibleScopes(frame))
             if (scope.ContainsKey(name)) { scope[name] = value; return; }
-        (BodyScope(frame) ?? _s.Variables)[name] = value;
+        var body = BodyScope(frame);
+        (body ?? _s.Variables)[name] = value;
+        if (body is null && _assignmentCapture?.Selects(_wf, name) == true)
+            _assignmentCapture.Record(turn, frame, name, value);
     }
 }
 
