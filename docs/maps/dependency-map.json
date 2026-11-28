@@ -30532,6 +30532,26 @@
         },
         {
           "type": "internal",
+          "id": "Elsa3.Activities.Design.Import",
+          "path": "extensions/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/Elsa3.Activities.Design.Import.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore",
+          "path": "extensions/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Activities.Design.Import.Publishing",
+          "path": "extensions/Elsa3/src/Activities/Design/Import/Publishing/Elsa3.Activities.Design.Import.Publishing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa3.Mapping",
+          "path": "extensions/Elsa3/src/Mapping/Elsa3.Mapping.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Etl.Design.Api",
           "path": "extensions/Etl/src/Design/Api/Elsa.Etl.Design.Api.csproj"
         },
