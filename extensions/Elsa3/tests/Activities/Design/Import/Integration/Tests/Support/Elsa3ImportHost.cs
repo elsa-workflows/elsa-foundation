@@ -265,6 +265,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(ActivitiesFlowchartFeature).Assembly,
                     typeof(ActivitiesControlFlowFeature).Assembly,
                     typeof(Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature).Assembly,
+                    // The Actor publisher still needs the authored CLR type to pin its activity contract.
+                    typeof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow).Assembly,
                     typeof(GraphActivitiesDesignFeature).Assembly,
                     typeof(GraphActivitiesRuntimeHostingFeature).Assembly,
                     typeof(ActivitiesDesignApiFeature).Assembly,
