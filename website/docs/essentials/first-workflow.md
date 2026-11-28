@@ -9,7 +9,7 @@ Start the [local Workbench and Studio demo](quickstart.md) and sign in to Studio
 1. Open **Workflows → Definitions** and select **New workflow**.
 2. Enter a display name, select **Flowchart**, and select **Create**.
 3. In the activity palette, search for **Write Line** and select it. In the activity properties, give **Text** a recognizable message, such as `Hello from my first Elsa workflow`.
-4. When the draft is saved, select **Review & publish**. Review the publication details, then select **Publish** in the **Publish workflow** dialog. Note the **Executable** value shown after publishing.
+4. When the draft is saved, select **Review & publish**. Review the publication details, then select **Publish** in the **Publish workflow** dialog. After publishing, expand **Technical details** and note the **Executable** value.
 
 Use **Test Run** in the editor when you want to check a draft before publishing.
 
