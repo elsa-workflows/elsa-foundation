@@ -184,8 +184,14 @@ def run_workflow(container, args):
 
     trigger_types = None
     if args.expect_trigger or args.omit_trigger:
-        page = read_json(container, "/runtime/standalone-trigger-types")
-        trigger_types = sorted({item["typeKey"] for item in page["items"]})
+        path = "/runtime/standalone-trigger-types"
+        status, body, _ = request(container, path)
+        if status == 404 and not args.expect_trigger and args.variant == LEAN and args.shells is None:
+            trigger_types = []
+        elif 200 <= status < 300:
+            trigger_types = sorted({item["typeKey"] for item in json.loads(body)["items"]})
+        else:
+            raise ProfileRequestError(path, status, body)
         if set(args.expect_trigger).difference(trigger_types) or set(args.omit_trigger).intersection(trigger_types):
             raise RuntimeError(f"Unexpected standalone trigger types: {trigger_types}")
 
@@ -492,7 +498,10 @@ def verify_profile(args):
             mounted = copy.copy(args)
             enabled_types = OPTIONAL_TRIGGER_TYPES[trigger]
             mounted.expect_trigger = [*args.expect_trigger, *enabled_types]
-            mounted.omit_trigger = [name for name in ALL_OPTIONAL_TRIGGER_TYPES if name not in enabled_types]
+            mounted.omit_trigger = [
+                name for name in dict.fromkeys([*args.omit_trigger, *ALL_OPTIONAL_TRIGGER_TYPES])
+                if name not in enabled_types
+            ]
             mounted.shells = directory / f"{trigger}.json"
             if args.log:
                 mounted.log = args.log.with_suffix(f".{trigger}-enabled.log")

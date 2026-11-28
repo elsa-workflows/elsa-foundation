@@ -118,10 +118,11 @@ image. Keep that image and its volumes for existing run history and rollback. St
 dedicated Actor database and keep its matching control-plane database. Follow the same drain, history and storage
 sequence as [Curated Essentials](essentials-curated/README.md#workflow-execution).
 
-To enable HTTP in a mounted shell, enable `Http`, `KernelActivitiesHttp`, `WorkflowsRuntimeStandaloneHttp`,
-and `StandaloneHttpTriggerAuthoring`.
-To enable standalone Timer and Cron, select `KernelActivitiesScheduling`, `StandaloneScheduleTriggerAuthoring`,
-and `PreparedStandaloneScheduleTriggers`. The host loads these settings from the replacement shell file.
+Lean Essentials disables the standalone trigger management API by default. To use standalone triggers,
+enable `StandaloneTriggersApi` in the mounted shell alongside the selected trigger features.
+For HTTP, enable `Http`, `KernelActivitiesHttp`, `WorkflowsRuntimeStandaloneHttp`, and
+`StandaloneHttpTriggerAuthoring`. For standalone Timer and Cron, enable `KernelActivitiesScheduling`,
+`StandaloneScheduleTriggerAuthoring`, and `PreparedStandaloneScheduleTriggers`.
 The existing `WorkflowsRuntimeKernelHosting` selector includes HTTP. Lean Essentials uses
 `WorkflowsRuntimeKernelOptionalHttpHosting` to keep those routes off until the shell selects them.
 Before disabling a transport in a shell that keeps its databases, unpublish the active slots that require it.
