@@ -22827,6 +22827,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Api.Capabilities",
+          "path": "essentials/src/Api/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Events.Core",
           "path": "essentials/src/Events/Core/Elsa.Events.Core.csproj"
         },
