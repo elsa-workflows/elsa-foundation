@@ -16,6 +16,8 @@ public sealed partial class EfWorkflowExecutableStore(
     RuntimeDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor) : IWorkflowExecutableStore
 {
+    internal LockedRootMaterialProof? SharedRootProof { private get; init; }
+
     private static readonly EfWriteRetry Coordination = new(EfWriteRetry.DefaultMaxAttempts, EfWriteConflict.Concurrency);
     // A lease row conflicts only with an acquirer of the same lease id: a concurrent first insert or expired-row overwrite.
     private static readonly EfWriteRetry LeaseWrite = new(EfWriteRetry.DefaultMaxAttempts, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey);
@@ -496,10 +498,48 @@ public sealed partial class EfWorkflowExecutableStore(
             return false;
         // A PostgreSQL row lock may follow an update made after this statement's snapshot. The incarnation
         // comparison above prevents pairing that newer coordination row with stale material.
+        if (SharedRootProof?.Matches(scope, root, artifactRow) == true)
+            return true;
+
         var material = ReadMaterial(artifactRow, scope, root.ArtifactId, id);
         if (!WorkflowExecutableIdentityComparer.MatchesPinnedSnapshot(material.Identity, root))
             return false;
-        return material.Model is { } model ? model.Dependencies.Count == 0 : material.NativeWorkflow!.Dependencies.Count == 0;
+        var dependencies = material.Model?.Dependencies.Count ?? material.NativeWorkflow!.Dependencies.Count;
+        if (dependencies != 0)
+            return false;
+
+        SharedRootProof?.Remember(scope, root, artifactRow);
+        return true;
+    }
+
+    // Stores only a successful validation of the exact bytes and envelope. The current row
+    // must still be read with its coordination lock and guard checked before consulting this.
+    internal sealed class LockedRootMaterialProof
+    {
+        private const int MaxCachedContentLength = 64 * 1024;
+        private Proof? _recent;
+
+        internal bool Matches(string scope, WorkflowExecutableIdentity root, WorkflowExecutableEntity current)
+        {
+            if (Volatile.Read(ref _recent) is not { } proof || proof.Scope != scope || proof.Root != root)
+                return false;
+            var known = proof.Row;
+            return known.Id == current.Id && known.IsModelMaterial == current.IsModelMaterial &&
+                known.ScopeKey == current.ScopeKey && known.ScopeKeyHash == current.ScopeKeyHash &&
+                known.ArtifactId == current.ArtifactId && known.ArtifactIdHash == current.ArtifactIdHash &&
+                known.ArtifactIdOrderKey == current.ArtifactIdOrderKey && known.ArtifactHash == current.ArtifactHash &&
+                known.IncarnationId == current.IncarnationId && known.SchemaVersion == current.SchemaVersion &&
+                known.ContentJson == current.ContentJson;
+        }
+
+        internal void Remember(string scope, WorkflowExecutableIdentity root, WorkflowExecutableEntity row)
+        {
+            if (row.ContentJson.Length <= MaxCachedContentLength)
+                Volatile.Write(ref _recent, new Proof(scope, root, row));
+        }
+
+        // The EF row is an untracked, private read result and is never mutated after validation.
+        private sealed record Proof(string Scope, WorkflowExecutableIdentity Root, WorkflowExecutableEntity Row);
     }
 
     internal async ValueTask<IReadOnlyList<(WorkflowExecutableRootWriteLease Grant, DateTimeOffset ExpiresAt)>> FenceRootWriteLeasesAsync(IReadOnlyList<WorkflowExecutableRootWriteLease> leases,
