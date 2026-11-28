@@ -81,14 +81,21 @@ to discard this demo's stored data as well.
 
 Use the [optional Elsa 3 import override](docker-compose.elsa3-import.yml) with the published-image
 Compose file. It selects the Studio Workbench image and enables the import modules on the Workbench
-server. Use a matching Workbench and Studio build that supports this override. For a reproducible
-deployment, pin Workbench in the base file and Studio Workbench in the override by image digest.
+server. The Workbench release must include the import modules, and Studio must support saving the
+import as drafts. Use the image digests from a verified release receipt. The default `:latest` tags can
+resolve to an earlier pair.
 
-Download both files, bind both published ports to loopback as above, and use the **same** unique
-project name for every command:
+Download both files:
 
 ```bash
+curl -fLO https://raw.githubusercontent.com/elsa-workflows/elsa-foundation/main/docker/compose/docker-compose.images.yml
 curl -fLO https://raw.githubusercontent.com/elsa-workflows/elsa-foundation/main/docker/compose/docker-compose.elsa3-import.yml
+```
+
+Pin Workbench in the base file and Studio Workbench in the override by digest. Bind both published
+ports to loopback as above and use the **same** unique project name for every command:
+
+```bash
 docker compose -p elsa-import -f docker-compose.images.yml -f docker-compose.elsa3-import.yml config --quiet
 docker compose -p elsa-import -f docker-compose.images.yml -f docker-compose.elsa3-import.yml up --detach
 ```
