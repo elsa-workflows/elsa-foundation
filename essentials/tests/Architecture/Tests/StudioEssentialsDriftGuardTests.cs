@@ -51,8 +51,8 @@ public sealed class StudioEssentialsDriftGuardTests
     internal static readonly IReadOnlyDictionary<string, (Func<string, bool> Owned, string Reason)> AddOnOwnedIds =
         new Dictionary<string, (Func<string, bool>, string)>(StringComparer.Ordinal)
         {
-            ["Elsa.Studio.Workflows"] = (id => id.StartsWith("elsa.api.bpmn-", StringComparison.Ordinal),
-                "The BPMN process and run screens live in the Workflows module and show once the BPMN server add-on advertises elsa.api.bpmn-*."),
+            ["Elsa.Studio.Workflows"] = (id => id == "elsa.api.elsa3-import" || id.StartsWith("elsa.api.bpmn-", StringComparison.Ordinal),
+                "The Elsa 3 importer and BPMN screens live in the Workflows module and require their respective server add-ons."),
             ["Elsa.Studio.Dashboard"] = (id => id == "elsa.api.studio-dashboard-authoring",
                 "Dashboard question authoring in the Weaver dock (native/weaverAuthoring.tsx); Weaver's server add-on declares it."),
         };
