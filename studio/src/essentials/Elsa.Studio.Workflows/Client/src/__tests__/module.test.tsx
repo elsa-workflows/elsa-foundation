@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { flowchartActivity } from "./fixtures/workflowCatalog";
-import { authSessionEndedEvent, requestStudioNavigation, StudioWorkspaceTabProvider, type StudioBackendSession, type StudioRuntimeIdentity } from "@elsa-workflows/studio-sdk";
+import { authSessionEndedEvent, evaluateBackendRequirements, requestStudioNavigation, StudioWorkspaceTabProvider, type StudioBackendSession, type StudioRuntimeIdentity } from "@elsa-workflows/studio-sdk";
 import { register, type WorkflowDesignerPanelContext } from "../module";
 import { activationSlotReadsUnavailableReason, type Publication } from "../api/publishing";
 import type { WorkflowActivationSlot } from "../api/runtime";
@@ -162,6 +162,41 @@ describe("workflows module", () => {
     expect(nodes[2].position.x).toBe(600);
   });
 
+  it("requires Elsa 3 collection upload and draft apply for importer navigation and bookmarks", () => {
+    const api = testApi();
+    const capabilities = capabilityDocument();
+    const session = {
+      key: "test", profile: { id: "test", name: "Test", baseUrl: api.backend.baseUrl, environment: "Test", source: "configuration" },
+      context: api.backend, identity: { status: "anonymous", roles: [], permissions: [] }, capabilities,
+      pendingWrites: 0, disposed: false, refreshCapabilities: async () => capabilities
+    } satisfies StudioBackendSession;
+    Object.defineProperty(api, "backendSession", { value: session });
+    register(api);
+
+    const importPath = "/workflows/activity-definitions/import-elsa3";
+    const entries = [
+      api.navigation.list().find(item => item.path === importPath),
+      api.routes.list().find(route => route.path === importPath)
+    ];
+    for (const entry of entries) {
+      expect(entry).toBeDefined();
+      expect(evaluateBackendRequirements(session, entry?.requiresBackend).state).toBe("unavailable");
+    }
+
+    const importCapability = {
+      id: "elsa.api.elsa3-import",
+      contractVersion: "1",
+      links: [{ rel: "import-collections", href: "migration/elsa3/reusable-activities/collections" }]
+    };
+    capabilities.capabilities.push(importCapability);
+    for (const entry of entries)
+      expect(evaluateBackendRequirements(session, entry?.requiresBackend).state).toBe("unavailable");
+
+    importCapability.links.push({ rel: "apply-drafts", href: "migration/elsa3/reusable-activities/collections/{collectionHandle}/apply-drafts" });
+    for (const entry of entries)
+      expect(evaluateBackendRequirements(session, entry?.requiresBackend).state).toBe("available");
+  });
+
   it("registers Runs navigation while preserving instance routes", () => {
     const api = testApi();
 
@@ -177,7 +212,6 @@ describe("workflows module", () => {
       expect.objectContaining({ id: "workflows-executables", path: "/workflows/executables", placement: "build", parentId: "workflows" }),
       expect.objectContaining({ id: "workflows-activity-definitions", label: "Activity definitions", path: "/workflows/activity-definitions", placement: "build", parentId: "library" }),
       expect.objectContaining({ id: "workflows-activity-upgrades", label: "Activity upgrades", parentId: "library" }),
-      expect.objectContaining({ id: "workflows-elsa3-import", label: "Import from Elsa 3", parentId: "library" }),
       expect.objectContaining({ id: "workflows-templates", label: "Templates", path: "/workflows/templates", placement: "build", parentId: "library" }),
       expect.objectContaining({ id: "workflows-runtime-diagnostics", label: "Runtime diagnostics", path: "/workflows/runtime-diagnostics", placement: "runtime", parentId: undefined }),
       expect.objectContaining({ id: "workflows-activity-availability", label: "Activity availability", path: "/workflows/activity-availability", placement: "authoring", parentId: undefined }),
@@ -193,7 +227,6 @@ describe("workflows module", () => {
       expect.objectContaining({ id: "workflows-tags-edit", path: "/workflows/tags/:tagId" }),
       expect.objectContaining({ id: "workflows-views", label: "Saved views", path: "/workflows/views", requiresBackend: [{ id: "elsa.api.workflow-design", contractVersion: "1", relations: ["workflow-views", "workflow-view"] }] }),
       expect.objectContaining({ id: "workflows-templates", path: "/workflows/templates" }),
-      expect.objectContaining({ id: "workflows-elsa3-import", path: "/workflows/activity-definitions/import-elsa3" }),
       expect.objectContaining({ id: "workflows-activity-upgrades", path: "/workflows/activity-definitions/upgrades" }),
       expect.objectContaining({ id: "workflows-activity-definitions", path: "/workflows/activity-definitions" }),
       expect.objectContaining({ id: "agent-activity-definition", path: "/agents/definitions" }),

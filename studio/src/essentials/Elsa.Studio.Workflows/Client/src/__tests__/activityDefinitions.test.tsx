@@ -70,7 +70,8 @@ describe("Activity Definitions experience", () => {
       undefined,
       [],
       undefined,
-      navigateToStudioPath
+      navigateToStudioPath,
+      { canImportElsa3: true }
     );
     await waitForText(rendered.container, "No designed activities yet");
     const createActivity = buttonByText(rendered.container, "New activity definition");
@@ -89,6 +90,17 @@ describe("Activity Definitions experience", () => {
     expect(navigateToStudioPath).toHaveBeenCalledWith("/workflows/activity-definitions/import-elsa3");
     click(buttonByText(rendered.container, "Plan broad upgrade"));
     expect(navigateToStudioPath).toHaveBeenCalledWith("/workflows/activity-definitions/upgrades");
+    await rendered.unmount();
+  });
+
+  it("omits Elsa 3 import from Tools when the backend does not support it", async () => {
+    const rendered = renderPage(async url => url === "/capabilities" ? capabilities() : page([]));
+    await waitForText(rendered.container, "No designed activities yet");
+    const tools = rendered.container.querySelector<HTMLDetailsElement>(".ad-tools-disclosure")!;
+    tools.open = true;
+
+    expect(tools.textContent).not.toContain("Import from Elsa 3");
+    expect(buttonByText(tools, "Plan broad upgrade")).toBeTruthy();
     await rendered.unmount();
   });
 
@@ -2164,7 +2176,7 @@ function renderPage(
   activityEditors: StudioActivityDefinitionImplementationEditorContribution[] = [],
   putJson: (url: string, body: unknown) => Promise<unknown> = vi.fn(),
   navigateToStudioPath?: (path: string) => void,
-  options: { baseUrl?: string; preserveHistoryState?: boolean } = {},
+  options: { baseUrl?: string; preserveHistoryState?: boolean; canImportElsa3?: boolean } = {},
   deleteJson: (url: string) => Promise<unknown> = vi.fn()
 ) {
   window.history.replaceState(options.preserveHistoryState ? window.history.state : {}, "", path);
@@ -2175,7 +2187,7 @@ function renderPage(
   queryClients.add(queryClient);
   const baseUrl = options.baseUrl ?? `test://activity-definitions-${Math.random()}`;
   let context = { baseUrl, http: { getJson, postJson, putJson, deleteJson } } as unknown as StudioEndpointContext;
-  const render = () => <QueryClientProvider client={queryClient}><ActivityDefinitionsPage context={context} activityEditors={() => activityEditors} navigateToStudioPath={navigateToStudioPath} /></QueryClientProvider>;
+  const render = () => <QueryClientProvider client={queryClient}><ActivityDefinitionsPage canImportElsa3={options.canImportElsa3} context={context} activityEditors={() => activityEditors} navigateToStudioPath={navigateToStudioPath} /></QueryClientProvider>;
   flushSync(() => root.render(render()));
   return {
     container: document.body,
