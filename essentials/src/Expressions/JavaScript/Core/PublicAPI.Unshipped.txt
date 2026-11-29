@@ -295,3 +295,9 @@ const Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptValueDiagnostics.Und
 const Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptValueDiagnostics.UndefinedValue = "VF-UNDEF-001" -> string!
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptOutcomeAnalysis.HasReturnStatement.get -> bool
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptScriptOutcomeAnalysis.HasReturnStatement.init -> void
+const Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptBuiltInFunctions.FileToBytes = "fileToBytes" -> string!
+const Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptBuiltInFunctions.BytesToString = "bytesToString" -> string!
+const Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptBuiltInFunctions.BytesFromString = "bytesFromString" -> string!
+const Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptBuiltInFunctions.BytesToBase64 = "bytesToBase64" -> string!
+const Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptBuiltInFunctions.BytesFromBase64 = "bytesFromBase64" -> string!
+static Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptBuiltInFunctions.ByteFunctionNames.get -> System.Collections.Generic.IReadOnlyList<string!>!

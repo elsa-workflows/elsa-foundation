@@ -13,7 +13,7 @@ namespace Elsa.Expressions.JavaScript.Jint.Tests;
 /// evaluator hands the step's session to write, the ADR 0090 C2 warning (T027), and that a refusal or a value with no
 /// JSON form writes nothing.
 /// </summary>
-public sealed class ScriptBodyVariableEvaluationTests
+public sealed partial class ScriptBodyVariableEvaluationTests
 {
     private const string Order = """{"id":9007199254740993,"price":10.50}""";
 

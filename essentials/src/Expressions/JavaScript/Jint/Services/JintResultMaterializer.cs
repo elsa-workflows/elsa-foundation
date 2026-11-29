@@ -39,9 +39,24 @@ internal static class JintResultMaterializer
         var serialized = engine.Invoke(
             engine.GetValue(StringifySlot),
             JsValue.Undefined,
-            replacer is null ? [value] : [value, replacer]);
+            [value, BinaryGuard(engine, replacer)]);
         return serialized.IsString() ? serialized.AsString() : null;
     }
+
+    /// <summary>
+    /// A replacer that fails on binary data before it is serialized (spec 1247 FR-008): a typed array would otherwise
+    /// become an object keyed by index. It runs the caller's own <paramref name="inner"/> replacer after the check. Only the
+    /// engine's own serialization uses it; a script's <c>JSON.stringify</c> is untouched. Plain data never gets here
+    /// (<see cref="PlainJson"/> gives up on any typed array), so the check costs nothing on the common path.
+    /// </summary>
+    private static JsValue BinaryGuard(Engine engine, JsValue? inner) =>
+        new global::Jint.Runtime.Interop.ClrFunction(engine, "binaryGuard", (holder, arguments) =>
+        {
+            var key = arguments.Length > 0 ? arguments[0] : JsValue.Undefined;
+            var value = arguments.Length > 1 ? arguments[1] : JsValue.Undefined;
+            JavaScriptByteFunctions.ThrowIfBinary(engine, value);
+            return inner is null || inner.IsUndefined() ? value : engine.Invoke(inner, holder, [key, value]);
+        });
 
     /// <summary>Parses result JSON and checks it against the configured result limits.</summary>
     public static JsonElement ParseResult(string json, FeatureOptions options, bool intermediate = false)

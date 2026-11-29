@@ -202,15 +202,21 @@ internal sealed class HttpTestRunIngressMiddleware(
         var maximumBodyBytes = authoredOptions.RequestSizeLimit is { } authoredLimit
             ? Math.Min(_endpointOptions.MaxRequestBodyBytes, authoredLimit)
             : _endpointOptions.MaxRequestBodyBytes;
-        var requestModel = await HttpEndpointRequestModelReader.ReadAsync(
+        var read = await HttpEndpointRequestModelReader.ReadAsync(
             context,
             endpointPath,
             routeValues.ToDictionary(item => item.Key, item => item.Value?.ToString() ?? string.Empty, StringComparer.OrdinalIgnoreCase),
             maximumBodyBytes,
             ManagementCredentialHeaders);
-        if (requestModel is null)
+        if (read.Model is not { } requestModel)
         {
-            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            context.Response.StatusCode = read.RejectedStatus;
+            return;
+        }
+
+        if (authoredOptions.UploadLimits.Check(requestModel.Files ?? []) is { } rejection)
+        {
+            await HttpEndpointUploadResponse.WriteAsync(context, rejection);
             return;
         }
 

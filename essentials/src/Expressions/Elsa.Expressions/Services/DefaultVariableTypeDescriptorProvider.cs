@@ -34,7 +34,9 @@ internal sealed class DefaultVariableTypeDescriptorProvider : IVariableTypeDescr
         // The dynamic kind: any valid JSON value, shown as JSON. It replaces Object, which mapped to .NET object
         // (spec 1228 FR-017, FR-018). JsonElement keeps its full .NET name for activities that declare it; the type
         // registry resolves that name to the same CLR type.
-        Descriptor(TypeAliasConvention.AnyAlias, typeof(JsonElement), "JSON", "json", true)
+        Descriptor(TypeAliasConvention.AnyAlias, typeof(JsonElement), "JSON", "json", true),
+        // A file with its bytes inline as Base64, shown as JSON (spec 1247 D1).
+        Descriptor(WorkflowFile.Alias, typeof(WorkflowFile), "File", "json", true)
     ];
 
     /// <inheritdoc />

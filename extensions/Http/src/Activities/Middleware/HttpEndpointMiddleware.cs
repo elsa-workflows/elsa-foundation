@@ -264,10 +264,17 @@ public sealed class HttpEndpointMiddleware(
         }
 
         var maxBodyBytes = endpointOptions.RequestSizeLimit ?? _options.MaxRequestBodyBytes;
-        var requestModel = await HttpEndpointRequestModelReader.ReadAsync(context, endpointPath, routeValues, maxBodyBytes);
-        if (requestModel is null)
+        var read = await HttpEndpointRequestModelReader.ReadAsync(context, endpointPath, routeValues, maxBodyBytes);
+        if (read.Model is not { } requestModel)
         {
-            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            context.Response.StatusCode = read.RejectedStatus;
+            return;
+        }
+
+        // Upload limits are checked before dispatch, so a refused upload never starts or resumes a workflow (spec 1247).
+        if (endpointOptions.CheckUploads(requestModel.Files ?? []) is { } rejection)
+        {
+            await HttpEndpointUploadResponse.WriteAsync(context, rejection);
             return;
         }
 

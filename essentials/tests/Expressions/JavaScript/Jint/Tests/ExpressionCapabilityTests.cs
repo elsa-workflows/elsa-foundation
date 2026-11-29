@@ -15,7 +15,7 @@ namespace Elsa.Expressions.JavaScript.Jint.Tests;
 /// Spec 1223 (S-1): the <c>binding-readonly-v1</c> surface. Native intrinsics on the host clock in UTC with the
 /// invariant culture, the built-in functions and registered host functions, identical in an input binding and a script.
 /// </summary>
-public sealed class ExpressionCapabilityTests
+public sealed partial class ExpressionCapabilityTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 15, 8, 15, 30, 250, TimeSpan.Zero);
 
@@ -283,7 +283,9 @@ public sealed class ExpressionCapabilityTests
         await using var provider = Build();
 
         var declarations = provider.GetServices<JavaScriptHostFunctionDeclaration>().Select(declaration => declaration.Name).ToArray();
-        Assert.Equal(JavaScriptBuiltInFunctions.Names.Order(StringComparer.Ordinal), declarations.Order(StringComparer.Ordinal));
+        // The byte built-ins exchange Uint8Arrays, so the engine installs them itself, not as declarations (spec 1247).
+        Assert.Equal(JavaScriptBuiltInFunctions.Names.Except(JavaScriptBuiltInFunctions.ByteFunctionNames).Order(StringComparer.Ordinal),
+            declarations.Order(StringComparer.Ordinal));
         Assert.All(provider.GetServices<JavaScriptHostFunctionDeclaration>(), declaration => Assert.False(declaration.ReadsVariables));
         Assert.NotNull(provider.GetRequiredService<JavaScriptHostFunctions>());
         Assert.NotNull(provider.GetRequiredService<IJavaScriptDotNetUsageAnalyzer>());
