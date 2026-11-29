@@ -553,8 +553,8 @@ public sealed class RuntimeResumptionService(
     }
 
     // A sourced candidate is settled once this sweep dealt with it: re-driven into a mailbox or the durable transport,
-    // purged as terminal, or skipped as held. One whose re-drive faulted or was rejected, whose pause check failed, or
-    // that this sweep did not reach, stays listed.
+    // purged as terminal, or skipped as held. One whose re-drive faulted, was rejected or was deferred behind a busy
+    // mailbox (#6232), whose pause check failed, or that this sweep did not reach, stays listed.
     private static async ValueTask SettleSourcedCandidatesAsync(
         RecoveryDiscovery discovery,
         IReadOnlyCollection<RuntimeResumptionDispatch> dispatches,
