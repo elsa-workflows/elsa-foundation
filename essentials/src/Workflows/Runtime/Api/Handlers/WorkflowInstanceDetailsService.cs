@@ -23,6 +23,8 @@ public sealed class WorkflowInstanceDetailsService(
     public async Task<WorkflowInstanceDetailsView?> GetAsync(GetWorkflowInstance request, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request.WorkflowExecutionId);
+        // Spec 1249: an unknown format is refused before any read, as on the payload reads.
+        var plain = ValueFormats.Parse(request.Format) == ValueFormat.Plain;
 
         var state = await workflowExecutionStateStore.FindAsync(request.WorkflowExecutionId, cancellationToken);
         if (state is null || !await authorization.CanInspectStructureAsync(state, cancellationToken))
@@ -52,7 +54,6 @@ public sealed class WorkflowInstanceDetailsService(
         var outputProjections = RuntimeWorkflowOutputStateProjection
             .Project(await durableValueStateStore.ListAllDurableValueStatesAsync(request.WorkflowExecutionId, cancellationToken), payloadCapturePolicy)
             .ToArray();
-        var plain = ValueFormats.Parse(request.Format) == ValueFormat.Plain;
         var outputs = outputProjections.ToDictionary(
             output => output.Name,
             output => !canInspectSensitiveValues

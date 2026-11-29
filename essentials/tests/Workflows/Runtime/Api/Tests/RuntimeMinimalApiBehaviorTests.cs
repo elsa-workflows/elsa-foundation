@@ -552,6 +552,41 @@ public sealed class RuntimeMinimalApiBehaviorTests
         await AssertActivityProblemAsync(response, HttpStatusCode.Conflict, "snapshotIncomplete", "Captured value is not complete");
     }
 
+    [Theory]
+    [InlineData("?format=plain", "plain", HttpStatusCode.NotFound)]
+    [InlineData("", null, HttpStatusCode.NotFound)]
+    public async Task Instance_read_binds_the_format_query_value(string query, string? expected, HttpStatusCode status)
+    {
+        var details = new RecordingInstanceDetails();
+        await using var host = await StartAsync(_ => null, services => services.AddSingleton<IWorkflowInstanceDetailsService>(details));
+
+        using var response = await host.Client.GetAsync("/runtime/workflows/instances/wf-1" + query);
+
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(expected, Assert.Single(details.Requests).Format);
+    }
+
+    [Fact]
+    public async Task Instance_read_refuses_an_unknown_format_before_any_read()
+    {
+        await using var host = await StartAsync(_ => null);
+
+        using var response = await host.Client.GetAsync("/runtime/workflows/instances/missing?format=xml");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private sealed class RecordingInstanceDetails : IWorkflowInstanceDetailsService
+    {
+        public List<GetWorkflowInstance> Requests { get; } = [];
+
+        public Task<WorkflowInstanceDetailsView?> GetAsync(GetWorkflowInstance request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return Task.FromResult<WorkflowInstanceDetailsView?>(null);
+        }
+    }
+
     [Fact]
     public async Task Value_payload_unknown_format_is_a_400()
     {
