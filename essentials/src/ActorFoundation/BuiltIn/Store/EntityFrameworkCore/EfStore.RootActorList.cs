@@ -225,15 +225,20 @@ public sealed partial class EfStore
 
     // Seek the child through the birth and the Instances primary key. The physical actor key
     // uses the database default collation; the birth and public references use ordinal text.
-    private const string RootChildParentProjection = """
+    private static string RootChildParentProjection(bool postgres)
+    {
+        var seekCollation = postgres ? " COLLATE pg_catalog.\"default\"" : "";
+        var ordinalMatch = postgres ? "AND child.\"Id\" COLLATE pg_catalog.\"C\" = birth.\"Actor\" " : "";
+        return $$"""
         (SELECT parent."Reference" FROM "FoundationRootBirths" birth
-            JOIN "Instances" child ON child."Id" = birth."Actor" COLLATE pg_catalog."default"
-                AND child."Id" COLLATE pg_catalog."C" = birth."Actor" AND child."Partition" = birth."Partition"
+            JOIN "Instances" child ON child."Id" = birth."Actor"{{seekCollation}}
+                {{ordinalMatch}}AND child."Partition" = birth."Partition"
                 AND child."FoundationReference" = birth."Reference" AND child."FoundationTenant" = birth."Tenant"
             JOIN "FoundationRootBirths" parent
                 ON parent."Actor" = child."Parent" AND parent."Tenant" = child."FoundationTenant" AND parent."Creation" = 1
             WHERE birth."Reference" = l."Reference" AND birth."Tenant" = l."Tenant")
         """;
+    }
 
     private static FormattableString ActorListQuery(KernelDb db, ActorListProjection projection, FormattableString query,
         bool probeTerminalOutput = false)
@@ -263,7 +268,7 @@ public sealed partial class EfStore
             .Replace("/*park-fault*/", projection.ParkFaultColumn, StringComparison.Ordinal)
             .Replace("/*park-revision*/", projection.ParkRevisionColumn, StringComparison.Ordinal)
             .Replace("/*park-resolution*/", projection.ParkResolutionColumn, StringComparison.Ordinal)
-            .Replace("/*parent*/", db.UsesRootChildren ? RootChildParentProjection : "NULL::text", StringComparison.Ordinal)
+            .Replace("/*parent*/", db.UsesRootChildren ? RootChildParentProjection(postgres: true) : "NULL::text", StringComparison.Ordinal)
             .Replace("/*terminal-output-absent*/", probeTerminalOutput ? PostgresTerminalOutputAbsent : "false", StringComparison.Ordinal)
             .Replace("/*filter*/", projection.SchemaBound ? "" : "kernel_actor_list_filter", StringComparison.Ordinal)
             .Replace("/*filter-cast*/", projection.SchemaBound ? "::jsonb" : "", StringComparison.Ordinal);
