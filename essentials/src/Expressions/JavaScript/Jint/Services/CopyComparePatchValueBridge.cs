@@ -481,9 +481,10 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
 
         private const string FileContentMember = StoredFiles.ContentMember;
 
-        // The Base64 content of every file the evaluation entered: the bytes a result may carry beyond the result limit,
+        // The Base64 content of every distinct file the evaluation entered: the bytes a result may carry beyond the result limit,
         // since the script never held them. A file repeated in a result counts against the limit each further time.
         private long _fileContentBytes;
+        private readonly HashSet<string> _countedContents = new(StringComparer.Ordinal);
 
         private long FileBound => _options.MaxResultBytes + _fileContentBytes;
 
@@ -743,7 +744,10 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
 
                     _origins[value] = element;
                     _files[value] = element;
-                    _fileContentBytes += element.GetProperty(FileContentMember).GetString()!.Length;
+                    // Each distinct file once: the same file entering again (a second getOutput) raises no bound.
+                    var content = element.GetProperty(FileContentMember).GetString()!;
+                    if (_countedContents.Add(content))
+                        _fileContentBytes += content.Length;
                     _comparisons[value] = Project(element);
                     _originPaths[value] = path;
                     holdsFile = true;

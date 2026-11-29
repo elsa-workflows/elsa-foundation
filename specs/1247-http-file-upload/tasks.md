@@ -66,7 +66,7 @@
 - [x] T020 Regenerate fixtures and goldens the model change moves (pre-stable rule).
 - [x] T021 Run the affected test projects: Primitives, Expressions/Jint, Http activities and integration, Elsa3 mapping,
   migration and import integration.
-- [ ] T022 Set spec Status to Implemented. Update the PR description, then run the review loop until clean, mark the PR
+- [x] T022 Set spec Status to Implemented. Update the PR description, then run the review loop until clean, mark the PR
   ready, and tell S-15 the PR number.
 
 ## Phase 6: Approval change (coordinator, 2026-11-29)
