@@ -57,12 +57,11 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
         // A workflow that is not reusable ends with Elsa 4 'finish', which names one outcome. Several outcomes convert
         // only in a reusable workflow, whose graph Complete passes all of them to its caller (spec 1208 FR-029).
-        if (script is not null)
+        if (script is { } computed)
         {
-            context.Error(UnsupportedMode,
-                "The outcome is computed by JavaScript; Elsa 4 'finish', which ends a workflow that is not reusable, takes a literal outcome.",
-                "Complete with a literal outcome, or mark the workflow usable as an activity, whose Complete computes its outcome.",
-                property);
+            // Spec 1248: 'finish' takes the script as its outcome expression. Nothing routes on a plain workflow's outcome,
+            // so any non-empty name finishes it; a list or another value stops the run with an incident.
+            context.SetProperty(Elsa3IntrinsicContracts.OutcomeKey, Elsa3TypedValues.CreateExpression("Object", "JavaScript", computed.GetProperty("expression").GetProperty("value").GetString()!));
             return;
         }
 

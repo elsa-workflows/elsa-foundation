@@ -75,6 +75,40 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// A plain workflow's root Complete becomes <c>finish</c> with the script as its outcome: any non-empty name finishes
+    /// it, null is Done, and a value that is not one name stops the run at a (retryable) incident with a clear message,
+    /// as any failing input does; an intrinsic has no fault path (spec 1248: an intrinsic fault path is rejected).
+    /// </summary>
+    [Fact]
+    public async Task A_plain_workflow_finishes_with_the_name_the_script_returns()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var import = await host.ImportSelectionAsync("import-computed-finish", ["plain-computed-finish"]);
+        Assert.True(import.Apply.StatusCode == HttpStatusCode.Created, import.Apply.Body.ToJsonString());
+        var workflow = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(import.Item("computed-finish-v1"), "workflowVersionId"));
+
+        foreach (var (pick, expected) in new (JsonNode?, string)[] { ("Approved", "Approved"), (null, "Done") })
+        {
+            var run = await host.RunAsync(workflow, new JsonObject { ["Pick"] = pick?.DeepClone() });
+            output.WriteLine($"{pick?.ToJsonString() ?? "null"}: {run.Describe()}");
+
+            Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+            Assert.Equal([expected], Node(run, "complete").Completion?.OutcomeNames);
+        }
+
+        foreach (var pick in new JsonNode?[] { new JsonArray("Approved"), "" })
+        {
+            var run = await host.RunAsync(workflow, new JsonObject { ["Pick"] = pick?.DeepClone() });
+            output.WriteLine($"{pick?.ToJsonString()}: {run.Describe()}");
+
+            Assert.NotEqual(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
+            var incident = Assert.Single(run.Incidents);
+            Assert.Contains("Finish node 'complete'", incident.Message, StringComparison.Ordinal);
+            Assert.Contains("which is not one outcome name", incident.Message, StringComparison.Ordinal);
+        }
+    }
+
     private static async Task<PublishedWorkflow> ImportAsync(Elsa3ImportHost host)
     {
         var import = await host.ImportSelectionAsync("import-computed-outcome", ["reusable-computed-outcome", "caller-computed-outcome"]);

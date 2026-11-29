@@ -101,6 +101,34 @@ public sealed class Elsa3ComputedOutcomeTests
         Assert.Contains("not JavaScript", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_plain_workflow_carries_the_script_to_finish()
+    {
+        var root = Activity("root", "Elsa.Flowchart");
+        root.Activities = [Activity("complete", "Elsa.Complete", ("outcomes", Expression("JavaScript", "return getApiResponse();", "Object")))];
+        var definition = ConversionServices.Definition(root);
+        definition.Inputs = [new Elsa3WorkflowArgumentDefinition { Name = "ApiResponse", Type = "Object" }];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var finish = Node(result.Value!.State, "complete");
+        Assert.NotNull(finish.Intrinsic);
+        Assert.Equal("JavaScript", Input(finish, "outcome").Value.ExpressionType);
+    }
+
+    [Fact]
+    public async Task A_plain_workflow_complete_outside_the_root_flowchart_stays_refused()
+    {
+        var complete = Activity("complete", "Elsa.Complete", ("outcomes", Expression("JavaScript", "'a'", "Object")));
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", complete)));
+
+        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.UnsupportedMode, error.Code);
+        Assert.Contains("'finish'", error.Message, StringComparison.Ordinal);
+    }
+
     private static Elsa3WorkflowDefinition Reusable(Elsa3Activity root, params string[] outcomes)
     {
         var definition = ConversionServices.Definition(root);

@@ -20,7 +20,7 @@
 
 ## Phase 3: finish and plain workflows (US4)
 
-- [ ] T011 Settle D-6 with the coordinator, then implement and test it
+- [X] T011 D-6 option (a): compiler accepts the expression, executor reads it; mapping and end-to-end run tests (name, null, list, "")
 
 ## Phase 4: Studio, native, docs
 

@@ -52,17 +52,20 @@ over another outcome's equal name.
 
 **D-5 Converter.** `TryReadOutcomes` returns a JavaScript `Outcomes` as an `Object`-typed expression; in a reusable
 workflow it becomes `computedOutcome` (the property conversion lowers it like any script) and every declared outcome plus
-`Done` is recorded as reached. Plain workflow: see the open `finish` question below; until then it stays refused.
+`Done` is recorded as reached. In a plain workflow's root flowchart it becomes `finish`'s `outcome` expression.
 
-**D-6 `finish`** (open with the coordinator). Intrinsics have no fault path; an intrinsic that throws poisons its work
-item. Options: (a) evaluate the expression and throw a clear message on a bad value (a poisoned incident); (b) add an
-intrinsic fault outcome to the engine; (c) keep `finish` literal.
+**D-6 `finish`** (coordinator 2026-11-29: take the expression, throw on a malformed value). The compiler accepts an expression on `finish`'s outcome, typed as
+the expression declares (`Any` for a converted script) and nullable; the literal check applies to literals only. The
+executor materializes it: null → `Done`, a non-empty string → that outcome, anything else throws a clear message, which
+poisons the work item (a retryable incident). An intrinsic fault path is rejected (spec option C).
 
 ## Project Structure
 
 ```text
 essentials/src/Activities/Graph/Runtime/Activities/Complete.cs, GraphActivity.cs; Runtime/GraphCompleteNotification.cs
 essentials/src/Activities/Graph/Design/Services/GraphActivityProvider.cs
+essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/Services/ExecutableNodeCompiler.cs
+essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/Values/WorkflowIntrinsicExecutor.cs
 essentials/tests/Activities/Behavioral/Tests/GraphBoundaryCompleteTests.cs
 essentials/tests/Activities/Graph/Tests/GraphActivityProviderTests.cs
 essentials/tests/Activities/Design/Tests/Contracts/activity-contract-surface.baseline.json

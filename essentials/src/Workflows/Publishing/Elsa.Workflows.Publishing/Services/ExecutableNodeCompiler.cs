@@ -589,8 +589,13 @@ public sealed class ExecutableNodeCompiler(
             if (outputName is not null && _workflowOutputTypes.TryGetValue(outputName, out var declaredType))
                 valueType = declaredType;
         }
+        // Spec 1248: a Finish outcome may be an expression, read as the type it declares. One that declares Any lets the
+        // executor see a list or a non-string as it is and refuse it with the node's own message.
+        var computedFinish = runtimeKind == WorkflowIntrinsicKind.Finish && IsComputedOutcome(activity);
         var inputTypes = runtimeKind switch
         {
+            WorkflowIntrinsicKind.Finish when computedFinish =>
+                new Dictionary<string, TypeReference>(StringComparer.Ordinal) { [WorkflowIntrinsicInputKeys.Outcome] = ComputedOutcomeType(activity) ?? stringType },
             WorkflowIntrinsicKind.Control or WorkflowIntrinsicKind.Finish =>
                 new Dictionary<string, TypeReference>(StringComparer.Ordinal) { [WorkflowIntrinsicInputKeys.Outcome] = stringType },
             WorkflowIntrinsicKind.SetOutput =>
@@ -626,7 +631,8 @@ public sealed class ExecutableNodeCompiler(
                     StorageDriverType: null,
                     DisplayName: input.Key,
                     Category: null,
-                    IsNullable: input.Key == WorkflowIntrinsicInputKeys.Value && inputBindingCompiler.AuthoredAllowsNull(input.Value),
+                    IsNullable: input.Key == WorkflowIntrinsicInputKeys.Value && inputBindingCompiler.AuthoredAllowsNull(input.Value) ||
+                                computedFinish && input.Key == WorkflowIntrinsicInputKeys.Outcome,
                     IsRequired: true),
                 authoredInputs[input.Key]),
             StringComparer.Ordinal);
@@ -638,7 +644,7 @@ public sealed class ExecutableNodeCompiler(
             var key = WorkflowIntrinsicInputKeys.Value;
             bindings[key] = PinIntrinsicSourceConversion(activity.NodeId, bindings[key], projection, workflowVariables, workflowInputs);
         }
-        foreach (var literalKey in LiteralIntrinsicKeys(runtimeKind))
+        foreach (var literalKey in LiteralIntrinsicKeys(runtimeKind).Where(key => !computedFinish || key != WorkflowIntrinsicInputKeys.Outcome))
         {
             var binding = bindings[literalKey];
             if (binding.Source != RuntimeInputBindingSource.Literal ||
@@ -716,6 +722,20 @@ public sealed class ExecutableNodeCompiler(
         return declarations.SingleOrDefault(variable => StringComparer.Ordinal.Equals(variable.ReferenceKey, target.ReferenceKey))?.Type
             ?? throw new ArgumentException($"Workflow intrinsic node '{nodeId}' targets undeclared variable '{target.ReferenceKey}' in scope '{target.DeclaringScopeId}'.");
     }
+
+    /// <summary>
+    /// Whether a Finish node's outcome is bound to an expression rather than a literal (spec 1248). A literal stays the
+    /// published, checked form; an expression is evaluated when the node runs.
+    /// </summary>
+    private static bool IsComputedOutcome(ActivityNode activity) =>
+        activity.Inputs.FirstOrDefault(input => input.ReferenceKey == WorkflowIntrinsicInputKeys.Outcome)?.Value is { ExpressionType: { Length: > 0 } type } &&
+        !StringComparer.OrdinalIgnoreCase.Equals(type, "Literal");
+
+    private static TypeReference? ComputedOutcomeType(ActivityNode activity) =>
+        RuntimeInputBindingCompiler.TryReadPortableExpressionDefinition(
+            activity.Inputs.First(input => input.ReferenceKey == WorkflowIntrinsicInputKeys.Outcome).Value.Value, out var definition)
+            ? definition.ResultType
+            : null;
 
     private static IReadOnlyCollection<string> LiteralIntrinsicKeys(WorkflowIntrinsicKind kind) => kind switch
     {

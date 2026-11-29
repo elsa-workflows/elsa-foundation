@@ -43,6 +43,12 @@ What Elsa 3 (3.6.3, `Complete.ExecuteAsync` and `InterpretOutcomes`) does at run
 outcomes. Rejected by Joey: it gives Elsa 4 a shape the author never wrote, caps the combinations, and helps only
 migrated workflows. An Elsa 4 author with the same need would still have to write the Switch.
 
+**C. Give intrinsics a fault path, so `finish` faults like Complete.** Rejected (coordinator, 2026-11-29): intrinsics
+only commit or throw, and a throw stops the run at a retryable incident. A fault outcome for intrinsics touches the
+intrinsic executor, fused execution and every intrinsic kind. For `finish` it buys little, since any non-empty name is
+valid there and only a malformed value (a list, a non-string, `""`) can fail, and that incident already names the node
+and the value.
+
 **B. Complete and finish take an outcome expression** (chosen). Publish cannot know the value, but it knows the set it
 must come from: the reusable workflow's declared outcomes. Ports, Studio and join analysis use that set. At run time a
 value outside it faults loudly. The converter carries the Elsa 3 script over.
@@ -105,8 +111,8 @@ is accepted.
 1. **Given** a root-flowchart Complete whose outcome expression returns `"Approved"`, **When** the workflow runs,
    **Then** it finishes with outcome `Approved`, whether or not the workflow declares it.
 2. **Given** the expression returns `null` or `undefined`, **When** it runs, **Then** it finishes with `Done`.
-3. **Given** the expression returns `""`, a list, a number, a Boolean or an object, **When** it runs, **Then** the
-   finish node faults with a message naming it, the value, and that `finish` takes one outcome name.
+3. **Given** the expression returns `""`, a list, a number, a Boolean or an object, **When** it runs, **Then** the run
+   stops at an incident on the finish node whose message names it, the value, and that `finish` takes one outcome name.
 4. **Given** the Complete is not in the root flowchart, **When** converted, **Then** it is refused as a literal Complete
    there is refused today.
 
@@ -169,8 +175,11 @@ is accepted.
 
 - **FR-006**: The `finish` intrinsic MUST accept its outcome as an expression. A non-empty string finishes the workflow
   with that outcome; `null` or `undefined` finishes with `Done`; any other value (`""`, a list, a number, a Boolean, an
-  object) faults the finish node with a message naming it, the value, and that `finish` names one outcome. The literal
-  path is unchanged.
+  object) throws a message naming the node, the value, and that `finish` names one outcome. The literal path is
+  unchanged. **The difference from Complete is deliberate:** a reusable Complete gives a real activity fault (the
+  workflow faults), while `finish` gives a retryable `SchedulerWorkPoisoned` incident and the workflow stays Running,
+  because an intrinsic has no fault path (option C, rejected). An expression that declares `Any` is read as it is, so
+  the message shows a list as a list; one that declares `String` is coerced first.
 
 **Studio**
 
