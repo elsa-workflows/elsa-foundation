@@ -847,7 +847,7 @@ public sealed partial class EfStore
         if (settledJobs is null && RootTimedJobSettlementEnabled &&
             (!RootTimedJobPreviewEnabled || turn.Consumed.Any(IsRootJobInput)))
         {
-            var timed = await PrepareRootTimedTurnAsync(root, turn, row, state, current, fence, wires, cancellationToken);
+            var timed = await PrepareRootTimedTurnAsync(root, turn, row, state, current, fence, wires, pinnedScope, cancellationToken);
             return timed is null ? null : WithRootChildEffects(timed, childEffects, row.Parent);
         }
         await using var owned = pinnedScope is null ? create() : null;
