@@ -761,8 +761,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// and the capture's type. An untyped (Object) capture got parsed JSON for a JSON response, so it becomes a
     /// <c>ResponseBody</c> capture with a <c>Json</c> conversion; a String capture got the text, so it captures
     /// <c>ResponseBody</c> as is. Both differ for an empty or non-JSON (or non-text) response, which the warning states. A
-    /// workflow variable of any other type is refused. A capture into anything else (a container variable, a memory slot)
-    /// is left to value-flow lowering, which refuses or removes it as it does any capture.
+    /// workflow variable of any other type, and a capture into anything that is not a workflow variable, are refused.
     /// </summary>
     private static JsonElement? ParsedContentCapture(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
@@ -771,7 +770,14 @@ internal sealed partial class Elsa3ActivityNormalizer(
             : null;
         var variable = context.Plan.WorkflowVariables.Keys.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Id, memoryId));
         if (variable is null)
-            return value;
+        {
+            // Read through the producer's result, a reader would get ResponseBody's text where Elsa 3 gave the parsed value.
+            context.Error(MemberSemanticsChanged,
+                $"Output '{propertyName}' is captured into '{memoryId}', which is not a workflow variable. Elsa 3 parsed the response for it; Elsa 4 returns the response body as text, and parses it only when captured into a workflow variable.",
+                "Capture ParsedContent into a workflow variable of type Object, or remove the capture, before converting.",
+                propertyName);
+            return null;
+        }
 
         var declared = variable.IsArray ? string.Empty : Elsa3TypedValues.SimpleTypeName(variable.TypeName ?? string.Empty);
         if (!variable.IsArray && (declared.Length == 0 || TypeAliasConvention.IsAny(declared) || declared is "ExpandoObject" or "JsonElement" or "JsonNode"))

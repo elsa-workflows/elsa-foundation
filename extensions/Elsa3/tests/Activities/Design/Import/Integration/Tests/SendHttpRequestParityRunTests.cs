@@ -44,7 +44,7 @@ public sealed class SendHttpRequestParityRunTests
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var call = Call(receiver.Url + "/plain");
         call["requestHeaders"] = Script("HttpHeaders", "return { 'X-Acme-Tenant': 'south' };");
-        call["authorization"] = new JsonObject { ["typeName"] = "String", ["expression"] = new JsonObject { ["type"] = "Variable", ["value"] = "token-id" } };
+        call["authorization"] = new JsonObject { ["typeName"] = "String", ["expression"] = new JsonObject { ["type"] = "Variable", ["value"] = new JsonObject { ["id"] = "token-id", ["name"] = "AcmeToken" } } };
         var definition = Definition(Sequence(call));
         definition["variables"] = new JsonArray(new JsonObject { ["id"] = "token-id", ["name"] = "AcmeToken", ["typeName"] = "String", ["value"] = "Bearer acme-variable" });
 

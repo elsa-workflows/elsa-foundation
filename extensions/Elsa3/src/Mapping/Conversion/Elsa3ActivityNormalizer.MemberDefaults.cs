@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa3.Mapping.ActivityMap;
 using Elsa3.Mapping.ActivityMap.Rewrites;
+using Elsa3.Models;
 using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
 
 namespace Elsa3.Mapping.Conversion;
@@ -166,76 +167,110 @@ internal sealed partial class Elsa3ActivityNormalizer
         }
     }
 
-    /// <summary>Media types Elsa 3.6.3's text writer handles (<c>TextContentFactory</c>): it sent <c>ToString()</c>.</summary>
+    /// <summary>Media types Elsa 3.6.3's text writer handles (<c>TextContentFactory</c>): a string as is, anything else <c>ToString()</c>.</summary>
     private static readonly string[] Elsa3TextMediaTypes = ["text/plain", "text/richtext", "text/html"];
 
-    /// <summary>Media types Elsa 3.6.3's XML writer handles (<c>XmlContentFactory</c>): it sent an <c>XmlSerializer</c> document.</summary>
+    /// <summary>Media types Elsa 3.6.3's XML writer handles (<c>XmlContentFactory</c>): a string as is, anything else <c>XmlSerializer</c> output.</summary>
     private static readonly string[] Elsa3XmlMediaTypes = ["application/xml", "text/xml", "application/soap+xml"];
+
+    /// <summary>The Elsa 3.6.3 writer a literal content type selects (<c>SendHttpRequestBase.SelectContentWriter</c>).</summary>
+    private enum Elsa3ContentWriter { Json, Text, Xml, Form, Binary }
 
     /// <summary>
     /// Spec 1250 FR-009 … FR-013: computed Send HTTP Request content. Elsa 3 sent a body whenever Content was not null
-    /// (empty text included), and Elsa 4 now does too, so text converts as it is: a String-declared value or a Liquid
-    /// template. Any other value went through the writer the content type selects; Elsa 3.6.3's JSON writer (also the
-    /// fallback for a media type no writer claims) sent a string as is and serialized anything else
-    /// (<c>content as string ?? JsonSerializer.Serialize(content)</c>), so a JavaScript value becomes text the same way and a
-    /// static Object value becomes its JSON text. The form, binary, text and XML writers, a computed content type and a
-    /// Variable of a non-String type are refused, each with its own guidance.
+    /// (empty text included), and Elsa 4 now does too. Elsa 3 stored every Content with the declared type <c>Object</c>
+    /// (<c>Input&lt;object?&gt;</c>) and used the evaluated value as it was, so the declaration says nothing about the value;
+    /// the content type picked the writer, matched by exact (case-sensitive) media type, with the JSON writer as the fallback.
+    /// The JSON, text and XML writers sent a string as is; the JSON writer serialized anything else
+    /// (<c>content as string ?? JsonSerializer.Serialize(content)</c>). So a Liquid template (always text), a static Object
+    /// value (its authored text, which Elsa 3 did not parse for an <c>object</c> input) and a String variable convert as they
+    /// are; a JavaScript value converts for the JSON writer as a script returning the same text. The form and binary
+    /// writers, JavaScript for the text and XML writers, a computed content type and a variable that may hold a non-string
+    /// are refused, each with its own guidance.
     /// </summary>
     private static JsonElement? CheckHttpRequestContent(Elsa3RewriteContext context, string property, JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.Null || !Elsa3TypedValues.TryGetExpression(value, out var syntax, out var expression))
             return value;
-        var alias = Elsa3TypedValues.TypeAlias(value);
-        if (string.Equals(syntax, "Liquid", StringComparison.OrdinalIgnoreCase) || string.Equals(alias, "String", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(syntax, "Liquid", StringComparison.OrdinalIgnoreCase))
             return value;
-        if (alias is not null && (alias.Equals("Byte[]", StringComparison.OrdinalIgnoreCase) || alias.EndsWith("Stream", StringComparison.OrdinalIgnoreCase)))
-            return Binary();
         if (string.Equals(syntax, "Variable", StringComparison.OrdinalIgnoreCase))
-            return Outside($"reads a variable declared as '{alias}'; Elsa 3 sent the variable's text as is and serialized any other value, and the conversion cannot tell which the variable holds",
-                "Read the variable in a JavaScript expression for Content, for example return getVariable('AcmeOrder');, before converting.");
+        {
+            var variable = ReadVariable(context, expression);
+            if (variable is { IsArray: false } && Elsa3TypedValues.SimpleTypeName(variable.TypeName ?? string.Empty).Equals("String", StringComparison.OrdinalIgnoreCase))
+                return value;
+            return Outside(variable is null
+                    ? "reads a variable that is not a workflow variable the conversion can name"
+                    : $"reads variable '{variable.Name}' of type '{variable.TypeName}'; Elsa 3 sent a string as is but wrote any other value through the content type's writer, and the conversion cannot tell which the variable holds",
+                "Read the variable in a JavaScript expression for Content, for example return getVariable('AcmeOrder');, with a JSON content type, before converting.");
+        }
 
         var contentType = context.Activity.AdditionalProperties
             .FirstOrDefault(p => StringComparer.OrdinalIgnoreCase.Equals(p.Key, "ContentType")).Value;
         if (contentType.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null || IsDefaultedInput(contentType) || IsLiteralNullInput(contentType))
             return value; // The ContentType rule refuses bound Content without a content type.
         if (!Elsa3TypedValues.TryGetLiteral(contentType, out var mediaTypeText))
-            return Outside($"is declared as '{alias}', and its content type is computed by an expression; the content type picked how Elsa 3 wrote the value",
-                "Set ContentType to a literal media type, or return a string from the expression and declare its type as String.");
+            return Outside("is computed, and so is its content type; the content type picked how Elsa 3 wrote the value",
+                "Set ContentType to a literal media type before converting.");
         if (string.IsNullOrWhiteSpace(mediaTypeText))
             return value; // The ContentType rule refuses a blank content type.
 
-        var mediaType = mediaTypeText.Split(';', 2)[0].Trim();
-        if (mediaType.Equals("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
-            return Outside($"is declared as '{alias}' with a form content type; Elsa 3 built form fields from the object, and Elsa 4 sends text as it is",
-                "Build the form body in the script, for example return 'sku=' + encodeURIComponent(sku) + '&qty=2';, declare it String, and keep the content type.");
-        if (mediaType.Equals("application/octet-stream", StringComparison.OrdinalIgnoreCase))
-            return Binary();
-        if (Elsa3TextMediaTypes.Contains(mediaType, StringComparer.OrdinalIgnoreCase) || Elsa3XmlMediaTypes.Contains(mediaType, StringComparer.OrdinalIgnoreCase))
-            return Outside($"is declared as '{alias}' with a text or XML content type; Elsa 3 sent a string as is but wrote any other value as .NET text or XML, which Elsa 4 cannot reproduce",
-                "Return the text the receiver expects from the script and declare its type as String.");
+        var writer = Writer(mediaTypeText);
+        if (writer == Elsa3ContentWriter.Form)
+            return Outside("is computed with a form content type; Elsa 3 built form fields from an object and faulted on text, and Elsa 4 sends text as it is",
+                "Rebuild the request after conversion: compute the form body as text, for example 'sku=' + encodeURIComponent(sku) + '&qty=2', and keep the content type.");
+        if (writer == Elsa3ContentWriter.Binary)
+            return Outside("is computed with content type application/octet-stream, which Elsa 3 sent as bytes; Elsa 4's Send HTTP Request sends text only",
+                "Redesign the step, for example upload the content through a connector, before converting.");
 
-        if (string.Equals(syntax, "JavaScript", StringComparison.OrdinalIgnoreCase) && expression.ValueKind == JsonValueKind.String)
-        {
-            if (!Elsa3JavaScriptBodies.TryReturningBody(expression.GetString() ?? string.Empty, out var body, out var reason))
-                return Outside($"is a JavaScript expression that {reason}, so its value cannot be written as JSON text",
-                    "End the script with the value to send, or a return statement, before converting.");
-            return Elsa3TypedValues.CreateExpression("String", "JavaScript", JsonContentScript(body!));
-        }
+        if (TryGetObjectExpression(value, out var text))
+            return string.IsNullOrWhiteSpace(text)
+                ? Elsa3TypedValues.CreateLiteral("String", (JsonNode?)null) // Elsa 3 evaluated a blank Object value to null: no body.
+                : Elsa3TypedValues.CreateLiteral("String", text!);
 
-        if (TryGetObjectExpression(value, out var json) && TryJsonText(json, out var text))
-            return Elsa3TypedValues.CreateLiteral("String", text);
+        if (!string.Equals(syntax, "JavaScript", StringComparison.OrdinalIgnoreCase) || expression.ValueKind != JsonValueKind.String)
+            return Outside($"is a '{syntax}' expression, which the conversion cannot carry as request text",
+                "Compute Content in a JavaScript expression, or set it to literal text, before converting.");
 
-        return Outside($"is a '{syntax}' expression declared as '{alias}' whose JSON text the conversion cannot produce",
-            "Return the value from a JavaScript expression, or set Content to literal text, before converting.");
+        if (writer != Elsa3ContentWriter.Json)
+            return Outside("is computed by JavaScript with a text or XML content type; Elsa 3 sent a string as is but wrote any other value as .NET text or XML, and the conversion cannot tell which the script returns",
+                "If the script returns JSON, set ContentType to application/json before converting; otherwise rebuild the request after conversion.");
 
-        JsonElement? Binary() => Outside("is binary content, which Elsa 3 sent as application/octet-stream; Elsa 4's Send HTTP Request sends text only",
-            "Redesign the step, for example upload the content through a connector, before converting.");
+        if (!Elsa3JavaScriptBodies.TryReturningBody(expression.GetString() ?? string.Empty, out var body, out var reason))
+            return Outside($"is a JavaScript expression that {reason}, so its value cannot be written as JSON text",
+                "End the script with the value to send, or a return statement, before converting.");
+        return Elsa3TypedValues.CreateExpression("String", "JavaScript", JsonContentScript(body!));
 
         JsonElement? Outside(string reason, string guidance)
         {
             context.Error(ValueOutsideContract, $"Input '{property}' {reason}.", guidance, property);
             return null;
         }
+    }
+
+    /// <summary>Elsa 3.6.3 parsed the content type and matched its media type exactly against each writer's list.</summary>
+    private static Elsa3ContentWriter Writer(string mediaTypeText)
+    {
+        var mediaType = mediaTypeText.Split(';', 2)[0].Trim();
+        if (mediaType == "application/x-www-form-urlencoded")
+            return Elsa3ContentWriter.Form;
+        if (mediaType == "application/octet-stream")
+            return Elsa3ContentWriter.Binary;
+        if (Elsa3TextMediaTypes.Contains(mediaType, StringComparer.Ordinal))
+            return Elsa3ContentWriter.Text;
+        return Elsa3XmlMediaTypes.Contains(mediaType, StringComparer.Ordinal) ? Elsa3ContentWriter.Xml : Elsa3ContentWriter.Json;
+    }
+
+    /// <summary>The workflow variable a Variable expression reads: Elsa 3 stores its declaration id, or an object <c>{ id, name }</c>.</summary>
+    internal static Elsa3Variable? ReadVariable(Elsa3RewriteContext context, JsonElement expression)
+    {
+        var id = expression.ValueKind switch
+        {
+            JsonValueKind.String => expression.GetString(),
+            JsonValueKind.Object when expression.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String => idElement.GetString(),
+            _ => null
+        };
+        return context.Plan.WorkflowVariables.Keys.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Id, id));
     }
 
     /// <summary>
@@ -246,26 +281,6 @@ internal sealed partial class Elsa3ActivityNormalizer
     internal static string JsonContentScript(string body) =>
         "(() => {\n  const $elsa3Content = (() => {\n" + body + "\n  })();\n" +
         "  return $elsa3Content === undefined || $elsa3Content === null || typeof $elsa3Content === 'string' ? $elsa3Content : JSON.stringify($elsa3Content);\n})()";
-
-    /// <summary>Spec 1250 FR-012: the text Elsa 3's JSON writer sent for a static Object value: a string as is, anything else compact JSON.</summary>
-    private static bool TryJsonText(string? json, out string text)
-    {
-        text = string.Empty;
-        if (string.IsNullOrWhiteSpace(json))
-            return false;
-        try
-        {
-            var node = JsonNode.Parse(json);
-            if (node is null)
-                return false;
-            text = node is JsonValue scalar && scalar.TryGetValue<string>(out var str) ? str : node.ToJsonString();
-            return true;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
 
     /// <summary>
     /// #6306: Elsa 3 matches expression types case-sensitively, so a status list whose type is <c>literal</c> or

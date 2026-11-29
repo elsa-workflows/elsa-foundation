@@ -170,21 +170,27 @@ public sealed class Elsa3SendHttpRequestParityTests
     }
 
     [Theory]
-    [InlineData("JavaScript", "return getVariable('AcmeNote');", "String")]
-    [InlineData("Liquid", "{{ Variables.AcmeNote }}", "Object")]
-    public async Task Computed_text_content_is_carried(string syntax, string script, string declared)
+    [InlineData("Liquid", "{{ Variables.AcmeNote }}")]
+    [InlineData("Variable", "note-id")]
+    public async Task Text_content_is_carried_whatever_the_content_type(string syntax, string value)
     {
+        // Elsa 3 stored every Content as Object; a Liquid template is text, and so is a String variable.
         var variables = new[] { new Elsa3Variable { Id = "note-id", Name = "AcmeNote", TypeName = "String" } };
-        var result = await ConvertAsync(variables, ("content", Expression(syntax, script, declared)), ("contentType", Literal("text/plain")));
+        var content = syntax == "Variable"
+            ? JsonSerializer.SerializeToElement(new { typeName = "Object", expression = new { type = "Variable", value = new { id = value, name = "AcmeNote" } } })
+            : Expression(syntax, value, "Object");
+        var result = await ConvertAsync(variables, ("content", content), ("contentType", Literal("text/plain")));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Contains("AcmeNote", Source(Input(Call(result), "Content")));
+        Assert.Contains(syntax == "Liquid" ? "AcmeNote" : "note-id", JsonSerializer.Serialize(Input(Call(result), "Content").Value.Value));
     }
 
     [Theory]
     [InlineData("application/json")]
     [InlineData("application/problem+json")]
     [InlineData("application/vnd.acme")]
+    // Elsa 3 matched writers by exact media type, so a differently cased text type fell back to the JSON writer.
+    [InlineData("Text/Plain")]
     public async Task Object_script_content_with_a_JSON_writer_type_is_sent_as_JSON_text(string contentType)
     {
         var result = await ConvertAsync(("content", Expression("JavaScript", "return { sku: 'ACME-1', qty: 2 };", "Object")), ("contentType", Literal(contentType)));
@@ -195,21 +201,25 @@ public sealed class Elsa3SendHttpRequestParityTests
         Assert.Contains("typeof $elsa3Content === 'string' ? $elsa3Content : JSON.stringify($elsa3Content)", source);
     }
 
-    [Fact]
-    public async Task Object_expression_content_with_a_JSON_type_becomes_its_JSON_text()
+    [Theory]
+    [InlineData("{ \"sku\": \"ACME-1\", \"qty\": 2 }", "application/json")]
+    [InlineData("\"abc\"", "application/json")]
+    [InlineData("<acme/>", "application/xml")]
+    public async Task Object_expression_content_is_sent_as_authored(string authored, string contentType)
     {
-        var result = await ConvertAsync(("content", Expression("Object", "{ \"sku\": \"ACME-1\", \"qty\": 2 }", "Object")), ("contentType", Literal("application/json")));
+        // Elsa 3 evaluated an Object value for an object input to its authored text, and its writers sent text as is.
+        var result = await ConvertAsync(("content", Expression("Object", authored, "Object")), ("contentType", Literal(contentType)));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal("""{"sku":"ACME-1","qty":2}""", Text(Input(Call(result), "Content")));
+        Assert.Equal(authored, Text(Input(Call(result), "Content")));
     }
 
     [Theory]
     [InlineData("application/x-www-form-urlencoded", "encodeURIComponent")]
     [InlineData("application/octet-stream", "sends text only")]
-    [InlineData("text/plain", "declare its type as String")]
-    [InlineData("application/xml", "declare its type as String")]
-    public async Task Object_content_another_writer_handled_is_refused_with_its_guidance(string contentType, string guidance)
+    [InlineData("text/plain", "set ContentType to application/json")]
+    [InlineData("application/xml", "set ContentType to application/json")]
+    public async Task Script_content_another_writer_handled_is_refused_with_its_guidance(string contentType, string guidance)
     {
         var result = await ConvertAsync(("content", Expression("JavaScript", "return { sku: 'ACME-1' };", "Object")), ("contentType", Literal(contentType)));
 
@@ -262,6 +272,16 @@ public sealed class Elsa3SendHttpRequestParityTests
         var capture = Assert.Single(Call(result).Outputs, output => output.ReferenceKey == "ResponseBody");
         Assert.Null(capture.Conversion);
         Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpParsedContentJson && d.Message.Contains("empty text", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ParsedContent_captured_into_a_slot_that_is_no_workflow_variable_is_refused()
+    {
+        var result = await ConvertAsync(("parsedContent", Captured("acme-slot")));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
+        Assert.Contains("not a workflow variable", error.Message);
     }
 
     [Fact]

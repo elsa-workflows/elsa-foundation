@@ -107,14 +107,7 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
 
         if (string.Equals(syntax, "Variable", StringComparison.OrdinalIgnoreCase))
         {
-            // Elsa 3 stores a variable read as the declaration id, or as an object { id, name }.
-            var id = expression.ValueKind switch
-            {
-                JsonValueKind.String => expression.GetString(),
-                JsonValueKind.Object when expression.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String => idElement.GetString(),
-                _ => null
-            };
-            var variable = context.Plan.WorkflowVariables.Keys.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Id, id));
+            var variable = Elsa3ActivityNormalizer.ReadVariable(context, expression);
             if (variable is null)
             {
                 reason = "reads a variable that is not a workflow variable the conversion can name";
