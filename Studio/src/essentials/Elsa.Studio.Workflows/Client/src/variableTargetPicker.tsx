@@ -65,7 +65,7 @@ export function VariableTargetSelect({
         ) : null}
         {options.map(variable => (
           <option key={optionKey(variable.referenceKey, variable.scopeId)} value={optionKey(variable.referenceKey, variable.scopeId)}>
-            {variable.name} · {variable.isWorkflowScope ? "workflow" : "container"}
+            {variable.name} · {variable.scopeLabel ?? (variable.isWorkflowScope ? "workflow" : "container")}
           </option>
         ))}
       </select></StudioField>

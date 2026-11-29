@@ -51,7 +51,7 @@ public sealed class Elsa3ReusableGuidanceTests
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         var name = Input(Node(result.Value!.State, "n"), "name").Value.Value;
-        Assert.Equal("total", name is JsonElement element ? element.GetString() : name);
+        Assert.Equal("total", name is JsonElement element ? element.GetString() : name?.ToString());
         Assert.Empty(result.Value.OutputMappings);
         Assert.DoesNotContain(result.Value.State.Variables, variable => variable.ReferenceKey.StartsWith("output.", StringComparison.Ordinal));
     }

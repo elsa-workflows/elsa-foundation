@@ -30,7 +30,7 @@ public sealed class FixtureRunTests
         Assert.Contains("ELS3-ACTIVITY-UNMAPPED-TYPE", Codes(definitions[("invoice-reminder", 1)]));
         Assert.Contains("ELS3-JS-HOST-FUNCTION-MISSING", Codes(definitions[("customer-lookup", 1)]));
         Assert.Contains("VF-IMP-012", Codes(definitions[("dotnet-member", 1)]));
-        Assert.Equal("incompatible", definitions[("legacy-tax-lookup", 1)].GetProperty("bucket").GetString());
+        Assert.Equal("convert-with-adjustments", definitions[("legacy-tax-lookup", 1)].GetProperty("bucket").GetString());
         Assert.Equal(["legacy-tax-lookup-v1"], definitions[("invoice-tax", 1)].GetProperty("blockedBy").EnumerateArray().Select(item => item.GetString()));
         Assert.Contains("ELS3-MIGRATION-NO-PUBLISHED-VERSION", Codes(definitions[("draft-refund", 1)]));
         Assert.Contains("ELS3-MIGRATION-SUPERSEDED-VERSION", Codes(definitions[("calculate-discount", 1)]));

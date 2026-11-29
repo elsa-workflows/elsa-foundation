@@ -316,13 +316,14 @@ lost updates. Values appear only through their states and the payload read.
   through a recorded lookup so only the variables actually read enter the read set
   ([spec 1222](../specs/1222-scripts-read-by-name/spec.md)). The inspector does not list an invocation's
   computed reads separately yet. Arbitrary host access is not tracked.
-- An intrinsic cannot write a closed scope's variables yet; captures and step sessions write rows.
+- A Set intrinsic in a reusable activity's body writes its body's own variable row (spec 1244), with the same row
+  judgement as a capture or a step session write. A value that requires encryption or external storage faults the step.
 - A step session cannot read or write a variable that requires encryption or is stored externally yet; it faults the
   step and names the variable.
-- A step in a reusable activity's body cannot write the running workflow's state (outputs, correlation id, instance
-  name): a closed body has none (#3023).
+- A step's script in a reusable activity's body cannot write the running workflow's state (outputs, correlation id,
+  instance name); the body's Set Output, Correlate and Set Name intrinsics do (spec 1244).
 - A value snapshot is kept for captures of a leaf (on completion and on resume, including background results), for
-  step-session writes to the root and container frames (on completion and on suspension) and for intrinsic writes to the root and container frames. Captures and session writes into
+  step-session writes to the root and container frames (on completion and on suspension) and for intrinsic writes to the root and container frames and to closed-scope rows (spec 1244). Captures and session writes into
   closed-scope rows, captures made while a composite completes and accepted overrides have their write record, but no
   value snapshot yet. (Loop iteration frames are read-only to intrinsics.)
 - A closed-scope variable row keeps no declared protection policy, only the protection minimum it was seeded or written

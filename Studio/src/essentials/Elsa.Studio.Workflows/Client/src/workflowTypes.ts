@@ -458,6 +458,8 @@ export interface VisibleVariableView {
   scopeId: string;
   isWorkflowScope: boolean;
   type?: ArgumentType;
+  /** Display label of the declaring scope when it is not the workflow or a container (a graph's own variables, spec 1244). */
+  scopeLabel?: string;
 }
 
 // A non-blocking advisory that a container scope declares a name that shadows a visible ancestor

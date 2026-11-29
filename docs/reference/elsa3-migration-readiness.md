@@ -48,16 +48,18 @@ differently.
 | Limit for a reusable workflow | Code | Kind |
 |---|---|---|
 | No start trigger in the body | `ELS3-REUSABLE-UNSUPPORTED-START-TRIGGER`, `ELS3-REUSABLE-UNSUPPORTED-TRIGGER` | Elsa 4 behaviour |
-| No SetVariable, SetOutput, Correlate, SetName or Finish, and no captured HTTP Endpoint headers or query string | `ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED` | Gap, [#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023) |
+| No Finish in the body: it would end the whole calling workflow | `ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED` | Elsa 4 behaviour |
+| Set Output names a declared output of the reusable workflow | `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT` | Elsa 4 behaviour |
 | Outcomes: each Complete names one or several literal outcomes, not `done` (several become the Elsa 4 Complete's `outcomes` list, spec 1208) | `ELS3-ACTIVITY-UNSUPPORTED-MODE` | Elsa 4 behaviour |
 | End only in the workflow's root flowchart | `ELS3-ACTIVITY-UNSUPPORTED-MODE` | Elsa 4 behaviour |
 
-What this means today: a reusable workflow imports as a reusable activity when its body uses none of the intrinsics above
-(its scripts may set its own variables, spec 1241) and signals its
-result through **outcomes**. Its body reads its own inputs, its variables and other activities' results, and captures
+What this means today: a reusable workflow imports as a reusable activity when its body uses no Finish and signals its
+result through **outcomes**. Its body sets its own variables with Set Variable or a script (specs 1244, 1241), sets its
+declared outputs with Set Output, and correlates and names the calling workflow with Correlate and Set Name (spec 1244). Its body reads its own inputs, its variables and other activities' results, and captures
 outputs into its own variables, as in Elsa 3 (spec 265, [#3027](https://github.com/elsa-workflows/elsa-foundation/issues/3027);
 reading an input is proven end to end). It may wait in its body: a Delay, a mid-flow Event and a mid-flow HTTP
-Endpoint suspend and resume as in Elsa 3 (proven end to end). It cannot return output values until #3023 is done.
+Endpoint suspend and resume as in Elsa 3 (proven end to end). A caller reads the outputs its Set Output nodes set (proven
+end to end).
 
 **Publish Event and Event, every workflow:** a **Publish Event** wakes the matching Event wait, with or without a
 payload, both in a regular workflow and in a reusable activity's body (proven end to end; fixed in
@@ -66,7 +68,8 @@ payload, both in a regular workflow and in a reusable activity's body (proven en
 literal arrives as the text the author typed.
 
 How Elsa 3 runs a reusable workflow matters for the fixes below: inside the execution of the workflow that uses it.
-Its variables are its own, but Correlate, Set Name and Finish act on that calling workflow.
+Its variables are its own, but Correlate, Set Name and Finish act on that calling workflow. Elsa 4 keeps that for
+Correlate and Set Name (spec 1244), and does not for Finish.
 
 ## Checklist per reusable workflow
 
@@ -78,20 +81,25 @@ Its variables are its own, but Correlate, Set Name and Finish act on that callin
    - A custom activity type the import does not know counts as a trigger. If it is not one, clear *Can start workflow*
      on it and check that the flowchart still starts where it should: Elsa 3 then starts at the first activity nothing
      leads into.
-2. **No setting values.** Elsa 4 graph activities cannot run these yet ([#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023));
-   each is refused with `ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED`, whose guidance gives the fix for that activity:
+2. **Setting values.** A reusable body holds Set Variable, Set Output, Correlate and Set Name as a workflow does
+   (spec 1244, [#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023)):
 
-   | In the reusable body | Fix in Elsa 3 |
+   | In the reusable body | In Elsa 4 |
    |---|---|
-   | Set Variable | Nothing outside the body sees its variables. If nothing in the body reads the variable, delete the Set Variable. If a value only passes from one activity to the next, capture that activity's output into the variable instead, or set it from a Run JavaScript activity's script (`setVariable('name', value)`), which a reusable body supports (spec 1241). Otherwise wait for #3023, or make the workflow regular (below). |
-   | Set Output | If no caller reads the output, delete it. If one does, wait for #3023, or make the workflow regular (below). |
-   | Correlate | It sets the **caller's** correlation id. Delete it, and add a Correlate with the same value to each caller, directly before the activity. |
-   | Set Name | It names the **caller's** instance. Delete it, and add a Set Name with the same value to each caller, directly before or after the activity. |
-   | Finish | It ends the **whole calling workflow**. Replace it with a Complete that names a new, declared outcome (for example `Finished`), and in each caller connect that outcome to a Finish. |
-   | HTTP Endpoint with *Headers* or *Query String Data* captured | Remove the capture: Elsa 4 rebuilds these values with a set step a reusable body cannot hold yet. |
+   | Set Variable | Sets the reusable workflow's own variable for this call. It never reaches the caller's variables. |
+   | Set Output | Sets the reusable workflow's declared output for this call, which the caller reads. The name matches a declared output regardless of case, as in Elsa 3; a name the workflow does not declare is refused (`ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`): declare the output, or remove the Set Output. |
+   | Correlate | Sets the **caller's** correlation id, as in Elsa 3. Waits created before it keep the correlation they captured. |
+   | Set Name | Names the **caller's** instance, as in Elsa 3. |
+   | HTTP Endpoint with *Headers* or *Query String Data* captured | Converts: the body variable holds the rebuilt value. |
+   | Finish | Refused (`ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED`), see below. |
 
-   Do not move Correlate, Set Name or Finish into a regular workflow called by Dispatch or Execute Workflow instead:
-   there they would act on the called workflow, not the caller.
+   **Finish is an Elsa 4 behaviour, not a gap.** In Elsa 3, Finish inside a reusable workflow ends the whole workflow
+   that uses it: the caller's other branches are cut off, and the activity never completes or returns its outputs. Elsa 4
+   does not carry that over: what an activity does to its caller is visible in the caller's own graph, through the outcomes
+   the activity completes with, so a caller's control flow never ends because of something its graph does not show.
+   Replace the Finish with a Complete that names a new, declared outcome (for example `Finished`), and in each caller
+   connect that outcome to a Finish. Moving the Finish into a regular workflow called by Dispatch or Execute Workflow is
+   not equivalent: there it would end the called workflow, not the caller.
 
    A RunJavaScript script changes the reusable workflow's own variables as in a regular workflow: `setVariable`,
    generated setters and member changes convert (specs 1231 and 1241); see the Elsa 3 mapping README. A script that
@@ -100,8 +108,8 @@ Its variables are its own, but Correlate, Set Name and Finish act on that callin
    declared the input as a variable too), a script that mentions that name, or that changes variables other than through
    a generated setter, is refused (`VF-IMP-002`): rename one of the two. No input expression or Liquid assigns a value, and
    no script sets the running workflow's state (`setOutput`, `setInput`, `setResult`, `setCorrelationId`,
-   `setWorkflowInstanceName`, Liquid `assign`): that is refused in a reusable workflow (`VF-IMP-005`), and the Set,
-   Correlate or Set Name activity its guidance points to is not available in a reusable body yet.
+   `setWorkflowInstanceName`, Liquid `assign`): that is refused in a reusable workflow (`VF-IMP-005`); use a Set Output,
+   Correlate or Set Name activity in the body instead.
 3. **Reading values.** A body reads its own values as in Elsa 3 (spec 265): `getInput(...)`, a generated `get{Name}()`
    accessor, `getVariable(...)`, `variables.x`, a property bound to a variable or to another activity's output, and an
    output captured into one of its variables. These convert to the same bindings as in a regular workflow; Liquid
@@ -197,6 +205,6 @@ runs the same import, so every check on this page applies, and it also publishes
 Spec 1234 adds the three direct workflow-state body setters and pending correlation/name getters documented in the
 [converter's supported body contract](../../Extensions/Elsa3/src/Mapping/README.md#workflow-state-in-supported-script-bodies-spec-1234).
 This narrows the historical setter-refusal inventory for supported inline bodies only. Input-expression writes,
-`setInput`/`setResult`, structural/background sessions, and running-workflow state in a reusable body, tracked by
-[#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023), remain excluded. A reusable body's script sets its
-own variables (spec 1241).
+`setInput`/`setResult`, structural/background sessions, and running-workflow state set from a script in a reusable body
+remain excluded; a reusable body changes that state with its Set Output, Correlate and Set Name activities (spec 1244). A
+reusable body's script sets its own variables (spec 1241).
