@@ -63,6 +63,18 @@ internal static class PostgresShippedFormatChecks
         await store.InstallPreviewRootSchemaAsync(stop);
         await store.InstallPreviewRootSchemaAsync(stop);
         Require(true, "the shipped schema and its workflow history install, and install again over themselves");
+        await using (var reader = Open())
+        await using (var reads = await reader.Database.BeginTransactionAsync(stop))
+        {
+            await reader.Database.ExecuteSqlRawAsync("""
+                LOCK TABLE "FoundationActorList", "Instances" IN ACCESS SHARE MODE
+                """, stop);
+            using var restart = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            restart.CancelAfter(TimeSpan.FromSeconds(10));
+            await PostgresPreviewHosting.InstallShippedAsync(options, WorkflowActor.WorkflowActor.ActorType,
+                protectsStarts: false, restart.Token);
+            Require(true, "same-version startup verifies the shipped store while active readers hold its tables");
+        }
         await CheckGuardBodyParityAsync(Open, stop);
         await CheckDefinitionRevisionAsync(Open, store, stop);
         await CheckNamespaceReplacementAsync(Open, connection, stop);
