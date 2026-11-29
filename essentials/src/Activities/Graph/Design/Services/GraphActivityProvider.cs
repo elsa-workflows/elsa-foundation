@@ -72,6 +72,7 @@ public sealed class GraphActivityProvider(
 
     private const string CompleteOutcomeInputKey = "outcome";
     private const string CompleteOutcomesInputKey = "outcomes";
+    private const string CompleteComputedOutcomeInputKey = "computedOutcome";
     private const string ArgumentMalformedCode = "activity.graph.argument-malformed";
     private const string UnorderedWriteCode = "activity.graph.unordered-variable-write";
     private const string DuplicateCaptureTargetCode = "activity.graph.duplicate-capture-target";
@@ -759,7 +760,8 @@ public sealed class GraphActivityProvider(
     }
 
     // Every Complete node names one emitted boundary outcome by reference key, or several (spec 1208 FR-032), as
-    // literals. Returns the reference keys the valid nodes name, which count as reaching those outcomes.
+    // literals, or computes them (spec 1248): a computed outcome may name any emitted outcome, so it reaches them all and
+    // the boundary checks the value at run time. Returns the reference keys the valid nodes reach.
     private static IReadOnlySet<string> ValidateCompleteNodes(
         IReadOnlyList<GraphNode> completeNodes,
         IReadOnlyCollection<ActivityOutcomeContract> emittedOutcomes,
@@ -770,6 +772,34 @@ public sealed class GraphActivityProvider(
         var reached = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in completeNodes)
         {
+            if (HasComputedOutcome(node))
+            {
+                if (IsCompleteInputSet(node, CompleteOutcomeInputKey) || IsCompleteInputSet(node, CompleteOutcomesInputKey))
+                {
+                    diagnostics.Add(Diagnostic(
+                        "activity.graph.complete.outcome-conflict",
+                        $"Complete node '{node.NodeId}' sets '{CompleteComputedOutcomeInputKey}' and a literal outcome. Compute the outcome, or name it in '{CompleteOutcomeInputKey}' or '{CompleteOutcomesInputKey}', not both.",
+                        subject,
+                        $"{node.JsonPointer}/inputs",
+                        node.NodeId));
+                    continue;
+                }
+
+                if (!IsComputedOutcomeExpression(node))
+                {
+                    diagnostics.Add(Diagnostic(
+                        "activity.graph.complete.computed-outcome-expression-required",
+                        $"Complete node '{node.NodeId}' sets '{CompleteComputedOutcomeInputKey}' to a literal. Bind it to an expression, or name literal outcomes in '{CompleteOutcomeInputKey}' or '{CompleteOutcomesInputKey}', which publish checks.",
+                        subject,
+                        $"{node.JsonPointer}/inputs",
+                        node.NodeId));
+                    continue;
+                }
+
+                reached.UnionWith(emittedReferenceKeys);
+                continue;
+            }
+
             if (IsCompleteInputSet(node, CompleteOutcomeInputKey) && IsCompleteInputSet(node, CompleteOutcomesInputKey))
             {
                 diagnostics.Add(Diagnostic(
@@ -891,6 +921,29 @@ public sealed class GraphActivityProvider(
     }
 
     private static string? ReadCompleteOutcome(GraphNode node) => ReadLiteralInput(node, CompleteOutcomeInputKey);
+
+    /// <summary>
+    /// Whether the node binds <c>computedOutcome</c> to anything but null. Even a blank literal counts, because the Complete
+    /// activity reads any bound value as computed when it runs; publication then refuses it as a literal.
+    /// </summary>
+    private static bool HasComputedOutcome(GraphNode node) =>
+        node.Activity.Inputs.Any(x => StringComparer.Ordinal.Equals(x.ReferenceKey, CompleteComputedOutcomeInputKey) &&
+                                      x.Value?.Value is not null and not JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined });
+
+    /// <summary>Whether the node's computed outcome is bound to an expression (not a literal), as spec 1248 requires.</summary>
+    private static bool IsComputedOutcomeExpression(GraphNode node) =>
+        node.Activity.Inputs
+            .Where(x => StringComparer.Ordinal.Equals(x.ReferenceKey, CompleteComputedOutcomeInputKey))
+            .Any(x => x.Value?.ExpressionType is { Length: > 0 } type &&
+                      !string.Equals(type, "Literal", StringComparison.OrdinalIgnoreCase) &&
+                      !string.Equals(type, "Object", StringComparison.OrdinalIgnoreCase) &&
+                      !string.Equals(type, "Default", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The emitted outcomes a Complete node can complete with: all of them when it computes its outcome.</summary>
+    private static IEnumerable<string> CompleteRouteReferenceKeys(GraphNode node, IEnumerable<string> emittedReferenceKeys) =>
+        HasComputedOutcome(node)
+            ? emittedReferenceKeys
+            : ReadCompleteOutcomes(node) ?? [];
 
     private static string? ReadLiteralInput(GraphNode node, string key)
     {
@@ -1735,7 +1788,7 @@ public sealed class GraphActivityProvider(
         if (completeNodes.Count != 0)
         {
             var completeOutcomes = completeNodes
-                .SelectMany(node => ReadCompleteOutcomes(node) ?? [])
+                .SelectMany(node => CompleteRouteReferenceKeys(node, contract.Outcomes.Where(outcome => outcome.IsEmitted).Select(outcome => outcome.ReferenceKey)))
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)
                 .Select(referenceKey => new
