@@ -27,6 +27,18 @@ public sealed class ReportRenderingTests
     }
 
     [Fact]
+    public void The_source_time_zone_is_recorded_in_the_options_only_when_given()
+    {
+        var without = JsonNode.Parse(ReportJson.Serialize(ReportBuilder.Build(ReportBuilderTests.Input([]))))!;
+        var input = ReportBuilderTests.Input([]) with { SourceTimeZone = "Europe/Amsterdam" };
+        var with = JsonNode.Parse(ReportJson.Serialize(ReportBuilder.Build(input)))!;
+
+        Assert.False(without["options"]!.AsObject().ContainsKey("sourceTimeZone"));
+        Assert.Equal("Europe/Amsterdam", (string?)with["options"]!["sourceTimeZone"]);
+        AssertValid(ReportJson.Serialize(ReportBuilder.Build(input)));
+    }
+
+    [Fact]
     public void Optional_members_are_left_out_not_written_as_null()
     {
         var json = JsonNode.Parse(ReportJson.Serialize(SampleReports().First()))!;
