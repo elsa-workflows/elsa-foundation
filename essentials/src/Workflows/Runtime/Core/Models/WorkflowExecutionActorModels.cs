@@ -136,6 +136,15 @@ public sealed class WorkflowExecutionCommandDispatchOptions
 
     public IServiceProvider? AmbientServices { get; }
     public IReadOnlyDictionary<string, string> Metadata { get; }
+
+    /// <summary>
+    /// Answer <see cref="WorkflowExecutionCommandDispatchStatus.Deferred"/> at once, writing nothing and consuming no
+    /// idempotency key, when the execution's local mailbox is running another turn, instead of waiting for that turn to
+    /// end. For a caller that must not wait behind a long drain, such as the resumption sweep's re-drive (#6232): the
+    /// drain that holds the mailbox drains the durably queued work, and a later re-drive takes what it leaves. A provider
+    /// without a local mailbox ignores it.
+    /// </summary>
+    public bool DeferWhenBusy { get; init; }
 }
 
 public sealed class WorkflowExecutionActorActivationRequest

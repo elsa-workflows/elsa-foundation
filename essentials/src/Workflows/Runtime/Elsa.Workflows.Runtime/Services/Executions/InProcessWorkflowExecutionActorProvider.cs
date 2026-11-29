@@ -403,7 +403,18 @@ public sealed class InProcessWorkflowExecutionActorProvider : IWorkflowExecution
                 Status != WorkflowExecutionActorStatus.Passivated ? _drainControl.Wait() : null;
             try
             {
-                await _mailbox.WaitAsync(cancellationToken);
+                // A caller that must not wait behind another turn (the resumption sweep's re-drive, #6232) is answered
+                // Deferred before anything is admitted: its key stays unconsumed and the running turn drains the queue.
+                // A leaving control waiter unregisters, then checks for a stranded yield, as on cancellation below.
+                if (options.DeferWhenBusy && !await _mailbox.WaitAsync(TimeSpan.Zero, cancellationToken))
+                {
+                    pendingControl?.Dispose();
+                    RedriveIfYieldStranded();
+                    return DispatchResult(envelope, WorkflowExecutionCommandDispatchStatus.Deferred,
+                        "In-process workflow execution mailbox is running another turn.", MailboxBusyMetadata);
+                }
+                if (!options.DeferWhenBusy)
+                    await _mailbox.WaitAsync(cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -591,6 +602,9 @@ public sealed class InProcessWorkflowExecutionActorProvider : IWorkflowExecution
             while (_processedIdempotencyKeyOrder.Count > _maxProcessedIdempotencyKeys)
                 _processedIdempotencyKeys.Remove(_processedIdempotencyKeyOrder.Dequeue());
         }
+
+        private static readonly IReadOnlyDictionary<string, string> MailboxBusyMetadata =
+            new Dictionary<string, string>(StringComparer.Ordinal) { [RuntimeMetadataKeys.DispatchMailboxBusy] = "true" };
 
         private static WorkflowExecutionCommandDispatchResult DispatchResult(
             WorkflowExecutionCommandEnvelope envelope,
