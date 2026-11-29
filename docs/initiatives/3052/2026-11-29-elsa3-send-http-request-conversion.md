@@ -17,7 +17,7 @@ Sources:
 ## Problem
 
 A migration dry run over a real Elsa 3 export showed the Send HTTP Request family as the largest cluster of
-conversion findings: 23 definitions, six kinds of finding. Example: an Elsa 3 flow request that posts a computed JSON
+conversion findings: 23 definitions, six kinds of refusal (items 1 to 6 below) plus three behaviour warnings. Example: an Elsa 3 flow request that posts a computed JSON
 order and reads a field of the parsed response.
 
 ```json
@@ -120,7 +120,10 @@ change makes it exact: send a body when `Content` is not null, even when it is e
 After that, the converter carries computed `Content` declared String unchanged (provided Elsa 4 turns the script
 result into a string as Elsa 3 did for a String declaration; Elsa 4 converts only a value of the matching kind, so a
 String-declared script that returns a number or object needs confirming) for content types whose Elsa 3 factory
-passes a string through: JSON (including the fallback for unlisted media types), text and XML. For
+passes a string through: JSON (including the fallback for unlisted media types), text and XML, and only when
+`ContentType` is a literal of one of those types. With a computed `ContentType` the converter cannot rule out form
+or binary, so String content, literal or computed, under a computed `ContentType` stays refused (the converter
+carries literal String content there today; the spec should refuse it). For
 `application/x-www-form-urlencoded` and `application/octet-stream` Elsa 3 faults on a string
 (`FormUrlEncodedHttpContentFactory` deserializes the serialized string into a dictionary; `BinaryContentFactory`
 throws `NotSupportedException`), while Elsa 4 sends it; those stay refused. The same gap applies today to literal
@@ -182,7 +185,7 @@ conversion, publish-time check, integration test that posts and compares the rec
 
 | Content type | Elsa 3 sends | Elsa 4 counterpart |
 |---|---|---|
-| `text/plain`, `text/richtext`, `text/html` | `content.ToString()`, for a script object the text `System.Dynamic.ExpandoObject` | none needed: nobody relies on it |
+| `text/plain`, `text/richtext`, `text/html` | `content.ToString()`: for a script object or dictionary the text `System.Dynamic.ExpandoObject`; for a scalar (number, boolean, date) its `ToString()` text, which for a double or date depends on the server culture | object or dictionary: none needed, nobody relies on the type name; scalar: stays refused until the spec decides it |
 | `application/x-www-form-urlencoded` | `FormUrlEncodedContent` built from the object's fields | none; Elsa 4 sends the string as is |
 | `application/xml`, `text/xml`, `application/soap+xml` | `XmlSerializer` of the object (faults for an `ExpandoObject`) | none |
 | `application/octet-stream` | `byte[]` or `Stream` as binary | none; Elsa 4 sends text only |
@@ -399,7 +402,9 @@ behaves as Elsa 3's header did. The connection still wins when bound. Fold `Auth
   return Object.assign({}, h, a != null && String(a).trim() ? { Authorization: String(a) } : {}); })()`.
   Putting a raw or lowered body inside `function () { … }` instead would lose a bare-expression body such as
   `'Bearer ' + getToken()`: it has no `return`, so the function yields `undefined` and the header is dropped.
-  This needs both sources to be JavaScript or literal (Liquid would need its own rule). It depends on item 3's
+  This needs both sources to be JavaScript or literal. A Liquid or Variable `Authorization`, or a script
+  `Authorization` whose `RequestHeaders` is Liquid or Variable, is refused with option B's guidance until a rule
+  exists for it. It depends on item 3's
   converter narrowing (accepting a script header map); it needs item 3's runtime change only when the headers have
   several values or are declared `HttpHeaders`.
 
@@ -415,7 +420,7 @@ connections. Options:
   workflow state, now in an input not marked sensitive.
 - **B. Refuse with guidance**: "Create an http connection for this endpoint, bind it to the converted node's
   Connection, and clear Authorization before converting." Faithful-or-refuse satisfied; more manual work per node.
-- Not acceptable either way: today's drop-and-warn.
+- Not acceptable either way: today's drop-and-warn, for any source (literal, script, Liquid or Variable).
 
 Recommendation: A for script values (the credential already came from somewhere else at run time), B for a literal
 token (a credential written into the definition should not be carried forward silently).
@@ -459,12 +464,13 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
 
 1. **Request headers and authorization** (items 3, 4, 8, 9). Elsa 4 runtime: `RequestHeaders` as a string-array map
    with the single-or-array converter. Converter: carry literal and `HttpHeaders`/`Object` script maps; fold a script
-   `Authorization` into the headers and refuse a literal token; narrow the authorization warnings. Largest single reduction in findings
+   `Authorization` into the headers and refuse a literal token, and refuse Liquid or Variable sources with the same
+   guidance; narrow the authorization warnings. Largest single reduction in findings
    (20 + 16, and the two authorization warnings except on nodes with a folded script value, where the warning is kept,
    or a literal token, which becomes a refusal).
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body; expression and whole-variable inputs honour an
    authored `JsonString` conversion, which passes a string value through unchanged. Converter: carry
-   String-typed computed content for JSON, text and XML types, refuse String content for form and binary types, and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
+   String-typed computed content under a literal JSON, text or XML content type, refuse String content for form and binary types and under a computed content type, and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
    for that binding (today the lowerer keeps the Elsa 3 `Object` declaration, which publication refuses); split the
    refusal guidance for form, binary and computed content types.
 3. **Response reading** (item 6, and item 7's narrowing). Capture `ResponseBody` with a `Json` conversion for an
