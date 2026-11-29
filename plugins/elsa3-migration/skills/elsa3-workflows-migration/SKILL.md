@@ -96,6 +96,16 @@ dotnet run --project <clone>/extensions/Elsa3/src/Migration/Cli -- workflows ass
 `<export>` is a folder of Elsa 3 definition JSON files (searched recursively) or a `.zip`. The tool writes
 `report.json`, `report.html` and a `migrated/` folder into `<output>`.
 
+`inventory` reads only the clone's committed settings. `assess` also reads the migration host's local settings and the
+environment, which is how the features you port and any converter setting reach it. A converter setting that a
+finding's guidance names (for example the date interpretation and the source time zone) belongs to the Elsa 3 mapping
+feature, which only the tool composes: the migration host does not, and refuses to become ready when its local
+settings list that feature. So pass a converter setting as an environment variable of the `assess` command only,
+named `CShells__Shells__default__Features__Elsa3Mapping__<Setting>` (for example
+`CShells__Shells__default__Features__Elsa3Mapping__DateInterpretation`), never in `shells.Local.json`. The converted
+files already carry its effect, so the host needs no such setting. Record the settings used in the plan's Notes, so
+every rerun uses the same ones. `inventory` ignores them, so its report still shows the findings they settle.
+
 After every run, record `Last report` in the plan: the path of `report.json`, the full command as run, its exit code,
 the date, and the report's `tool` name and version once a report is written (the template's `Last report` line shows
 the shape). Then read the result:
