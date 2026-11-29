@@ -1,0 +1,69 @@
+# Tasks: HttpEndpoint file upload and the Elsa 3 file variables
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md)
+**Tests**: xunit only. Each implementation task lands with its tests.
+
+## Phase 1: Core `File` kind (US1 prerequisite)
+
+- [ ] T001 Add `WorkflowFile` in `essentials/src/Primitives/Primitives/Models/WorkflowFile.cs`. Includes `FromBytes`,
+  which strips paths and defaults the content type.
+- [ ] T002 Map `WorkflowFile` to the bare alias `File` in `TypeAliasConvention`, and add the `File` descriptor in
+  `DefaultVariableTypeDescriptorProvider`.
+- [ ] T003 [P] Tests in `essentials/tests/Primitives/Tests` and the expressions descriptor tests: alias, JSON shape,
+  factory.
+
+## Phase 2: HTTP ingress (US1, US2)
+
+- [ ] T004 `HttpRequestModel`: add `Form` and `Files`, with defaults. Update `HttpRequestModelTests`.
+- [ ] T005 `HttpEndpointRequestModelReader`: bounded bytes, multipart and url-encoded parsing, malformed → 400 result.
+  Tests in `extensions/Http/tests/Activities/Tests`.
+- [ ] T006 Add the four limit inputs on `HttpEndpoint`. Carry them in `HttpEndpointStimulusOptions` and
+  `MergedHttpEndpointOptions`, with the metadata keys in `HttpEndpointRouting`. Test the round-trip and the merge.
+- [ ] T007 `HttpEndpointUploadRules`: Elsa 3's order, statuses and messages. Call it from `HttpEndpointMiddleware`,
+  `HttpTestRunIngressMiddleware` and `StandaloneHttpTriggerMiddleware`. Middleware tests: no dispatch on rejection.
+- [ ] T008 `HttpEndpointResult`: the `Files`/`File` outputs, and form-field `ParsedContent` in `HttpEndpoint`. Test it.
+- [ ] T009 Integration test: an Elsa 4 workflow captures `Files` into a `File[]` variable, suspends, resumes and reads
+  the bytes (US1 #5).
+
+## Phase 3: JavaScript (US1)
+
+- [ ] T010 Add the five names to `JavaScriptBuiltInFunctions`.
+  - `JavaScriptByteFunctions` installs them in the Jint engine setup.
+  - Add tooling declarations if `JavaScriptExpressionToolingProvider` lists the built-ins.
+- [ ] T011 Typed-array guard on the engine's stringify paths. `PlainJson` rejects typed arrays.
+- [ ] T012 Jint tests:
+  - each function, including argument errors;
+  - the guard, through a result, a variable write and a host-function argument;
+  - in-script `JSON.stringify` stays unaffected.
+
+## Phase 4: Converter (US3)
+
+- [ ] T013 `Elsa3VariableMapper`: FormFile types become `File`; `Stream` and `Byte[]` get the new guidance. Re-split
+  the tests in `Elsa3VariableStartingValueTests`.
+- [ ] T014 `Elsa3ScriptValueKinds` and a `JavaScriptDotNetValueKind.File`, with analyzer rules (allowed reads, refused
+  calls). Analyzer tests.
+- [ ] T015 HttpEndpoint map entry: carry the limits and the `Files`/`File` outputs; drop `FormPostNotParsed`. Update the
+  map coverage and projection tests.
+- [ ] T016 `Elsa3ExpressionRewriter`:
+  - rewrite the `streamToBytes`/`streamToBase64` idiom;
+  - refuse other `openReadStream` uses;
+  - un-refuse the `bytes*` helpers.
+
+  Update the host-function tests (`Elsa3JavaScriptHostFunctionTests`).
+- [ ] T017 End to end in `extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests`:
+  - Fixture `http-form-files.json` holds the form-files endpoint, set-variable and response nodes from the original
+    `http-endpoints.json`, unchanged.
+  - Import, publish, then post the suite's two files.
+  - Assert `202`, `count` 2, and the names and contents.
+- [ ] T018 Check the whole original `http-endpoints.json` (S-15 branch). Confirm that no file, stream or byte-helper
+  diagnostic remains; the other two are tracked elsewhere.
+
+## Phase 5: Docs and close-out
+
+- [ ] T019 Update the docs: the converter README, spec 1223 contract C3/C4, spec 247 conversion contract, spec 236
+  member map, spec 264 starting-value contract, and the HTTP `EXTENSION_POINTS.md`.
+- [ ] T020 Regenerate fixtures and goldens the model change moves (pre-stable rule).
+- [ ] T021 Run the affected test projects: Primitives, Expressions/Jint, Http activities and integration, Elsa3 mapping,
+  migration and import integration.
+- [ ] T022 Set spec Status to Implemented. Update the PR description, then run the review loop until clean, mark the PR
+  ready, and tell S-15 the PR number.
