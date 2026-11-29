@@ -20,7 +20,11 @@ public sealed class Endpoint(IWorkflowInstanceDetailsService details) : ApiEndpo
     {
         // An unparseable page size reads as absent and falls back to the store default, as the
         // mapper's lenient helper did; the binder alone would bind garbage to zero.
-        request = request with { ActivityPageSize = RuntimeQuery.Int(HttpContext, "activityPageSize") ?? RuntimeStorePageRequest.DefaultLimit };
+        request = request with
+        {
+            ActivityPageSize = RuntimeQuery.Int(HttpContext, "activityPageSize") ?? RuntimeStorePageRequest.DefaultLimit,
+            WaitForCompletionSeconds = Math.Clamp(RuntimeQuery.Int(HttpContext, "waitForCompletionSeconds") ?? 0, 0, 15)
+        };
         return await details.GetAsync(request, cancellationToken) ?? throw new RuntimeResourceMissingSignal();
     }
 }

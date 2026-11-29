@@ -10,6 +10,12 @@ Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `Cancelled
 
 The sweep reads one projected page at a time and sends an exact terminal selection. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
+## Wait for a workflow result
+
+Use `GET /runtime/workflows/instances/{workflowExecutionId}?waitForCompletionSeconds=10` to hold an authorized details request for a published run. Choose a wait of up to 15 seconds and give the HTTP client a longer timeout. A completed, cancelled or faulted run returns as soon as the committed result is visible. If the wait expires, the endpoint returns its latest authorized status or the usual missing-resource response. A plain GET serves the current details immediately.
+
+SQLite wakes waiters on the local host. PostgreSQL can also wake waiters on another Elsa host sharing the store. Notifications prompt a read of committed state. A coarse reconciliation read covers a lost notification or a reconnect, and the held request releases its waiter when the client disconnects.
+
 ## Ephemeral Execute qualification
 
 Private protocol 125 exercises Ephemeral published Execute through the installed owner. The stock package keeps Ephemeral Execute unavailable. The requester uses the exact published executable in the shell's bound tenant. If the run needs durable storage, the owner pins that published material and settles the first durable turn before returning its readable run ID.

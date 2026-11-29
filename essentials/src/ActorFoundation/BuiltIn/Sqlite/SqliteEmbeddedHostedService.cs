@@ -15,13 +15,16 @@ public sealed class SqliteEmbeddedHostedService : IHostedService, IAsyncDisposab
     /// <summary>Runs the installed SQLite kernel qualification format.</summary>
     public SqliteEmbeddedHostedService(string databasePath, string node, IActorType actor, Action<string> endProcess,
         LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null)
-        : this(new("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
+        : this(new NodeHostedService("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
             (fault, escalate, token) => SqliteEmbeddedHosting.StartAsync(databasePath, node, actor, escalate, options, fenceInBatch, token, fault),
             logger))
     {
     }
 
     private SqliteEmbeddedHostedService(NodeHostedService service) => _service = service;
+    private SqliteEmbeddedHostedService(Func<SqliteEmbeddedHostedService, NodeHostedService> create) => _service = create(this);
+
+    internal Action<string, string>? TerminalCommitted { get; set; }
 
     /// <summary>Runs the shipped SQLite format, with an optional local reply edge for held callers.</summary>
     internal static SqliteEmbeddedHostedService ForFoundation(string databasePath, string node, Contract.IActorType actor,
@@ -33,12 +36,12 @@ public sealed class SqliteEmbeddedHostedService : IHostedService, IAsyncDisposab
         Action<string> endProcess, LoopOptions? options, bool fenceInBatch, ILogger<SqliteEmbeddedHostedService>? logger,
         Func<(string Path, SqliteEmbeddedHosting.SqliteDirectRequests? Requests)> bind, Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null,
         Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null) =>
-        new(new NodeHostedService("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
+        new(owner => new NodeHostedService("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
             (fault, escalate, token) =>
             {
                 var (path, requests) = bind();
                 return SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, escalate, options,
-                    fenceInBatch, token, fault, requests, retentionWindow, auxiliaryActor, protectChildBirths, inlineStarts);
+                    fenceInBatch, token, fault, requests, retentionWindow, auxiliaryActor, protectChildBirths, inlineStarts, owner.TerminalCommitted);
             }, logger));
 
     /// <summary>The shutdown fault, if any, or the last fault recorded by the node.</summary>

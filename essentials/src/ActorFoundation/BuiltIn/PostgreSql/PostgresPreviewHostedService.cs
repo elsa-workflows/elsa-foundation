@@ -86,13 +86,14 @@ public sealed class PostgresPreviewHostedService : IHostedService, IAsyncDisposa
                 if (replies is not null && ObserveReplies is { } observe) replies = observe(replies);
                 return PostgresPreviewHosting.StartAsync(create, node, actor, escalate, options, token, fault, replies,
                     retentionWindow: RetentionWindow, auxiliaryActor: auxiliaryActor, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts,
-                    localRequests: requests);
+                    localRequests: requests, terminalCommitted: TerminalCommitted);
             }, logger);
     }
 
     /// <summary>Evaluates the host's current policy when the owner handles a retention command.</summary>
     public Func<ActorHeader, TimeSpan?>? RetentionWindow { get; init; }
 
+    internal Action<string, string>? TerminalCommitted { get; set; }
     internal Func<Action<Exception>, CancellationToken, Task<RuntimeNode>>? StartNode { get; init; }
     internal Func<Kernel.Durable.IReplyTransport, Kernel.Durable.IReplyTransport>? ObserveReplies { get; init; }
     internal Action? AfterNodeStop { get => _service.AfterNodeStop; init => _service.AfterNodeStop = value; }

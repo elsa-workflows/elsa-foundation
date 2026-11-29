@@ -89,6 +89,7 @@ public sealed record WorkerOptions
     public Action<InstanceRef, IReadOnlyList<Message>, long>? OnTurn { get; init; }
     /// <summary>K1: the partitions whose journal a landed commit moved, or that a take or gain just took (<see cref="NodeProjection.Nudge"/>).</summary>
     public Action<IReadOnlyCollection<int>>? OnJournal { get; init; }
+    internal Action<string, string>? OnTerminalCommitted { get; init; }
     /// <summary>Original stored metadata when a newly polled delivery is held; for the simulation's history oracle.</summary>
     public Action<Stored>? OnObservedDelivery { get; init; }
     /// <summary>A job dispatch or result observed an expired local window; for deterministic witnesses.</summary>
@@ -3559,6 +3560,12 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 _backlog?.Landed(batch, _options.Monotonic());
             }
             if (journaled.Count > 0) _options.OnJournal?.Invoke(journaled);
+            if (_options.OnTerminalCommitted is { } terminal)
+                foreach (var turn in batch.Turns)
+                    if (turn.Row is { Status: not InstanceStatus.Running, FoundationDispatchHeader: { } header } &&
+                        result.RetentionRefusals?.Contains(turn.Instance) != true &&
+                        result.InlineRefusals?.ContainsKey(turn.Instance) != true)
+                        terminal(header.Tenant, header.Reference);
             if (!LeaseUsable()) return Outcome.Lost; // a late acknowledgement cannot revive the old local deadline
             if (clearedJobs is not null)
             {

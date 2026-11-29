@@ -61,7 +61,7 @@ internal abstract class KernelShellStorage
         CancellationToken token);
     public abstract (IHostedService Service, IAsyncDisposable Lifetime) CreateOwner(IActorType actor, ILoggerFactory logs,
         Func<ActorHeader, TimeSpan?> retentionWindow, IActorType? schedule = null,
-        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null);
+        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, Action<string, string>? terminalCommitted = null);
 
     public static KernelShellStorage CreateBuiltIn(string provider, string? sqlitePath, string? postgresConnectionString,
         BoundScope? publisherScope = null, bool actorUserTaskWaits = false, bool upgradeActorStoreFormat = false) =>
@@ -261,24 +261,27 @@ internal abstract class KernelShellStorage
 
         public override (IHostedService, IAsyncDisposable) CreateOwner(IActorType actor, ILoggerFactory logs,
             Func<ActorHeader, TimeSpan?> retentionWindow, IActorType? schedule = null, ProtectChildBirthsAsync? protectChildBirths = null,
-            InlineRootRequests? inlineStarts = null)
+            InlineRootRequests? inlineStarts = null, Action<string, string>? terminalCommitted = null)
         {
             var logger = logs.CreateLogger<SqliteEmbeddedHostedService>();
             if (inlineStarts is not null)
             {
                 var inlineOwner = Foundation.CreateInlineQualification(actor, schedule, protectChildBirths!, inlineStarts,
                     Environment.FailFast, retentionWindow, logger);
+                inlineOwner.TerminalCommitted = terminalCommitted;
                 return (inlineOwner, inlineOwner);
             }
             if (protectChildBirths is not null)
             {
                 var protectedOwner = Foundation.CreateHostedServiceWithChildBirthProtection(actor, protectChildBirths,
                     Environment.FailFast, retentionWindow, logger: logger, auxiliaryActor: schedule);
+                protectedOwner.TerminalCommitted = terminalCommitted;
                 return (protectedOwner, protectedOwner);
             }
             var owner = schedule is null
                 ? Foundation.CreateHostedServiceWithRetention(actor, Environment.FailFast, retentionWindow, logger: logger)
                 : Foundation.CreateHostedServiceWithAuxiliaryActor(actor, schedule, Environment.FailFast, retentionWindow, logger: logger);
+            owner.TerminalCommitted = terminalCommitted;
             return (owner, owner);
         }
     }
@@ -435,7 +438,7 @@ internal abstract class KernelShellStorage
 
         public override (IHostedService, IAsyncDisposable) CreateOwner(IActorType actor, ILoggerFactory logs,
             Func<ActorHeader, TimeSpan?> retentionWindow, IActorType? schedule = null, ProtectChildBirthsAsync? protectChildBirths = null,
-            InlineRootRequests? inlineStarts = null)
+            InlineRootRequests? inlineStarts = null, Action<string, string>? terminalCommitted = null)
         {
             var logger = logs.CreateLogger<PostgresPreviewHostedService>();
             if (inlineStarts is not null)
@@ -453,14 +456,19 @@ internal abstract class KernelShellStorage
                 var group = new ParallelLocalOwners(owners);
                 return (group, group);
 
-                PostgresPreviewHostedService CreateInline(string node, PostgresDirectRequests requests) =>
-                    PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, node, actor, schedule,
+                PostgresPreviewHostedService CreateInline(string node, PostgresDirectRequests requests)
+                {
+                    var local = PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, node, actor, schedule,
                         requests, protectChildBirths!, inlineStarts, Environment.FailFast, retentionWindow, logger);
+                    local.TerminalCommitted = terminalCommitted;
+                    return local;
+                }
             }
             if (protectChildBirths is not null)
             {
                 var protectedOwner = PostgresPreviewHostedService.CreateWithChildBirthProtection(OpenDatabase, _node, actor,
                     protectChildBirths, Environment.FailFast, retentionWindow, logger: logger, requests: Requests, auxiliaryActor: schedule);
+                protectedOwner.TerminalCommitted = terminalCommitted;
                 return (protectedOwner, protectedOwner);
             }
             var owner = schedule is null
@@ -468,6 +476,7 @@ internal abstract class KernelShellStorage
                     { RetentionWindow = retentionWindow }
                 : PostgresPreviewHostedService.CreateWithAuxiliaryActorAndRetention(OpenDatabase, _node, actor, schedule,
                     Environment.FailFast, retentionWindow, logger: logger, requests: Requests);
+            owner.TerminalCommitted = terminalCommitted;
             return (owner, owner);
         }
 

@@ -25,7 +25,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
     bool protectChildExecutables = false, BoundScope? testTenant = null, KernelEventPublicationRelay? events = null,
-    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null)
+    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null, KernelRunCompletionSignals? completions = null)
     : IAsyncDisposable
 {
     private static readonly TimeSpan MaintenanceStopBudget = TimeSpan.FromSeconds(1);
@@ -163,8 +163,18 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
+        var completionRelay = completions is not null && storage.AtomicAdmissionConnectionString is { } completionConnection
+            ? new KernelPostgresCompletionRelay(completionConnection, completions, clock)
+            : null;
         (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model]), logs, retention.Window, auxiliary,
-            protectChildExecutables || inline is not null ? protection!.ProtectAsync : null, inline);
+            protectChildExecutables || inline is not null ? protection!.ProtectAsync : null, inline,
+            terminalCommitted: completions is null ? null : OnTerminalCommitted);
+
+        void OnTerminalCommitted(string ownerTenant, string reference)
+        {
+            completions!.Pulse(ownerTenant, reference);
+            completionRelay?.Publish(ownerTenant, reference);
+        }
         await _owner.StartAsync(token);
         if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.AtomicPostgresAdmission
             ? storage.BindAtomicPublishedStarts(tenant, protection!) : storage.BindPublishedStarts(tenant));
@@ -178,6 +188,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             retention.Unavailable, logs.CreateLogger<KernelRetentionWorker>());
         var maintenanceToken = _maintenanceStop.Token;
         List<Task> maintenance = [Task.Run(() => worker.RunAsync(maintenanceToken))];
+        if (completionRelay is not null) maintenance.Add(Task.Run(() => completionRelay.RunAsync(maintenanceToken)));
         if (storage.CanSharePublicationState && schedules is not null)
             maintenance.Add(Task.Run(() => RefreshPeerPublicationsAsync(maintenanceToken)));
         if (schedules is { } managed) maintenance.Add(Task.Run(() => managed.Worker.RunAsync(maintenanceToken)));

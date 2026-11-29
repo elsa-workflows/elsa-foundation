@@ -13,6 +13,8 @@ internal sealed class KernelRunReader(KernelRuns runs, IWorkflowExecutableStore 
     IWorkflowTestScopeStore? testScopes = null, IWorkflowExecutionPartitionAccessor? partitions = null, TimeProvider? clock = null)
     : IWorkflowRetainedRunSource
 {
+    internal string? CompletionTenant => KernelRunStates.CanReadTenant(access.Current, runs.Tenant) ? runs.Tenant.Tenant : null;
+
     internal sealed record Run(WorkflowExecutionState State, WorkflowRunHeader Header, WorkflowExecutable? Executable,
         ActorView View, KernelRuns? IsolatedReads = null, bool TerminalOutputAbsent = false);
 

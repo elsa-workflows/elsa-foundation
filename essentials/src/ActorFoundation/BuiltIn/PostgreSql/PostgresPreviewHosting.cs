@@ -454,7 +454,8 @@ public static partial class PostgresPreviewHosting
         Action<string> endProcess, LoopOptions? options, CancellationToken cancellationToken,
         Action<Exception>? onFault, IReplyTransport? replies, bool? fenceInBatch = null,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, Contract.IActorType? auxiliaryActor = null,
-        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, PostgresDirectRequests? localRequests = null)
+        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, PostgresDirectRequests? localRequests = null,
+        Action<string, string>? terminalCommitted = null)
     {
         ArgumentNullException.ThrowIfNull(create);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
@@ -535,6 +536,7 @@ public static partial class PostgresPreviewHosting
         var workers = new WorkerOptions
         {
             Partitions = partitions, Backlog = pressure?.Backlog, PollWokenPartitions = wake is not null,
+            OnTerminalCommitted = terminalCommitted,
             OnDrainStoreError = error => Volatile.Read(ref reporter)?.RecordLoopError(error)
         };
         var host = DurableHost.ForNode(node, watched, adapter, partitions, replies is null ? workers : workers with { Transport = replies });
