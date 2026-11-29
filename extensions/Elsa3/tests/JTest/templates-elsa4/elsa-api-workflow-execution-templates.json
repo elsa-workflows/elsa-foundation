@@ -8,7 +8,7 @@
         "templates": [
             {
                 "name": "elsa-execute-workflow-definition",
-                "description": "Runs the published workflow definition to its end and returns the finished run, with the variables of its root scope keyed by variable id. Elsa 4: resolves the published artifact, starts the run and reads the instance until it is no longer Pending or Running. Elsa 4 exposes workflow outputs and variable values only as diagnostic snapshot trees, not as plain JSON; until a plain value read exists (value-capture initiative #5647) this template does not supply them. Outputs not supplied: output, variables.",
+                "description": "Runs the published workflow definition to its end and returns the finished run, with the variables of its root scope keyed by variable id. Elsa 4: resolves the published artifact, starts the run and reads the instance until it is no longer Pending or Running. Elsa 4 stores workflow outputs and variable values as snapshot trees; this template supplies the workflow outputs, read with format=plain (spec 1249), as output keyed by name; an output whose snapshot is truncated or redacted is absent. Outputs not supplied: variables.",
                 "params": {
                     "baseUrl": {
                         "type": "string",
@@ -195,9 +195,53 @@
                             "workflowStatus": "{{ $.statusMap['{{ $.elsa4Status }}'] }}",
                             "workflowSubStatus": "{{ $.subStatusMap['{{ $.elsa4Status }}'] }}"
                         }
+                    },
+                    {
+                        "type": "http",
+                        "name": "Execute endpoint: workflow instance, plain outputs (Elsa 4)",
+                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}?format=plain",
+                        "method": "GET",
+                        "headers": [
+                            {
+                                "name": "Authorization",
+                                "value": "{{$.authHeader}}"
+                            }
+                        ],
+                        "assert": [
+                            {
+                                "op": "equals",
+                                "actualValue": "{{$.this.status}}",
+                                "expectedValue": 200
+                            }
+                        ],
+                        "save": {
+                            "plainOutputs": "{{ $.this.body.outputs }}",
+                            "output": {}
+                        }
+                    },
+                    {
+                        "type": "for",
+                        "name": "Key each plain output value by its name",
+                        "items": "{{ $.plainOutputs.* }}",
+                        "steps": [
+                            {
+                                "type": "assert",
+                                "name": "Save the output",
+                                "assert": [
+                                    {
+                                        "op": "exists",
+                                        "actualValue": "{{ $.item.name }}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.output.{{ $.item.name }}": "{{ $.item.value }}"
+                                }
+                            }
+                        ]
                     }
                 ],
                 "output": {
+                    "output": "{{ $.output }}",
                     "workflowInstanceId": "{{ $.workflowInstanceId }}",
                     "correlationId": "{{ $.correlationId }}",
                     "workflowStatus": "{{ $.workflowStatus }}",
@@ -206,7 +250,7 @@
             },
             {
                 "name": "elsa-execute-workflow-definition-from-file",
-                "description": "As elsa-execute-workflow-definition, with the request body ({ \"input\": { ... } }) read from a file. Elsa 4: resolves the published artifact, starts the run and reads the instance until it is no longer Pending or Running. Elsa 4 exposes workflow outputs and variable values only as diagnostic snapshot trees, not as plain JSON; until a plain value read exists (value-capture initiative #5647) this template does not supply them. Outputs not supplied: output, variables.",
+                "description": "As elsa-execute-workflow-definition, with the request body ({ \"input\": { ... } }) read from a file. Elsa 4: resolves the published artifact, starts the run and reads the instance until it is no longer Pending or Running. Elsa 4 stores workflow outputs and variable values as snapshot trees; this template supplies the workflow outputs, read with format=plain (spec 1249), as output keyed by name; an output whose snapshot is truncated or redacted is absent. Outputs not supplied: variables.",
                 "params": {
                     "baseUrl": {
                         "type": "string",
@@ -390,9 +434,53 @@
                             "workflowStatus": "{{ $.statusMap['{{ $.elsa4Status }}'] }}",
                             "workflowSubStatus": "{{ $.subStatusMap['{{ $.elsa4Status }}'] }}"
                         }
+                    },
+                    {
+                        "type": "http",
+                        "name": "Execute endpoint: workflow instance, plain outputs (Elsa 4)",
+                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}?format=plain",
+                        "method": "GET",
+                        "headers": [
+                            {
+                                "name": "Authorization",
+                                "value": "{{$.authHeader}}"
+                            }
+                        ],
+                        "assert": [
+                            {
+                                "op": "equals",
+                                "actualValue": "{{$.this.status}}",
+                                "expectedValue": 200
+                            }
+                        ],
+                        "save": {
+                            "plainOutputs": "{{ $.this.body.outputs }}",
+                            "output": {}
+                        }
+                    },
+                    {
+                        "type": "for",
+                        "name": "Key each plain output value by its name",
+                        "items": "{{ $.plainOutputs.* }}",
+                        "steps": [
+                            {
+                                "type": "assert",
+                                "name": "Save the output",
+                                "assert": [
+                                    {
+                                        "op": "exists",
+                                        "actualValue": "{{ $.item.name }}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.output.{{ $.item.name }}": "{{ $.item.value }}"
+                                }
+                            }
+                        ]
                     }
                 ],
                 "output": {
+                    "output": "{{ $.output }}",
                     "workflowInstanceId": "{{ $.workflowInstanceId }}",
                     "correlationId": "{{ $.correlationId }}",
                     "workflowStatus": "{{ $.workflowStatus }}",
