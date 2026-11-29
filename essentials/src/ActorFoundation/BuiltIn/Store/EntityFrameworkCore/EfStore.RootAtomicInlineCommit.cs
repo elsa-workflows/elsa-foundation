@@ -99,7 +99,7 @@ public sealed partial class EfStore
             }
             batch.BatchCommands.Add(command);
         }
-        if (db.UsesRootPlaybackDescendants)
+        if (db.UsesRootPlaybackDescendants && !AsyncPostgresPlayback)
         {
             // The actor append is complete. Validate it while the Runtime side has yet to acquire
             // the shared retention ordinal row, and restore the constraint's initial mode.

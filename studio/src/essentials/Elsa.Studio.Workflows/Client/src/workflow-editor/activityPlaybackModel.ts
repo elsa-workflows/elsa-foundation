@@ -24,6 +24,7 @@ export function playbackBoundaryReason(reason?: string | null) {
     "retained-prefix-purged": "Earlier history was purged. Playback covers only this retained segment.",
     "capture-not-from-start": "Recording did not begin with this run. Playback covers the available segment only.",
     "history-gap-unlocated": "Recorded history has a gap whose boundaries are unknown. Continuous playback is unavailable.",
+    "history-catching-up": "Activity history is catching up. Refresh playback to check again.",
     "occurrence-recording-unavailable": "Activity occurrence recording is unavailable for this run.",
     "occurrence-observation-unknown": "This recording uses an unsupported occurrence order. Playback is unavailable.",
     "occurrence-facet-unsupported": "This backend does not support recorded activity playback.",

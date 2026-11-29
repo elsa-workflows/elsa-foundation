@@ -177,3 +177,16 @@ for (const theme of ["light", "dark"]) for (const width of [320, 390]) {
     await expect(page.getByLabel("Inspected fixture occurrence")).toHaveText("fixture-execution-1");
   });
 }
+
+test("Playback explains a pending index and refreshes when history is ready", async ({ page }, info) => {
+  await page.goto("/activity-playback.html?scenario=catching-up");
+  const playback = page.getByRole("region", { name: "Activity playback", exact: true });
+  await expect(playback.getByText("Catching up", { exact: true })).toBeVisible();
+  await expect(playback).toContainText("Activity history is catching up.");
+  await expect(playback.getByRole("slider")).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("playback-catching-up.png") });
+  await page.evaluate(() => { window.__activityPlaybackFixture.historyPending = false; });
+  await playback.getByRole("button", { name: "Refresh playback", exact: true }).click();
+  await expect(playback).toContainText("Step 1 of 200");
+  await page.screenshot({ path: info.outputPath("playback-recovered.png") });
+});

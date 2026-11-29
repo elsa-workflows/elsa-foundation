@@ -9,6 +9,7 @@ import "../../src/essentials/Elsa.Studio.Hosting/StudioUi/src/styles.css";
 
 interface FixtureState {
   requests: { position: string; sequenceToken: string | null }[];
+  historyPending: boolean;
   hold: boolean; failOnce: boolean; denied: boolean;
   release(position: string): void;
 }
@@ -20,14 +21,14 @@ document.documentElement.style.setProperty("--studio-font-ui", "system-ui, sans-
 document.body.style.cssText = "margin:0;background:var(--studio-surface);color:var(--studio-text);font-family:var(--studio-font-ui)";
 const count = scenario === "pointer-ended" ? 2 : scenario === "empty" ? 0 : scenario === "one" ? 1 : 200;
 const held = new Map<string, (() => void)[]>();
-const controls: FixtureState = { requests: [], hold: false, failOnce: false, denied: false,
+const controls: FixtureState = { requests: [], historyPending: scenario === "catching-up", hold: false, failOnce: false, denied: false,
   release(position) { const pending = held.get(position) ?? []; held.delete(position); pending.forEach(finish => finish()); } };
 window.__activityPlaybackFixture = controls;
 
 function pageAt(position: number): PlaybackPage {
   const start = Math.floor(position / 50) * 50;
-  const unavailable = scenario === "gap" || scenario === "unavailable" || scenario === "disabled" || scenario === "uncaptured" || scenario === "unknown-coverage" || scenario === "unknown-reason";
-  return { state: unavailable ? "unavailable" : scenario === "partial" ? "partial" : "available", reason: scenario === "partial" ? "retained-prefix-purged" : scenario === "unknown-reason" ? "__proto__" : scenario === "gap" ? "history-gap-unlocated" : unavailable ? "occurrence-recording-unavailable" : null,
+  const unavailable = controls.historyPending || scenario === "gap" || scenario === "unavailable" || scenario === "disabled" || scenario === "uncaptured" || scenario === "unknown-coverage" || scenario === "unknown-reason";
+  return { state: unavailable ? "unavailable" : scenario === "partial" ? "partial" : "available", reason: controls.historyPending ? "history-catching-up" : scenario === "partial" ? "retained-prefix-purged" : scenario === "unknown-reason" ? "__proto__" : scenario === "gap" ? "history-gap-unlocated" : unavailable ? "occurrence-recording-unavailable" : null,
     sequenceToken: unavailable ? null : "fixture-frozen-window", upperSequence: "210", retainedAfterSequence: scenario === "partial" ? "5" : "0",
     totalCount: unavailable || scenario === "unknown" ? null : String(count), selectedPosition: unavailable || !count ? null : String(position),
     readAt: "2026-11-14T06:00:00Z", hasNewerHistory: false,

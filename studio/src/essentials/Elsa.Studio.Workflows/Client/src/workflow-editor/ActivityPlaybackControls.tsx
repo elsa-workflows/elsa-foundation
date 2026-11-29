@@ -90,7 +90,8 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
     ? `${playback.phase === "failed" ? "Requested" : "Loading"} step ${playbackOrdinal(pendingPosition) + 1n}.`
     : playback.phase === "failed" ? "Requested activity occurrence." : "Loading selected occurrence." : "";
   const pendingStatus = pendingText ? `${pendingText}${cursor ? ` Showing confirmed step ${position}.` : ""}` : "";
-  const stateLabel = playback.playing ? loading ? "Buffering" : "Playing" : playback.phase === "ended" ? "End of available segment" : playback.phase === "unavailable" ? "Unavailable" : "Paused";
+  const unavailableLabel = playback.page?.reason === "history-catching-up" ? "Catching up" : "Unavailable";
+  const stateLabel = playback.playing ? loading ? "Buffering" : "Playing" : playback.phase === "ended" ? "End of available segment" : playback.phase === "unavailable" ? unavailableLabel : "Paused";
   const instant = cursor?.occurredAtKnown === false ? null : cursor?.occurredAt;
   const displayedInstant = instant ?? cursor?.recordedAt;
   const compactInstant = displayedInstant ? historyCompactInstant(displayedInstant) : "Unknown";

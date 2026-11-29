@@ -20,7 +20,7 @@ public sealed partial class EfStore
     private static string PlaybackProjector(bool descendants) => descendants ? PlaybackScopesTrigger : PlaybackTrigger;
     private static string PostgresPlaybackSource(bool descendants) => $"""
         pg_catalog.concat_ws('/', {PostgresPlaybackSourceRelations}{(descendants
-            ? $", pg_catalog.to_regclass('\"{PlaybackScopesName}\"')::oid" : "")})
+            ? $", pg_catalog.to_regclass('\"{PlaybackScopesName}\"')::oid{(AsyncPostgresPlayback ? AsyncPlaybackSourceRelations : "")}" : "")})
         """;
 
     private const string PostgresPlaybackSourceRelations = """
@@ -189,10 +189,10 @@ public sealed partial class EfStore
         CREATE INDEX kernel_playback_commit ON "{PlaybackName}" ("Partition", "Position");
         {(descendants ? PostgresPlaybackScopes : "")}
         CREATE FUNCTION {PlaybackProjector(descendants)}() RETURNS trigger LANGUAGE plpgsql
-            AS $fn${PostgresPlaybackProjectorBody(descendants)}$fn$;
+            AS $fn${(descendants && AsyncPostgresPlayback ? AsyncPlaybackEnqueueBody : PostgresPlaybackProjectorBody(descendants))}$fn$;
         CREATE TRIGGER {PlaybackProjector(descendants)} AFTER INSERT ON "{SequencedJournalName}"
             FOR EACH ROW EXECUTE FUNCTION {PlaybackProjector(descendants)}();
-        {(descendants ? PostgresPlaybackValidation : "")}
+        {(descendants ? AsyncPostgresPlayback ? PostgresAsyncPlaybackDefinitions : PostgresPlaybackValidation : "")}
         """;
 
     private static string PostgresPlaybackProjectorBody(bool descendants, string? observations = null) => ("\n" + $"""
@@ -348,6 +348,13 @@ public sealed partial class EfStore
                 new(state, reason, root.Latest, upper, root.RetainedAfter, root.LastRecordedAt, null, null, [], asOf);
             if (upper > root.Latest || query.RetainedAfterSequence is { } retained && retained != root.RetainedAfter)
                 return Result(ActorPlaybackAvailability.Invalidated, "retained-range-changed");
+            if (postgres && AsyncPostgresPlayback && await ReadRowsAsync<PlaybackInvalid>($"""
+                SELECT "FirstSequence" AS "Sequence" FROM "FoundationPlaybackPending"
+                WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor}
+                    AND "FirstSequence" <= {upper} AND "LastSequence" > {root.RetainedAfter}
+                LIMIT 1
+                """) is { Length: > 0 })
+                return Result(ActorPlaybackAvailability.Unavailable, "history-catching-up");
             var invalid = await ReadRowsAsync<PlaybackInvalid>($"""
                 SELECT "Sequence" FROM "FoundationJournalPlaybackInvalid"
                 WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor}

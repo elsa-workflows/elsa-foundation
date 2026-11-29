@@ -28,7 +28,7 @@ internal static class RuntimeHistoryOccurrenceProjection
     private static string? SafeOccurrenceReason(string? reason) => reason switch
     {
         null => null,
-        "retained-range-changed" or "history-unavailable" or "history-gap-unlocated" or
+        "retained-range-changed" or "history-unavailable" or "history-catching-up" or "history-gap-unlocated" or
         "occurrence-recording-unavailable" or "occurrence-observation-unknown" or "scope-unavailable" or
         "scope-ancestry-unknown" or "scope-descendants-unsupported" or "anchor-outside-range" or "anchor-outside-scope" or
         "position-outside-range" or "retained-prefix-purged" or "capture-not-from-start" => reason,
