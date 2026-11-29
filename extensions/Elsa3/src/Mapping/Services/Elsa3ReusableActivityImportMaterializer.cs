@@ -157,8 +157,12 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
 
     private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
-    private const string IfStructureKind = "elsa.if.structure";
-    private const string SwitchStructureKind = "elsa.switch.structure";
+    /// <summary>Structure kinds that complete only with Done or Break, so a wrapping Sequence's Done is theirs.</summary>
+    private static readonly HashSet<string> DoneCompletingStructureKinds = new(StringComparer.Ordinal)
+    {
+        "elsa.flowchart.structure", SequenceStructureKind, "elsa.parallel.structure", "elsa.foreach.structure",
+        "elsa.for.structure", "elsa.while.structure", "elsa.do.structure"
+    };
     private const string StructureSchemaVersion = "1.0.0";
 
     private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
@@ -553,8 +557,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     /// null, and the body's own Set Output, which runs later, replaces it. The body becomes a Sequence of those Set Outputs
     /// and the converted root, and the boundary's Done maps from the Sequence's Done. Only a structure root that completes
     /// with Done or Break (Flowchart, Sequence, Parallel, ForEach, For, While, Do) is wrapped, so the Sequence's Done is the
-    /// root's and a Break passes through. If and Switch select their own outcomes and keep them; a leaf or replacement root
-    /// is not wrapped either, since a leaf either is a Set Output or writes none and a replacement's body owns its outputs.
+    /// root's and a Break passes through. Any other root keeps its own outcomes: If and Switch select theirs, and a
+    /// leaf or replacement root is not wrapped either, since a leaf either is a Set Output or writes none and a replacement's body owns its outputs.
     /// An output whose type has no null (a Boolean, say) stays absent when no Set Output writes it.
     /// </summary>
     private async ValueTask<Elsa3ConvertedDefinition> WithInitialOutputsAsync(
@@ -564,7 +568,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     {
         var state = converted.State;
         var nullable = state.Outputs.Where(output => NullPolicyDefaults.AcceptsNull(output.Type, _types, _typeDescriptors)).ToArray();
-        if (nullable.Length == 0 || state.RootActivity is not { Structure.Kind: { } kind } root || kind is IfStructureKind or SwitchStructureKind)
+        if (nullable.Length == 0 || state.RootActivity is not { Structure.Kind: { } kind } root || !DoneCompletingStructureKinds.Contains(kind))
             return converted;
 
         var children = nullable.Select(output => new ActivityNode(
