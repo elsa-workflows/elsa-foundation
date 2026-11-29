@@ -51,7 +51,8 @@ and each case's Boolean condition reads the mode (option C in the spec). Convert
 
    Arrow functions keep the expression rewriter's refusal of top-level `this` and `arguments` (it treats arrows as
    transparent). The `$elsa3` prefix keeps the helpers from hiding an author's name. The warning is raised, and the
-   conditions composed, only when no case was refused. A refusal the expression rewriter raises inside the mode or a
+   conditions composed, only when the rewrite refused no case for its label or condition shape; later refusals (the
+   MatchAny Break/Done checks, the expression rewriter) still refuse the conversion, alongside the warning. A refusal the expression rewriter raises inside the mode or a
    condition is reported once per case, at the case's condition property; the conversion is refused either way.
 
    The composed source is Elsa 3 JavaScript, so the expression rewriter converts it like any other condition (FR-008):

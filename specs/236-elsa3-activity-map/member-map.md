@@ -70,7 +70,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | Switch.Cases[].Condition | prop | — (one `Value`, compared to `match`) | R7: synthesize `Value` returning the label of the first true case (MatchFirst) | 1 |
 | Switch.Cases[].Activity | port | slot `Switch.Case[{match}]` | R1 | 1 (2 cases) |
 | Switch.Default | port | slot `Switch.Default` | R1 | 1 |
-| Switch.Mode | input | — (first match only) | R3: literal `MatchFirst` or absent is removed; literal `MatchAny` → Elsa 4 `MatchAny` (spec 1208 FR-028); a JavaScript mode → `MatchAny` with mode-guarded case conditions (spec 1246); another expression language → unconvertible | 1 (JavaScript mode, spec 1246) |
+| Switch.Mode | input | structure `mode` (absent = MatchFirst) | R3: literal `MatchFirst` or absent is removed; literal `MatchAny` → Elsa 4 `MatchAny` (spec 1208 FR-028); a JavaScript mode → `MatchAny` with mode-guarded case conditions (spec 1246); another expression language → unconvertible | 1 (JavaScript mode, spec 1246) |
 | Switch.Output | output | — (never assigned in Elsa 3) | R4 | 1 |
 | Switch outcome `Done` | outcome | `<match>`, `Default` | R8 | — |
 | Flowchart.Activities | port | slot `Flowchart.Activities` | R1 | 49 |

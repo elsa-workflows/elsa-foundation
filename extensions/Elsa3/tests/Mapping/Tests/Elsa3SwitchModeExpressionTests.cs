@@ -89,7 +89,7 @@ public sealed class Elsa3SwitchModeExpressionTests
             && (item.Message.Contains("'this'", StringComparison.Ordinal) || item.Message.Contains("'arguments'", StringComparison.Ordinal)));
     }
 
-    /// <summary>A switch refused for one of its cases gets no run-time-mode warning, since it is not converted.</summary>
+    /// <summary>A switch the rewrite refuses for a case's label or condition shape gets no run-time-mode warning.</summary>
     [Fact]
     public async Task A_refused_case_suppresses_the_run_time_mode_warning()
     {
