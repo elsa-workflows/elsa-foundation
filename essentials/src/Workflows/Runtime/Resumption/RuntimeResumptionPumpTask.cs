@@ -169,7 +169,12 @@ public sealed class RuntimeResumptionPumpTask : BackoffSweepWorkerTask
             maxExecutionsPerSweep: options.MaxExecutionsPerSweep,
             excludedWorkflowExecutionIds: SnapshotExcluded(persistenceScope, options, now))
         {
-            MaxConcurrentDispatches = options.MaxConcurrentDispatches
+            MaxConcurrentDispatches = options.MaxConcurrentDispatches,
+            // The pump never runs a re-driven drain inside its sweep (#6232): sweeps are serial, so a long one (a bulk
+            // dispatch root's) stopped every later outbox step, and no child start was delivered until it ended. The
+            // turn's own outcome feeds the same per-execution backoff when it ends.
+            DetachedRedriveCompleted = dispatch =>
+                ApplyExecutionBackoff(new ExecutionBackoffKey(persistenceScope, dispatch.WorkflowExecutionId), dispatch, options, _timeProvider.GetUtcNow())
         };
         var result = await resumptionService.SweepAsync(request, cancellationToken);
 
@@ -210,21 +215,35 @@ public sealed class RuntimeResumptionPumpTask : BackoffSweepWorkerTask
         RuntimeResumptionOptions options,
         DateTimeOffset now)
     {
-        foreach (var dispatch in result.Dispatches)
+        // A detached re-drive's admission says nothing about its turn, whose outcome arrives through
+        // DetachedRedriveCompleted, possibly before this sweep returns. Clearing the backoff here could undo that outcome.
+        foreach (var dispatch in result.Dispatches.Where(dispatch => !dispatch.Detached))
+            ApplyExecutionBackoff(new ExecutionBackoffKey(persistenceScope, dispatch.WorkflowExecutionId), dispatch, options, now);
+    }
+
+    // Also called from a detached turn's thread, so every update is one atomic dictionary operation.
+    private void ApplyExecutionBackoff(
+        ExecutionBackoffKey key,
+        RuntimeResumptionDispatch dispatch,
+        RuntimeResumptionOptions options,
+        DateTimeOffset now)
+    {
+        if (dispatch.Outcome is RuntimeResumptionDispatchOutcome.Faulted or RuntimeResumptionDispatchOutcome.Rejected)
         {
-            var key = new ExecutionBackoffKey(persistenceScope, dispatch.WorkflowExecutionId);
-            if (dispatch.Outcome is RuntimeResumptionDispatchOutcome.Faulted or RuntimeResumptionDispatchOutcome.Rejected)
-            {
-                var failures = _executionBackoff.TryGetValue(key, out var current) ? current.Failures + 1 : 1;
-                var delay = ComputeBackoff(options.SweepInterval, options.MaxBackoffInterval, failures);
-                _executionBackoff[key] = new ExecutionBackoff(now + delay, failures);
-            }
-            else
-            {
-                _executionBackoff.TryRemove(key, out _);
-            }
+            _executionBackoff.AddOrUpdate(
+                key,
+                static (_, state) => Backoff(1, state.Options, state.Now),
+                static (_, current, state) => Backoff(current.Failures + 1, state.Options, state.Now),
+                (Options: options, Now: now));
+        }
+        else
+        {
+            _executionBackoff.TryRemove(key, out _);
         }
     }
+
+    private static ExecutionBackoff Backoff(int failures, RuntimeResumptionOptions options, DateTimeOffset now) =>
+        new(now + ComputeBackoff(options.SweepInterval, options.MaxBackoffInterval, failures), failures);
 
     private readonly record struct ExecutionBackoffKey(PersistenceScope PersistenceScope, string WorkflowExecutionId);
 

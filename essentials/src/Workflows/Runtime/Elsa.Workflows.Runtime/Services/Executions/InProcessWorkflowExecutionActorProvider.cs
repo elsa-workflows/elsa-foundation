@@ -286,7 +286,49 @@ public sealed class InProcessWorkflowExecutionActorProvider : IWorkflowExecution
             WorkflowExecutionCommandEnvelope envelope,
             WorkflowExecutionCommandDispatchOptions options,
             CancellationToken cancellationToken = default) =>
-            DispatchThenMaybeEvictAsync(envelope, inner.EnqueueAsync(envelope, options, cancellationToken));
+            options.DetachAfterAdmission
+                ? DetachAfterAdmissionAsync(envelope, options, cancellationToken)
+                : DispatchThenMaybeEvictAsync(envelope, inner.EnqueueAsync(envelope, options, cancellationToken));
+
+        // The caller waits only until the mailbox admits the command (#6232). The turn then runs on under the provider's
+        // lifetime, terminal eviction included, and its own result goes to the caller's completion callback. The caller's
+        // ambient context (its operation scope, session, drain control and load charge) must not reach a turn that
+        // outlives it, so the turn starts on a flow of its own, as a stranded-yield re-drive does. The caller's token
+        // still governs the admission: a caller that gives up before the mailbox admits its command admits nothing.
+        private async ValueTask<WorkflowExecutionCommandDispatchResult> DetachAfterAdmissionAsync(
+            WorkflowExecutionCommandEnvelope envelope,
+            WorkflowExecutionCommandDispatchOptions options,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var lifetime = provider._disposed.Token;
+            Task<WorkflowExecutionCommandDispatchResult> turn;
+            AsyncFlowControl? flow = ExecutionContext.IsFlowSuppressed() ? null : ExecutionContext.SuppressFlow();
+            try
+            {
+                turn = Task.Run(() => DispatchThenMaybeEvictAsync(
+                    envelope,
+                    inner.EnqueueAsync(envelope, options, () => admitted.TrySetResult(), cancellationToken, lifetime)).AsTask());
+            }
+            finally
+            {
+                flow?.Undo();
+            }
+
+            await Task.WhenAny(admitted.Task, turn);
+            // Answered before admission (deferred, duplicate, rejected, cancelled), or already over: answer as usual.
+            if (turn.IsCompleted)
+                return await turn;
+
+            _ = provider.ObserveDetachedTurnAsync(envelope, options, turn);
+            return new WorkflowExecutionCommandDispatchResult(
+                envelopeId: envelope.EnvelopeId,
+                workflowExecutionId: envelope.WorkflowExecutionId,
+                status: WorkflowExecutionCommandDispatchStatus.Accepted,
+                recordedAt: DateTimeOffset.UtcNow,
+                metadata: DetachedMetadata);
+        }
 
         internal ValueTask PassivateInnerAsync(WorkflowExecutionActorPassivationRequest request, CancellationToken cancellationToken) =>
             inner.PassivateAsync(request, cancellationToken);
@@ -319,6 +361,46 @@ public sealed class InProcessWorkflowExecutionActorProvider : IWorkflowExecution
         private static bool IsTerminal(WorkflowExecutionCommandDispatchResult result) =>
             result.Metadata.TryGetValue(WorkflowTerminatedMetadataKey, out var value) &&
             string.Equals(value, "true", StringComparison.Ordinal);
+    }
+
+    private static readonly IReadOnlyDictionary<string, string> DetachedMetadata =
+        new Dictionary<string, string>(StringComparer.Ordinal) { [RuntimeMetadataKeys.DispatchDetached] = "true" };
+
+    // Reports a detached turn's own result to its caller's callback. A turn the provider's shutdown cancelled reports
+    // nothing: the resumption sweep re-drives its queued work on the next start.
+    private async Task ObserveDetachedTurnAsync(
+        WorkflowExecutionCommandEnvelope envelope,
+        WorkflowExecutionCommandDispatchOptions options,
+        Task<WorkflowExecutionCommandDispatchResult> turn)
+    {
+        WorkflowExecutionCommandDispatchResult result;
+        try
+        {
+            result = await turn;
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            Logger?.LogWarning(exception, "The detached turn of workflow execution '{WorkflowExecutionId}' failed", envelope.WorkflowExecutionId);
+            result = new WorkflowExecutionCommandDispatchResult(
+                envelopeId: envelope.EnvelopeId,
+                workflowExecutionId: envelope.WorkflowExecutionId,
+                status: WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted,
+                recordedAt: DateTimeOffset.UtcNow,
+                reason: exception.Message);
+        }
+
+        try
+        {
+            options.DetachedTurnCompleted?.Invoke(result);
+        }
+        catch (Exception exception)
+        {
+            Logger?.LogWarning(exception, "Reporting the detached turn of workflow execution '{WorkflowExecutionId}' failed", envelope.WorkflowExecutionId);
+        }
     }
 
     private sealed class InProcessWorkflowExecutionActor : IWorkflowExecutionActor
@@ -381,10 +463,21 @@ public sealed class InProcessWorkflowExecutionActorProvider : IWorkflowExecution
             return await EnqueueAsync(envelope, WorkflowExecutionCommandDispatchOptions.Default, cancellationToken);
         }
 
-        public async ValueTask<WorkflowExecutionCommandDispatchResult> EnqueueAsync(
+        public ValueTask<WorkflowExecutionCommandDispatchResult> EnqueueAsync(
             WorkflowExecutionCommandEnvelope envelope,
             WorkflowExecutionCommandDispatchOptions options,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            EnqueueAsync(envelope, options, admitted: null, cancellationToken, cancellationToken);
+
+        /// <param name="admitted">Called inside the turn once the command is admitted, just before it is processed.</param>
+        /// <param name="cancellationToken">Governs the wait for the mailbox and the admission checks.</param>
+        /// <param name="turnCancellationToken">Governs the processing of an admitted command.</param>
+        internal async ValueTask<WorkflowExecutionCommandDispatchResult> EnqueueAsync(
+            WorkflowExecutionCommandEnvelope envelope,
+            WorkflowExecutionCommandDispatchOptions options,
+            Action? admitted,
+            CancellationToken cancellationToken,
+            CancellationToken turnCancellationToken)
         {
             ArgumentNullException.ThrowIfNull(envelope);
             ArgumentNullException.ThrowIfNull(options);
@@ -449,7 +542,8 @@ public sealed class InProcessWorkflowExecutionActorProvider : IWorkflowExecution
                 // a retry with the same key that will subsequently return Duplicate without draining.
                 using var controlScope = _drainControls?.Push(_workflowExecutionId,
                     envelope.Command.Kind == WorkflowExecutionCommandKind.Cancel ? null : _drainControl);
-                var processResult = await _commandProcessor.ProcessAsync(envelope, options, cancellationToken);
+                admitted?.Invoke();
+                var processResult = await _commandProcessor.ProcessAsync(envelope, options, turnCancellationToken);
                 // A Cancel turn never yields (its control is null), so completing one settles any earlier yield. Any other
                 // turn leaves it as it was, even one whose drain ran: that drain's session reads only its own overlay, so
                 // it did not run the yielded segment's flushed continuations, and only the re-drive delivers them.
