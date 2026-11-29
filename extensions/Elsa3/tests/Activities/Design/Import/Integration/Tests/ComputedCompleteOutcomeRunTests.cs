@@ -100,15 +100,17 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
             Assert.Equal([expected], Node(run, "complete").Completion?.OutcomeNames);
         }
 
-        foreach (var pick in new JsonNode?[] { new JsonArray("Approved", "Rejected"), new JsonArray(), new JsonArray(1), "", 42, new JsonObject { ["outcome"] = "Approved" } })
+        foreach (var pick in new JsonNode?[] { new JsonArray("Approved", "Rejected"), new JsonArray(), new JsonArray(1), "", 42, true, new JsonObject { ["outcome"] = "Approved" } })
         {
             var run = await host.RunAsync(workflow, new JsonObject { ["Pick"] = pick?.DeepClone() });
             output.WriteLine($"{pick?.ToJsonString()}: {run.Describe()}");
 
-            Assert.NotEqual(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
+            // The run stays at a retryable incident (an intrinsic has no fault path), whose message names the value.
+            Assert.Equal(WorkflowExecutionStatus.Running, run.Workflow?.Status);
             var incident = Assert.Single(run.Incidents);
+            Assert.Equal("SchedulerWorkPoisoned", incident.FailureType);
             Assert.Contains("Finish node 'complete'", incident.Message, StringComparison.Ordinal);
-            Assert.Contains("which is not one outcome name", incident.Message, StringComparison.Ordinal);
+            Assert.Contains($"computed {pick!.ToJsonString()}, which is not one outcome name", incident.Message, StringComparison.Ordinal);
         }
     }
 

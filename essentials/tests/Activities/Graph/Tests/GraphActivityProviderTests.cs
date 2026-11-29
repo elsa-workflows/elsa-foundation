@@ -709,6 +709,32 @@ public sealed partial class GraphActivityProviderTests
         Assert.Null(compilation.ExecutableRoot);
     }
 
+    // A blank literal computed outcome beside a literal outcome is refused at publish: the Complete activity would read
+    // it as computed when it runs and fault with a conflict (round-2 review of PR #6274).
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task Complete_compilation_refuses_a_blank_literal_computed_outcome_beside_a_literal_outcome(string blank)
+    {
+        var node = $$"""
+            {
+              "nodeId": "exit",
+              "activityVersionId": "activity-ver-complete",
+              "inputs": [
+                { "referenceKey": "outcome", "value": { "value": "fail", "expressionType": "Literal" } },
+                { "referenceKey": "computedOutcome", "value": { "value": "{{blank}}", "expressionType": "Literal" } }
+              ],
+              "outputs": [],
+              "structure": null
+            }
+            """;
+
+        var compilation = await _provider.CompileAsync(CompleteRequest(CompleteManifest(node)));
+
+        Assert.Contains(compilation.Diagnostics, diagnostic => diagnostic.Code == "activity.graph.complete.outcome-conflict");
+        Assert.Null(compilation.ExecutableRoot);
+    }
+
     [Fact]
     public async Task Complete_compilation_refuses_a_computed_outcome_beside_a_literal_one()
     {

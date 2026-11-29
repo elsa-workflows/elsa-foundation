@@ -772,7 +772,7 @@ public sealed class GraphActivityProvider(
         var reached = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in completeNodes)
         {
-            if (IsCompleteInputSet(node, CompleteComputedOutcomeInputKey))
+            if (HasComputedOutcome(node))
             {
                 if (IsCompleteInputSet(node, CompleteOutcomeInputKey) || IsCompleteInputSet(node, CompleteOutcomesInputKey))
                 {
@@ -922,6 +922,14 @@ public sealed class GraphActivityProvider(
 
     private static string? ReadCompleteOutcome(GraphNode node) => ReadLiteralInput(node, CompleteOutcomeInputKey);
 
+    /// <summary>
+    /// Whether the node binds <c>computedOutcome</c> to anything but null. Even a blank literal counts, because the Complete
+    /// activity reads any bound value as computed when it runs; publication then refuses it as a literal.
+    /// </summary>
+    private static bool HasComputedOutcome(GraphNode node) =>
+        node.Activity.Inputs.Any(x => StringComparer.Ordinal.Equals(x.ReferenceKey, CompleteComputedOutcomeInputKey) &&
+                                      x.Value?.Value is not null and not JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined });
+
     /// <summary>Whether the node's computed outcome is bound to an expression (not a literal), as spec 1248 requires.</summary>
     private static bool IsComputedOutcomeExpression(GraphNode node) =>
         node.Activity.Inputs
@@ -933,7 +941,7 @@ public sealed class GraphActivityProvider(
 
     /// <summary>The emitted outcomes a Complete node can complete with: all of them when it computes its outcome.</summary>
     private static IEnumerable<string> CompleteRouteReferenceKeys(GraphNode node, IEnumerable<string> emittedReferenceKeys) =>
-        IsCompleteInputSet(node, CompleteComputedOutcomeInputKey)
+        HasComputedOutcome(node)
             ? emittedReferenceKeys
             : ReadCompleteOutcomes(node) ?? [];
 

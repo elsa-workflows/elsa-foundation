@@ -224,7 +224,8 @@ is accepted.
   graph Complete, and the accepted and rejected shapes in FR-006 for `finish`.
 - **SC-004**: A publish test proves the caller's ports are exactly the declared outcomes plus `Done` for a reusable
   workflow whose only Complete is computed, including a declared outcome no literal Complete names.
-- **SC-005**: Every existing Complete, `finish`, End and graph-activity test passes unchanged.
+- **SC-005**: Every existing Complete, `finish`, End and graph-activity test passes. The only changed ones are the two
+  converter refusal tests whose JavaScript outcome example now converts; they refuse a Liquid outcome instead.
 
 ## Assumptions
 
