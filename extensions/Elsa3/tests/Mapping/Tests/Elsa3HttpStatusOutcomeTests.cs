@@ -90,6 +90,8 @@ public sealed class Elsa3HttpStatusOutcomeTests
         { "object-empty", """{ "typeName": "Int32[]", "expression": { "type": "Object", "value": "[]" } }""" },
         { "object-not-a-list", """{ "typeName": "Int32[]", "expression": { "type": "Object", "value": "200" } }""" },
         // Elsa 3's descriptor registry matches expression types case-sensitively: "object" deserializes to no list.
+        // No typeName: Elsa 3's input converter yields no input and runs the default [200].
+        { "json-without-type-name", """{ "expression": { "type": "Json", "value": ["404"] } }""" },
         { "object-lowercase-type", """{ "typeName": "Int32[]", "expression": { "type": "object", "value": "[200]" } }""" },
         { "literal-lowercase-type", """{ "typeName": "Int32[]", "expression": { "type": "literal", "value": "[200,404]" } }""" },
     };

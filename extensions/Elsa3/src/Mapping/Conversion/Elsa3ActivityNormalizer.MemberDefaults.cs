@@ -94,9 +94,11 @@ internal sealed partial class Elsa3ActivityNormalizer
                 ApplyRule(context, rule, property, JsonNull, result, boundBy);
             return true;
         }
-        // #6306: Elsa 3 reads a Json-typed status list (raw array or text) with its Object handler; the status contract decides it.
+        // #6306: Elsa 3 reads a Json-typed status list (raw array or text) with its Object handler; the status contract decides
+        // it. Without a typeName Elsa 3's input converter yields no input (default [200]), so that shape keeps this refusal.
         if (source.ValueKind == JsonValueKind.Object && !HasLowerableExpressionShape(source) &&
-            !(rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes && Elsa3TypedValues.TryGetExpression(source, out var sourceSyntax, out _) && sourceSyntax == "Json"))
+            !(rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes && source.TryGetProperty("typeName", out _) &&
+              Elsa3TypedValues.TryGetExpression(source, out var sourceSyntax, out _) && sourceSyntax == "Json"))
         {
             context.Error(ValueOutsideContract, $"Member '{property}' has unsupported input/expression metadata; a serialized memory reference alone is not an Elsa 3 input expression.",
                 $"Set a compatible expression for '{property}' in Elsa 3; use a Variable expression naming its declaration id for a variable read.", property);
