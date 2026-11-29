@@ -185,6 +185,11 @@ the shape). Then read the result:
    the user's decision to redesign or drop the definitions that use it. A variable type whose findings are all Take
    into account still converts, typed as any value; when it is not found, record the user's choice: keep it
    untyped (status `untyped`, with the decision in Notes), or register the type in an Elsa 4 feature (case 16).
+   A JavaScript function named `get<Name>` that is not found may be the accessor Elsa 3 generated for a variable
+   (`getTotal()` for a variable `Total`). When the definitions that call it declare no variable, input or output of
+   that name, the call could only fail in Elsa 3 too: it is a defect in those definitions, not code to port. Record
+   it as `not found` with that note, and show the user the calls: declare the variable or remove the read in the
+   Elsa 3 definition, then export again.
 7. Set `Stage: prepare`.
 
 ## Stage 2: prepare
