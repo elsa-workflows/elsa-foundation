@@ -940,8 +940,8 @@ internal sealed class AcmeVariableTypes : IVariableTypeDescriptorProvider
 3. How the converter matches: it looks up the Elsa 3 type name as an Elsa 4 alias, or as the full name of a registered
    type, and otherwise loads it as an assembly-qualified CLR name. A bare Elsa 3 alias such as `Invoice` therefore
    matches nothing. Either change the variable's type in the Elsa 3 definition to the Elsa 4 alias (`acme.Invoice`)
-   before converting, or keep the variable untyped (it converts as Any) and record the component as dropped in the
-   plan.
+   before converting, or keep the variable untyped (it converts as Any) and record the component as `untyped` in
+   the plan.
 4. A variable type exported under its assembly-qualified name (`Acme.Invoice, Acme.Elsa3`) matches only when a type of
    that full name loads from an assembly of that same name and is registered: the assembly part is not ignored. An
    Elsa 4 project with another assembly name (`Acme.Elsa4`) does not match it. Change the variable's type in the Elsa 3

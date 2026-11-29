@@ -179,8 +179,8 @@ the shape). Then read the result:
 
 ## Stage 2: prepare
 
-Work through the components one at a time, in the order the user prefers (most used first is a good default). For
-each:
+Work through the components one at a time, in the order the user prefers (most used first is a good default). Skip
+`tool gap` and `untyped` rows: they are settled. For each other component:
 
 1. **Cases.** Read its Elsa 3 source (asking before opening each file, naming it) and find the porting catalog cases
    that apply. Record them in catalog order. A
@@ -206,7 +206,8 @@ each:
    variable, input and output the report flags for it. Record the goal, the decision and the Elsa 4 feature chosen or
    the link to the user's own plan, and set the status to `interviewed`. Write no workaround code.
 
-When every component is `ported`, `redesign`, `dropped` or `interviewed`, set `Stage: test-migration`.
+When every component is `ported`, `redesign`, `dropped`, `interviewed`, `tool gap` or `untyped`, set
+`Stage: test-migration`.
 
 ## Stage 3: test migration
 
