@@ -1,3 +1,37 @@
+.elsa3-import-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.elsa3-import-page,
+.elsa3-import-page *,
+.elsa3-import-page *::before,
+.elsa3-import-page *::after {
+  box-sizing: border-box;
+}
+
+.elsa3-import-page input {
+  font: inherit;
+}
+
+.elsa3-import-page p:not(:where(.studio-page-header p)) {
+  margin: 0;
+  color: var(--studio-text-muted);
+  line-height: 1.55;
+}
+
+.elsa3-import-page :is(button, input):focus-visible {
+  outline: 3px solid var(--studio-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .elsa3-import-page * {
+    scroll-behavior: auto;
+    transition: none;
+  }
+}
+
 .elsa3-import-panel {
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius-lg);

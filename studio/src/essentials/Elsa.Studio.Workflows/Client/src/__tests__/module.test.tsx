@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { flowchartActivity } from "./fixtures/workflowCatalog";
-import { authSessionEndedEvent, evaluateBackendRequirements, requestStudioNavigation, StudioWorkspaceTabProvider, type StudioBackendSession, type StudioRuntimeIdentity } from "@elsa-workflows/studio-sdk";
+import { authSessionEndedEvent, requestStudioNavigation, StudioWorkspaceTabProvider, type StudioBackendSession, type StudioRuntimeIdentity } from "@elsa-workflows/studio-sdk";
 import { register, type WorkflowDesignerPanelContext } from "../module";
 import { activationSlotReadsUnavailableReason, type Publication } from "../api/publishing";
 import type { WorkflowActivationSlot } from "../api/runtime";
@@ -162,9 +162,17 @@ describe("workflows module", () => {
     expect(nodes[2].position.x).toBe(600);
   });
 
-  it("requires Elsa 3 collection upload and draft apply for importer navigation and bookmarks", () => {
+  it("does not register the importer from Workflows even when the backend supports it", () => {
     const api = testApi();
     const capabilities = capabilityDocument();
+    capabilities.capabilities.push({
+      id: "elsa.api.elsa3-import",
+      contractVersion: "1",
+      links: [
+        { rel: "import-collections", href: "migration/elsa3/reusable-activities/collections" },
+        { rel: "apply-drafts", href: "migration/elsa3/reusable-activities/collections/{collectionHandle}/apply-drafts" }
+      ]
+    });
     const session = {
       key: "test", profile: { id: "test", name: "Test", baseUrl: api.backend.baseUrl, environment: "Test", source: "configuration" },
       context: api.backend, identity: { status: "anonymous", roles: [], permissions: [] }, capabilities,
@@ -174,27 +182,8 @@ describe("workflows module", () => {
     register(api);
 
     const importPath = "/workflows/activity-definitions/import-elsa3";
-    const entries = [
-      api.navigation.list().find(item => item.path === importPath),
-      api.routes.list().find(route => route.path === importPath)
-    ];
-    for (const entry of entries) {
-      expect(entry).toBeDefined();
-      expect(evaluateBackendRequirements(session, entry?.requiresBackend).state).toBe("unavailable");
-    }
-
-    const importCapability = {
-      id: "elsa.api.elsa3-import",
-      contractVersion: "1",
-      links: [{ rel: "import-collections", href: "migration/elsa3/reusable-activities/collections" }]
-    };
-    capabilities.capabilities.push(importCapability);
-    for (const entry of entries)
-      expect(evaluateBackendRequirements(session, entry?.requiresBackend).state).toBe("unavailable");
-
-    importCapability.links.push({ rel: "apply-drafts", href: "migration/elsa3/reusable-activities/collections/{collectionHandle}/apply-drafts" });
-    for (const entry of entries)
-      expect(evaluateBackendRequirements(session, entry?.requiresBackend).state).toBe("available");
+    expect(api.navigation.list().some(item => item.path === importPath)).toBe(false);
+    expect(api.routes.list().some(route => route.path === importPath)).toBe(false);
   });
 
   it("registers Runs navigation while preserving instance routes", () => {

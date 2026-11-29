@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ActivityPropertiesPanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityPropertiesPanel";
 import { ActivityDefinitionsPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionsPage";
 import { ActivityUpgradeWorkbenchPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityUpgradeWorkbenchPage";
-import { Elsa3ReusableImportPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/Elsa3ReusableImportPage";
+import { Elsa3ReusableImportPage } from "../../../extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Client/src/Elsa3ReusableImportPage";
 import {
   activityGraphImplementationEditorContribution,
   activityGraphSchema2ImplementationEditorContribution

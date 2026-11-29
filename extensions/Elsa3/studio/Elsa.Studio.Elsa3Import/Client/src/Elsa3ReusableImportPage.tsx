@@ -532,7 +532,7 @@ export function Elsa3ReusableImportPage({
   ) : null;
 
   return (
-    <main className="studio-page ad-page" aria-labelledby="elsa3-import-title">
+    <main className="studio-page elsa3-import-page" aria-labelledby="elsa3-import-title">
       <StudioShellBreadcrumbs items={[{ label: "Activity definitions", disabled: applyStatus === "loading", onClick: () => navigate("/workflows/activity-definitions") }]} current="Import from Elsa 3" />
       <StudioPageHeader headingLevel={2} title="Import from Elsa 3" titleId="elsa3-import-title"
         description="Review an Elsa 3 export and save its workflows and reusable activities as drafts." />

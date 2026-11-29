@@ -207,6 +207,14 @@ export interface StudioRouteContribution extends StudioBackendAwareContribution 
   workspace?: StudioRouteWorkspaceOptions;
 }
 
+/** Adds a route-backed action to the Activity Definitions collection's Tools disclosure. */
+export interface StudioActivityDefinitionCollectionActionContribution extends StudioBackendAwareContribution {
+  id: string;
+  /** The destination must be an available, static Studio route. Its label names the action. */
+  routeId: string;
+  order?: number;
+}
+
 /** The sidebar sections the Studio host groups navigation into. */
 export type StudioNavigationSection = "workspace" | "settings";
 
@@ -1902,6 +1910,7 @@ export const studioSlotIds = {
   homeSections: "studio.home.sections",
   panels: "studio.panels",
   toolbarActions: "studio.toolbar.actions",
+  activityDefinitionCollectionActions: "workflow.activity-definitions.collection-actions",
   activityEditors: "workflow.activity.editors",
   propertyEditors: "workflow.activity.property-editors",
   userTaskForms: "user-task.form-renderers",
@@ -2002,6 +2011,7 @@ export const studioSlots = {
   homeSections: defineStudioSlot({ id: studioSlotIds.homeSections, kind: "home-section", title: "Home sections", owner: hostSlotOwner() }),
   panels: defineStudioSlot({ id: studioSlotIds.panels, kind: "panel", title: "Panels", owner: hostSlotOwner() }),
   toolbarActions: defineStudioSlot({ id: studioSlotIds.toolbarActions, kind: "toolbar-action", title: "Toolbar actions", owner: hostSlotOwner() }),
+  activityDefinitionCollectionActions: defineStudioSlot({ id: studioSlotIds.activityDefinitionCollectionActions, kind: "toolbar-action", title: "Activity Definitions collection actions", owner: moduleSlotOwner("Elsa.Studio.Workflows") }),
   activityEditors: defineStudioSlot({ id: studioSlotIds.activityEditors, kind: "activity-editor", title: "Activity editors", owner: hostSlotOwner() }),
   userTaskForms: defineStudioSlot({ id: studioSlotIds.userTaskForms, kind: "user-task-form-renderer", title: "User task form renderers", owner: hostSlotOwner() }),
   userTaskFieldControls: defineStudioSlot({ id: studioSlotIds.userTaskFieldControls, kind: "user-task-field-control", title: "User task field controls", owner: hostSlotOwner() }),
@@ -2424,6 +2434,8 @@ export interface ElsaStudioModuleApi {
   readonly diagnosticsWidgets: StudioContributionRegistry<StudioDiagnosticsWidgetContribution>;
   readonly panels: StudioContributionRegistry<StudioPanelContribution>;
   readonly toolbarActions: StudioContributionRegistry<unknown>;
+  /** Absent on older hosts. Workflows admits only actions with an available destination. */
+  readonly activityDefinitionCollectionActions?: StudioContributionRegistry<StudioActivityDefinitionCollectionActionContribution>;
   readonly activityEditors: StudioContributionRegistry<StudioActivityDefinitionImplementationEditorContribution>;
   readonly propertyEditors: StudioContributionRegistry<StudioActivityPropertyEditorContribution>;
   readonly userTaskForms?: StudioContributionRegistry<StudioUserTaskFormContribution>;

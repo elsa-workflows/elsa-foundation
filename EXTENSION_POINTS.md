@@ -271,6 +271,7 @@ not automatic constitution violations.
 - [External sign-in Studio module and standalone management client](extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/README.md)
 
 - [Studio server contracts and frontend lifecycle catalog](studio/src/essentials/Elsa.Studio.Api/EXTENSION_POINTS.md)
+- [Activity Definitions collection Tools Slot](studio/src/essentials/Elsa.Studio.Workflows/EXTENSION_POINTS.md#activity-definitions-collection-actions)
 - [Language-owned expression scope preservation](studio/src/essentials/Elsa.Studio.Api/EXTENSION_POINTS.md#expression-scope-preservation-sdk--elsastudiohosting)
 - [API capability contributor catalog](essentials/src/Api/Capabilities/Elsa.Api.Capabilities/EXTENSION_POINTS.md)
 
