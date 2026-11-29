@@ -22,6 +22,24 @@ public sealed class MigrationRequestTests : IDisposable
         Assert.Equal("elsa3-migration-out", MigrationRequest.DefaultOutputPath);
     }
 
+    [Fact]
+    public void An_IANA_source_time_zone_is_valid()
+    {
+        Assert.Null((Request() with { SourceTimeZone = "Europe/Amsterdam" }).Validate());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("Not/AZone")]
+    public void A_source_time_zone_that_is_not_a_known_IANA_id_refuses_with_the_arguments_reason(string zone)
+    {
+        var refusal = (Request() with { SourceTimeZone = zone }).Validate();
+
+        Assert.Equal(MigrationRefusal.Arguments, refusal?.Reason);
+        Assert.Contains("--source-time-zone", refusal!.Sentence);
+    }
+
     [Theory]
     [InlineData("", "out", "1.0.0")]
     [InlineData("export", " ", "1.0.0")]

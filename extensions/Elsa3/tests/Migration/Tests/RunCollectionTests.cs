@@ -55,7 +55,7 @@ public sealed class RunCollectionTests
         Assert.False(finding.PublishStoppedHere);
         Assert.DoesNotContain("idempotency", finding.Guidance);
 
-        var report = ReportBuilder.Build(new ReportInput("inventory", "0", false, definitions, [], [], [], [], [], [], true));
+        var report = ReportBuilder.Build(new ReportInput("inventory", "0", false, null, definitions, [], [], [], [], [], [], true));
         Assert.Equal(["a-v1"], report.Definitions.Single(definition => definition.DefinitionId == "b").BlockedBy);
     }
 

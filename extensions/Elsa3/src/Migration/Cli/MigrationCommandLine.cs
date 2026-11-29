@@ -25,17 +25,22 @@ internal static class MigrationCommandLine
             DefaultValueFactory = _ => MigrationRequest.DefaultOutputPath
         };
         var allVersions = new Option<bool>("--all-versions") { Description = "Converts every version instead of the latest published and the pinned ones." };
+        var sourceTimeZone = new Option<string?>("--source-time-zone")
+        {
+            Description = "The Elsa 3 server's IANA time zone, for example Europe/Amsterdam: Elsa 3 local date and time in scripts is converted in that zone instead of refused. Applies to this run's converter only."
+        };
 
         MigrationRequest? request = null;
         Command Subcommand(string name, MigrationCommand command, string description)
         {
-            var subcommand = new Command(name, description) { export, outPath, allVersions };
+            var subcommand = new Command(name, description) { export, outPath, allVersions, sourceTimeZone };
             subcommand.SetAction(parse => request = new MigrationRequest(
                 command,
                 parse.GetValue(export) ?? string.Empty,
                 parse.GetValue(outPath) ?? string.Empty,
                 parse.GetValue(allVersions),
-                ToolVersion()));
+                ToolVersion(),
+                parse.GetValue(sourceTimeZone)));
             return subcommand;
         }
 
