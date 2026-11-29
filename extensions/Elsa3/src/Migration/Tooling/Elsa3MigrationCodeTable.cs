@@ -12,7 +12,9 @@ namespace Elsa3.Migration.Tooling;
 /// The code table of the migration report (spec 1237 FR-015, FR-016, FR-016a, FR-019): every code the converter, the
 /// import, reconciliation and the tooling emit, mapped to a remedy, a component kind for component codes, a routine mark,
 /// and, where the emitted text may carry input the converter does not redact, a fixed text. A code from Elsa 4 that the
-/// table does not list gets <see cref="Elsa3MigrationRemedy.PatchDefinition"/> and <see cref="UnlistedText"/>.
+/// table does not list gets <see cref="Elsa3MigrationRemedy.PatchDefinition"/> and <see cref="UnlistedText"/>, except a
+/// publish finding that carries Elsa 4's own message (a publication diagnostic or a compilation refusal), which keeps it
+/// (#6315, spec Q14).
 /// <c>Elsa3MigrationCodeTableTests</c> fails when an Elsa 3 code has no entry.
 /// </summary>
 internal static class Elsa3MigrationCodeTable
@@ -183,5 +185,10 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3MigrationToolingCodes.RunRefused] = new(PatchDefinition,
             FixedText: "This definition was not applied because the import refused the run; see runFindings.",
             FixedGuidance: "Fix the run finding, then run the migration again."),
+        // An Elsa 4 compilation refusal without a code: its own message is the finding's text (#6315, spec Q14).
+        [Elsa3MigrationToolingCodes.CompileRefused] = Patch,
+        [Elsa3MigrationToolingCodes.DispatchTargetNotPublished] = new(PatchDefinition,
+            FixedText: "Elsa 4 could not publish this workflow because a workflow it dispatches (at the reported node) is not published. When that workflow is part of this run, blockedBy names it; otherwise it is missing from the export.",
+            FixedGuidance: "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again."),
     };
 }

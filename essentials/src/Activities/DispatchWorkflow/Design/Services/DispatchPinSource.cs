@@ -65,7 +65,8 @@ public sealed class DispatchPinSource(
         {
             var definitionId = ReadDefinitionId(node);
             if (!referencesByDefinition.TryGetValue(definitionId, out var candidates))
-                throw new ArgumentException($"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' must resolve to exactly one accessible live Published artifact.");
+                throw new WorkflowExecutableTargetNotPublishedException(node.ExecutableNodeId, definitionId,
+                    $"DispatchWorkflow node '{node.ExecutableNodeId}' target '{definitionId}' must resolve to exactly one accessible live Published artifact.");
 
             var artifactIds = candidates
                 .Select(candidate => candidate.ArtifactId)
