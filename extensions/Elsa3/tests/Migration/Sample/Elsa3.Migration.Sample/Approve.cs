@@ -6,6 +6,7 @@ namespace Acme;
 // catalog:case-06 begin
 [ActivityOutcome("Approved")]
 [ActivityOutcome("Rejected")]
+[SelectsOutcomeOnEveryCompletion]
 public sealed class Approve : Activity
 {
     [ActivityInput]

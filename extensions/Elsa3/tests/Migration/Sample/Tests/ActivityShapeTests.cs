@@ -55,4 +55,10 @@ public sealed class ActivityShapeTests
 
         Assert.Equal(["Approved", "Rejected"], outcomes.Order());
     }
+
+    [Fact]
+    public void An_activity_without_a_done_outcome_declares_that_every_completion_selects_one()
+    {
+        Assert.NotNull(typeof(Approve).GetCustomAttribute<SelectsOutcomeOnEveryCompletionAttribute>());
+    }
 }

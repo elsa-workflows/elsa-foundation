@@ -201,7 +201,8 @@ public string Currency { get; set; } = "EUR";
 2. Move `Description`, `DisplayName`, `Category`, `DefaultValue`, `UIHint` and `Options` onto `[ActivityInput]`. Give the
    property the same default in C# as in `DefaultValue`.
 3. Mark inputs the activity cannot run without with `[Required]` from `Elsa.Activities.Runtime.Core.Attributes`. The
-   .NET `System.ComponentModel.DataAnnotations.RequiredAttribute` compiles too but Elsa 4 ignores it.
+   .NET `System.ComponentModel.DataAnnotations.RequiredAttribute` compiles too but Elsa 4 ignores it. An input with a
+   default is optional: never mark it `[Required]`, or publishing refuses the activity.
 4. An Elsa 3 `UIHandler` or `DefaultValueProvider` becomes `OptionsProvider` on `[ActivityInput]`, or a static default.
    Decide per input.
 5. Keep the input names: the converted workflows bind values to them by name.
@@ -300,6 +301,7 @@ public class Approve : Activity
 ```csharp
 [ActivityOutcome("Approved")]
 [ActivityOutcome("Rejected")]
+[SelectsOutcomeOnEveryCompletion]
 public sealed class Approve : Activity
 {
     [ActivityInput]
@@ -317,6 +319,9 @@ public sealed class Approve : Activity
 1. Declare each outcome with `[ActivityOutcome("<name>")]` on the class, with the same names as in Elsa 3: the
    converted workflows connect to them by name.
 2. Name the outcome in the completion: `ActivityTransition.Complete(result, "<name>")`.
+3. When every completion names one of the declared outcomes (the activity has no `Done`), add
+   `[SelectsOutcomeOnEveryCompletion]` to the class. Without it, publishing refuses every workflow that uses the
+   activity. An activity that also completes without naming an outcome declares `Done` instead and does not carry it.
 
 ## Case 07: Scheduling child activities
 
