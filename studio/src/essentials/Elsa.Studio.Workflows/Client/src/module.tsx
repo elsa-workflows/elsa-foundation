@@ -33,7 +33,6 @@ const WorkflowInstancesPage = lazy(() => import("./workflow-editor/pages").then(
 const WorkflowInstanceDetailsPage = lazy(() => import("./workflow-editor/pages").then(module => ({ default: module.WorkflowInstanceDetailsPage })));
 const ActivityDefinitionsPage = lazy(() => import("./ActivityDefinitionsPage").then(module => ({ default: module.ActivityDefinitionsPage })));
 const ActivityUpgradeWorkbenchPage = lazy(() => import("./ActivityUpgradeWorkbenchPage").then(module => ({ default: module.ActivityUpgradeWorkbenchPage })));
-const Elsa3ReusableImportPage = lazy(() => import("./Elsa3ReusableImportPage").then(module => ({ default: module.Elsa3ReusableImportPage })));
 const ActivityAvailabilityPage = lazy(() => import("./ActivityAvailabilityPage").then(module => ({ default: module.ActivityAvailabilityPage })));
 const RuntimeDiagnosticsSettingsPage = lazy(() => import("./RuntimeDiagnosticsSettingsPage").then(module => ({ default: module.RuntimeDiagnosticsSettingsPage })));
 const StandaloneTriggersRoute = lazy(() => import("./standalone-triggers/TriggersRoute").then(module => ({ default: module.TriggersRoute })));
@@ -78,15 +77,20 @@ const activityDefinitionWorkspace: StudioRouteWorkspaceOptions = {
   }
 };
 
-const elsa3ImportRequirements = [{ id: "elsa.api.elsa3-import", contractVersion: "1", relations: ["import-collections", "apply-drafts"] }];
-const elsa3ImportPath = "/workflows/activity-definitions/import-elsa3";
+function activityDefinitionCollectionTools(api: ElsaStudioModuleApi) {
+  const actions = api.activityDefinitionCollectionActions?.list() ?? [];
+  if (!actions.length) return [];
+  const routes = new Map(api.routes.list().map(route => [route.id, route]));
+  return actions.flatMap(({ id, routeId }) => {
+    const route = routes.get(routeId);
+    return route && !/[:*]/.test(route.path) ? [{ id, label: route.label, path: route.path }] : [];
+  });
+}
 
 export function register(api: ElsaStudioModuleApi) {
   setDialogs(api.dialogs);
   setNotifications(api.notifications);
   const weaver = registerWorkflowWeaver(api.weaver);
-  const canImportElsa3 = () => api.backendSession !== undefined
-    && evaluateBackendRequirements(api.backendSession, elsa3ImportRequirements).state === "available";
   const operationAvailability = () => ({
     publishing: evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.publishing",contractVersion:"1",relations:["publication-snapshot-preflight","workflow-publish"]}]),
     testRuns: evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.publishing",contractVersion:"1",relations:["workflow-draft-test-runs","workflow-test-run-status"]}])
@@ -150,9 +154,6 @@ export function register(api: ElsaStudioModuleApi) {
         { id: "workflows-executables", requiresBackend: [{id:"elsa.api.runtime",contractVersion:"1"}], title: "Executables", path: "/workflows/executables", iconColor: "var(--studio-nav-icon-amber)", placement: "build", parentId: "workflows", order: 20 },
         { id: "workflows-activity-definitions", requiresBackend: [{id:"elsa.api.activity-design",contractVersion:"1"}], title: "Activity definitions", path: "/workflows/activity-definitions", iconColor: "var(--studio-nav-icon-violet)", placement: "build", parentId: "library", order: 20 },
         { id: "workflows-activity-upgrades", requiresBackend: [{id:"elsa.api.activity-design",contractVersion:"1"}], title: "Activity upgrades", path: "/workflows/activity-definitions/upgrades", placement: "build", parentId: "library", order: 30 },
-        ...(api.backendSession ? [
-          { id: "workflows-elsa3-import", requiresBackend: elsa3ImportRequirements, title: "Import from Elsa 3", path: elsa3ImportPath, placement: "build" as const, parentId: "library", order: 35 }
-        ] : []),
         { id: "workflows-templates", requiresBackend: [{id:"elsa.api.workflow-design",contractVersion:"1",relations:["workflow-templates"]}], title: "Templates", path: "/workflows/templates", iconColor: "var(--studio-nav-icon-blue)", placement: "build", parentId: "library", order: 25 },
         { id: "workflows-runtime-diagnostics", requiresBackend: [{id:"elsa.api.runtime",contractVersion:"1",relations:["runtime-diagnostics"]}], title: "Runtime diagnostics", path: "/workflows/runtime-diagnostics", iconColor: "var(--studio-nav-icon-blue)", placement: "runtime", order: 40 },
         { id: "workflows-activity-availability", requiresBackend: [{id:"elsa.api.activity-design",contractVersion:"1"}], title: "Activity availability", path: "/workflows/activity-availability", iconColor: "var(--studio-nav-icon-teal)", placement: "authoring", order: 50 },
@@ -190,12 +191,6 @@ export function register(api: ElsaStudioModuleApi) {
       { id: "workflows-templates", requiresBackend: [{id:"elsa.api.workflow-design",contractVersion:"1",relations:["workflow-templates"]}], path: "/workflows/templates", label: "Workflow templates",
         workspace: workspaceResource("workflow-template", "template"),
         component: ({ navigate }) => deferred("workflow templates", <WorkflowTemplatesPage api={api} navigate={navigate} weaver={weaver} />) },
-      ...(api.backendSession ? [{
-        id: "workflows-elsa3-import", requiresBackend: elsa3ImportRequirements,
-        path: elsa3ImportPath,
-        label: "Import from Elsa 3",
-        component: ({ navigate }: { navigate(path: string): void }) => deferred("Import from Elsa 3", <Elsa3ReusableImportPage context={api.backend} navigate={navigate} />)
-      }] : []),
       {
         id: "workflows-activity-upgrades", requiresBackend: [{id:"elsa.api.activity-design",contractVersion:"1"}],
         path: "/workflows/activity-definitions/upgrades",
@@ -209,7 +204,7 @@ export function register(api: ElsaStudioModuleApi) {
       ].map(({ id, path, label }) => ({
         id, path, label, requiresBackend: [{ id: "elsa.api.activity-design", contractVersion: "1" }],
         workspace: activityDefinitionWorkspace,
-        component: ({ navigate }: { navigate(path: string): void }) => deferred(label, <ActivityDefinitionsPage agentWorkspace={path === "/agents/definitions"} canImportElsa3={canImportElsa3()} context={api.backend} activityEditors={() => api.activityEditors.list()} graphExtensions={() => ({ properties: api.propertyEditors.list(), expressions: api.expressionEditors.list(), panels: api.workflowDesigner.panels.list() })} inputEditors={runInputEditors} runtime={api.runtime} navigateToStudioPath={navigate} />)
+        component: ({ navigate }: { navigate(path: string): void }) => deferred(label, <ActivityDefinitionsPage agentWorkspace={path === "/agents/definitions"} collectionTools={path === "/workflows/activity-definitions" ? activityDefinitionCollectionTools(api) : []} context={api.backend} activityEditors={() => api.activityEditors.list()} graphExtensions={() => ({ properties: api.propertyEditors.list(), expressions: api.expressionEditors.list(), panels: api.workflowDesigner.panels.list() })} inputEditors={runInputEditors} runtime={api.runtime} navigateToStudioPath={navigate} />)
       })),
       {
         id: "workflows-definitions", requiresBackend: [{id:"elsa.api.workflow-design",contractVersion:"1"}],
