@@ -3397,11 +3397,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Attention.Core",
-          "path": "essentials/src/Attention/Core/Elsa.Attention.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Modularity.Core",
           "path": "essentials/src/Modularity/Core/Elsa.Modularity.Core.csproj"
         },
@@ -4411,11 +4406,6 @@
           "type": "internal",
           "id": "Elsa.Api.AspNetCore",
           "path": "essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Attention.Core",
-          "path": "essentials/src/Attention/Core/Elsa.Attention.Core.csproj"
         },
         {
           "type": "internal",
@@ -13110,6 +13100,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Attention.Api",
+          "path": "extensions/Attention/src/Api/Elsa.Attention.Api.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Foundation.Host",
           "path": "server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj"
         },
@@ -13847,6 +13842,11 @@
           "type": "internal",
           "id": "Elsa.Api.Compatibility.Testing",
           "path": "essentials/tests/Api/Compatibility/Testing/Elsa.Api.Compatibility.Testing.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Attention.Api",
+          "path": "extensions/Attention/src/Api/Elsa.Attention.Api.csproj"
         },
         {
           "type": "internal",
@@ -19167,6 +19167,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Cluster.Core",
+          "path": "essentials/src/Cluster/Core/Elsa.Cluster.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Foundation.Identity.Core",
           "path": "essentials/src/Foundation/Identity/Core/Elsa.Foundation.Identity.Core.csproj"
         },
@@ -19174,6 +19179,11 @@
           "type": "internal",
           "id": "Elsa.Foundation.Identity",
           "path": "essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Modularity.Core",
+          "path": "essentials/src/Modularity/Core/Elsa.Modularity.Core.csproj"
         },
         {
           "type": "external",
@@ -29810,11 +29820,6 @@
           "type": "internal",
           "id": "Elsa.Api.AspNetCore",
           "path": "essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Attention.Core",
-          "path": "essentials/src/Attention/Core/Elsa.Attention.Core.csproj"
         },
         {
           "type": "internal",
