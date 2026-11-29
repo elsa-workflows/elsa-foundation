@@ -39,6 +39,17 @@ rejects them in plain workflow definitions. Emitters such as importers and Studi
 diagnostic codes in the [Complete activity contract](../../specs/237-graph-boundary-completion/contracts/complete-activity.md)
 (spec 237).
 
+Instead of literals, `computedOutcome` takes the outcome from an expression (spec 1248), for example the decision an
+API returned: `getApiResponse().decision`. It may return `null` (the natural outcome `done`), one outcome's reference
+key or name, or a list of them; each matches an emitted outcome by reference key first, then by name, exactly.
+Publication cannot know the value, so it counts the node as able to complete with any emitted outcome in any
+combination; the caller's ports stay the contract's outcomes. At run time a value naming an outcome the activity does
+not emit faults the reusable activity (`activity.graph.complete.outcome-unknown`), and a value that is no outcome (a
+number, an object, `""`, `[]`, a non-string item) faults the Complete (`activity.graph.complete.computed-outcome-invalid`);
+both messages name the Complete and the value, and the first lists the emitted outcomes. `computedOutcome` must be an
+expression (`activity.graph.complete.computed-outcome-expression-required`) and is exclusive with `outcome` and
+`outcomes` (`activity.graph.complete.outcome-conflict`).
+
 ## Values inside a graph body
 
 A graph activity is a closed value scope (spec 265). A node in its body reads the activity's own values, never those

@@ -50,7 +50,7 @@ differently.
 | No start trigger in the body | `ELS3-REUSABLE-UNSUPPORTED-START-TRIGGER`, `ELS3-REUSABLE-UNSUPPORTED-TRIGGER` | Elsa 4 behaviour |
 | No Finish in the body: it would end the whole calling workflow | `ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED` | Elsa 4 behaviour |
 | Set Output names a declared output of the reusable workflow | `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT` | Elsa 4 behaviour |
-| Outcomes: each Complete names one or several literal outcomes, not `done` (several become the Elsa 4 Complete's `outcomes` list, spec 1208) | `ELS3-ACTIVITY-UNSUPPORTED-MODE` | Elsa 4 behaviour |
+| Outcomes: each Complete names one or several literal outcomes, or computes them in JavaScript (spec 1248); not `done` (several become the Elsa 4 Complete's `outcomes` list, spec 1208) | `ELS3-ACTIVITY-UNSUPPORTED-MODE` | Elsa 4 behaviour |
 | End only in the workflow's root flowchart | `ELS3-ACTIVITY-UNSUPPORTED-MODE` | Elsa 4 behaviour |
 
 What this means today: a reusable workflow imports as a reusable activity when its body uses no Finish and signals its
@@ -120,7 +120,9 @@ Correlate and Set Name (spec 1244), and does not for Finish.
      to a typed input (for example a Flow Decision condition) has no automatic conversion and is refused at publish, and
      a converted RunJavaScript without arguments faults when it runs (both tracked as spec 265 follow-ups).
 4. **Outcomes.** Each Complete names one or several literal outcomes (several become the Elsa 4 Complete's `outcomes`
-   list, spec 1208); not an expression, and not `done`, which
+   list, spec 1208), or computes them in JavaScript (spec 1248: in a reusable workflow a run whose script names an
+   outcome the workflow does not declare faults, where Elsa 3 silently followed nothing; a plain workflow finishes with
+   any one name); not an expression in another language, and not `done`, which
    collides with Elsa 4's natural outcome (rename it, and change the callers that route on it). Declare the outcomes on the workflow: an undeclared one is declared anyway with
    `ELS3-BEHAVIOUR-OUTCOME-UNDECLARED`, and a declared one no Complete reaches is dropped with
    `ELS3-BEHAVIOUR-OUTCOME-UNREACHED`. End is allowed only in the workflow's root flowchart.

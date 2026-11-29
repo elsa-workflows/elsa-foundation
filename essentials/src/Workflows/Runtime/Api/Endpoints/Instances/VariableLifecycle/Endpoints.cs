@@ -94,12 +94,13 @@ public sealed class GetVariableWritePayloadEndpoint(IVariableLifecycleInspection
 
     public override async Task<VariableWritePayloadView> HandleAsync(GetVariableWritePayload request, CancellationToken cancellationToken)
     {
-        var result = await inspection.ReadPayloadAsync(request.WorkflowExecutionId, request.EntryId, request.Value, cancellationToken);
+        var result = await inspection.ReadPayloadAsync(request.WorkflowExecutionId, request.EntryId, request.Value, ValueFormats.Parse(request.Format), cancellationToken);
         return result.Outcome switch
         {
             VariableWritePayloadOutcome.Resolved => result.Value!,
             VariableWritePayloadOutcome.Denied => throw new ActivityValuePayloadDeniedSignal(),
             VariableWritePayloadOutcome.Unavailable => throw new ActivityValuePayloadUnavailableSignal(),
+            VariableWritePayloadOutcome.Incomplete => throw new ValueSnapshotIncompleteSignal(),
             _ => throw new ActivityExecutionMissingSignal()
         };
     }

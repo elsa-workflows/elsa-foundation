@@ -515,10 +515,22 @@ public sealed class WorkflowIntrinsicExecutor(
     {
         var outcomeBinding = node.InputBindings[WorkflowIntrinsicInputKeys.Outcome];
         ThrowIfWithheld(outcomeBinding);
-        if (outcomeBinding.Source != RuntimeInputBindingSource.Literal ||
-            outcomeBinding.Literal is not { } literal)
-            throw new InvalidOperationException($"Finish intrinsic '{node.ExecutableNodeId}' requires a literal outcome key.");
-        var outcome = ReadRequiredString(literal, WorkflowIntrinsicInputKeys.Outcome, WorkflowIntrinsicKind.Finish, node.ExecutableNodeId);
+        string outcome;
+        if (outcomeBinding.Source == RuntimeInputBindingSource.Literal)
+        {
+            if (outcomeBinding.Literal is not { } literal)
+                throw new InvalidOperationException($"Finish intrinsic '{node.ExecutableNodeId}' requires a literal outcome key.");
+            outcome = ReadRequiredString(literal, WorkflowIntrinsicInputKeys.Outcome, WorkflowIntrinsicKind.Finish, node.ExecutableNodeId);
+        }
+        else
+        {
+            // Spec 1248: a computed outcome names one outcome. Nothing routes on it, so any non-empty name finishes the
+            // workflow; null is Done. Any other value throws, and the run stops at an incident with this message.
+            var value = await MaterializeRequiredInputAsync(
+                WorkflowIntrinsicInputKeys.Outcome, startWorkItem, executable, node, intrinsicState, cancellationToken);
+            outcome = ReadComputedFinishOutcome(value, node);
+        }
+
         var workflowState = await workflowExecutionStateStore.FindAsync(startWorkItem.WorkflowExecutionId, cancellationToken)
             ?? throw new InvalidOperationException($"Finish intrinsic '{node.ExecutableNodeId}' references missing workflow execution '{startWorkItem.WorkflowExecutionId}'.");
         var occurredAt = timeProvider.GetUtcNow();
@@ -711,6 +723,27 @@ public sealed class WorkflowIntrinsicExecutor(
     {
         if (value.Presence == ValuePresence.Withheld)
             throw SecretBindingDiagnostics.WithheldInputNotResolved(inputKey);
+    }
+
+    /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
+    private const string DisplayNameMetadataKey = "displayName";
+
+    private static string ReadComputedFinishOutcome(ValueEnvelope value, ExecutableNode node)
+    {
+        ThrowIfWithheld(value, WorkflowIntrinsicInputKeys.Outcome);
+        if (value.Presence is ValuePresence.ExplicitNull or ValuePresence.Absent ||
+            value.InlineValue is { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined })
+            return ActivityOutcomes.Done;
+        if (value.InlineValue is { ValueKind: JsonValueKind.String } text && text.GetString() is { Length: > 0 } name)
+            return name;
+        // An Elsa 3 outcome is a collection, so a script often returns one name in a list; that list names one outcome.
+        if (value.InlineValue is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() == 1 &&
+            list[0] is { ValueKind: JsonValueKind.String } only && only.GetString() is { Length: > 0 } listed)
+            return listed;
+        var shown = value.InlineValue is { } inline ? inline.GetRawText() : "a value stored outside the workflow";
+        var label = node.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } display ? $"'{display}' ({node.ExecutableNodeId})" : $"'{node.AuthoredActivityId}' ({node.ExecutableNodeId})";
+        throw new InvalidOperationException(
+            $"Finish node {label} computed {shown}, which is not one outcome name. Finish ends the workflow with one outcome: return a non-empty name, or null for Done.");
     }
 
     private static string ReadRequiredString(ValueEnvelope value, string inputKey, WorkflowIntrinsicKind kind, string nodeId) =>

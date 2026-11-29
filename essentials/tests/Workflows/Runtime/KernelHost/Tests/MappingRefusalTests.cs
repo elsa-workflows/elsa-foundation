@@ -272,6 +272,26 @@ public sealed class MappingRefusalTests
         Assert.DoesNotContain(ArtifactId, refused.Message, StringComparison.Ordinal);
     }
 
+    // Spec 1248: the native Complete takes one literal outcome; a computed one is refused by name until #6279.
+    [Fact]
+    public void A_complete_with_a_computed_outcome_is_refused_naming_the_node_and_the_input()
+    {
+        var descriptor = new
+        {
+            definitionId = "pick-def", definitionVersionId = "pick-v1", version = "1", templateHash = "sha256:pick", entryNodeId = "exit",
+            inputs = Array.Empty<object>(), variables = Array.Empty<object>(), outputs = Array.Empty<object>(), outputMappings = Array.Empty<object>(),
+            requiredInputReferenceKeys = Array.Empty<string>(), requiredOutputReferenceKeys = Array.Empty<string>(),
+            outcomeMappings = Array.Empty<object>(),
+            completeOutcomes = new[] { new { referenceKey = "done", boundaryOutcomeName = "Done" } },
+        };
+        var exit = Node("exit", Types.Complete, [Expression("computedOutcome", "JavaScript", "'done'", "Any")]);
+        var graph = Node("pick", "Acme.Pick", [], slots: [Slot("activity-graph", exit)], descriptorType: "elsa.graph-activity", descriptor: descriptor);
+
+        var refused = Refused(Sequence("root", graph));
+
+        AssertBinding(refused, "exit", "computedOutcome");
+    }
+
     private static ExecutableNode NestedForEach(RuntimeInputBinding read) =>
         Node("outer", Types.ForEach, [Literal("Collection", new[] { 1, 2 })], Structure("elsa.foreach.structure", new { body = "inner" }),
             [Slot("ForEach.Body", Node("inner", Types.ForEach, [Literal("Collection", new[] { 3 })], Structure("elsa.foreach.structure", new { body = "reader" }),

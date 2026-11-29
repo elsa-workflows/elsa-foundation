@@ -314,6 +314,116 @@ public sealed class GraphBoundaryCompleteTests
         run.AssertOutcomes(BoundaryNodeId, "Failed");
     }
 
+    // Spec 1248: a computed outcome names one declared outcome, several, or none (null → done), by reference key or by
+    // name, exactly. The boundary routes them as it routes literal outcomes.
+    private static readonly GraphActivityCompleteOutcomeDescriptor[] DoneFailOrSucceed =
+    [
+        new("done", "Done"),
+        new("fail", "Failed"),
+        new("succeed", "Succeeded")
+    ];
+
+    [Theory]
+    [InlineData("\"succeed\"", new[] { "Succeeded" })]
+    [InlineData("\"Succeeded\"", new[] { "Succeeded" })]
+    [InlineData("[\"fail\",\"succeed\",\"fail\"]", new[] { "Failed", "Succeeded" })]
+    [InlineData("[\"Failed\",\"fail\"]", new[] { "Failed" })]
+    [InlineData("\"Done\"", new[] { "Done" })]
+    public async Task ComputedOutcome_CompletesWithTheOutcomesTheValueNames(string value, string[] expected)
+    {
+        var run = await RunInParentAsync(Boundary(ComputedCompleteNode("node-exit", value), completeOutcomes: DoneFailOrSucceed));
+
+        run.AssertWorkflowCompleted();
+        run.AssertOutcomes(BoundaryNodeId, expected);
+        Assert.Equal(expected.Contains("Failed"), run.DidRun("node-on-failed"));
+        Assert.Equal(expected.Contains("Succeeded"), run.DidRun("node-on-succeeded"));
+    }
+
+    // A null computed outcome means done (FR-003); a boundary that does not emit done faults it as unknown, as it faults
+    // the value "done". (A null literal reads as unbound in this harness, so the equivalent "done" is used.)
+    [Fact]
+    public async Task ComputedOutcome_NamingDoneWhereTheBoundaryDoesNotEmitIt_FaultsTheBoundary()
+    {
+        var run = await RunInParentAsync(Boundary(ComputedCompleteNode("node-exit", "\"done\""), completeOutcomes: FailOrSucceed), allowPendingWork: true);
+
+        var boundary = run.State(BoundaryNodeId);
+        Assert.Equal(ActivityExecutionStatus.Faulted, boundary.Status);
+        Assert.Equal(GraphActivity.CompleteOutcomeUnknownFaultCode, boundary.Fault!.Code);
+        Assert.Contains("names 'done'", boundary.Fault.Message, StringComparison.Ordinal);
+    }
+
+    // When one outcome's name is another's reference key, the reference key wins: matching is by key first, then name.
+    [Fact]
+    public async Task ComputedOutcome_MatchesAReferenceKeyBeforeAName()
+    {
+        GraphActivityCompleteOutcomeDescriptor[] crossed = [new("fail", "succeed"), new("succeed", "Succeeded")];
+
+        var run = await RunInParentAsync(Boundary(ComputedCompleteNode("node-exit", "\"succeed\""), completeOutcomes: crossed));
+
+        run.AssertWorkflowCompleted();
+        run.AssertOutcomes(BoundaryNodeId, "Succeeded");
+    }
+
+    // A value naming an outcome the boundary does not declare faults the boundary (a real fault, not a retryable
+    // poisoned work item), naming the Complete, the value and the declared outcomes. Elsa 3 silently followed nothing.
+    [Theory]
+    [InlineData("\"escalate\"", "escalate")]
+    [InlineData("\"Succeed\"", "Succeed")]
+    [InlineData("\" succeed\"", " succeed")]
+    [InlineData("[\"fail\",\"escalate\"]", "escalate")]
+    public async Task ComputedOutcome_NamingAnUndeclaredOutcome_FaultsTheBoundaryLoudly(string value, string undeclared)
+    {
+        var run = await RunInParentAsync(Boundary(ComputedCompleteNode("node-exit", value), completeOutcomes: DoneFailOrSucceed), allowPendingWork: true);
+
+        var boundary = run.State(BoundaryNodeId);
+        Assert.Equal(ActivityExecutionStatus.Faulted, boundary.Status);
+        Assert.Equal(GraphActivity.CompleteOutcomeUnknownFaultCode, boundary.Fault!.Code);
+        Assert.Contains("Complete node 'Pick outcome' (node-exit) computed ", boundary.Fault.Message, StringComparison.Ordinal);
+        Assert.Contains($"names '{undeclared}'", boundary.Fault.Message, StringComparison.Ordinal);
+        Assert.Contains("It declares 'Done' ('done'), 'Failed' ('fail'), 'Succeeded' ('succeed').", boundary.Fault.Message, StringComparison.Ordinal);
+        run.AssertDidNotRun("node-on-failed", "node-on-succeeded");
+    }
+
+    [Theory]
+    [InlineData("42")]
+    [InlineData("true")]
+    [InlineData("{\"outcome\":\"fail\"}")]
+    [InlineData("[]")]
+    [InlineData("[\"fail\",1]")]
+    [InlineData("\"\"")]
+    public async Task ComputedOutcome_ThatIsNoOutcome_FaultsTheCompleteLoudly(string value)
+    {
+        var run = await RunInParentAsync(Boundary(ComputedCompleteNode("node-exit", value), completeOutcomes: DoneFailOrSucceed), allowPendingWork: true);
+
+        var exit = run.State("node-exit");
+        Assert.Equal(ActivityExecutionStatus.Faulted, exit.Status);
+        Assert.Equal(Complete.ComputedOutcomeInvalidFaultCode, exit.Fault!.Code);
+        Assert.Contains($"Complete node 'Pick outcome' (node-exit) computed {JsonDocument.Parse(value).RootElement.GetRawText()}", exit.Fault.Message, StringComparison.Ordinal);
+        run.AssertDidNotRun("node-on-failed", "node-on-succeeded");
+    }
+
+    [Fact]
+    public async Task ComputedOutcome_WithALiteralOutcome_FaultsWithTheConflictCode()
+    {
+        var node = Nodes.Leaf("node-exit", typeof(Complete), new Dictionary<string, object?>
+        {
+            [Complete.ComputedOutcomeInputKey] = JsonDocument.Parse("\"fail\"").RootElement,
+            ["outcome"] = "succeed"
+        });
+
+        var run = await RunInParentAsync(Boundary(node, completeOutcomes: DoneFailOrSucceed), allowPendingWork: true);
+
+        Assert.Equal(Complete.OutcomeConflictFaultCode, run.State("node-exit").Fault!.Code);
+        run.AssertDidNotRun("node-on-failed", "node-on-succeeded");
+    }
+
+    private static ExecutableNode ComputedCompleteNode(string nodeId, string json) =>
+        Nodes.Leaf(
+            nodeId,
+            typeof(Complete),
+            new Dictionary<string, object?> { [Complete.ComputedOutcomeInputKey] = JsonDocument.Parse(json).RootElement },
+            new Dictionary<string, string> { ["displayName"] = "Pick outcome" });
+
     [Fact]
     public async Task EntryIsComplete_TheBoundaryCompletesImmediately()
     {

@@ -52,6 +52,9 @@ internal sealed class WorkflowsRuntimeFaultRenderer : IEndpointFaultRenderer
             case ActivityValuePayloadUnavailableSignal:
                 await ActivityExecutionProblemDetails.ValueUnavailableAsync(context, context.RequestAborted);
                 return true;
+            case ValueSnapshotIncompleteSignal:
+                await ActivityExecutionProblemDetails.SnapshotIncompleteAsync(context, context.RequestAborted);
+                return true;
         }
 
         var metadata = context.GetEndpoint()?.Metadata;
