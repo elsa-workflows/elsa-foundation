@@ -114,6 +114,29 @@ public sealed class ReusableActivityStartTriggerTests
         Assert.False(plan.CanApply);
     }
 
+    [Theory]
+    [InlineData("Acme.LookupRecords", null)]
+    [InlineData("Acme.NotPorted", Elsa3ActivityDiagnosticCodes.UnmappedType)]
+    [InlineData("Acme.RecordReceived", Elsa3ActivityDiagnosticCodes.GraphStartTriggerMisplaced)]
+    public async Task A_second_flagged_custom_activity_something_leads_into_is_a_misplaced_start_trigger_only_when_it_is_a_trigger(
+        string type, string? expectedCode)
+    {
+        var catalog = RealActivityCatalog.CreateWith(typeof(LookupRecordsActivity).Assembly);
+        var second = Activity("second", type);
+        second.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
+        var reusable = ReusableStartingAt(Activity("start", "Acme.LookupRecords"));
+        reusable.Root.Activities!.Add(second);
+        reusable.Root.Connections!.Add(Connect("next", "Done", "second"));
+
+        var converted = await ConversionServices.ConvertAsync(catalog, reusable, isReusable: true, configure: RegisterTestActivityTypes);
+
+        var codes = converted.Diagnostics.Where(diagnostic => diagnostic.IsError).Select(diagnostic => diagnostic.Code).ToArray();
+        if (expectedCode is null)
+            Assert.True(converted.Succeeded, Describe(converted.Diagnostics));
+        else
+            Assert.Equal([expectedCode], codes);
+    }
+
     [Fact]
     public async Task Without_a_classifier_a_flagged_custom_type_is_refused_and_told_how_to_clear_the_flag()
     {
