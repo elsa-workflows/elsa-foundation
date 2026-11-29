@@ -189,7 +189,7 @@ public sealed class Elsa3ConversionDiagnosticsTests
                 node.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
                 break;
             case "unsupported-mode":
-                node = Activity("node", "Elsa.Switch", ("mode", Expression("JavaScript", "'MatchAny'")));
+                node = Activity("node", "Elsa.Switch", ("mode", Expression("Liquid", "MatchAny")));
                 break;
             case "value-outside-contract":
                 node = Activity("node", "Elsa.HttpEndpoint", ("path", Expression("JavaScript", "'/x'")));

@@ -8553,6 +8553,8 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDeliveryMode.AtLeastO
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDeliveryMode.AtMostOnce = 0 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDeliveryMode
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.AmbientServices.get -> System.IServiceProvider?
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.DeferWhenBusy.get -> bool
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.DeferWhenBusy.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.WorkflowExecutionCommandDispatchOptions(System.IServiceProvider? ambientServices = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchResult
@@ -10534,6 +10536,7 @@ const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DescendantFaultV
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DescendantFaultViaChildExecutableNodeId = "runtime.descendantFault.viaChildExecutableNodeId" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchCheckpointRuleViolation = "runtime.dispatch.checkpointRuleViolation" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchId = "runtime.dispatchId" -> string!
+const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchMailboxBusy = "runtime.dispatch.mailboxBusy" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchRetryAfterSeconds = "runtime.dispatch.retryAfterSeconds" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchShed = "runtime.dispatch.shed" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ExecutableArtifactHash = "runtime.executableArtifactHash" -> string!
