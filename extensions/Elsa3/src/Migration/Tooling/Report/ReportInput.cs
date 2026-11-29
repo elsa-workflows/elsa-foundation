@@ -58,6 +58,7 @@ internal sealed record ReportInput(
     string Command,
     string ToolVersion,
     bool AllVersions,
+    string? SourceTimeZone,
     IReadOnlyList<CollectedDefinition> Definitions,
     IReadOnlyList<ReportVersionReference> NotConverted,
     IReadOnlyList<ReportMissingTarget> MissingTargets,

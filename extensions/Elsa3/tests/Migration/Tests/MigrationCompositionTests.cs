@@ -41,6 +41,46 @@ public sealed class MigrationCompositionTests
         Assert.False(Directory.Exists(Path.Combine(host.HostFolder, "data")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_source_time_zone_sets_the_converters_date_interpretation_for_this_run_only(bool assess)
+    {
+        using var host = new TestHostFolder();
+        var command = assess ? MigrationCommand.Assess : MigrationCommand.Inventory;
+
+        var (composition, refusal) = await MigrationComposition.ComposeAsync(command, host.Wiring, CancellationToken.None, sourceTimeZone: "Europe/Amsterdam");
+
+        Assert.Null(refusal);
+        await using (composition!)
+        {
+            await using var scope = composition.Shell.BeginScope();
+            var options = scope.ServiceProvider.GetRequiredService<IOptions<Elsa3.Mapping.Conversion.Elsa3ConversionOptions>>().Value;
+            Assert.Equal(Elsa3.Mapping.Conversion.Elsa3DateInterpretation.SourceTimeZone, options.DateInterpretation);
+            Assert.Equal("Europe/Amsterdam", options.SourceTimeZone);
+            // The setting is the run's own: it is not a configuration source the migration host reads.
+            Assert.DoesNotContain(composition.Facts.SettingKeys, key => key.Contains("SourceTimeZone", StringComparison.Ordinal));
+        }
+
+    }
+
+    [Fact]
+    public async Task Without_a_source_time_zone_the_converter_keeps_its_default_date_interpretation()
+    {
+        using var host = new TestHostFolder();
+
+        var (composition, refusal) = await MigrationComposition.ComposeAsync(MigrationCommand.Inventory, host.Wiring, CancellationToken.None);
+
+        Assert.Null(refusal);
+        await using (composition!)
+        {
+            await using var scope = composition.Shell.BeginScope();
+            var options = scope.ServiceProvider.GetRequiredService<IOptions<Elsa3.Mapping.Conversion.Elsa3ConversionOptions>>().Value;
+            Assert.Equal(Elsa3.Mapping.Conversion.Elsa3DateInterpretation.Refuse, options.DateInterpretation);
+            Assert.Null(options.SourceTimeZone);
+        }
+    }
+
     [Fact]
     public async Task Inventory_ignores_the_local_sources_that_assess_applies()
     {

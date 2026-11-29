@@ -712,8 +712,10 @@ internal static class Elsa3FlowchartGraphBuilder
         {
             foreach (var child in _children.Where(child => child.CustomProperties?.CanStartWorkflow == true && !ReferenceEquals(child, start)))
             {
-                // A non-trigger never fires, so its flag only took part in choosing the start node.
-                if (Construct(child) is not null || Elsa3ActivityNormalizer.IsNonTrigger(plan.Find(child)) ||
+                // A non-trigger never fires, so its flag only took part in choosing the start node. An unresolved node
+                // already refuses the definition with its own finding (#6312).
+                if (Construct(child) is not null || plan.Find(child)?.Resolved is null ||
+                    Elsa3ActivityNormalizer.IsNonTrigger(plan.Find(child)) ||
                     !edges.Any(edge => ReferenceEquals(edge.Target, child)))
                     continue;
 

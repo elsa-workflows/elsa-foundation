@@ -48,6 +48,12 @@ internal sealed record Elsa3ResolvedActivity(
     /// <summary>The outcomes the Elsa 4 activity emits, which graph conversion routes connections by (spec 239 R-3).</summary>
     public Elsa3ActivityOutcomes Outcomes { get; init; } = Elsa3ActivityOutcomes.DoneOnly;
 
+    /// <summary>
+    /// Whether the catalog activity is a trigger (<see cref="Elsa3ActivityTriggerRule"/>). Read for a node without a map
+    /// entry (alias, catalog key), where the entry's <c>canStartWorkflow</c> rule cannot say (#6312).
+    /// </summary>
+    public bool IsTrigger { get; init; }
+
     /// <summary>The input whose reference key is <paramref name="key"/> (ordinal), else whose name matches ignoring case.</summary>
     public InputDefinition? FindInput(string key) =>
         Inputs.FirstOrDefault(input => StringComparer.Ordinal.Equals(input.ReferenceKey, key))

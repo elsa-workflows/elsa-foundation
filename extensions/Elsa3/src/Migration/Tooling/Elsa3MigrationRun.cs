@@ -47,7 +47,7 @@ internal static class Elsa3MigrationRun
             return Refused(request, inputRefusal);
 
         var selection = VersionSelection.Select(export!.Items, request.AllVersions);
-        var (composition, compositionRefusal) = await MigrationComposition.ComposeAsync(request.Command, wiring, cancellationToken);
+        var (composition, compositionRefusal) = await MigrationComposition.ComposeAsync(request.Command, wiring, cancellationToken, sourceTimeZone: request.SourceTimeZone);
         if (compositionRefusal is not null)
             return Refused(request, compositionRefusal);
 
@@ -116,6 +116,7 @@ internal static class Elsa3MigrationRun
             request.CommandName,
             request.ToolVersion,
             request.AllVersions,
+            request.SourceTimeZone,
             definitions,
             selection.NotConverted,
             MissingTargetDetector.Detect(converted, export.Items.Select(item => item.Definition)),

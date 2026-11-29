@@ -48,3 +48,12 @@ public sealed class RetryOrderActivity : ReplacingTestActivity
     [ActivityInput]
     public string? Note { get; set; }
 }
+
+/// <summary>A ported custom non-trigger: replaces Elsa 3 <c>Acme.LookupRecords</c> (#6312).</summary>
+[ReplacesActivityType("Acme.LookupRecords")]
+public sealed class LookupRecordsActivity : ReplacingTestActivity;
+
+/// <summary>A ported custom trigger: replaces Elsa 3 <c>Acme.RecordReceived</c> (#6312).</summary>
+[TriggerActivity]
+[ReplacesActivityType("Acme.RecordReceived")]
+public sealed class RecordReceivedActivity : ReplacingTestActivity;

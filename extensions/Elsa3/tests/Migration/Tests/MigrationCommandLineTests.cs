@@ -16,6 +16,7 @@ public sealed class MigrationCommandLineTests
     [InlineData("workflows", "inventory", "export", "--unknown")]
     [InlineData("workflows", "inventory", "export", "--out")]
     [InlineData("workflows", "assess", "export", "extra")]
+    [InlineData("workflows", "assess", "export", "--source-time-zone", "Not/AZone")]
     public async Task Invalid_command_lines_refuse_with_the_arguments_reason(params string[] args)
     {
         var (exitCode, output, error) = await RunAsync(args);
@@ -123,6 +124,7 @@ public sealed class MigrationCommandLineTests
 
         Assert.Equal(0, exitCode);
         Assert.Contains("--all-versions", output);
+        Assert.Contains("--source-time-zone", output);
         Assert.Equal(string.Empty, error);
     }
 
