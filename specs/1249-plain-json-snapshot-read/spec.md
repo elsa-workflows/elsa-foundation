@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Approved
+**Status**: Implemented
 
 **Provisional**: yes. This read is replaced by the audited JSON read-back that the value-capture initiative (#5647)
 designs. It adds no persisted shape, no capture policy and no new permission, so replacing it removes only the option

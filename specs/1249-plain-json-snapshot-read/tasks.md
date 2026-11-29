@@ -30,4 +30,4 @@
 - [x] T012 Endpoint docs mention the option and that it is provisional (FR-010)
 - [x] T013 Build and run the affected test projects; regenerate maps or catalogs if a check requires it
 - [x] T014 Template diff for S-15 (plan, *Template change*); the suites run on a fresh Migration host is S-15's (SC-004)
-- [ ] T015 Set spec Status to Implemented
+- [x] T015 Set spec Status to Implemented
