@@ -244,6 +244,12 @@ public sealed partial class EfStore
         if (transaction is null && !db.UsesSqliteRootRuntime &&
             (db.UsesRootValueProtocol || db.UsesRootTimedJobIssuance || db.UsesRootTimedJobSettlement || db.UsesRootReplyProtocol || db.UsesRootStableBody))
             await RequireStoreVersionsAsync(db, cancellationToken);
+        return await ReadFirstRootImageAsync(db, tenant, reference, cancellationToken);
+    }
+
+    private static async Task<RootImage?> ReadFirstRootImageAsync(KernelDb db, string tenant, string reference,
+        CancellationToken cancellationToken)
+    {
         FormattableString query = $"""
             SELECT i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision", i."FoundationHeader" AS "Header",
                 i."History", i."Status", i."Suspended", i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationTerminalAt" AS "TerminalAt",
