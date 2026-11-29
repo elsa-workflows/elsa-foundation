@@ -19,7 +19,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
 {
     private readonly int _converterRevision = converterRevision?.Current ?? 0;
 
-    public ValueTask<ReusableActivityImportPlan> AnalyzeAsync(
+    public async ValueTask<ReusableActivityImportPlan> AnalyzeAsync(
         ReusableActivityImportCollection collection,
         CancellationToken cancellationToken = default)
     {
@@ -68,6 +68,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
             .ToDictionary(x => x.Key, x => x.OrderBy(y => y.Version).ThenBy(y => y.Id, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
 
         var items = new List<ReusableActivityImportItem>(sources.Length);
+        var triggerCache = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var source in sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -124,12 +125,14 @@ public sealed class ReusableActivityCollectionAnalyzer(
                         }));
                 }
 
-                // On a non-trigger the flag only picks the flowchart's start node, which conversion keeps (spec 248).
-                var isTrigger = triggers?.IsTrigger(activity.Type);
-                if (isReusable && activity.CustomProperties?.CanStartWorkflow == true && isTrigger != false)
+                // On a non-trigger the flag only picks the flowchart's start node, which conversion keeps (spec 248). A
+                // type that resolves to no activity is let through too: conversion reports it as unmapped, with the
+                // definition's other findings, and a refusal here would hide them (#6312).
+                if (isReusable && activity.CustomProperties?.CanStartWorkflow == true &&
+                    await IsStartTriggerAsync(activity.Type, triggerCache, cancellationToken))
                 {
-                    // A type the classifier does not know may be a custom activity that is not a trigger.
-                    var unknownType = isTrigger is null
+                    // Without a classifier nothing is known, so a custom activity that is not a trigger is refused too.
+                    var unknownType = triggers is null
                         ? $" If '{activity.Type}' is not a trigger, clear 'Can start workflow' on it instead, and check that the flowchart still starts where it should: Elsa 3 then starts at the first activity nothing leads into."
                         : string.Empty;
                     directStarts.Add(new(activity.NodeId, activity.Type));
@@ -233,10 +236,24 @@ public sealed class ReusableActivityCollectionAnalyzer(
         var orderedItems = items.OrderBy(x => x.SourceVersionId, StringComparer.Ordinal).ToArray();
         var orderedDiagnostics = OrderDiagnostics(diagnostics);
         var planId = ComputePlanId(collection.CollectionId, orderedItems, orderedDiagnostics, _converterRevision);
-        return ValueTask.FromResult(new ReusableActivityImportPlan(planId, collection.CollectionId, orderedItems, orderedDiagnostics));
+        return new ReusableActivityImportPlan(planId, collection.CollectionId, orderedItems, orderedDiagnostics);
     }
 
     private static bool IsReusable(Elsa3WorkflowDefinition definition) => definition.Options?.UsableAsActivity == true;
+
+    /// <summary>
+    /// Whether a flagged activity of <paramref name="type"/> is a start trigger the reusable cannot keep: every type
+    /// without a classifier, otherwise only a type the classifier knows as a trigger. Cached per type for one analysis.
+    /// </summary>
+    private async ValueTask<bool> IsStartTriggerAsync(string type, Dictionary<string, bool> cache, CancellationToken cancellationToken)
+    {
+        if (triggers is null)
+            return true;
+        var key = type ?? string.Empty;
+        if (!cache.TryGetValue(key, out var isTrigger))
+            cache[key] = isTrigger = await triggers.IsTriggerAsync(key, cancellationToken) == true;
+        return isTrigger;
+    }
 
     private static IEnumerable<(Elsa3Activity Activity, string Path, bool IsRoot)> EnumerateActivities(Elsa3Activity? root)
     {
