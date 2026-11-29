@@ -185,7 +185,7 @@ conversion, publish-time check, integration test that posts and compares the rec
 
 | Content type | Elsa 3 sends | Elsa 4 counterpart |
 |---|---|---|
-| `text/plain`, `text/richtext`, `text/html` | `content.ToString()`: for a script object or dictionary the text `System.Dynamic.ExpandoObject`; for a scalar (number, boolean, date) its `ToString()` text, which for a double or date depends on the server culture | object or dictionary: none needed, nobody relies on the type name; scalar: stays refused until the spec decides it |
+| `text/plain`, `text/richtext`, `text/html` | `content.ToString()`: for a script object (`ExpandoObject`) the text `System.Dynamic.ExpandoObject`; another dictionary gives its CLR type name; a `JsonElement`/`JsonNode` gives its JSON text; a scalar (number, boolean, date) gives its `ToString()` text, which for a double or date depends on the server culture | `ExpandoObject` or other dictionary: none needed, a type name is not a usable body; JSON element or scalar: stays refused until the spec decides it |
 | `application/x-www-form-urlencoded` | `FormUrlEncodedContent` built from the object's fields | none; Elsa 4 sends the string as is |
 | `application/xml`, `text/xml`, `application/soap+xml` | `XmlSerializer` of the object (faults for an `ExpandoObject`) | none |
 | `application/octet-stream` | `byte[]` or `Stream` as binary | none; Elsa 4 sends text only |
@@ -346,10 +346,10 @@ of the response object; remove the `Result` capture before converting."
 
 **Size:** S (guidance text only).
 
-### Related: `ResponseHeaders` carries one more header
+### Related: `ResponseHeaders` also carries the content headers
 
 Not a finding today: the converter carries `ResponseHeaders`. Elsa 3 fills it from `response.Headers` only, so
-`Content-Type` and `Content-Length` are missing; Elsa 4 adds the content headers. A reader that looks for
+the content headers (for example `Content-Type` and `Content-Length`) are missing; Elsa 4 adds the content headers. A reader that looks for
 `Content-Type` now finds one. Additive, no change proposed.
 
 ## 7. `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE`
