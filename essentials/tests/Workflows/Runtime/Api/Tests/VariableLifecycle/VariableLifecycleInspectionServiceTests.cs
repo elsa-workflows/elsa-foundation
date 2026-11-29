@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Api.Requests;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Primitives.Models;
@@ -47,8 +48,8 @@ public sealed class VariableLifecycleInspectionServiceTests
         Assert.True(right.ConcurrentOverwrite!.IsLostUpdate);
         Assert.Equal("captured", right.OverwrittenValue!.State);
         Assert.True(right.OverwrittenValue.IsOperational);
-        var written = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "written", default);
-        var overwritten = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "overwritten", default);
+        var written = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "written", ValueFormat.Snapshot, default);
+        var overwritten = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "overwritten", ValueFormat.Snapshot, default);
         Assert.Equal(2, written.Value!.Payload.GetInt32());
         Assert.Equal(1, overwritten.Value!.Payload.GetInt32());
         Assert.Equal(["resolved", "resolved"], _audit.Outcomes);
@@ -87,10 +88,59 @@ public sealed class VariableLifecycleInspectionServiceTests
         var service = Service(sensitive: true, resolve: true);
         var right = (await service.ListWritesAsync(new VariableWriteHistoryQuery(WorkflowExecutionId), default))!.Items.Single(item => item.Writer.ActivityExecutionId == "r");
 
-        var read = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "written", default);
+        var read = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "written", ValueFormat.Snapshot, default);
 
         Assert.Equal("captured", right.Value.State);
         Assert.Equal(JsonValueKind.Null, read.Value!.Payload.ValueKind);
+    }
+
+    [Theory]
+    [InlineData("42")]
+    [InlineData("null")]
+    [InlineData("{\"Name\":\"x\",\"Tags\":[]}")]
+    public async Task Plain_format_returns_a_complete_written_snapshot_as_its_value(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        await SeedLostUpdateAsync(true, DefaultDiagnosticSnapshotFactory.Capture(document.RootElement.Clone()), RuntimePayloadCaptureMode.DiagnosticSnapshot);
+        var service = Service(sensitive: true, resolve: true);
+        var right = (await service.ListWritesAsync(new VariableWriteHistoryQuery(WorkflowExecutionId), default))!.Items.Single(item => item.Writer.ActivityExecutionId == "r");
+
+        var plain = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "written", ValueFormat.Plain, default);
+        var tree = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "written", ValueFormat.Snapshot, default);
+
+        Assert.Equal(json, plain.Value!.Payload.GetRawText());
+        Assert.Equal("plain", plain.Value.Format);
+        Assert.Equal("DiagnosticSnapshot", plain.Value.CaptureMode);
+        Assert.True(tree.Value!.Payload.TryGetProperty("kind", out _));
+        Assert.Null(tree.Value.Format);
+        Assert.Equal(["resolved", "resolved"], _audit.Outcomes);
+    }
+
+    [Fact]
+    public async Task Plain_format_refuses_an_incomplete_written_snapshot_and_audits_it_unavailable()
+    {
+        await SeedLostUpdateAsync(true, DefaultDiagnosticSnapshotFactory.Capture(new string('x', 300)), RuntimePayloadCaptureMode.DiagnosticSnapshot);
+        var service = Service(sensitive: true, resolve: true);
+        var right = (await service.ListWritesAsync(new VariableWriteHistoryQuery(WorkflowExecutionId), default))!.Items.Single(item => item.Writer.ActivityExecutionId == "r");
+
+        var read = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "written", ValueFormat.Plain, default);
+
+        Assert.Equal(VariableWritePayloadOutcome.Incomplete, read.Outcome);
+        Assert.Null(read.Value);
+        Assert.Equal(["unavailable"], _audit.Outcomes);
+    }
+
+    [Fact]
+    public async Task Plain_format_returns_an_overwritten_value_unchanged()
+    {
+        await SeedLostUpdateAsync(true, DefaultDiagnosticSnapshotFactory.Capture(2), RuntimePayloadCaptureMode.DiagnosticSnapshot);
+        var service = Service(sensitive: true, resolve: true);
+        var right = (await service.ListWritesAsync(new VariableWriteHistoryQuery(WorkflowExecutionId), default))!.Items.Single(item => item.Writer.ActivityExecutionId == "r");
+
+        var read = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "overwritten", ValueFormat.Plain, default);
+
+        Assert.Equal(1, read.Value!.Payload.GetInt32());
+        Assert.Null(read.Value.Format);
     }
 
     [Fact]
@@ -190,7 +240,7 @@ public sealed class VariableLifecycleInspectionServiceTests
         var service = Service(sensitive: true, resolve: false);
         var right = (await service.ListWritesAsync(new VariableWriteHistoryQuery(WorkflowExecutionId), default))!.Items.Single(item => item.Writer.ActivityExecutionId == "r");
 
-        var read = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "overwritten", default);
+        var read = await service.ReadPayloadAsync(WorkflowExecutionId, right.EntryId, "overwritten", ValueFormat.Snapshot, default);
 
         Assert.Equal(VariableWritePayloadOutcome.Denied, read.Outcome);
         Assert.Null(read.Value);
@@ -206,7 +256,7 @@ public sealed class VariableLifecycleInspectionServiceTests
         var service = Service(sensitive: true, resolve: true);
 
         var entry = Assert.Single((await service.ListWritesAsync(new VariableWriteHistoryQuery(WorkflowExecutionId), default))!.Items);
-        var read = await service.ReadPayloadAsync(WorkflowExecutionId, entry.EntryId, "refused", default);
+        var read = await service.ReadPayloadAsync(WorkflowExecutionId, entry.EntryId, "refused", ValueFormat.Snapshot, default);
 
         Assert.False(entry.IsApplied);
         Assert.Equal("captured", entry.RefusedValue!.State);
@@ -221,7 +271,7 @@ public sealed class VariableLifecycleInspectionServiceTests
 
         var overwrites = (await service.ListWritesAsync(new VariableWriteHistoryQuery(WorkflowExecutionId, Overwrites: true), default))!;
         var lostUpdates = (await service.ListWritesAsync(new VariableWriteHistoryQuery(WorkflowExecutionId, Outcome: "lostUpdateWarning"), default))!;
-        var missing = await service.ReadPayloadAsync(WorkflowExecutionId, "not-an-entry", "written", default);
+        var missing = await service.ReadPayloadAsync(WorkflowExecutionId, "not-an-entry", "written", ValueFormat.Snapshot, default);
 
         Assert.Equal(1, overwrites.ConcurrentOverwriteTotal);
         Assert.Single(overwrites.Items);
@@ -345,7 +395,7 @@ public sealed class VariableLifecycleInspectionServiceTests
     }
 
     // Left wrote 1 at commit 3; right, on the stale base 0, wrote 2 at commit 4 over it with a lost-update warning.
-    private async Task SeedLostUpdateAsync(bool captureWrittenValue, JsonElement? writtenPayload = null)
+    private async Task SeedLostUpdateAsync(bool captureWrittenValue, JsonElement? writtenPayload = null, RuntimePayloadCaptureMode captureMode = RuntimePayloadCaptureMode.Payload)
     {
         await _workflows.SaveAsync(Workflow());
         await _activities.SaveAsync(Row("p", "node-parallel", stamps: [Scheduled(1)], status: ActivityExecutionStatus.Running));
@@ -353,7 +403,7 @@ public sealed class VariableLifecycleInspectionServiceTests
         var lost = Write("r", "node-right", 4, 1, 2, VariableCommitOutcome.LostUpdateWarning, baseVersion: 0, overwritten: Inline(1));
         await _activities.SaveAsync(Row("r", "node-right", parent: "p", stamps: [Scheduled(2), Completed(4)], writes: [lost]) with { LostUpdateWarningCount = 1 });
         if (captureWrittenValue)
-            await _inspections.SaveAsync(Projection("r", lost, writtenPayload ?? JsonSerializer.SerializeToElement(2)));
+            await _inspections.SaveAsync(Projection("r", lost, writtenPayload ?? JsonSerializer.SerializeToElement(2), captureMode));
     }
 
     private static ActivityExecutionState InInstance(string workflowExecutionId, ActivityExecutionState row) =>
@@ -368,14 +418,14 @@ public sealed class VariableLifecycleInspectionServiceTests
 
     private static ValueEnvelope Inline(int value) => ValueEnvelope.Inline(Int32, JsonSerializer.SerializeToElement(value), ValueProtectionPolicy.InstanceInline);
 
-    private static ActivityExecutionInspectionProjection Projection(string rowId, VariableWriteRecord record, JsonElement payload) =>
+    private static ActivityExecutionInspectionProjection Projection(string rowId, VariableWriteRecord record, JsonElement payload, RuntimePayloadCaptureMode captureMode = RuntimePayloadCaptureMode.Payload) =>
         new(rowId, WorkflowExecutionId, "node-right", "authored-node-right", "Test", "1.0.0", ActivityExecutionStatus.Completed, null, 1,
             Now, Now, Now, "checkpoint-1", "checkpoint-1", Now, ActivitySchedulingProvenance.Empty, [], [], [],
             [
                 ActivityExecutionInspectionValueSnapshot.FromDecision(
                     record.VariableKey,
                     ActivityExecutionInspectionValueSubject.VariableWrite,
-                    new RuntimePayloadCaptureDecision(RuntimePayloadCaptureMode.Payload, "captured"),
+                    new RuntimePayloadCaptureDecision(captureMode, "captured"),
                     new RuntimeValueTypeDescriptor("alias", "Int32", null),
                     Now,
                     payload,

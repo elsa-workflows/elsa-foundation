@@ -22,7 +22,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
     public async ValueTask ApplyAsync(Elsa3RewriteContext context, CancellationToken cancellationToken)
     {
-        if (!TryReadOutcomes(context, out var outcomes, out var property))
+        if (!TryReadOutcomes(context, out var outcomes, out var property, out var script))
             return;
 
         var parent = context.Node.Parent;
@@ -42,7 +42,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
         if (context.IsReusable)
         {
-            await ApplyReusableAsync(context, outcomes, cancellationToken);
+            await ApplyReusableAsync(context, outcomes, script, cancellationToken);
             return;
         }
 
@@ -57,6 +57,14 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
         // A workflow that is not reusable ends with Elsa 4 'finish', which names one outcome. Several outcomes convert
         // only in a reusable workflow, whose graph Complete passes all of them to its caller (spec 1208 FR-029).
+        if (script is { } computed)
+        {
+            // Spec 1248: 'finish' takes the script as its outcome expression. Nothing routes on a plain workflow's outcome,
+            // so any non-empty name finishes it; a list or another value stops the run with an incident.
+            context.SetProperty(Elsa3IntrinsicContracts.OutcomeKey, Elsa3TypedValues.CreateExpression("Object", "JavaScript", computed.GetProperty("expression").GetProperty("value").GetString()!));
+            return;
+        }
+
         if (outcomes.Count > 1)
         {
             context.Error(UnsupportedMode,
@@ -74,6 +82,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
     private const string CompleteOutcomeKey = "outcome";
     private const string CompleteOutcomesKey = "outcomes";
+    private const string CompleteComputedOutcomeKey = "computedOutcome";
 
     /// <summary>
     /// The reusable-workflow branch (plan D-1 to D-4): at any depth, one graph <c>Complete</c> node whose literal
@@ -81,7 +90,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
     /// holds the reference keys of several outcomes (spec 1208 FR-029). Each outcome is recorded so the converter declares
     /// it on the activity contract (D-5 to D-7).
     /// </summary>
-    private static async ValueTask ApplyReusableAsync(Elsa3RewriteContext context, IReadOnlyList<string> outcomes, CancellationToken cancellationToken)
+    private static async ValueTask ApplyReusableAsync(Elsa3RewriteContext context, IReadOnlyList<string> outcomes, JsonElement? script, CancellationToken cancellationToken)
     {
         var resolution = await context.Resolver.ResolveCatalogTypeKeyAsync(CompleteActivityTypeKey, cancellationToken);
         if (resolution.Failure is { } failure)
@@ -95,6 +104,17 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
         context.RemoveProperty("Outcomes");
         context.Node.Resolved = resolution.Activity! with { Entry = context.Node.Resolved?.Entry };
         context.Node.Intrinsic = null;
+        if (script is { } computed)
+        {
+            // Spec 1248: the Elsa 3 script carries over to the computed outcome, converted as every script is. It may name
+            // any declared outcome, so each one (and Done) is recorded: the activity declares exactly those, and none is
+            // dropped as unreached. The boundary faults a value that names none of them.
+            context.SetProperty(CompleteComputedOutcomeKey, computed);
+            foreach (var outcome in (context.Plan.Definition.Outcomes ?? []).Where(outcome => !string.IsNullOrEmpty(outcome)).Append(Done).Distinct(StringComparer.Ordinal))
+                context.Plan.CompleteOutcomes.Add((outcome, Elsa3ConversionDiagnostics.NodeId(context.Activity), context.Node.JsonPath));
+            return;
+        }
+
         if (outcomes.Count == 1)
         {
             context.SetProperty(CompleteOutcomeKey, Elsa3TypedValues.CreateLiteral("String", Elsa3OutcomeKey.ReferenceKey(outcomes[0])));
@@ -111,19 +131,29 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
     /// <summary>
     /// The literal outcomes a Complete names, distinct and in order (<c>Done</c> when none; End always <c>Done</c>), or
-    /// reports why they cannot be read. An outcome given by an expression only Elsa 3 can evaluate stays refused.
+    /// reports why they cannot be read. A JavaScript outcome is returned as <paramref name="script"/>, typed as the
+    /// graph Complete's computed outcome (spec 1248); an outcome given by an expression in another language stays refused.
     /// </summary>
-    private static bool TryReadOutcomes(Elsa3RewriteContext context, out IReadOnlyList<string> outcomes, out string property)
+    private static bool TryReadOutcomes(Elsa3RewriteContext context, out IReadOnlyList<string> outcomes, out string property, out JsonElement? script)
     {
         outcomes = [Done];
+        script = null;
         if (!context.TryGetProperty("Outcomes", out property, out var value) || !Elsa3TypedValues.IsBound(value))
             return true;
 
         if (!TryReadNameList(value, out var text, out var names))
         {
+            if (Elsa3TypedValues.TryGetExpression(value, out var type, out var source) &&
+                string.Equals(type, "JavaScript", StringComparison.OrdinalIgnoreCase) &&
+                source.ValueKind == JsonValueKind.String)
+            {
+                script = Elsa3TypedValues.CreateExpression("Object", "JavaScript", source.GetString()!);
+                return true;
+            }
+
             context.Error(UnsupportedMode,
-                "The outcome is set by an expression; Elsa 4 needs literal outcomes.",
-                "Name the outcomes literally.",
+                "The outcome is set by an expression that is not JavaScript; Elsa 4 computes an outcome only from JavaScript.",
+                "Name the outcomes literally, or compute them with JavaScript.",
                 property);
             return false;
         }

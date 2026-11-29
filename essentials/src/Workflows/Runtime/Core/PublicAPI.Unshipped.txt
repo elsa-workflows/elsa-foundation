@@ -6214,6 +6214,8 @@ Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDiscoveryState.RuntimeResump
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch!
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch.Deconstruct(out string! WorkflowExecutionId, out Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatchOutcome Outcome, out string? EnvelopeId, out string? Failure) -> void
+Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch.Detached.get -> bool
+Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch.Detached.init -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch.EnvelopeId.get -> string?
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch.EnvelopeId.init -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch? other) -> bool
@@ -6233,6 +6235,8 @@ Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatchOutcome.Rejected = 2
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionSweepRequest
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionSweepRequest.BacklogBatchSize.get -> int
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionSweepRequest.ExcludedWorkflowExecutionIds.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionSweepRequest.DetachedRedriveCompleted.get -> System.Action<Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionDispatch!>?
+Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionSweepRequest.DetachedRedriveCompleted.init -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionSweepRequest.HeartbeatTimeout.get -> System.TimeSpan
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionSweepRequest.LeaseTimeout.get -> System.TimeSpan
 Elsa.Workflows.Runtime.Core.Models.RuntimeResumptionSweepRequest.MaxConcurrentDispatches.get -> int
@@ -8555,6 +8559,10 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.AmbientServices.get -> System.IServiceProvider?
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.DeferWhenBusy.get -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.DeferWhenBusy.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.DetachAfterAdmission.get -> bool
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.DetachAfterAdmission.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.DetachedTurnCompleted.get -> System.Action<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchResult!>?
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.DetachedTurnCompleted.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.WorkflowExecutionCommandDispatchOptions(System.IServiceProvider? ambientServices = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchResult
@@ -10535,6 +10543,7 @@ const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DescendantFaultP
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DescendantFaultViaChildActivityExecutionId = "runtime.descendantFault.viaChildActivityExecutionId" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DescendantFaultViaChildExecutableNodeId = "runtime.descendantFault.viaChildExecutableNodeId" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchCheckpointRuleViolation = "runtime.dispatch.checkpointRuleViolation" -> string!
+const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchDetached = "runtime.dispatch.detached" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchId = "runtime.dispatchId" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchMailboxBusy = "runtime.dispatch.mailboxBusy" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchRetryAfterSeconds = "runtime.dispatch.retryAfterSeconds" -> string!

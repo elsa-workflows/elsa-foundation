@@ -109,7 +109,8 @@ public sealed class WorkflowOutputReadBackEndToEndExecutionTests
 
     private static async Task<Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceDetailsView> ReadInstanceAsync(
         ServiceProvider provider,
-        string workflowExecutionId)
+        string workflowExecutionId,
+        string? format = null)
     {
         var readService = new WorkflowInstanceDetailsService(
             provider.GetRequiredService<IWorkflowExecutionStateStore>(),
@@ -119,13 +120,56 @@ public sealed class WorkflowOutputReadBackEndToEndExecutionTests
             provider.GetRequiredService<IRuntimePayloadCapturePolicy>(),
             new AllowAllActivityExecutionInspectionAuthorizationContext(),
             new Elsa.Workflows.Runtime.Api.Coalescing.RuntimePersistenceModeInspector([new PersistenceModeOptions()]));
-        var view = await readService.GetAsync(new GetWorkflowInstance(workflowExecutionId), CancellationToken.None);
+        var view = await readService.GetAsync(new GetWorkflowInstance(workflowExecutionId, Format: format), CancellationToken.None);
 
         Assert.NotNull(view);
         return view!;
     }
 
-    private DurableValueState NewSensitiveOutputState(string workflowExecutionId, string outputName, string value) =>
+    [Fact]
+    public async Task PlainFormat_ReturnsACompleteSnapshotOutputAsItsValue_AndMarksAnIncompleteOne()
+    {
+        // Spec 1249 US3: under the default policy the outputs are snapshot trees; the plain format returns a complete
+        // tree as its value and marks an incomplete one without a value, keeping the rest of the view.
+        await using var provider = BuildServiceProvider(payloadCapturePolicy: null);
+        var workflowExecutionId = await RunSetOutputWorkflowAsync(provider, "artifact-out-4");
+        await provider.GetRequiredService<IDurableValueStateStore>().SaveAsync(
+            NewSensitiveOutputState(workflowExecutionId, "Long", new string('x', 300), sensitive: false));
+
+        var plain = await ReadInstanceAsync(provider, workflowExecutionId, "plain");
+        var tree = await ReadInstanceAsync(provider, workflowExecutionId);
+
+        var result = Assert.Contains(OutputName, plain.Outputs);
+        Assert.Equal(OutputValue, Assert.IsType<JsonElement>(result.Value).GetString());
+        Assert.Null(result.SnapshotIncomplete);
+        Assert.Equal(OutputName, result.Name);
+        var incomplete = Assert.Contains("Long", plain.Outputs);
+        Assert.True(incomplete.SnapshotIncomplete);
+        Assert.Null(incomplete.Value);
+        Assert.False(incomplete.IsRedacted);
+        Assert.Equal("string", Assert.IsType<JsonElement>(tree.Outputs[OutputName].Value).GetProperty("kind").GetString());
+        Assert.Null(tree.Outputs["Long"].SnapshotIncomplete);
+        Assert.Null(tree.Outputs[OutputName].Name);
+    }
+
+    [Fact]
+    public async Task PlainFormat_LeavesARedactedOutputRedacted()
+    {
+        await using var provider = BuildServiceProvider(payloadCapturePolicy: null);
+        var workflowExecutionId = await RunSetOutputWorkflowAsync(provider, "artifact-out-5");
+        await provider.GetRequiredService<IDurableValueStateStore>().SaveAsync(
+            NewSensitiveOutputState(workflowExecutionId, "Secret", "hunter2"));
+
+        var details = await ReadInstanceAsync(provider, workflowExecutionId, "plain");
+
+        var sensitive = Assert.Contains("Secret", details.Outputs);
+        Assert.True(sensitive.IsRedacted);
+        Assert.Null(sensitive.Value);
+        Assert.Null(sensitive.SnapshotIncomplete);
+        Assert.Equal("Secret", sensitive.Name);
+    }
+
+    private DurableValueState NewSensitiveOutputState(string workflowExecutionId, string outputName, string value, bool sensitive = true) =>
         new(
             durableValueId: $"durable-output:{outputName}",
             workflowExecutionId: workflowExecutionId,
@@ -140,7 +184,7 @@ public sealed class WorkflowOutputReadBackEndToEndExecutionTests
             metadata: new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 [RuntimeMetadataKeys.OutputName] = outputName,
-                [RuntimeMetadataKeys.IsSensitive] = "true"
+                [RuntimeMetadataKeys.IsSensitive] = sensitive ? "true" : "false"
             });
 
     private static ServiceProvider BuildServiceProvider(IRuntimePayloadCapturePolicy? payloadCapturePolicy)
