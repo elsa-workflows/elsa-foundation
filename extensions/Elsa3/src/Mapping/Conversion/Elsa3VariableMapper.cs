@@ -25,7 +25,8 @@ internal sealed record Elsa3VariableNotice(string Message, string Guidance, IRea
 /// starting value as text and converted it to the variable's type when the workflow started; the converter does that
 /// conversion here and carries the result as a <c>Literal</c>, as Elsa 4's own authoring does. No Elsa 3 value means no
 /// starting value. A collection whose element type Elsa 4 knows starts from a JSON array and a dictionary from a JSON
-/// object; any other type Elsa 4 does not know, a resource aside (refused, #3194), starts from a JSON object or array.
+/// object; any other type Elsa 4 does not know starts from a JSON object or array. An uploaded file (<c>FormFile</c>,
+/// <c>IFormFile</c>) becomes the <c>File</c> kind, and a stream or raw bytes is refused (spec 1247 D4).
 /// Text is never split on commas.
 /// </summary>
 internal static class Elsa3VariableMapper
@@ -35,8 +36,18 @@ internal static class Elsa3VariableMapper
     private const string AnyAlias = TypeAliasConvention.AnyAlias;
 
     /// <summary>
-    /// Elsa 3 types that stand for a resource (a file, a stream, raw bytes), not data. Elsa 4 has no counterpart yet, and
-    /// holding one as <c>Any</c> would pretend the conversion works, so a variable of one is refused (#3194).
+    /// Elsa 3's uploaded-file types. A variable of one becomes Elsa 4's <c>File</c> kind (spec 1247 D4), whose JSON members
+    /// carry the camelCase names of <c>IFormFile</c>'s.
+    /// </summary>
+    private static readonly IReadOnlySet<string> FileTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "FormFile", "IFormFile"
+    };
+
+    /// <summary>
+    /// Elsa 3 types that stand for a resource Elsa 4 cannot hold: a stream is live and cannot be durable (ADR 0046 V7), and
+    /// Elsa 4 has no bytes kind. Holding one as <c>Any</c> would pretend the conversion works, so a variable of one is
+    /// refused (spec 1247 D4). A file inside any other shape (a dictionary of files, a nested list) is refused the same way.
     /// </summary>
     private static readonly IReadOnlySet<string> ResourceTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -104,13 +115,23 @@ internal static class Elsa3VariableMapper
         variable = new VariableDefinition(source.Id, source.Name, shape.Type, StorageDriverType: null, Default: null);
         refusal = null;
 
-        // A resource (a file, a stream, raw bytes) has nothing faithful to hold, so it is refused with or without a starting
-        // value, until its own spec gives it an Elsa 4 counterpart (#3194).
+        // A stream or raw bytes has nothing faithful to hold, so it is refused with or without a starting value (spec 1247 D4).
         if (shape.Kind == ShapeKind.Resource)
         {
             refusal = new(
-                $"Variable '{source.Name}' has the type '{typeName}', a resource (a file, a stream or raw bytes) Elsa 4 cannot hold yet, so it cannot be converted.",
-                "Elsa 4 has no counterpart for resource variables yet; they are tracked in #3194. Remove the variable from the Elsa 3 workflow, or convert this workflow once Elsa 4 supports it.");
+                $"Variable '{source.Name}' has the type '{typeName}', a resource (a stream or raw bytes) Elsa 4 cannot hold: a stream is live and cannot be stored, and Elsa 4 has no bytes type.",
+                "In the Elsa 3 workflow, keep an uploaded file in a FormFile variable (it converts to an Elsa 4 File), or store bytes as Base64 text in a String variable with bytesToBase64(...) and read them back with bytesFromBase64(...). Then convert again.");
+            return false;
+        }
+
+        // A file comes only from an upload: Elsa 3 had no way to write a file literal, so a starting value is refused.
+        if (shape.Kind == ShapeKind.File)
+        {
+            if (source.Value is null)
+                return true;
+            refusal = new(
+                $"Variable '{source.Name}' has the file type '{typeName}' and a starting value; a file can only come from an upload.",
+                "Remove the starting value in the Elsa 3 workflow, and fill the variable from an HTTP Endpoint's Files or File output.");
             return false;
         }
 
@@ -228,6 +249,10 @@ internal static class Elsa3VariableMapper
     /// </summary>
     private static VariableShape Resolve(IWellKnownTypeRegistry registry, string typeName, bool isArray)
     {
+        // A file, or a list or array of files, is the File kind (spec 1247 D4).
+        if (TryResolveFile(typeName, isArray, out var fileKind))
+            return new(ShapeKind.File, new TypeReference(WorkflowFile.Alias, fileKind), null);
+
         // Byte with the array flag is Byte[]: raw bytes, a resource.
         if (IsResource(typeName) || isArray && IsResource($"{typeName.Split(',')[0].Trim()}[]"))
             return new(ShapeKind.Resource, new TypeReference(AnyAlias), null);
@@ -283,6 +308,50 @@ internal static class Elsa3VariableMapper
     /// </summary>
     private static bool IsUnregistered(IWellKnownTypeRegistry registry, string typeName) =>
         !IsObjectAlias(typeName) && !DictionaryTypes.ContainsKey(typeName) && !JsonTypes.Contains(typeName) && !TryResolveKnown(registry, typeName, out _, out _);
+
+    /// <summary>
+    /// Whether <paramref name="typeName"/> is a file, or a list or array of files, with the collection kind. Only one level
+    /// of collection is a <c>File</c> shape: a nested collection or a dictionary of files stays a resource.
+    /// </summary>
+    private static bool TryResolveFile(string typeName, bool isArray, out CollectionKind kind)
+    {
+        kind = CollectionKind.Single;
+        if (IsFileType(typeName))
+        {
+            kind = isArray ? CollectionKind.Array : CollectionKind.Single;
+            return true;
+        }
+
+        if (isArray)
+            return false;
+
+        // List<FormFile>, FormFile[], and a CLR list: System.Collections.Generic.List`1[[Microsoft.AspNetCore.Http.IFormFile, ...]].
+        if (TryReadCollection(typeName, out var elementName, out var collection) && IsFileType(elementName))
+        {
+            kind = collection;
+            return true;
+        }
+
+        var arity = typeName.IndexOf("`1[", StringComparison.Ordinal);
+        if (arity < 0 || !typeName[..arity].Split('.')[^1].Equals("List", StringComparison.Ordinal))
+            return false;
+        var argument = typeName[(arity + 3)..].TrimStart('[');
+        var close = argument.IndexOf(']');
+        if (close < 0 || !IsFileType(argument[..close]))
+            return false;
+        kind = CollectionKind.List;
+        return true;
+    }
+
+    // "Microsoft.AspNetCore.Http.IFormFile, Microsoft.AspNetCore.Http.Features" → "IFormFile".
+    private static bool IsFileType(string typeName)
+    {
+        // A generic or array name is a collection, never the file itself.
+        if (typeName.IndexOfAny(['`', '<', '[']) >= 0)
+            return false;
+        var name = typeName.Split(',')[0].Trim();
+        return FileTypes.Contains(name[(name.LastIndexOf('.') + 1)..]);
+    }
 
     /// <summary>Whether <paramref name="typeName"/>, or the element of a collection of it, is a <see cref="ResourceTypes">resource</see>.</summary>
     private static bool IsResource(string typeName)
@@ -402,7 +471,7 @@ internal static class Elsa3VariableMapper
         string.Equals(typeName, "System.Object", StringComparison.Ordinal);
 
 
-    private enum ShapeKind { Text, Scalar, Collection, Dictionary, Unknown, Resource }
+    private enum ShapeKind { Text, Scalar, Collection, Dictionary, Unknown, Resource, File }
 
     /// <param name="ClrType">The CLR type the starting value converts to; <c>null</c> when it is kept as parsed JSON (a dictionary) or the type is unknown.</param>
     /// <param name="UnregisteredType">For an unknown shape, the Elsa 3 type name Elsa 4 does not register; <c>null</c> when only the nesting is unsupported.</param>

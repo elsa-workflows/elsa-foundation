@@ -252,3 +252,27 @@ static readonly Elsa.Primitives.Models.TypeAliasConvention.ReservedBareAliases -
 Elsa.Primitives.Models.LostUpdateMode
 Elsa.Primitives.Models.LostUpdateMode.Default = 0 -> Elsa.Primitives.Models.LostUpdateMode
 Elsa.Primitives.Models.LostUpdateMode.Fault = 1 -> Elsa.Primitives.Models.LostUpdateMode
+const Elsa.Primitives.Models.WorkflowFile.Alias = "File" -> string!
+const Elsa.Primitives.Models.WorkflowFile.DefaultContentType = "application/octet-stream" -> string!
+Elsa.Primitives.Models.WorkflowFile
+Elsa.Primitives.Models.WorkflowFile.<Clone>$() -> Elsa.Primitives.Models.WorkflowFile!
+Elsa.Primitives.Models.WorkflowFile.Content.get -> string!
+Elsa.Primitives.Models.WorkflowFile.Content.init -> void
+Elsa.Primitives.Models.WorkflowFile.ContentType.get -> string!
+Elsa.Primitives.Models.WorkflowFile.ContentType.init -> void
+Elsa.Primitives.Models.WorkflowFile.Deconstruct(out string! Name, out string! FileName, out string! ContentType, out long Length, out string! Content) -> void
+Elsa.Primitives.Models.WorkflowFile.Equals(Elsa.Primitives.Models.WorkflowFile? other) -> bool
+Elsa.Primitives.Models.WorkflowFile.FileName.get -> string!
+Elsa.Primitives.Models.WorkflowFile.FileName.init -> void
+Elsa.Primitives.Models.WorkflowFile.GetBytes() -> byte[]!
+Elsa.Primitives.Models.WorkflowFile.Length.get -> long
+Elsa.Primitives.Models.WorkflowFile.Length.init -> void
+Elsa.Primitives.Models.WorkflowFile.Name.get -> string!
+Elsa.Primitives.Models.WorkflowFile.Name.init -> void
+Elsa.Primitives.Models.WorkflowFile.WorkflowFile(string! Name, string! FileName, string! ContentType, long Length, string! Content) -> void
+override Elsa.Primitives.Models.WorkflowFile.Equals(object? obj) -> bool
+override Elsa.Primitives.Models.WorkflowFile.GetHashCode() -> int
+override Elsa.Primitives.Models.WorkflowFile.ToString() -> string!
+static Elsa.Primitives.Models.WorkflowFile.FromBytes(string? name, string? fileName, string? contentType, System.ReadOnlySpan<byte> bytes) -> Elsa.Primitives.Models.WorkflowFile!
+static Elsa.Primitives.Models.WorkflowFile.operator !=(Elsa.Primitives.Models.WorkflowFile? left, Elsa.Primitives.Models.WorkflowFile? right) -> bool
+static Elsa.Primitives.Models.WorkflowFile.operator ==(Elsa.Primitives.Models.WorkflowFile? left, Elsa.Primitives.Models.WorkflowFile? right) -> bool

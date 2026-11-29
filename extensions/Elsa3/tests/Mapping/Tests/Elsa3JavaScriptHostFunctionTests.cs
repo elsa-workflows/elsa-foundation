@@ -197,7 +197,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
     /// itself, the Elsa 3 rewrite and the naming route, and carries the function name as ComponentName.
     /// </summary>
     [Theory]
-    [InlineData("bytesToString('x')", "bytesToString", "activity")]
+    [InlineData("streamToBase64('x')", "streamToBase64", "activity")]
     [InlineData("streamToBytes(null)", "streamToBytes", "activity")]
     [InlineData("getConfig('Key')", "getConfig", "workflow input")]
     [InlineData("getWorkflowDefinitionId()", "getWorkflowDefinitionId", "correlation ID and the instance ID")]
@@ -646,7 +646,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
     /// </summary>
     [Theory]
     [InlineData("getLastResult()", "getLastResult", true)]
-    [InlineData("bytesToString(x)", "bytesToString", true)]
+    [InlineData("streamToBytes(x)", "streamToBytes", true)]
     [InlineData("getWorkflowInstanceName()", "getWorkflowInstanceName", false)]
     public async Task A_refused_elsa3_built_in_names_the_registration_route_only_when_it_can_be_matched(string expression, string name, bool matchable)
     {
@@ -992,10 +992,10 @@ public sealed class Elsa3JavaScriptHostFunctionTests
     [InlineData("foo(bar)", "foo", "bar")]
     [InlineData("foo(bar())", "foo", "bar")]
     [InlineData("getConfig(myFn())", "getConfig", "myFn")]
-    [InlineData("bytesToString(myFn())", "bytesToString", "myFn")]
+    [InlineData("streamToBytes(myFn())", "streamToBytes", "myFn")]
     [InlineData("foo(...bar)", "foo", "bar")]
     [InlineData("getFoo(bar())", "getFoo", "bar")]
-    [InlineData("bytesToString(x)", "bytesToString", "x")]
+    [InlineData("streamToBytes(x)", "streamToBytes", "x")]
     public async Task A_refused_calls_arguments_report_their_custom_globals(string expression, string outer, string inner)
     {
         var result = await ConvertTextAsync(expression);
@@ -1570,7 +1570,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
     /// <summary>A refused Elsa 3 built-in read as a value gets the built-in's own guidance, as its call does.</summary>
     [Theory]
     [InlineData("(() => { const g = getConfig; return g('Key'); })()", "getConfig", "workflow input")]
-    [InlineData("[1].map(bytesToString)", "bytesToString", "activity")]
+    [InlineData("[1].map(streamToBytes)", "streamToBytes", "activity")]
     public async Task A_refused_builtin_read_as_a_value_gets_its_own_guidance(string expression, string named, string guidance)
     {
         var result = await ConvertTextAsync(expression);

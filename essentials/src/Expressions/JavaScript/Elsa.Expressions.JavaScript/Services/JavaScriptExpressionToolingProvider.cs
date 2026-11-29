@@ -26,6 +26,11 @@ internal sealed partial class JavaScriptExpressionToolingProvider(
         (JavaScriptBuiltInFunctions.StringToBase64, ["text"], "The standard Base64 of the text's UTF-8 bytes.", "String"),
         (JavaScriptBuiltInFunctions.StringFromBase64, ["base64"], "The UTF-8 text of standard Base64; invalid Base64 fails.", "String"),
         (JavaScriptBuiltInFunctions.DeepClone, ["value"], "An independent deep copy of a JSON value: changing the copy never changes the variable it came from. It copies as JSON.stringify does: a Date becomes its ISO text; undefined becomes null, and a function or symbol fails; below the top level, such a member is left out and such an array item becomes null.", "Any"),
+        (JavaScriptBuiltInFunctions.FileToBytes, ["file"], "The bytes of a File value (for example an HTTP Endpoint's Files item) as a Uint8Array. Bytes cannot leave the script: convert them with bytesToString or bytesToBase64 first.", "Uint8Array"),
+        (JavaScriptBuiltInFunctions.BytesToString, ["bytes"], "The UTF-8 text of bytes (a Uint8Array or an array of integers 0-255).", "String"),
+        (JavaScriptBuiltInFunctions.BytesFromString, ["text"], "The UTF-8 bytes of text, as a Uint8Array.", "Uint8Array"),
+        (JavaScriptBuiltInFunctions.BytesToBase64, ["bytes"], "The standard Base64 of bytes (a Uint8Array or an array of integers 0-255).", "String"),
+        (JavaScriptBuiltInFunctions.BytesFromBase64, ["base64"], "The bytes of standard Base64, as a Uint8Array; invalid Base64 fails.", "Uint8Array"),
     ];
 
     public ExpressionToolingCapabilities DeclaredCapabilities { get; } = new(

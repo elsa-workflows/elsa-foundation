@@ -16,7 +16,7 @@ namespace Elsa.Expressions.JavaScript.Jint.Tests;
 /// pinned read their pinned value; a computed name goes through the host's recorded lookup; there are no generated
 /// <c>get&lt;Name&gt;()</c> accessors.
 /// </summary>
-public sealed class VariablesRootEvaluationTests
+public sealed partial class VariablesRootEvaluationTests
 {
     [Fact]
     public async Task A_pinned_read_reads_its_value_through_every_literal_form()

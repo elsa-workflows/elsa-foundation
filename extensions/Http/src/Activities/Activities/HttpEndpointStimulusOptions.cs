@@ -23,8 +23,12 @@ public sealed record HttpEndpointStimulusOptions(
     string? Policy = null,
     TimeSpan? RequestTimeout = null,
     long? RequestSizeLimit = null,
-    ResponseMode ResponseMode = ResponseMode.Async)
+    ResponseMode ResponseMode = ResponseMode.Async,
+    HttpEndpointUploadLimits? Upload = null)
 {
+    /// <summary>The upload limits (spec 1247), never null.</summary>
+    public HttpEndpointUploadLimits UploadLimits => Upload ?? HttpEndpointUploadLimits.None;
+
     /// <summary>An options value with every option at its compatibility default.</summary>
     public static readonly HttpEndpointStimulusOptions None = new();
 
@@ -52,6 +56,7 @@ public sealed record HttpEndpointStimulusOptions(
             metadata[HttpEndpointRouting.RequestSizeLimitMetadataKey] = sizeLimit.ToString(CultureInfo.InvariantCulture);
 
         metadata[HttpEndpointRouting.ResponseModeMetadataKey] = ResponseMode.ToString();
+        UploadLimits.WriteTo(metadata);
 
         return metadata;
     }
@@ -82,11 +87,16 @@ public sealed record HttpEndpointStimulusOptions(
         long? minSizeLimit = null;
         TimeSpan? minTimeout = null;
         var responseMode = ResponseMode.Async;
+        var uploads = new List<HttpEndpointUploadLimits>();
 
         foreach (var metadata in metadataPerBookmark)
         {
             var options = FromMetadata(metadata);
             authorizeAny |= options.Authorize;
+
+            // Every waiting bookmark's upload limits must pass (fail closed), like the other enforcement fields.
+            if (!options.UploadLimits.IsNone)
+                uploads.Add(options.UploadLimits);
 
             if (!string.IsNullOrWhiteSpace(options.Policy))
                 policies.Add(options.Policy);
@@ -101,7 +111,7 @@ public sealed record HttpEndpointStimulusOptions(
                 responseMode = ResponseMode.Sync;
         }
 
-        return new MergedHttpEndpointOptions(authorizeAny, policies, minSizeLimit, minTimeout, responseMode);
+        return new MergedHttpEndpointOptions(authorizeAny, policies, minSizeLimit, minTimeout, responseMode, uploads);
     }
 
     /// <summary>
@@ -134,7 +144,8 @@ public sealed record HttpEndpointStimulusOptions(
                 && Enum.TryParse<ResponseMode>(responseMode, ignoreCase: false, out var parsedResponseMode)
                 && Enum.IsDefined(parsedResponseMode)
                     ? parsedResponseMode
-                    : ResponseMode.Async);
+                    : ResponseMode.Async,
+            Upload: HttpEndpointUploadLimits.ReadFrom(metadata) is { IsNone: false } upload ? upload : null);
     }
 }
 
@@ -159,8 +170,24 @@ public sealed record MergedHttpEndpointOptions(
     IReadOnlyCollection<string> Policies,
     long? RequestSizeLimit,
     TimeSpan? RequestTimeout,
-    ResponseMode ResponseMode = ResponseMode.Async)
+    ResponseMode ResponseMode = ResponseMode.Async,
+    IReadOnlyList<HttpEndpointUploadLimits>? Uploads = null)
 {
+    /// <summary>
+    /// Checks the uploaded files against every set of upload limits that applies (spec 1247): the claimant's, or each
+    /// matching waiting bookmark's. Returns the first rejection, or null.
+    /// </summary>
+    public HttpEndpointUploadRejection? CheckUploads(IReadOnlyList<Elsa.Primitives.Models.WorkflowFile> files)
+    {
+        foreach (var limits in Uploads ?? [])
+        {
+            if (limits.Check(files) is { } rejection)
+                return rejection;
+        }
+
+        return null;
+    }
+
     /// <summary>A merged view with no options set — the resume-only default when no waiting bookmark matched (Async).</summary>
     public static readonly MergedHttpEndpointOptions None = new(false, [], null, null);
 
@@ -177,6 +204,7 @@ public sealed record MergedHttpEndpointOptions(
             ? (IReadOnlyCollection<string>)[]
             : [options.Policy];
 
-        return new MergedHttpEndpointOptions(authorizeOverride, policies, options.RequestSizeLimit, options.RequestTimeout, options.ResponseMode);
+        return new MergedHttpEndpointOptions(authorizeOverride, policies, options.RequestSizeLimit, options.RequestTimeout, options.ResponseMode,
+            options.UploadLimits.IsNone ? [] : [options.UploadLimits]);
     }
 }

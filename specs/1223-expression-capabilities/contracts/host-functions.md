@@ -30,11 +30,23 @@ The capabilities and functions available to Elsa 4 JavaScript expressions under 
 | `stringToBase64(s)` | `(string) => string` | UTF-8 bytes → standard Base64 |
 | `stringFromBase64(s)` | `(string) => string` | standard Base64 → UTF-8 string; invalid Base64 fails the evaluation, invalid UTF-8 gives U+FFFD |
 
-**Contract tests**: each returns a string; `newShortGuid` for a fixed GUID equals Elsa 3's algorithm output; `parseGuid('{6F9619FF-8B86-D011-B42D-00CF4FC964FF}')` returns `6f9619ff-8b86-d011-b42d-00cf4fc964ff`; `stringFromBase64(stringToBase64(x)) === x` for UTF-8 `x`; no `toJson` global exists.
+**Added by [spec 1247](../../1247-http-file-upload/spec.md) D3** (not JSON in / JSON out: the engine installs them, and a byte array cannot leave a script):
+
+| Function | Signature (illustrative) | Behaviour |
+|---|---|---|
+| `fileToBytes(f)` | `(File) => Uint8Array` | The stored bytes of a file the script read; anything else fails the evaluation |
+| `bytesToString(b)` | `(Uint8Array \| number[]) => string` | UTF-8 decode, as Elsa 3 |
+| `bytesFromString(s)` | `(string) => Uint8Array` | UTF-8 encode, as Elsa 3 |
+| `bytesToBase64(b)` | `(Uint8Array \| number[]) => string` | Standard Base64, as Elsa 3 |
+| `bytesFromBase64(s)` | `(string) => Uint8Array` | Standard Base64 decode, as Elsa 3; invalid text fails the evaluation |
+
+**Contract tests**: each JSON built-in returns a string (the spec 1247 byte built-ins return a `Uint8Array` or take one: `bytesToString(bytesFromString(x)) === x`, `bytesFromBase64(bytesToBase64(b))` equals `b`); `newShortGuid` for a fixed GUID equals Elsa 3's algorithm output; `parseGuid('{6F9619FF-8B86-D011-B42D-00CF4FC964FF}')` returns `6f9619ff-8b86-d011-b42d-00cf4fc964ff`; `stringFromBase64(stringToBase64(x)) === x` for UTF-8 `x`; no `toJson` global exists.
 
 ## C4 — Refused functions
 
-Calling any of these is refused (at conversion for imported workflows; see the conversion contract): `bytesToString`, `bytesFromString`, `bytesToBase64`, `bytesFromBase64`, `streamToBytes`, `streamToBase64` (binary data is not a JSON value), `getConfig`, `getConfiguration` (deferred).
+Calling any of these is refused (at conversion for imported workflows; see the conversion contract): `streamToBytes`, `streamToBase64` (Elsa 4 scripts have no streams), `getConfig`, `getConfiguration` (deferred).
+
+**Superseded in part by [spec 1247](../../1247-http-file-upload/spec.md) D3:** `bytesToString`, `bytesFromString`, `bytesToBase64` and `bytesFromBase64` are built-ins with Elsa 3's behaviour, on `Uint8Array`s, beside the new `fileToBytes(file)`. The engine installs them itself, not as JSON host function declarations, and a byte array cannot leave a script. The Elsa 3 converter rewrites `streamToBytes(f.openReadStream())` to `fileToBytes(f)`.
 
 ## C5 — Registration (D-5, D-6, ADR 0083, ADR 0089)
 

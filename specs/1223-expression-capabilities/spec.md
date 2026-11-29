@@ -127,7 +127,7 @@ An author uses the built-in functions and expects them to behave the same in an 
 
 **Functions that remain unavailable**
 
-- **FR-013**: Byte and stream helpers (`bytesToString`, `bytesFromString`, `bytesToBase64`, `bytesFromBase64`, `streamToBytes`, `streamToBase64` — binary data, not JSON) and host-configuration access (`getConfig` / `getConfiguration`) MUST NOT be available in this spec. Configuration access is deferred to a later spec. Migration cost in the 36-definition JTest corpus: `getConfig` 0 uses; `getConfiguration` 1 use in 1 definition (`javascript-script-handler-functions`; Elsa 3 had only `getConfig`, so this call already failed there).
+- **FR-013**: Byte and stream helpers (`bytesToString`, `bytesFromString`, `bytesToBase64`, `bytesFromBase64`, `streamToBytes`, `streamToBase64` — binary data, not JSON) and host-configuration access (`getConfig` / `getConfiguration`) MUST NOT be available in this spec. Configuration access is deferred to a later spec. Migration cost in the 36-definition JTest corpus: `getConfig` 0 uses; `getConfiguration` 1 use in 1 definition (`javascript-script-handler-functions`; Elsa 3 had only `getConfig`, so this call already failed there). *Superseded in part by [spec 1247](../1247-http-file-upload/spec.md) D3: `bytesToString`, `bytesFromString`, `bytesToBase64` and `bytesFromBase64` are built-ins on `Uint8Array`s, beside `fileToBytes`; the stream helpers stay unavailable.*
 
 **Elsa 3 conversion**
 

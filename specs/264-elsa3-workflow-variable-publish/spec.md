@@ -83,7 +83,7 @@ Code Review approved PR #3180 with non-blocking notes. The maintainer settled th
   case-insensitive deserialize and camelCase re-serialize are not applied (`{"ID":1}` stays `ID`). That is a known,
   accepted difference for `Object` (Code Review, PR #3254).
 - **Resources are refused** with or without a starting value: `FormFile`, `IFormFile`, `Stream` and `byte[]` (also
-  `Byte` with the array flag), alone, as a collection element or as a CLR generic type argument. #3194 now covers them all. `HttpHeaders` is not a resource: it stays `Object` holding a JSON
+  `Byte` with the array flag), alone, as a collection element or as a CLR generic type argument. #3194 now covers them all. *Superseded in part by [spec 1247](../1247-http-file-upload/spec.md) D4: `FormFile`/`IFormFile` convert to the `File` kind; `Stream` and `byte[]` stay refused.* `HttpHeaders` is not a resource: it stays `Object` holding a JSON
   object.
 - **The diagnostic code stays** `ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE`, for workflow-level variables too.
 
@@ -94,7 +94,7 @@ Same throwaway method as the baseline, deleted afterwards.
 | Measure | Baseline | After |
 |---|---|---|
 | Definitions that convert end to end | 8 | 8 (the same eight) |
-| Workflow variables refused by the new rule | n/a | 1: `FormFiles` (`FormFile[]`, #3194) in http-endpoints, which already failed conversion. No corpus variable has a starting value |
+| Workflow variables refused by the new rule | n/a | 1: `FormFiles` (`FormFile[]`, #3194) in http-endpoints, which already failed conversion. *Superseded in part by [spec 1247](../1247-http-file-upload/spec.md) D4: `FormFile`/`IFormFile` convert to the `File` kind; `Stream` and `byte[]` stay refused.* No corpus variable has a starting value |
 | Converting definitions that publish | 2 | 2 |
 
 The 6 that still do not publish stop at the same first errors as in the baseline, all outside this unit. Publishing
@@ -164,7 +164,7 @@ This measurement does not claim general corpus acceptance or alter Elsa 4 runtim
   - Elsa 3 writes a list as `List<T>` and an array as `T[]`. When Elsa 4 knows `T`, the variable becomes `T` with
     collection kind List or Array, and every item converts to `T`.
   - A collection of a type Elsa 4 does not know (`FormFile[]`: uploaded files) is refused, with or without a starting
-    value. It needs its own spec: #3194.
+    value. It needs its own spec: #3194. *Superseded in part by [spec 1247](../1247-http-file-upload/spec.md) D4: `FormFile`/`IFormFile` convert to the `File` kind; `Stream` and `byte[]` stay refused.*
   - The starting value must be a valid JSON array. Anything else is refused with guidance showing the exact JSON array.
   - `ObjectDictionary` and `HttpHeaders` become `Object` holding a JSON object; anything else is refused.
   - This matches #3191's rule for Elsa 4 itself: a collection default is always a JSON array.

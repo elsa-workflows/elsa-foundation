@@ -1705,7 +1705,52 @@ public sealed class Elsa3ExpressionRewriter(
             "Elsa 4 expressions have no .NET types. Use newGuid() for a GUID, or Math.random() for a random number, in the Elsa 3 workflow before import.";
 
         private const string DataGuidance =
-            "Elsa 4 values are JSON and expressions have no byte or stream helpers. Move the conversion into an activity before import.";
+            "Elsa 4 scripts have no streams. Read an uploaded file's bytes as streamToBytes(file.openReadStream()), which converts to fileToBytes(file), or move the conversion into an activity, before import.";
+
+        private const string OpenReadStream = "openReadStream";
+
+        private static Elsa3ExpressionRewriteIssue OpenReadStreamUsage() => new(
+            Elsa3ImportDiagnosticCodes.DotNetMemberUsage,
+            "JavaScript uses an uploaded file's openReadStream() other than as streamToBytes(file.openReadStream()) or streamToBase64(file.openReadStream()). Elsa 4 scripts have no streams.",
+            "In the Elsa 3 workflow, read the bytes directly as streamToBytes(file.openReadStream()) (it converts to fileToBytes(file)) before import.");
+
+        /// <summary>
+        /// <c>streamToBytes(f.openReadStream())</c> becomes <c>fileToBytes(f)</c>, and <c>streamToBase64(f.openReadStream())</c>
+        /// becomes <c>bytesToBase64(fileToBytes(f))</c> (spec 1247 D4). It matches the call shape whatever <c>f</c> is: in an
+        /// Elsa 3 script only an uploaded file had <c>openReadStream()</c>, and when <c>f</c> is no file at run time,
+        /// <c>fileToBytes</c> fails naming itself, as Elsa 3 failed on the missing member.
+        /// </summary>
+        private bool TryConvertFileStreamRead(CallExpression call, Identifier callee)
+        {
+            if (callee.Name is not ("streamToBytes" or "streamToBase64") || call.Arguments.Count != 1 ||
+                call.Arguments[0] is not CallExpression
+                {
+                    Callee: MemberExpression { Computed: false, Property: Identifier { Name: OpenReadStream } } stream,
+                    Arguments.Count: 0
+                } ||
+                // A comma expression's parentheses are outside its range: moved into a call, it would become two arguments.
+                stream.Object is SequenceExpression)
+                return false;
+
+            if (IsDeclared(JavaScriptBuiltInFunctions.FileToBytes) || callee.Name == "streamToBase64" && IsDeclared(JavaScriptBuiltInFunctions.BytesToBase64))
+            {
+                Issues.Add(new Elsa3ExpressionRewriteIssue(
+                    Elsa3ImportDiagnosticCodes.AmbiguousReference,
+                    $"JavaScript declares '{JavaScriptBuiltInFunctions.FileToBytes}' or '{JavaScriptBuiltInFunctions.BytesToBase64}', the Elsa 4 built-ins the converter gives '{callee.Name}(file.openReadStream())'.",
+                    "Rename the declaration before import."));
+                VisitArguments(call);
+                return true;
+            }
+
+            var receiver = stream.Object;
+            var (prefix, suffix) = callee.Name == "streamToBytes"
+                ? ($"{JavaScriptBuiltInFunctions.FileToBytes}(", ")")
+                : ($"{JavaScriptBuiltInFunctions.BytesToBase64}({JavaScriptBuiltInFunctions.FileToBytes}(", "))");
+            Edits.Add(new SourceEdit(call.Start, receiver.Start, prefix));
+            Edits.Add(new SourceEdit(receiver.End, call.End, suffix));
+            Visit(receiver);
+            return true;
+        }
 
         private const string InstanceGuidance =
             "Elsa 4 expressions can read only the correlation ID and the instance ID of a workflow instance. Pass the value in as a workflow input, or move the operation into an activity, before import.";
@@ -1725,12 +1770,8 @@ public sealed class Elsa3ExpressionRewriter(
         {
             ["setOutcome"] = ("JavaScript calls 'setOutcome', which sets an Elsa 3 script outcome.", OutcomeGuidance),
             ["setOutcomes"] = ("JavaScript calls 'setOutcomes', which sets Elsa 3 script outcomes.", OutcomeGuidance),
-            ["bytesToString"] = ("JavaScript calls 'bytesToString'.", DataGuidance),
-            ["bytesFromString"] = ("JavaScript calls 'bytesFromString'.", DataGuidance),
-            ["bytesToBase64"] = ("JavaScript calls 'bytesToBase64'.", DataGuidance),
-            ["bytesFromBase64"] = ("JavaScript calls 'bytesFromBase64'.", DataGuidance),
-            ["streamToBytes"] = ("JavaScript calls 'streamToBytes'.", DataGuidance),
-            ["streamToBase64"] = ("JavaScript calls 'streamToBase64'.", DataGuidance),
+            ["streamToBytes"] = ("JavaScript calls 'streamToBytes' on something other than an uploaded file's openReadStream().", DataGuidance),
+            ["streamToBase64"] = ("JavaScript calls 'streamToBase64' on something other than an uploaded file's openReadStream().", DataGuidance),
             ["getConfig"] = ("JavaScript calls 'getConfig', which reads host configuration.",
                 "Pass the setting in as a workflow input before import."),
             ["getWorkflowDefinitionId"] = ("JavaScript calls 'getWorkflowDefinitionId'.", InstanceGuidance),
@@ -2192,6 +2233,14 @@ public sealed class Elsa3ExpressionRewriter(
                 return;
             }
 
+            // An uploaded file's stream outside the one form that converts (spec 1247 D4): Elsa 4 has no streams in scripts.
+            if (node is MemberExpression { Computed: false, Property: Identifier { Name: OpenReadStream } } stray)
+            {
+                Issues.Add(OpenReadStreamUsage());
+                Visit(stray.Object);
+                return;
+            }
+
             // A function the script declares itself is a local call, not an Elsa 3 host function.
             if (node is CallExpression call && call.Callee is Identifier callee && !IsDeclared(callee.Name))
             {
@@ -2329,6 +2378,10 @@ public sealed class Elsa3ExpressionRewriter(
                     Edits.Add(new SourceEdit(call.Start, call.End, $"args.{instance.Parameter}"));
                     return;
                 }
+
+                // Reading an uploaded file's bytes through its stream becomes the File built-in (spec 1247 D4).
+                if (TryConvertFileStreamRead(call, callee))
+                    return;
 
                 // An Elsa 3 custom function the host rebuilt as a prefixed Elsa 4 host function (#5664).
                 if (!NeverMatchedGlobals.Contains(callee.Name) && ReplacedGlobals.TryGetValue(callee.Name, out var replacements))
@@ -3389,6 +3442,9 @@ public sealed class Elsa3ExpressionRewriter(
                     break;
                 case Elsa3ScriptValueKind.Collection:
                     KnownDotNetValues[$"{root}.{name}"] = JavaScriptDotNetValueKind.Collection;
+                    break;
+                case Elsa3ScriptValueKind.File:
+                    KnownDotNetValues[$"{root}.{name}"] = JavaScriptDotNetValueKind.File;
                     break;
             }
 

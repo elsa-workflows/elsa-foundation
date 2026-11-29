@@ -23,6 +23,30 @@ public static class JavaScriptBuiltInFunctions
     /// </summary>
     public const string DeepClone = "deepClone";
 
+    /// <summary>
+    /// <c>fileToBytes(file)</c>: a File value's bytes as a <c>Uint8Array</c> (spec 1247 D3). Scripts read a file's bytes
+    /// only through it, so a later storage profile changes no script.
+    /// </summary>
+    public const string FileToBytes = "fileToBytes";
+
+    /// <summary><c>bytesToString(bytes)</c>: UTF-8 decode, as Elsa 3 (spec 1247 D3).</summary>
+    public const string BytesToString = "bytesToString";
+
+    /// <summary><c>bytesFromString(text)</c>: UTF-8 encode to a <c>Uint8Array</c>, as Elsa 3 (spec 1247 D3).</summary>
+    public const string BytesFromString = "bytesFromString";
+
+    /// <summary><c>bytesToBase64(bytes)</c>: standard Base64, as Elsa 3 (spec 1247 D3).</summary>
+    public const string BytesToBase64 = "bytesToBase64";
+
+    /// <summary><c>bytesFromBase64(text)</c>: standard Base64 decode to a <c>Uint8Array</c>, as Elsa 3 (spec 1247 D3).</summary>
+    public const string BytesFromBase64 = "bytesFromBase64";
+
+    /// <summary>
+    /// The built-ins that work on bytes. They exchange <c>Uint8Array</c>s, which are not JSON, so the engine installs
+    /// them itself rather than as host function declarations; a byte array cannot leave a script.
+    /// </summary>
+    public static IReadOnlyList<string> ByteFunctionNames { get; } = [FileToBytes, BytesToString, BytesFromString, BytesToBase64, BytesFromBase64];
+
     /// <summary>The read roots a script reads engine-owned values through (ADR 0089, ADR 0045 §5 D-5).</summary>
     public static IReadOnlyList<string> ReadRoots { get; } = ["variables", "input", "activities", "workflow", "args"];
 
@@ -30,6 +54,6 @@ public static class JavaScriptBuiltInFunctions
     public static IReadOnlySet<string> Names { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         NewGuid, NewGuidString, GetGuidString, NewShortGuid, GetShortGuid, ParseGuid, StringToBase64, StringFromBase64,
-        DeepClone,
+        DeepClone, FileToBytes, BytesToString, BytesFromString, BytesToBase64, BytesFromBase64,
     };
 }

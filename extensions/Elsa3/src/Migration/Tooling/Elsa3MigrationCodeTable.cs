@@ -81,8 +81,10 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.DuplicateInputBinding] = Patch,
         [Elsa3ActivityDiagnosticCodes.DispatchInputUndeclared] = Patch,
         // ELS3-BEHAVIOUR-* are Reconsider warnings; the remedy applies only if one is ever emitted at Error.
+        // Retired by spec 1247 FR-012; kept, as every retired code is.
         [Elsa3ActivityDiagnosticCodes.FormPostNotParsed] = Patch,
         [Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome] = Patch,
+        [Elsa3ActivityDiagnosticCodes.UploadAboveInline] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle] = Patch,
         [Elsa3ActivityDiagnosticCodes.DispatchInputNames] = Patch,
         [Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated] = Patch,

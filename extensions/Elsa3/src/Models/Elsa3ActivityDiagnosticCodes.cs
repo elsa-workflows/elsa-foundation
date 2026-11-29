@@ -145,11 +145,20 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string BulkDispatchChildResultRead = "ELS3-ACTIVITY-BULK-DISPATCH-CHILD-RESULT-READ";
 
-    /// <summary>HttpEndpoint.ParsedContent: Elsa 4 does not parse form posts, and text becomes a string.</summary>
-    public const string FormPostNotParsed = "ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED";
-
     /// <summary>HttpEndpoint.RequestSizeLimit: an oversized request has no outcome in Elsa 4.</summary>
     public const string RequestSizeNoOutcome = "ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME";
+
+    /// <summary>
+    /// Retired 2026-11-29 (spec 1247 FR-012): HttpEndpoint.ParsedContent holds a form post's fields, so nothing raises it.
+    /// Kept, never reused.
+    /// </summary>
+    public const string FormPostNotParsed = "ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED";
+
+    /// <summary>
+    /// HttpEndpoint that takes files with a RequestSizeLimit or FileSizeLimit above Elsa 4's default inline bound (1 MiB):
+    /// the limit is kept, and such uploads become that much durable workflow state (spec 1247 D7).
+    /// </summary>
+    public const string UploadAboveInline = "ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE";
 
     /// <summary>SendHttpRequest outcomes: Done no longer co-fires, and non-2xx goes to Failed.</summary>
     public const string HttpOutcomeSingle = "ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE";
