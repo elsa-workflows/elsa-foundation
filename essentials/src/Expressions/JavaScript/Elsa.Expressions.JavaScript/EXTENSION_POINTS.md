@@ -172,7 +172,9 @@ with portable expression evaluation.
   functions reading a variable (spec 1222 FR-034); `Write(value,
   path)` converts a value leaving the evaluation, writing an unchanged entered value from its original JSON and
   reporting the lossy entered numbers the written JSON carries; `TryFindLoss(double)` serves host-function argument
-  checks. `Warnings` exposes boundary diagnostics for omitted undefined properties, null array positions and
+  checks; `TryGetFileContent(value, out content)` gives the stored bytes of a file the evaluation entered, for
+  `fileToBytes` (`JavaScriptByteFunctions`): the JSON profile projects a stored `File` without its `content` and writes
+  a file the script read back with it (spec 1247 D3). A bridge that does not project files keeps its default (false). `Warnings` exposes boundary diagnostics for omitted undefined properties, null array positions and
   non-finite numbers, with value-free paths; callers apply the evaluation's protection before retaining them.
   Script activities and JavaScript input expressions use the same bridge (D-15).
 - **Implementation:** `CopyComparePatchValueBridge` (internal), registered with `TryAddSingleton` by `JintFeature`.

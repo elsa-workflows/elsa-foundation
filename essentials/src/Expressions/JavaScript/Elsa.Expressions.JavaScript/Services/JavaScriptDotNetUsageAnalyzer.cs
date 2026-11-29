@@ -39,13 +39,13 @@ internal sealed class JavaScriptDotNetUsageAnalyzer(IEnumerable<JavaScriptHostFu
         "propertyIsEnumerable",
     };
 
+    // The IFormFile members an Elsa 4 File value carries under the same camelCase name (spec 1247 D1).
+    private static readonly HashSet<string> FileMembers = new(StringComparer.Ordinal) { "name", "fileName", "contentType", "length" };
+
     /// <summary>
     /// .NET members of a list or dictionary with no JavaScript counterpart: in Elsa 3 <c>items.Count</c> was the count,
     /// in Elsa 4 it reads <c>undefined</c>.
     /// </summary>
-    // The IFormFile members an Elsa 4 File value carries under the same camelCase name (spec 1247 D1).
-    private static readonly HashSet<string> FileMembers = new(StringComparer.Ordinal) { "name", "fileName", "contentType", "length" };
-
     private static readonly HashSet<string> DotNetCollectionMembers = new(StringComparer.Ordinal)
     {
         "Count", "Keys", "Values", "Capacity", "Comparer", "IsReadOnly", "IsFixedSize", "IsSynchronized", "SyncRoot",

@@ -60,7 +60,7 @@ internal static class HttpEndpointRequestModelReader
             {
                 body = Encoding.UTF8.GetString(bytes);
                 if (IsUrlEncodedForm(context.Request.ContentType))
-                    form = ToArrays(new FormReader(body).ReadForm());
+                    form = ReadUrlEncoded(body);
             }
         }
 
@@ -143,6 +143,26 @@ internal static class HttpEndpointRequestModelReader
         return (
             fields.Count == 0 ? null : fields.ToDictionary(item => item.Key, item => item.Value.ToArray(), StringComparer.Ordinal),
             files.Count == 0 ? null : files);
+    }
+
+    // The body is already bounded by the request size limit, so the reader's own count and length limits are lifted: a
+    // form Elsa 3 parsed is parsed. Text the reader still refuses keeps its body, without fields, as before spec 1247.
+    private static Dictionary<string, string[]>? ReadUrlEncoded(string body)
+    {
+        try
+        {
+            using var reader = new FormReader(body)
+            {
+                ValueCountLimit = int.MaxValue,
+                KeyLengthLimit = int.MaxValue,
+                ValueLengthLimit = int.MaxValue
+            };
+            return ToArrays(reader.ReadForm());
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
     }
 
     private static Dictionary<string, string[]>? ToArrays(Dictionary<string, StringValues> form) =>

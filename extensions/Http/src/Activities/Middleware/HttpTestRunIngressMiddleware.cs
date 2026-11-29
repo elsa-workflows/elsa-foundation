@@ -216,7 +216,7 @@ internal sealed class HttpTestRunIngressMiddleware(
 
         if (authoredOptions.UploadLimits.Check(requestModel.Files ?? []) is { } rejection)
         {
-            await HttpEndpointUploadResponse.WriteAsync(context, rejection);
+            await HttpEndpointUploadRefusalWriter.WriteAsync(context, rejection);
             return;
         }
 

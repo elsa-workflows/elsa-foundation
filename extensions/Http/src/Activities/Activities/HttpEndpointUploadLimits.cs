@@ -48,11 +48,11 @@ public sealed record HttpEndpointUploadLimits(
             return new(413, $"The maximum file size allowed is {limit.ToString(CultureInfo.InvariantCulture)} bytes.");
 
         if (AllowedFileExtensions.Count > 0 &&
-            !files.All(file => AllowedFileExtensions.Contains(Path.GetExtension(file.FileName), StringComparer.OrdinalIgnoreCase)))
+            !files.All(file => AllowedFileExtensions.Contains(Extension(file.FileName), StringComparer.OrdinalIgnoreCase)))
             return new(415, $"Only the following file extensions are allowed: {string.Join(", ", AllowedFileExtensions)}");
 
         if (BlockedFileExtensions.Count > 0 &&
-            files.Any(file => BlockedFileExtensions.Contains(Path.GetExtension(file.FileName), StringComparer.OrdinalIgnoreCase)))
+            files.Any(file => BlockedFileExtensions.Contains(Extension(file.FileName), StringComparer.OrdinalIgnoreCase)))
             return new(415, $"The following file extensions are not allowed: {string.Join(", ", BlockedFileExtensions)}");
 
         if (AllowedMimeTypes.Count > 0 &&
@@ -93,6 +93,9 @@ public sealed record HttpEndpointUploadLimits(
 
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(FileSizeLimit, AllowedFileExtensions.Count, BlockedFileExtensions.Count, AllowedMimeTypes.Count);
+
+    // Windows drops trailing dots and spaces when it saves a file, so "evil.exe." and "evil.exe " are ".exe".
+    private static string Extension(string fileName) => Path.GetExtension(fileName.TrimEnd('.', ' '));
 
     private static IReadOnlyList<string> Clean(IEnumerable<string>? values) =>
         values?.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()).ToArray() ?? [];

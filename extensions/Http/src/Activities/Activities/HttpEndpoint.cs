@@ -143,7 +143,11 @@ public sealed class HttpEndpoint :
     private HttpEndpointResult BuildResult(HttpRequestModel request)
     {
         var files = request.Files ?? [];
-        return new HttpEndpointResult(request, request.RouteData, DeriveParsedContent(request), files, files.Count > 0 ? files[0] : null);
+        // The files are their own output, so the Request output does not hold their bytes a second time.
+        var withoutFiles = request.Files is null
+            ? request
+            : new HttpRequestModel(request.Path, request.Method, request.Headers, request.Query, request.Body, request.RouteData, request.Form);
+        return new HttpEndpointResult(withoutFiles, request.RouteData, DeriveParsedContent(request), files, files.Count > 0 ? files[0] : null);
     }
 
     private JsonElement? DeriveParsedContent(HttpRequestModel request)
@@ -151,6 +155,8 @@ public sealed class HttpEndpoint :
         // Form content: the fields, a single value as a string and several as an array, as Elsa 3 did (spec 1247 D5).
         if (request.Form is { } form)
             return FormFields(form);
+        if (IsFormContent(GetContentType(request.Headers)))
+            return FormFields(new Dictionary<string, IReadOnlyList<string>>());
 
         if (string.IsNullOrEmpty(request.Body))
             return null;
@@ -164,6 +170,13 @@ public sealed class HttpEndpoint :
         foreach (var (name, values) in form)
             fields[name] = values.Count == 1 ? values[0] : values.ToArray();
         return JsonSerializer.SerializeToElement(fields, Elsa.Serialization.Core.JsonBaseline.Options);
+    }
+
+    private static bool IsFormContent(string? contentType)
+    {
+        var mediaType = contentType?.Split(';')[0].Trim();
+        return string.Equals(mediaType, "multipart/form-data", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(mediaType, "application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase);
     }
 
     private string[] EffectiveMethods() =>

@@ -55,6 +55,9 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         // apart from the origin it is written from, so an unchanged file compares equal and still leaves with its bytes.
         private readonly Dictionary<ObjectInstance, JsonElement> _files = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<ObjectInstance, JsonElement> _comparisons = new(ReferenceEqualityComparer.Instance);
+        // The markers standing for a changed file: their members are as the script holds them, still carrying undefined and
+        // infinity markers, so they are written member by member (FileMarker).
+        private readonly HashSet<string> _fileMarkers = new(StringComparer.Ordinal);
         private readonly Dictionary<ObjectInstance, string> _originPaths = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<string, string> _markerPaths = new(StringComparer.Ordinal);
         private readonly List<JavaScriptLossyNumber> _exact = [];
@@ -357,7 +360,10 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         private void Forget(Dictionary<string, JsonElement> markers)
         {
             foreach (var marker in markers.Keys)
+            {
                 _markerPaths.Remove(marker);
+                _fileMarkers.Remove(marker);
+            }
         }
 
         // The marker standing for an unchanged entered object, or null to serialize it. A file the script read always gets
@@ -411,7 +417,34 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
 
             var marker = _markerPrefix + (_markerCount++).ToString(CultureInfo.InvariantCulture);
             _currentMarkers![marker] = written;
+            _fileMarkers.Add(marker);
             return marker;
+        }
+
+        // A changed file's members as the script holds them, written as WriteMarked writes an object's: an undefined member
+        // dropped (or null), an infinite number null with its loss, and the stored content kept.
+        private void WriteChangedFile(
+            JsonElement file,
+            string path,
+            string? arrayPath,
+            Utf8JsonWriter writer,
+            List<JavaScriptPrecisionLoss> losses,
+            IReadOnlyDictionary<string, JsonElement> markers)
+        {
+            writer.WriteStartObject();
+            foreach (var property in file.EnumerateObject())
+            {
+                if (IsUndefinedMarker(property.Value) && !_undefinedAsNull)
+                {
+                    Warn("VF-UNDEF-002", ValuePaths.Member(path, property.Name), "An undefined object property was dropped.");
+                    continue;
+                }
+
+                writer.WritePropertyName(property.Name);
+                WriteMarked(property.Value, ValuePaths.Member(path, property.Name), arrayPath, writer, losses, markers);
+            }
+
+            writer.WriteEndObject();
         }
 
         private const string FileContentMember = "content";
@@ -721,6 +754,9 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                     else
                         Warn("VF-NUM-001", path, "A computed non-finite number became null.");
                     writer.WriteNullValue();
+                    break;
+                case JsonValueKind.String when markers.TryGetValue(element.GetString()!, out var origin) && _fileMarkers.Contains(element.GetString()!):
+                    WriteChangedFile(origin, path, arrayPath, writer, losses, markers);
                     break;
                 case JsonValueKind.String when markers.TryGetValue(element.GetString()!, out var origin):
                     origin.WriteTo(writer);

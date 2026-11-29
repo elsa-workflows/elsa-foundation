@@ -19,11 +19,12 @@
   Tests in `extensions/Http/tests/Activities/Tests`.
 - [x] T006 Add the four limit inputs on `HttpEndpoint`. Carry them in `HttpEndpointStimulusOptions` and
   `MergedHttpEndpointOptions`, with the metadata keys in `HttpEndpointRouting`. Test the round-trip and the merge.
-- [x] T007 `HttpEndpointUploadRules`: Elsa 3's order, statuses and messages. Call it from `HttpEndpointMiddleware`,
-  `HttpTestRunIngressMiddleware` and `StandaloneHttpTriggerMiddleware`. Middleware tests: no dispatch on rejection.
+- [x] T007 `HttpEndpointUploadLimits`: Elsa 3's order, statuses and messages. Call it from `HttpEndpointMiddleware`,
+  and `HttpTestRunIngressMiddleware`; `StandaloneHttpTriggerMiddleware` keeps refusing multipart with 400 (D5).
+  Middleware tests: no dispatch on rejection, claimant and resume-only.
 - [x] T008 `HttpEndpointResult`: the `Files`/`File` outputs, and form-field `ParsedContent` in `HttpEndpoint`. Test it.
-- [x] T009 Integration test: an Elsa 4 workflow captures `Files` into a `File[]` variable, suspends, resumes and reads
-  the bytes (US1 #5).
+- [x] T009 Integration test: a workflow captures `Files` into a `File[]` variable, suspends at a mid-flow endpoint,
+  resumes on a second request and reads the bytes (US1 #5; `HttpFormFilesTests`, through the converter).
 
 ## Phase 3: JavaScript (US1)
 

@@ -67,6 +67,26 @@ public sealed class ScriptFileProjectionTests
         Assert.Equal("aMOpbGxv", written[2].GetProperty("content").GetString());
     }
 
+    [Theory]
+    [InlineData("variables.upload.name = undefined; return 1;", "name", false)]
+    [InlineData("variables.upload.length = 1 / 0; return 1;", "length", true)]
+    [InlineData("variables.copy = [variables.upload]; variables.copy[0].fileName = undefined; return 1;", "fileName", false)]
+    public async Task A_changed_file_member_is_written_as_any_object_member_is(string source, string member, bool asNull)
+    {
+        var (session, _) = await RunAsync(source);
+
+        foreach (var (_, value) in session.Writes)
+        {
+            // A leaked bridge marker would leave the member present as a string.
+            var file = value!.Value.ValueKind == JsonValueKind.Array ? value.Value[0] : value.Value;
+            Assert.Equal("aMOpbGxv", file.GetProperty("content").GetString());
+            Assert.Equal(asNull, file.TryGetProperty(member, out var written) && written.ValueKind == JsonValueKind.Null);
+            if (!asNull)
+                Assert.False(file.TryGetProperty(member, out _));
+        }
+        Assert.NotEmpty(session.Writes);
+    }
+
     [Fact]
     public async Task A_file_returned_keeps_its_content()
     {

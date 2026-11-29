@@ -5,6 +5,7 @@ using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Models;
 using Elsa.Activities.Testing;
 using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.AspNetCore.Http;
 using Xunit;
@@ -138,6 +139,49 @@ public sealed partial class HttpEndpointMiddlewareTests
 
         Assert.Equal(StatusCodes.Status202Accepted, context.Response.StatusCode);
         Assert.Single(router.Requests);
+    }
+
+    [Fact]
+    public async Task ResumeOnly_BookmarkUploadLimits_AreEnforced_BeforeDispatch()
+    {
+        // No trigger claimant: the waiting bookmark's metadata carries the endpoint's upload limits, checked as a
+        // claimant's are.
+        var router = RecordingStimulusRouter.WithOutcomes(
+            resumes: new[] { new StimulusResumeOutcome("wf-1", BookmarkResumeDispatchStatus.Dispatched) });
+        var bookmarks = await BookmarkLookupWith(WaitingBookmark("wf-1", "upload", "POST",
+            upload: HttpEndpointUploadLimits.From(null, [".txt"], null, null)));
+        var middleware = Middleware(router, new InMemoryWorkflowTriggerBindingStore(), "upload", bookmarkLookup: bookmarks);
+        var context = await MultipartContext("/workflows/http/upload", ("doc", "note.xml", "application/xml", "<note/>"));
+
+        await middleware.InvokeAsync(context, _ => Task.CompletedTask);
+
+        Assert.Equal(StatusCodes.Status415UnsupportedMediaType, context.Response.StatusCode);
+        Assert.Empty(router.Requests);
+    }
+
+    [Theory]
+    [InlineData("evil.exe.")]
+    [InlineData("evil.EXE ")]
+    public void A_trailing_dot_or_space_does_not_hide_a_blocked_extension(string fileName)
+    {
+        var limits = HttpEndpointUploadLimits.From(null, null, [".exe"], null);
+
+        Assert.Equal(415, limits.Check([WorkflowFile.FromBytes("doc", fileName, "application/octet-stream", [1])])!.StatusCode);
+    }
+
+    [Fact]
+    public async Task UrlEncodedForm_WithManyFields_IsStillAccepted()
+    {
+        var router = new RecordingStimulusRouter(StimulusStartOutcome.Started("binding-1", "artifact-1", "wf-exec-1"));
+        var store = await StoreWith(Binding("artifact-1", "form", "POST"));
+        var middleware = Middleware(router, store, "form");
+        var body = string.Join("&", Enumerable.Range(0, 1500).Select(index => $"f{index}=v"));
+        var context = NewContext("/workflows/http/form", "POST", body: body, contentType: "application/x-www-form-urlencoded");
+
+        await middleware.InvokeAsync(context, _ => Task.CompletedTask);
+
+        Assert.Equal(StatusCodes.Status202Accepted, context.Response.StatusCode);
+        Assert.Equal(1500, Assert.Single(router.Requests).Input!.Value.GetProperty("form").EnumerateObject().Count());
     }
 
     private static async Task<DefaultHttpContext> MultipartContext(

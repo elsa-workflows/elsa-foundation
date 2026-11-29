@@ -124,13 +124,17 @@ script profile projects a file without `content`: a script reading the value abo
   members and no others is treated as a file.
 - **Writing one back.** A file the script read keeps its stored bytes when it leaves the script: written back
   unchanged, or with another member changed (`f.name = "x"`), it is written with its stored `content`, inside a list
-  or object too. A script that sets `content` on a file it read fails the evaluation.
+  or object too. A file whose member the script set to `undefined` or a non-finite number is written as any object
+  is: the member dropped, or `null` with its loss reported. A script that sets `content` on a file it read fails the
+  evaluation when that file leaves the script. A file the script adds or deletes a member of keeps its bytes but no
+  longer has the file shape, so it is no file the next time it enters a script.
 - **Building one.** A script cannot create a file. Writing an object with the stored file shape that the script did
   not read as a file fails the evaluation; an object of the projected shape (no `content`) written to a `File`
   variable fails its type check. Files come from activity outputs (HttpEndpoint `Files` and `File` here). A
   registered function that produces files is a later addition; it would return the stored shape, which enters the
   script projected like any other file.
-- **Host functions.** A file passed to a host function arrives as the script sees it, without `content`.
+- **Host functions.** A file passed to a host function arrives as the script sees it, without `content`. So does a
+  copy made with `deepClone`, a host function: the copy is plain JSON without bytes, not a file.
 
 Bytes come from built-in functions, available in input bindings and in Run JavaScript alike (spec 1223 C1):
 
@@ -170,11 +174,12 @@ The rewrite matches the call shape, whatever the receiver `f` is. In an Elsa 3 s
 always trace `f` (the corpus reads it as `formFiles[i]` in a loop). If `f` is not a file at run time, `fileToBytes`
 fails with a message naming it, which is what Elsa 3 did when the member was missing.
 
-Refused with `VF-IMP-012`, as today:
+Refused:
 
-- `openReadStream()` anywhere else, for example `const s = f.openReadStream(); streamToBytes(s)`;
-- a `streamToBytes`/`streamToBase64` call whose argument is not `<expression>.openReadStream()`;
-- another `IFormFile` member on a value the converter knows is a file (a variable or output of that type, or a
+- `openReadStream()` anywhere else, for example `const s = f.openReadStream(); streamToBytes(s)`: `VF-IMP-012`;
+- a `streamToBytes`/`streamToBase64` call whose argument is not `<expression>.openReadStream()` (or whose receiver is a
+  comma expression): `ELS3-JS-HOST-FUNCTION-MISSING`, as today, so a host that rebuilt the function still takes it over;
+- `VF-IMP-012` for another `IFormFile` member on a value the converter knows is a file (a variable or output of that type, or a
   `const`/`let` alias of one): `headers`, `contentDisposition`, `copyTo(...)`, `openReadStream` read without a call.
 
 A `File` array is a JSON array, so `formFiles.length`, `formFiles[i]` and the array methods work as on any array.
@@ -193,8 +198,10 @@ Base64 text in a `String` variable with `bytesToBase64` (both convert).
   request order); both stay off the wire when empty, so a request without form content is stored exactly as before.
   For `application/x-www-form-urlencoded`, `Body` keeps the text and `Form` gains the fields.
 - **Outputs.** HttpEndpoint gains `Files` (list of `File`, empty when none) and `File` (the first file, or `null`).
+  The `Request` output holds the request without its files, so the stored result carries the bytes in `Files` (and the
+  first file again in `File`), not a third time.
   For form content (`multipart/form-data` and `application/x-www-form-urlencoded`), `ParsedContent` is an object of
-  the form fields: a single value as a string, several as an array of strings, as Elsa 3 did. That retires
+  the form fields: a single value as a string, several as an array of strings, `{}` when there are none, as Elsa 3 did. That retires
   `ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED`.
 - **Limits.** `FileSizeLimit` (bytes, per file), `AllowedFileExtensions`, `BlockedFileExtensions` and
   `AllowedMimeTypes` are fixed at publish, like `RequestSizeLimit`, and travel with the endpoint options. The
@@ -313,8 +320,8 @@ suite's response.
 - **FR-009**: The converter MUST map `FormFile`/`IFormFile` variables (single, array, list) to `File`, and carry the
   HttpEndpoint `Files`, `File` and the four limit inputs.
 - **FR-010**: The converter MUST rewrite `streamToBytes(f.openReadStream())` and `streamToBase64(f.openReadStream())`
-  for a known file `f`, keep the `bytes*` helpers, and keep refusing every other `openReadStream()` or `IFormFile`
-  member use with `VF-IMP-012`.
+  whatever `f` is (D4), keep the `bytes*` helpers, refuse every other `openReadStream()` use and any other `IFormFile`
+  member of a known file with `VF-IMP-012`, and keep refusing other `streamToBytes`/`streamToBase64` calls as today.
 - **FR-011**: The converter MUST keep refusing `Stream` and `byte[]` variables, with guidance an Elsa 3 author can
   follow in Elsa 3.
 - **FR-012**: The converter MUST stop emitting `ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED`.

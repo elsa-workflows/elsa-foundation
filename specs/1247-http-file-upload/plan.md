@@ -71,8 +71,8 @@ pre-stable means no shims.
   - `HttpEndpointStimulusOptions` adds them. Its `ToMetadata`/`FromMetadata` use the keys `http:fileSizeLimit` and
     `http:allowedFileExtensions` / `http:blockedFileExtensions` / `http:allowedMimeTypes`, each a JSON string array.
   - `MergeForResume` takes the minimum size, the union of blocked extensions, and a list of allowed sets that must all
-    pass, so the merge fails closed.
-  - `HttpEndpointUploadRules` holds the checks: size, allowed extensions, blocked extensions, MIME, in that order, with
+    pass, so the merge fails closed. `HttpEndpointUploadRefusalWriter` writes the refusal.
+  - `HttpEndpointUploadLimits` holds the checks: size, allowed extensions, blocked extensions, MIME, in that order, with
     Elsa 3's messages.
   - The production middleware and the test-run ingress call it. A standalone trigger delivers only the parsed body,
     so it keeps refusing a multipart request with `400`.

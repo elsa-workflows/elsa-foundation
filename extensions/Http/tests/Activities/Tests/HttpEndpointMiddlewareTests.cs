@@ -1495,7 +1495,8 @@ public sealed partial class HttpEndpointMiddlewareTests
         bool authorize = false,
         string? policy = null,
         long? requestSizeLimit = null,
-        ResponseMode responseMode = ResponseMode.Async)
+        ResponseMode responseMode = ResponseMode.Async,
+        HttpEndpointUploadLimits? upload = null)
     {
         var hash = HttpEndpointStimulus.Hash(template, method);
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -1512,6 +1513,7 @@ public sealed partial class HttpEndpointMiddlewareTests
                 sizeLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (responseMode != ResponseMode.Async)
             metadata[Elsa.Http.Core.HttpEndpointRouting.ResponseModeMetadataKey] = responseMode.ToString();
+        upload?.WriteTo(metadata);
 
         return new BookmarkState(
             BookmarkId: $"http-endpoint:{workflowExecutionId}:{method.ToLowerInvariant()}",

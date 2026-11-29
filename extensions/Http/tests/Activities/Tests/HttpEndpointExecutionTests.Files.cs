@@ -31,6 +31,10 @@ public sealed partial class HttpEndpointExecutionTests
         var file = await CompletionProjectionAsync(harness, "File");
         Assert.Equal("mock-data-xml", file.GetProperty("name").GetString());
 
+        // The Request output does not repeat the files' bytes.
+        var request = await ResultAsync(harness);
+        Assert.False(request.TryGetProperty("files", out _));
+
         var parsed = await ParsedContentAsync(harness);
         Assert.Equal("Bob", parsed.GetProperty("owner").GetString());
         Assert.Equal(["a", "b"], parsed.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()));
@@ -47,6 +51,22 @@ public sealed partial class HttpEndpointExecutionTests
 
         Assert.Empty((await CompletionProjectionAsync(harness, "Files")).EnumerateArray());
         Assert.Equal(JsonValueKind.Null, (await CompletionProjectionAsync(harness, "File")).ValueKind);
+    }
+
+    [Fact]
+    public async Task A_multipart_post_without_fields_has_empty_ParsedContent()
+    {
+        await using var harness = NewHarness();
+        var request = new HttpRequestModel("upload", "POST",
+            new Dictionary<string, string[]> { ["Content-Type"] = ["multipart/form-data; boundary=x"] },
+            new Dictionary<string, string[]>(), Body: null, Files: [Xml]);
+        var run = await harness.RunAsync(NewEndpointExecutable("upload", canStartWorkflow: true),
+            Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(request), triggerNodeId: NodeId);
+        run.AssertWorkflowCompleted();
+
+        var parsed = await ParsedContentAsync(harness);
+        Assert.Equal(JsonValueKind.Object, parsed.ValueKind);
+        Assert.Empty(parsed.EnumerateObject());
     }
 
     [Fact]

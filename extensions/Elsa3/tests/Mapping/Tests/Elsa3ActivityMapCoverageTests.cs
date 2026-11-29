@@ -362,7 +362,9 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.BulkDispatchItemInputs,
             Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite,
             // Spec 1247 D7: the HttpEndpoint rewrite raises the upload-limit warning when a limit is above the inline bound.
-            Elsa3ActivityDiagnosticCodes.UploadAboveInline
+            Elsa3ActivityDiagnosticCodes.UploadAboveInline,
+            // Retired by spec 1247 FR-012: kept, never raised.
+            Elsa3ActivityDiagnosticCodes.FormPostNotParsed
         ];
 
         Assert.All(declared, code => Assert.Contains(code, codes));

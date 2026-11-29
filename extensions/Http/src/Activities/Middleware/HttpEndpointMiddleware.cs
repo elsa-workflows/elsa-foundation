@@ -274,7 +274,7 @@ public sealed class HttpEndpointMiddleware(
         // Upload limits are checked before dispatch, so a refused upload never starts or resumes a workflow (spec 1247).
         if (endpointOptions.CheckUploads(requestModel.Files ?? []) is { } rejection)
         {
-            await HttpEndpointUploadResponse.WriteAsync(context, rejection);
+            await HttpEndpointUploadRefusalWriter.WriteAsync(context, rejection);
             return;
         }
 

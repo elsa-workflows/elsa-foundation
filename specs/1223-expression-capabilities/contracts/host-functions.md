@@ -30,6 +30,16 @@ The capabilities and functions available to Elsa 4 JavaScript expressions under 
 | `stringToBase64(s)` | `(string) => string` | UTF-8 bytes → standard Base64 |
 | `stringFromBase64(s)` | `(string) => string` | standard Base64 → UTF-8 string; invalid Base64 fails the evaluation, invalid UTF-8 gives U+FFFD |
 
+**Added by [spec 1247](../../1247-http-file-upload/spec.md) D3** (not JSON in / JSON out: the engine installs them, and a byte array cannot leave a script):
+
+| Function | Signature (illustrative) | Behaviour |
+|---|---|---|
+| `fileToBytes(f)` | `(File) => Uint8Array` | The stored bytes of a file the script read; anything else fails the evaluation |
+| `bytesToString(b)` | `(Uint8Array \| number[]) => string` | UTF-8 decode, as Elsa 3 |
+| `bytesFromString(s)` | `(string) => Uint8Array` | UTF-8 encode, as Elsa 3 |
+| `bytesToBase64(b)` | `(Uint8Array \| number[]) => string` | Standard Base64, as Elsa 3 |
+| `bytesFromBase64(s)` | `(string) => Uint8Array` | Standard Base64 decode, as Elsa 3; invalid text fails the evaluation |
+
 **Contract tests**: each returns a string; `newShortGuid` for a fixed GUID equals Elsa 3's algorithm output; `parseGuid('{6F9619FF-8B86-D011-B42D-00CF4FC964FF}')` returns `6f9619ff-8b86-d011-b42d-00cf4fc964ff`; `stringFromBase64(stringToBase64(x)) === x` for UTF-8 `x`; no `toJson` global exists.
 
 ## C4 — Refused functions

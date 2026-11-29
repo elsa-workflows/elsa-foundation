@@ -1728,7 +1728,9 @@ public sealed class Elsa3ExpressionRewriter(
                 {
                     Callee: MemberExpression { Computed: false, Property: Identifier { Name: OpenReadStream } } stream,
                     Arguments.Count: 0
-                })
+                } ||
+                // A comma expression's parentheses are outside its range: moved into a call, it would become two arguments.
+                stream.Object is SequenceExpression)
                 return false;
 
             if (IsDeclared(JavaScriptBuiltInFunctions.FileToBytes) || callee.Name == "streamToBase64" && IsDeclared(JavaScriptBuiltInFunctions.BytesToBase64))
