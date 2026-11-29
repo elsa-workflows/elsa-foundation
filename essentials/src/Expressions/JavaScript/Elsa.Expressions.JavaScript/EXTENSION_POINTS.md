@@ -96,9 +96,11 @@ with portable expression evaluation.
 - **Contract:** `Analyze(source, scriptBody, context)` refuses, quoting the expression:
   - a reference to a catalogued .NET type (`new Uri(s)`, `Enumerable.Range(…)`);
   - an invocation of a PascalCase member on a value the script did not define (`items.Where(f)`);
-  - with a `JavaScriptDotNetUsageContext` (the Elsa 3 converter), member use on a value that was a live .NET object.
+  - with a `JavaScriptDotNetUsageContext` (the Elsa 3 converter), member use on a value that was a live .NET object;
+  - with a context, a member other than `name`, `fileName`, `contentType` and `length` on a value of kind `File`, an
+    Elsa 3 uploaded file (spec 1247 D4), a call included.
 
-  It allows JSON property reads of any casing, calls on JavaScript globals and registered namespaces, members and names
+  It allows JSON property reads of any casing (except on a `File` value, above), calls on JavaScript globals and registered namespaces, members and names
   the script defines, and computed access.
 - **Implementation:** `JavaScriptDotNetUsageAnalyzer` (internal, Acornima), registered with `TryAdd` by `JavaScriptFeature`.
 - **Consumers:** `ScriptOutcomeValidator` (`Scripts/DotNetMemberUsage`), the expression tooling

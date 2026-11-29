@@ -106,6 +106,20 @@ public sealed class ScriptFileProjectionTests
     }
 
     [Fact]
+    public async Task A_changed_file_holding_a_non_plain_value_keeps_its_siblings()
+    {
+        // The Date makes the changed file fall back to the engine's serialization, which must not drop the markers of the
+        // values written before it.
+        var (session, _) = await RunAsync("variables.files[0].name = 'x'; variables.files[1].at = new Date(0); return 1;", variable: "files", value: Files);
+
+        var written = Assert.Single(session.Writes).Value!.Value;
+        Assert.Equal("x", written[0].GetProperty("name").GetString());
+        Assert.Equal("aMOpbGxv", written[0].GetProperty("content").GetString());
+        Assert.Equal("1970-01-01T00:00:00.000Z", written[1].GetProperty("at").GetString());
+        Assert.Equal("Qg==", written[1].GetProperty("content").GetString());
+    }
+
+    [Fact]
     public async Task A_sparse_array_with_a_huge_length_fails_without_allocating_it()
     {
         var exception = await Assert.ThrowsAsync<JavaScriptException>(() => RunAsync("const a = []; a.length = 4294967295; return bytesToBase64(a);"));

@@ -398,18 +398,27 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
 
             // Serialized with the current markers, so an entered value the script placed inside the file (another file
             // included) is still written from its stored JSON.
+            // Into markers of its own, merged afterwards: a serialization that falls back to the engine clears the markers it
+            // was given, which must not be the outer serialization's.
             var outer = _fileInProgress;
+            var outerMarkers = _currentMarkers!;
+            var own = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             _fileInProgress = instance;
+            _currentMarkers = own;
             string text;
             try
             {
-                text = Serialize(instance, infinity: true, markers: _currentMarkers)
+                text = Serialize(instance, infinity: true, markers: own)
                     ?? throw new InvalidOperationException("A JavaScript result must be representable as persistable JSON.");
             }
             finally
             {
                 _fileInProgress = outer;
+                _currentMarkers = outerMarkers;
             }
+
+            foreach (var (key, value) in own)
+                outerMarkers[key] = value;
 
             JsonElement written;
             using (EvaluationLimits.ExcludeHostWork(_engine))
@@ -431,7 +440,7 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
             }
 
             var marker = _markerPrefix + (_markerCount++).ToString(CultureInfo.InvariantCulture);
-            _currentMarkers![marker] = written;
+            outerMarkers[marker] = written;
             _fileMarkers.Add(marker);
             return marker;
         }
