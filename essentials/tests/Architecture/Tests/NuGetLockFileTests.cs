@@ -80,11 +80,17 @@ public sealed class NuGetLockFileTests
     {
         var violations = LockFileViolations(
             ["src/A/A.csproj"],
-            ["src/A/packages.lock.json", "extensions/A/packages.lock.json", "extensions/orphan/packages.lock.json"],
+            ["src/A/packages.lock.json", "extensions/A/packages.lock.json", "extensions/A/backup-packages.lock.json",
+                "extensions/orphan/packages.lock.json"],
             [],
             ["extensions/A/Studio.csproj", "studio/B/Studio.csproj"]);
 
-        Assert.Equal([$"extensions/orphan/{LockFileName} sits beside no project in either solution"], violations);
+        Assert.Equal(
+            [
+                $"extensions/A/backup-{LockFileName} sits beside no project in either solution",
+                $"extensions/orphan/{LockFileName} sits beside no project in either solution",
+            ],
+            violations.Order(StringComparer.Ordinal));
     }
 
     private static string[] SolutionProjects(string solutionPath)
@@ -109,12 +115,13 @@ public sealed class NuGetLockFileTests
             .Concat(committedProjectFiles.Where(project => project.StartsWith(PrototypesDirectory, StringComparison.Ordinal)))
             .Distinct(StringComparer.Ordinal)
             .ToLookup(DirectoryOf, StringComparer.Ordinal);
+        var expectedLockFiles = projectDirectories.Select(directory => directory.Key + LockFileName).ToHashSet(StringComparer.Ordinal);
 
         return projectDirectories.Where(directory => directory.Count() > 1)
             .Select(directory => $"{string.Join(" and ", directory)} share {directory.Key}{LockFileName}; give one its own NuGetLockFilePath")
             .Concat(serverProjects.Where(project => !committed.Contains(DirectoryOf(project) + LockFileName))
                 .Select(project => $"{project} has no committed {DirectoryOf(project)}{LockFileName}; restore, then commit it"))
-            .Concat(committed.Where(lockFile => !projectDirectories.Contains(DirectoryOf(lockFile)))
+            .Concat(committed.Where(lockFile => !expectedLockFiles.Contains(lockFile))
                 .Select(lockFile => lockFile.StartsWith(PrototypesDirectory, StringComparison.Ordinal)
                     ? $"{lockFile} sits beside no project file"
                     : $"{lockFile} sits beside no project in either solution"))
