@@ -250,9 +250,20 @@ public sealed partial class EfStore
                 /*root-read-clock*/ AS "AsOf",
                 i."Jobs", i."NextJobGeneration", i."Fault", /*root-park-at*/ AS "ParkAt", i."Parent", i."Children"
             FROM "Instances" i JOIN "FoundationRootBirths" b ON b."Reference" = i."FoundationReference"
-                AND b."Actor" = i."Id" AND b."Tenant" = i."FoundationTenant"
-            WHERE i."FoundationTenant" = {tenant} AND i."FoundationReference" = {reference} AND i."Partition" = b."Partition" AND NOT i."Retired"
+                AND /*root-actor-address*/ AND b."Tenant" = i."FoundationTenant"
+            WHERE /*root-tenant*/ = {tenant} AND /*root-reference*/ = {reference}
+                AND i."Partition" = b."Partition" AND NOT i."Retired"
             """;
+        // PostgreSQL can seek the birth by its logical key and the checkpoint by its primary key.
+        // Keep the ordinal comparison as well, since the primary-key collation need not be ordinal.
+        var postgres = db.Database.IsNpgsql();
+        query = FormattableStringFactory.Create(query.Format
+            .Replace("/*root-actor-address*/", postgres
+                ? """i."Id" = b."Actor" COLLATE pg_catalog."default" AND i."Id" COLLATE pg_catalog."C" = b."Actor" """
+                : """b."Actor" = i."Id" """, StringComparison.Ordinal)
+            .Replace("/*root-tenant*/", postgres ? """b."Tenant" """ : """i."FoundationTenant" """, StringComparison.Ordinal)
+            .Replace("/*root-reference*/", postgres ? """b."Reference" """ : """i."FoundationReference" """, StringComparison.Ordinal),
+            query.GetArguments());
         var physical = await db.Database.SqlQuery<PhysicalRoot>(WithPhysicalRootColumns(db, query)).SingleOrDefaultAsync(cancellationToken);
         return physical is null ? null : DecodePhysicalRoot(db, physical);
     }
