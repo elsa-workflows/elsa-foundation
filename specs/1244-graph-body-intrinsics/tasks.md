@@ -37,9 +37,12 @@ Tests are xunit only (vitest for Studio). `[P]` = can run in parallel (different
 - [x] T006 [US3] Converter: `RefuseIntrinsics` refuses Finish only with `ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED`;
   retire `ReusableIntrinsicUnsupported`; add both new codes to `Elsa3ActivityDiagnosticCodes` and the migration code table.
 - [x] T007 [US3] `Elsa3ReusableOutputWriteRewrite`: native graph Set Output with the declared name; undeclared output
-  refused with `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`. *Review round 2: the imported body starts with one visible
-  Set Output of null per declared output that accepts null (coordinator decision (a)), so an output only some paths set
-  reads as null, as in Elsa 3 (`An_output_no_Set_Output_wrote_reads_as_null_in_the_caller`). The native question is #6280.*
+  refused with `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`. *Review round 2: collection import (`Elsa3ReusableActivityImportMaterializer.WithInitialOutputsAsync`, not this rewrite)
+  starts a flowchart or sequence body with one visible Set Output of null per declared output that accepts null
+  (coordinator decision (a)), so an output only some paths set reads as null, as in Elsa 3
+  (`An_output_no_Set_Output_wrote_reads_as_null_in_the_caller`, `A_body_Set_Output_replaces_the_initial_null`). Not
+  tested: a non-nullable output left unset (stays absent), and a non-structure root (not wrapped). The native question is
+  #6280.*
 - [x] T008 [US3] Guidance: `Elsa3ReusableGuidance` (Finish, undeclared output), `Elsa3ExpressionRewriter` texts.
 - [x] T009 [US3] Tests: conversion tests (extensions/Elsa3/tests/Mapping/Tests), import-and-run tests for `Enrich`,
   the Set Variable reusable, and the two S-15 subs with their roots (extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests);

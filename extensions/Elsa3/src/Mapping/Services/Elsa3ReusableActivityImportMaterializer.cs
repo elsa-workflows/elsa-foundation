@@ -157,6 +157,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
 
     private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
+    private const string FlowchartStructureKind = "elsa.flowchart.structure";
     private const string StructureSchemaVersion = "1.0.0";
 
     private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
@@ -549,8 +550,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     /// Elsa 3 reads a declared output that no Set Output wrote as null; Elsa 4 leaves it absent, so a caller reading it would
     /// fault. The converted body therefore starts with one visible Set Output of null per declared output that accepts
     /// null, and the body's own Set Output, which runs later, replaces it. The body becomes a Sequence of those Set Outputs
-    /// and the converted root, and the boundary's Done maps from the Sequence's Done. An output whose type has no null
-    /// (a Boolean, say) stays absent when no Set Output writes it.
+    /// and the converted root, and the boundary's Done maps from the Sequence's Done. Only a Flowchart or Sequence root is
+    /// wrapped: those complete with Done (or Break, which the Sequence passes on), so the Sequence's Done is the root's. Any
+    /// other root keeps its own outcomes, and it cannot leave an output unwritten on one path only (it either is a Set
+    /// Output or writes none). An output whose type has no null (a Boolean, say) stays absent when no Set Output writes it.
     /// </summary>
     private async ValueTask<Elsa3ConvertedDefinition> WithInitialOutputsAsync(
         ReusableActivityImportItem item,
@@ -559,7 +562,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     {
         var state = converted.State;
         var nullable = state.Outputs.Where(output => NullPolicyDefaults.AcceptsNull(output.Type, _types, _typeDescriptors)).ToArray();
-        if (nullable.Length == 0 || state.RootActivity is not { } root)
+        if (nullable.Length == 0 || state.RootActivity is not { Structure.Kind: FlowchartStructureKind or SequenceStructureKind } root)
             return converted;
 
         var children = nullable.Select(output => new ActivityNode(

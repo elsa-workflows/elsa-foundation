@@ -228,6 +228,9 @@ Correlate; publish.
   that output, with no synthesized variable or output mapping (Q3). It matches the name case-insensitively, as Elsa 3
   did, and writes the declared output's exact name into the Set Output's name literal (the graph compiler compares
   exactly). One that names an undeclared output is refused with `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT` and guidance.
+  Collection import starts a flowchart or sequence body with one visible Set Output of null per declared output that
+  accepts null, so an output no path sets reads as null in the caller, as in Elsa 3 (implementation review, coordinator
+  decision; Elsa 4's own absent-output behaviour is #6280).
   Both new conversion codes (this one and FR-013's) live in `Elsa3ActivityDiagnosticCodes` and are emitted by the
   converter, like the code they replace.
 - **FR-011**: Studio's graph designer MUST offer Set Variable (with body targets only), Correlate and Set Name, and MUST
