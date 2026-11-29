@@ -124,7 +124,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | Activity.member | Elsa 4 | Rule | JTest |
 |---|---|---|---|
 | HttpEndpoint.Path | `Path` (required, fixed at publish) | R1 + R5 (literal) | 30 |
-| HttpEndpoint.SupportedMethods | same | R5 (#6310): a fixed list (`String[]` or `List<String>`, literal or Object expression) → literal string list, trimmed, upper-cased, duplicates dropped; blank or null → unbound (GET in both); empty or non-string list, or a computed list (Elsa 4 fixes methods at publish) → `VALUE-OUTSIDE-CONTRACT` | 30 |
+| HttpEndpoint.SupportedMethods | same | R5 (#6310): a fixed list (`String[]` or `List<String>`, literal, bare array or Object expression) → literal string list, upper-cased, blank names and duplicates dropped; no expression, blank or null → unbound (GET in both); an empty list, a name with surrounding spaces (Elsa 3 never matched it), a non-string list or a computed list (Elsa 4 fixes methods at publish) → `VALUE-OUTSIDE-CONTRACT` | 30 |
 | HttpEndpoint.Authorize, Policy, RequestTimeout, RequestSizeLimit | same | R1 (+ **W** RequestSizeLimit has no outcome) | 30 |
 | HttpEndpoint.FileSizeLimit, AllowedFileExtensions, BlockedFileExtensions, AllowedMimeTypes | the same inputs (spec 1247), checked before dispatch | R1 | 30 |
 | HttpEndpoint.Expose…Outcome (4) | — | R3 (default false) | 30 |
