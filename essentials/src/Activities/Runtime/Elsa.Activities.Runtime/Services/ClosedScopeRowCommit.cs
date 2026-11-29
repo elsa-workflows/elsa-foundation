@@ -64,37 +64,11 @@ internal sealed class ClosedScopeRowCommit
         ArgumentNullException.ThrowIfNull(boundary);
         ArgumentNullException.ThrowIfNull(writer);
 
-        var key = written.Metadata[RuntimeMetadataKeys.BoundaryReferenceKey];
         var current = await FindAsync(workflowExecutionId, written.DurableValueId, cancellationToken);
-        var frame = ClosedScopeVariableRows.ReadFrame(boundary, current is null ? [] : [current]);
-        // A variable the scope never stored reads as null at version 0, as an undeclared frame value would.
-        var policy = frame.Values.TryGetValue(key, out var stored)
-            ? ValuePolicyCombiner.Combine(writtenPolicy, stored.Policy, $"Graph variable '{key}'") : writtenPolicy;
-        written = DurableValuePolicies.ApplyMinimum(written, policy, $"Graph variable '{key}'");
-        var value = RuntimeInputBindingStateProjection.ProjectBoundaryEnvelopes([written], boundary.InvocationId, ActivityExecutionScopeValues.VariableRole)[key];
-        var previous = stored ?? ValueEnvelope.Null(value.Type, policy);
-        var hidesValue = policy.HidesValue();
-        frame = new VariableFrameState(frame.FrameId, frame.ScopeId, frame.ActivationId, frame.ParentFrameId, frame.Kind,
-            new Dictionary<string, ValueEnvelope>(frame.Values, StringComparer.Ordinal) { [key] = previous },
-            frame.Revision, frame.Status, frame.Versions);
-        var write = frame.Commit(key, value, frame.Revision, writeBase, LostUpdateModes.Of(node), writer);
-        // Whether the value is hidden comes from the combined destination policy.
-        var record = VariableWriteRecord.From(frame, write, key, writer, occurredAt);
-        record = new VariableWriteRecord(record.ScopeId, record.VariableKey, record.Writer, record.Outcome, record.BaseVersion,
-            record.CurrentVersion, record.NewVersion, record.NewVersion, record.OccurredAt, record.OverwrittenWriter, record.OverwrittenValue)
-        {
-            CommitSequence = record.CommitSequence,
-            FrameId = record.FrameId,
-            Digest = hidesValue ? null : record.Digest
-        };
-        var change = new RuntimeStateChange<DurableValueState>(written.DurableValueId, RuntimeStateChangeOperation.Upsert, written, written.Metadata);
-        if (write.Decision.Outcome == VariableCommitOutcome.LostUpdateFault)
-            return (change, record with { RejectedValue = value });
-
-        // A write of the stored value changes nothing (C4): the version and writer stay, and no record is left.
-        var versioned = ClosedScopeVariableRows.WithVersion(written, write.Frame.VersionOf(key), hidesValue);
-        _overlay[versioned.DurableValueId] = versioned;
-        return (change with { State = versioned, Metadata = versioned.Metadata }, VariableWriteRecord.IsRecorded(write.Decision) ? record : null);
+        var judged = ClosedScopeVariableRows.Judge(boundary, current, written, writeBase, LostUpdateModes.Of(node), writer, writtenPolicy, occurredAt);
+        if (judged.Versioned is { } versioned)
+            _overlay[versioned.DurableValueId] = versioned;
+        return (judged.Row, judged.Record);
     }
 }
 

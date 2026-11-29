@@ -253,7 +253,8 @@ produces for the same definition.
   otherwise they are unconvertible. Reusable workflows follow FR-004e.
 - **FR-004e**: In a reusable workflow, `SetOutput` naming one of the workflow's declared outputs MUST become a write to
   a synthesized graph variable, and the graph manifest's `outputMappings` MUST map each declared output to its
-  variable. The direct-start wrapper MUST carry the graph activity's outputs into its workflow outputs
+  variable. *(Superseded by spec 1244 FR-010: it becomes the graph's own Set Output, with no synthesized variable or
+  output mapping.)* The direct-start wrapper MUST carry the graph activity's outputs into its workflow outputs
   (member-map.md, "SetOutput in reusable workflows"). `Complete` and `End` inside a reusable workflow MUST NOT become
   the finish intrinsic; their outcome MUST reach the graph activity's boundary outcome. Where Elsa 4 cannot express
   that (several outcomes, or an outcome set by an expression; settled in the plan, D-2), the item is unconvertible

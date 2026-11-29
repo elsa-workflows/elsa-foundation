@@ -102,11 +102,17 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string GraphStartTriggerMisplaced = "ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED";
 
     /// <summary>
-    /// A reusable workflow's body uses an activity that converts to an Elsa 4 engine intrinsic (SetVariable, SetOutput,
-    /// Correlate, SetName). A graph activity resolves every node to a published activity version and intrinsics have
-    /// none, so the reusable cannot be published (spec 246 D-7).
+    /// A reusable workflow's body uses Finish, which in Elsa 3 ends the whole calling workflow from inside the activity.
+    /// Elsa 4 does not carry that over: an activity's effect on its caller shows in the caller's graph through outcomes
+    /// (spec 1244 FR-013).
     /// </summary>
-    public const string ReusableIntrinsicUnsupported = "ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED";
+    public const string ReusableFinishUnsupported = "ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED";
+
+    /// <summary>
+    /// A reusable workflow's Set Output names an output the workflow does not declare. Elsa 4 writes only a declared
+    /// activity output from a body, never the calling workflow's output (spec 1244 FR-010).
+    /// </summary>
+    public const string ReusableUndeclaredOutput = "ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT";
 
     /// <summary>Activities nest deeper than the conversion supports.</summary>
     public const string NestingTooDeep = "ELS3-ACTIVITY-NESTING-TOO-DEEP";

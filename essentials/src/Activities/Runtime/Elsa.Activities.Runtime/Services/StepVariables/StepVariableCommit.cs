@@ -4,6 +4,7 @@ using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Services;
+using Elsa.Workflows.Runtime.Services.Values;
 
 namespace Elsa.Activities.Runtime.Services.StepVariables;
 
@@ -116,7 +117,7 @@ internal static class StepVariableCommit
             var stored = await rowCommit.FindAsync(workflowExecutionId, id, cancellationToken)
                          ?? throw new StepVariableCommitRefusedException(
                              $"Node '{node.ExecutableNodeId}' writes variable '{intent.Name}', which its reusable activity's body no longer stores.");
-            var row = await EncodeRowAsync(rowCommit, stored, value, occurredAt, cancellationToken);
+            var row = await ClosedScopeVariableRows.EncodeAsync(rowCommit.StorageDrivers, stored, value, occurredAt, cancellationToken);
             var (change, record) = await rowCommit.CommitAsync(workflowExecutionId, node, row, boundary, intent.Base, writer, value.Policy, occurredAt, cancellationToken);
             if (record is not null)
                 record = record with { DroppedMembers = intent.DroppedMembers };
@@ -128,35 +129,6 @@ internal static class StepVariableCommit
         }
 
         return rowCommit.SessionWrites = new ClosedScopeSessionRowWrites(changes, records, null);
-    }
-
-    // The row keeps what it was seeded with (declared name, storage driver, protection minimum); the value is re-encoded
-    // by the row's own driver, and the commit sets the version metadata again.
-    private static async ValueTask<DurableValueState> EncodeRowAsync(
-        ClosedScopeRowCommit rowCommit,
-        DurableValueState stored,
-        ValueEnvelope value,
-        DateTimeOffset occurredAt,
-        CancellationToken cancellationToken)
-    {
-        var driverKey = stored.Metadata.TryGetValue(RuntimeMetadataKeys.StorageDriverKey, out var key) ? key : WellKnownRuntimeDurableValueStorageDrivers.Json;
-        object? clrValue = value.Presence == ValuePresence.Present ? value.InlineValue : null;
-        var encoding = await rowCommit.StorageDrivers.GetRequired(driverKey).EncodeAsync(clrValue, stored.Type, cancellationToken);
-        var metadata = stored.Metadata
-            .Where(item => item.Key is not (RuntimeMetadataKeys.RowVariableVersion or RuntimeMetadataKeys.RowVariableDigest or RuntimeMetadataKeys.RowVariableWriter))
-            .ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
-        return new DurableValueState(
-            stored.DurableValueId,
-            stored.WorkflowExecutionId,
-            stored.ValueId,
-            stored.Type,
-            stored.Lifecycle,
-            encoding.Storage,
-            encoding.InlineValue,
-            encoding.ExternalReference,
-            stored.SourceActivityExecutionId,
-            occurredAt,
-            RuntimeModelMetadata.Snapshot(metadata));
     }
 
     private static ValueEnvelope WithSourcePolicy(ValueEnvelope value, ValueProtectionPolicy? sourcePolicy)

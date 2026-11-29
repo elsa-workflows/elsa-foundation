@@ -277,12 +277,19 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   [Migrating Elsa 3 JavaScript](#migrating-elsa-3-javascript).
 - **Reusable workflows** (collection import, `IsReusable`):
   - The body becomes a schema-2 graph.
-  - `SetOutput` of a declared output writes a synthesized variable (`output.{hash}`) that `outputMappings`
-    expose.
+  - `SetOutput` of a declared output becomes the graph's own Set Output of that output (spec 1244): the name matches
+    case-insensitively, as in Elsa 3, and the declared output's exact name is written. An undeclared name is
+    `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`. `SetVariable` sets the reusable's own variable (scope `workflow`), and
+    `Correlate` and `SetName` act on the calling workflow, as in Elsa 3.
+  - When the body's root is a structure that completes with Done (a flowchart, sequence, parallel or loop; not If or
+    Switch, which select their own outcomes), collection import wraps it in a Sequence that starts with one
+    visible Set Output of null per declared output whose type accepts null, so an output that only some paths set reads
+    as null in the caller, as in Elsa 3 (a later Set Output replaces it). The boundary's `Done` then maps from that
+    Sequence's completion. An output with no null (a Boolean) stays absent when unset.
   - `Complete` becomes the graph `Complete` activity, at any depth, with the outcome's reference key (`Done` →
     `done`, other names verbatim). `End` does the same with `done`, but only in the workflow's root flowchart: Elsa 3
     `End` ends only its enclosing flowchart, so elsewhere it is `ELS3-ACTIVITY-UNSUPPORTED-MODE`.
-  - `Done` is always declared and mapped from the natural completion.
+  - `Done` is always declared and mapped from the natural completion (of the wrapping Sequence when there is one).
   - Several literal outcomes (a JSON list, literal or `Object`) become the graph `Complete`'s literal `outcomes` list of
     reference keys, so the caller follows every one of them (spec 1208 FR-029); one outcome stays `outcome`. Several
     outcomes in a workflow that is not reusable (Elsa 4 `finish` names one) are `ELS3-ACTIVITY-UNSUPPORTED-MODE`. An
@@ -357,8 +364,8 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     target's own conversion declares (its published contract).
   - A reusable body's natural completion maps from its root's own `Done` key to the boundary's `done`.
   - Refused until Elsa 4 graph activities support them: a reusable whose body starts from a trigger
-    (`ELS3-REUSABLE-UNSUPPORTED-START-TRIGGER`; 'Can start workflow' on a non-trigger only picks the start node and is fine), uses an engine intrinsic (SetVariable, SetOutput, Correlate, SetName, Finish, or a captured HTTP Endpoint header or query projection)
-    (`ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED`, #3023).
+    (`ELS3-REUSABLE-UNSUPPORTED-START-TRIGGER`; 'Can start workflow' on a non-trigger only picks the start node and is fine), uses Finish, which in Elsa 3 ends the whole calling workflow
+    (`ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED`, an Elsa 4 behaviour; its guidance says how to restructure).
   - A reusable body that reads its inputs, its variables or another activity's result, or captures an output into
     one of its variables, converts as a workflow body does: an Elsa 4 graph activity is a closed scope whose request
     is its own inputs and whose root variables are its own (spec 265, #3027).
@@ -582,6 +589,6 @@ and protection minima. Effects share the step's checkpoint with variables/result
 Literal empty/whitespace identities refuse import with `ELS3-STATE-IDENTITY-NORMALIZATION`. Computed identities use the
 once-evaluated generic `requireExactIdentity` guard and runtime `VF-STATE-005`; native identity setters retain their normal
 whitespace-to-null contract. Use explicit null or a nonblank string. Input-expression writes, helper aliases, root
-collisions, spread/wrong arity, `setInput` and `setResult` remain refused. Closed reusable graph writes remain outside this
-capability ([#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023)); this does not deliver reusable
-caller-output mapping. A reusable body's script does set its own variables (spec 1241).
+collisions, spread/wrong arity, `setInput` and `setResult` remain refused. A script in a closed reusable body does not set running-workflow
+state; the body's Set Output, Correlate and Set Name activities do (spec 1244). A reusable body's script does set its own
+variables (spec 1241).

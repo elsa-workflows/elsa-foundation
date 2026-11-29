@@ -159,8 +159,8 @@ public sealed class ImportedReusableRunsTests(ImportedApprovalFixture fixture) :
     }
 
     [Fact]
-    public Task Reusable_using_an_intrinsic_is_refused_and_nothing_is_written() =>
-        AssertRefusedAsync("reusable-sets-variable", Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported);
+    public Task Reusable_using_Finish_is_refused_and_nothing_is_written() =>
+        AssertRefusedAsync("reusable-finishes", Elsa3ActivityDiagnosticCodes.ReusableFinishUnsupported);
 
     /// <summary>Applies the one reusable of <paramref name="fixtureName"/> in a fresh host; the refusal writes nothing.</summary>
     private static async Task AssertRefusedAsync(string fixtureName, string code)

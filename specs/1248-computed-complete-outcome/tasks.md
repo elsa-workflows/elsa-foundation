@@ -16,7 +16,7 @@
 - [X] T007 Carry a JavaScript `Outcomes` to `computedOutcome`; declare exactly the declared outcomes plus `Done` (D-5)
 - [X] T008 Mapping tests (shape, declared outcomes incl. one no literal names, `done` collision, refused scripts, Liquid)
 - [X] T009 End-to-end run tests: routes, null and `Done`, real faults (workflow Faulted, no poisoned work item)
-- [ ] T010 With spec 1244 merged: flip #6272's `The_S15_workflow_as_activity_sub_no_longer_stops_on_its_Set_Output` to a publish test
+- [X] T010 With spec 1244 merged: flip #6272's `The_S15_workflow_as_activity_sub_no_longer_stops_on_its_Set_Output` to a publish test *(done in #6272: `The_S15_workflow_as_activity_definitions_publish` imports the sub and its root and publishes the root)*
 
 ## Phase 3: finish and plain workflows (US4)
 
