@@ -125,14 +125,14 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 |---|---|---|---|
 | HttpEndpoint.Path | `Path` (required, fixed at publish) | R1 + R5 (literal) | 30 |
 | HttpEndpoint.SupportedMethods, Authorize, Policy, RequestTimeout, RequestSizeLimit | same | R1 (+ **W** RequestSizeLimit has no outcome) | 30 |
-| HttpEndpoint.FileSizeLimit, AllowedFileExtensions, BlockedFileExtensions, AllowedMimeTypes | — | R3 (default null/empty) | 30 |
+| HttpEndpoint.FileSizeLimit, AllowedFileExtensions, BlockedFileExtensions, AllowedMimeTypes | the same inputs (spec 1247), checked before dispatch | R1 | 30 |
 | HttpEndpoint.Expose…Outcome (4) | — | R3 (default false) | 30 |
 | HttpEndpoint outcomes Request too large, File too large, Invalid file extension, Invalid file MIME type | — | R6 if a connection uses one (spec 239) | 0 |
 | HttpEndpoint.Result | `Request` (`HttpRequestModel`) | R4 → projection `Request` only when its consumers read members `HttpRequestModel` has; otherwise unconvertible | 30 |
-| HttpEndpoint.ParsedContent | `ParsedContent` (`JsonElement?`) | R1 + **W** (form posts not parsed; text becomes a string) | 30 (22 captured) |
+| HttpEndpoint.ParsedContent | `ParsedContent` (`JsonElement?`); a form post's fields since spec 1247 | R1 | 30 (22 captured) |
 | HttpEndpoint.RouteData | `RouteData` | R1 | 30 (1 captured) |
 | HttpEndpoint.QueryStringData / Headers | synthesized workflow variable `elsa3.http.{node}.query` / `.headers`, set right after the endpoint from `Request.Query` / `Request.Headers` in the Elsa 3 shape (one value → string, several → array); consumers bind to the variable | R7 (plan D-11 to D-13). Elsa 3 values are a string or a string array; Elsa 4 values are always lists, and a binding cannot project a sub-path. Endpoint as root or in a single-child slot → R4 unconvertible | 30 (2 / 12 captured) |
-| HttpEndpoint.Files / File | — | R4 | 30 / 13 (1 captured → unconvertible) |
+| HttpEndpoint.Files / File | `Files` (`File` list) / `File` (spec 1247) | R1 | 30 / 13 (1 captured) |
 | (Elsa 4) HttpEndpoint.ResponseMode | default `Async` (immediate 202) | R2: emit `Sync` | 30 |
 | SendHttpRequest / FlowSendHttpRequest → `SendHttpRequest` | | R1 | 0 |
 | .Url, .Method, .StatusCode, .ResponseHeaders, .ExpectedStatusCodes (flow) | same | R1 (Method `PATCH`/`OPTIONS` → R6) | 0 |

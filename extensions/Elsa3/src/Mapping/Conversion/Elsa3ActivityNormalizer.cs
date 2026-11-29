@@ -1320,7 +1320,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     private static readonly IReadOnlyDictionary<string, string> WarningMessages = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        [FormPostNotParsed] = "Elsa 4 does not parse form posts into ParsedContent, and a text body becomes a string.",
         [RequestSizeNoOutcome] = "A request over the size limit has no outcome in Elsa 4; the request is refused.",
         [HttpOutcomeSingle] = "Without expected status codes, a non-2xx response goes to Failed in Elsa 4; Elsa 3 completed it with Done.",
         [AuthHeaderUnvalidated] = "Elsa 4 does not validate the Authorization header, as if validation were disabled.",

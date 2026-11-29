@@ -39,12 +39,32 @@ internal static class JintResultMaterializer
         var serialized = engine.Invoke(
             engine.GetValue(StringifySlot),
             JsValue.Undefined,
-            replacer is null ? [value] : [value, replacer]);
+            [value, BinaryGuard(engine, replacer)]);
         return serialized.IsString() ? serialized.AsString() : null;
     }
 
-    /// <summary>Parses result JSON and checks it against the configured result limits.</summary>
-    public static JsonElement ParseResult(string json, FeatureOptions options, bool intermediate = false)
+    /// <summary>
+    /// A replacer that fails on binary data before it is serialized (spec 1247 FR-008): a typed array would otherwise
+    /// become an object keyed by index. It runs the caller's own <paramref name="inner"/> replacer after the check. Only the
+    /// engine's own serialization uses it; a script's <c>JSON.stringify</c> is untouched. Plain data is serialized by
+    /// <see cref="PlainJson"/> and never gets here; it gives up on a typed array, as on any value it cannot prove plain, so
+    /// every byte array reaches this check.
+    /// </summary>
+    private static JsValue BinaryGuard(Engine engine, JsValue? inner) =>
+        new global::Jint.Runtime.Interop.ClrFunction(engine, "binaryGuard", (holder, arguments) =>
+        {
+            var key = arguments.Length > 0 ? arguments[0] : JsValue.Undefined;
+            var value = arguments.Length > 1 ? arguments[1] : JsValue.Undefined;
+            JavaScriptByteFunctions.ThrowIfBinary(engine, value);
+            return inner is null || inner.IsUndefined() ? value : engine.Invoke(inner, holder, [key, value]);
+        });
+
+    /// <summary>
+    /// Parses result JSON and checks it against the configured result limits. With <paramref name="projectFiles"/> the byte
+    /// limit counts the result as a script produced it: a stored file's content, which the bridge put back and the script
+    /// never held, is not counted (spec 1247 D3).
+    /// </summary>
+    public static JsonElement ParseResult(string json, FeatureOptions options, bool intermediate = false, bool projectFiles = false, long fileContentBytes = 0)
     {
         ArgumentNullException.ThrowIfNull(json);
         ArgumentNullException.ThrowIfNull(options);
@@ -52,11 +72,9 @@ internal static class JintResultMaterializer
         ValidatePositive(options.MaxResultDepth, nameof(options.MaxResultDepth));
         ValidatePositive(options.MaxResultNodes, nameof(options.MaxResultNodes));
 
-        if (!intermediate && Encoding.UTF8.GetByteCount(json) > options.MaxResultBytes)
-        {
-            throw new InvalidOperationException(
-                $"A JavaScript result exceeds the configured limit of {options.MaxResultBytes} bytes.");
-        }
+        // With files projected, the raw text may also carry the content of the files the evaluation entered, once each.
+        if (!intermediate && Encoding.UTF8.GetByteCount(json) > options.MaxResultBytes + (projectFiles ? fileContentBytes : 0))
+            throw ResultTooLarge(options);
 
         JsonDocument document;
         try
@@ -74,11 +92,24 @@ internal static class JintResultMaterializer
 
         using (document)
         {
+            if (!intermediate && projectFiles && ProjectedByteCount(document.RootElement) > options.MaxResultBytes)
+                throw ResultTooLarge(options);
             if (!intermediate)
                 ValidateTree(document.RootElement, options, depth: 1, nodeCount: 0);
 
             return document.RootElement.Clone();
         }
+    }
+
+    private static InvalidOperationException ResultTooLarge(FeatureOptions options) =>
+        new($"A JavaScript result exceeds the configured limit of {options.MaxResultBytes} bytes.");
+
+    private static long ProjectedByteCount(JsonElement element)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, SkipValidation = true }))
+            StoredFiles.WriteProjected(element, writer);
+        return buffer.WrittenCount;
     }
 
     internal static int DepthWithHeadroom(int depth) => depth < int.MaxValue ? depth + 1 : depth;

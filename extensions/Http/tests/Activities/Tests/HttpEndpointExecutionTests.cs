@@ -28,7 +28,7 @@ namespace Elsa.Activities.Http.Tests;
 /// stimulus when it is the run's trigger node or a start-capable direct run, otherwise suspends with one bookmark
 /// per supported method).
 /// </summary>
-public sealed class HttpEndpointExecutionTests
+public sealed partial class HttpEndpointExecutionTests
 {
     private const string NodeId = "node-http-endpoint";
 

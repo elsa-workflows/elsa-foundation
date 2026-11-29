@@ -41,6 +41,21 @@ public static class HttpEndpointRouting
     public const string RequestSizeLimitMetadataKey = "http:requestSizeLimit";
 
     /// <summary>
+    /// Trigger-binding metadata key carrying the endpoint's per-file upload size limit in bytes as an invariant
+    /// <c>long</c> (spec 1247). NON-IDENTITY.
+    /// </summary>
+    public const string FileSizeLimitMetadataKey = "http:fileSizeLimit";
+
+    /// <summary>Trigger-binding metadata key carrying the allowed upload extensions as a JSON string array (spec 1247). NON-IDENTITY.</summary>
+    public const string AllowedFileExtensionsMetadataKey = "http:allowedFileExtensions";
+
+    /// <summary>Trigger-binding metadata key carrying the blocked upload extensions as a JSON string array (spec 1247). NON-IDENTITY.</summary>
+    public const string BlockedFileExtensionsMetadataKey = "http:blockedFileExtensions";
+
+    /// <summary>Trigger-binding metadata key carrying the allowed upload MIME types as a JSON string array (spec 1247). NON-IDENTITY.</summary>
+    public const string AllowedMimeTypesMetadataKey = "http:allowedMimeTypes";
+
+    /// <summary>
     /// Trigger-binding metadata key carrying the endpoint's <see cref="ResponseMode"/> (the <c>Enum.ToString()</c>
     /// name, e.g. <c>"Sync"</c>). NON-IDENTITY: the mode rides the binding metadata but
     /// does not participate in <c>HttpEndpointStimulus.Hash</c>. Async may be omitted for legacy compatibility;

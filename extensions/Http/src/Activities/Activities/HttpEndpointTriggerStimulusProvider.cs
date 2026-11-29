@@ -33,6 +33,10 @@ public sealed class HttpEndpointTriggerStimulusProvider : IActivityTriggerStimul
     private const string RequestTimeoutInput = nameof(HttpEndpoint.RequestTimeout);
     private const string RequestSizeLimitInput = nameof(HttpEndpoint.RequestSizeLimit);
     private const string ResponseModeInput = nameof(HttpEndpoint.ResponseMode);
+    private const string FileSizeLimitInput = nameof(HttpEndpoint.FileSizeLimit);
+    private const string AllowedFileExtensionsInput = nameof(HttpEndpoint.AllowedFileExtensions);
+    private const string BlockedFileExtensionsInput = nameof(HttpEndpoint.BlockedFileExtensions);
+    private const string AllowedMimeTypesInput = nameof(HttpEndpoint.AllowedMimeTypes);
     private static readonly string[] DefaultMethods = ["GET"];
 
     public ActivityTriggerStimulusResult Describe(ExecutableNode node)
@@ -69,6 +73,10 @@ public sealed class HttpEndpointTriggerStimulusProvider : IActivityTriggerStimul
         var requestTimeout = TryReadOption(problems, () => ReadLiteralTimeSpan(node, RequestTimeoutInput));
         var requestSizeLimit = TryReadOption(problems, () => ReadLiteralLong(node, RequestSizeLimitInput));
         var responseMode = TryReadOption(problems, () => (ResponseMode?)(ReadLiteralEnum<ResponseMode>(node, ResponseModeInput) ?? ResponseMode.Sync));
+        var fileSizeLimit = TryReadOption(problems, () => ReadLiteralLong(node, FileSizeLimitInput));
+        var allowedFileExtensions = TryReadOption(problems, () => ReadLiteralUploadList(node, AllowedFileExtensionsInput));
+        var blockedFileExtensions = TryReadOption(problems, () => ReadLiteralUploadList(node, BlockedFileExtensionsInput));
+        var allowedMimeTypes = TryReadOption(problems, () => ReadLiteralUploadList(node, AllowedMimeTypesInput));
 
         if (problems.Count > 0)
             throw new ArgumentException(
@@ -80,7 +88,10 @@ public sealed class HttpEndpointTriggerStimulusProvider : IActivityTriggerStimul
             Policy: policy,
             RequestTimeout: requestTimeout,
             RequestSizeLimit: requestSizeLimit,
-            ResponseMode: responseMode ?? ResponseMode.Sync);
+            ResponseMode: responseMode ?? ResponseMode.Sync,
+            Upload: HttpEndpointUploadLimits.From(fileSizeLimit, allowedFileExtensions, blockedFileExtensions, allowedMimeTypes) is { IsNone: false } upload
+                ? upload
+                : null);
 
         return ActivityTriggerStimulusResult.Recognized(HttpEndpointStimulus.Describe(path!, effectiveMethods, options));
     }
@@ -287,6 +298,35 @@ public sealed class HttpEndpointTriggerStimulusProvider : IActivityTriggerStimul
             .ToArray();
 
         return methods.Length == 0 ? null : methods;
+    }
+
+    /// <summary>
+    /// Reads an optional literal list of upload extensions or MIME types (spec 1247). Unauthored or null reads as empty;
+    /// an expression throws, because the limits ride the binding metadata and are fixed at publish time.
+    /// </summary>
+    private static IReadOnlyCollection<string>? ReadLiteralUploadList(ExecutableNode node, string inputName)
+    {
+        var binding = FindBinding(node, inputName);
+        if (binding is null)
+            return null;
+
+        if (binding.Source != RuntimeInputBindingSource.Literal)
+            throw new ArgumentException(
+                $"HTTP endpoint trigger node '{node.ExecutableNodeId}' has a non-literal '{inputName}'. Upload limits " +
+                "must be an authored literal so they are fixed at publish time.");
+
+        if (binding.LiteralValue is not { } literal || literal.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return null;
+
+        if (literal.ValueKind != JsonValueKind.Array)
+            throw new ArgumentException(
+                $"HTTP endpoint trigger node '{node.ExecutableNodeId}' has a literal '{inputName}' that is not a JSON array of strings.");
+
+        return literal.EnumerateArray()
+            .Select(element => RequireJsonString(element, node, inputName))
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value!)
+            .ToArray();
     }
 
     private static JsonElement? ReadLiteral(ExecutableNode node, string inputName)
