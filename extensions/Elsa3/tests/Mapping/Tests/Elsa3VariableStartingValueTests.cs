@@ -189,8 +189,10 @@ public sealed class Elsa3VariableStartingValueTests
         { "List<Int32>", """["a"]""", "items cannot be converted to 'Int32'", "for example [1, 2]" },
         // Elsa 3 could not read a number from a string either: it started the variable empty with a warning.
         { "List<Int32>", """["5"]""", "items cannot be converted to 'Int32'", "for example [1, 2]" },
-        // A resource is refused whatever its value (#3194).
-        { "FormFile[]", """[{"name":"a.txt"}]""", "a resource", "#3194" },
+        // A file comes only from an upload: a starting value is refused (spec 1247 D4).
+        { "FormFile[]", """[{"name":"a.txt"}]""", "a file can only come from an upload", "Files or File output" },
+        // A stream or raw bytes is refused whatever its value.
+        { "Stream", "abc", "a resource (a stream or raw bytes)", "bytesToBase64" },
         { "ObjectDictionary", "a=1", "is not a JSON object", """for example {"key": "value"}""" },
         { "HttpHeaders", "Accept: text/plain", "is not a JSON object", """for example {"Accept": ["application/json"]}""" },
         // A type Elsa 4 does not know runs as Any, which can only hold a JSON object or array as Elsa 3 had it (spec 264 FR-004).
@@ -215,11 +217,26 @@ public sealed class Elsa3VariableStartingValueTests
     }
 
     [Theory]
-    [InlineData("FormFile[]")]
-    [InlineData("FormFile")]
-    [InlineData("IFormFile")]
-    [InlineData("List<IFormFile>")]
-    [InlineData("Elsa.Http.Models.FormFile, Elsa.Http")]
+    [InlineData("FormFile", false, "File", CollectionKind.Single)]
+    [InlineData("IFormFile", false, "File", CollectionKind.Single)]
+    [InlineData("Elsa.Http.Models.FormFile, Elsa.Http", false, "File", CollectionKind.Single)]
+    [InlineData("Microsoft.AspNetCore.Http.IFormFile, Microsoft.AspNetCore.Http.Features", false, "File", CollectionKind.Single)]
+    [InlineData("FormFile[]", false, "File", CollectionKind.Array)]
+    [InlineData("FormFile", true, "File", CollectionKind.Array)]
+    [InlineData("List<IFormFile>", false, "File", CollectionKind.List)]
+    [InlineData("System.Collections.Generic.List`1[[Microsoft.AspNetCore.Http.IFormFile, Microsoft.AspNetCore.Http.Features]]", false, "File", CollectionKind.List)]
+    public async Task A_file_variable_converts_to_the_File_kind(string typeName, bool isArray, string alias, CollectionKind kind)
+    {
+        var result = await ConvertAsync(new Elsa3Variable { Id = "files", Name = "Files", TypeName = typeName, IsArray = isArray });
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics.Select(diagnostic => diagnostic.Message)));
+        Assert.True(Elsa3VariableMapper.TryMap(Registry(), ObjectConverter, new Elsa3Variable { Id = "files", Name = "Files", TypeName = typeName, IsArray = isArray },
+            out var variable, out _));
+        Assert.Equal(alias, variable.Type.Alias);
+        Assert.Equal(kind, variable.Type.CollectionKind);
+    }
+
+    [Theory]
     [InlineData("Stream")]
     [InlineData("System.IO.Stream, System.Runtime")]
     [InlineData("byte[]")]
@@ -233,6 +250,8 @@ public sealed class Elsa3VariableStartingValueTests
     // An array of a resource as a single-bracket generic argument.
     [InlineData("System.Collections.Generic.List`1[System.IO.Stream[]]")]
     [InlineData("System.Collections.Generic.List`1[[Elsa.Http.Models.FormFile[], Elsa.Http]]")]
+    // A file inside another shape (nested, or in a dictionary) has no File shape.
+    [InlineData("List<FormFile[]>")]
     public async Task A_resource_variable_is_refused_even_without_a_value(string typeName)
     {
         var result = await ConvertAsync(new Elsa3Variable { Id = "resource", Name = "Resource", TypeName = typeName });
@@ -242,7 +261,8 @@ public sealed class Elsa3VariableStartingValueTests
         Assert.Equal(Elsa3ActivityDiagnosticCodes.VariableValueUnconvertible, refusal.Code);
         Assert.Equal("$.variables[0]", refusal.Path);
         Assert.Contains($"'{typeName}'", refusal.Message);
-        Assert.Contains("#3194", refusal.Guidance);
+        Assert.Contains("FormFile variable", refusal.Guidance);
+        Assert.Contains("bytesToBase64", refusal.Guidance);
     }
 
     [Theory]
@@ -254,7 +274,7 @@ public sealed class Elsa3VariableStartingValueTests
 
         Assert.False(Elsa3VariableMapper.TryMap(Registry(), ObjectConverter, source, out _, out var refusal));
         Assert.Contains("a resource", refusal!.Message);
-        Assert.Contains("#3194", refusal.Guidance);
+        Assert.Contains("bytesToBase64", refusal.Guidance);
     }
 
     [Fact]

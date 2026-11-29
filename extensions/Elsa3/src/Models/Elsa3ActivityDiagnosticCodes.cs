@@ -102,11 +102,17 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string GraphStartTriggerMisplaced = "ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED";
 
     /// <summary>
-    /// A reusable workflow's body uses an activity that converts to an Elsa 4 engine intrinsic (SetVariable, SetOutput,
-    /// Correlate, SetName). A graph activity resolves every node to a published activity version and intrinsics have
-    /// none, so the reusable cannot be published (spec 246 D-7).
+    /// A reusable workflow's body uses Finish, which in Elsa 3 ends the whole calling workflow from inside the activity.
+    /// Elsa 4 does not carry that over: an activity's effect on its caller shows in the caller's graph through outcomes
+    /// (spec 1244 FR-013).
     /// </summary>
-    public const string ReusableIntrinsicUnsupported = "ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED";
+    public const string ReusableFinishUnsupported = "ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED";
+
+    /// <summary>
+    /// A reusable workflow's Set Output names an output the workflow does not declare. Elsa 4 writes only a declared
+    /// activity output from a body, never the calling workflow's output (spec 1244 FR-010).
+    /// </summary>
+    public const string ReusableUndeclaredOutput = "ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT";
 
     /// <summary>Activities nest deeper than the conversion supports.</summary>
     public const string NestingTooDeep = "ELS3-ACTIVITY-NESTING-TOO-DEEP";
@@ -139,11 +145,20 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string BulkDispatchChildResultRead = "ELS3-ACTIVITY-BULK-DISPATCH-CHILD-RESULT-READ";
 
-    /// <summary>HttpEndpoint.ParsedContent: Elsa 4 does not parse form posts, and text becomes a string.</summary>
-    public const string FormPostNotParsed = "ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED";
-
     /// <summary>HttpEndpoint.RequestSizeLimit: an oversized request has no outcome in Elsa 4.</summary>
     public const string RequestSizeNoOutcome = "ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME";
+
+    /// <summary>
+    /// Retired 2026-11-29 (spec 1247 FR-012): HttpEndpoint.ParsedContent holds a form post's fields, so nothing raises it.
+    /// Kept, never reused.
+    /// </summary>
+    public const string FormPostNotParsed = "ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED";
+
+    /// <summary>
+    /// HttpEndpoint that takes files with a RequestSizeLimit or FileSizeLimit above Elsa 4's default inline bound (1 MiB):
+    /// the limit is kept, and such uploads become that much durable workflow state (spec 1247 D7).
+    /// </summary>
+    public const string UploadAboveInline = "ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE";
 
     /// <summary>SendHttpRequest outcomes: Done no longer co-fires, and non-2xx goes to Failed.</summary>
     public const string HttpOutcomeSingle = "ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE";
@@ -214,4 +229,11 @@ public static class Elsa3ActivityDiagnosticCodes
     /// one at a time; Elsa 4 runs them concurrently, so a shared value can lose updates (spec 1242 FR-020a).
     /// </summary>
     public const string BulkDispatchOuterWrite = "ELS3-BEHAVIOUR-BULK-DISPATCH-OUTER-WRITE";
+
+    /// <summary>
+    /// Switch / FlowSwitch: the mode is a JavaScript expression. With cases, the one Elsa 4 Switch runs as MatchAny and each
+    /// case's condition evaluates the mode and every case condition, so they are read once per case; an unknown mode faults
+    /// the switch. With no cases the mode decides nothing and is no longer evaluated (spec 1246).
+    /// </summary>
+    public const string SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME";
 }

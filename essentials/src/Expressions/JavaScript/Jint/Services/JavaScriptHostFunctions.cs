@@ -62,7 +62,9 @@ internal sealed class JavaScriptHostFunctions
     }
 
     /// <summary>The names installed as globals: the built-ins and the namespace roots.</summary>
-    public IEnumerable<string> GlobalNames => _globals.Select(declaration => declaration.Name).Concat(_namespaces.Select(item => item.Root));
+    public IEnumerable<string> GlobalNames => _globals.Select(declaration => declaration.Name)
+        .Concat(JavaScriptBuiltInFunctions.ByteFunctionNames)
+        .Concat(_namespaces.Select(item => item.Root));
 
     /// <summary>
     /// Fails with a message naming the function when a registration breaks the naming rule: a duplicate name, an
@@ -80,6 +82,9 @@ internal sealed class JavaScriptHostFunctions
             var parts = name.Split('.');
             if (parts.Length == 1)
             {
+                if (JavaScriptBuiltInFunctions.ByteFunctionNames.Contains(name))
+                    throw new InvalidOperationException(
+                        $"JavaScript function '{name}' is a byte built-in the engine installs itself; it cannot be registered.");
                 if (!JavaScriptBuiltInFunctions.Names.Contains(name))
                     throw new InvalidOperationException(
                         $"JavaScript function '{name}' has no namespace prefix. Register a host function as '<namespace>.{name}' (for example 'acme.{name}'); only the built-in functions are unprefixed.");
@@ -101,6 +106,8 @@ internal sealed class JavaScriptHostFunctions
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(options);
+        // The byte built-ins exchange Uint8Arrays, not JSON, so they are installed directly (spec 1247 D3).
+        JavaScriptByteFunctions.Install(engine, context.Values);
         if (_globals.Count == 0 && _namespaces.Count == 0)
             return;
 
@@ -251,9 +258,14 @@ internal sealed class JavaScriptHostFunctions
                         json = JintResultMaterializer.Stringify(engine, value);
                 }
 
-                return json is not null
+                var argument = json is not null
                     ? JintResultMaterializer.ParseResult(json, options)
                     : throw new InvalidOperationException("It has no JSON form (a function or a symbol).");
+                // A file the script read arrives without its content (spec 1247 D3), so a stored file shape here was built by
+                // the script; passed through a function (deepClone) it would come back as a file the script read.
+                if (StoredFiles.ContainsStoredFile(argument))
+                    throw new InvalidOperationException(StoredFiles.ScriptBuiltMessage);
+                return argument;
             }
         }
         catch (InvalidOperationException exception)

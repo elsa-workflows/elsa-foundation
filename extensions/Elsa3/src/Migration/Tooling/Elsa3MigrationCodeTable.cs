@@ -75,13 +75,16 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.GraphLoopUnsupported] = Patch,
         [Elsa3ActivityDiagnosticCodes.GraphStartAmbiguous] = Patch,
         [Elsa3ActivityDiagnosticCodes.GraphStartTriggerMisplaced] = Patch,
-        [Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported] = NoEquivalent,
+        [Elsa3ActivityDiagnosticCodes.ReusableFinishUnsupported] = Patch,
+        [Elsa3ActivityDiagnosticCodes.ReusableUndeclaredOutput] = Patch,
         [Elsa3ActivityDiagnosticCodes.NestingTooDeep] = Patch,
         [Elsa3ActivityDiagnosticCodes.DuplicateInputBinding] = Patch,
         [Elsa3ActivityDiagnosticCodes.DispatchInputUndeclared] = Patch,
         // ELS3-BEHAVIOUR-* are Reconsider warnings; the remedy applies only if one is ever emitted at Error.
+        // Retired by spec 1247 FR-012; kept, as every retired code is.
         [Elsa3ActivityDiagnosticCodes.FormPostNotParsed] = Patch,
         [Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome] = Patch,
+        [Elsa3ActivityDiagnosticCodes.UploadAboveInline] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle] = Patch,
         [Elsa3ActivityDiagnosticCodes.DispatchInputNames] = Patch,
         [Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated] = Patch,
@@ -96,6 +99,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.OutcomeUnreached] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpResponseJsonVariant] = Patch,
         [Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved] = Patch,
+        [Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime] = Patch,
         // The null-policy record the converter adds to every definition: routine, so a definition can still go smoothly.
         [Elsa3ActivityDiagnosticCodes.NullPolicies] = new(PatchDefinition, Routine: true),
         [Elsa3ActivityDiagnosticCodes.InputDefaultRequired] = Patch,

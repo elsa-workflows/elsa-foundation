@@ -169,8 +169,7 @@ public sealed class ActivityTemplatePlacer(
         foreach (var consumer in root.ChildSlots.Where(slot => slot.Name == "graph-local-nodes").SelectMany(slot => slot.Activities))
         {
             if (!authored.TryGetValue(consumer.AuthoredActivityId, out var original) ||
-                !(consumer.IntrinsicKind == WorkflowIntrinsicKind.SetOutput && original.Node.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.SetOutput && original.Node.ActivityVersionId == "elsa.intrinsic.set-output@1" ||
-                  consumer.IntrinsicKind == WorkflowIntrinsicKind.Set && original.Node.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.Set && original.Node.ActivityVersionId == "elsa.intrinsic.set@1"))
+                !GraphLocalIntrinsics.Matches(consumer, original.Node))
                 continue;
             var scopes = visible[consumer.ExecutableNodeId].ToList();
             var parentId = original.Parent;

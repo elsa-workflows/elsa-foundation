@@ -619,7 +619,7 @@ public sealed class Elsa3VariableWriteConversionTests
     [InlineData("setWorkflowInstanceName('n'); return 1;")]
     public async Task A_reusable_script_still_cannot_change_running_workflow_state(string source)
     {
-        // Spec 1241 excludes writes of workflow outputs, correlation and instance name: a closed body has no workflow state (#3023).
+        // Spec 1234 FR-011 and spec 1241: a script in a closed body does not write workflow outputs, correlation or instance name; the body's Set Output, Correlate and Set Name nodes do (spec 1244).
         var root = Sequence("root", Activity("node", "Elsa.RunJavaScript", ("script", Literal(source))));
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root, variables: [Total]), isReusable: true);

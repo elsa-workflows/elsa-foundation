@@ -60,6 +60,21 @@ Declarations are global to the shell; the slot identity remains `(definitionId, 
 offer channels before the first publication without presenting a per-definition slot as a global entity.
 See [channel configuration](../Elsa.Workflows.Runtime/README.md#activation-channels).
 
+## Plain values (provisional)
+
+By default a captured value reads back as its diagnostic snapshot tree (`{"kind":"string","preview":...}`). Three reads
+take `format=plain` (spec 1249) to return the JSON value instead:
+
+- `GET .../activity-executions/{activityExecutionId}/value-evidence/{evidenceId}/payload?format=plain`
+- `GET .../variable-writes/{entryId}/payload?format=plain`
+- `GET .../instances/{workflowExecutionId}?format=plain` (workflow outputs only)
+
+A complete tree reads back exactly as the value written. A tree with a truncated, redacted, error or unsupported part
+anywhere is refused: 409 `snapshotIncomplete` on the payload reads; on the instance read that output has
+`snapshotIncomplete: true` and no value. With the plain format each output entry also carries its `name`. A full-payload capture and an overwritten or refused variable value are
+already plain and come back unchanged. Permissions, outcomes and audit are those of the read without the option.
+This option is provisional: the value-capture initiative's audited JSON read-back replaces it.
+
 ## Withheld and protected values
 
 Workflow secret safety (spec 188) decides what the inspection reads show for a secret-bound input and for any value

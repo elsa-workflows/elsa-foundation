@@ -215,10 +215,10 @@ public sealed class Elsa3ExpressionRewriter(
 
     /// <summary>
     /// What to change in the Elsa 3 workflow when an expression assigns a value: Elsa 4 expressions are pure. In Elsa 3
-    /// terms, because the engineer edits the Elsa 3 workflow; the reusable caveat is spec 246 D-7.
+    /// terms, because the engineer edits the Elsa 3 workflow.
     /// </summary>
     private const string MutationGuidance =
-        "Move the assignment into a Set Variable activity in the Elsa 3 workflow. In a reusable workflow, Elsa 4 has no Set Variable yet (ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED); a Run JavaScript script can set its variables.";
+        "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow.";
 
     /// <summary>
     /// #5894: an input expression changes a value it read from a variable. Elsa 3 handed scripts an object variable live,
@@ -243,8 +243,7 @@ public sealed class Elsa3ExpressionRewriter(
     /// and a Run JavaScript script is where a step writes variables (its setters convert there).
     /// </summary>
     private const string VariableWriteGuidance =
-        "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow. " +
-        "In a reusable workflow, Elsa 4 has no Set Variable activity yet (ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED); use the Run JavaScript activity there.";
+        "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow.";
 
     public Elsa3ExpressionRewriteResult Rewrite(
         string language,
@@ -267,7 +266,7 @@ public sealed class Elsa3ExpressionRewriter(
     /// <param name="reusableWorkflow">
     /// Script mode: the script runs in a reusable workflow's body. It writes the body's own variables as any script does
     /// (spec 1241), but not the reusable workflow's inputs, which Elsa 3 held as local variables, nor running-workflow
-    /// state (#3023).
+    /// state from a script (spec 1234 FR-011): a body changes it with a Correlate, Set Name or Set Output node (spec 1244).
     /// </param>
     public Elsa3ExpressionRewriteResult Rewrite(
         string language,
@@ -1042,7 +1041,7 @@ public sealed class Elsa3ExpressionRewriter(
         /// </summary>
         private bool ConvertsVariableWrites => Mode == Elsa3JavaScriptMode.Script;
 
-        /// <summary>A closed reusable body has no running-workflow state to read or change (#3023).</summary>
+        /// <summary>A closed reusable body's script does not change running-workflow state; its Correlate, Set Name and Set Output nodes do (spec 1244).</summary>
         private bool ConvertsWorkflowState => Mode == Elsa3JavaScriptMode.Script && !IsReusable;
 
         /// <summary>The script's last top-level statement, which becomes its <c>return</c>: a converted setter there keeps returning nothing.</summary>
@@ -1706,7 +1705,52 @@ public sealed class Elsa3ExpressionRewriter(
             "Elsa 4 expressions have no .NET types. Use newGuid() for a GUID, or Math.random() for a random number, in the Elsa 3 workflow before import.";
 
         private const string DataGuidance =
-            "Elsa 4 values are JSON and expressions have no byte or stream helpers. Move the conversion into an activity before import.";
+            "Elsa 4 scripts have no streams. Read an uploaded file's bytes as streamToBytes(file.openReadStream()), which converts to fileToBytes(file), or move the conversion into an activity, before import.";
+
+        private const string OpenReadStream = "openReadStream";
+
+        private static Elsa3ExpressionRewriteIssue OpenReadStreamUsage() => new(
+            Elsa3ImportDiagnosticCodes.DotNetMemberUsage,
+            "JavaScript uses an uploaded file's openReadStream() other than as streamToBytes(file.openReadStream()) or streamToBase64(file.openReadStream()). Elsa 4 scripts have no streams.",
+            "In the Elsa 3 workflow, read the bytes directly as streamToBytes(file.openReadStream()) (it converts to fileToBytes(file)) before import.");
+
+        /// <summary>
+        /// <c>streamToBytes(f.openReadStream())</c> becomes <c>fileToBytes(f)</c>, and <c>streamToBase64(f.openReadStream())</c>
+        /// becomes <c>bytesToBase64(fileToBytes(f))</c> (spec 1247 D4). It matches the call shape whatever <c>f</c> is: in an
+        /// Elsa 3 script only an uploaded file had <c>openReadStream()</c>, and when <c>f</c> is no file at run time,
+        /// <c>fileToBytes</c> fails naming itself, as Elsa 3 failed on the missing member.
+        /// </summary>
+        private bool TryConvertFileStreamRead(CallExpression call, Identifier callee)
+        {
+            if (callee.Name is not ("streamToBytes" or "streamToBase64") || call.Arguments.Count != 1 ||
+                call.Arguments[0] is not CallExpression
+                {
+                    Callee: MemberExpression { Computed: false, Property: Identifier { Name: OpenReadStream } } stream,
+                    Arguments.Count: 0
+                } ||
+                // A comma expression's parentheses are outside its range: moved into a call, it would become two arguments.
+                stream.Object is SequenceExpression)
+                return false;
+
+            if (IsDeclared(JavaScriptBuiltInFunctions.FileToBytes) || callee.Name == "streamToBase64" && IsDeclared(JavaScriptBuiltInFunctions.BytesToBase64))
+            {
+                Issues.Add(new Elsa3ExpressionRewriteIssue(
+                    Elsa3ImportDiagnosticCodes.AmbiguousReference,
+                    $"JavaScript declares '{JavaScriptBuiltInFunctions.FileToBytes}' or '{JavaScriptBuiltInFunctions.BytesToBase64}', the Elsa 4 built-ins the converter gives '{callee.Name}(file.openReadStream())'.",
+                    "Rename the declaration before import."));
+                VisitArguments(call);
+                return true;
+            }
+
+            var receiver = stream.Object;
+            var (prefix, suffix) = callee.Name == "streamToBytes"
+                ? ($"{JavaScriptBuiltInFunctions.FileToBytes}(", ")")
+                : ($"{JavaScriptBuiltInFunctions.BytesToBase64}({JavaScriptBuiltInFunctions.FileToBytes}(", "))");
+            Edits.Add(new SourceEdit(call.Start, receiver.Start, prefix));
+            Edits.Add(new SourceEdit(receiver.End, call.End, suffix));
+            Visit(receiver);
+            return true;
+        }
 
         private const string InstanceGuidance =
             "Elsa 4 expressions can read only the correlation ID and the instance ID of a workflow instance. Pass the value in as a workflow input, or move the operation into an activity, before import.";
@@ -1726,12 +1770,8 @@ public sealed class Elsa3ExpressionRewriter(
         {
             ["setOutcome"] = ("JavaScript calls 'setOutcome', which sets an Elsa 3 script outcome.", OutcomeGuidance),
             ["setOutcomes"] = ("JavaScript calls 'setOutcomes', which sets Elsa 3 script outcomes.", OutcomeGuidance),
-            ["bytesToString"] = ("JavaScript calls 'bytesToString'.", DataGuidance),
-            ["bytesFromString"] = ("JavaScript calls 'bytesFromString'.", DataGuidance),
-            ["bytesToBase64"] = ("JavaScript calls 'bytesToBase64'.", DataGuidance),
-            ["bytesFromBase64"] = ("JavaScript calls 'bytesFromBase64'.", DataGuidance),
-            ["streamToBytes"] = ("JavaScript calls 'streamToBytes'.", DataGuidance),
-            ["streamToBase64"] = ("JavaScript calls 'streamToBase64'.", DataGuidance),
+            ["streamToBytes"] = ("JavaScript calls 'streamToBytes' on something other than an uploaded file's openReadStream().", DataGuidance),
+            ["streamToBase64"] = ("JavaScript calls 'streamToBase64' on something other than an uploaded file's openReadStream().", DataGuidance),
             ["getConfig"] = ("JavaScript calls 'getConfig', which reads host configuration.",
                 "Pass the setting in as a workflow input before import."),
             ["getWorkflowDefinitionId"] = ("JavaScript calls 'getWorkflowDefinitionId'.", InstanceGuidance),
@@ -2109,12 +2149,25 @@ public sealed class Elsa3ExpressionRewriter(
 
         private void VisitNode(Node node)
         {
-            if (node is AssignmentExpression assignment && TargetReachesAmbientRoot(assignment.Left) ||
-                node is UpdateExpression update && TargetReachesAmbientRoot(update.Argument))
+            var changeTarget = node switch
+            {
+                AssignmentExpression assignment => assignment.Left,
+                UpdateExpression update => update.Argument,
+                _ => null,
+            };
+
+            // #6230: scripts only read a workflow instance value, so a change through it is refused. It is otherwise visited
+            // as usual, so the target's other checks still report: an ambient value it also reaches, an undeclared name,
+            // a custom global. In a with statement's body a call may read the with object, which the with statement's
+            // refusal covers.
+            if (changeTarget is not null && _withBodyDepth == 0 && InstanceReaderOf(changeTarget) is { } instanceChange)
+                Issues.Add(InstanceValueChange(instanceChange.Reader, instanceChange.ThroughMember));
+
+            if (changeTarget is not null && TargetReachesAmbientRoot(changeTarget))
             {
                 // Spec 1231 FR-032: in a Run JavaScript body, a change to a member of a variable's value
                 // (getVariable('order').status = 'Paid') is a member change through variables, written with the step.
-                var target = node is AssignmentExpression changed ? changed.Left : ((UpdateExpression)node).Argument;
+                var target = changeTarget;
                 _ambiguousMemberTarget = null;
                 var memberChange = ConvertsVariableWrites && IsVariableMemberTarget(target);
                 if (!memberChange && _ambiguousMemberTarget is { } ambiguous)
@@ -2177,6 +2230,14 @@ public sealed class Elsa3ExpressionRewriter(
                     _withBodyDepth--;
                 }
 
+                return;
+            }
+
+            // An uploaded file's stream outside the one form that converts (spec 1247 D4): Elsa 4 has no streams in scripts.
+            if (node is MemberExpression { Computed: false, Property: Identifier { Name: OpenReadStream } } stray)
+            {
+                Issues.Add(OpenReadStreamUsage());
+                Visit(stray.Object);
                 return;
             }
 
@@ -2317,6 +2378,10 @@ public sealed class Elsa3ExpressionRewriter(
                     Edits.Add(new SourceEdit(call.Start, call.End, $"args.{instance.Parameter}"));
                     return;
                 }
+
+                // Reading an uploaded file's bytes through its stream becomes the File built-in (spec 1247 D4).
+                if (TryConvertFileStreamRead(call, callee))
+                    return;
 
                 // An Elsa 3 custom function the host rebuilt as a prefixed Elsa 4 host function (#5664).
                 if (!NeverMatchedGlobals.Contains(callee.Name) && ReplacedGlobals.TryGetValue(callee.Name, out var replacements))
@@ -2777,7 +2842,7 @@ public sealed class Elsa3ExpressionRewriter(
         /// </summary>
         private void ConvertWorkflowState(CallExpression call, Identifier callee)
         {
-            const string guidance = "Use a direct setOutput(name, value), setCorrelationId(value) or setWorkflowInstanceName(value) call in a Run JavaScript body. Inputs only read; move identity writes to a Correlate activity or Set Name activity. Closed reusable graph bodies cannot change running-workflow state (#3023).";
+            const string guidance = "Use a direct setOutput(name, value), setCorrelationId(value) or setWorkflowInstanceName(value) call in a Run JavaScript body. Inputs only read; move identity writes to a Correlate activity or Set Name activity. In a reusable workflow's body a script does not change the correlation ID, instance name or outputs; use a Correlate, Set Name or Set Output activity in the body instead.";
             if (!ConvertsWorkflowState)
             {
                 Issues.Add(new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.ForbiddenCapability,
@@ -3378,6 +3443,9 @@ public sealed class Elsa3ExpressionRewriter(
                 case Elsa3ScriptValueKind.Collection:
                     KnownDotNetValues[$"{root}.{name}"] = JavaScriptDotNetValueKind.Collection;
                     break;
+                case Elsa3ScriptValueKind.File:
+                    KnownDotNetValues[$"{root}.{name}"] = JavaScriptDotNetValueKind.File;
+                    break;
             }
 
             return access;
@@ -3441,8 +3509,81 @@ public sealed class Elsa3ExpressionRewriter(
         };
 
         /// <summary>
+        /// The workflow instance built-in (<c>getCorrelationId</c>, …) a change of <paramref name="target"/> goes through
+        /// (#6230), and whether the change reaches it through a member rather than changing the call itself; or null. It follows the object chain and destructuring targets like
+        /// <see cref="TargetReachesAmbientRoot"/>, so a computed key that reads one stays a read; unlike it, an object it
+        /// does not follow is searched only where its value can come from, never as a whole. Like the ambient roots, a value
+        /// held elsewhere first (a local, a literal's element, a call's result) is not tracked.
+        /// </summary>
+        private (string Reader, bool ThroughMember)? InstanceReaderOf(Node target) => target switch
+        {
+            MemberExpression member => InstanceReaderOf(member.Object) is { } reached ? reached with { ThroughMember = true } : null,
+            ChainExpression chain => InstanceReaderOf(chain.Expression),
+            ArrayPattern or ObjectPattern or RestElement => target.ChildNodes.Select(InstanceReaderOf).FirstOrDefault(reached => reached is not null),
+            Property property => InstanceReaderOf(property.Value),
+            AssignmentPattern assigned => InstanceReaderOf(assigned.Left),
+            // An object the converter does not follow is checked where its value can come from: either branch of a
+            // conditional, either side of a logical expression, a sequence's last expression, an awaited value and the
+            // value of an assignment that hands it back (=, ||=, &&=, ??=; += and the like make a new value). A
+            // conditional's test, a literal's elements and another call's arguments only read.
+            ConditionalExpression conditional => InstanceReaderOf(conditional.Consequent) ?? InstanceReaderOf(conditional.Alternate),
+            LogicalExpression logical => InstanceReaderOf(logical.Left) ?? InstanceReaderOf(logical.Right),
+            SequenceExpression sequence => InstanceReaderOf(sequence.Expressions[^1]),
+            AwaitExpression awaited => InstanceReaderOf(awaited.Argument),
+            AssignmentExpression
+            {
+                Operator: Operator.Assignment or Operator.LogicalOrAssignment or Operator.LogicalAndAssignment or Operator.NullishCoalescingAssignment,
+            } assignment => InstanceReaderOf(assignment.Right),
+            CallExpression call when IsInstanceReader(call) => (((Identifier)call.Callee).Name, false),
+            _ => null,
+        };
+
+        /// <summary>
+        /// Whether <paramref name="call"/> reads workflow instance metadata through an Elsa 3 built-in the conversion keeps:
+        /// <c>getCorrelationId</c> and <c>getWorkflowInstanceId</c> (read as <c>args.workflowCorrelationId</c> and
+        /// <c>args.workflowInstanceId</c>), and in a non-reusable Run JavaScript body the <c>workflowState</c> getters, which take over
+        /// <c>getCorrelationId</c> there (<c>workflowState.getCorrelationId()</c>). Scripts only read the value, so a
+        /// change through it is refused (#6230). A built-in whose name a variable's or input's generated getter shares is
+        /// ambiguous, and a function the script declares in a block is its own; both stay reported as such.
+        /// </summary>
+        private bool IsInstanceReader(CallExpression call) =>
+            call.Callee is Identifier reader && !IsDeclared(reader.Name) && !IsBlockFunctionUse(reader.Name) &&
+            (InstanceMembers.ContainsKey(reader.Name) || ConvertsWorkflowState && StateGetters.Contains(reader.Name)) &&
+            !resolve(new Elsa3AmbientReference(Elsa3AmbientReferenceKind.GeneratedAccessor, reader.Name["get".Length..])).Succeeded;
+
+        /// <summary>
+        /// The refusal of a change through the value <paramref name="reader"/> returns (text or null): a change of a member
+        /// reached through it (possibly, where the value comes through a branch), or a change of the value itself (an
+        /// assignment or update of the call), which failed in Elsa 3. Neither is reproduced.
+        /// </summary>
+        private Elsa3ExpressionRewriteIssue InstanceValueChange(string reader, bool changesMember) => changesMember
+            ? new(
+                Elsa3ImportDiagnosticCodes.ForbiddenCapability,
+                $"JavaScript may change a member reached through the value '{reader}()' returns. That value is the workflow instance's " +
+                (reader == "getWorkflowInstanceId" ? "text" : "text (or null)") +
+                ", which scripts only read; the conversion refuses the change rather than guess what it did in Elsa 3.",
+                "Remove the change, or keep the member on a local object of the script's own, in the Elsa 3 workflow before import.")
+            : new(
+                Elsa3ImportDiagnosticCodes.ForbiddenCapability,
+                $"JavaScript changes the value '{reader}()' returns itself. Elsa 3 failed on that change, and the conversion does not reproduce it.",
+                $"Copy the value into a local first (let value = {reader}();) and change the local{InstanceChangeRoute(reader)}, " +
+                "in the Elsa 3 workflow before import.");
+
+        /// <summary>
+        /// The setter that changes the instance value <paramref name="reader"/> reads, where the script can call one: in a
+        /// non-reusable Run JavaScript body. Elsewhere an activity would, which this script cannot tell exists there.
+        /// </summary>
+        private string InstanceChangeRoute(string reader) => reader switch
+        {
+            "getCorrelationId" when ConvertsWorkflowState => "; to change the instance's correlation ID, call setCorrelationId(value)",
+            "getWorkflowInstanceName" => "; to change the instance's name, call setWorkflowInstanceName(value)",
+            _ => string.Empty,
+        };
+
+        /// <summary>
         /// Whether a mutation target reaches an ambient value: the <c>variables</c> or <c>args</c> root, or a value read
-        /// through <c>getVariable</c>/<c>getInput</c> or a generated getter (Elsa 4 hands expressions frozen values).
+        /// through <c>getVariable</c>/<c>getInput</c> or a generated getter (Elsa 4 hands expressions frozen values). A
+        /// workflow instance built-in has its own refusal (<see cref="InstanceReaderOf"/>).
         /// </summary>
         private bool ContainsAmbientRoot(Node node)
         {

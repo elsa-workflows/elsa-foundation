@@ -421,7 +421,7 @@ public sealed class Elsa3ExpressionCapabilityConversionTests
     // --- Refused functions (FR-013, FR-015, quickstart D16, D17) -------------------------------------------------------
 
     [Theory]
-    [InlineData("bytesToBase64(x)")]
+    [InlineData("streamToBytes(x)")]
     [InlineData("streamToBase64(x)")]
     [InlineData("getConfig('Key')")]
     [InlineData("getConfiguration('Key')")]

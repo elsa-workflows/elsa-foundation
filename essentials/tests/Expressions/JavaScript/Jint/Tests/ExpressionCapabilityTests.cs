@@ -15,7 +15,7 @@ namespace Elsa.Expressions.JavaScript.Jint.Tests;
 /// Spec 1223 (S-1): the <c>binding-readonly-v1</c> surface. Native intrinsics on the host clock in UTC with the
 /// invariant culture, the built-in functions and registered host functions, identical in an input binding and a script.
 /// </summary>
-public sealed class ExpressionCapabilityTests
+public sealed partial class ExpressionCapabilityTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 15, 8, 15, 30, 250, TimeSpan.Zero);
 
@@ -283,7 +283,9 @@ public sealed class ExpressionCapabilityTests
         await using var provider = Build();
 
         var declarations = provider.GetServices<JavaScriptHostFunctionDeclaration>().Select(declaration => declaration.Name).ToArray();
-        Assert.Equal(JavaScriptBuiltInFunctions.Names.Order(StringComparer.Ordinal), declarations.Order(StringComparer.Ordinal));
+        // The byte built-ins exchange Uint8Arrays, so the engine installs them itself, not as declarations (spec 1247).
+        Assert.Equal(JavaScriptBuiltInFunctions.Names.Except(JavaScriptBuiltInFunctions.ByteFunctionNames).Order(StringComparer.Ordinal),
+            declarations.Order(StringComparer.Ordinal));
         Assert.All(provider.GetServices<JavaScriptHostFunctionDeclaration>(), declaration => Assert.False(declaration.ReadsVariables));
         Assert.NotNull(provider.GetRequiredService<JavaScriptHostFunctions>());
         Assert.NotNull(provider.GetRequiredService<IJavaScriptDotNetUsageAnalyzer>());
@@ -345,6 +347,10 @@ public sealed class ExpressionCapabilityTests
     [InlineData("const deepClone = o => 7; return deepClone(1);")]
     [InlineData("function deepClone(o) { return 7; } return deepClone(1);")]
     [InlineData("const newGuid = () => 7; return newGuid();")]
+    // Spec 1247: the byte built-ins are hidden the same way.
+    [InlineData("const bytesToBase64 = o => 7; return bytesToBase64(1);")]
+    [InlineData("function bytesToString(o) { return 7; } return bytesToString(1);")]
+    [InlineData("const fileToBytes = o => 7; return fileToBytes(1);")]
     public async Task A_declaration_of_a_built_in_name_hides_it_on_both_surfaces(string source)
     {
         // Spec 1223 FR-027: declaring a built-in name gets a warning and the declaration wins, also at the top level of

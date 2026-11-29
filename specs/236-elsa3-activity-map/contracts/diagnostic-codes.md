@@ -25,7 +25,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `OutputNotRepresentable` | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | R4 output captured and no exact projection exists | FR-004 |
 | `RemovedInputBound` | `ELS3-ACTIVITY-REMOVED-INPUT-BOUND` | R3 input absent in Elsa 4 but bound to a non-default value or an expression | FR-004 |
 | `RequiredInputUnbound` | `ELS3-ACTIVITY-REQUIRED-INPUT-UNBOUND` | a required Elsa 4 input would stay unbound | FR-004c |
-| `UnsupportedMode` | `ELS3-ACTIVITY-UNSUPPORTED-MODE` | Switch/FlowSwitch MatchAny or expression mode; End/Complete in a plain workflow outside the root flowchart; Complete with several outcomes or an expression outcome; `"done"` alongside `"Done"` in a reusable workflow | FR-004a, FR-004e |
+| `UnsupportedMode` | `ELS3-ACTIVITY-UNSUPPORTED-MODE` | Switch/FlowSwitch mode that is an unknown literal, an expression in a language other than JavaScript, or JavaScript whose value cannot be read (spec 1246; MatchAny converts since spec 1208, a JavaScript mode since spec 1246); End/Complete in a plain workflow outside the root flowchart; Complete with several outcomes or an expression outcome; `"done"` alongside `"Done"` in a reusable workflow | FR-004a, FR-004e |
 | `GraphConversionPending` | `ELS3-ACTIVITY-GRAPH-CONVERSION-PENDING` | **Retired** 2026-10-19 (spec 247): never raised. Spec 239 converts Flowchart, FlowFork, FlowJoin and Start (its codes: [spec 239 contract](../../239-elsa3-flowchart-connections/contracts/diagnostic-codes.md)), and spec 247 removed the map target that raised it. Kept, never reused | FR-001, FR-006 |
 | `NestingTooDeep` | `ELS3-ACTIVITY-NESTING-TOO-DEEP` | deeper than `MaxNestingDepth` (formerly `ArgumentException`) | FR-012 |
 | `DuplicateInputBinding` | `ELS3-ACTIVITY-DUPLICATE-INPUT-BINDING` | two properties bind one input, or one property matches two (formerly `ArgumentException`) | FR-012 |
@@ -38,8 +38,9 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 
 | Constant | Code | Activity / member |
 |---|---|---|
-| `FormPostNotParsed` | `ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED` | HttpEndpoint.ParsedContent |
+| `FormPostNotParsed` | `ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED` | **Retired** 2026-11-29 (spec 1247 FR-012): never raised. HttpEndpoint.ParsedContent holds a form post's fields. Kept, never reused |
 | `RequestSizeNoOutcome` | `ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME` | HttpEndpoint.RequestSizeLimit |
+| `UploadAboveInline` | `ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE` | HttpEndpoint.RequestSizeLimit / FileSizeLimit above 1 MiB on an endpoint that takes files (spec 1247 D7) |
 | `HttpOutcomeSingle` | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` | SendHttpRequest outcomes (Done no longer co-fires; non-2xx → Failed). Narrowed by spec 1208 (S-3), 2026-11: only "without expected codes, a non-2xx response goes to Failed"; with codes, `Done` maps onto every code and the unmatched status code |
 | `DispatchInputNames` | `ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES` | DispatchWorkflow/ExecuteWorkflow input map bound to an expression or captured value: Elsa 4 refuses at run time a name the target does not declare or spells in another letter case; Elsa 3 ignored the first and matched the second (#5808) |
 | `AuthHeaderUnvalidated` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` | SendHttpRequest.DisableAuthorizationHeaderValidation absent or false |
@@ -51,6 +52,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `BulkDispatchItemInputs` | `ELS3-BEHAVIOUR-BULK-DISPATCH-ITEM-INPUTS` | every BulkDispatchWorkflows: only declared inputs, no `ParentInstanceId`, `ChildFaulted` also for cancelled and undispatchable children, an inherited correlation id without a function, a per-item wait (spec 1242 FR-016) |
 | `BulkDispatchCapped` | `ELS3-BEHAVIOUR-BULK-DISPATCH-CAPPED` | every BulkDispatchWorkflows: more than 1,000 items fault, at most 16 passes open at once (spec 1242 FR-020) |
 | `BulkDispatchOuterWrite` | `ELS3-BEHAVIOUR-BULK-DISPATCH-OUTER-WRITE` | a BulkDispatchWorkflows branch writes a variable declared outside the bulk node; branches now run concurrently (spec 1242 FR-020a) |
+| `SwitchModeAtRunTime` | `ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME` | Switch/FlowSwitch.Mode bound to JavaScript: one MatchAny Switch whose case conditions read the mode, so the mode and every case condition are read once per case; an unknown mode faults; with no cases the mode is not evaluated (spec 1246) |
 | `ScriptOutcomeRouting` | `ELS3-BEHAVIOUR-SCRIPT-OUTCOME-ROUTING` | RunJavaScript.PossibleOutcomes. Removed by spec 1208 (S-3), 2026-11: RunJavaScript no longer routes by return value |
 | `OutcomeUndeclared` | `ELS3-BEHAVIOUR-OUTCOME-UNDECLARED` | Complete in a reusable workflow names an outcome the definition's `Outcomes` does not declare; it is declared in the contract |
 | `OutcomeUnreached` | `ELS3-BEHAVIOUR-OUTCOME-UNREACHED` | a reusable workflow's declared outcome (other than `Done`) that no Complete reaches; dropped from the contract, so callers get no port for it |

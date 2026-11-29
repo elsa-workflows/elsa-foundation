@@ -39,6 +39,17 @@ rejects them in plain workflow definitions. Emitters such as importers and Studi
 diagnostic codes in the [Complete activity contract](../../specs/237-graph-boundary-completion/contracts/complete-activity.md)
 (spec 237).
 
+Instead of literals, `computedOutcome` takes the outcome from an expression (spec 1248), for example the decision an
+API returned: `getApiResponse().decision`. It may return `null` (the natural outcome `done`), one outcome's reference
+key or name, or a list of them; each matches an emitted outcome by reference key first, then by name, exactly.
+Publication cannot know the value, so it counts the node as able to complete with any emitted outcome in any
+combination; the caller's ports stay the contract's outcomes. At run time a value naming an outcome the activity does
+not emit faults the reusable activity (`activity.graph.complete.outcome-unknown`), and a value that is no outcome (a
+number, an object, `""`, `[]`, a non-string item) faults the Complete (`activity.graph.complete.computed-outcome-invalid`);
+both messages name the Complete and the value, and the first lists the emitted outcomes. `computedOutcome` must be an
+expression (`activity.graph.complete.computed-outcome-expression-required`) and is exclusive with `outcome` and
+`outcomes` (`activity.graph.complete.outcome-conflict`).
+
 ## Values inside a graph body
 
 A graph activity is a closed value scope (spec 265). A node in its body reads the activity's own values, never those
@@ -99,8 +110,9 @@ These checks run both when a draft is validated and when the activity compiles:
 | `activity.graph.argument-malformed` | A node's `inputs` or `outputs` is not a list of arguments, or an argument has no `referenceKey` or a `value` that is not an expression object. An argument without a value is unbound, not malformed |
 | `activity.graph.root-activity-malformed` | The root activity cannot be read as an activity node for any other reason |
 | `activity.graph.set-output-mapping-conflict` | The same public output has both a Set Output assignment and a mapped value |
-| `activity.graph.intrinsic-unsupported` | A node uses an engine intrinsic other than Set Output or Set (such as Correlate or Set Name) ([#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023)) |
-| `activity.graph.set-local-target-invalid` | A Set does not target exactly one declared variable of an enclosing native body container below the graph boundary. A target in the workflow or graph scope, outside the graph, in a sibling container, or not declared exactly once is refused |
+| `activity.graph.intrinsic-unsupported` | A node uses an engine intrinsic other than Set Output, Set, Correlate or Set Name (such as Finish, Merge or Reduce). Finish would end the calling workflow from inside the activity; complete with a declared outcome instead and let each caller route it |
+| `activity.graph.set-local-target-invalid` | A Set does not target exactly one declared variable of this activity (addressed as scope `workflow`, or the legacy `activity-graph`) or of an enclosing native body container. A target outside the graph, in a sibling container, or not declared exactly once is refused |
+| `activity.graph.identity-intrinsic-invalid` | A Correlate or Set Name does not have exactly one `value` input, has a missing or secret value, or has outputs, child structure or an execution placement |
 | `activity.graph.set-local-invalid` | A Set does not have exactly one `value` input, has a missing or secret value, or has outputs, child structure or an execution placement |
 
 When the activity compiles, `activity.graph.local-value-invalid` refuses a body-local Set value or native-container variable declaration that cannot be compiled to its declared contract, for example a declaration that selects external storage.

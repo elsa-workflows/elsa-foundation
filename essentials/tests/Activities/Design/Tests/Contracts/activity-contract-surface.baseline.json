@@ -107,6 +107,71 @@
       "structure": null
     },
     {
+      "alias": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows",
+      "activityTypeKey": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows",
+      "version": "1.0.0",
+      "category": "Runtime",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Items",
+          "name": "Items",
+          "type": "Any",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": {
+        "kind": "elsa.bulk-dispatch-workflows.structure",
+        "schemaVersion": "1.0.0",
+        "mode": "generic",
+        "supportsScopedVariables": false,
+        "slots": [
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Child completed",
+            "labelProperty": null,
+            "name": "BulkDispatchWorkflows.ChildCompleted",
+            "property": "childCompleted",
+            "slotNameTemplate": null
+          },
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Child faulted",
+            "labelProperty": null,
+            "name": "BulkDispatchWorkflows.ChildFaulted",
+            "property": "childFaulted",
+            "slotNameTemplate": null
+          },
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Dispatch",
+            "labelProperty": null,
+            "name": "BulkDispatchWorkflows.Dispatch",
+            "property": "dispatch",
+            "slotNameTemplate": null
+          }
+        ]
+      }
+    },
+    {
       "alias": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow",
       "activityTypeKey": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow",
       "version": "1.0.0",
@@ -447,6 +512,18 @@
       "executionType": "Action",
       "inputs": [
         {
+          "key": "computedOutcome",
+          "name": "ComputedOutcome",
+          "type": "Any",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
           "key": "outcome",
           "name": "Outcome",
           "type": "String",
@@ -504,6 +581,30 @@
       "executionType": "Action",
       "inputs": [
         {
+          "key": "AllowedFileExtensions",
+          "name": "AllowedFileExtensions",
+          "type": "String",
+          "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "AllowedMimeTypes",
+          "name": "AllowedMimeTypes",
+          "type": "String",
+          "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
           "key": "Authorize",
           "name": "Authorize",
           "type": "Boolean",
@@ -516,12 +617,36 @@
           "uiSpecifications": null
         },
         {
+          "key": "BlockedFileExtensions",
+          "name": "BlockedFileExtensions",
+          "type": "String",
+          "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
           "key": "CanStartWorkflow",
           "name": "CanStartWorkflow",
           "type": "Boolean",
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "FileSizeLimit",
+          "name": "FileSizeLimit",
+          "type": "Int64?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
           "uiHint": null,
           "defaultValue": null,
           "defaultSyntax": null,
@@ -635,6 +760,24 @@
         }
       ],
       "outputs": [
+        {
+          "key": "File",
+          "name": "File",
+          "type": "File",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Files",
+          "name": "Files",
+          "type": "File",
+          "collectionKind": "List",
+          "isRequired": true,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
         {
           "key": "ParsedContent",
           "name": "ParsedContent",

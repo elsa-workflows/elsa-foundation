@@ -54,7 +54,7 @@ A registered function is allowed in `binding-readonly-v1` (ADR 0083). It carries
 
 **Not an Elsa 4 function:** `toJson`. Scripts serialize with `JSON.stringify` only; the converter rewrites Elsa 3's `toJson` (§5).
 
-**Not provided (refused on use):** `bytesToString`/`bytesFromString`/`bytesToBase64`/`bytesFromBase64`/`streamToBytes`/`streamToBase64` (binary/stream, not JSON), `getConfig`/`getConfiguration` (host configuration — deferred).
+**Not provided (refused on use):** `bytesToString`/`bytesFromString`/`bytesToBase64`/`bytesFromBase64`/`streamToBytes`/`streamToBase64` (binary/stream, not JSON), `getConfig`/`getConfiguration` (host configuration — deferred). *Superseded in part by [spec 1247](../1247-http-file-upload/spec.md) D3: `bytesToString`, `bytesFromString`, `bytesToBase64` and `bytesFromBase64` are built-ins on `Uint8Array`s, beside `fileToBytes`; only the stream helpers and configuration access stay refused.*
 
 **Dropped**: the 10 Nov `now()` helper (OQ-6). Date conversion between zones uses native `Temporal`/`Intl` (FR-025).
 

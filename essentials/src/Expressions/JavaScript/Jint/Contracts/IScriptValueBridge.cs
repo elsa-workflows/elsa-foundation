@@ -54,6 +54,18 @@ public interface IScriptValueEvaluation : IDisposable
     /// </summary>
     ScriptValueWrite Write(JsValue value, string path);
 
+    /// <summary>
+    /// The stored Base64 bytes of <paramref name="value"/> when it is a file the evaluation entered (spec 1247 D3). A script
+    /// sees a file without its <c>content</c>; <c>fileToBytes</c> reads the bytes through this. False for anything else,
+    /// a script-built object included. A bridge that does not project files keeps this default, and <c>fileToBytes</c>
+    /// then refuses every argument.
+    /// </summary>
+    bool TryGetFileContent(JsValue value, out string content)
+    {
+        content = string.Empty;
+        return false;
+    }
+
     /// <summary>Every lossy number that entered the evaluation, in entry order.</summary>
     IReadOnlyList<JavaScriptLossyNumber> LossyNumbers { get; }
 

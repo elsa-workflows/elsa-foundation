@@ -503,7 +503,7 @@ public sealed partial class GraphActivityProviderTests
         Assert.False(first.ExecutableRoot.Descriptor.Payload.TryGetProperty("templateHash", out _));
         // Every graph compiled now is a closed value scope, so placement remaps its body.
         Assert.Equal("closed", first.ExecutableRoot.Descriptor.Payload.GetProperty("scopeModel").GetString());
-        Assert.Equal("elsa.activity-graph/compiler/5.1.0", GraphActivityProvider.Fingerprint);
+        Assert.Equal("elsa.activity-graph/compiler/5.2.0", GraphActivityProvider.Fingerprint);
         Assert.Equal(2, first.ResourceMeasurements.LocalNodeCount);
         Assert.Equal(2, first.ResourceMeasurements.MaximumObservedAuthoredDepth);
         Assert.Equal(2, first.ResourceMeasurements.DependencyCount);
@@ -673,6 +673,87 @@ public sealed partial class GraphActivityProviderTests
         var compilation = await _provider.CompileAsync(CompleteRequest(CompleteManifest(CompleteNodeJson("exit", outcome, expressionType))));
 
         Assert.Contains(compilation.Diagnostics, x => x.Code == expectedCode);
+        Assert.Null(compilation.ExecutableRoot);
+    }
+
+    // Spec 1248: a computed outcome can name any emitted outcome, so it reaches them all and every one gets a complete
+    // route, including an outcome no literal Complete names; the boundary checks the value at run time.
+    [Fact]
+    public async Task Complete_compilation_accepts_a_computed_outcome_and_routes_every_emitted_outcome()
+    {
+        var compilation = await _provider.CompileAsync(CompleteRequest(
+            CompleteManifest(ComputedCompleteNodeJson("exit", "getApiResponse().decision")),
+            OutcomeContract(("succeed", "Succeeded"), ("fail", "Failed"), ("other", "Other"))));
+
+        Assert.Empty(compilation.Diagnostics);
+        var completeOutcomes = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("completeOutcomes")
+            .Deserialize<GraphActivityCompleteOutcomeDescriptor[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(
+            [
+                new GraphActivityCompleteOutcomeDescriptor("fail", "Failed"),
+                new GraphActivityCompleteOutcomeDescriptor("other", "Other"),
+                new GraphActivityCompleteOutcomeDescriptor("succeed", "Succeeded")
+            ],
+            completeOutcomes!);
+    }
+
+    [Theory]
+    [InlineData("Literal", "activity.graph.complete.computed-outcome-expression-required")]
+    [InlineData("Object", "activity.graph.complete.computed-outcome-expression-required")]
+    public async Task Complete_compilation_refuses_a_literal_computed_outcome(string expressionType, string code)
+    {
+        var compilation = await _provider.CompileAsync(CompleteRequest(
+            CompleteManifest(ComputedCompleteNodeJson("exit", "fail", expressionType))));
+
+        Assert.Contains(compilation.Diagnostics, diagnostic => diagnostic.Code == code);
+        Assert.Null(compilation.ExecutableRoot);
+    }
+
+    // A blank literal computed outcome beside a literal outcome is refused at publish: the Complete activity would read
+    // it as computed when it runs and fault with a conflict (round-2 review of PR #6274).
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task Complete_compilation_refuses_a_blank_literal_computed_outcome_beside_a_literal_outcome(string blank)
+    {
+        var node = $$"""
+            {
+              "nodeId": "exit",
+              "activityVersionId": "activity-ver-complete",
+              "inputs": [
+                { "referenceKey": "outcome", "value": { "value": "fail", "expressionType": "Literal" } },
+                { "referenceKey": "computedOutcome", "value": { "value": "{{blank}}", "expressionType": "Literal" } }
+              ],
+              "outputs": [],
+              "structure": null
+            }
+            """;
+
+        var compilation = await _provider.CompileAsync(CompleteRequest(CompleteManifest(node)));
+
+        Assert.Contains(compilation.Diagnostics, diagnostic => diagnostic.Code == "activity.graph.complete.outcome-conflict");
+        Assert.Null(compilation.ExecutableRoot);
+    }
+
+    [Fact]
+    public async Task Complete_compilation_refuses_a_computed_outcome_beside_a_literal_one()
+    {
+        const string node = """
+            {
+              "nodeId": "exit",
+              "activityVersionId": "activity-ver-complete",
+              "inputs": [
+                { "referenceKey": "outcome", "value": { "value": "fail", "expressionType": "Literal" } },
+                { "referenceKey": "computedOutcome", "value": { "value": "'succeed'", "expressionType": "TestExpression" } }
+              ],
+              "outputs": [],
+              "structure": null
+            }
+            """;
+
+        var compilation = await _provider.CompileAsync(CompleteRequest(CompleteManifest(node)));
+
+        Assert.Contains(compilation.Diagnostics, diagnostic => diagnostic.Code == "activity.graph.complete.outcome-conflict");
         Assert.Null(compilation.ExecutableRoot);
     }
 
@@ -879,6 +960,16 @@ public sealed partial class GraphActivityProviderTests
           "nodeId": "{{nodeId}}",
           "activityVersionId": "activity-ver-complete",
           "inputs": [{ "referenceKey": "outcome", "value": { "value": "{{outcome}}", "expressionType": "{{expressionType}}" } }],
+          "outputs": [],
+          "structure": null
+        }
+        """;
+
+    private static string ComputedCompleteNodeJson(string nodeId, string source, string expressionType = "TestExpression") => $$"""
+        {
+          "nodeId": "{{nodeId}}",
+          "activityVersionId": "activity-ver-complete",
+          "inputs": [{ "referenceKey": "computedOutcome", "value": { "value": "{{source}}", "expressionType": "{{expressionType}}" } }],
           "outputs": [],
           "structure": null
         }

@@ -70,7 +70,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | Switch.Cases[].Condition | prop | — (one `Value`, compared to `match`) | R7: synthesize `Value` returning the label of the first true case (MatchFirst) | 1 |
 | Switch.Cases[].Activity | port | slot `Switch.Case[{match}]` | R1 | 1 (2 cases) |
 | Switch.Default | port | slot `Switch.Default` | R1 | 1 |
-| Switch.Mode | input | — (first match only) | R3: literal `MatchFirst` or absent is removed; `MatchAny` or an expression → unconvertible | 1 (expression → unconvertible) |
+| Switch.Mode | input | structure `mode` (absent = MatchFirst) | R3: literal `MatchFirst` or absent is removed; literal `MatchAny` → Elsa 4 `MatchAny` (spec 1208 FR-028); a JavaScript mode → `MatchAny` with mode-guarded case conditions (spec 1246); another expression language → unconvertible | 1 (JavaScript mode, spec 1246) |
 | Switch.Output | output | — (never assigned in Elsa 3) | R4 | 1 |
 | Switch outcome `Done` | outcome | `<match>`, `Default` | R8 | — |
 | Flowchart.Activities | port | slot `Flowchart.Activities` | R1 | 49 |
@@ -89,7 +89,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | FlowDecision outcomes True/False | If `True`/`False` | R1 | 92 connections |
 | FlowSwitch → Switch | `Switch` | R1 | 1 |
 | FlowSwitch.Cases `[{label, condition}]` | `cases[{match}]` + synthesized `Value` | R7 (as Switch) | 1 |
-| FlowSwitch.Mode | — | R3 (as Switch.Mode) | 1 (MatchFirst) |
+| FlowSwitch.Mode | — | R3 (as Switch.Mode, including the JavaScript mode of spec 1246) | 1 (MatchFirst) |
 | FlowSwitch outcomes labels, `Default` | match values, `Default` | R1 | 3 connections |
 | FlowFork | fan-out connections | R8 (spec 239); branches by expression → R6 (`UNSUPPORTED-MODE`) | 4 |
 | FlowJoin.Mode (WaitAny default, WaitAll, WaitAllActive) | implicit join of what follows | R8 (spec 239): WaitAllActive converts; WaitAny only with mutually exclusive branches; WaitAll only when every branch provably runs; else `GRAPH-JOIN-UNSUPPORTED` | 7 |
@@ -105,8 +105,8 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | SetVariable.Value | `value` | R1; unbound or null → unconvertible (required) | 20 |
 | SetOutput.OutputName | see below | R5 (literal only) | 10 |
 | SetOutput.OutputValue | see below | R1 | 10 |
-| SetOutput in a plain workflow, or naming an output the enclosing reusable workflow does not declare | `elsa.intrinsic.set-output@1` (`name`, `value`); writes the running workflow's output, as Elsa 3's fallback does | R1 | — |
-| SetOutput in a reusable workflow naming one of its declared outputs | `elsa.intrinsic.set@1` targeting a synthesized graph variable for that output; the graph manifest's `outputMappings` maps the output to that variable | R7 (see "SetOutput in reusable workflows") | 1 file (`composition-workflow-as-activity-sub`) |
+| SetOutput in a plain workflow | `elsa.intrinsic.set-output@1` (`name`, `value`); writes the running workflow's output | R1 | — |
+| SetOutput in a reusable workflow | naming a declared output: the graph's own `elsa.intrinsic.set-output@1` with the declared output's exact name; naming an undeclared output: refused, `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT` (spec 1244) | R5 (see "SetOutput in reusable workflows") | 1 file (`composition-workflow-as-activity-sub`) |
 | Correlate.CorrelationId | `elsa.intrinsic.set-correlation-id@1` `value` | R1 | 19 |
 | SetName.Value | `elsa.intrinsic.set-instance-name@1` `value` | R1; empty or unbound → unconvertible (required) | 1 |
 | Finish | `elsa.intrinsic.finish@1` | R1 + R2 (`outcome = "Done"`) | 0 |
@@ -125,14 +125,14 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 |---|---|---|---|
 | HttpEndpoint.Path | `Path` (required, fixed at publish) | R1 + R5 (literal) | 30 |
 | HttpEndpoint.SupportedMethods, Authorize, Policy, RequestTimeout, RequestSizeLimit | same | R1 (+ **W** RequestSizeLimit has no outcome) | 30 |
-| HttpEndpoint.FileSizeLimit, AllowedFileExtensions, BlockedFileExtensions, AllowedMimeTypes | — | R3 (default null/empty) | 30 |
+| HttpEndpoint.FileSizeLimit, AllowedFileExtensions, BlockedFileExtensions, AllowedMimeTypes | the same inputs (spec 1247), checked before dispatch | R1 | 30 |
 | HttpEndpoint.Expose…Outcome (4) | — | R3 (default false) | 30 |
 | HttpEndpoint outcomes Request too large, File too large, Invalid file extension, Invalid file MIME type | — | R6 if a connection uses one (spec 239) | 0 |
 | HttpEndpoint.Result | `Request` (`HttpRequestModel`) | R4 → projection `Request` only when its consumers read members `HttpRequestModel` has; otherwise unconvertible | 30 |
-| HttpEndpoint.ParsedContent | `ParsedContent` (`JsonElement?`) | R1 + **W** (form posts not parsed; text becomes a string) | 30 (22 captured) |
+| HttpEndpoint.ParsedContent | `ParsedContent` (`JsonElement?`); a form post's fields since spec 1247 | R1 | 30 (22 captured) |
 | HttpEndpoint.RouteData | `RouteData` | R1 | 30 (1 captured) |
 | HttpEndpoint.QueryStringData / Headers | synthesized workflow variable `elsa3.http.{node}.query` / `.headers`, set right after the endpoint from `Request.Query` / `Request.Headers` in the Elsa 3 shape (one value → string, several → array); consumers bind to the variable | R7 (plan D-11 to D-13). Elsa 3 values are a string or a string array; Elsa 4 values are always lists, and a binding cannot project a sub-path. Endpoint as root or in a single-child slot → R4 unconvertible | 30 (2 / 12 captured) |
-| HttpEndpoint.Files / File | — | R4 | 30 / 13 (1 captured → unconvertible) |
+| HttpEndpoint.Files / File | `Files` (`File` list) / `File` (spec 1247) | R1 | 30 / 13 (1 captured) |
 | (Elsa 4) HttpEndpoint.ResponseMode | default `Async` (immediate 202) | R2: emit `Sync` | 30 |
 | SendHttpRequest / FlowSendHttpRequest → `SendHttpRequest` | | R1 | 0 |
 | .Url, .Method, .StatusCode, .ResponseHeaders, .ExpectedStatusCodes (flow) | same | R1 (Method `PATCH`/`OPTIONS` → R6) | 0 |
@@ -245,31 +245,19 @@ version differences and the bounded S-2 integration boundary.
 
 ## SetOutput in reusable workflows
 
-Elsa 3's `SetOutput` writes to the nearest ancestor activity that declares an output of that name, else to the
-workflow output. Inside one definition only the definition itself declares outputs, so the target is always that
-definition: the workflow output for a plain workflow, and the workflow-as-activity's output for a reusable one.
+Superseded by spec 1244 (FR-010). Elsa 3's `SetOutput` writes to the nearest ancestor that declares an output of that
+name; inside a reusable workflow that is the workflow-as-activity itself. Elsa 4's graph Set Output binds to the
+enclosing graph contract by name, so a `SetOutput` naming a declared output converts to the graph's own Set Output
+(name matched case-insensitively, the declared output's exact name written), with no synthesized variable and no
+`outputMappings`. One naming an undeclared output is refused with `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`.
 
-Elsa 4's `set-output` intrinsic always writes the running workflow's output (`WorkflowIntrinsicExecutor`,
-`NewWorkflowOutputChange`) and does not see graph boundaries. A graph activity's outputs are captured only from the
-manifest's `outputMappings`, evaluated when the graph completes (`GraphActivityScope.CaptureOutputsAsync`). The
-materializer writes `outputMappings: []` today, so a converted reusable workflow's outputs are always empty, and its
-`SetOutput` nodes would write the calling workflow's output.
+Elsa 3 reads an output nothing set as null. Collection import keeps that for a body whose root completes with Done
+(a flowchart, sequence, parallel or loop): the body starts with one visible Set Output of null per declared output that
+accepts null, and a later Set Output replaces it. The native question of absent outputs is #6280.
 
-The conversion, for each declared output `O` of a reusable workflow:
-
-1. A graph variable is synthesized for `O`, with `O`'s type and storage driver and a reference key derived
-   deterministically from `O`'s reference key that cannot collide with an authored variable.
-2. Every `SetOutput` node naming `O` becomes `elsa.intrinsic.set@1` targeting that variable, with its value binding.
-3. The manifest's `outputMappings` maps `O` to that variable.
-
-Last write wins and the value is read at completion, which matches Elsa 3. An output nothing sets maps to an unset
-variable, which reads as null, as in Elsa 3.
-
-The direct-start wrapper (the reusable workflow's original identity) must carry the graph activity's outputs into its
-own workflow outputs, instead of the null outputs it sets today.
-
-Both changes alter the content of the materializer's `BuildGraphManifest` and `BuildWrapperState` without restructuring
-them (spec FR-019).
+The direct-start wrapper (the reusable workflow's original identity) carries the graph activity's outputs into its
+own workflow outputs: when the workflow declares outputs, the wrapper is a Sequence of the graph node and one
+`set-output` per output that copies the graph node's output.
 
 ## Complete and End in reusable workflows
 

@@ -112,10 +112,10 @@ public sealed class Elsa3ReusableTerminalTests
     }
 
     [Theory]
-    [InlineData("pick()", "JavaScript")]
+    [InlineData("{{ Pick }}", "Liquid")]
     [InlineData("done", "Literal")]
     [InlineData("[\"Approved\",\"done\"]", "Literal")]
-    public async Task An_expression_or_a_done_collision_is_unconvertible(string outcomes, string expressionType)
+    public async Task A_non_javascript_expression_or_a_done_collision_is_unconvertible(string outcomes, string expressionType)
     {
         var complete = Activity("complete", "Elsa.Complete", ("outcomes", Expression(expressionType, outcomes, "Object")));
 
@@ -178,10 +178,9 @@ public sealed class Elsa3ReusableTerminalTests
     [InlineData("Elsa.SetOutput")]
     [InlineData("Elsa.SetName")]
     [InlineData("Elsa.Correlate")]
-    public async Task An_activity_that_becomes_an_engine_intrinsic_refuses_the_reusable(string type)
+    public async Task An_activity_that_becomes_an_engine_intrinsic_converts_in_a_reusable(string type)
     {
-        // Spec 246 D-7: a graph activity resolves every node to a published version and intrinsics have none, so the
-        // conversion names the node instead of letting publish fail on an unresolved dependency.
+        // Spec 1244 FR-009: a graph body holds Set Output, Correlate and Set Name as a workflow does.
         var set = type switch
         {
             "Elsa.SetOutput" => Activity("set", type, ("outputName", Literal("CustomOutput")), ("outputValue", Literal("42"))),
@@ -194,11 +193,16 @@ public sealed class Elsa3ReusableTerminalTests
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition, isReusable: true);
 
-        Assert.False(result.Succeeded);
-        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
-        Assert.Equal(Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported, error.Code);
-        Assert.Equal("set", error.Metadata["ActivityNodeId"]);
-        Assert.Equal(type, error.Metadata["ActivityType"]);
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var expected = type switch
+        {
+            "Elsa.SetOutput" => Elsa3IntrinsicContracts.SetOutput,
+            "Elsa.SetName" => Elsa3IntrinsicContracts.SetInstanceName,
+            _ => Elsa3IntrinsicContracts.SetCorrelationId
+        };
+        Assert.Equal(expected, Node(result.Value!.State, "set").ActivityVersionId);
+        // Q3: no synthesized output variable.
+        Assert.DoesNotContain(result.Value.State.Variables, variable => variable.ReferenceKey.StartsWith("output.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -221,7 +225,6 @@ public sealed class Elsa3ReusableTerminalTests
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Equal(Elsa3IntrinsicContracts.SetOutput, Node(result.Value!.State, "set").ActivityVersionId);
-        Assert.Empty(result.Value.OutputMappings);
     }
 
     /// <summary>

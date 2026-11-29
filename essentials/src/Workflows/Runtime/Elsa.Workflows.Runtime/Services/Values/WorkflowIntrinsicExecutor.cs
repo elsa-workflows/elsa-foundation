@@ -151,6 +151,16 @@ public sealed class WorkflowIntrinsicExecutor(
         var workflowState = await workflowExecutionStateStore.FindAsync(startWorkItem.WorkflowExecutionId, cancellationToken)
             ?? throw new InvalidOperationException($"{intrinsicKind} intrinsic '{node.ExecutableNodeId}' references missing workflow execution '{startWorkItem.WorkflowExecutionId}'.");
         var runtimeView = await activityExecutionStateStore.ListAllAsync(startWorkItem.WorkflowExecutionId, cancellationToken);
+        // Spec 1244 FR-003: a Set in a reusable body that targets the body's own variable (placement remapped it to the
+        // boundary's placed node id) writes the boundary's variable row, never a frame above it.
+        if (BoundaryOwning(intrinsicState, runtimeView, target.DeclaringScopeId) is { } boundary)
+        {
+            if (intrinsicKind != WorkflowIntrinsicKind.Set)
+                throw new InvalidOperationException($"{intrinsicKind} intrinsic '{node.ExecutableNodeId}' cannot write a reusable activity's own variable '{target.VariableKey}'; only Set can.");
+            return await ExecuteBoundaryVariableWriteAsync(startWorkItem, startPayload, executable, node, intrinsicState, workflowState,
+                runtimeView, boundary, target, valueBinding, cancellationToken);
+        }
+
         var frameOwner = ResolveVisibleFrame(workflowState, intrinsicState, runtimeView, target.DeclaringScopeId);
         var warnings = new ExecutionWarningCollector();
         var value = await MaterializeValueAsync(
@@ -197,6 +207,94 @@ public sealed class WorkflowIntrinsicExecutor(
                 ["runtime.variableKey"] = target.VariableKey
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// The nearest closed boundary above <paramref name="intrinsicState"/> when <paramref name="declaringScopeId"/> is its
+    /// placed node id (the scope the body's own variables are addressed by); otherwise null.
+    /// </summary>
+    private static ActivityExecutionState? BoundaryOwning(
+        ActivityExecutionState intrinsicState,
+        IReadOnlyCollection<ActivityExecutionState> runtimeView,
+        string declaringScopeId)
+    {
+        var byId = runtimeView.ToDictionary(state => state.InvocationId, StringComparer.Ordinal);
+        return RuntimeClosedScope.NearestBoundaryId(intrinsicState, byId) is { } boundaryId &&
+               byId.TryGetValue(boundaryId, out var boundary) &&
+               StringComparer.Ordinal.Equals(boundary.Execution.ExecutableNodeId, declaringScopeId)
+            ? boundary
+            : null;
+    }
+
+    /// <summary>
+    /// Spec 1244 FR-003/FR-004/FR-015: a body Set of its reusable activity's own variable. The value is re-encoded into the
+    /// boundary's variable row and judged by the same row write a step's session write uses (spec 1241; ADR 0092 D-9),
+    /// with the intrinsic as the recorded writer. It commits with this step or not at all. A value that needs encryption
+    /// or external storage faults the step: a body variable row cannot hold it yet.
+    /// </summary>
+    private async ValueTask<RuntimeCheckpointCommit> ExecuteBoundaryVariableWriteAsync(
+        RuntimeSchedulerWorkItem startWorkItem,
+        RuntimeStartActivityCommandPayload startPayload,
+        WorkflowExecutable executable,
+        ExecutableNode node,
+        ActivityExecutionState intrinsicState,
+        WorkflowExecutionState workflowState,
+        IReadOnlyCollection<ActivityExecutionState> runtimeView,
+        ActivityExecutionState boundary,
+        RuntimeVariableReference target,
+        RuntimeInputBinding valueBinding,
+        CancellationToken cancellationToken)
+    {
+        var workflowId = startWorkItem.WorkflowExecutionId;
+        var rowId = ActivityExecutionScopeKeys.Variable(boundary.InvocationId, target.VariableKey);
+        var stored = await durableValueStateStore.FindAsync(workflowId, rowId, cancellationToken)
+                     ?? throw new InvalidOperationException(
+                         $"Set intrinsic '{node.ExecutableNodeId}' targets variable '{target.VariableKey}', which its reusable activity's body does not store.");
+        var warnings = new ExecutionWarningCollector();
+        var value = await MaterializeValueAsync(
+            valueBinding,
+            workflowState,
+            intrinsicState,
+            executable,
+            runtimeView,
+            cancellationToken,
+            validateAssignmentPayload: true, warnings: warnings, targetLabel: $"Variable '{target.VariableKey}' of reusable activity '{boundary.Execution.ExecutableNodeId}'");
+        intrinsicState = intrinsicState.WithWarnings(warnings.Warnings);
+        ValidateAssignment(ClosedScopeVariableRows.ReadFrame(boundary, [stored]), target.VariableKey, valueBinding, value, node.ExecutableNodeId);
+        if (value.Policy.RequiresEncryption || value.Policy.Storage != DurableValueStorage.Inline || value.ExternalReference is not null)
+            throw new InvalidOperationException(
+                $"Set intrinsic '{node.ExecutableNodeId}' cannot write reusable activity variable '{target.VariableKey}': its value requires encryption or external storage, which a reusable activity's variable cannot hold yet.");
+
+        var occurredAt = timeProvider.GetUtcNow();
+        var storageDrivers = _storageDrivers ?? throw new InvalidOperationException("Reusable activity variables require a durable value storage driver registry.");
+        var written = await ClosedScopeVariableRows.EncodeAsync(storageDrivers, stored, value, occurredAt, cancellationToken);
+        var writer = new VariableWriter(VariableWriteSource.Intrinsic, node.ExecutableNodeId, intrinsicState.InvocationId);
+        // The intrinsic reads its value and commits the write in this one dispatch: a blind write (spec 1221 D-8).
+        var (row, record, versioned) = ClosedScopeVariableRows.Judge(boundary, stored, written, writeBase: null,
+            Elsa.Primitives.Models.LostUpdateMode.Default, writer, value.Policy, occurredAt);
+        if (record is not null)
+            intrinsicState = intrinsicState.WithVariableWrites([record]);
+        var rowFrame = ClosedScopeVariableRows.ReadFrame(boundary, versioned is null ? [] : [versioned]);
+
+        return await CompleteIntrinsicAsync(
+            startWorkItem,
+            startPayload,
+            executable,
+            node,
+            intrinsicState,
+            WorkflowIntrinsicKind.Set,
+            completionResult: null,
+            OutcomeSelection.Unspecified,
+            changedWorkflow: null,
+            changedActivityOwner: null,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["runtime.variableFrameId"] = rowFrame.FrameId,
+                ["runtime.variableKey"] = target.VariableKey
+            },
+            cancellationToken,
+            [row],
+            writtenRows: rowFrame);
     }
 
     private async ValueTask<RuntimeCheckpointCommit> ExecuteResultAsync(
@@ -417,10 +515,22 @@ public sealed class WorkflowIntrinsicExecutor(
     {
         var outcomeBinding = node.InputBindings[WorkflowIntrinsicInputKeys.Outcome];
         ThrowIfWithheld(outcomeBinding);
-        if (outcomeBinding.Source != RuntimeInputBindingSource.Literal ||
-            outcomeBinding.Literal is not { } literal)
-            throw new InvalidOperationException($"Finish intrinsic '{node.ExecutableNodeId}' requires a literal outcome key.");
-        var outcome = ReadRequiredString(literal, WorkflowIntrinsicInputKeys.Outcome, WorkflowIntrinsicKind.Finish, node.ExecutableNodeId);
+        string outcome;
+        if (outcomeBinding.Source == RuntimeInputBindingSource.Literal)
+        {
+            if (outcomeBinding.Literal is not { } literal)
+                throw new InvalidOperationException($"Finish intrinsic '{node.ExecutableNodeId}' requires a literal outcome key.");
+            outcome = ReadRequiredString(literal, WorkflowIntrinsicInputKeys.Outcome, WorkflowIntrinsicKind.Finish, node.ExecutableNodeId);
+        }
+        else
+        {
+            // Spec 1248: a computed outcome names one outcome. Nothing routes on it, so any non-empty name finishes the
+            // workflow; null is Done. Any other value throws, and the run stops at an incident with this message.
+            var value = await MaterializeRequiredInputAsync(
+                WorkflowIntrinsicInputKeys.Outcome, startWorkItem, executable, node, intrinsicState, cancellationToken);
+            outcome = ReadComputedFinishOutcome(value, node);
+        }
+
         var workflowState = await workflowExecutionStateStore.FindAsync(startWorkItem.WorkflowExecutionId, cancellationToken)
             ?? throw new InvalidOperationException($"Finish intrinsic '{node.ExecutableNodeId}' references missing workflow execution '{startWorkItem.WorkflowExecutionId}'.");
         var occurredAt = timeProvider.GetUtcNow();
@@ -462,7 +572,8 @@ public sealed class WorkflowIntrinsicExecutor(
         IReadOnlyDictionary<string, string>? metadataAdditions,
         CancellationToken cancellationToken,
         IReadOnlyCollection<RuntimeStateChange<DurableValueState>>? durableValueChanges = null,
-        bool terminatesWorkflow = false)
+        bool terminatesWorkflow = false,
+        VariableFrameState? writtenRows = null)
     {
         var occurredAt = timeProvider.GetUtcNow();
         var outcomeNames = selection.ResolveNames();
@@ -505,7 +616,7 @@ public sealed class WorkflowIntrinsicExecutor(
         var checkpointName = terminatesWorkflow ? RuntimeCheckpointNames.WorkflowCompleted : RuntimeCheckpointNames.IntrinsicCompleted;
         var checkpointId = $"checkpoint:{startWorkItem.WorkItemId}:{(terminatesWorkflow ? "workflow-completed" : "intrinsic")}:{intrinsicState.InvocationId}";
         // FR-025: the value a Set/Merge/Reduce wrote joins the write history as an inspection value, under the capture policy.
-        var writtenFrames = new[] { changedWorkflow?.RootVariableFrame, changedActivityOwner?.VariableFrame }.OfType<VariableFrameState>().ToArray();
+        var writtenFrames = new[] { changedWorkflow?.RootVariableFrame, changedActivityOwner?.VariableFrame, writtenRows }.OfType<VariableFrameState>().ToArray();
         var writeSnapshots = (completedState.VariableWrites ?? [])
             .Select(record => (Record: record, Frame: writtenFrames.FirstOrDefault(frame => StringComparer.Ordinal.Equals(frame.ScopeId, record.ScopeId))))
             .Where(item => item.Frame is not null && item.Frame.Values.ContainsKey(item.Record.VariableKey))
@@ -612,6 +723,27 @@ public sealed class WorkflowIntrinsicExecutor(
     {
         if (value.Presence == ValuePresence.Withheld)
             throw SecretBindingDiagnostics.WithheldInputNotResolved(inputKey);
+    }
+
+    /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
+    private const string DisplayNameMetadataKey = "displayName";
+
+    private static string ReadComputedFinishOutcome(ValueEnvelope value, ExecutableNode node)
+    {
+        ThrowIfWithheld(value, WorkflowIntrinsicInputKeys.Outcome);
+        if (value.Presence is ValuePresence.ExplicitNull or ValuePresence.Absent ||
+            value.InlineValue is { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined })
+            return ActivityOutcomes.Done;
+        if (value.InlineValue is { ValueKind: JsonValueKind.String } text && text.GetString() is { Length: > 0 } name)
+            return name;
+        // An Elsa 3 outcome is a collection, so a script often returns one name in a list; that list names one outcome.
+        if (value.InlineValue is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() == 1 &&
+            list[0] is { ValueKind: JsonValueKind.String } only && only.GetString() is { Length: > 0 } listed)
+            return listed;
+        var shown = value.InlineValue is { } inline ? inline.GetRawText() : "a value stored outside the workflow";
+        var label = node.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } display ? $"'{display}' ({node.ExecutableNodeId})" : $"'{node.AuthoredActivityId}' ({node.ExecutableNodeId})";
+        throw new InvalidOperationException(
+            $"Finish node {label} computed {shown}, which is not one outcome name. Finish ends the workflow with one outcome: return a non-empty name, or null for Done.");
     }
 
     private static string ReadRequiredString(ValueEnvelope value, string inputKey, WorkflowIntrinsicKind kind, string nodeId) =>
@@ -1015,7 +1147,7 @@ public sealed class WorkflowIntrinsicExecutor(
         }
 
         // Inside a closed activity execution scope nothing above the boundary is a write target, and the
-        // workflow root frame is not visible. Writing the boundary's own variables is not supported yet.
+        // workflow root frame is not visible. The boundary's own variables are its rows (ExecuteBoundaryVariableWriteAsync).
         var boundaryIndex = ancestors.FindIndex(RuntimeClosedScope.IsClosedBoundary);
         var insideClosedScope = boundaryIndex >= 0;
         if (insideClosedScope)

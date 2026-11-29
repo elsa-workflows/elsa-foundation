@@ -66,8 +66,10 @@ with portable expression evaluation.
   `undefined` as `null`. A thrown exception fails the call with a JavaScript error.
 - **Names:** a host function is namespaced (`acme.lookup`) and is installed as a member of a read-only global object
   `acme`. The built-ins (`JavaScriptBuiltInFunctions`: `newGuid`, `newGuidString`, `getGuidString`, `newShortGuid`,
-  `getShortGuid`, `parseGuid`, `stringToBase64`, `stringFromBase64`, `deepClone`) are the only unprefixed functions; the Jint
-  feature registers them. Shell activation fails, naming the function, on a duplicate, an unprefixed host function, a
+  `getShortGuid`, `parseGuid`, `stringToBase64`, `stringFromBase64`, `deepClone`, and the byte built-ins `fileToBytes`,
+  `bytesToString`, `bytesFromString`, `bytesToBase64`, `bytesFromBase64`) are the only unprefixed functions; the Jint
+  feature registers them. The byte built-ins exchange `Uint8Array`s, not JSON, so the engine installs them itself and they
+  cannot be registered as declarations; a byte array cannot leave a script (spec 1247). Shell activation fails, naming the function, on a duplicate, an unprefixed host function, a
   malformed name or a reserved namespace root: a read root (`variables`, `input`, `activities`, `workflow`, `args`), a
   built-in name, `complete`, `getVariable` or a JavaScript global.
 - **Effects:** none. Every function is effect-free under ADR 0045 §5 D-6, and a call adds no commit boundary. The
@@ -79,7 +81,8 @@ with portable expression evaluation.
   activation (`JavaScriptHostFunctionCheck`) and installs the functions into each evaluation. The analyzers, the
   expression tooling and the Elsa 3 converter (`Elsa3ExpressionRewriter`, which matches an Elsa 3 global to the
   function with that member name, #5664) read the same registrations.
-- **Known implementations:** the eight built-ins, registered by `JintFeature` (intra-domain, `JavaScriptBuiltIns`).
+- **Known implementations:** the nine JSON built-ins, registered by `JintFeature` (intra-domain, `JavaScriptBuiltIns`);
+  the five byte built-ins are installed by the engine (`JavaScriptByteFunctions`), not as declarations.
 - **Publish:** a script that declares `variables` gets the error `Scripts/ReservedName`. A script that declares `input`,
   `activities`, `workflow`, a built-in name or a namespace root gets the warning `Scripts/ShadowedFunction`, and an
   input expression the warning `JavaScript/ShadowedFunction`.
@@ -93,9 +96,11 @@ with portable expression evaluation.
 - **Contract:** `Analyze(source, scriptBody, context)` refuses, quoting the expression:
   - a reference to a catalogued .NET type (`new Uri(s)`, `Enumerable.Range(…)`);
   - an invocation of a PascalCase member on a value the script did not define (`items.Where(f)`);
-  - with a `JavaScriptDotNetUsageContext` (the Elsa 3 converter), member use on a value that was a live .NET object.
+  - with a `JavaScriptDotNetUsageContext` (the Elsa 3 converter), member use on a value that was a live .NET object;
+  - with a context, a member other than `name`, `fileName`, `contentType` and `length` on a value of kind `File`, an
+    Elsa 3 uploaded file (spec 1247 D4), a call included.
 
-  It allows JSON property reads of any casing, calls on JavaScript globals and registered namespaces, members and names
+  It allows JSON property reads of any casing (except on a `File` value, above), calls on JavaScript globals and registered namespaces, members and names
   the script defines, and computed access.
 - **Implementation:** `JavaScriptDotNetUsageAnalyzer` (internal, Acornima), registered with `TryAdd` by `JavaScriptFeature`.
 - **Consumers:** `ScriptOutcomeValidator` (`Scripts/DotNetMemberUsage`), the expression tooling
@@ -169,7 +174,9 @@ with portable expression evaluation.
   functions reading a variable (spec 1222 FR-034); `Write(value,
   path)` converts a value leaving the evaluation, writing an unchanged entered value from its original JSON and
   reporting the lossy entered numbers the written JSON carries; `TryFindLoss(double)` serves host-function argument
-  checks. `Warnings` exposes boundary diagnostics for omitted undefined properties, null array positions and
+  checks; `TryGetFileContent(value, out content)` gives the stored bytes of a file the evaluation entered, for
+  `fileToBytes` (`JavaScriptByteFunctions`): the JSON profile projects a stored `File` without its `content` and writes
+  a file the script read back with it (spec 1247 D3). A bridge that does not project files keeps its default (false). `Warnings` exposes boundary diagnostics for omitted undefined properties, null array positions and
   non-finite numbers, with value-free paths; callers apply the evaluation's protection before retaining them.
   Script activities and JavaScript input expressions use the same bridge (D-15).
 - **Implementation:** `CopyComparePatchValueBridge` (internal), registered with `TryAddSingleton` by `JintFeature`.

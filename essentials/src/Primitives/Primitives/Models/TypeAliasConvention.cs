@@ -60,7 +60,9 @@ public static class TypeAliasConvention
         ["System.Guid"] = "Guid",
         // Dates and times of day without the rest, stored as ISO 8601 text (spec 1228 FR-020).
         ["System.DateOnly"] = "DateOnly",
-        ["System.TimeOnly"] = "TimeOnly"
+        ["System.TimeOnly"] = "TimeOnly",
+        // A file held as a durable value, its bytes inline as Base64 (spec 1247 D1).
+        ["Elsa.Primitives.Models.WorkflowFile"] = WorkflowFile.Alias
     };
 
     /// <summary>

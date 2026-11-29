@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Elsa.Expressions.JavaScript.Jint.Tests;
 
-public sealed class ScriptWorkflowStateTests
+public sealed partial class ScriptWorkflowStateTests
 {
     [Fact]
     public async Task Default_parameter_reads_the_outer_capability_before_body_var_scope()

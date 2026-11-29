@@ -33,12 +33,18 @@ internal sealed record HostWiring(
 
 /// <summary>One run of the migration CLI, as the command line gave it.</summary>
 /// <param name="OutputPath">The output folder as it was given; the CLI prints it back unchanged (FR-005).</param>
+/// <param name="SourceTimeZone">
+/// The Elsa 3 server's IANA time zone from <c>--source-time-zone</c>, or null. When set, the run's converter reads Elsa 3
+/// local date and time in that zone (date interpretation <c>SourceTimeZone</c>); the setting reaches the CLI's own
+/// <c>Elsa3Mapping</c> feature only, never the migration host's configuration.
+/// </param>
 internal sealed record MigrationRequest(
     MigrationCommand Command,
     string ExportPath,
     string OutputPath,
     bool AllVersions,
-    string ToolVersion)
+    string ToolVersion,
+    string? SourceTimeZone = null)
 {
     /// <summary>The output folder when <c>--out</c> is not given (contracts/cli.md).</summary>
     public const string DefaultOutputPath = "elsa3-migration-out";
@@ -64,6 +70,9 @@ internal sealed record MigrationRequest(
             return new(MigrationRefusal.Arguments, "The export path is not a valid path.");
         if (OutputPath.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
             return new(MigrationRefusal.Arguments, "The --out folder is not a valid path.");
+        if (SourceTimeZone is not null
+            && (string.IsNullOrWhiteSpace(SourceTimeZone) || !TimeZoneInfo.TryFindSystemTimeZoneById(SourceTimeZone, out var zone) || !zone.HasIanaId))
+            return new(MigrationRefusal.Arguments, $"--source-time-zone '{SourceTimeZone}' is not an IANA time zone ID this machine knows; use one such as 'Europe/Amsterdam'.");
         // An existing file, the export zip included, cannot be the output folder.
         if (File.Exists(OutputPath))
             return new(MigrationRefusal.Arguments, "The --out path names a file; it must be a folder.");

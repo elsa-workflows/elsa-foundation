@@ -180,8 +180,13 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   component inventory. What to do instead is the migrator's choice:
   [Elsa 3 storage drivers](../../../../docs/migration/elsa3-storage-drivers.md) walks through it.
 
-  A resource type (`FormFile`, `IFormFile`, `Stream`, `byte[]` or `Byte` with the array flag, alone, as a collection
-  element or as a CLR generic type argument) is refused with or without a starting value: it stands for a file, a stream or raw bytes, which Elsa 4 cannot hold yet (#3194).
+  An uploaded-file type (`FormFile`, `IFormFile`, any namespace) converts to Elsa 4's `File` kind, and a list or array
+  of one (`FormFile[]`, `List<IFormFile>`, the array flag, a CLR `List`1[[…IFormFile…]]`) to a `File` list or array
+  (spec 1247). A `File` is JSON whose `name`, `fileName`, `contentType` and `length` match `IFormFile`'s members; its
+  bytes are stored inline as Base64, and a script sees the file without them. A starting value on such a variable is refused: a file comes only from an upload.
+  `Stream`, `byte[]` (or `Byte` with the array flag), and a file inside another shape (nested, or in a dictionary) are
+  refused with or without a starting value: a stream is live and cannot be stored, and Elsa 4 has no bytes type. The
+  guidance works in Elsa 3: keep an upload in a `FormFile` variable, or bytes as Base64 text in a `String` variable.
 
   Text is never split on commas. `ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE` refuses, with the exact fix, a starting
   value that:
@@ -194,6 +199,13 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     way the converter cannot know.
 
   Any other variable with no starting value converts.
+- **HttpEndpoint files and upload limits** (spec 1247). `Files` and `File` carry to the Elsa 4 outputs of the same name,
+  and `FileSizeLimit`, `AllowedFileExtensions`, `BlockedFileExtensions` and `AllowedMimeTypes` to the same inputs, which
+  Elsa 4 checks before the workflow starts, answering 413 or 415 with Elsa 3's message. `ParsedContent` holds a form
+  post's fields, as in Elsa 3. The `File too large`, `Invalid file extension` and `Invalid file MIME type` outcomes stay
+  refused (#1115). On an endpoint that takes files, a `RequestSizeLimit` or `FileSizeLimit` above 1 MiB, the bound Elsa 4
+  holds an upload inline by default, is kept and warned with `ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE`: uploads that large
+  become that much workflow state.
 - **HttpEndpoint headers and query string.** A captured `Headers` or `QueryStringData` gets a synthesized `set` node
   right after the endpoint. It rebuilds the Elsa 3 shape from Elsa 4's `Request` output (one value → string, several →
   array) into the captured variable, or into `http.{node}.headers` / `.query` for a bare memory slot. The
@@ -265,17 +277,32 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   [Migrating Elsa 3 JavaScript](#migrating-elsa-3-javascript).
 - **Reusable workflows** (collection import, `IsReusable`):
   - The body becomes a schema-2 graph.
-  - `SetOutput` of a declared output writes a synthesized variable (`output.{hash}`) that `outputMappings`
-    expose.
+  - `SetOutput` of a declared output becomes the graph's own Set Output of that output (spec 1244): the name matches
+    case-insensitively, as in Elsa 3, and the declared output's exact name is written. An undeclared name is
+    `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`. `SetVariable` sets the reusable's own variable (scope `workflow`), and
+    `Correlate` and `SetName` act on the calling workflow, as in Elsa 3.
+  - When the body's root is a structure that completes with Done (a flowchart, sequence, parallel or loop; not If or
+    Switch, which select their own outcomes), collection import wraps it in a Sequence that starts with one
+    visible Set Output of null per declared output whose type accepts null, so an output that only some paths set reads
+    as null in the caller, as in Elsa 3 (a later Set Output replaces it). The boundary's `Done` then maps from that
+    Sequence's completion. An output with no null (a Boolean) stays absent when unset.
   - `Complete` becomes the graph `Complete` activity, at any depth, with the outcome's reference key (`Done` →
     `done`, other names verbatim). `End` does the same with `done`, but only in the workflow's root flowchart: Elsa 3
     `End` ends only its enclosing flowchart, so elsewhere it is `ELS3-ACTIVITY-UNSUPPORTED-MODE`.
-  - `Done` is always declared and mapped from the natural completion.
+  - `Done` is always declared and mapped from the natural completion (of the wrapping Sequence when there is one).
   - Several literal outcomes (a JSON list, literal or `Object`) become the graph `Complete`'s literal `outcomes` list of
-    reference keys, so the caller follows every one of them (spec 1208 FR-029); one outcome stays `outcome`. An
-    expression outcome, and several outcomes in a workflow that is not reusable (Elsa 4 `finish` names one), are
-    `ELS3-ACTIVITY-UNSUPPORTED-MODE`. An undeclared outcome is declared with a warning; a declared outcome nothing
-    reaches is dropped with a warning.
+    reference keys, so the caller follows every one of them (spec 1208 FR-029); one outcome stays `outcome`. Several
+    outcomes in a workflow that is not reusable (Elsa 4 `finish` names one) are `ELS3-ACTIVITY-UNSUPPORTED-MODE`. An
+    undeclared outcome is declared with a warning; a declared outcome nothing reaches is dropped with a warning.
+  - A JavaScript outcome (spec 1248) carries over to the graph `Complete`'s `computedOutcome`, converted as every
+    script is. It may name any declared outcome, so the activity declares exactly the declared outcomes plus `Done`
+    and none is dropped as unreached. At run time `null` is `Done`, a string is one outcome and a list of strings
+    several, each matched exactly; a name the workflow does not declare faults the activity, and any other value (a
+    number, an object, `""`, `[]`) faults the Complete. Elsa 3 silently followed nothing for an unknown name and
+    turned other values into `Done`. In a workflow that is not reusable, a root-flowchart Complete's JavaScript outcome
+    becomes `finish`'s outcome expression: any non-empty name (or a one-element list of one) finishes the workflow, `null` is `Done`, and any other
+    value stops the run at an incident naming the node and the value. An outcome expression in another language stays
+    `ELS3-ACTIVITY-UNSUPPORTED-MODE`.
 - **Flowcharts** (spec 239) become Elsa 4 Flowcharts with their connections:
   - A connection keeps its source, target and port. The port is mapped by the map's outcome rules (an Elsa 3 `If` or
     `Switch` completes with `Done`; Elsa 4's completes with `True`/`False` or a case match, so one connection becomes
@@ -290,8 +317,14 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     A newly enabled body-containing MatchAny Switch refuses owning labels `Break`/`Done` and effective or unproven
     native Break escaping a body with localized `ELS3-ACTIVITY-UNSUPPORTED-MODE` guidance. Rename control labels or
     restructure the body. Safe unused declared ports and supported case-local consuming loops remain convertible;
-    a script-selected Break can change internal container behavior even if an outer container consumes it. Expression
-    modes and unknown modes remain refused. A newly enabled body also refuses invalid Done co-selections and
+    a script-selected Break can change internal container behavior even if an outer container consumes it. A
+    JavaScript mode (spec 1246) keeps the one Switch, runs it as `MatchAny`, and gives each case a condition that reads
+    the mode, then every case condition, in Elsa 3's order: under MatchAny (`MatchAny`, `1`, `'1'`) its own condition
+    decides; under MatchFirst (`MatchFirst`, `0`, `'0'`, `null`, `undefined`) a case is taken only when it is the first
+    whose condition holds. Names are trimmed and read case-insensitively (Elsa 3 was case-sensitive); any other value
+    faults the switch before a case condition runs. With no cases the mode is not evaluated (warned). Case ids and
+    bodies stay; `ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME` records that the mode and conditions are read once per case. Other expression languages, JavaScript that does not parse or
+    ends with a statement rather than its value, and unknown literal modes remain refused. A newly enabled body also refuses invalid Done co-selections and
     unproven native-completion flow through helper aliases, eval/Function compilation, prototype constructors or
     unresolved computed prototype/callable access. Numeric literal indexes, named data properties, protected variable
     reads and proved ordinary scripts remain eligible. These scoped proof limits do not change standalone modes.
@@ -331,8 +364,8 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     target's own conversion declares (its published contract).
   - A reusable body's natural completion maps from its root's own `Done` key to the boundary's `done`.
   - Refused until Elsa 4 graph activities support them: a reusable whose body starts from a trigger
-    (`ELS3-REUSABLE-UNSUPPORTED-START-TRIGGER`; 'Can start workflow' on a non-trigger only picks the start node and is fine), uses an engine intrinsic (SetVariable, SetOutput, Correlate, SetName, Finish, or a captured HTTP Endpoint header or query projection)
-    (`ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED`, #3023).
+    (`ELS3-REUSABLE-UNSUPPORTED-START-TRIGGER`; 'Can start workflow' on a non-trigger only picks the start node and is fine), uses Finish, which in Elsa 3 ends the whole calling workflow
+    (`ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED`, an Elsa 4 behaviour; its guidance says how to restructure).
   - A reusable body that reads its inputs, its variables or another activity's result, or captures an output into
     one of its variables, converts as a workflow body does: an Elsa 4 graph activity is a closed scope whose request
     is its own inputs and whose root variables are its own (spec 265, #3027).
@@ -409,6 +442,9 @@ workflow whose scripts the setting decided gets the info `ELS3-DATE-INTERPRETATI
 | `isNullOrEmpty(x)`, `isNullOrWhiteSpace(x)` | An inline function with .NET's semantics, including .NET's whitespace characters |
 | `newGuid()`, `newGuidString()`, `getGuidString()`, `newShortGuid()`, `getShortGuid()`, `parseGuid(s)` | The Elsa 4 built-ins of the same name, which return Elsa 3's text as a string: the canonical 36-character form, or Elsa 3's short form (Base64 of the GUID's bytes without `/`, `+`, `=`). A GUID used as text (`'id-' + newGuid()`, `newGuid().toString()`) gives the same text |
 | `stringToBase64(s)`, `stringFromBase64(s)` | The Elsa 4 built-ins of the same name: UTF-8 text and standard Base64, as in Elsa 3 |
+| `bytesToString(b)`, `bytesFromString(s)`, `bytesToBase64(b)`, `bytesFromBase64(s)` | The Elsa 4 built-ins of the same name, on `Uint8Array`s, as in Elsa 3 (spec 1247). Bytes cannot leave the script: a returned or stored byte array fails the run |
+| `streamToBytes(f.openReadStream())`, `streamToBase64(f.openReadStream())` | `fileToBytes(f)`, `bytesToBase64(fileToBytes(f))` (spec 1247), whatever `f` is: only an uploaded file had `openReadStream()` in an Elsa 3 script, and `fileToBytes` fails naming itself when `f` is no file |
+| `file.name`, `file.fileName`, `file.contentType`, `file.length` on an uploaded file | Unchanged: the members of an Elsa 4 `File` |
 | A custom function `getSettings(…)` with a registered host function of the same name after its namespace prefix (`new JavaScriptHostFunctionDeclaration("acme.getSettings", …)`) | A call to that host function, `acme.getSettings(…)`, with its arguments converted as written. Elsa 4 host functions carry a namespace prefix (ADR 0045 §5 D-5); the migration plan records which prefix each function gets. No mapping is declared: the name after the prefix is the match. A name the converter converts itself (`toJson`, `getVariable`, `isNullOrEmpty`, the Elsa 3 functions that are Elsa 4 built-ins, such as `newGuid`; `deepClone`, which Elsa 3 did not have, is matched like any custom function), the setters (`setVariable`, `setOutput`, …), `getOutputFrom`, the outcome setters and instance-state helpers (`setOutcome`, `setCorrelationId`, `getWorkflowInstanceName`, …), the read roots (`variables`, `input`, `activities`, `workflow`, `args`), the CLR, lodash and moment globals, or a standard JavaScript global (`String`, `encodeURIComponent`, …) is never matched. Two namespaces carrying one name, a variable, input or activity output whose generated accessor has the same name, or a script that declares the namespace root are refused as ambiguous (`VF-IMP-002`) |
 | `toJson(x)` | `JSON.stringify(x)`, with the warning `ELS3-BEHAVIOUR-TOJSON-STRINGIFY`: Elsa 3 escaped `<`, `>`, `&`, `'`, `+`, `` ` `` and characters outside the Basic Multilingual Plane, trimmed a `Date`'s fractional seconds, wrote `undefined` as `null` and failed on `NaN`. Elsa 4 has no `toJson` |
 | `Math.random()` | Native `Math.random()` |
@@ -439,7 +475,8 @@ workflow whose scripts the setting decided gets the info `ELS3-DATE-INTERPRETATI
 | `setOutcome(…)`, `setOutcomes(…)` in an input expression | `VF-IMP-005` | Move the call into a RunJavaScript, or route with a Decision or Switch activity. Only a RunJavaScript script selects outcomes in Elsa 4 |
 | `setOutcome(…)`, `setOutcomes(…)` with a computed name in a RunJavaScript whose possible outcomes are empty | `VF-IMP-005` | List every outcome the script can set in the activity's possible outcomes |
 | A RunJavaScript body that calls `setOutcome` and declares its own `complete` | `VF-IMP-005` | Rename the script's `complete`. Elsa 4 reserves it for the returned completion form |
-| Byte and stream helpers (`bytesToString`, `bytesToBase64`, `streamToBytes`, …) | `ELS3-JS-HOST-FUNCTION-MISSING` (`ComponentName`: the function) | Move the conversion into an activity. Binary data is not a JSON value. A host that rebuilt one of them registers it under the same name with a namespace prefix, and the call converts instead |
+| `streamToBytes(x)` or `streamToBase64(x)` where `x` is not `<expression>.openReadStream()` | `ELS3-JS-HOST-FUNCTION-MISSING` (`ComponentName`: the function) | Read an uploaded file's bytes as `streamToBytes(file.openReadStream())`, or move the conversion into an activity. Elsa 4 scripts have no streams. A host that rebuilt one of them registers it under the same name with a namespace prefix, and the call converts instead |
+| `openReadStream()` used any other way (`const s = f.openReadStream()`), or another member of an uploaded file (`headers`, `copyTo(…)`) | `VF-IMP-012` | Read the bytes as `streamToBytes(file.openReadStream())`, and only `name`, `fileName`, `contentType` and `length` otherwise (spec 1247) |
 | A custom function a host function replaces (same name after the prefix), used other than in a direct call: `const f = getSettings`, `items.map(getSettings)`, `o.fn = getSettings` | `ELS3-REPLACED-FUNCTION-REFERENCE` | Call it directly, for example `items.map(item => getSettings(item))`. The converter rewrites only direct calls |
 | An undeclared global no host function replaces, used as an object or a value: `items.map(lookupCustomer)`, `const f = lookupCustomer`, `settings.region`, `myLib.format(1)`, `lookupCustomer.call(…)`, `new Lib()` | `ELS3-JS-HOST-FUNCTION-MISSING` (`ComponentName`: the name) | It was a custom Elsa 3 global. A host function registered as `<prefix>.<name>` replaces only direct calls `<name>(…)`, so the guidance promises no rewrite. Used as a value (`items.map(f)`, `f.call(…)`, a tagged template): call it directly, or compute the value with plain JavaScript or in an activity. Used as an object (a member root `myLib.format(1)`, or a `new` target): Elsa 4 host functions are functions, not objects, so register each member the workflow needs as its own prefixed host function (`acme.myLibFormat`) and call it directly in the Elsa 3 workflow, or compute the value otherwise. A refused Elsa 3 built-in read as a value (`const g = getConfig`) gets that built-in's own guidance. A `delete` operand is no read and is not reported (the strict-mode parse refuses it). Each name is reported once per expression, across calls and other uses, with the guidance of its most specific use (a direct call's if any use is one, else an object use's), also next to the expression's other refusals, for the arguments of a call or construction refused on any ground (`foo(bar())`, `getConfig(myFn())`, `toJson(myFn(1), 2)`, `new DateTime(myFn(1))`, `crypto.randomUUID(myFn(1))`), and for the assigned value and computed key of a refused ambient write (`variables.x = myFn(1)`, `variables[myFn(1)] = 2`). A `get{Name}()` no variable or input has is no ambient value: a change of a member of its result (`getCustomer().name = 'x'`, `getCustomer().count++`) lists `getCustomer` as a component and is not refused as an ambient write; a standard JavaScript global, a read root, Elsa 4's `complete`, a name the script writes itself before every use in source order (refused as an undeclared write; a use before the first write, or in the right side of the assignment that writes it, as in `foo = foo || {}`, is reported; the order is the source's, not the run's, so a use in a function body that runs after the write but stands before it, as in `function f() { return cache; } cache = 1; return f();`, is still reported, a static-analysis limit that goes away once the script declares the name, as the `VF-IMP-007` guidance asks) and any name used in a `with` statement's body are not reported (the script's names outside that body are). A `typeof` operand alone (`typeof foo`) is feature detection, not a read; a use the `typeof` guards (`typeof foo === 'function' ? foo() : 0`) is still a call or read and is reported |
 | `getConfig(…)`, `getConfiguration(…)`, definition readers, `getLastResult()` | `ELS3-JS-HOST-FUNCTION-MISSING` (`ComponentName`: the function) | Pass the value in as a workflow input, or capture the producing output into a variable. A host that rebuilt `getConfig`, `getConfiguration`, a definition reader or `getLastResult` registers it under the same name with a namespace prefix (`acme.getConfig`), and the call converts instead |
@@ -567,6 +604,6 @@ and protection minima. Effects share the step's checkpoint with variables/result
 Literal empty/whitespace identities refuse import with `ELS3-STATE-IDENTITY-NORMALIZATION`. Computed identities use the
 once-evaluated generic `requireExactIdentity` guard and runtime `VF-STATE-005`; native identity setters retain their normal
 whitespace-to-null contract. Use explicit null or a nonblank string. Input-expression writes, helper aliases, root
-collisions, spread/wrong arity, `setInput` and `setResult` remain refused. Closed reusable graph writes remain outside this
-capability ([#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023)); this does not deliver reusable
-caller-output mapping. A reusable body's script does set its own variables (spec 1241).
+collisions, spread/wrong arity, `setInput` and `setResult` remain refused. A script in a closed reusable body does not set running-workflow
+state; the body's Set Output, Correlate and Set Name activities do (spec 1244). A reusable body's script does set its own
+variables (spec 1241).

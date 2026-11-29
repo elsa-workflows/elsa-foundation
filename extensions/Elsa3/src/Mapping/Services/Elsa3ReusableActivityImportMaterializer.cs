@@ -8,6 +8,7 @@ using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Services;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Mapping.ActivityMap.Rewrites;
@@ -156,6 +157,12 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
 
     private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
+    /// <summary>Structure kinds that complete only with Done or Break, so a wrapping Sequence's Done is theirs.</summary>
+    private static readonly HashSet<string> DoneCompletingStructureKinds = new(StringComparer.Ordinal)
+    {
+        "elsa.flowchart.structure", SequenceStructureKind, "elsa.parallel.structure", "elsa.foreach.structure",
+        "elsa.for.structure", "elsa.while.structure", "elsa.do.structure"
+    };
     private const string StructureSchemaVersion = "1.0.0";
 
     private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
@@ -237,7 +244,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             {
                 convertedById[item.SourceVersionId] = converted;
                 var lineage = canonicalByDefinition[source.DefinitionId];
-                activities.Add(BuildActivity(item, source, lineage, converted));
+                activities.Add(BuildActivity(item, source, lineage, await WithInitialOutputsAsync(item, converted, cancellationToken)));
                 workflows.Add(BuildWorkflow(item, source, lineage, await BuildWrapperStateAsync(item, mappedState, cancellationToken)));
             }
             else
@@ -544,6 +551,55 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         return state with { RootActivity = sequence };
     }
 
+    /// <summary>
+    /// Elsa 3 reads a declared output that no Set Output wrote as null; Elsa 4 leaves it absent, so a caller reading it would
+    /// fault. The converted body therefore starts with one visible Set Output of null per declared output that accepts
+    /// null, and the body's own Set Output, which runs later, replaces it. The body becomes a Sequence of those Set Outputs
+    /// and the converted root, and the boundary's Done maps from the Sequence's Done. Only a structure root that completes
+    /// with Done or Break (Flowchart, Sequence, Parallel, ForEach, For, While, Do) is wrapped, so the Sequence's Done is the
+    /// root's and a Break passes through. Any other root keeps its own outcomes: If and Switch select theirs, and a
+    /// leaf or replacement root is not wrapped either, since a leaf either is a Set Output or writes none and a replacement's body owns its outputs.
+    /// An output whose type has no null (a Boolean, say) stays absent when no Set Output writes it.
+    /// </summary>
+    private async ValueTask<Elsa3ConvertedDefinition> WithInitialOutputsAsync(
+        ReusableActivityImportItem item,
+        Elsa3ConvertedDefinition converted,
+        CancellationToken cancellationToken)
+    {
+        var state = converted.State;
+        var nullable = state.Outputs.Where(output => NullPolicyDefaults.AcceptsNull(output.Type, _types, _typeDescriptors)).ToArray();
+        if (nullable.Length == 0 || state.RootActivity is not { Structure.Kind: { } kind } root || !DoneCompletingStructureKinds.Contains(kind))
+            return converted;
+
+        var children = nullable.Select(output => new ActivityNode(
+            ReusableActivityImportIdentity.Create("reusable-initial-output", $"{item.SourceVersionId}:{output.ReferenceKey}"),
+            "elsa.intrinsic.set-output@1",
+            [
+                new ArgumentState("name", ArgumentValue.FromClr(output.ReferenceKey, "Literal"), null, null, null, null),
+                new ArgumentState("value", ArgumentValue.FromClr(null, "Literal"), null, null, null, null)
+            ],
+            [])
+        {
+            Intrinsic = new AuthoredWorkflowIntrinsic(AuthoredWorkflowIntrinsicKind.SetOutput, output.Type)
+        }).Append(root).ToArray();
+        var payload = JsonSerializer.SerializeToElement(new { activities = children, variables = Array.Empty<object>() }, options: Elsa3NativeStructureBuilder.PayloadJsonOptions);
+        var sequence = new ActivityNode(
+            ReusableActivityImportIdentity.Create("reusable-body-sequence", item.SourceVersionId),
+            await SequenceVersionIdAsync(cancellationToken),
+            [],
+            [],
+            new ActivityNodeStructure(SequenceStructureKind, StructureSchemaVersion, payload));
+        return converted with
+        {
+            State = state with { RootActivity = sequence },
+            OutcomeMappings = converted.OutcomeMappings
+                .Select(mapping => StringComparer.Ordinal.Equals(mapping.BoundaryOutcomeReferenceKey, Elsa3OutcomeKey.DoneKey)
+                    ? mapping with { SourceOutcomeReferenceKey = Elsa3OutcomeKey.Done }
+                    : mapping)
+                .ToArray()
+        };
+    }
+
     /// <summary>The catalog version of Elsa 4's Sequence with the highest valid SemVer.</summary>
     private async ValueTask<string> SequenceVersionIdAsync(CancellationToken cancellationToken)
     {
@@ -618,15 +674,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         {
             rootActivity = state.RootActivity,
             variables,
-            outputMappings = converted.OutputMappings.Select(mapping => new
-            {
-                outputReferenceKey = mapping.OutputReferenceKey,
-                source = new
-                {
-                    syntax = "Variable",
-                    value = new { referenceKey = mapping.VariableReferenceKey, declaringScopeId = VariableReference.WorkflowScopeId }
-                }
-            }).ToArray(),
+            // A converted reusable sets its outputs with its body's own Set Output nodes (spec 1244, Q3).
+            outputMappings = Array.Empty<object>(),
             outcomeMappings = converted.OutcomeMappings.Select(mapping => new
             {
                 sourceOutcomeReferenceKey = mapping.SourceOutcomeReferenceKey,
