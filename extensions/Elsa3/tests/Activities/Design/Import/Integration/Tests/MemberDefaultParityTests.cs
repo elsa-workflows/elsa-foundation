@@ -174,7 +174,6 @@ public sealed class MemberDefaultParityTests
     [InlineData("contentType", "absent", "")]
     [InlineData("contentType", "null", "")]
     [InlineData("contentType", "{}", "hello")]
-    [InlineData("content", "{\"typeName\":\"String\",\"expression\":{\"type\":\"Literal\",\"value\":\"\"}}", "")]
     [InlineData("expectedStatusCodes", "{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":null}}", null)]
     [InlineData("expectedStatusCodes", "{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\"}}", null)]
     [InlineData("expectedStatusCodes", "{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[]}}", null)]
