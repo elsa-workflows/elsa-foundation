@@ -118,7 +118,9 @@ with **Dispatch Workflow** or **Execute Workflow** instead; otherwise that calle
 
 ## Before the first import (operators)
 
-- The host composes `Elsa3ImportActivitiesPublishing` (it needs `WorkflowsPublishingApi`); without it, an apply that
+- For browser-based imports, enable the optional [`Elsa3ImportStudio` feature in the Studio host](../../studio/README.md#opting-into-import-from-elsa-3).
+  Studio shows **Import from Elsa 3** only when the selected backend also advertises the required migration API.
+- The backend host composes `Elsa3ImportActivitiesPublishing` (it needs `WorkflowsPublishingApi`); without it, an apply that
   selects a reusable workflow is refused with `ELS3-REUSABLE-PUBLISHING-UNAVAILABLE`.
 - Built-in activities come from the host's CLR reconciliation. An activity the host's catalog lacks is refused at
   conversion (`ELS3-ACTIVITY-VERSION-UNAVAILABLE`); one in the catalog but not published is refused at publish with the

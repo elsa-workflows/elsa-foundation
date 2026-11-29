@@ -57,7 +57,7 @@ describe("Activity Definitions experience", () => {
     await restored.unmount();
   });
 
-  it("keeps import and broad upgrade tools collapsed until requested", async () => {
+  it("keeps contributed and built-in Tools collapsed until requested", async () => {
     const navigateToStudioPath = vi.fn();
     const getJson = vi.fn(async (url: string) => {
       if (url === "/capabilities") return capabilities();
@@ -71,7 +71,7 @@ describe("Activity Definitions experience", () => {
       [],
       undefined,
       navigateToStudioPath,
-      { canImportElsa3: true }
+      { collectionTools: [{ id: "example-tool", label: "Example tool", path: "/example-tool" }] }
     );
     await waitForText(rendered.container, "No designed activities yet");
     const createActivity = buttonByText(rendered.container, "New activity definition");
@@ -85,22 +85,21 @@ describe("Activity Definitions experience", () => {
     expect(tools.open).toBe(false);
     tools.open = true;
 
-    click(buttonByText(rendered.container, "Import from Elsa 3"));
+    click(buttonByText(rendered.container, "Example tool"));
 
-    expect(navigateToStudioPath).toHaveBeenCalledWith("/workflows/activity-definitions/import-elsa3");
+    expect(navigateToStudioPath).toHaveBeenCalledWith("/example-tool");
     click(buttonByText(rendered.container, "Plan broad upgrade"));
     expect(navigateToStudioPath).toHaveBeenCalledWith("/workflows/activity-definitions/upgrades");
     await rendered.unmount();
   });
 
-  it("omits Elsa 3 import from Tools when the backend does not support it", async () => {
+  it("keeps only the built-in action when there are no contributed Tools", async () => {
     const rendered = renderPage(async url => url === "/capabilities" ? capabilities() : page([]));
     await waitForText(rendered.container, "No designed activities yet");
     const tools = rendered.container.querySelector<HTMLDetailsElement>(".ad-tools-disclosure")!;
     tools.open = true;
 
-    expect(tools.textContent).not.toContain("Import from Elsa 3");
-    expect(buttonByText(tools, "Plan broad upgrade")).toBeTruthy();
+    expect([...tools.querySelectorAll("button")].map(button => button.textContent)).toEqual(["Plan broad upgrade"]);
     await rendered.unmount();
   });
 
@@ -2176,7 +2175,7 @@ function renderPage(
   activityEditors: StudioActivityDefinitionImplementationEditorContribution[] = [],
   putJson: (url: string, body: unknown) => Promise<unknown> = vi.fn(),
   navigateToStudioPath?: (path: string) => void,
-  options: { baseUrl?: string; preserveHistoryState?: boolean; canImportElsa3?: boolean } = {},
+  options: { baseUrl?: string; preserveHistoryState?: boolean; collectionTools?: React.ComponentProps<typeof ActivityDefinitionsPage>["collectionTools"] } = {},
   deleteJson: (url: string) => Promise<unknown> = vi.fn()
 ) {
   window.history.replaceState(options.preserveHistoryState ? window.history.state : {}, "", path);
@@ -2187,7 +2186,7 @@ function renderPage(
   queryClients.add(queryClient);
   const baseUrl = options.baseUrl ?? `test://activity-definitions-${Math.random()}`;
   let context = { baseUrl, http: { getJson, postJson, putJson, deleteJson } } as unknown as StudioEndpointContext;
-  const render = () => <QueryClientProvider client={queryClient}><ActivityDefinitionsPage canImportElsa3={options.canImportElsa3} context={context} activityEditors={() => activityEditors} navigateToStudioPath={navigateToStudioPath} /></QueryClientProvider>;
+  const render = () => <QueryClientProvider client={queryClient}><ActivityDefinitionsPage collectionTools={options.collectionTools} context={context} activityEditors={() => activityEditors} navigateToStudioPath={navigateToStudioPath} /></QueryClientProvider>;
   flushSync(() => root.render(render()));
   return {
     container: document.body,

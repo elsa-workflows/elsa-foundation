@@ -29,6 +29,7 @@ EXPECTED_ASSETS = (
     "extensions/Connections/studio/Elsa.Studio.Connections/wwwroot/studio/modules/connections/module.js",
     "extensions/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/wwwroot/studio/modules/open-telemetry/module.js",
     "extensions/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/wwwroot/studio/modules/structured-logs/module.js",
+    "extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/wwwroot/studio/modules/elsa3-import/module.js",
     "extensions/Etl/studio/Elsa.Studio.Etl/wwwroot/studio/modules/etl/module.js",
     "extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/wwwroot/studio/modules/expression-editors/javascript/module.js",
     "extensions/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/wwwroot/studio/modules/expression-editors/liquid/module.js",

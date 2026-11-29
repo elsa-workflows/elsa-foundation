@@ -180,6 +180,12 @@
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
+          "Elsa3Mapping": {},
+          "Elsa3ImportJsonActivities": {},
+          "Elsa3ImportActivitiesPublishing": {},
+          "Elsa3ImportActivitiesEntityFrameworkCore": {
+            "ConnectionName": "Elsa"
+          },
           "StandaloneTriggersApi": {},
           "StandaloneHttpTriggerAuthoring": {},
           "StandaloneEventTriggerAuthoring": {},
