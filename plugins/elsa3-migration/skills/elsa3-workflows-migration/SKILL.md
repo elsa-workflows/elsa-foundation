@@ -187,9 +187,11 @@ the shape). Then read the result:
    untyped (status `untyped`, with the decision in Notes), or register the type in an Elsa 4 feature (case 16).
    A JavaScript function named `get<Name>` that is not found may be the accessor Elsa 3 generated for a variable or
    input (`getTotal()` for a variable `Total`). Check each definition that calls it:
-   - it declares a variable or input of that name, on the workflow or on any container (Sequence, Flowchart,
-     Parallel) around the call: the read worked in Elsa 3, and the tool should have resolved it; report it to the
-     tool's maintainers;
+   - it declares a variable that gives that accessor, on the workflow or on any container (Sequence, Flowchart,
+     Parallel) around the call (Elsa 3 capitalised the name's first letter, so `total` gives `getTotal`), or an input
+     that gives it (a top-level workflow's input only with exactly that name, `Total`; a reusable workflow's input as
+     for a variable): the read worked in Elsa 3, and the tool should have resolved it; report it to the tool's
+     maintainers;
    - it is a reusable workflow (usable as an activity): Elsa 3 ran it inside the workflow that used it, and that one
      inside its own caller when it was a reusable workflow too, so the call could read a name from any workflow up
      that chain. Follow the chain upwards from each node that uses the reusable workflow. At each step, the name
@@ -198,8 +200,10 @@ the shape). Then read the result:
        down (a container elsewhere in it does not count);
      - an input of that workflow, but only when that workflow is itself a reusable workflow (Elsa 3 made a reusable
        workflow's inputs variables; a top-level workflow's input does not count);
-     - the current value of a loop around that node (`getCurrentValue()`, for a For, whose current value is its index,
-       or a ForEach), or its current index (`getCurrentIndex()`, for a ForEach only).
+     - the current value of a loop (`getCurrentValue()`, for a For, whose current value is its index, or a ForEach),
+       or its current index (`getCurrentIndex()`, for a ForEach only), when that loop is around that node, or ran
+       earlier in a container around it with a single activity rather than a container as its body (Elsa 3 left
+       that loop's last value in place).
 
      If one counts, the read worked in Elsa 3. The fix is to pass the value in as an input of each reusable workflow
      between that step and the call, not to declare a variable in them;
