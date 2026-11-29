@@ -216,9 +216,9 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string BulkDispatchOuterWrite = "ELS3-BEHAVIOUR-BULK-DISPATCH-OUTER-WRITE";
 
     /// <summary>
-    /// Switch / FlowSwitch: the mode is a JavaScript expression. The one Elsa 4 Switch runs as MatchAny and each case's
-    /// condition reads the mode, so the mode and, under MatchFirst, earlier conditions are read once per case; an unknown
-    /// mode faults the switch (spec 1246).
+    /// Switch / FlowSwitch: the mode is a JavaScript expression. With cases, the one Elsa 4 Switch runs as MatchAny and each
+    /// case's condition evaluates the mode and every case condition, so they are read once per case; an unknown mode faults
+    /// the switch. With no cases the mode decides nothing and is no longer evaluated (spec 1246).
     /// </summary>
     public const string SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME";
 }

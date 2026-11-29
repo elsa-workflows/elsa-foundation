@@ -19,4 +19,9 @@
 
 - [X] T008 [P] Describe the conversion in `extensions/Elsa3/src/Mapping/README.md` and `specs/236-elsa3-activity-map/contracts/diagnostic-codes.md` (FR-012)
 - [X] T009 Run `workflows assess` on the original `branching-flows.json`; no error for `SwitchACtivity1` (SC-001)
-- [ ] T010 S-15 drops the MatchFirst adjustment and reruns the branching suites on the Migration host (SC-002)
+- [X] T010 Tell S-15 the PR, so it drops the MatchFirst adjustment in `adjusted/branching-flows.json`
+
+## Follow-up outside this spec's PR
+
+- SC-002 is confirmed by S-15's rerun of the branching suites on the Migration host (spec 1235), which owns the JTest
+  corpus and its adjustments.

@@ -42,10 +42,12 @@ public sealed class Elsa3SwitchModeExpressionTests
         Assert.Equal(["case1-body", "case2-body"], cases.Select(item => item.GetProperty("activity").GetProperty("nodeId").GetString()));
         Assert.NotNull(Node(result.Value.State, "case1-line"));
         var conditions = cases.Select(item => Source(item.GetProperty("condition").Deserialize<ArgumentState>(Web)!)).ToArray();
-        Assert.All(conditions, condition => Assert.Contains("the mode must be MatchFirst, MatchAny, 0, 1 or null", condition, StringComparison.Ordinal));
-        // MatchFirst: the second case is not taken when the first case's condition holds.
-        Assert.DoesNotContain("case === 2", conditions[0], StringComparison.Ordinal);
-        Assert.Contains("case === 1", conditions[1], StringComparison.Ordinal);
+        Assert.All(conditions, condition => Assert.Contains("the mode must be MatchFirst, MatchAny, 0, 1, null or undefined", condition, StringComparison.Ordinal));
+        // Like Elsa 3, every case evaluates every case condition; MatchFirst takes the first that holds.
+        Assert.All(conditions, condition => Assert.Contains("case === 1", condition, StringComparison.Ordinal));
+        Assert.All(conditions, condition => Assert.Contains("case === 2", condition, StringComparison.Ordinal));
+        Assert.Contains("switchMatches.indexOf(true) === 0", conditions[0], StringComparison.Ordinal);
+        Assert.Contains("switchMatches.indexOf(true) === 1", conditions[1], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -62,6 +64,43 @@ public sealed class Elsa3SwitchModeExpressionTests
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Equal("MatchAny", Node(result.Value!.State, "switch").Structure!.Payload.GetProperty("mode").GetString());
+    }
+
+    /// <summary>The mode sits in a wrapper, but Elsa 3's top-level <c>this</c> and <c>arguments</c> stay refused.</summary>
+    [Theory]
+    [InlineData("this.mode")]
+    [InlineData("arguments.length ? 'MatchAny' : 'MatchFirst'")]
+    public async Task A_mode_reading_top_level_this_or_arguments_stays_refused(string source)
+    {
+        var @switch = Activity("switch", "Elsa.Switch", ("mode", Expression("JavaScript", source, ModeType)));
+        @switch.AdditionalProperties["cases"] = JsonSerializer.SerializeToElement(new object[]
+        {
+            new { label = "one", condition = new { type = "JavaScript", value = "true" } }
+        });
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", @switch)));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, item => item.Severity == Elsa3MigrationDiagnosticSeverity.Error
+            && (item.Message.Contains("'this'", StringComparison.Ordinal) || item.Message.Contains("'arguments'", StringComparison.Ordinal)));
+    }
+
+    /// <summary>A switch refused for one of its cases gets no run-time-mode warning, since it is not converted.</summary>
+    [Fact]
+    public async Task A_refused_case_suppresses_the_run_time_mode_warning()
+    {
+        var @switch = Activity("switch", "Elsa.Switch", ("mode", Expression("JavaScript", "'MatchAny'", ModeType)));
+        @switch.AdditionalProperties["cases"] = JsonSerializer.SerializeToElement(new object[]
+        {
+            new { label = "one", condition = new { type = "JavaScript", value = "true" } },
+            new { label = "one", condition = new { type = "JavaScript", value = "true" } }
+        });
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", @switch)));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, item => item.Code == Elsa3ActivityDiagnosticCodes.UnsupportedMode);
+        Assert.DoesNotContain(result.Diagnostics, item => item.Code == Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime);
     }
 
     [Theory]
@@ -100,20 +139,22 @@ public sealed class Elsa3SwitchModeExpressionTests
     }
 
     /// <summary>FR-007: the converted Switch is MatchAny, so the MatchAny case-body safety checks apply.</summary>
-    [Fact]
-    public async Task A_JavaScript_mode_keeps_the_MatchAny_body_safety_refusals()
+    [Theory]
+    [InlineData("Break")]
+    [InlineData("Done")]
+    public async Task A_JavaScript_mode_keeps_the_MatchAny_body_safety_refusals(string label)
     {
         var @switch = Activity("switch", "Elsa.Switch", ("mode", Expression("JavaScript", "'MatchFirst'", ModeType)));
         @switch.AdditionalProperties["cases"] = JsonSerializer.SerializeToElement(new object[]
         {
-            new { label = "Break", condition = new { type = "JavaScript", value = "true" }, activity = Port(Activity("body", "Elsa.WriteLine", ("text", Literal("x")))) }
+            new { label, condition = new { type = "JavaScript", value = "true" }, activity = Port(Activity("body", "Elsa.WriteLine", ("text", Literal("x")))) }
         });
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", @switch)));
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, item => item.Code == Elsa3ActivityDiagnosticCodes.UnsupportedMode
-            && item.Message.Contains("'Break'", StringComparison.Ordinal));
+            && item.Message.Contains($"'{label}'", StringComparison.Ordinal));
     }
 
     private const string ModeType = "Elsa.Workflows.SwitchMode, Elsa.Workflows.Core";

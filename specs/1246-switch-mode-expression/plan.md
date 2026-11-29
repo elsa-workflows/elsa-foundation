@@ -37,16 +37,18 @@ and each case's Boolean condition reads the mode (option C in the spec). Convert
 3. **Cases**. Use the MatchAny path, and warn with the same code. Each case condition is `ModeGuardedCondition`:
 
    ```js
-   (function () {
-     const switchMode = (function () { <mode body> })();
+   (() => {
+     const switchMatches = [ !!(cond_0), ..., !!(cond_n) ];   // every condition, in case order, as Elsa 3
+     const switchMode = (() => { <mode body> })();
      const switchModeName = typeof switchMode === 'string' ? switchMode.trim().toLowerCase() : switchMode;
-     if (switchModeName === 1 || switchModeName === '1' || switchModeName === 'matchany') { return !!(cond_i); }
+     if (switchModeName === 1 || switchModeName === '1' || switchModeName === 'matchany') { return switchMatches[i]; }
      if (!(undefined | null | 0 | '0' | 'matchfirst')) { throw new Error('Switch "<name>" has mode ...'); }
-     if (cond_0) { return false; }
-     ...
-     return !!(cond_i);
+     return switchMatches.indexOf(true) === i;
    })()
    ```
+
+   Arrow functions keep the expression rewriter's refusal of top-level `this` and `arguments` (it treats arrows as
+   transparent). The warning is raised, and the conditions composed, only when no case was refused.
 
    The composed source is Elsa 3 JavaScript, so the expression rewriter converts it like any other condition (FR-008):
    host functions, variable reads and the strict-mode check.

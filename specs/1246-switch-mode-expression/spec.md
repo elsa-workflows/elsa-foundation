@@ -72,9 +72,12 @@ selected. An unknown mode throws, and the Switch faults with a message naming th
 - One node, ids kept, any container, no engine change.
 - Publish-time analysis sees an inclusive fork, which is the true worst case: MatchFirst selects a subset of what
   MatchAny may select.
-- The cost is repetition. The mode is read once per case, and under MatchFirst an earlier case's condition is read once
-  for each later case. Elsa 3 read each once. Conditions and modes are reads of the request, variables or inputs, so the
-  repetition changes nothing observable unless a condition has a side effect (FR-009).
+- The cost is repetition. Each case evaluates every case condition, in order, and then the mode, as Elsa 3 did once for
+  the whole switch. So the mode and the conditions are read once per case instead of once. Conditions and modes are
+  reads of the request, variables or inputs, so the repetition changes nothing observable unless a condition or the mode
+  has a side effect or gives a different answer each time, such as a random number or the clock (FR-009). Because
+  every case evaluates every condition, a later condition that faults still faults the switch under MatchFirst, as in
+  Elsa 3.
 
 C is chosen because it needs no engine change, keeps every activity id, and works wherever the Switch sits.
 
@@ -151,7 +154,11 @@ A mode the converter cannot carry is refused with `ELS3-ACTIVITY-UNSUPPORTED-MOD
 - **Literal `true` / `false` conditions.** They carry as literals in the composed conditions.
 - **Whitespace around a mode name.** `" MatchAny "` is accepted, as Elsa 3's `Enum.Parse` trimmed it. Names match
   case-insensitively, as the converter already reads a literal mode.
-- **A condition or mode with a side effect** (it writes a variable, for example). See FR-009.
+- **A condition or mode with a side effect** (it writes a variable, for example), **or one that changes between
+  reads** (a random number, the clock). See FR-009.
+- **A later condition that faults.** Elsa 3 evaluated every condition before reading the mode, so the switch faulted
+  even when an earlier case matched under MatchFirst. Every converted case condition evaluates all conditions, so it
+  faults the same way.
 - **A blocking case body.** Under both modes the selected bodies run as MatchAny bodies run; with one selected body this
   is the same as MatchFirst.
 
@@ -162,10 +169,10 @@ A mode the converter cannot carry is refused with `ELS3-ACTIVITY-UNSUPPORTED-MOD
 - **FR-001**: A Switch or FlowSwitch whose `Mode` is a JavaScript expression MUST convert to one Elsa 4 Switch in
   MatchAny mode, with the same cases, labels, case ids, bodies and default as a literal-mode conversion. No activity is
   added, duplicated or renamed.
-- **FR-002**: Each case MUST get a Boolean condition that evaluates the Elsa 3 mode and then:
+- **FR-002**: Each case MUST get a Boolean condition that evaluates every case condition in case order, then the Elsa 3
+  mode, and then gives:
   - for MatchAny, the case's own condition;
-  - for MatchFirst, false when any earlier case's condition is true (evaluated in case order, stopping at the first
-    true), otherwise the case's own condition.
+  - for MatchFirst, true only when this case is the first whose condition holds.
   Conditions are read with JavaScript truthiness, as the literal-mode conversions read them.
 - **FR-003**: The mode MUST be evaluated with Elsa 3's script semantics: a top-level `return` returns the mode, and
   otherwise the completion value of the last expression is the mode, as the expression rewriter preserves it elsewhere.
@@ -181,7 +188,8 @@ A mode the converter cannot carry is refused with `ELS3-ACTIVITY-UNSUPPORTED-MOD
   (host-function mapping, variable reads, strict-mode check), so a mode or condition that would be refused elsewhere is
   refused here too.
 - **FR-009**: The converter MUST state, in the migration guidance for the Switch, that an expression mode and the
-  conditions are read once per case. No new refusal is added for side effects; the existing script checks apply.
+  conditions are read once per case and must give the same result each time. No new refusal is added for side effects
+  or changing values; the existing script checks apply.
 - **FR-010**: A Switch with no cases and an expression mode MUST convert as MatchFirst, with a warning that the mode is
   no longer evaluated.
 - **FR-011**: Literal-mode conversions MUST stay byte-identical.
@@ -192,8 +200,8 @@ A mode the converter cannot carry is refused with `ELS3-ACTIVITY-UNSUPPORTED-MOD
 
 - **Expression mode**: the Elsa 3 `Mode` input of a Switch or FlowSwitch, bound to a JavaScript expression rather than a
   literal.
-- **Mode-guarded case condition**: the Elsa 4 Boolean condition of one case, composed of the mode, the case's own
-  condition and, for MatchFirst, the earlier cases' conditions.
+- **Mode-guarded case condition**: the Elsa 4 Boolean condition of one case, composed of every case condition, the
+  mode, and the case's position.
 
 ## Success Criteria *(mandatory)*
 

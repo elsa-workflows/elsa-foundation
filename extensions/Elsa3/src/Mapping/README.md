@@ -292,10 +292,12 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     restructure the body. Safe unused declared ports and supported case-local consuming loops remain convertible;
     a script-selected Break can change internal container behavior even if an outer container consumes it. A
     JavaScript mode (spec 1246) keeps the one Switch, runs it as `MatchAny`, and gives each case a condition that reads
-    the mode: under MatchFirst (`MatchFirst`, `0`, `null`) a case is taken only when no earlier case's condition holds;
-    any other value faults the switch. Case ids and bodies stay; `ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME` records that
-    the mode and earlier conditions are read once per case. Other expression languages and unknown literal modes
-    remain refused. A newly enabled body also refuses invalid Done co-selections and
+    the mode after evaluating every case condition, as Elsa 3 did: under MatchAny (`MatchAny`, `1`, `'1'`) its own
+    condition decides; under MatchFirst (`MatchFirst`, `0`, `'0'`, `null`, `undefined`) a case is taken only when it is
+    the first whose condition holds. Names are trimmed and read case-insensitively; any other value faults the switch
+    before a case body starts. With no cases the mode is not evaluated (warned). Case ids and bodies stay; `ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME` records that
+    the mode and conditions are read once per case. Other expression languages, JavaScript that does not parse or
+    ends with a statement rather than its value, and unknown literal modes remain refused. A newly enabled body also refuses invalid Done co-selections and
     unproven native-completion flow through helper aliases, eval/Function compilation, prototype constructors or
     unresolved computed prototype/callable access. Numeric literal indexes, named data properties, protected variable
     reads and proved ordinary scripts remain eligible. These scoped proof limits do not change standalone modes.
