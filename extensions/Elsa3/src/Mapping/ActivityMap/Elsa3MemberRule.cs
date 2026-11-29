@@ -146,6 +146,13 @@ public enum Elsa3ValueContract
     HttpMethodSupported,
 
     /// <summary>
+    /// An HttpEndpoint's supported methods (#6310): a fixed list of method names, whether Elsa 3 declared it
+    /// <c>String[]</c> or <c>List&lt;String&gt;</c> and held it as a literal or an Object expression. Elsa 4 fixes the
+    /// methods when the workflow is published, so a computed list is refused.
+    /// </summary>
+    HttpEndpointMethods,
+
+    /// <summary>
     /// A WriteHttpResponse body (spec 256): text (a literal, or a value declared <c>String</c>) fits; any other value fits
     /// when the response content type is unset or JSON, so Elsa 4 sends JSON as Elsa 3 did. A script with a typed
     /// declaration is then refused by value-flow lowering (spec 256 FR-013).
