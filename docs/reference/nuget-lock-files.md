@@ -58,8 +58,10 @@ with no lock file does not fail: NuGet writes one and carries on, unlocked. So
 `essentials/tests/Architecture/Tests/NuGetLockFileTests.cs` fails for any project in `Elsa.Server.slnx` without a committed
 lock file beside it, for two projects sharing a directory (and so one lock file), and for a committed lock file with no
 project beside it. The same rule covers prototype projects listed in `Elsa.Server.slnx`.
-Other prototype projects use their prototype's build and package configuration and may commit a lock file beside
-their `.csproj` for reproducible standalone restores. An orphan lock file under `prototypes/` still fails.
+Projects listed only in `studio/Elsa.Studio.slnx` may commit a lock file without joining the server solution.
+The guard still requires lock files for server solution projects. Other prototype projects use their prototype's build
+and package configuration and may commit a lock file beside their `.csproj` for reproducible standalone restores.
+An orphan lock file still fails.
 
 ### Reconciling framework package pruning
 

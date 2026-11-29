@@ -28,12 +28,14 @@ public sealed class NuGetLockFileTests
     [Fact]
     public void Every_solution_project_has_a_committed_lock_file_and_every_lock_file_a_solution_project()
     {
-        var projects = XDocument.Load(Path.Join(RepoRoot, "Elsa.Server.slnx")).Descendants("Project")
-            .Select(project => project.Attribute("Path")!.Value.Replace('\\', '/'))
-            .ToArray();
-        var violations = LockFileViolations(projects, CommittedFiles($"*{LockFileName}"), CommittedFiles($"{PrototypesDirectory}*.csproj"));
+        var serverProjects = SolutionProjects("Elsa.Server.slnx");
+        var studioProjects = SolutionProjects("studio/Elsa.Studio.slnx");
+        var committedProjects = CommittedFiles("*.csproj");
+        var violations = LockFileViolations(serverProjects, CommittedFiles($"*{LockFileName}"), committedProjects,
+            studioProjects.Intersect(committedProjects, StringComparer.Ordinal));
 
-        Assert.True(projects.Length > 0, "Elsa.Server.slnx lists no projects, so this guard would check nothing.");
+        Assert.NotEmpty(serverProjects);
+        Assert.NotEmpty(studioProjects);
         Assert.True(violations.Length == 0, string.Join(Environment.NewLine, violations));
     }
 
@@ -54,8 +56,8 @@ public sealed class NuGetLockFileTests
 
     /// <summary>
     /// The prototype scope excuses only a lock file under <c>prototypes/</c> with a project file in the same directory:
-    /// one whose project file sits elsewhere pins nothing, and a project file outside <c>prototypes/</c> that the
-    /// solution does not list excuses nothing.
+    /// one whose project file sits elsewhere pins nothing. Outside <c>prototypes/</c>, a committed lock requires
+    /// membership in a solution.
     /// </summary>
     [Fact]
     public void A_prototype_lock_file_with_no_project_file_beside_it_fails()
@@ -67,39 +69,62 @@ public sealed class NuGetLockFileTests
 
         Assert.Equal(
             [
-                $"docs/repro/{LockFileName} sits beside no project in Elsa.Server.slnx",
+                $"docs/repro/{LockFileName} sits beside no project in either solution",
                 $"prototypes/model/old/{LockFileName} sits beside no project file",
             ],
             violations.Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public void Studio_solution_membership_allows_a_lock_file_without_requiring_one()
+    {
+        var violations = LockFileViolations(
+            ["src/A/A.csproj"],
+            ["src/A/packages.lock.json", "extensions/A/packages.lock.json", "extensions/orphan/packages.lock.json"],
+            [],
+            ["extensions/A/Studio.csproj", "studio/B/Studio.csproj"]);
+
+        Assert.Equal([$"extensions/orphan/{LockFileName} sits beside no project in either solution"], violations);
+    }
+
+    private static string[] SolutionProjects(string solutionPath)
+    {
+        var solution = Path.Join(RepoRoot, solutionPath);
+        var directory = Path.GetDirectoryName(solution)!;
+        return XDocument.Load(solution).Descendants("Project")
+            .Select(project => project.Attribute("Path")!.Value.Replace('\\', '/'))
+            .Select(project => Path.GetRelativePath(RepoRoot, Path.Join(directory, project)).Replace('\\', '/'))
+            .ToArray();
+    }
+
     /// <summary>
-    /// Each solution project without its lock file, each directory two solution projects share, and each committed lock
-    /// file that sits beside no solution project, or, under <c>prototypes/</c>, beside no committed project file.
+    /// Require a lock file for each server project. A committed lock may also belong to a Studio solution project
+    /// or to a standalone prototype. Reject locks with no owner and projects sharing a lock path.
     /// </summary>
-    private static string[] LockFileViolations(IReadOnlyCollection<string> projects, IEnumerable<string> committedLockFiles, IEnumerable<string> committedProjectFiles)
+    private static string[] LockFileViolations(IReadOnlyCollection<string> serverProjects, IEnumerable<string> committedLockFiles,
+        IEnumerable<string> committedProjectFiles, IEnumerable<string>? studioProjects = null)
     {
         var committed = committedLockFiles.ToHashSet(StringComparer.Ordinal);
-        var expected = projects
+        var projectDirectories = serverProjects.Concat(studioProjects ?? [])
             .Concat(committedProjectFiles.Where(project => project.StartsWith(PrototypesDirectory, StringComparison.Ordinal)))
-            .Select(project => DirectoryOf(project) + LockFileName)
-            .ToHashSet(StringComparer.Ordinal);
+            .Distinct(StringComparer.Ordinal)
+            .ToLookup(DirectoryOf, StringComparer.Ordinal);
 
-        return projects.GroupBy(DirectoryOf, StringComparer.Ordinal).Where(directory => directory.Count() > 1)
+        return projectDirectories.Where(directory => directory.Count() > 1)
             .Select(directory => $"{string.Join(" and ", directory)} share {directory.Key}{LockFileName}; give one its own NuGetLockFilePath")
-            .Concat(projects.Where(project => !committed.Contains(DirectoryOf(project) + LockFileName))
+            .Concat(serverProjects.Where(project => !committed.Contains(DirectoryOf(project) + LockFileName))
                 .Select(project => $"{project} has no committed {DirectoryOf(project)}{LockFileName}; restore, then commit it"))
-            .Concat(committed.Where(lockFile => !expected.Contains(lockFile))
+            .Concat(committed.Where(lockFile => !projectDirectories.Contains(DirectoryOf(lockFile)))
                 .Select(lockFile => lockFile.StartsWith(PrototypesDirectory, StringComparison.Ordinal)
                     ? $"{lockFile} sits beside no project file"
-                    : $"{lockFile} sits beside no project in Elsa.Server.slnx"))
+                    : $"{lockFile} sits beside no project in either solution"))
             .ToArray();
     }
 
     /// <summary>The committed files a git pathspec matches, repo-relative.</summary>
     private static string[] CommittedFiles(string pathspec)
     {
-        var (exitCode, output) = ChildProcess.Run("git", ["ls-files", "-z", "--", pathspec], RepoRoot);
+        var (exitCode, output) = ChildProcess.Run("git", ["-c", "core.fsmonitor=false", "ls-files", "-z", "--", pathspec], RepoRoot);
         Assert.True(exitCode == 0, $"git ls-files failed with exit {exitCode}:\n{output}");
         return output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
     }
