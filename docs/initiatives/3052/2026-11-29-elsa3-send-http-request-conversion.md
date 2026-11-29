@@ -49,10 +49,10 @@ refusal or a warning. The `201`/`409` connections were refused too, until the st
 | 4 | `HttpHeaders`-declared script into Elsa 4 `RequestHeaders` | `VF-IMP-008` | Same fix as 3 | (with 3) | — |
 | 5 | Expected status list cleared or computed | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Static `Object` lists: yes (fixed). Cleared or computed lists: no | author | — |
 | 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for JSON responses (decided: convert, with a warning) | converter | M |
-| 6b | `Result` captured | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | No | author | — |
+| 6b | `Result` captured | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | No; the author reads the other outputs | converter (guidance) | S |
 | 7 | Non-2xx without expected codes | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` (warning) | Warning is mostly noise; narrow it | converter | S |
-| 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is silently dropped (decided: fold a script, refuse a literal token) | converter | M |
-| 9 | `DisableAuthorizationHeaderValidation` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` (warning) | Warning is noise as long as 8 drops the header | converter | S |
+| 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is dropped with only a warning (decided: fold a script, refuse a literal token) | converter | M |
+| 9 | `DisableAuthorizationHeaderValidation` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` (warning) | Narrow: raise only when a script `Authorization` is folded in and validation was on | converter | S |
 
 Sizes: S is up to a day including tests, M is two to four days, L is more than a week.
 
@@ -62,7 +62,7 @@ Sizes: S is up to a day including tests, M is two to four days, L is more than a
 |---|---|---|
 | `Content` | `Input<object?>`; written by the content factory the content type selects | `string?`; sent as `StringContent` |
 | Body sent when | `ContentType != null && Content != null` | `Content` is not null **and not empty** |
-| Content-type header | Exactly as authored (`RawStringContent`, no charset) | `StringContent` appends `; charset=utf-8` |
+| Content-type header | Exactly as authored for JSON, text and XML (`RawStringContent`, no charset); form and binary use their own `HttpContent` | `StringContent` appends `; charset=utf-8` |
 | `ContentType` default | none (no body without it) | `text/plain` |
 | `RequestHeaders` | `HttpHeaders` = `Dictionary<string,string[]>`; JSON reads a string or an array per header; added with validation (`Headers.Add`) | `IDictionary<string,string>`; one value per header; added without validation |
 | `Authorization` | `string?`; parsed with `AuthenticationHeaderValue.Parse` unless validation is disabled | removed; credentials come from a bound `Connection` |
@@ -113,14 +113,17 @@ content type (for example one that answers `415 Unsupported Media Type` without 
 
 **Faithful mapping:** none in the converter alone; the value is only known at run time. One small Elsa 4 runtime
 change makes it exact: send a body when `Content` is not null, even when it is empty (`if (Content is null) return;`).
-After that, the converter carries any String-typed computed `Content` unchanged.
+After that, the converter carries any String-typed computed `Content` unchanged, and drops its refusal of a literal
+empty `Content` with a content type ("is empty String content: Elsa 3 attaches an empty body and content type, while
+Elsa 4 omits the body and its headers"), which the runtime change makes wrong.
 
 **Decided (see Decisions):** an empty but non-null `Content` sends an empty body. The open point for the spec is
 whether Elsa 4's "empty means no body" was deliberate. If Studio sets `Content` to `""` when a
 field is cleared, the change would make a `GET` send an empty body with `text/plain`. Keeping null and empty apart in
 Studio (clear means unset) avoids that.
 
-**Size:** S (runtime change, test, converter narrowing to "String-typed or declared String").
+**Size:** S (runtime change, test, converter narrowing to "String-typed or declared String", removal of the
+literal-empty refusal).
 
 ### 2b. A computed object with a JSON content type
 
@@ -135,8 +138,8 @@ structured value into a plain String target) when `ContentType` is a literal JSO
 `text/json`, or `+json`; Elsa 3 matched by exact media type, otherwise fell back to the JSON factory too). The JSON
 value is the same. Two byte-level differences remain:
 
-- Elsa 3's default encoder escapes non-ASCII and HTML-sensitive characters (`é` → `é`, `<` → `<`); the Elsa 4
-  baseline may not.
+- Elsa 3's default encoder escapes non-ASCII and HTML-sensitive characters (`é` → `\u00E9`, `<` → `\u003C`); the Elsa 4
+  baseline (`JsonBaseline`) uses `JavaScriptEncoder.UnsafeRelaxedJsonEscaping` and writes them as is.
 - Date values: Elsa 3 writes a `DateTime` in round-trip form; Elsa 4 writes what the script value holds.
 
 **Decided (see Decisions):** "the same JSON value, possibly different escaping" counts as faithful. It does by the
@@ -154,8 +157,9 @@ posts and compares the received body).
 | `application/x-www-form-urlencoded` | `FormUrlEncodedContent` built from the object's fields | none; Elsa 4 sends the string as is |
 | `application/xml`, `text/xml` | `XmlSerializer` of the object (faults for an `ExpandoObject`) | none |
 | `application/octet-stream` | `byte[]` or `Stream` as binary | none; Elsa 4 sends text only |
+| any media type no factory lists (for example `text/csv`, `application/vnd.acme`) | JSON, through the `JsonContentFactory` fallback, as in 2b | 2b's mapping is equally faithful; the spec decides whether to include these types |
 
-**No faithful mapping.** Guidance per case:
+**No faithful mapping** for the first four rows. Guidance per case:
 
 - Form: "Build the form body in the script, for example
   `return 'sku=' + encodeURIComponent(sku) + '&qty=2';`, declare it String, and keep the content type."
@@ -206,9 +210,9 @@ most headers but not for `User-Agent` (space-separated) or `Cookie`, and does no
 
 ## 4. `HttpHeaders` value where the Elsa 4 member needs a String map (`VF-IMP-008`)
 
-**Finding:** `Property 'RequestHeaders' is a script declared as 'HttpHeaders'. Elsa 3 converted its result to
-'HttpHeaders', but the Elsa 4 member … takes the value exactly as the script returns it.` (or the "declares type"
-variant for a variable). 16 findings, presumably on the item 3 nodes whose source is a script or a variable (the dry
+**Finding:** `Property 'RequestHeaders' declares type 'HttpHeaders', but the target member requires '…'.` The
+lowerer raises this one for scripts and variables alike: its "script declared as" variant applies only to an untyped
+single-value member, and `RequestHeaders` is a dictionary. 16 findings, presumably on the item 3 nodes whose source is a script or a variable (the dry
 run's per-node overlap was not checked).
 
 This is item 3 seen from the value-flow lowerer: the declared Elsa 3 type (`string[]` values) does not match the
@@ -261,7 +265,7 @@ type:
 | Response content type | Capture typed `Object` (the designer default) | Capture typed `String` |
 |---|---|---|
 | contains `json` | parsed JSON (`ExpandoObject`/lists) | the JSON text |
-| contains `xml` | the XML text | the XML text |
+| contains `xml` | the activity faults (`XmlSerializer` for `object` over the already-read stream) | the XML text |
 | `text/plain`, `text/html` | the text | the text |
 | anything else | an `HttpFile` (stream, filename, content type) | an `HttpFile` |
 | empty body | `null` | `null` |
@@ -279,7 +283,7 @@ conversion `Json` gives the same object for a JSON response.
 capture → `ResponseBody` with `Json` conversion; String capture → `ResponseBody` as is) is exact when the response is
 JSON (Object) or text (String) and nonempty. It differs when:
 
-- the response is not JSON (Elsa 3 gave the text or an `HttpFile`; Elsa 4's conversion faults);
+- the response is not JSON (Elsa 3 gave the text or an `HttpFile`, or faulted for XML; Elsa 4's conversion faults);
 - the body is empty (Elsa 3 gave `null`; Elsa 4 gives `""`, and the `Json` conversion of `""` faults).
 
 **Decided (see Decisions): convert.** The options were to keep the refusal (strict reading), or convert with the `Json` conversion plus a behaviour warning
@@ -291,13 +295,7 @@ Elsa 3 workflow that tolerated `null` for `204 No Content` now faults.
 A middle option: convert only when the node's expected status list excludes `204` and the capture is Object-typed,
 and warn. More rules, same uncertainty; not recommended.
 
-If it stays a refusal, sharpen the guidance (today's "Read the raw response body and parse it explicitly, then
-remove the capture" asks the author to change the Elsa 3 workflow, which cannot express it): "After conversion, capture
-`ResponseBody` into an `Any` variable with conversion `Json`, and handle empty responses; remove the `ParsedContent`
-capture before converting."
-
-**Size:** M if converted (capture rewrite with conversion, warning, integration test with a JSON and an empty
-response); S for the guidance only.
+**Size:** M (capture rewrite with conversion, warning, integration test with a JSON and an empty response).
 
 ### 6b. `Result`
 
@@ -329,12 +327,13 @@ Done." It is an entry-level warning, so it is raised on **every** Send HTTP Requ
   the status. Elsa 4 picks `Done` for 2xx and `Failed`/`Timeout` otherwise.
 
 **Faithful mapping** for the last case: connect the Elsa 3 `Done` target to Elsa 4 `Done`, `Failed` and `Timeout`.
-Before doing that, confirm with a JTest probe that Elsa 3 also completes with `Done` after a transport failure or
-timeout when the `FailedToConnect`/`Timeout` port is empty. The source schedules the empty port with a completion
-callback, but I did not trace whether the callback runs for an empty port.
+Elsa 3 also completes with `Done` after a transport failure or timeout when the `FailedToConnect`/`Timeout` port is
+empty: its scheduler invokes the completion callback at once when there is no activity to schedule
+(`ActivityExecutionContextSchedulerStrategy`), and the callback completes the activity with no outcome, which is
+`Done`. A JTest probe would confirm it; it is not a prerequisite.
 
 **Recommendation:** raise the warning only for a non-flow node with an outgoing `Done` connection in a Flowchart, or
-replace it with the mapping above once the probe confirms it.
+replace it with the mapping above.
 
 **Size:** S.
 
@@ -352,9 +351,12 @@ refusal, for a difference that breaks the request.
 **Faithful mapping:** Elsa 4 `RequestHeaders` adds any header without validation, so an `Authorization` entry there
 behaves as Elsa 3's header did. The connection still wins when bound. Fold `Authorization` into `RequestHeaders`:
 
-- literal headers + literal authorization: one literal map;
-- otherwise: one script, `return Object.assign({}, <headers>, { Authorization: <authorization> });`, which needs both
-  sources to be JavaScript or literal (Liquid would need its own rule) and depends on item 3 accepting scripts.
+- literal authorization: refused (option B in the decision below), so it is not folded;
+- script authorization, with literal or script headers: one script that adds the header only when the value is not
+  blank, as Elsa 3 did (`if (!string.IsNullOrWhiteSpace(authorization))`):
+  `const a = <authorization>; return Object.assign({}, <headers>, a && a.trim() ? { Authorization: a } : {});`.
+  This needs both sources to be JavaScript or literal (Liquid would need its own rule) and depends on item 3
+  accepting scripts.
 
 Byte-level: `AuthenticationHeaderValue.Parse(...).ToString()` normalizes whitespace (`Bearer  abc` → `Bearer abc`);
 Elsa 4 sends the value as written. Receivers do not distinguish these.
@@ -431,7 +433,7 @@ shown, so the recommendation is the decision.
    conversion, counts as faithful: the same JSON value, though escaping may differ.
 3. **Item 6a, `ParsedContent`:** converts to a `ResponseBody` capture with a `Json` conversion, plus a behaviour
    warning. The warning says plainly that an empty or non-JSON response now faults the capture, where Elsa 3 returned
-   `null` (empty body), the text (text and XML responses) or a file (other content types).
+   `null` (empty body), the text (text responses, and XML only for String captures) or a file (other content types).
 4. **Item 8, `Authorization`:** split. A script value is folded into `RequestHeaders` (option A). A literal token is
    refused, with guidance to move the credential to an http connection (option B). The current behaviour, which drops
    the value with only a warning and loses the credentials, goes away. Item 9's warning follows: it is raised only
