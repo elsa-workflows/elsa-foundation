@@ -145,6 +145,25 @@ public sealed class WorkflowExecutionCommandDispatchOptions
     /// without a local mailbox ignores it.
     /// </summary>
     public bool DeferWhenBusy { get; init; }
+
+    /// <summary>
+    /// Answer <see cref="WorkflowExecutionCommandDispatchStatus.Accepted"/>, marked
+    /// <see cref="Constants.RuntimeMetadataKeys.DispatchDetached"/>, as soon as the execution's local mailbox has admitted
+    /// the command, and let its turn run on detached from the caller: from the caller's ambient context and cancellation,
+    /// under the provider's own lifetime. For a caller that must not run a drain itself, such as the resumption sweep's
+    /// re-drive (#6232): a re-driven drain of a bulk dispatch root ran for minutes inside the serial sweep, so no outbox
+    /// step delivered a child start until it ended. A command answered before it is admitted (deferred, duplicate,
+    /// rejected) is answered as usual. <see cref="DetachedTurnCompleted"/> receives the turn's own result when it ends. A
+    /// provider without a local mailbox ignores it and answers as usual.
+    /// </summary>
+    public bool DetachAfterAdmission { get; init; }
+
+    /// <summary>
+    /// Receives the result of a turn that ran detached (<see cref="DetachAfterAdmission"/>) when it ends: the result the
+    /// caller would have been answered had it waited, or <see cref="WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted"/>
+    /// when the turn threw. Not called when the provider shuts down under the turn.
+    /// </summary>
+    public Action<WorkflowExecutionCommandDispatchResult>? DetachedTurnCompleted { get; init; }
 }
 
 public sealed class WorkflowExecutionActorActivationRequest
