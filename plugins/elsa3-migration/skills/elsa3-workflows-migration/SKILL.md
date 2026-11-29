@@ -191,7 +191,8 @@ the shape). Then read the result:
      Parallel) around the call: the read worked in Elsa 3, and the tool should have resolved it; report it to the
      tool's maintainers;
    - it is a reusable workflow (usable as an activity): Elsa 3 ran it inside the workflow that used it, so the call
-     read that caller's variable. Look for a caller that declares the name, or that uses the reusable workflow inside
+     read that caller's variable. Look for a caller that declares the name on its workflow or on a container around the node
+     that uses the reusable workflow (a container elsewhere in the caller does not count), or that uses it inside
      a loop when the name is that loop's current value (`getCurrentValue()` for a For, whose current value is its
      index, or a ForEach) or current index (`getCurrentIndex()`, for a ForEach only); if one does, the read worked in Elsa 3,
      and the fix is to pass the value in as an input of the reusable workflow, not to declare a variable in it;
