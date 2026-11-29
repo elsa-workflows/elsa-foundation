@@ -522,10 +522,11 @@ public sealed partial class EfStore
         PartitionFence FenceFor(WorkerRoot root) =>
             byPartition.TryGetValue(root.Partition, out var fence) ? fence : throw RootShape();
         var observed = RootsFromCreatorWitnesses(roots, batch);
-        // The birth and its pending creator can be read under the same pinned format for ordinary first turns.
-        var shareFirstRootScope = observed is null && postgres && roots.Discover && roots.KeepsParkInputs &&
-            batch.Turns.Count > 0 && batch.Turns.All(IsOrdinaryFirstTurn);
-        await using var db = shareFirstRootScope ? create() : null;
+        // Ordinary preparation only reads. Reuse the validated physical source for the births,
+        // prior checkpoints and inbox rows. The subsequent commit still checks and locks its own source.
+        var sharePreparation = observed is null && postgres && roots.Discover && roots.KeepsParkInputs &&
+            batch.Turns.Count > 0 && batch.Turns.All(turn => IsOrdinaryFirstTurn(turn) || IsOrdinaryContinuation(turn));
+        await using var db = sharePreparation ? create() : null;
         await using var pinned = db is not null ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
         roots = observed ?? await ResolveWorkerRootsAsync(roots, batch.Turns.Where(t => t.RootCreator is not InlineRootCreatorWitness)
             .Select(t => t.Instance), batch.Seen.Concat(batch.Trial), cancellationToken, db);
@@ -585,7 +586,8 @@ public sealed partial class EfStore
                 RootEventWaits.CollectPublications(root, turn, authored, issuer, publications ??= []);
                 turn = turn with { FoundationRootPublications = null };
             }
-            var prepared = await PrepareWorkerTurnAsync(root, turn, FenceFor(root), cancellationToken, db, creator);
+            var preparationScope = pinned is not null || IsOrdinaryFirstTurn(turn) ? db : null;
+            var prepared = await PrepareWorkerTurnAsync(root, turn, FenceFor(root), cancellationToken, preparationScope, creator);
             if (prepared is null) return null;
             var checkpoint = prepared.Checkpoint;
             if (prepared.JournalTurn is { } journal)
@@ -620,6 +622,10 @@ public sealed partial class EfStore
     private static bool IsOrdinaryFirstTurn(TurnCommit turn) =>
         turn is { Expected: null, Row: not null, FoundationRootOperator: null, OpensPark: false, Delete: false } &&
         turn.RootCreator is not InlineRootCreatorWitness && turn.FoundationKept is null or { Count: 0 };
+
+    private static bool IsOrdinaryContinuation(TurnCommit turn) =>
+        turn is { Expected: not null, Row: not null, RootCreator: null, FoundationRootOperator: null, OpensPark: false,
+            Delete: false, FoundationCascade: null } && turn.FoundationKept is null or { Count: 0 };
 
     private WorkerRoots? RootsFromCreatorWitnesses(WorkerRoots scope, CommitBatch batch)
     {
@@ -669,7 +675,7 @@ public sealed partial class EfStore
     }
 
     private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
-        CancellationToken cancellationToken, KernelDb? firstRootScope = null, PostgresCreatorWitness? observedCreator = null)
+        CancellationToken cancellationToken, KernelDb? pinnedScope = null, PostgresCreatorWitness? observedCreator = null)
     {
         if (turn.FoundationRootRefusedInput is { } refusal)
             return PrepareRootRefusal(root, turn, refusal);
@@ -801,8 +807,8 @@ public sealed partial class EfStore
             if (turn.Journal is null || turn.Consumed is not [var key] || key != new InboxKey("root:" + root.Actor) ||
                 turn.Done.Count != 0 || row.Suspended || change is null ||
                 row.Status is InstanceStatus.Finished or InstanceStatus.Faulted && (turn.Sent.Count != 0 || row.Jobs is not null)) throw RootShape();
-            var creator = observedCreator?.Creator ?? (firstRootScope is not null
-                ? await PostgresRootAdmission.ReadPendingCreatorAsync(firstRootScope, root.Tenant, root.Reference, cancellationToken)
+            var creator = observedCreator?.Creator ?? (pinnedScope is not null
+                ? await PostgresRootAdmission.ReadPendingCreatorAsync(pinnedScope, root.Tenant, root.Reference, cancellationToken)
                 : postgres
                     ? await new PostgresRootAdmission(create, TimeSpan.Zero).ReadPendingCreatorAsync(root.Tenant, root.Reference, cancellationToken)
                     : await ReadSqlitePendingCreatorAsync(root.Tenant, root.Reference, cancellationToken));
@@ -817,7 +823,9 @@ public sealed partial class EfStore
         var wires = EncodeRootSends(root, row, turn.Sent);
         if (turn.Done.Count + turn.Consumed.Count == 0 || !InputsMatch(root, turn, RootJobsEnabled))
             throw RootShape();
-        var current = await ReadFirstRootAsync(root.Tenant, root.Reference, cancellationToken);
+        var current = pinnedScope is null
+            ? await ReadFirstRootAsync(root.Tenant, root.Reference, cancellationToken)
+            : await ReadFirstRootImageAsync(pinnedScope, root.Tenant, root.Reference, cancellationToken);
         if (current?.Revision != turn.Expected || row.Parent != current.Parent) return null;
         // A Terminate, or a Faulted or Finished end, of a root with outstanding timed jobs settles them: its cascade names exactly the root's
         // jobs, and their ticket and deadline rows leave in its terminal commit.
@@ -842,8 +850,9 @@ public sealed partial class EfStore
             var timed = await PrepareRootTimedTurnAsync(root, turn, row, state, current, fence, wires, cancellationToken);
             return timed is null ? null : WithRootChildEffects(timed, childEffects, row.Parent);
         }
-        await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
+        await using var owned = pinnedScope is null ? create() : null;
+        var db = pinnedScope ?? owned!;
+        await using var pinned = owned is null ? null : await BeginPinnedRootOperationAsync(owned, cancellationToken);
         var ids = turn.Done.Concat(inputKeys).Select(key => key.Scope > 0 ? StoredJobId(key) : key.Id).ToArray();
         var messages = postgres && RootSelfIssuer is not null ? db.Messages.FromSqlRaw("""SELECT * FROM "FoundationRootMessages" """) : db.Messages;
         var records = await messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
