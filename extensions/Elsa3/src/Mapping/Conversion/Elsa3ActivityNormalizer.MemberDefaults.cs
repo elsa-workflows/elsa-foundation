@@ -126,7 +126,7 @@ internal sealed partial class Elsa3ActivityNormalizer
                 if (TryNonemptyStatusList(value) is { } codes)
                     fitted = Elsa3TypedValues.CreateLiteral(StatusListAlias, new JsonArray(codes.Select(code => (JsonNode?)JsonValue.Create(code)).ToArray()));
                 else
-                    fitted = Outside("must be a nonempty literal status list: Elsa 3 selects Done for every response when cleared, while Elsa 4 selects Failed for non-2xx responses",
+                    fitted = Outside("must be a nonempty list of status codes that Elsa 3 reads as integers: a cleared list selects Done for every response in Elsa 3 but Failed for non-2xx responses in Elsa 4, an item Elsa 3 cannot read as an integer faults the activity, and an expression is not evaluated",
                         StatusListGuidance);
                 return true;
             case Elsa3ValueContract.PositiveLiteralTimeSpan:
@@ -170,7 +170,8 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// <summary>
     /// #6306: the distinct codes of a nonempty status list as Elsa 3.6 evaluated it, or null when it holds none or only an
     /// expression decides it. A literal holds JSON numbers (Elsa 3's default converter reads no quoted integers); an
-    /// <c>Object</c> value is read with Elsa 3's <c>IntegerJsonConverter</c>, which also parses quoted integers, as its
+    /// <c>Object</c> value (or the obsolete <c>Json</c> type, the same Elsa 3 handler; both matched case-sensitively, as
+    /// Elsa 3's descriptor registry does) is read with Elsa 3's <c>IntegerJsonConverter</c>, which also parses quoted integers, as its
     /// Studio stores them (<c>["200","201"]</c>). The declared type (<c>Int32[]</c>, <c>List&lt;Int32&gt;</c>) does not
     /// matter: Elsa 3 converts to the member's <c>ICollection&lt;int&gt;</c>. Each code names one outcome, so the list
     /// is stored canonically as <see cref="StatusListAlias"/> numbers.
@@ -182,7 +183,7 @@ internal sealed partial class Elsa3ActivityNormalizer
         if (Elsa3TypedValues.TryGetLiteral(value, out var literal))
             (text, quotedItems) = (literal, false);
         else if (Elsa3TypedValues.TryGetExpression(value, out var type, out var expression) &&
-                 string.Equals(type, "Object", StringComparison.OrdinalIgnoreCase))
+                 type is "Object" or "Json")
             (text, quotedItems) = (expression.ValueKind == JsonValueKind.String ? expression.GetString() : expression.GetRawText(), true);
         else
             return null;

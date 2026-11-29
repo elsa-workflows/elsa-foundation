@@ -26,6 +26,8 @@ public sealed class Elsa3HttpStatusOutcomeTests
         { "object-duplicate-and-padded", """{ "typeName": "Int32[]", "expression": { "type": "Object", "value": "[\"200\",\" 404 \",200]" } }""" },
         { "literal-int-array", """{ "typeName": "Int32[]", "expression": { "type": "Literal", "value": "[200,404]" } }""" },
         { "literal-list", """{ "typeName": "List<Int32>", "expression": { "type": "Literal", "value": "[200,404]" } }""" },
+        // The obsolete Json expression type: Elsa 3.6.3 evaluates it with the same Object handler.
+        { "json-quoted", """{ "typeName": "Int32[]", "expression": { "type": "Json", "value": "[\"200\",\"404\"]" } }""" },
     };
 
     [Theory]
@@ -83,6 +85,8 @@ public sealed class Elsa3HttpStatusOutcomeTests
         { "object-not-a-number", """{ "typeName": "Int32[]", "expression": { "type": "Object", "value": "[\"OK\"]" } }""" },
         { "object-empty", """{ "typeName": "Int32[]", "expression": { "type": "Object", "value": "[]" } }""" },
         { "object-not-a-list", """{ "typeName": "Int32[]", "expression": { "type": "Object", "value": "200" } }""" },
+        // Elsa 3's descriptor registry matches expression types case-sensitively: "object" deserializes to no list.
+        { "object-lowercase-type", """{ "typeName": "Int32[]", "expression": { "type": "object", "value": "[200]" } }""" },
     };
 
     [Theory]
@@ -95,6 +99,23 @@ public sealed class Elsa3HttpStatusOutcomeTests
         Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract && d.Path == "$.root.activities[0].expectedStatusCodes");
         var edge = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
         Assert.DoesNotContain("literally", edge.Guidance);
+    }
+
+    [Fact]
+    public async Task A_script_outcome_missing_from_possible_outcomes_keeps_the_generic_refusal()
+    {
+        // Elsa 3 RunJavaScript completes with whatever setOutcome names; PossibleOutcomes only feeds the designer, so the
+        // connection may well have fired and must not be called dead.
+        var chart = Flowchart("root",
+            Activity("script", "Elsa.RunJavaScript",
+                ("script", Literal("setOutcome('Rejected');")),
+                ("possibleOutcomes", Expression("Object", "[\"Approved\"]", "String[]"))),
+            Write("rejected"));
+        chart.Connections = [Connect("script", "Rejected", "rejected")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Message.Contains("never fired", StringComparison.Ordinal));
     }
 
     private static Task<Elsa3MigrationResult<Elsa3ConvertedDefinition>> ConvertAsync(string? list, params (string Port, string Target)[] connections)
