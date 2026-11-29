@@ -59,8 +59,12 @@ internal static class JintResultMaterializer
             return inner is null || inner.IsUndefined() ? value : engine.Invoke(inner, holder, [key, value]);
         });
 
-    /// <summary>Parses result JSON and checks it against the configured result limits.</summary>
-    public static JsonElement ParseResult(string json, FeatureOptions options, bool intermediate = false)
+    /// <summary>
+    /// Parses result JSON and checks it against the configured result limits. With <paramref name="projectFiles"/> the byte
+    /// limit counts the result as a script produced it: a stored file's content, which the bridge put back and the script
+    /// never held, is not counted (spec 1247 D3).
+    /// </summary>
+    public static JsonElement ParseResult(string json, FeatureOptions options, bool intermediate = false, bool projectFiles = false)
     {
         ArgumentNullException.ThrowIfNull(json);
         ArgumentNullException.ThrowIfNull(options);
@@ -68,11 +72,8 @@ internal static class JintResultMaterializer
         ValidatePositive(options.MaxResultDepth, nameof(options.MaxResultDepth));
         ValidatePositive(options.MaxResultNodes, nameof(options.MaxResultNodes));
 
-        if (!intermediate && Encoding.UTF8.GetByteCount(json) > options.MaxResultBytes)
-        {
-            throw new InvalidOperationException(
-                $"A JavaScript result exceeds the configured limit of {options.MaxResultBytes} bytes.");
-        }
+        if (!intermediate && !projectFiles && Encoding.UTF8.GetByteCount(json) > options.MaxResultBytes)
+            throw ResultTooLarge(options);
 
         JsonDocument document;
         try
@@ -90,11 +91,24 @@ internal static class JintResultMaterializer
 
         using (document)
         {
+            if (!intermediate && projectFiles && ProjectedByteCount(document.RootElement) > options.MaxResultBytes)
+                throw ResultTooLarge(options);
             if (!intermediate)
                 ValidateTree(document.RootElement, options, depth: 1, nodeCount: 0);
 
             return document.RootElement.Clone();
         }
+    }
+
+    private static InvalidOperationException ResultTooLarge(FeatureOptions options) =>
+        new($"A JavaScript result exceeds the configured limit of {options.MaxResultBytes} bytes.");
+
+    private static long ProjectedByteCount(JsonElement element)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, SkipValidation = true }))
+            StoredFiles.WriteProjected(element, writer);
+        return buffer.WrittenCount;
     }
 
     internal static int DepthWithHeadroom(int depth) => depth < int.MaxValue ? depth + 1 : depth;

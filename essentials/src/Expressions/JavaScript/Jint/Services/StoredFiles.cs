@@ -36,6 +36,39 @@ internal static class StoredFiles
         return seen.Count == 5;
     }
 
+    /// <summary>
+    /// Writes <paramref name="element"/> as a script sees it: every stored file without its <c>content</c>. The input budget
+    /// counts this form, since a file's bytes never enter the script.
+    /// </summary>
+    public static void WriteProjected(JsonElement element, Utf8JsonWriter writer)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var file = IsStoredFile(element);
+                writer.WriteStartObject();
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (file && property.Name == ContentMember)
+                        continue;
+                    writer.WritePropertyName(property.Name);
+                    WriteProjected(property.Value, writer);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
+                    WriteProjected(item, writer);
+                writer.WriteEndArray();
+                break;
+            default:
+                element.WriteTo(writer);
+                break;
+        }
+    }
+
     /// <summary>Whether <paramref name="element"/> is or holds an object of the stored File shape.</summary>
     public static bool ContainsStoredFile(JsonElement element) => element.ValueKind switch
     {

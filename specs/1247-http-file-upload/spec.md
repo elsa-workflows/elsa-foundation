@@ -124,10 +124,13 @@ script profile projects a file without `content`: a script reading the value abo
   members and no others is treated as a file.
 - **Writing one back.** A file the script read keeps its stored bytes when it leaves the script: written back
   unchanged, or with another member changed (`f.name = "x"`), it is written with its stored `content`, inside a list
-  or object too. A file whose member the script set to `undefined` or a non-finite number is written as any object
-  is: the member dropped, or `null` with its loss reported. A script that sets `content` on a file it read fails the
-  evaluation when that file leaves the script. A file the script adds or deletes a member of keeps its bytes but no
-  longer has the file shape, so it is no file the next time it enters a script.
+  or object too. A changed file must stay a file: when it leaves the script, a file the script added or removed a
+  member of, cleared (`undefined`), or whose `name`, `fileName` or `contentType` is no longer text or `length` no longer
+  a finite number, fails the evaluation, as does one whose `content` the script set. Otherwise its bytes would leave as
+  plain JSON a later script could read. A script copies what it needs into a new object instead.
+- **Budgets.** The script input and result size limits count what the script holds: a file's stored `content` is not
+  counted when it enters, nor when the bridge puts it back on the way out, so any file the request size limit accepts
+  can be read and written by a script.
 - **Building one.** A script cannot create a file. Writing an object with the stored file shape that the script did
   not read as a file fails the evaluation; an object of the projected shape (no `content`) written to a `File`
   variable fails its type check. Files come from activity outputs (HttpEndpoint `Files` and `File` here). A

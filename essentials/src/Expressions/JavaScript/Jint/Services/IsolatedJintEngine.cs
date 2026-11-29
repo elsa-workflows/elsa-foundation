@@ -385,7 +385,8 @@ internal static class IsolatedJintEngine
             foreach (var parameter in parameters.OrderBy(item => item.Key, StringComparer.Ordinal))
             {
                 writer.WritePropertyName(parameter.Key);
-                parameter.Value.WriteTo(writer);
+                // What the script receives: a stored file's bytes never enter it (spec 1247 D3).
+                StoredFiles.WriteProjected(parameter.Value, writer);
             }
 
             writer.WriteEndObject();
@@ -396,7 +397,7 @@ internal static class IsolatedJintEngine
     {
         ValidateInputOptions(configured);
         _ = ValidateInputTree(arguments, configured, depth: 0, nodeCount: -1);
-        ValidateInputBytes(configured, arguments.WriteTo);
+        ValidateInputBytes(configured, writer => StoredFiles.WriteProjected(arguments, writer));
     }
 
     private static void ValidateInputOptions(FeatureOptions configured)

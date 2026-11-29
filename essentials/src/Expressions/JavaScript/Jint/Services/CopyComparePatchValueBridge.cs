@@ -144,7 +144,7 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                             Patch(entry.Element, marked.Root, key, writer, changed, losses, marked.Markers);
                         }
 
-                        patched = JintResultMaterializer.ParseResult(System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), _options);
+                        patched = JintResultMaterializer.ParseResult(System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), _options, projectFiles: true);
                     }
                 }
                 finally
@@ -255,7 +255,7 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
 
                     // The serialized value is returned as is only when nothing in it was replaced: no marker, no loss and
                     // no Infinity, which is written as null even when no lossy entered number has its sign.
-                    json = JintResultMaterializer.ParseResult(System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), _options);
+                    json = JintResultMaterializer.ParseResult(System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), _options, projectFiles: true);
                 }
             }
             finally
@@ -427,6 +427,11 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
             using (EvaluationLimits.ExcludeHostWork(_engine))
             {
                 using var current = JsonDocument.Parse(text);
+                // A changed file must still be a file, or its bytes would leave as plain JSON a later script could read.
+                if (!KeepsFileShape(current.RootElement))
+                    throw new JavaScriptException(_engine.Intrinsics.TypeError,
+                        "A script can change a file's name, fileName, contentType and length, but not add or remove members or clear them: " +
+                        "name, fileName and contentType stay text and length a number. Copy what you need into a new object instead.");
                 var buffer = new ArrayBufferWriter<byte>();
                 using (var writer = NewWriter(buffer))
                 {
@@ -481,38 +486,31 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         {
             var buffer = new ArrayBufferWriter<byte>();
             using (var writer = NewWriter(buffer))
-                WriteProjected(element, writer);
+                StoredFiles.WriteProjected(element, writer);
             using var document = JsonDocument.Parse(buffer.WrittenMemory);
             return document.RootElement.Clone();
         }
 
-        private static void WriteProjected(JsonElement element, Utf8JsonWriter writer)
+        // A changed file as the script holds it: exactly the four visible members, the texts text (not undefined) and length
+        // a finite number. Undefined and non-finite values arrive as marker strings, so they fail these checks.
+        private bool KeepsFileShape(JsonElement current)
         {
-            switch (element.ValueKind)
+            if (current.ValueKind != JsonValueKind.Object)
+                return false;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in current.EnumerateObject())
             {
-                case JsonValueKind.Object:
-                    var file = IsStoredFile(element);
-                    writer.WriteStartObject();
-                    foreach (var property in element.EnumerateObject())
-                    {
-                        if (file && property.Name == FileContentMember)
-                            continue;
-                        writer.WritePropertyName(property.Name);
-                        WriteProjected(property.Value, writer);
-                    }
-
-                    writer.WriteEndObject();
-                    break;
-                case JsonValueKind.Array:
-                    writer.WriteStartArray();
-                    foreach (var item in element.EnumerateArray())
-                        WriteProjected(item, writer);
-                    writer.WriteEndArray();
-                    break;
-                default:
-                    element.WriteTo(writer);
-                    break;
+                var fits = property.Name switch
+                {
+                    "name" or "fileName" or "contentType" => property.Value.ValueKind == JsonValueKind.String && !IsUndefinedMarker(property.Value),
+                    "length" => property.Value.ValueKind == JsonValueKind.Number,
+                    _ => false
+                };
+                if (!fits || !seen.Add(property.Name))
+                    return false;
             }
+
+            return seen.Count == 4;
         }
 
         private static bool IsStoredFile(JsonElement element) => StoredFiles.IsStoredFile(element);

@@ -68,23 +68,18 @@ public sealed class ScriptFileProjectionTests
     }
 
     [Theory]
-    [InlineData("variables.upload.name = undefined; return 1;", "name", false)]
-    [InlineData("variables.upload.length = 1 / 0; return 1;", "length", true)]
-    [InlineData("variables.copy = [variables.upload]; variables.copy[0].fileName = undefined; return 1;", "fileName", false)]
-    public async Task A_changed_file_member_is_written_as_any_object_member_is(string source, string member, bool asNull)
+    // A changed file must stay a file: otherwise its bytes would leave as plain JSON a later script could read.
+    [InlineData("variables.upload.name = undefined; return 1;")]
+    [InlineData("variables.upload.length = 1 / 0; return 1;")]
+    [InlineData("variables.copy = [variables.upload]; variables.copy[0].fileName = undefined; return 1;")]
+    [InlineData("variables.upload.tag = 'x'; return 1;")]
+    [InlineData("const f = variables.upload; delete f.name; variables.copy = f; return 1;")]
+    [InlineData("variables.upload.length = '6'; return 1;")]
+    public async Task A_change_that_leaves_a_file_without_its_shape_fails(string source)
     {
-        var (session, _) = await RunAsync(source);
+        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => RunAsync(source));
 
-        foreach (var (_, value) in session.Writes)
-        {
-            // A leaked bridge marker would leave the member present as a string.
-            var file = value!.Value.ValueKind == JsonValueKind.Array ? value.Value[0] : value.Value;
-            Assert.Equal("aMOpbGxv", file.GetProperty("content").GetString());
-            Assert.Equal(asNull, file.TryGetProperty(member, out var written) && written.ValueKind == JsonValueKind.Null);
-            if (!asNull)
-                Assert.False(file.TryGetProperty(member, out _));
-        }
-        Assert.NotEmpty(session.Writes);
+        Assert.Contains("not add or remove members", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -96,27 +91,40 @@ public sealed class ScriptFileProjectionTests
     }
 
     [Fact]
-    public async Task A_file_placed_inside_a_changed_file_keeps_both_contents()
+    public async Task A_file_placed_inside_another_file_fails()
     {
-        var (session, _) = await RunAsync("variables.files[0].attachment = variables.files[1]; return 1;", variable: "files", value: Files);
-
-        var outer = Assert.Single(session.Writes).Value!.Value[0];
-        Assert.Equal("aMOpbGxv", outer.GetProperty("content").GetString());
-        Assert.Equal("Qg==", outer.GetProperty("attachment").GetProperty("content").GetString());
+        await Assert.ThrowsAsync<JavaScriptException>(() =>
+            RunAsync("variables.files[0].attachment = variables.files[1]; return 1;", variable: "files", value: Files));
     }
 
     [Fact]
     public async Task A_changed_file_holding_a_non_plain_value_keeps_its_siblings()
     {
-        // The Date makes the changed file fall back to the engine's serialization, which must not drop the markers of the
+        // The toJSON makes the changed file fall back to the engine's serialization, which must not drop the markers of the
         // values written before it.
-        var (session, _) = await RunAsync("variables.files[0].name = 'x'; variables.files[1].at = new Date(0); return 1;", variable: "files", value: Files);
+        var (session, _) = await RunAsync(
+            "variables.files[0].name = 'x'; variables.files[1].name = { toJSON() { return 'n'; } }; return 1;", variable: "files", value: Files);
 
         var written = Assert.Single(session.Writes).Value!.Value;
         Assert.Equal("x", written[0].GetProperty("name").GetString());
         Assert.Equal("aMOpbGxv", written[0].GetProperty("content").GetString());
-        Assert.Equal("1970-01-01T00:00:00.000Z", written[1].GetProperty("at").GetString());
+        Assert.Equal("n", written[1].GetProperty("name").GetString());
         Assert.Equal("Qg==", written[1].GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task A_file_near_the_request_limit_enters_a_script()
+    {
+        // The input budget counts what the script receives: a file's Base64 content never enters it (spec 1247 D3).
+        var bytes = new byte[900_000];
+        var large = JsonSerializer.Serialize(Elsa.Primitives.Models.WorkflowFile.FromBytes("doc", "big.bin", null, bytes), Elsa.Serialization.Core.JsonBaseline.Options);
+
+        var (session, result) = await RunAsync(
+            "variables.copy = variables.upload; variables.upload.name = 'renamed'; return [variables.upload.fileName, fileToBytes(variables.upload).length];", value: large);
+
+        Assert.Equal("""["big.bin",900000]""", result!.Value.GetRawText());
+        // Written out with its content: the result budget, too, counts what the script produced, not the stored bytes.
+        Assert.All(session.Writes, write => Assert.Equal(1_200_000, write.Value!.Value.GetProperty("content").GetString()!.Length));
     }
 
     [Theory]
