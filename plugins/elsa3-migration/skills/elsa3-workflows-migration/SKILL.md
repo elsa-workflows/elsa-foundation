@@ -190,7 +190,9 @@ the shape). Then read the result:
    - it declares a variable or input of that name: the tool should have resolved the call; report it to the tool's
      maintainers;
    - it is a reusable workflow (usable as an activity): Elsa 3 ran it inside the workflow that used it, so the call
-     read that caller's variable. Look for a caller that declares the name; if one does, the read worked in Elsa 3,
+     read that caller's variable. Look for a caller that declares the name, or that uses the reusable workflow inside
+     a For or ForEach loop when the name is the loop's current value or index (`getCurrentValue()`,
+     `getCurrentIndex()`); if one does, the read worked in Elsa 3,
      and the fix is to pass the value in as an input of the reusable workflow, not to declare a variable in it;
    - otherwise the call failed in Elsa 3 too: it is a defect in the definition, not code to port. Declare the
      variable or remove the read in the Elsa 3 definition, then export again.
