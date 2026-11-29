@@ -14,10 +14,10 @@ internal sealed class KernelRunReader(KernelRuns runs, IWorkflowExecutableStore 
     : IWorkflowRetainedRunSource
 {
     internal sealed record Run(WorkflowExecutionState State, WorkflowRunHeader Header, WorkflowExecutable? Executable,
-        ActorView View, KernelRuns? IsolatedReads = null);
+        ActorView View, KernelRuns? IsolatedReads = null, bool TerminalOutputAbsent = false);
 
     internal ValueTask<ActorTerminalOutput?> ReadTerminalOutputAsync(Run run, bool includeValues, CancellationToken cancellationToken) =>
-        run.State is { Status: WorkflowExecutionStatus.Completed, CompletedAt: { } ended }
+        !run.TerminalOutputAbsent && run.State is { Status: WorkflowExecutionStatus.Completed, CompletedAt: { } ended }
             ? (run.IsolatedReads ?? runs).ReadTerminalOutputAsync(new ActorRef(run.State.WorkflowExecutionId),
                 ended.ToUnixTimeMilliseconds(), includeValues, cancellationToken)
             : ValueTask.FromResult<ActorTerminalOutput?>(null);
@@ -45,14 +45,14 @@ internal sealed class KernelRunReader(KernelRuns runs, IWorkflowExecutableStore 
         }
     }
 
-    internal async ValueTask<Run?> GetAsync(string id, CancellationToken cancellationToken)
+    internal async ValueTask<Run?> GetAsync(string id, CancellationToken cancellationToken, bool probeTerminalOutput = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (access.Current is not { AccessPolicy: PersistenceAccessPolicy.Ordinary, AcrossScopes: false, Scope.Value: { } tenant })
             return null;
         if (tenant != runs.Tenant.Tenant) return null;
         var actor = new ActorRef(id);
-        var (missing, found) = await runs.GetAsync(actor, cancellationToken);
+        var (missing, found, outputAbsent) = await runs.GetAsync(actor, probeTerminalOutput, cancellationToken);
         if (missing)
         {
             if (testRuns is { Reads: { } isolated })
@@ -73,7 +73,7 @@ internal sealed class KernelRunReader(KernelRuns runs, IWorkflowExecutableStore 
 
         var (view, run) = kernel;
         var executable = await executables.FindAsync(run.Workflow, cancellationToken);
-        return new Run(KernelRunStates.From(view, run, executable?.Identity, tenant), run, executable, view);
+        return new Run(KernelRunStates.From(view, run, executable?.Identity, tenant), run, executable, view, TerminalOutputAbsent: outputAbsent);
     }
 
     private async ValueTask<bool> HasTestScopeAsync(ActorHeader header, WorkflowTestStart? test, string tenant, CancellationToken token)

@@ -4,7 +4,7 @@ public sealed partial class EfStore
 {
     // The owning transaction verifies its exact append independently of the projector. The row
     // may already have been retired in the same transaction, in which case its indexes cascade.
-    private static string PostgresPlaybackValidationBody => ("\n" + $"""
+    private static string PostgresPlaybackValidationBody(bool reuseObservations, string? observations = null) => ("\n" + $"""
         BEGIN
             IF NOT EXISTS (
                 SELECT 1 FROM pg_catalog.pg_class selected
@@ -17,7 +17,7 @@ public sealed partial class EfStore
                     AND (NOT EXISTS (
                             SELECT 1 FROM "{SequencedJournalName}" live
                             WHERE live."Partition" = NEW."Partition" AND live."Position" = NEW."Position")
-                        OR ({PostgresPlaybackAppendMatches}))
+                        OR ({PostgresPlaybackAppendMatches(reuseObservations, observations)}))
             ) THEN
                 RAISE EXCEPTION 'The retained Playback projection does not match its journal append'
                     USING ERRCODE = '23514', CONSTRAINT = '{PlaybackScopeGuard}';
@@ -28,13 +28,17 @@ public sealed partial class EfStore
 
     private static string PostgresPlaybackValidation => $"""
         CREATE FUNCTION {PlaybackScopeGuard}() RETURNS trigger LANGUAGE plpgsql
-            AS $fn${PostgresPlaybackValidationBody}$fn$;
+            AS $fn${PostgresPlaybackValidationBody(reuseObservations: true)}$fn$;
         CREATE CONSTRAINT TRIGGER {PlaybackScopeGuard} AFTER INSERT ON "{SequencedJournalName}"
             DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION {PlaybackScopeGuard}();
         """;
 
     private static readonly Lazy<string> PostgresPlaybackValidatorDigest = new(() =>
-        PostgresPlaybackDigest(PostgresPlaybackValidationBody));
+        PostgresPlaybackDigest(PostgresPlaybackValidationBody(reuseObservations: true)));
+    private static readonly Lazy<string> PreviousPostgresPlaybackValidatorDigest = new(() =>
+        PostgresPlaybackDigest(PostgresPlaybackValidationBody(reuseObservations: true, PostgresPlaybackObservations)));
+    private static readonly Lazy<string> LegacyPostgresPlaybackValidatorDigest = new(() =>
+        PostgresPlaybackDigest(PostgresPlaybackValidationBody(reuseObservations: false)));
 
     private static string PostgresPlaybackValidationReady => $"""
         EXISTS (SELECT 1 FROM pg_catalog.pg_trigger guard
@@ -44,30 +48,39 @@ public sealed partial class EfStore
                 AND guard.tgenabled IN ('O', 'A') AND guard.tgtype = 5 AND NOT guard.tgisinternal
                 AND guard.tgconstraint <> 0 AND guard.tgdeferrable AND guard.tginitdeferred
                 AND guard.tgqual IS NULL AND guard.tgnargs = 0 AND body.proconfig IS NULL AND NOT body.prosecdef
-                AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(body.prosrc, 'UTF8')), 'hex') =
-                    '{PostgresPlaybackValidatorDigest.Value}')
+                AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(body.prosrc, 'UTF8')), 'hex') IN
+                    ('{PostgresPlaybackValidatorDigest.Value}', '{PreviousPostgresPlaybackValidatorDigest.Value}',
+                     '{LegacyPostgresPlaybackValidatorDigest.Value}'))
         """;
 
-    private static string PostgresPlaybackAppendMatches => $"""
-        {PostgresPlaybackRowsMatch(PlaybackFirstRows(PostgresPlaybackObservations, bounded: true), $"""
-            SELECT "Partition", "Actor", "Position", "Activity", "Ordinal", "Sequence", "Revision",
-                "CommitOrdinal", "Observation", "RecordedAt"
-            FROM "{PlaybackName}" WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
-            """)}
-        AND {PostgresPlaybackRowsMatch(PlaybackInvalidRows(PostgresPlaybackObservations), $"""
-            SELECT "Partition", "Actor", "Position", "Sequence"
-            FROM "{PlaybackInvalidName}" WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
-            """)}
-        AND {PostgresPlaybackRowsMatch(PostgresPlaybackScopeRows, $"""
-            SELECT p."Partition", p."Actor", member."Scope", p."Activity", member."Ordinal", member."Sequence", member."Known"
-            FROM "{PlaybackName}" p CROSS JOIN LATERAL (
-                SELECT m."Scope", m."Ordinal", m."Sequence", m."Known" FROM "{PlaybackScopesName}" m
-                WHERE m."Partition" = p."Partition" AND m."Actor" = p."Actor" AND m."Activity" = p."Activity"
-                LIMIT 257
-            ) member
-            WHERE p."Partition" = NEW."Partition" AND p."Position" = NEW."Position"
-            """)}
-        """;
+    private static string PostgresPlaybackAppendMatches(bool reuseObservations, string? decoded)
+    {
+        var observations = reuseObservations ? "SELECT * FROM observations" : PostgresPlaybackObservations;
+        var matches = $"""
+            {PostgresPlaybackRowsMatch(PlaybackFirstRows(observations, bounded: true), $"""
+                SELECT "Partition", "Actor", "Position", "Activity", "Ordinal", "Sequence", "Revision",
+                    "CommitOrdinal", "Observation", "RecordedAt"
+                FROM "{PlaybackName}" WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
+                """)}
+            AND {PostgresPlaybackRowsMatch(PlaybackInvalidRows(observations), $"""
+                SELECT "Partition", "Actor", "Position", "Sequence"
+                FROM "{PlaybackInvalidName}" WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
+                """)}
+            AND {PostgresPlaybackRowsMatch(PostgresPlaybackScopeRows, $"""
+                SELECT p."Partition", p."Actor", member."Scope", p."Activity", member."Ordinal", member."Sequence", member."Known"
+                FROM "{PlaybackName}" p CROSS JOIN LATERAL (
+                    SELECT m."Scope", m."Ordinal", m."Sequence", m."Known" FROM "{PlaybackScopesName}" m
+                    WHERE m."Partition" = p."Partition" AND m."Actor" = p."Actor" AND m."Activity" = p."Activity"
+                    LIMIT 257
+                ) member
+                WHERE p."Partition" = NEW."Partition" AND p."Position" = NEW."Position"
+                """)}
+            """;
+        return reuseObservations ? $"""
+            WITH observations AS MATERIALIZED ({decoded ?? PostgresPlaybackRecordObservations})
+            SELECT {matches}
+            """ : matches;
+    }
 
     // Compare complete values and multiplicities in both directions. The only inputs are the
     // inserted position, its fresh observations and at most 255 earlier ancestors per observation.

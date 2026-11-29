@@ -161,7 +161,11 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
             services.RemoveAll<EfWorkflowExecutableStore>();
             services.RemoveAll<EfExecutableActivityTemplateStore>();
             services.RemoveAll<EfWorkflowExecutableSourceReferenceStore>();
-            services.AddScoped<EfWorkflowExecutableStore>();
+            services.AddScoped(provider => new EfWorkflowExecutableStore(
+                provider.GetRequiredService<RuntimeDbContext>(), provider.GetRequiredService<IPersistenceAccessContextAccessor>())
+            {
+                SharedRootProof = provider.GetService<EfWorkflowExecutableStore.LockedRootMaterialProof>()
+            });
             services.AddScoped<EfExecutableActivityTemplateStore>();
             services.AddScoped<EfWorkflowExecutableSourceReferenceStore>();
             services.RemoveAll<IWorkflowExecutableStore>();
@@ -250,6 +254,7 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
 
         services.AddKeyedScoped<IWorkflowExecutableStore>(UncachedWorkflowExecutableStoreKey, (p, _) => p.GetRequiredService<EfWorkflowExecutableStore>());
         services.AddSingleton<WorkflowExecutableCache>();
+        services.AddSingleton<EfWorkflowExecutableStore.LockedRootMaterialProof>();
         services.AddSingleton<EfWorkflowExecutableCacheLoader>();
         services.AddScoped(p =>
         {

@@ -21,7 +21,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
 
     public async Task<WorkflowInstanceDetailsView?> GetAsync(GetWorkflowInstance request, CancellationToken cancellationToken)
     {
-        if (await runs.GetAsync(request.WorkflowExecutionId, cancellationToken) is not { } run) return null;
+        if (await runs.GetAsync(request.WorkflowExecutionId, cancellationToken, probeTerminalOutput: true) is not { } run) return null;
         var state = run.State;
         if (!await authorization.CanInspectStructureAsync(state, cancellationToken)) return null;
 

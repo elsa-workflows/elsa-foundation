@@ -468,8 +468,10 @@ public static partial class PostgresPreviewHosting
         int partitions;
         bool nativeJobs, selfSends, liveReplyRelay, publicEventMaintenance;
         int terminalOutputLimit;
+        string? wakeConnection = null;
         await using (var db = create())
         {
+            if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
             nativeJobs = db.UsesRootJobProtocol;
             publicEventMaintenance = db.UsesRootPublicEventStarts;
             liveReplyRelay = db.RequiredFormat == StoreFormat.RootShipped || db.UsesRootPlaybackDescendants;
@@ -512,25 +514,34 @@ public static partial class PostgresPreviewHosting
         // A store error a drain retried is reported as a loop error of the node made below: counted, and reported once per
         // distinct error per window, so a drain the deadline kills shows why it made no progress.
         RuntimeNode? reporter = null;
+        var wake = wakeConnection is null ? null : new PostgresWakeSignal(wakeConnection, partitions,
+            partition => Volatile.Read(ref reporter)?.Runtime.Owns(partition) == true);
         var publicEvents = publicEventMaintenance ? new PostgresRootAdmission(create, TimeSpan.Zero) : null;
         var edge = liveReplyRelay ? requestEdge : null;
         var relay = edge is null ? null : await edge.OpenLiveRepliesAsync(create,
             error => Volatile.Read(ref reporter)?.RecordLoopError(error), cancellationToken);
         var workers = new WorkerOptions
         {
-            Partitions = partitions, Backlog = pressure?.Backlog,
+            Partitions = partitions, Backlog = pressure?.Backlog, PollWokenPartitions = wake is not null,
             OnDrainStoreError = error => Volatile.Read(ref reporter)?.RecordLoopError(error)
         };
         var host = DurableHost.ForNode(node, watched, adapter, partitions, replies is null ? workers : workers with { Transport = replies });
         var relayStop = relay is null ? null : new CancellationTokenSource();
         Task? relaying = null;
         var relayStopping = 0;
-        var runtime = new RuntimeNode(node, watched, partitions, options, beside: RunBesideAsync,
+        var runtime = new RuntimeNode(node, watched, partitions, options, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
         {
             AfterReleaseAsync = relay is null ? null : relay.FlushAsync
         };
         Volatile.Write(ref reporter, runtime);
+        if (wake is not null && host.NodeWorker is { } worker)
+            wake.LocalCreator = actor =>
+            {
+                if (!worker.WakeCommittedCreator(actor)) return false;
+                runtime.WakeLocal(actor);
+                return true;
+            };
         try
         {
             if (relay is not null)
@@ -539,6 +550,7 @@ public static partial class PostgresPreviewHosting
                 relaying = Task.Run(() => relay.RunAsync(relayStop!.Token), CancellationToken.None);
                 await relay.ReadyAsync(cancellationToken);
             }
+            if (wake is not null) requestEdge!.AttachProtectedStartWake(wake);
             await runtime.StartAsync(host, cancellationToken);
             inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                 runtime.WakeLocal, requestEdge?.HeldEdge);
@@ -546,6 +558,7 @@ public static partial class PostgresPreviewHosting
         }
         catch
         {
+            if (wake is not null) requestEdge!.DetachProtectedStartWake(wake);
             StopRelay();
             await runtime.KillAsync();
             throw;
@@ -555,12 +568,15 @@ public static partial class PostgresPreviewHosting
         {
             try
             {
-                var watching = watchdog.RunAsync(stop);
-                if (publicEvents is null) await watching;
-                else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
-                    error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
+                var maintenance = publicEvents is null ? Task.CompletedTask : RootPublicEventStarts.RunMaintenanceAsync(
+                    publicEvents.MaintainPublicEventsAsync, error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop);
+                await Task.WhenAll(watchdog.RunAsync(stop), maintenance, wake?.RunAsync(stop) ?? Task.CompletedTask);
             }
-            finally { StopRelay(); }
+            finally
+            {
+                if (wake is not null) requestEdge!.DetachProtectedStartWake(wake);
+                StopRelay();
+            }
         }
 
         void StopRelay()

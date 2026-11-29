@@ -1,4 +1,5 @@
 using System.Data;
+using System.Data.Common;
 using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -39,10 +40,12 @@ public sealed partial class EfStore
 
     private CommitDialect RequireDialect() => Dialect ?? throw new NotSupportedException("This engine has no owned commit dialect yet; use CommitSql.EntityFramework.");
 
-    private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken)
+    private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null)
     {
         var dialect = RequireDialect();
         await using var db = create();
+        if (borrowed is not null)
+            db.Database.SetDbConnection(borrowed.Connection ?? throw new InvalidOperationException("The shared transaction has no connection."));
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
         db.Database.AutoSavepointsEnabled = false;
         // An already-open connection can have a caller's active reader, which prevents unregistering a temporary function.
@@ -50,7 +53,10 @@ public sealed partial class EfStore
             db.RequiredFormat == StoreFormat.Current &&
             db.Database.GetDbConnection() is SqliteConnection { State: ConnectionState.Closed } connection
             ? SqliteOwnedFormat.NameFor(connection) : null;
-        await using var transaction = await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken));
+        await using var transaction = borrowed is null
+            ? await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken))
+            : await db.Database.UseTransactionAsync(borrowed, cancellationToken)
+                ?? throw new InvalidOperationException("The actor store could not join the shared transaction.");
         if (formatFunction is null) await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         long? checkedMarkTime = null;
         uint? marker = null;
@@ -67,7 +73,7 @@ public sealed partial class EfStore
             catch (Exception error) { throw new RootMarkPreparationFailure(error); }
         }
         else if (db.Database.IsNpgsql() && (db.UsesRootParkOpening || root is not null && db.UsesRootRetirement))
-            marker = await PinRootNamespaceForCommitAsync(db, batch, cancellationToken);
+            marker = await PinRootNamespaceForCommitAsync(db, batch, cancellationToken, sharedInline: borrowed is not null);
         if (db.UsesRootScheduleInventory && root is RootCheckpoints qualifiedRoots) root = qualifiedRoots.BindRefusalSource(marker);
         (batch, root, var retentionRefusals) = await BindRetentionPoliciesAsync(db, batch, root, marker, cancellationToken);
         var publications = (root as RootCheckpoints)?.Publications;
@@ -257,7 +263,7 @@ public sealed partial class EfStore
                     now, bindEventSource, cancellationToken);
         }
         if (PastCommitStep(sentAt, batch)) return new Committed(false, 0, []);      // disposing the transaction rolls it back
-        await transaction.CommitAsync(cancellationToken);
+        if (borrowed is null) await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, seqs)
         {
             RetiredReplies = db.RetiredReplies ?? [], RetentionRefusals = retentionRefusals

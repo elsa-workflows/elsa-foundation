@@ -29,14 +29,23 @@ public sealed class KernelRuns
     public async ValueTask<(bool Missing, (ActorView View, Kernel.WorkflowActor.WorkflowRunHeader Run)? Run)> GetAsync(ActorRef actor,
         CancellationToken cancellationToken = default)
     {
+        var (missing, run, _) = await GetAsync(actor, probeOutput: false, cancellationToken);
+        return (missing, run);
+    }
+
+    internal async ValueTask<(bool Missing, (ActorView View, Kernel.WorkflowActor.WorkflowRunHeader Run)? Run, bool OutputAbsent)> GetAsync(
+        ActorRef actor, bool probeOutput, CancellationToken cancellationToken)
+    {
         var reads = await _reads(cancellationToken);
-        var view = await reads.GetAsync(Tenant, actor, cancellationToken);
+        var (view, absent) = probeOutput && reads is IActorTerminalOutputPresenceReads presence
+            ? await presence.GetWithTerminalOutputPresenceAsync(Tenant, actor, cancellationToken)
+            : (await reads.GetAsync(Tenant, actor, cancellationToken), false);
         if (view is null)
-            return (true, null);
+            return (true, null, false);
         if (view.Header.Ref != actor || view.Header.Tenant != Tenant.Tenant ||
             Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is not { } run)
-            return (false, null);
-        return (false, (view, run));
+            return (false, null, false);
+        return (false, (view, run), absent);
     }
 
     /// <summary>Reads committed output from this exact end in the host's tenant.</summary>

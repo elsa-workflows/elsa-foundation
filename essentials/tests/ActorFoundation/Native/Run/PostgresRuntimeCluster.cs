@@ -17,6 +17,7 @@ internal static class PostgresRuntimeCluster
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
+        if (wake) await CheckTargetedPollAsync(token);
         var factory = Database();
         await using (var db = factory())
         {
@@ -148,6 +149,42 @@ internal static class PostgresRuntimeCluster
         }
     }
 
+    private static async Task CheckTargetedPollAsync(CancellationToken token)
+    {
+        long clock = 100;
+        var store = new InMemoryStore(3, () => clock);
+        var waiting = Wf.Workflow(Definition, Wf.Event("wait", "go"));
+        var actors = new WorkflowInstance([new NativeModel(new WorkflowRegistry().Add(waiting))]);
+        var first = InstanceRef.In(0, "first");
+        var second = InstanceRef.In(0, "second");
+        var concurrent = InstanceRef.In(1, "concurrent");
+        var unhinted = InstanceRef.In(2, "unhinted");
+        List<InstanceRef> observed = [];
+        await using var worker = new Worker("targeted-poll", 0, store, actors, new WorkerOptions
+        {
+            Partitions = 3, PollWokenPartitions = true, PollLimit = 1, Monotonic = () => clock,
+            OnObservedDelivery = row => observed.Add(row.Message.Target)
+        });
+        await worker.GainSetAsync([0, 1, 2], token);
+        await worker.RunAsync(token); // finish the take's initial full poll
+        foreach (var target in new[] { first, second, concurrent, unhinted })
+            Check(await store.AddAsync(new Message("start-" + target.Id, target, Kinds.Start, Start: NativeModel.Spec(Definition)), token),
+                "durable fixture start was inserted");
+
+        await worker.WokenAsync(first, token);
+        await worker.WokenAsync(second, token);
+        await worker.RunAsync(token);
+        Check(observed.SequenceEqual([first]) && worker.PassWanted, "a coalesced hint read one page and queued a scoped continuation");
+        await worker.WokenAsync(concurrent, token);
+        for (var pass = 0; pass < 4 && worker.PassWanted; pass++) await worker.RunAsync(token);
+        Check(observed.SequenceEqual([first, second, concurrent]), "the continuation drained the hinted partitions and left unrelated work unread");
+
+        await worker.WokenAsync(null, token);
+        await worker.RunAsync(token);
+        Check(observed.SequenceEqual([first, second, concurrent, unhinted]), "the full poll recovered work with no hint");
+        Console.WriteLine("targeted polls coalesced hints, continued a saturated page and left unhinted work for the full poll");
+    }
+
     internal static async Task<int> MemberAsync(int partitions, bool wake)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
@@ -206,7 +243,7 @@ internal static class PostgresRuntimeCluster
             var actors = new WorkflowInstance([new NativeModel(new WorkflowRegistry().Add(workflow))]);
             var id = NodeName(Environment.ProcessId);
             var host = DurableHost.ForNode(id, store, actors, partitions, new WorkerOptions
-                { Partitions = partitions, OnTurn = (actor, _, _) => Turns.Enqueue(actor.Id) });
+                { Partitions = partitions, PollWokenPartitions = wake, OnTurn = (actor, _, _) => Turns.Enqueue(actor.Id) });
             _host = new ObservedHost(host, Forwarded, Releases);
             var signal = wake ? new PostgresWakeSignal(Connection(), partitions) : null;
             signal?.Listen(actor => Hints.Enqueue(actor.Partition));

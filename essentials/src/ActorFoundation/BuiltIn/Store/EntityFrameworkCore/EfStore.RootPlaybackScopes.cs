@@ -92,8 +92,9 @@ public sealed partial class EfStore
                     AND {PostgresPlaybackScopeLayout})
         AND stamp.tgqual IS NULL AND stamp.tgnargs = 0 AND implementation.proconfig IS NULL AND NOT implementation.prosecdef
         AND {PostgresPlaybackValidationReady}
-        AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(implementation.prosrc, 'UTF8')), 'hex') =
-            '{PostgresPlaybackScopeProjectorDigest.Value}'
+        AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(implementation.prosrc, 'UTF8')), 'hex') IN
+            ('{PostgresPlaybackScopeProjectorDigest.Value}', '{PreviousPostgresPlaybackScopeProjectorDigest.Value}',
+             '{LegacyPostgresPlaybackScopeProjectorDigest.Value}')
         AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger legacy
             WHERE legacy.tgrelid = stamp.tgrelid AND legacy.tgname = '{PlaybackTrigger}'
                 AND legacy.tgenabled IN ('O', 'A'))

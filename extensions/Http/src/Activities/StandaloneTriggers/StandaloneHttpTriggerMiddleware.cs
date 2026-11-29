@@ -33,11 +33,19 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, IRoute
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
 
+    internal static bool TryGetMountLength(PathString requestPath, string basePath, out int mountLength)
+    {
+        var mount = basePath.AsSpan().TrimEnd('/');
+        var path = requestPath.Value.AsSpan();
+        mountLength = mount.Length;
+        return mountLength > 0 && path.Length > mountLength && path[mountLength] == '/' &&
+            path.StartsWith(mount, StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
-        var mount = options.Value.BasePath.TrimEnd('/'); var path = context.Request.Path.Value ?? "";
-        if (reservations?.SupportsReservations != true || mount.Length == 0 ||
-            !path.StartsWith(mount + "/", StringComparison.OrdinalIgnoreCase))
+        if (reservations?.SupportsReservations != true ||
+            !TryGetMountLength(context.Request.Path, options.Value.BasePath, out var mountLength))
         { await next(context); return; }
         StandaloneTriggerIngressResult? accepted = null; RuntimeIngressReservation? owner = null;
         string? acceptedSourceId = null;
@@ -46,7 +54,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, IRoute
         try
         {
             using var lease = (routes as IRouteTableSnapshotProvider)?.AcquireSnapshot();
-            var relativePath = path[mount.Length..].Trim('/');
+            var relativePath = context.Request.Path.Value![mountLength..].Trim('/');
             var match = lease?.SupportsRouteResolution == true ? lease.ResolveRoute(relativePath, context.Request.Method, matcher) :
                 HttpRouteResolution.Resolve(lease?.Snapshot.Routes ?? routes.ToArray(), relativePath, context.Request.Method, matcher);
             if (match is null) { await next(context); return; }

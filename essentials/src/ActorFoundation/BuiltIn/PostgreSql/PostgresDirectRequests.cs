@@ -1,6 +1,8 @@
+using System.Data.Common;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
+using Kernel.Runtime;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Foundation.Postgres;
@@ -25,6 +27,7 @@ public sealed class PostgresDirectRequests : IReplyTransport
     private readonly ProtectRootStartAsync? _protectRootStart;
     private readonly bool _supportsKeys;
     private PostgresReplyRelay? _liveReplies;
+    private IWakeSignal? _protectedStartWake;
 
     internal PostgresDirectRequests(PostgresRootAdmission admission, EfStore store, string node, string? startType = null,
         ProtectRootStartAsync? protectRootStart = null)
@@ -63,8 +66,34 @@ public sealed class PostgresDirectRequests : IReplyTransport
         if (_startType is not { } actorType)
             throw new InvalidOperationException("Configure PostgreSQL root start protection before binding one-way starts.");
         return new BoundProtectedRootStarts(actorType,
-            (operation, spec, token, caller) => admission.AdmitProtectedRootStartAsync(scope.Tenant, operation, spec, protect, token, caller));
+            (operation, spec, token, caller) => admission.AdmitProtectedRootStartAsync(scope.Tenant, operation, spec, protect,
+                token, caller, WakeProtectedStart));
     }
+
+    internal IProtectedRootStarts BindAtomicPublishedStarts(Contract.BoundScope scope,
+        Func<PendingRootStart, Func<DbTransaction, CancellationToken, ValueTask<bool>>, CancellationToken, CancellationToken, ValueTask<bool>> protect)
+    {
+        if (_startType is not { } actorType || _protectRootStart is null)
+            throw new InvalidOperationException("Atomic published starts require the protected PostgreSQL runtime.");
+        return new BoundProtectedRootStarts(actorType,
+            (operation, spec, token, caller) => admission.AdmitAtomicRootStartAsync(scope.Tenant, operation, spec, protect,
+                token, caller, WakeProtectedStart));
+    }
+
+    private void WakeProtectedStart(InstanceRef actor)
+    {
+        var wake = Volatile.Read(ref _protectedStartWake);
+        if (wake is PostgresWakeSignal postgres) postgres.SendCommittedCreator(actor);
+        else wake?.Send(actor);
+    }
+
+    internal void AttachProtectedStartWake(IWakeSignal wake)
+    {
+        if (Interlocked.CompareExchange(ref _protectedStartWake, wake, null) is not null)
+            throw new InvalidOperationException("The PostgreSQL request edge already has a protected start wake signal.");
+    }
+
+    internal void DetachProtectedStartWake(IWakeSignal wake) => Interlocked.CompareExchange(ref _protectedStartWake, null, wake);
 
     internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
         IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>

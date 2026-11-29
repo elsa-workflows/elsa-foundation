@@ -24,7 +24,7 @@ internal delegate ValueTask<InlineStartOutcome> StartPublishedInlineRun(string o
 
 /// <summary>Admits ordinary published Execute requests through the installed actor foundation.</summary>
 internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, KernelServing serving, PersistenceScope persistence,
-    StartPublishedKernelRun start, StartPublishedInlineRun? inline = null) : IWorkflowStartDispatcher
+    StartPublishedKernelRun start, StartPublishedInlineRun? inline = null, bool fencesPublicationAtAdmission = false, StartPublishedInlineRun? durableInline = null) : IWorkflowStartDispatcher
 {
     public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
         WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
@@ -56,10 +56,15 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         foreach (var (name, value) in inputs) input.Add(name, JsonNode.Parse(value.GetRawText()));
         var mode = KernelPersistenceMode.Resolve(services, executable);
 
-        // Recheck after policy and input work, using the physical publication ledger as well as the served slot.
-        var selected = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
-        if (!WorkflowExecutableSourceReferenceComparer.SameSnapshot(source, selected) || await ReadServedAsync(selected) != published)
-            throw Rejected();
+        // Atomic admission rechecks the exact physical source and slot under its commit locks. Inline starts
+        // and separate-store admission retain the dispatcher recheck after policy and input work.
+        if (!fencesPublicationAtAdmission || mode == PersistenceMode.Ephemeral)
+        {
+            var selected = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
+            if (!WorkflowExecutableSourceReferenceComparer.SameSnapshot(source, selected) || await ReadServedAsync(selected) != published)
+                throw Rejected();
+        }
+        else if (serving.Find(published.SlotId) != published) throw Rejected();
 
         var subjectId = request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-kind") == "persisted-user"
             ? request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-id") : null;
@@ -74,6 +79,13 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
                 "EphemeralPublishedStartUnavailable");
             var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
+        }
+        if (durableInline is not null && mode == PersistenceMode.Balanced && IsBoundedFirstTurn(published.Workflow))
+        {
+            // The outer envelope selects execution on the local owner. The stamped workflow itself remains Balanced.
+            var outcome = await durableInline(operationId, spec, published.Workflow, cancellationToken);
+            if (outcome.Disposition != InlineStartDisposition.Unavailable)
+                return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
         var receipt = await start(operationId, spec, cancellationToken);
         return Result(operationId, executable.Identity, provenance, receipt, clock.GetUtcNow());
@@ -98,6 +110,13 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         WorkflowExecutableReferenceRejectedException Rejected() => new(request.ArtifactId, requiredScope,
             WorkflowExecutableReferenceRejectionReason.NoLiveReference);
     }
+
+    private static bool IsBoundedFirstTurn(Workflow workflow) =>
+        workflow.Nodes.Count is > 0 and <= 32 && workflow.Nodes.Values.All(node =>
+            node.Type == typeof(Kernel.Native.Sequence) && node.Inputs.Count == 0 ||
+            node.Type == typeof(Kernel.Native.WriteLine) && node.Children.Count == 0 &&
+            node.Inputs is { Count: 1 } && node.Inputs.GetValueOrDefault("Text") is LiteralBinding { Value: JsonValue value } &&
+            value.TryGetValue<string>(out var text) && text.Length <= 4_096);
 
     internal static WorkflowExecutionStartDispatchResult Result(string operationId, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, Admission admission, DateTimeOffset recordedAt, string? refusal = null,

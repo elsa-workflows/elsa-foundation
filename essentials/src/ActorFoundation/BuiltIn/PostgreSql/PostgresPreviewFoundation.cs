@@ -11,6 +11,7 @@ namespace Kernel.Foundation.Postgres;
 /// store with held replies, a request starts a root or sends to one and holds its caller until the owner answers.
 /// </summary>
 public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IActorReads, Contract.IActorTerminalOutputReads,
+    Contract.IActorTerminalOutputPresenceReads,
     Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
     Contract.IActorRetentionReads, Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, ICommittedRootStateReads
 {
@@ -85,6 +86,10 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
         string actorType, Contract.ActorRetentionWindows previous, Contract.ActorRetentionWindows proposed,
         KeyValuePair<string, string>? definitionLabel, long? asOf, CancellationToken cancellationToken) =>
         reads.ReadRetentionQuoteAsync(scope, actorType, previous, proposed, definitionLabel, asOf, cancellationToken);
+
+    ValueTask<(Contract.ActorView? View, bool OutputAbsent)> Contract.IActorTerminalOutputPresenceReads.GetWithTerminalOutputPresenceAsync(
+        Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken cancellationToken) =>
+        reads.GetWithTerminalOutputPresenceAsync(scope, actor, cancellationToken);
 
     ValueTask<Contract.ActorTerminalOutput?> Contract.IActorTerminalOutputReads.ReadTerminalOutputAsync(Contract.BoundScope scope, Contract.ActorRef actor,
         long endedAt, bool includeValues, CancellationToken cancellationToken) =>

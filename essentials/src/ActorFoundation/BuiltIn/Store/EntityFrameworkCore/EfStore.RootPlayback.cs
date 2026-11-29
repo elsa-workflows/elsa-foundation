@@ -95,7 +95,7 @@ public sealed partial class EfStore
         """;
 
     private static string PlaybackObservations(string cells, Func<string, string> type, Func<string, string> value,
-        string number, string text, string timestamp, string objectFields, string projection)
+        string number, string text, string timestamp, string objectFields, string projection, string? distinctFields = null)
     {
         var markerType = type("NativeStructure");
         var kind = value("Kind");
@@ -103,13 +103,14 @@ public sealed partial class EfStore
         var node = $"({type("Node")} = '{text}' AND length({value("Node")}) > 0)";
         string Null(string field) => $"COALESCE({type(field)}, 'null') = 'null'";
         var outcome = $"{kind} IN ('2', '3', '4', '5')";
+        // Keep the exact prior SQL in the default branch for installed function digests.
+        distinctFields ??= $"NOT EXISTS (\n                SELECT 1 FROM {objectFields} field WHERE field.key IN ({PlaybackFields})" +
+            "\n                GROUP BY field.key HAVING COUNT(*) > 1)";
         return $"""
             SELECT "Slot", {value("Frame")} AS "Activity", {projection} AS "Observation",
                 CASE WHEN {markerType} IS NULL THEN 0
                     WHEN {markerType} = '{number}' AND {value("NativeStructure")} = '1' AND {type("Kind")} = '{number}'
-                        AND {timestamp} AND NOT EXISTS (
-                            SELECT 1 FROM {objectFields} field WHERE field.key IN ({PlaybackFields})
-                            GROUP BY field.key HAVING COUNT(*) > 1)
+                        AND {timestamp} AND {distinctFields}
                         AND (
                             ({kind} IN ('0', '-0') AND {Null("Frame")} AND {Null("Node")} AND {Null("Parent")}) OR
                             ({kind} = '1' AND {frame} AND {Null("Node")} AND {Null("Parent")}) OR
@@ -120,22 +121,55 @@ public sealed partial class EfStore
             """;
     }
 
-    // Keep the JSON number lexemes on PostgreSQL. jsonb would normalize exponent notation before
-    // validating At, making records playable that Native's integral JSON decoder refuses.
-    private static readonly string PostgresPlaybackObservations = PlaybackObservations($"""
+    private static readonly string PostgresPlaybackCells = $"""
         SELECT slot - 1 AS "Slot", cell
         FROM "Journal" j CROSS JOIN LATERAL json_array_elements(
             CASE WHEN json_typeof(j."Entries"::json) = 'array'
                 THEN j."Entries"::json ELSE json_build_array(j."Entries"::json) END
         ) WITH ORDINALITY item(cell, slot)
         WHERE {PlaybackRawRow}
-        """, key => $"json_typeof(cell->'{key}')", key => $"(cell->>'{key}') COLLATE \"C\"", "number", "string", $"""
+        """;
+
+    // Keep the previous extraction unchanged for the digests of existing PostgreSQL installs.
+    private static readonly string PostgresPlaybackObservations = PlaybackObservations(PostgresPlaybackCells,
+        key => $"json_typeof(cell->'{key}')", key => $"(cell->>'{key}') COLLATE \"C\"", "number", "string", $"""
         (CASE WHEN json_typeof(cell->'At') = 'number' AND length(cell->>'At') <= 16
             AND cell->>'At' ~ '^-?(0|[1-9][0-9]*)$' THEN (cell->>'At')::bigint {TimestampRange} ELSE false END)
         """, "json_each(CASE WHEN json_typeof(cell) = 'object' THEN cell ELSE json_build_object() END)", """
         json_build_object('NativeStructure', 1, 'Kind', cell->'Kind', 'At', cell->'At',
             'Frame', cell->'Frame', 'Node', cell->'Node', 'Parent', cell->'Parent')::text
         """);
+
+    // Scan the reserved keys once, preserving their raw JSON values and detecting duplicates.
+    // The complete projection uses these original lexemes, including escapes in string values.
+    // When there is no marker, the old lookup still checks encoding in a scalar or nested diagnostic.
+    private static readonly string PostgresPlaybackRecordObservations = PlaybackObservations($$"""
+        SELECT item."Slot", item.cell, fields.*
+        FROM ({{PostgresPlaybackCells}}) item
+        CROSS JOIN LATERAL (
+            SELECT (max(value::text COLLATE "C") FILTER (WHERE key = 'NativeStructure'))::json AS "NativeStructure",
+                (max(value::text COLLATE "C") FILTER (WHERE key = 'Kind'))::json AS "Kind",
+                (max(value::text COLLATE "C") FILTER (WHERE key = 'At'))::json AS "At",
+                (max(value::text COLLATE "C") FILTER (WHERE key = 'Frame'))::json AS "Frame",
+                (max(value::text COLLATE "C") FILTER (WHERE key = 'Node'))::json AS "Node",
+                (max(value::text COLLATE "C") FILTER (WHERE key = 'Parent'))::json AS "Parent",
+                count(*) = count(DISTINCT key) AS distinct_fields
+            FROM pg_catalog.json_each(
+                CASE WHEN json_typeof(item.cell) = 'object' THEN item.cell ELSE pg_catalog.json_build_object() END
+            ) field
+            WHERE key IN ({{PlaybackFields}})
+        ) fields
+        """, key => key == "NativeStructure"
+            ? """COALESCE(json_typeof("NativeStructure"), json_typeof(cell->'NativeStructure'))"""
+            : $"""json_typeof("{key}")""",
+        key => $"""("{key}" #>> ARRAY[]::text[]) COLLATE "C" """, "number", "string", $$"""
+        (CASE WHEN json_typeof("At") = 'number' AND length("At" #>> ARRAY[]::text[]) <= 16
+            AND "At" #>> ARRAY[]::text[] ~ '^-?(0|[1-9][0-9]*)$'
+            THEN ("At" #>> ARRAY[]::text[])::bigint {{TimestampRange}} ELSE false END)
+        """, "", """
+        json_build_object('NativeStructure', 1, 'Kind', "Kind", 'At', "At",
+            'Frame', "Frame", 'Node', "Node", 'Parent', "Parent")::text
+        """, distinctFields: "distinct_fields");
 
     private static readonly string SqlitePlaybackObservations = PlaybackObservations($"""
         SELECT CAST(item.key AS INTEGER) AS "Slot", CASE WHEN item.type = 'object' THEN item.value ELSE json_object() END AS cell
@@ -161,7 +195,17 @@ public sealed partial class EfStore
         {(descendants ? PostgresPlaybackValidation : "")}
         """;
 
-    private static string PostgresPlaybackProjectorBody(bool descendants) => ("\n" + $"""
+    private static string PostgresPlaybackProjectorBody(bool descendants, string? observations = null) => ("\n" + $"""
+        BEGIN
+            WITH observations AS MATERIALIZED ({observations ?? PostgresPlaybackRecordObservations}), inserted AS (
+                {PlaybackInsert("SELECT * FROM observations", bounded: descendants)}
+            )
+            {PlaybackInvalidInsert("SELECT * FROM observations")};{(descendants ? $"\n    {PostgresPlaybackScopeInsert};" : "")}
+            RETURN NULL;
+        END
+        """ + "\n").ReplaceLineEndings("\n");
+
+    private static string LegacyPostgresPlaybackProjectorBody(bool descendants) => ("\n" + $"""
         BEGIN
             {PlaybackInsert(PostgresPlaybackObservations, bounded: descendants)};
             {PlaybackInvalidInsert(PostgresPlaybackObservations)};{(descendants ? $"\n    {PostgresPlaybackScopeInsert};" : "")}
@@ -169,10 +213,14 @@ public sealed partial class EfStore
         END
         """ + "\n").ReplaceLineEndings("\n");
 
-    // PostgreSQL keeps the source between the dollar quotes. Qualify that same canonical body
-    // so a restore or CREATE OR REPLACE cannot silently leave materialization stale.
+    // PostgreSQL stores the exact trigger body. Accept the original and optimized bodies so
+    // existing database installs keep their qualified projector and independent validator.
     private static readonly Lazy<string> PostgresPlaybackScopeProjectorDigest = new(() =>
         PostgresPlaybackDigest(PostgresPlaybackProjectorBody(descendants: true)));
+    private static readonly Lazy<string> PreviousPostgresPlaybackScopeProjectorDigest = new(() =>
+        PostgresPlaybackDigest(PostgresPlaybackProjectorBody(descendants: true, PostgresPlaybackObservations)));
+    private static readonly Lazy<string> LegacyPostgresPlaybackScopeProjectorDigest = new(() =>
+        PostgresPlaybackDigest(LegacyPostgresPlaybackProjectorBody(descendants: true)));
 
     private static string PostgresPlaybackDigest(string body) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(body)));

@@ -66,6 +66,23 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
     [ManifestSetting(DisplayName = "PostgreSQL connection string", Description = "Connection string to a dedicated PostgreSQL kernel database.", Category = "Persistence", Secret = true)]
     public string? PostgresConnectionString { get; set; }
 
+    [ManifestSetting(DisplayName = "Atomic PostgreSQL admission",
+        Description = "Commit executable protection and a published start together when Runtime and the kernel use the same PostgreSQL connection string.",
+        Category = "Persistence")]
+    public bool AtomicPostgresAdmission { get; set; }
+
+    /// <summary>Qualifies a bounded synchronous first turn for selected published Balanced workflows.</summary>
+    [ManifestSetting(DisplayName = "Atomic PostgreSQL first turn",
+        Description = "Run eligible published Balanced workflows synchronously and commit their first turn with executable protection.",
+        Category = "Persistence")]
+    public bool AtomicPostgresFirstTurn { get; set; }
+
+    [ManifestSetting(DisplayName = "Atomic first-turn local owners",
+        Description = "Run multiple independent PostgreSQL owners in the same host for the synchronous first-turn experiment.",
+        Category = "Performance", DefaultValue = "1")]
+    public int AtomicPostgresFirstTurnOwners { get; set; } = 1;
+
+
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's kernel ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
 
@@ -108,6 +125,13 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
         var storage = KernelShellStorage.CreateBuiltIn(Provider, SqlitePath, PostgresConnectionString, publisherScope,
             ActorUserTaskWaits, UpgradeActorStoreFormat);
+        storage.AtomicPostgresAdmission = AtomicPostgresAdmission;
+        if (AtomicPostgresFirstTurn && (!AtomicPostgresAdmission || storage.AtomicAdmissionConnectionString is null || !storage.TakesPreparedStarts))
+            throw new InvalidOperationException("The synchronous first turn requires shared PostgreSQL admission and protected published starts.");
+        storage.AtomicPostgresFirstTurn = AtomicPostgresFirstTurn;
+        if (AtomicPostgresFirstTurnOwners is < 1 or > 4 || AtomicPostgresFirstTurnOwners != 1 && !AtomicPostgresFirstTurn)
+            throw new InvalidOperationException("One to four local owners can be selected for the atomic PostgreSQL first turn.");
+        storage.AtomicPostgresFirstTurnOwners = AtomicPostgresFirstTurnOwners;
         PreparedStandaloneHttpFanOut = storage.TakesRetainedHttpResponse;
         PreparedStandaloneHttpResponses = storage.TakesRetainedHttpResponse;
         ConfigureServices(services, storage, protectChildExecutables: storage.TakesPreparedStarts);
@@ -211,7 +235,8 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
                 var runtime = sp.GetRequiredService<KernelShellRuntime>();
                 var dispatcher = new KernelPublishedRunDispatcher(sp.GetRequiredService<IServiceScopeFactory>(),
                     sp.GetRequiredService<KernelServing>(), persistenceScope, runtime.StartPublishedAsync,
-                    storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null);
+                    storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null, storage.AtomicPostgresAdmission,
+                    storage.AtomicPostgresFirstTurn ? runtime.StartDurableInlinePublishedAsync : null);
                 return new WorkflowExecutionStartService(dispatcher, tenant.Tenant, sp.GetService<IHttpContextAccessor>(),
                     sp.GetService<NormalizedPrincipalValidator>());
             }));

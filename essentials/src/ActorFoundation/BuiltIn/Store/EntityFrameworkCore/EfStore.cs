@@ -205,6 +205,7 @@ public class KernelDb : DbContext
         Has(RootCapabilities.HeldEphemeralHttpTestRuns);
     internal bool UsesRootInlinePromotion => Has(RootCapabilities.InlinePromotion);
     internal uint? RootCommitMarker { get; set; }
+    internal ((uint Marker, uint Namespace, long Table) Physical, byte[] Key)? SharedInlineCommitSource { get; set; }
     internal bool SeparateRootFormatLock =>
         RequiredFormat == StoreFormat.RootShipped || UsesRootDueBacklog || UsesRootTerminalOutput || UsesRootChildren;
     internal bool UsesRootComposedParkRecovery =>
@@ -1058,14 +1059,17 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         }
     }
 
-    private async Task<uint?> PinRootNamespaceForCommitAsync(KernelDb db, CommitBatch batch, CancellationToken cancellationToken)
+    private async Task<uint?> PinRootNamespaceForCommitAsync(KernelDb db, CommitBatch batch, CancellationToken cancellationToken,
+        bool sharedInline = false)
     {
         try
         {
-            var marker = await PostgresRootAdmission.PinRootCommitNamespaceAsync(db,
-                writesJournal: db.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null), cancellationToken);
-            db.RootCommitMarker = marker;
-            return marker;
+            var writesJournal = db.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null);
+            if (sharedInline)
+                db.SharedInlineCommitSource = await PostgresRootAdmission.PinSharedInlineCommitSourceAsync(db, writesJournal, cancellationToken);
+            db.RootCommitMarker = db.SharedInlineCommitSource?.Physical.Marker ??
+                await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal, cancellationToken);
+            return db.RootCommitMarker;
         }
         catch (Exception error) when (error is not OperationCanceledException &&
             Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)

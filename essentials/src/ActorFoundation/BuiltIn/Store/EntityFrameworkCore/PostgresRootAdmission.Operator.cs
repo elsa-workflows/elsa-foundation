@@ -349,6 +349,22 @@ internal sealed partial class PostgresRootAdmission
     internal static async Task<uint?> PinRootCommitNamespaceAsync(KernelDb db, bool writesJournal, CancellationToken token) =>
         (await PinRootNamespaceAsync(db, loadIssuer: false, token, writesJournal))?.Marker;
 
+    internal static async Task<((uint Marker, uint Namespace, long Table) Physical, byte[] Key)> PinSharedInlineCommitSourceAsync(
+        KernelDb db, bool writesJournal, CancellationToken token)
+    {
+        if (!db.UsesRootParkOpening || !db.UsesRootPreparedStarts || !db.UsesRootLiveEventWaits || !db.UsesRootStableBody)
+            throw new StoreFormatException("The first-turn checkpoint requires the prepared stable PostgreSQL root profile.");
+        try
+        {
+            var pin = await PinRootParkSourcesAsync(db, loadIssuer: true, writesJournal, token, pinInlinePreparation: true);
+            return ((pin.Marker, pin.Namespace, pin.PreparedTable!.Value), pin.Issuer!.Key);
+        }
+        catch (PostgresException error) when (IsUnavailableSelectedSchema(error))
+        {
+            throw new StoreFormatException("The qualified first-turn PostgreSQL root source is unreadable.", error);
+        }
+    }
+
     internal static async Task VerifyEstablishedShippedSourceAsync(KernelDb db, CancellationToken token)
     {
         // Pin the physical source. A migration holds the exclusive format lock before this check, which also
@@ -530,12 +546,14 @@ internal sealed partial class PostgresRootAdmission
     }
 
     private static Task<PinnedRootSource> PinRootParkSourcesAsync(KernelDb db, bool loadIssuer, bool pinSequencedJournal,
-        CancellationToken token, MarkSourceRead? markRead = null)
+        CancellationToken token, MarkSourceRead? markRead = null, bool pinInlinePreparation = false)
     {
         // Every Park set that admits operator commands, Recover or a composed one, pins their receipts too.
         var receipts = db.UsesRootOperatorProtocol;
         var childLedger = db.UsesRootChildren;
         var lockTables = receipts ? ParkRecoverySources : ParkSources;
+        if (pinInlinePreparation)
+            lockTables = lockTables.Replace("IN ACCESS SHARE MODE", ", \"FoundationPreparedRootStarts\" IN ACCESS SHARE MODE", StringComparison.Ordinal);
         if (childLedger)
             lockTables = lockTables.Replace("IN ACCESS SHARE MODE", ", \"FoundationRootChildCascades\" IN ACCESS SHARE MODE", StringComparison.Ordinal);
 
@@ -585,7 +603,17 @@ internal sealed partial class PostgresRootAdmission
             commands.Add(new(tables + " IN ROW EXCLUSIVE MODE"));
         }
         commands.Add(validate);
-        if (loadIssuer) commands.Add(new("""SELECT issuer."Key", issuer."Partitions", marker.oid """ + RootIssuerSource));
+        if (pinInlinePreparation)
+        {
+            commands.Add(new("""SELECT issuer."Key", issuer."Partitions", marker.oid, prepared.oid::bigint """ +
+                RootIssuerSource + """
+
+                JOIN pg_catalog.pg_class prepared ON prepared.oid = pg_catalog.to_regclass('"FoundationPreparedRootStarts"')
+                    AND prepared.relkind = 'r' AND prepared.relnamespace = marker.relnamespace
+                WHERE issuer."Singleton" FOR SHARE OF issuer
+                """));
+        }
+        else if (loadIssuer) commands.Add(new("""SELECT issuer."Key", issuer."Partitions", marker.oid """ + RootIssuerSource));
         if (markRead is not null)
         {
             commands.Add(markRead.Bindings);
@@ -632,7 +660,7 @@ internal sealed partial class PostgresRootAdmission
                 throw new StoreFormatException(RootIssuerMissing);
             if (reader.GetFieldValue<uint>(2) != marker)
                 throw new StoreFormatException("The kernel store version marker changed its physical table.");
-            return new(marker, schema, ReadIssuer(reader));
+            return new(marker, schema, ReadIssuer(reader), pinInlinePreparation ? reader.GetInt64(3) : null);
         }, token);
     }
 

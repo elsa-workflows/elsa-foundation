@@ -5,6 +5,7 @@ using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Postgres;
+using Kernel.Runtime;
 using Kernel.Runtime.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
@@ -81,6 +82,9 @@ internal static class PostgresHeldStartChecks
         if (protectedStarts)
         {
             var starts = edge.BindProtectedRootStarts(scope);
+            var wakes = new StartWakeWitness(() =>
+                clock.ReadPendingCreatorAsync(scope.Tenant, offers.Last().Actor.Id, stop).GetAwaiter().GetResult());
+            edge.AttachProtectedStartWake(wakes);
             const string operation = "protected-one-way";
             var spec = Start(routes, "POST", "/orders", new JsonObject { ["name"] = "Durable" });
             var ordinary = await foundation.SendAsync(scope, new Contract.Target.Start(spec), operation,
@@ -93,6 +97,8 @@ internal static class PostgresHeldStartChecks
                     creator is { ReplyTo: null } && await PreparedCountAsync() == 0 &&
                     await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                 "one-way start returns the protected durable birth before an owner runs and after consuming its preparation");
+            Require(creator is not null && wakes.Actors is [var woken] && woken == creator.Target,
+                "the wake reads the committed creator from a separate connection and targets its partition");
             await using (var proof = Open())
             {
                 var wrongDigest = await PreparedBirthProofWitness.DifferentDigestAsync(proof, scope, oneWayOffer, stop);
@@ -121,6 +127,8 @@ internal static class PostgresHeldStartChecks
                         offers.Count == 2,
                     "the one-way budget cancels a contended PostgreSQL preparation lock before any protection call");
             }
+            Require(wakes.Actors.Count == 1, "duplicate, refused and contended starts emit no wake");
+            edge.DetachProtectedStartWake(wakes);
             offers.Clear();
         }
         await service.StartAsync(stop);
@@ -244,6 +252,18 @@ internal static class PostgresHeldStartChecks
                     await Task.Delay(25, stop);
                 Require(await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                     "the retained birth survives terminal actor retirement and receipt removal");
+
+                // An ingress without an attached wake signal models a lost notification to the already running owner.
+                var unwired = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, "unwired-start-edge",
+                    actor.Type, static (_, _) => ValueTask.FromResult(true));
+                var polled = await unwired.BindProtectedRootStarts(scope).StartAsync("unwoken-root",
+                    Start(routes, "POST", "/orders", new JsonObject { ["name"] = "Polled" }), stop);
+                Require(polled.Outcome == Contract.AdmissionOutcome.Accepted && polled.Actor is not null,
+                    "an unwired edge still commits a protected start");
+                var polledActor = polled.Actor!.Value;
+                while (await ReadRootAsync(store, scope, polledActor, stop) is not { Status: InstanceStatus.Finished })
+                    await Task.Delay(25, stop);
+                Console.WriteLine("ok periodic polling finishes a protected start without a wake");
             }
 
             async Task<Contract.Reply> RequestOnlyAsync(string id, long timeout)
@@ -292,6 +312,19 @@ internal static class PostgresHeldStartChecks
             blocked.TrySetResult();
             return await unblock.Task;
         }
+    }
+
+    private sealed class StartWakeWitness(Func<Message?> readCreator) : IWakeSignal
+    {
+        internal List<InstanceRef> Actors { get; } = [];
+
+        public void Send(InstanceRef actor)
+        {
+            Require(readCreator()?.Target == actor, "wake is sent only after its creator is committed");
+            Actors.Add(actor);
+        }
+
+        public void Listen(Action<InstanceRef> woken) => throw new NotSupportedException();
     }
 
     private static Contract.StartSpec Start(HttpRoutes routes, string method, string path, JsonObject body)

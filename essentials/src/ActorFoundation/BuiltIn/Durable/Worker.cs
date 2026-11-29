@@ -34,6 +34,7 @@ public sealed record WorkerOptions
 
     /// <summary>How many partitions the database has: needed to place a child in another one.</summary>
     public int Partitions { get; init; } = 1;
+    internal bool PollWokenPartitions { get; init; }
     /// <summary>How many owners may be lost with a message on trial before it is parked.</summary>
     public int MaxAttempts { get; init; } = 3;
 
@@ -166,7 +167,11 @@ public sealed class Worker : IScopeActivation, ITurnServices
     private long _expiredGeneration = -1; // monotonically latched by an off-turn callback; only the owner resets state
     private bool _aliasesChangedDuringLoad, _retryAliases;
     private long _aliasRead, _aliasBirths = 1, _birthComparison, _previousBirths;
-    private bool _taking, _polling, _loading, _flushing, _meeting, _caughtUp, _woken, _releasing;
+    private bool _taking, _polling, _loading, _flushing, _meeting, _caughtUp, _releasing;
+    private volatile bool _woken;
+    private readonly object _wakeSync = new();
+    private volatile HashSet<int>? _wokenPartitions;
+    private volatile HashSet<InstanceRef>? _committedCreators;
     private readonly object _turnSync = new(); // serialize asynchronous turn completion with stand-down fencing
     private string _refusal = "";
     private IReadOnlyList<Delivery> TrialItems => _gate.Selected(this);
@@ -479,11 +484,25 @@ public sealed class Worker : IScopeActivation, ITurnServices
     /// <summary>Gives the scope up: what <see cref="ReleaseAsync"/> does.</summary>
     public ValueTask DisposeAsync() => new(ReleaseAsync());
 
-    /// <summary>A hint, or the poll interval: the next pass reads the partition's inbox.</summary>
+    /// <summary>Queue a partition hint, or request a poll of the whole owned set.</summary>
     public ValueTask WokenAsync(InstanceRef? actor, CancellationToken cancellationToken = default)
     {
-        _woken = true;
+        if (_options.PollWokenPartitions && actor is { } target)
+        {
+            lock (_wakeSync) (_wokenPartitions ??= []).Add(target.Partition);
+        }
+        else _woken = true;
         return ValueTask.CompletedTask;
+    }
+
+    internal bool WakeCommittedCreator(InstanceRef actor)
+    {
+        lock (_wakeSync)
+        {
+            if (_committedCreators is { Count: >= 128 }) return false;
+            (_committedCreators ??= []).Add(actor);
+            return true;
+        }
     }
 
     /// <summary>
@@ -534,10 +553,29 @@ public sealed class Worker : IScopeActivation, ITurnServices
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         PolledLookups? lookups = null;
+        HashSet<int>? partitions = null;
+        HashSet<InstanceRef>? creators = null;
+        if (_wokenPartitions is not null || _committedCreators is not null)
+        {
+            lock (_wakeSync)
+            {
+                partitions = _wokenPartitions;
+                _wokenPartitions = null;
+                creators = _committedCreators;
+                _committedCreators = null;
+            }
+        }
         if (_woken)
         {
             _woken = false;
             lookups = await PollAsync(includeLookups: true, cancellationToken);
+        }
+        else if (creators is not null && partitions is null)
+            lookups = await PollAsync(includeLookups: true, cancellationToken, creators.Select(actor => actor.Partition).ToHashSet(), creators);
+        else if (partitions is not null)
+        {
+            if (creators is not null) partitions.UnionWith(creators.Select(actor => actor.Partition));
+            lookups = await PollAsync(includeLookups: true, cancellationToken, partitions);
         }
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
@@ -589,7 +627,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
         }
         if (!Owns) return null;
         Evict();
-        if (busy || turns > 0 || cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
+        if (busy || turns > 0 || _wokenPartitions is not null || _committedCreators is not null || cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         var now = Now;
         var next = _items.Values.Where(i => !i.Taken && i.Message.Due is { } due && due > now).Select(i => i.Message.Due!.Value - now)
             .Concat(_slots.Values.Where(s => s.Unwritten && s.Until > now).Select(s => s.Until - now)).DefaultIfEmpty(long.MaxValue).Min();
@@ -1182,7 +1220,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
     internal long Monotonic => _options.Monotonic();
 
     /// <summary>A wake, a job result or a deferred job came since the last pass: the next call must run a pass.</summary>
-    internal bool PassWanted => _woken || AnswerWaiting || !_inlineStarts.IsEmpty || QueuedInlineRootCount != 0 ||
+    internal bool PassWanted => _woken || _wokenPartitions is not null || _committedCreators is not null || AnswerWaiting || !_inlineStarts.IsEmpty || QueuedInlineRootCount != 0 ||
         !_jobPublications.IsEmpty || Volatile.Read(ref _jobsDeferredByCancellation) != 0 || _schedulerRetries.Count > 0;
 
     internal int QueuedInlineRootCount { get { lock (_turnSync) return _queuedInlineRoots.Count; } }
@@ -1493,15 +1531,18 @@ public sealed class Worker : IScopeActivation, ITurnServices
     public async Task PollAsync(CancellationToken cancellationToken = default) =>
         await PollAsync(includeLookups: false, cancellationToken);
 
-    private async Task<PolledLookups?> PollAsync(bool includeLookups, CancellationToken cancellationToken)
+    private async Task<PolledLookups?> PollAsync(bool includeLookups, CancellationToken cancellationToken, IReadOnlySet<int>? partitions = null,
+        IReadOnlyCollection<InstanceRef>? creators = null)
     {
         if (_polling || !LeaseUsable()) return null;
+        var owned = Fences;
+        var fences = partitions is null ? owned : owned.Where(f => partitions.Contains(f.Partition)).ToArray();
+        if (fences.Count == 0) return null;
         var generation = _generation;
         _polling = true;
         _consumed.Clear();
         _retiredRootsDuringPoll.Clear();
         Polled polled;
-        var fences = Fences;
         IReadOnlyList<ActorLookup>? reads = null;
         Dictionary<string, LookupCandidate>? candidates = null;
         try
@@ -1510,13 +1551,20 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 _store is IOwnerPollLookups { CanPollLookups: true } reader)
                 (polled, reads) = await reader.PollLookupsAsync(fences, _options.Horizon, _options.PollLimit, page =>
                 {
-                    if (generation != _generation || cancellationToken.IsCancellationRequested || !fences.SequenceEqual(Fences)) return [];
+                    if (generation != _generation || cancellationToken.IsCancellationRequested || !owned.SequenceEqual(Fences)) return [];
                     candidates = SelectPollLookups(page);
                     return candidates?.Keys.ToArray() ?? [];
-                }, cancellationToken);
+                }, cancellationToken, claimOwner: partitions is null ? null : Node, creators: creators);
             else
                 polled = fences.Count == 1 ? await _store.PollAsync(fences[0].Partition, fences[0].Epoch, _options.Horizon, _options.PollLimit, cancellationToken)
                     : await _store.PollAsync(fences, _options.Horizon, _options.PollLimit, cancellationToken);
+        }
+        catch (PollClaimOutcomeUnknown)
+        {
+            // Seen at this epoch hides the input from ordinary polls. Recover it under a fresh
+            // epoch, just as after losing the answer to a standalone fenced commit.
+            await FailAsync([], generation, cancellationToken);
+            return null;
         }
         catch (Exception)
         {
@@ -1535,12 +1583,14 @@ public sealed class Worker : IScopeActivation, ITurnServices
         foreach (var row in polled.Messages)
         {
             if (_retiredRootsDuringPoll.Contains(row.Message.Target.Id)) continue;
+            var claimed = row.ClaimedEpoch is not null;
+            if (claimed && row.ClaimedEpoch != EpochOf(row.Message.Target.Partition)) continue;
             if (!_items.ContainsKey(row.Message.InboxKey) && !_consumed.Contains(row.Message.InboxKey))
             {
                 read++;
                 _options.OnObservedDelivery?.Invoke(row);
             }
-            Hold(row.Message, row.Seq, durable: true, marked: false, attempts: row.Attempts,
+            Hold(row.Message, row.Seq, durable: true, marked: claimed, attempts: row.Attempts,
                 // A released hold is local to the owner that made it. A cold owner requalifies it by trial.
                 suspect: (!row.PersistedHold || row.ReleasedBy is not null) && Suspect(row, polled.Now), again: row.Seen > 0 || row.Trial > 0,
                 cancellationToken: cancellationToken, persistedHold: row.PersistedHold && row.ReleasedBy is null, releasedBy: row.ReleasedBy,
@@ -1562,11 +1612,15 @@ public sealed class Worker : IScopeActivation, ITurnServices
 
         // Finding F1: caught up when a poll comes back short and every row this owner wrote meanwhile has come back with it.
         // A poll proves it only for the set it read: a partition gained while it was in flight has not been read yet.
-        if (polled.Messages.Count < _options.PollLimit && _behind.Count == 0 && Fences.Select(f => f.Partition).SequenceEqual(fences.Select(f => f.Partition))) _caughtUp = true;
-        // K1 D1: a full poll that read something new is read on at the next pass, without waiting for a hint or the poll
-        // interval. One poll serves the node's whole set, so a backlog in one partition must not slow the others' reads.
-        if (polled.Messages.Count >= _options.PollLimit && read > 0) _woken = true;
-        return candidates is not null && reads is not null ? new(generation, fences, candidates, reads) : null;
+        if (creators is null && polled.Messages.Count < _options.PollLimit && _behind.Count == 0 &&
+            Fences.Select(f => f.Partition).SequenceEqual(fences.Select(f => f.Partition))) _caughtUp = true;
+        // A saturated poll that read something new is read on at the next pass without waiting for another hint.
+        if (polled.Messages.Count >= _options.PollLimit && read > 0)
+        {
+            if (partitions is null) _woken = true;
+            else lock (_wakeSync) (_wokenPartitions ??= []).UnionWith(fences.Select(f => f.Partition));
+        }
+        return candidates is not null && reads is not null ? new(generation, owned, candidates, reads) : null;
     }
 
     private sealed record PolledLookups(long Generation, IReadOnlyList<PartitionFence> Fences,
@@ -4125,7 +4179,18 @@ public sealed class Worker : IScopeActivation, ITurnServices
         ReleaseExplicit(unit, early: false);
         // A load, poll or gate release can encounter any of this actor's jobs while its checkpoint is busy.
         foreach (var ticket in slot.Inbox.Where(i => i.Key is not null).ToArray()) StartJob(ticket, cancellationToken);
-        if (slot.Row is null && slot.Inbox.Count == 0) RemoveSlot(unit.Instance);
+        if (slot.Row is null && slot.Inbox.Count == 0)
+            RemoveSlot(unit.Instance);
+        else if (inlineReceipt is not null && release == ReplyRelease.AfterCommit &&
+            unit.Row is { Status: InstanceStatus.Finished, FoundationDispatchHeader.RefreshTerminal: true } &&
+            unit.Consumed is [var creator] && creator.Message.Start?.RequiresInlineCommit == true &&
+            slot.Inbox.Count == 0 && slot.Replies.Count == 0 && slot.PendingReferences == 0 &&
+            !slot.Unwritten && !slot.DetachedAuthoredTurn)
+        {
+            // A later input creates its own slot and loads the committed terminal state, including
+            // the authoritative timestamp. An idle first turn does not need that read.
+            RemoveSlot(unit.Instance);
+        }
         Evict();
     }
 
