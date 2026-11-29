@@ -186,8 +186,8 @@ the shape). Then read the result:
    into account still converts, typed as any value; when it is not found, record the user's choice: keep it
    untyped (status `untyped`, with the decision in Notes), or register the type in an Elsa 4 feature (case 16).
    A JavaScript function named `get<Name>` that is not found may be the accessor Elsa 3 generated for a variable or
-   input (`getTotal()` for a variable `Total`). Elsa 3 made one only for a name of letters and digits alone, so a
-   name such as `my_value` or `my value` never had one. Check each definition that calls it:
+   input (`getTotal()` for a variable `Total`). Elsa 3 made one for a variable (or a reusable workflow's input) only
+   when its name was letters and digits alone, so a variable such as `my_value` or `my value` never had one. Check each definition that calls it:
    - it declares a variable that gives that accessor, on the workflow or on any container (Sequence, Flowchart,
      Parallel) around the call (Elsa 3 capitalised the name's first letter, so `total` gives `getTotal`), or an input
      that gives it (a top-level workflow's input only with exactly that name, `Total`; a reusable workflow's input as
@@ -204,7 +204,7 @@ the shape). Then read the result:
      - the current value of a loop (`getCurrentValue()`, for a For, whose current value is its index, or a ForEach),
        or its current index (`getCurrentIndex()`, for a ForEach only), when that loop is around that node, or ran
        earlier with a single activity rather than a container as its body and its nearest container is around that
-       node (Elsa 3 left that loop's last value in that container).
+       node. Elsa 3 left that loop's last value in that container.
 
      If one counts, the read worked in Elsa 3. The fix is to pass the value in as an input of each reusable workflow
      between that step and the call, not to declare a variable in them;
