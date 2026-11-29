@@ -14,6 +14,12 @@
         }
     },
     "dispatchWaitTimeMilliseconds": 60000,
+    "awaitedBulkDispatch": {
+        "httpStatusCode": 202,
+        "rootStatus": "Finished",
+        "rootSubStatus": "Finished",
+        "writeHttpResponseStatus": "Completed"
+    },
     "xmlRequestBodyStatusCode": 202,
     "aliasChangedArrayLength": 4,
     "aliasChangeWarningCount": 2

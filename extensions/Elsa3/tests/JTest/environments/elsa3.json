@@ -14,6 +14,12 @@
         }
     },
     "dispatchWaitTimeMilliseconds": 60000,
+    "awaitedBulkDispatch": {
+        "httpStatusCode": 200,
+        "rootStatus": "Running",
+        "rootSubStatus": "Suspended",
+        "writeHttpResponseStatus": "Running"
+    },
     "xmlRequestBodyStatusCode": 500,
     "aliasChangedArrayLength": 3,
     "aliasChangeWarningCount": 0

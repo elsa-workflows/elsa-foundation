@@ -86,7 +86,7 @@ the adjustment follows. Audit of every adjustment so far:
 | Switch mode from an expression (`branching-flows`) | `ELS3-ACTIVITY-UNSUPPORTED-MODE`: set the mode literally or split the switch | yes (mode fixed; MatchAny case tracked in #1152) |
 | `channelName` bound (`composition-dispatch-root-workflow`) | `ELS3-ACTIVITY-REMOVED-INPUT-BOUND`: clear the input | yes |
 | Dispatch `result` captured | none needed since spec 1245 (#5999): converts to the awaited Dispatch's `Output` | resolved, capture restored |
-| Form-file variable and `files` capture (`http-endpoints`) | `ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE` (#3194), `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | yes (form-files suite tracked in #1152) |
+| Form-file variable and `files` capture (`http-endpoints`) | `ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE` (#3194), `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | yes (form-files suite waits on the form-files spec) |
 | `Object` variable bound to the typed Headers input (`http-endpoints`) | `VF-IMP-008`: convert explicitly in JavaScript | yes |
 | Loop value read into a String input (`performance-commit-after-every-activity`) | `ELS3-UNTYPED-RESULT`: convert with `String(...)` | yes |
 | Date parsed from text (`javascript-date-methods`, `performance-minimal-baseline`) | `VF-IMP-005`: rewrite with UTC methods or an explicit offset, or set the date interpretation | yes |
