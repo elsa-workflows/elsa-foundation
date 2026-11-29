@@ -63,18 +63,7 @@ internal static class PostgresShippedFormatChecks
         await store.InstallPreviewRootSchemaAsync(stop);
         await store.InstallPreviewRootSchemaAsync(stop);
         Require(true, "the shipped schema and its workflow history install, and install again over themselves");
-        await using (var reader = Open())
-        await using (var reads = await reader.Database.BeginTransactionAsync(stop))
-        {
-            await reader.Database.ExecuteSqlRawAsync("""
-                LOCK TABLE "FoundationActorList", "Instances" IN ACCESS SHARE MODE
-                """, stop);
-            using var restart = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            restart.CancelAfter(TimeSpan.FromSeconds(10));
-            await PostgresPreviewHosting.InstallShippedAsync(options, WorkflowActor.WorkflowActor.ActorType,
-                protectsStarts: false, restart.Token);
-            Require(true, "same-version startup verifies the shipped store while active readers hold its tables");
-        }
+        await CheckStartupWithActiveReadersAsync(connection, stop);
         await CheckGuardBodyParityAsync(Open, stop);
         await CheckDefinitionRevisionAsync(Open, store, stop);
         await CheckNamespaceReplacementAsync(Open, connection, stop);
@@ -350,6 +339,39 @@ internal static class PostgresShippedFormatChecks
             return await db.Database.SqlQuery<int>($"""
                 SELECT count(*)::integer AS "Value" FROM "FoundationWorkflowHistory" WHERE "Tenant" = {scope.Tenant} AND "Reference" = {root.Id}
                 """).SingleAsync(stop);
+        }
+    }
+
+    private static async Task CheckStartupWithActiveReadersAsync(string connection, CancellationToken token)
+    {
+        // The public installer requires a dedicated database and chooses its normal partition count.
+        // Keep the rest of this suite on its existing one-partition fixture.
+        var database = "kernel_startup_fixture_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection);
+        await admin.OpenAsync(token);
+        await using var create = new NpgsqlCommand($"CREATE DATABASE {database}", admin);
+        await create.ExecuteNonQueryAsync(token);
+        try
+        {
+            var fixture = new NpgsqlConnectionStringBuilder(connection) { Database = database, Pooling = false };
+            var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(fixture.ConnectionString).Options;
+            const string actorType = WorkflowActor.WorkflowActor.ActorType;
+            await PostgresPreviewHosting.InstallShippedAsync(options, actorType, protectsStarts: false, token);
+            await using var reader = PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false);
+            await using var reads = await reader.Database.BeginTransactionAsync(token);
+            await reader.Database.ExecuteSqlRawAsync("""
+                LOCK TABLE "FoundationActorList", "Instances" IN ACCESS SHARE MODE
+                """, token);
+
+            using var restart = CancellationTokenSource.CreateLinkedTokenSource(token);
+            restart.CancelAfter(TimeSpan.FromSeconds(10));
+            await PostgresPreviewHosting.InstallShippedAsync(options, actorType, protectsStarts: false, restart.Token);
+            Require(true, "same-version startup verifies the shipped store while active readers hold its tables");
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand($"DROP DATABASE {database}", admin);
+            await drop.ExecuteNonQueryAsync(CancellationToken.None);
         }
     }
 
