@@ -66,8 +66,10 @@ with portable expression evaluation.
   `undefined` as `null`. A thrown exception fails the call with a JavaScript error.
 - **Names:** a host function is namespaced (`acme.lookup`) and is installed as a member of a read-only global object
   `acme`. The built-ins (`JavaScriptBuiltInFunctions`: `newGuid`, `newGuidString`, `getGuidString`, `newShortGuid`,
-  `getShortGuid`, `parseGuid`, `stringToBase64`, `stringFromBase64`, `deepClone`) are the only unprefixed functions; the Jint
-  feature registers them. Shell activation fails, naming the function, on a duplicate, an unprefixed host function, a
+  `getShortGuid`, `parseGuid`, `stringToBase64`, `stringFromBase64`, `deepClone`, and the byte built-ins `fileToBytes`,
+  `bytesToString`, `bytesFromString`, `bytesToBase64`, `bytesFromBase64`) are the only unprefixed functions; the Jint
+  feature registers them. The byte built-ins exchange `Uint8Array`s, not JSON, so the engine installs them itself and they
+  cannot be registered as declarations; a byte array cannot leave a script (spec 1247). Shell activation fails, naming the function, on a duplicate, an unprefixed host function, a
   malformed name or a reserved namespace root: a read root (`variables`, `input`, `activities`, `workflow`, `args`), a
   built-in name, `complete`, `getVariable` or a JavaScript global.
 - **Effects:** none. Every function is effect-free under ADR 0045 §5 D-6, and a call adds no commit boundary. The
@@ -79,7 +81,8 @@ with portable expression evaluation.
   activation (`JavaScriptHostFunctionCheck`) and installs the functions into each evaluation. The analyzers, the
   expression tooling and the Elsa 3 converter (`Elsa3ExpressionRewriter`, which matches an Elsa 3 global to the
   function with that member name, #5664) read the same registrations.
-- **Known implementations:** the eight built-ins, registered by `JintFeature` (intra-domain, `JavaScriptBuiltIns`).
+- **Known implementations:** the nine JSON built-ins, registered by `JintFeature` (intra-domain, `JavaScriptBuiltIns`);
+  the five byte built-ins are installed by the engine (`JavaScriptByteFunctions`), not as declarations.
 - **Publish:** a script that declares `variables` gets the error `Scripts/ReservedName`. A script that declares `input`,
   `activities`, `workflow`, a built-in name or a namespace root gets the warning `Scripts/ShadowedFunction`, and an
   input expression the warning `JavaScript/ShadowedFunction`.

@@ -57,8 +57,8 @@ pre-stable means no shims.
 
 ### 2. HTTP ingress (FR-002 to FR-006)
 
-- **Model.** `HttpRequestModel` gets `Form` (`IReadOnlyDictionary<string, IReadOnlyList<string>>`, empty by default) and
-  `Files` (`IReadOnlyList<WorkflowFile>`, empty by default). For multipart, `Body` is `null`. For url-encoded, `Body`
+- **Model.** `HttpRequestModel` gets `Form` (`IReadOnlyDictionary<string, IReadOnlyList<string>>?`) and `Files`
+  (`IReadOnlyList<WorkflowFile>?`), null and off the wire when empty, so existing stored requests are unchanged. For multipart, `Body` is `null`. For url-encoded, `Body`
   keeps the text and `Form` holds the parsed fields.
 - **Reader.** `HttpEndpointRequestModelReader` keeps its bounded byte read but returns the bytes. For
   `multipart/form-data` it uses `MultipartReader` over the buffer, with the boundary taken from the content type. File
@@ -74,7 +74,8 @@ pre-stable means no shims.
     pass, so the merge fails closed.
   - `HttpEndpointUploadRules` holds the checks: size, allowed extensions, blocked extensions, MIME, in that order, with
     Elsa 3's messages.
-  - All three ingresses call it: production middleware, test-run ingress and standalone triggers.
+  - The production middleware and the test-run ingress call it. A standalone trigger delivers only the parsed body,
+    so it keeps refusing a multipart request with `400`.
 - **Activity.** `HttpEndpointResult` adds `[Output(Key = "Files", Path = "files")] IReadOnlyList<WorkflowFile> Files` and
   `[Output(Key = "File", Path = "file", IsRequired = false)] WorkflowFile? File`. `DeriveParsedContent` returns the
   `Form` object for form content types: a string for one value, an array for several. Otherwise it uses the body parser,

@@ -170,7 +170,8 @@ Base64 text in a `String` variable with `bytesToBase64` (both convert).
 - **Reading.** For `multipart/form-data`, the middleware parses the bounded body it already reads: each file part
   becomes a file value, each other part a form field. The raw multipart body is not kept (`Body` is `null`), so
   the bytes are stored once. The request model gains `Form` (field name → values) and `Files` (file values, in
-  request order).
+  request order); both stay off the wire when empty, so a request without form content is stored exactly as before.
+  For `application/x-www-form-urlencoded`, `Body` keeps the text and `Form` gains the fields.
 - **Outputs.** HttpEndpoint gains `Files` (list of `File`, empty when none) and `File` (the first file, or `null`).
   For form content (`multipart/form-data` and `application/x-www-form-urlencoded`), `ParsedContent` is an object of
   the form fields: a single value as a string, several as an array of strings, as Elsa 3 did. That retires
@@ -181,6 +182,8 @@ Base64 text in a `String` variable with `bytesToBase64` (both convert).
   A failure answers as Elsa 3 did when the outcome was not exposed: `413` with `{"message":"The maximum file size
   allowed is N bytes."}`, or `415` with the matching Elsa 3 message. No workflow starts or resumes. Extensions compare
   case-insensitively, including the dot (`.xml`); MIME types compare case-insensitively.
+- **Ingresses.** The HttpEndpoint middleware and the test-run ingress read uploads and check the limits. A standalone
+  HTTP trigger delivers the parsed body only, so it keeps refusing a multipart request with `400`, as today.
 - **Outcomes.** Elsa 3's `File too large`, `Invalid file extension` and `Invalid file MIME type` outcomes stay out of
   scope: they belong to the "HttpEndpoint outcome ports" row of #1152 (#1115). The converter keeps refusing an Elsa 3
   endpoint that exposes one.

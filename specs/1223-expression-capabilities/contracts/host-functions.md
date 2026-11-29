@@ -34,7 +34,9 @@ The capabilities and functions available to Elsa 4 JavaScript expressions under 
 
 ## C4 — Refused functions
 
-Calling any of these is refused (at conversion for imported workflows; see the conversion contract): `bytesToString`, `bytesFromString`, `bytesToBase64`, `bytesFromBase64`, `streamToBytes`, `streamToBase64` (binary data is not a JSON value), `getConfig`, `getConfiguration` (deferred).
+Calling any of these is refused (at conversion for imported workflows; see the conversion contract): `streamToBytes`, `streamToBase64` (Elsa 4 scripts have no streams), `getConfig`, `getConfiguration` (deferred).
+
+**Superseded in part by [spec 1247](../../1247-http-file-upload/spec.md) D3:** `bytesToString`, `bytesFromString`, `bytesToBase64` and `bytesFromBase64` are built-ins with Elsa 3's behaviour, on `Uint8Array`s, beside the new `fileToBytes(file)`. The engine installs them itself, not as JSON host function declarations, and a byte array cannot leave a script. The Elsa 3 converter rewrites `streamToBytes(f.openReadStream())` to `fileToBytes(f)`.
 
 ## C5 — Registration (D-5, D-6, ADR 0083, ADR 0089)
 

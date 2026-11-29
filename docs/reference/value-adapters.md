@@ -117,6 +117,21 @@ The bridge records its cost per evaluation on the `Elsa.Expressions.JavaScript` 
 `elsa.javascript.value_bridge.enter.duration`, `elsa.javascript.value_bridge.collect.duration` (milliseconds) and
 `elsa.javascript.value_bridge.bytes` (FR-010).
 
+### Files and bytes
+
+A `File` value (spec 1247), for example an item of an HTTP Endpoint's `Files` output, is JSON: `name` (the form field),
+`fileName`, `contentType`, `length` and `content`, its bytes as standard Base64. Read the bytes with the built-in
+`fileToBytes(file)`, not by decoding `content`, so a script keeps working when files are later stored elsewhere:
+
+```js
+const text = bytesToString(fileToBytes(variables.upload));
+```
+
+`fileToBytes`, `bytesFromString` and `bytesFromBase64` return a `Uint8Array`; `bytesToString` and `bytesToBase64` take
+one (or an array of integers 0–255). Byte arrays live only inside the script. A byte array returned, written to a
+variable or passed to a host function fails the run with a message to convert it first with `bytesToBase64` or
+`bytesToString`; workflow values are JSON.
+
 ## Activity inputs and outputs
 
 | Direction | Accepts | Produces | Lossless | Refused |
