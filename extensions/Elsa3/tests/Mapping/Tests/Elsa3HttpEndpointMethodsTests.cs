@@ -60,10 +60,6 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [InlineData("Literal", "[\" \"]", "names no HTTP method")]
     [InlineData("Literal", "[\" POST\"]", "surrounding spaces")]
     [InlineData("Literal", " POST", "surrounding spaces")]
-    [InlineData("Literal", "POST,PUT", "not a single HTTP method")]
-    [InlineData("Literal", "[\"GET POST\"]", "not a single HTTP method")]
-    [InlineData("Literal", "null", "the text null")]
-    [InlineData("Object", "null", "the text null")]
     [InlineData("Literal", "[\"POST\"", "JSON array")]
     [InlineData("Object", "{\"method\":\"POST\"}", "JSON array")]
     [InlineData("Literal", "[1]", "JSON array")]
@@ -77,14 +73,16 @@ public sealed class Elsa3HttpEndpointMethodsTests
     }
 
     [Theory]
-    [InlineData("Literal")]
-    [InlineData("Object")]
-    public async Task A_single_method_name_as_text_converts_as_Elsa_3_read_it(string expressionType)
+    [InlineData("Literal", "post", "[\"POST\"]")]
+    [InlineData("Object", "post", "[\"POST\"]")]
+    [InlineData("Literal", "null", "[\"NULL\"]")]
+    [InlineData("Literal", "POST,PUT", "[\"POST,PUT\"]")]
+    public async Task Text_converts_as_the_one_method_name_Elsa_3_read_it_as(string expressionType, string value, string expected)
     {
-        var result = await ConvertAsync(Endpoint(expressionType, "post", "String[]"));
+        var result = await ConvertAsync(Endpoint(expressionType, value, "String[]"));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal("[\"POST\"]", Text(Input(Node(result.Value!.State, "endpoint"), "SupportedMethods")));
+        Assert.Equal(expected, Text(Input(Node(result.Value!.State, "endpoint"), "SupportedMethods")));
     }
 
     [Fact]

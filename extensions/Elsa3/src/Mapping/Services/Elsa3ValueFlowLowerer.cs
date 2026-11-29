@@ -180,7 +180,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     input,
                     property,
                     Elsa3ImportDiagnosticCodes.IncompatibleValue,
-                    $"Property '{property.PropertyName}' declares type '{ReadType(property.Value).Alias}', but the target member requires '{property.InputContract.Type.Alias}'.",
+                    $"Property '{property.PropertyName}' declares type '{ReadNormalizedType(property.Value).ToDisplayString()}', but the target member requires '{property.InputContract.Type.ToDisplayString()}'.",
                     "Change the Elsa 3 typed value to the target activity member type before import.",
                     $"{property.JsonPath}.typeName",
                     property.MemoryReferenceId));
@@ -366,7 +366,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     input,
                     property,
                     Elsa3ImportDiagnosticCodes.IncompatibleValue,
-                    $"Memory reference '{property.MemoryReferenceId}' connects result type '{producerContract.Type.Alias}' to incompatible input type '{property.InputContract.Type.Alias}'.",
+                    $"Memory reference '{property.MemoryReferenceId}' connects result type '{producerContract.Type.ToDisplayString()}' to incompatible input type '{property.InputContract.Type.ToDisplayString()}'.",
                     "Insert an explicit conversion activity or align the producer and consumer member types.",
                     $"{property.JsonPath}.memoryReference",
                     property.MemoryReferenceId));
@@ -1902,7 +1902,9 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// there, so no Elsa 3 conversion is lost. A dictionary member (<c>WriteHttpResponse.Headers</c>,
     /// <c>DispatchWorkflow.Inputs</c>) declares its own type when the Elsa 3 declaration, in its Elsa 4 shape, fits it
     /// (#5790): <c>HttpHeaders</c> is a dictionary of string arrays, <c>ObjectDictionary</c> and <c>Object</c> are
-    /// dynamic, and Elsa 4 converts the script's value into the member at run time, as Elsa 3 did. Any other typed member
+    /// dynamic, and Elsa 4 converts the script's value into the member at run time, as Elsa 3 did. A list or array member
+    /// does the same when the declared element type fits it (#6310): an Elsa 3 <c>String[]</c> binds Elsa 4's
+    /// <c>List&lt;String&gt;</c>, both a JSON array of strings. Any other typed member
     /// keeps the declared Elsa 3 type, so publication still refuses a real mismatch.
     /// </summary>
     private static TypeReference ExpressionResultType(ActivityProperty property)
@@ -1911,7 +1913,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             return ReadType(property.Value);
         if (IsUntyped(member, SimpleName(member.Alias)))
             return member;
-        return member.CollectionKind == CollectionKind.Dictionary && TypesMatch(ReadNormalizedType(property.Value), member)
+        return member.CollectionKind != CollectionKind.Single && TypesMatch(ReadNormalizedType(property.Value), member)
             ? member
             : ReadType(property.Value);
     }
@@ -1944,6 +1946,14 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             token[(open + 1)..^1] is var element && element.IndexOfAny([',', '<']) < 0)
             return new TypeReference(SimpleName(element), CollectionKind.List);
 
+        // Elsa 3's array syntax (String[], Object[]) is an array of its element (#6310).
+        if (value.TryGetProperty("typeName", out var arrayName) && arrayName.ValueKind == JsonValueKind.String &&
+            arrayName.GetString() is { } arrayToken && arrayToken.IndexOf(',') is var assembly &&
+            (assembly >= 0 ? arrayToken[..assembly] : arrayToken).Trim() is var arrayType &&
+            arrayType.EndsWith("[]", StringComparison.Ordinal) && arrayType[..^2] is { Length: > 0 } arrayElement &&
+            arrayElement.IndexOfAny(['[', '<', '`']) < 0)
+            return new TypeReference(SimpleName(arrayElement), CollectionKind.Array);
+
         var declared = ReadType(value);
         return Elsa3TypeShapes.GetValueOrDefault(declared.Alias) ?? declared;
     }
@@ -1958,7 +1968,8 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     };
 
     /// <summary>
-    /// Whether a value of type <paramref name="value"/> may bind a member of type <paramref name="member"/>. Aliases are
+    /// Whether a value of type <paramref name="value"/> may bind a member of type <paramref name="member"/>. An array and
+    /// a list of the same element are one JSON array, so they match each other (#6310). Aliases are
     /// compared by simple name (Elsa 3 writes <c>String</c>, the catalog <c>System.String</c> or
     /// <c>System.Text.Json.JsonElement?</c>). An untyped side (<c>Object</c>, <c>JsonElement</c>, <c>Any</c>) matches
     /// anything, or any element of the same collection kind, and a String value may bind a scalar member, which Elsa 4
@@ -1970,15 +1981,18 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         var memberName = SimpleName(member.Alias);
         if (IsUntyped(value, valueName) || IsUntyped(member, memberName))
             return true;
-        if ((IsUntypedName(valueName) || IsUntypedName(memberName)) && value.CollectionKind == member.CollectionKind)
+        if ((IsUntypedName(valueName) || IsUntypedName(memberName)) && KindsMatch(value.CollectionKind, member.CollectionKind))
             return true;
         if (valueName.Equals("String", StringComparison.OrdinalIgnoreCase) &&
             value.CollectionKind == CollectionKind.Single &&
             member.CollectionKind == CollectionKind.Single)
             return true;
-        return valueName.Equals(memberName, StringComparison.OrdinalIgnoreCase) && value.CollectionKind == member.CollectionKind &&
+        return valueName.Equals(memberName, StringComparison.OrdinalIgnoreCase) && KindsMatch(value.CollectionKind, member.CollectionKind) &&
                ElementsMatch(value.Element, member.Element);
     }
+
+    private static bool KindsMatch(CollectionKind value, CollectionKind member) =>
+        value == member || value is CollectionKind.Array or CollectionKind.List && member is CollectionKind.Array or CollectionKind.List;
 
     /// <summary>
     /// Spec 1228 US6 (FR-023, FR-024, research R-5), extended to every untyped producer by #4898: an untyped activity
