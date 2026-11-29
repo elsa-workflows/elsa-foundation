@@ -1,6 +1,7 @@
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Models;
+using Elsa.Workflows.Runtime.Api.Requests;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -17,6 +18,7 @@ public sealed class ActivityExecutionValuePayloadReader(
         string workflowExecutionId,
         string activityExecutionId,
         string evidenceId,
+        ValueFormat format,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
@@ -69,11 +71,25 @@ public sealed class ActivityExecutionValuePayloadReader(
             return ActivityExecutionValuePayloadReadResult.Unavailable();
         }
 
+        var payload = snapshot.Payload.Value;
+        string? releasedFormat = null;
+        // Spec 1249 (provisional): a diagnostic snapshot is released as its plain value only when it is complete; a
+        // full-payload capture is already the plain value.
+        if (format == ValueFormat.Plain && snapshot.CaptureMode == RuntimePayloadCaptureMode.DiagnosticSnapshot)
+        {
+            if (!DiagnosticSnapshotPlainJson.TryConvert(payload, out payload))
+            {
+                await AuditAsync("unavailable", workflowExecutionId, activityExecutionId, evidenceId, authorizationSnapshot, cancellationToken);
+                return ActivityExecutionValuePayloadReadResult.Incomplete();
+            }
+            releasedFormat = ValueFormats.PlainName;
+        }
+
         await AuditAsync("resolved", workflowExecutionId, activityExecutionId, evidenceId, authorizationSnapshot, cancellationToken);
         return ActivityExecutionValuePayloadReadResult.Resolved(new(
             evidenceId,
             snapshot.CaptureMode.ToString(),
-            snapshot.Payload.Value.Clone()));
+            payload.Clone()) { Format = releasedFormat });
     }
 
     private ValueTask AuditAsync(

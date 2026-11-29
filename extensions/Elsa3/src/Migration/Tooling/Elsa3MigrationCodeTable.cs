@@ -98,6 +98,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.OutcomeUnreached] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpResponseJsonVariant] = Patch,
         [Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved] = Patch,
+        [Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime] = Patch,
         // The null-policy record the converter adds to every definition: routine, so a definition can still go smoothly.
         [Elsa3ActivityDiagnosticCodes.NullPolicies] = new(PatchDefinition, Routine: true),
         [Elsa3ActivityDiagnosticCodes.InputDefaultRequired] = Patch,

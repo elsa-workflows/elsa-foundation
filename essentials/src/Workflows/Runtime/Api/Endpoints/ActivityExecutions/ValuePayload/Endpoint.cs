@@ -21,6 +21,7 @@ public sealed class Endpoint(IActivityExecutionValuePayloadReader reader) : ApiE
             request.WorkflowExecutionId,
             request.ActivityExecutionId,
             request.EvidenceId,
+            ValueFormats.Parse(request.Format),
             cancellationToken);
         if (result.Value is not null)
         {
@@ -38,6 +39,7 @@ public sealed class Endpoint(IActivityExecutionValuePayloadReader reader) : ApiE
         {
             ActivityExecutionValuePayloadReadOutcome.Denied => new ActivityValuePayloadDeniedSignal(),
             ActivityExecutionValuePayloadReadOutcome.Unavailable => new ActivityValuePayloadUnavailableSignal(),
+            ActivityExecutionValuePayloadReadOutcome.Incomplete => new ValueSnapshotIncompleteSignal(),
             _ => (Exception)new ActivityExecutionMissingSignal()
         };
     }

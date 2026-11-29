@@ -150,4 +150,9 @@ public sealed record VariableWritePayloadView(
     string EntryId,
     string Value,
     string CaptureMode,
-    System.Text.Json.JsonElement Payload);
+    System.Text.Json.JsonElement Payload)
+{
+    /// <summary>Spec 1249 (provisional): <c>plain</c> when <see cref="Payload"/> is the plain value of a complete snapshot; absent otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Format { get; init; }
+}

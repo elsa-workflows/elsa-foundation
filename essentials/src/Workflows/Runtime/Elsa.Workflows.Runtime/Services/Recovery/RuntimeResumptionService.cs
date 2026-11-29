@@ -85,6 +85,12 @@ public sealed class RuntimeResumptionService(
     // mailbox answers Deferred instead. Its turn drains the queued work, and the next sweep re-drives what is left. A
     // lease check could not stand in for this: a departed host's reclaimed execution keeps a live lease and must be
     // re-driven at once.
+    //
+    // Nor does the sweep run a re-driven drain itself when its caller takes the turn's outcome later
+    // (RuntimeResumptionSweepRequest.DetachedRedriveCompleted, set by the pump). Before that, a root whose start call gave
+    // up (an HTTP client timeout cancels its drain) was re-driven by the sweep, and its remaining minutes of drain ran
+    // inside the serial sweep: no outbox step delivered a child start until it ended. The re-drive is still admitted
+    // through the mailbox, so the mailbox stays the only writer and a reclaimed execution is re-driven at once.
     private static readonly WorkflowExecutionCommandDispatchOptions RedriveDispatchOptions = new() { DeferWhenBusy = true };
 
     // Failure code of a re-drive deferred because the mailbox was running another turn. Nothing was re-driven, so a
@@ -152,7 +158,7 @@ public sealed class RuntimeResumptionService(
             var id = executionIds[index];
             var terminal = await service.PurgeIfTerminalAsync(request, id, ct);
             outcomes[index] = (terminal, service.TerminalHistoryFailureDispatch(id, terminal) ??
-                (terminal.IsTerminal ? null : await service.RedriveAsync(id, ct)));
+                (terminal.IsTerminal ? null : await service.RedriveAsync(id, request.DetachedRedriveCompleted, ct)));
         }
         if (operationScopeFactory is not null && request.MaxConcurrentDispatches > 1)
         {
@@ -636,7 +642,10 @@ public sealed class RuntimeResumptionService(
         return $"{scannerName}|excluded:{fingerprint}";
     }
 
-    private async ValueTask<RuntimeResumptionDispatch> RedriveAsync(string workflowExecutionId, CancellationToken cancellationToken)
+    private async ValueTask<RuntimeResumptionDispatch> RedriveAsync(
+        string workflowExecutionId,
+        Action<RuntimeResumptionDispatch>? detachedRedriveCompleted,
+        CancellationToken cancellationToken)
     {
         using var charge = loadSignal is { HasAmbientCharge: false } ? loadSignal.OpenCharge() : null;
         try
@@ -672,18 +681,21 @@ public sealed class RuntimeResumptionService(
                 metadata: metadata,
                 partition: partition);
 
-            var dispatchResult = await agent.EnqueueAsync(envelope, RedriveDispatchOptions, cancellationToken);
+            var options = detachedRedriveCompleted is null
+                ? RedriveDispatchOptions
+                : new WorkflowExecutionCommandDispatchOptions
+                {
+                    DeferWhenBusy = true,
+                    DetachAfterAdmission = true,
+                    DetachedTurnCompleted = turn => detachedRedriveCompleted(ToDispatch(workflowExecutionId, envelopeId, turn))
+                };
+            var dispatchResult = await agent.EnqueueAsync(envelope, options, cancellationToken);
 
-            return new RuntimeResumptionDispatch(
-                workflowExecutionId,
-                MapOutcome(dispatchResult.Status),
-                envelopeId,
-                dispatchResult.Status is WorkflowExecutionCommandDispatchStatus.Rejected
-                    ? dispatchResult.Reason ?? "Command dispatch was rejected."
-                    : dispatchResult.Status is WorkflowExecutionCommandDispatchStatus.Deferred &&
-                      dispatchResult.Metadata.TryGetValue(RuntimeMetadataKeys.DispatchMailboxBusy, out var busy) && busy == "true"
-                        ? MailboxBusyFailure
-                        : null);
+            return ToDispatch(workflowExecutionId, envelopeId, dispatchResult) with
+            {
+                Detached = dispatchResult.Status == WorkflowExecutionCommandDispatchStatus.Accepted &&
+                    dispatchResult.Metadata.TryGetValue(RuntimeMetadataKeys.DispatchDetached, out var detached) && detached == "true"
+            };
         }
         catch (OperationCanceledException)
         {
@@ -698,6 +710,21 @@ public sealed class RuntimeResumptionService(
                 Failure: exception.Message);
         }
     }
+
+    private static RuntimeResumptionDispatch ToDispatch(
+        string workflowExecutionId,
+        string envelopeId,
+        WorkflowExecutionCommandDispatchResult dispatchResult) =>
+        new(
+            workflowExecutionId,
+            MapOutcome(dispatchResult.Status),
+            envelopeId,
+            dispatchResult.Status is WorkflowExecutionCommandDispatchStatus.Rejected
+                ? dispatchResult.Reason ?? "Command dispatch was rejected."
+                : dispatchResult.Status is WorkflowExecutionCommandDispatchStatus.Deferred &&
+                  dispatchResult.Metadata.TryGetValue(RuntimeMetadataKeys.DispatchMailboxBusy, out var busy) && busy == "true"
+                    ? MailboxBusyFailure
+                    : null);
 
     private WorkflowExecutionPartition CurrentPartition()
     {

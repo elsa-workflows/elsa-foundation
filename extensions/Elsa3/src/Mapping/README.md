@@ -284,10 +284,18 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     `End` ends only its enclosing flowchart, so elsewhere it is `ELS3-ACTIVITY-UNSUPPORTED-MODE`.
   - `Done` is always declared and mapped from the natural completion.
   - Several literal outcomes (a JSON list, literal or `Object`) become the graph `Complete`'s literal `outcomes` list of
-    reference keys, so the caller follows every one of them (spec 1208 FR-029); one outcome stays `outcome`. An
-    expression outcome, and several outcomes in a workflow that is not reusable (Elsa 4 `finish` names one), are
-    `ELS3-ACTIVITY-UNSUPPORTED-MODE`. An undeclared outcome is declared with a warning; a declared outcome nothing
-    reaches is dropped with a warning.
+    reference keys, so the caller follows every one of them (spec 1208 FR-029); one outcome stays `outcome`. Several
+    outcomes in a workflow that is not reusable (Elsa 4 `finish` names one) are `ELS3-ACTIVITY-UNSUPPORTED-MODE`. An
+    undeclared outcome is declared with a warning; a declared outcome nothing reaches is dropped with a warning.
+  - A JavaScript outcome (spec 1248) carries over to the graph `Complete`'s `computedOutcome`, converted as every
+    script is. It may name any declared outcome, so the activity declares exactly the declared outcomes plus `Done`
+    and none is dropped as unreached. At run time `null` is `Done`, a string is one outcome and a list of strings
+    several, each matched exactly; a name the workflow does not declare faults the activity, and any other value (a
+    number, an object, `""`, `[]`) faults the Complete. Elsa 3 silently followed nothing for an unknown name and
+    turned other values into `Done`. In a workflow that is not reusable, a root-flowchart Complete's JavaScript outcome
+    becomes `finish`'s outcome expression: any non-empty name (or a one-element list of one) finishes the workflow, `null` is `Done`, and any other
+    value stops the run at an incident naming the node and the value. An outcome expression in another language stays
+    `ELS3-ACTIVITY-UNSUPPORTED-MODE`.
 - **Flowcharts** (spec 239) become Elsa 4 Flowcharts with their connections:
   - A connection keeps its source, target and port. The port is mapped by the map's outcome rules (an Elsa 3 `If` or
     `Switch` completes with `Done`; Elsa 4's completes with `True`/`False` or a case match, so one connection becomes
@@ -302,8 +310,14 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     A newly enabled body-containing MatchAny Switch refuses owning labels `Break`/`Done` and effective or unproven
     native Break escaping a body with localized `ELS3-ACTIVITY-UNSUPPORTED-MODE` guidance. Rename control labels or
     restructure the body. Safe unused declared ports and supported case-local consuming loops remain convertible;
-    a script-selected Break can change internal container behavior even if an outer container consumes it. Expression
-    modes and unknown modes remain refused. A newly enabled body also refuses invalid Done co-selections and
+    a script-selected Break can change internal container behavior even if an outer container consumes it. A
+    JavaScript mode (spec 1246) keeps the one Switch, runs it as `MatchAny`, and gives each case a condition that reads
+    the mode, then every case condition, in Elsa 3's order: under MatchAny (`MatchAny`, `1`, `'1'`) its own condition
+    decides; under MatchFirst (`MatchFirst`, `0`, `'0'`, `null`, `undefined`) a case is taken only when it is the first
+    whose condition holds. Names are trimmed and read case-insensitively (Elsa 3 was case-sensitive); any other value
+    faults the switch before a case condition runs. With no cases the mode is not evaluated (warned). Case ids and
+    bodies stay; `ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME` records that the mode and conditions are read once per case. Other expression languages, JavaScript that does not parse or
+    ends with a statement rather than its value, and unknown literal modes remain refused. A newly enabled body also refuses invalid Done co-selections and
     unproven native-completion flow through helper aliases, eval/Function compilation, prototype constructors or
     unresolved computed prototype/callable access. Numeric literal indexes, named data properties, protected variable
     reads and proved ordinary scripts remain eligible. These scoped proof limits do not change standalone modes.

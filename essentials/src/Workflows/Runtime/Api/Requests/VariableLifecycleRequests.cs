@@ -19,4 +19,5 @@ public sealed record GetInstanceJournal(string WorkflowExecutionId, string? Curs
 
 public sealed record CompareWorkflowInstances(string WorkflowExecutionId, string OtherWorkflowExecutionId);
 
-public sealed record GetVariableWritePayload(string WorkflowExecutionId, string EntryId, string? Value = null);
+/// <summary>The variable-write payload read; <c>Format</c> is the optional <c>format</c> query value (spec 1249, provisional: <c>snapshot</c> or <c>plain</c>).</summary>
+public sealed record GetVariableWritePayload(string WorkflowExecutionId, string EntryId, string? Value = null, string? Format = null);
