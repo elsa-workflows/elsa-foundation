@@ -43,7 +43,7 @@ refusal or a warning. The `201`/`409` connections were refused too, until the st
 |---|---|---|---|---|---|
 | 1 | Status-code connections | `ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED` | Yes (fixed) | converter | done |
 | 2a | Computed **String** content may be empty | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change | runtime + converter | S |
-| 2b | Computed **object** content with a JSON content type | same | Yes, with a JSON-string conversion; byte-level escaping may differ (decided: faithful) | converter | M |
+| 2b | Computed **object** content with a JSON content type | same | Yes, with a JSON-string conversion; byte-level escaping may differ (decided: faithful). Script sources need Elsa 4 to honour a conversion on expression inputs | runtime + converter | M |
 | 2c | Object content with text, form, XML or binary content types | same | No | author | — |
 | 3 | Header map not literal, or a header with several values | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change (mirror of the response-headers fix) | runtime + converter | M |
 | 4 | `HttpHeaders`-declared script into Elsa 4 `RequestHeaders` | `VF-IMP-008` | Same fix as 3 | (with 3) | — |
@@ -113,14 +113,19 @@ content type (for example one that answers `415 Unsupported Media Type` without 
 
 **Faithful mapping:** none in the converter alone; the value is only known at run time. One small Elsa 4 runtime
 change makes it exact: send a body when `Content` is not null, even when it is empty (`if (Content is null) return;`).
-After that, the converter carries any String-typed computed `Content` unchanged, and drops its refusal of a literal
+After that, the converter carries String-typed computed `Content` unchanged for content types whose Elsa 3 factory
+passes a string through: JSON (including the fallback for unlisted media types), text and XML. For
+`application/x-www-form-urlencoded` and `application/octet-stream` Elsa 3 faults on a string
+(`FormUrlEncodedHttpContentFactory` deserializes the serialized string into a dictionary; `BinaryContentFactory`
+throws `NotSupportedException`), while Elsa 4 sends it; those stay refused. The same gap applies today to literal
+String content under those two types, which the converter carries; the spec should refuse it there too. The converter
+also drops its refusal of a literal
 empty `Content` with a content type ("is empty String content: Elsa 3 attaches an empty body and content type, while
 Elsa 4 omits the body and its headers"), which the runtime change makes wrong.
 
-**Decided (see Decisions):** an empty but non-null `Content` sends an empty body. The open point for the spec is
-whether Elsa 4's "empty means no body" was deliberate. If Studio sets `Content` to `""` when a
-field is cleared, the change would make a `GET` send an empty body with `text/plain`. Keeping null and empty apart in
-Studio (clear means unset) avoids that.
+**Decided (see Decisions):** an empty but non-null `Content` sends an empty body. The open point for the spec is a
+Studio requirement: clearing the field must leave `Content` unset (null), not `""`, so that a `GET` does not start
+sending an empty `text/plain` body.
 
 **Size:** S (runtime change, test, converter narrowing to "String-typed or declared String", removal of the
 literal-empty refusal).
@@ -138,16 +143,24 @@ structured value into a plain String target) when `ContentType` is a literal JSO
 `text/json`, or `+json`; Elsa 3 matched by exact media type, otherwise fell back to the JSON factory too). The JSON
 value is the same. Two byte-level differences remain:
 
-- Elsa 3's default encoder escapes non-ASCII and HTML-sensitive characters (`é` → `\u00E9`, `<` → `\u003C`); the Elsa 4
-  baseline (`JsonBaseline`) uses `JavaScriptEncoder.UnsafeRelaxedJsonEscaping` and writes them as is.
+- Elsa 3's default encoder escapes non-ASCII and HTML-sensitive characters (`é` → `\u00E9`, `<` → `\u003C`); Elsa 4
+  sends the stored JSON's raw text (`RuntimeValueConversionExecutor.SerializeJsonAsString`); payloads written through
+  `JsonBaseline` (`UnsafeRelaxedJsonEscaping`) keep these characters unescaped.
 - Date values: Elsa 3 writes a `DateTime` in round-trip form; Elsa 4 writes what the script value holds.
 
-**Decided (see Decisions):** "the same JSON value, possibly different escaping" counts as faithful. It does by the
-JSON standard, and a receiver that compares bytes is rare. This is a converter change, with a behaviour warning only
-when the script may produce dates.
+**Elsa 4 precondition:** publication honours an authored conversion only for literal, Object, Variable, workflow-request,
+activity-result, member-read and secret sources (`RuntimeInputBindingCompiler.Compile`). A JavaScript or Liquid input
+goes through `CompileExpressionInput`, which takes no conversion; and the lowerer keeps the declared Elsa 3 type
+(`Object`) for a single-valued String member, which publication refuses. So the mapping works today for Variable and
+activity-result sources only. For a script source, such as the example above, Elsa 4 must first let an expression
+input carry an authored conversion (or an equivalent runtime step that serializes the script's structured result).
 
-**Size:** M (detect declared/expected object result, emit the conversion, publish-time check, integration test that
-posts and compares the received body).
+**Decided (see Decisions):** "the same JSON value, possibly different escaping" counts as faithful. It does by the
+JSON standard, and a receiver that compares bytes is rare. This is a converter change plus the runtime precondition
+above, with a behaviour warning only when the script may produce dates.
+
+**Size:** M (expression inputs that honour a conversion, detect declared/expected object result, emit the conversion,
+publish-time check, integration test that posts and compares the received body).
 
 ### 2c. Object content with any other content type
 
@@ -161,8 +174,9 @@ posts and compares the received body).
 
 **No faithful mapping** for the first four rows. Guidance per case:
 
-- Form: "Build the form body in the script, for example
-  `return 'sku=' + encodeURIComponent(sku) + '&qty=2';`, declare it String, and keep the content type."
+- Form: an Elsa 4 step after conversion, because Elsa 3 faults on a string form body: "In the converted workflow, build
+  the form body as text in a script, for example `'sku=' + encodeURIComponent(sku) + '&qty=2'`, and keep the content
+  type; remove the object content before converting."
 - Binary: "Elsa 4's Send HTTP Request sends text only. Redesign the step (for example, upload through a connector)."
 - Text/XML with an object: "Return the text the receiver expects from the script and declare it String."
 
@@ -354,7 +368,10 @@ behaves as Elsa 3's header did. The connection still wins when bound. Fold `Auth
 - literal authorization: refused (option B in the decision below), so it is not folded;
 - script authorization, with literal or script headers: one script that adds the header only when the value is not
   blank, as Elsa 3 did (`if (!string.IsNullOrWhiteSpace(authorization))`):
-  `const a = <authorization>; return Object.assign({}, <headers>, a && a.trim() ? { Authorization: a } : {});`.
+  each Elsa 3 script body is wrapped as a function and called, as the lowerer does for Elsa 3 bodies, for example
+  `const a = (() => { <authorization> })(); const h = (() => { <headers> })();
+  return Object.assign({}, h, a != null && String(a).trim() ? { Authorization: String(a) } : {});`
+  (a literal header map takes the place of `h`'s function).
   This needs both sources to be JavaScript or literal (Liquid would need its own rule) and depends on item 3
   accepting scripts.
 
@@ -414,8 +431,8 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
    with the single-or-array converter. Converter: carry literal and `HttpHeaders`/`Object` script maps; fold a script
    `Authorization` into the headers and refuse a literal token; narrow the authorization warnings. Largest single reduction in findings
    (20 + 16 + every warning on these nodes).
-2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body. Converter: carry
-   String-typed computed content and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types; split the
+2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body, and expression inputs honour an authored conversion. Converter: carry
+   String-typed computed content for JSON, text and XML types, refuse String content for form and binary types, and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types; split the
    refusal guidance for form, binary and computed content types.
 3. **Response reading** (item 6, and item 7's narrowing). Capture `ResponseBody` with a `Json` conversion for an
    Object-typed `ParsedContent` capture, with the behaviour warning; sharper `Result` guidance.
