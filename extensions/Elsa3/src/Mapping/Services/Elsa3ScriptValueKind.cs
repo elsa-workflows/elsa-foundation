@@ -12,7 +12,7 @@ public enum Elsa3ScriptValueKind
     /// <summary>A .NET <c>Guid</c>, handed over as a wrapped object.</summary>
     Guid,
 
-    /// <summary>Another wrapped .NET object (<c>FormFile</c>, <c>Stream</c>, <c>TimeSpan</c>, <c>Uri</c>, ...).</summary>
+    /// <summary>Another wrapped .NET object (<c>Stream</c>, <c>TimeSpan</c>, <c>Uri</c>, ...).</summary>
     Object,
 
     /// <summary>A .NET list or dictionary, wrapped with JavaScript array or object behaviour.</summary>
