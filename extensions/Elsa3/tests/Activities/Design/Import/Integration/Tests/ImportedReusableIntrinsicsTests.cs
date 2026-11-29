@@ -36,6 +36,27 @@ public sealed class ImportedReusableIntrinsicsTests
     }
 
     [Fact]
+    public async Task The_direct_start_wrapper_of_a_reusable_with_an_output_publishes_and_runs()
+    {
+        // The reusable's own identity becomes a direct-start wrapper: the graph node, then a Set Output that copies the
+        // node's Result into the wrapper's output. The graph node must not author a capture of its own output: an output
+        // capture needs a declared variable, and the Set Output reads the node's result directly.
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (apply, items) = await host.ImportAsync("enrich-wrapper", "reusable-enrich");
+        Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
+        var reusable = items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "enrich-v1");
+        var wrapper = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
+
+        var run = await host.RunAsync(wrapper, new System.Text.Json.Nodes.JsonObject { ["Order"] = new System.Text.Json.Nodes.JsonObject { ["id"] = 7 } });
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        // The node's Result went into the wrapper's own variable, and the wrapper's Set Output ran after it.
+        Assert.Contains(run.Activities.Where(state => state.VariableWrites is { Count: > 0 }).SelectMany(state => state.VariableWrites!),
+            record => record.VariableKey.StartsWith("elsa3-wrapper-variable", StringComparison.Ordinal));
+        Assert.Contains(run.ExecutedNodeIds, nodeId => nodeId.StartsWith("elsa3-wrapper-output", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task An_output_no_Set_Output_wrote_reads_as_null_in_the_caller()
     {
         // FR-010, Elsa 3 parity: maybe-tag sets its output Tag only when Flag is true. Called with false, the body's initial
