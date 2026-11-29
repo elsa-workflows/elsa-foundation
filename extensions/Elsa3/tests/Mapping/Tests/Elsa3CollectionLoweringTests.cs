@@ -100,17 +100,17 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_reusable_that_sets_its_output_is_refused_before_anything_is_written()
+    public async Task A_reusable_that_sets_its_output_imports()
     {
         var reusable = ReusableActivityImportFixtures.Workflow(
             "child", "child-v1", 1, reusable: true,
             Sequence("root", Activity("set", "Elsa.SetOutput", ("outputName", Literal("CustomOutput")), ("outputValue", Literal("42")))));
         reusable.Outputs = [new Elsa3WorkflowArgumentDefinition { Name = "CustomOutput", Type = "String" }];
 
-        var refusal = await Assert.ThrowsAsync<ReusableActivityImportValidationException>(() => ApplyAsync(reusable));
+        // Spec 1244 FR-010: the body keeps the graph Set Output of its declared output.
+        await ApplyAsync(reusable);
 
-        Assert.Contains(refusal.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported);
-        Assert.Null(_command.Mutation);
+        Assert.NotNull(_command.Mutation);
     }
 
     [Fact]

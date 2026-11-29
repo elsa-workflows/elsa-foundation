@@ -14,7 +14,7 @@ public sealed class BlockedDependentFindingsTests
     private const string Unmapped = "ELS3-ACTIVITY-UNMAPPED-TYPE";
     private const string FunctionMissing = "ELS3-JS-HOST-FUNCTION-MISSING";
     private const string Blocked = "ELS3-RECONCILE-BLOCKED-BY-DEPENDENCY";
-    private const string IntrinsicUnsupported = "ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED";
+    private const string FinishUnsupported = "ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED";
     private const string OutcomeUnmapped = "ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED";
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed class BlockedDependentFindingsTests
         Assert.Single(findings, finding => finding.Code == Blocked);
         Assert.Contains((Unmapped, "Acme.Unknown"), findings);
         Assert.Contains((FunctionMissing, "someFunction"), findings);
-        Assert.Contains(IntrinsicUnsupported, Findings(definitions["acme-refused"]).Select(finding => finding.Code));
+        Assert.Contains(FinishUnsupported, Findings(definitions["acme-refused"]).Select(finding => finding.Code));
         AssertEachFindingOnce(report.RootElement, ("Acme.Unknown", "acme-consumer"), ("someFunction", "acme-consumer"));
     }
 
@@ -164,18 +164,15 @@ public sealed class BlockedDependentFindingsTests
 
     private static bool NotRoutine((string Code, string? ComponentName) finding) => finding.Code != "ELS3-NULL-POLICIES";
 
-    // Sets a variable, which a reusable workflow cannot yet (ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED).
+    // Ends the calling workflow with Finish, which a reusable workflow cannot (ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED).
     private static string RefusedReusable(string definitionId, string inputs = "[]") => Definition(definitionId, reusable: true,
         [
             """
             {
-              "id": "SetRate", "nodeId": "Workflow1:SetRate", "name": "SetRate", "type": "Elsa.SetVariable", "version": 1,
-              "variable": { "id": "RateVar", "name": "Rate", "typeName": "String", "value": null },
-              "value": { "typeName": "Object", "expression": { "type": "Literal", "value": "acme-rate" } }
+              "id": "Stop", "nodeId": "Workflow1:Stop", "name": "Stop", "type": "Elsa.Finish", "version": 1
             }
             """
         ],
-        variables: """[{ "id": "RateVar", "name": "Rate", "typeName": "String", "isArray": false, "value": null, "storageDriverTypeName": null }]""",
         inputs: inputs);
 
     private static string Definition(string definitionId, bool reusable, string[] activities, string[]? connections = null, string variables = "[]", string inputs = "[]") => $$"""

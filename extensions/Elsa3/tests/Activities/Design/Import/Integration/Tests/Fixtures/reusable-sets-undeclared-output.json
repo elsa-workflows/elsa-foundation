@@ -1,20 +1,20 @@
 {
-  "id": "sets-variable-v1",
-  "definitionId": "sets-variable",
-  "name": "sets-variable",
-  "description": "Test-owned reusable whose body uses SetVariable, an engine intrinsic a graph activity cannot hold.",
+  "id": "sets-undeclared-v1",
+  "definitionId": "sets-undeclared",
+  "name": "sets-undeclared",
+  "description": "Test-owned reusable whose Set Output names an output it does not declare (spec 1244 FR-010).",
   "createdAt": "1970-01-01T00:00:00Z",
   "version": 1,
   "toolVersion": "3.6.0",
-  "variables": [
+  "variables": [],
+  "inputs": [],
+  "outputs": [
     {
-      "id": "note",
-      "name": "note",
-      "typeName": "String"
+      "type": "String",
+      "name": "Result",
+      "displayName": "Result"
     }
   ],
-  "inputs": [],
-  "outputs": [],
   "outcomes": [],
   "customProperties": {},
   "isReadonly": false,
@@ -25,9 +25,9 @@
     "usableAsActivity": true
   },
   "root": {
-    "id": "sets-variable-root",
-    "nodeId": "sets-variable-root",
-    "name": "sets-variable-root",
+    "id": "sets-undeclared-root",
+    "nodeId": "sets-undeclared-root",
+    "name": "sets-undeclared-root",
     "type": "Elsa.Flowchart",
     "version": 1,
     "customProperties": {
@@ -48,10 +48,10 @@
     },
     "activities": [
       {
-        "id": "set",
-        "nodeId": "set",
-        "name": "set",
-        "type": "Elsa.SetVariable",
+        "id": "set-other",
+        "nodeId": "set-other",
+        "name": "set-other",
+        "type": "Elsa.SetOutput",
         "version": 1,
         "customProperties": {
           "canStartWorkflow": false,
@@ -69,12 +69,14 @@
             }
           }
         },
-        "variable": {
-          "id": "note",
-          "name": "note",
-          "typeName": "String"
+        "outputName": {
+          "typeName": "String",
+          "expression": {
+            "type": "Literal",
+            "value": "Other"
+          }
         },
-        "value": {
+        "outputValue": {
           "typeName": "String",
           "expression": {
             "type": "Literal",

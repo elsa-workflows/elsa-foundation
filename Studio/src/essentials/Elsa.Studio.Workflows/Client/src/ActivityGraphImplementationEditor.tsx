@@ -1476,8 +1476,8 @@ export function toVisibleGraphVariable(value: unknown) {
   const name = typeof value.name === "string" ? value.name.trim() : "";
   if (!referenceKey || !name) return [];
   // Inside a graph body the root scope is the graph, so its variables are referenced as workflow-scope
-  // variables; placement remaps them to the placed graph.
-  return [{ referenceKey, name, scopeId: WORKFLOW_SCOPE_ID, isWorkflowScope: true }];
+  // variables; placement remaps them to the placed graph. A Set in the body writes them (spec 1244).
+  return [{ referenceKey, name, scopeId: WORKFLOW_SCOPE_ID, isWorkflowScope: true, scopeLabel: "activity graph" }];
 }
 
 function toVariableEditorRecords(values: unknown[]) {

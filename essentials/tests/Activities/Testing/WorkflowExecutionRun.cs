@@ -11,8 +11,11 @@ namespace Elsa.Activities.Testing;
 /// <see cref="ActivityExecutionState"/> plus the final workflow state. Provides helpers to assert which
 /// nodes ran, their status and completion outcomes, and iteration/branch identity.
 /// </summary>
-public sealed class WorkflowExecutionRun(IReadOnlyCollection<ActivityExecutionState> activityStates, WorkflowExecutionState? workflowState)
+public sealed class WorkflowExecutionRun(IReadOnlyCollection<ActivityExecutionState> activityStates, WorkflowExecutionState? workflowState, string? dispatchReason = null)
 {
+    /// <summary>The start dispatch's reason when it was accepted but its scheduler drain faulted, otherwise <c>null</c>.</summary>
+    public string? DispatchReason { get; } = dispatchReason;
+
     /// <summary>All activity execution states recorded during the run, in store order.</summary>
     public IReadOnlyCollection<ActivityExecutionState> ActivityStates { get; } = activityStates;
 

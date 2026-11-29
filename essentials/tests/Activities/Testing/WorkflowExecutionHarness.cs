@@ -189,7 +189,7 @@ public sealed class WorkflowExecutionHarness : IAsyncDisposable
                 throw new InvalidOperationException($"Scheduler did not drain to completion ({pending.Count} work item(s) remain).");
         }
 
-        return new WorkflowExecutionRun(states, workflowState);
+        return new WorkflowExecutionRun(states, workflowState, dispatch.Reason);
     }
 
     /// <summary>

@@ -51,7 +51,7 @@ otherwise. Every converted workflow also carries the routine `ELS3-NULL-POLICIES
 | `close-order` | `activities/close-order.json` | Reusable that runs `audit-entry` inside a Sequence | none |
 | `nightly-audit` | `workflows/audit/nightly-audit.json` | Workflow that runs `audit-entry` inside a Sequence | none |
 | `order-closing` | `workflows/orders/order-closing.json` | Workflow that uses `close-order` | none |
-| `legacy-tax-lookup` | `activities/legacy-tax-lookup.json` | Reusable the converter refuses: it sets a variable | `ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED` |
+| `legacy-tax-lookup` | `activities/legacy-tax-lookup.json` | Reusable the converter refuses: it ends its caller with Finish | `ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED` |
 | `invoice-tax` | `workflows/invoices/invoice-tax.json` | Workflow whose reusable dependency is refused, and which calls the undeclared function `lookupCustomer(…)`: it stays blocked, but its own findings are still listed (#6242) | skipped as a dependent of `legacy-tax-lookup` (import stage), and `ELS3-JS-HOST-FUNCTION-MISSING` (`lookupCustomer`); with the feature: still skipped |
 | `csharp-greeting` | `workflows/legacy/csharp-greeting.json` | C# expression | `VF-IMP-007` |
 | `dotnet-member` | `workflows/legacy/dotnet-member.json` | .NET-style member call on a sentinel literal: `'…'.ToUpper()` | `VF-IMP-012` |

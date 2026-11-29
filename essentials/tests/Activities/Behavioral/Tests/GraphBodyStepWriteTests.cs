@@ -489,7 +489,7 @@ public sealed class GraphBodyStepWriteTests
             literal: ValueEnvelope.Inline(type, value, ValueProtectionPolicy.InstanceInline));
     }
 
-    private static WorkflowExecutionHarness NewHarness() =>
+    internal static WorkflowExecutionHarness NewHarness() =>
         WorkflowExecutionHarness.Create()
             .WithFeature(services => new ActivitiesScriptingFeature().ConfigureServices(services))
             .WithFeature(services => new GraphActivitiesRuntimeFeature().ConfigureServices(services))

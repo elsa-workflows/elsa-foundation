@@ -21,7 +21,7 @@ public sealed class Elsa3JsonReconciliationRefusalTests : IDisposable
 
         foreach (var imported in new[] { "caller", "approval", "http-hello" })
             Assert.True(await host.ActivePublicationAsync(imported) is not null, $"'{imported}' was not published. Log: {string.Join(" | ", host.Warnings.Entries)}");
-        foreach (var skipped in new[] { "broken", "broken-caller", "sets-variable", "no-root" })
+        foreach (var skipped in new[] { "broken", "broken-caller", "finishes", "no-root" })
         {
             Assert.True(await host.ActivePublicationAsync(skipped) is null, $"'{skipped}' was published. Log: {string.Join(" | ", host.Warnings.Entries)}");
             Assert.Contains(host.Warnings.Entries, entry => entry.Contains($"skipped {skipped} version 1", StringComparison.Ordinal));
@@ -112,7 +112,7 @@ public sealed class Elsa3JsonReconciliationRefusalTests : IDisposable
 
     /// <summary>
     /// The approval reusable, its caller and the HTTP workflow, which import; and four that do not: a reusable using an
-    /// Elsa 3 activity with no Elsa 4 counterpart, its caller, a reusable that sets a variable (#3023), and a document
+    /// Elsa 3 activity with no Elsa 4 counterpart, its caller, a reusable that uses Finish (spec 1244 FR-013), and a document
     /// with no root activity.
     /// </summary>
     private void WriteMixedFolder()
@@ -120,7 +120,7 @@ public sealed class Elsa3JsonReconciliationRefusalTests : IDisposable
         Copy("caller-routes-outcome", "caller.json");
         Copy("reusable-two-outcomes", "approval.json");
         Copy("http-endpoint", "http.json");
-        Copy("reusable-sets-variable", "sets-variable.json");
+        Copy("reusable-finishes", "finishes.json");
         Copy("reusable-with-behaviour-warning", "behaviour-warning.json");
 
         var broken = Fixture("reusable-two-outcomes");
