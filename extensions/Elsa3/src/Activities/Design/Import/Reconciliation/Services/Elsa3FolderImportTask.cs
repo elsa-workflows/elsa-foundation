@@ -81,7 +81,7 @@ internal sealed class Elsa3FolderImportTask(
     }
 
     /// <param name="reusables">Imported reusable activity versions that have been published, by this start or earlier.</param>
-    /// <param name="workflows">Workflow definitions (wrappers included) whose newest imported version has been published, by this start or earlier.</param>
+    /// <param name="workflows">Workflow definitions whose newest imported version has been published, by this start or earlier.</param>
     /// <param name="published">Of those, the ones this start published.</param>
     private void LogSummary(PersistenceScope scope, int reusables, int workflows, int published, IReadOnlyList<Elsa3SkippedItem> skipped)
     {

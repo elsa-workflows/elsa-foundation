@@ -382,7 +382,6 @@
         "blockedBy",
         "published",
         "exportedTo",
-        "wrapperExportedTo",
         "findings"
       ],
       "properties": {
@@ -431,12 +430,6 @@
           "items": {
             "$ref": "#/$defs/finding"
           }
-        },
-        "wrapperExportedTo": {
-          "type": [
-            "string",
-            "null"
-          ]
         }
       }
     },

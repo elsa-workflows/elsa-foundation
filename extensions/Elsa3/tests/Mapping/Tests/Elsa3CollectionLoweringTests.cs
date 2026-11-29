@@ -14,7 +14,7 @@ namespace Elsa3.Mapping.Tests;
 /// <summary>
 /// Spec 236 US4 (FR-016 to FR-018, SC-004, SC-006 by provider validation): the collection import converts every selected item
 /// through the same converter as single-definition import, lowering value flow and reporting warnings, and a reusable
-/// workflow becomes a schema-2 graph activity whose outputs reach its direct-start wrapper.
+/// workflow becomes a schema-2 graph activity, its only import (running an activity directly is #6325).
 /// </summary>
 public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
 {
@@ -74,7 +74,7 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_reusable_workflow_with_an_output_is_a_schema_two_activity_whose_wrapper_exposes_the_output()
+    public async Task A_reusable_workflow_with_an_output_is_a_schema_two_activity_and_no_workflow()
     {
         // The body declares the output without setting it: SetOutput would be refused (spec 246 D-7).
         var reusable = ReusableActivityImportFixtures.Workflow(
@@ -91,12 +91,9 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
         Assert.Equal("Done", outcomeMapping.GetProperty("sourceOutcomeReferenceKey").GetString());
         Assert.Equal("done", outcomeMapping.GetProperty("boundaryOutcomeReferenceKey").GetString());
 
-        var wrapper = Assert.Single(mutation.Workflows).Version.State;
-        Assert.Equal(_catalog.VersionIdOf("Elsa.Activities.Sequence.Activities.Sequence"), wrapper.RootActivity!.ActivityVersionId);
-        var children = wrapper.RootActivity.Structure!.Payload.GetProperty("activities").EnumerateArray().ToArray();
-        Assert.Equal(activity.Version.Id, children[0].GetProperty("activityVersionId").GetString());
-        Assert.Equal("elsa.intrinsic.set-output@1", children[1].GetProperty("activityVersionId").GetString());
-        Assert.Equal("CustomOutput", Assert.Single(wrapper.Outputs).ReferenceKey);
+        Assert.Equal("CustomOutput", Assert.Single(activity.Version.Contract.Outputs).Name);
+        // A reusable imports as its activity only (2026-11-29, Joey).
+        Assert.Empty(mutation.Workflows);
     }
 
     [Fact]

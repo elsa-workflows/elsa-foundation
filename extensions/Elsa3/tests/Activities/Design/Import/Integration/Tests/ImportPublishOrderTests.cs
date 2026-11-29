@@ -62,7 +62,7 @@ public sealed class ImportPublishOrderTests(ImportedDependenciesFixture fixture)
     }
 
     [Fact]
-    public async Task Published_versions_keep_the_plan_ids_so_wrappers_and_callers_resolve()
+    public async Task Published_versions_keep_the_plan_ids_so_callers_resolve()
     {
         var states = PublicationEntry.Of(fixture.Import.Apply.Body);
         Assert.Equal(3, states.Count);
@@ -74,12 +74,14 @@ public sealed class ImportPublishOrderTests(ImportedDependenciesFixture fixture)
         foreach (var state in states)
             await PublicationAsync(state.SourceVersionId);
 
-        // outer's wrapper runs outer, whose body resolves inner v1 by the plan's id.
-        var wrapper = await Host.PublishWorkflowAsync(Elsa3ImportHost.Required(fixture.Import.Item("outer-v1"), "workflowVersionId"));
-        var run = await Host.RunAsync(wrapper);
+        // A caller of outer runs outer, whose body resolves inner v1 by the plan's id. A reusable imports as an activity
+        // only, so the run needs a workflow that uses it (#6325).
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (_, items, caller) = await host.ImportCalledAsync("import-dependencies-caller", "outer-v1", null, "reusable-calls-reusable");
+        var run = await host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        var innerType = Elsa3ImportHost.Required(fixture.Import.Item("inner-v1"), "activityTypeKey");
+        var innerType = Elsa3ImportHost.Required(items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "inner-v1"), "activityTypeKey");
         Assert.Contains(run.Activities, state => state.Execution.ActivityType == innerType && state.Status == ActivityExecutionStatus.Completed);
     }
 

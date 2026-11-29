@@ -50,8 +50,9 @@ export interface Elsa3ReusableImportItem {
   sourceVersion: number;
   sourceFingerprint: string;
   isReusable: boolean;
-  workflowDefinitionId: string;
-  workflowVersionId: string;
+  /** Null for a reusable: it imports as its Activity Definition only. */
+  workflowDefinitionId?: string | null;
+  workflowVersionId?: string | null;
   activityDefinitionId?: string | null;
   activityDefinitionVersionId?: string | null;
   activityTypeKey?: string | null;
@@ -98,10 +99,11 @@ export type Elsa3ReusableImportResourceDisposition = "Created" | "Reused" | stri
 export interface Elsa3ReusableImportSourceReceipt {
   sourceDefinitionId: string;
   sourceVersionId: string;
-  workflowDefinitionId: string;
-  workflowVersionId: string;
-  workflowDisposition: Elsa3ReusableImportResourceDisposition;
-  workflowNavigationIdentity: string;
+  /** Null for a reusable: it imports as its Activity Definition only. */
+  workflowDefinitionId?: string | null;
+  workflowVersionId?: string | null;
+  workflowDisposition?: Elsa3ReusableImportResourceDisposition | null;
+  workflowNavigationIdentity?: string | null;
   activityDefinitionId?: string | null;
   activityDefinitionVersionId?: string | null;
   activityDefinitionDisposition?: Elsa3ReusableImportResourceDisposition | null;

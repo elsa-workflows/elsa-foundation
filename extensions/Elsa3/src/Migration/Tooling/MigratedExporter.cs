@@ -16,19 +16,17 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa3.Migration.Tooling;
 
-/// <summary>A published workflow version the run can export (the wrapper of a reusable among them).</summary>
+/// <summary>A published workflow version the run can export.</summary>
 internal sealed record ExportWorkflow(string SourceVersionId, string WorkflowDefinitionId, string WorkflowVersionId);
 
-/// <summary>A published reusable activity version the run can export; its wrapper is an <see cref="ExportWorkflow"/> of the same source version.</summary>
+/// <summary>A published reusable activity version the run can export; a reusable has no workflow.</summary>
 internal sealed record ExportReusable(string SourceVersionId, string ActivityDefinitionVersionId);
 
 /// <summary>What the run published, for <see cref="MigratedExporter"/>.</summary>
 internal sealed record ExportCandidates(IReadOnlyList<ExportWorkflow> Workflows, IReadOnlyList<ExportReusable> Reusables);
 
 /// <summary>Where each exported source version went, as paths relative to <c>--out</c> with '/' separators.</summary>
-internal sealed record MigratedExportResult(
-    IReadOnlyDictionary<string, string> ExportedTo,
-    IReadOnlyDictionary<string, string> WrapperExportedTo);
+internal sealed record MigratedExportResult(IReadOnlyDictionary<string, string> ExportedTo);
 
 /// <summary>
 /// Writes <c>migrated/</c> (spec 1237 T022, FR-023, FR-024): one file per published workflow definition under
@@ -63,8 +61,6 @@ internal static class MigratedExporter
         var rewrites = read.Reusables.ToDictionary(reusable => reusable.StoredVersionId, reusable => reusable.CatalogVersionId, StringComparer.Ordinal);
 
         var exportedTo = new Dictionary<string, string>(StringComparer.Ordinal);
-        var wrapperExportedTo = new Dictionary<string, string>(StringComparer.Ordinal);
-        var reusableSources = read.Reusables.Select(reusable => reusable.SourceVersionId).ToHashSet(StringComparer.Ordinal);
 
         var activities = Order(read.Reusables, rewrites);
         services.GetRequiredService<IJsonActivityCatalogWriter>().Write(
@@ -92,15 +88,10 @@ internal static class MigratedExporter
 
             var path = RelativePath(WorkflowsFolderName, fileName);
             foreach (var workflow in definition)
-            {
-                if (reusableSources.Contains(workflow.SourceVersionId))
-                    wrapperExportedTo[workflow.SourceVersionId] = path;
-                else
-                    exportedTo[workflow.SourceVersionId] = path;
-            }
+                exportedTo[workflow.SourceVersionId] = path;
         }
 
-        return new MigratedExportResult(exportedTo, wrapperExportedTo);
+        return new MigratedExportResult(exportedTo);
     }
 
     /// <summary>

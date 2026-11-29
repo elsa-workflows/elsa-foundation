@@ -32,8 +32,10 @@ public sealed class ReusableActivityCollectionImportTests
 
         Assert.Equal(first.PlanId, second.PlanId);
         var a = first.Items.Single(x => x.SourceVersionId == "a-v1");
-        Assert.Equal("a", a.WorkflowDefinitionId);
-        Assert.Equal("a-v1", a.WorkflowVersionId);
+        // A reusable imports as its activity only: no workflow identity (2026-11-29, Joey; #6325).
+        Assert.Null(a.WorkflowDefinitionId);
+        Assert.Null(a.WorkflowVersionId);
+        Assert.Equal("consumer", first.Items.Single(x => x.SourceVersionId == "consumer-v1").WorkflowDefinitionId);
         Assert.Single(a.DirectStarts);
         Assert.NotNull(a.ActivityDefinitionId);
         Assert.NotNull(a.ActivityDefinitionVersionId);

@@ -59,7 +59,6 @@ internal sealed record ReportDefinition(
     IReadOnlyList<string> BlockedBy,
     bool Published,
     string? ExportedTo,
-    string? WrapperExportedTo,
     IReadOnlyList<ReportFinding> Findings);
 
 internal sealed record ReportVersionReference(string DefinitionId, int Version, string SourceVersionId);

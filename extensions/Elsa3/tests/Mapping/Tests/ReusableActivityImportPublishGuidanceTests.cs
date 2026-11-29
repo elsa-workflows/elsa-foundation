@@ -113,6 +113,7 @@ public sealed class ReusableActivityImportPublishGuidanceTests
     }
 
     private static ImportedReusableActivity Activity(string name, params string[] dependsOn) => new(
+        name,
         new ActivityDefinition { Id = $"{name}-definition", ActivityTypeKey = $"elsa3.{name}", Category = "Test" },
         new ImportedReusableActivityVersion(
             $"{name}-version", $"{name}-definition", "1.0.0", $"{name}-v1",

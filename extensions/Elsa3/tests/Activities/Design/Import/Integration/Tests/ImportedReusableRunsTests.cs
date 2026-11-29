@@ -31,7 +31,7 @@ public sealed class ImportedApprovalFixture : IAsyncLifetime
     public JsonNode Reusable { get; private set; } = null!;
     public JsonNode Rejecting { get; private set; } = null!;
 
-    /// <summary>The plan's id for the imported activity version, which callers and the wrapper reference.</summary>
+    /// <summary>The plan's id for the imported activity version, which callers reference.</summary>
     public string ActivityVersionId => Elsa3ImportHost.Required(Reusable, "activityDefinitionVersionId");
 
     public async Task InitializeAsync()
@@ -59,7 +59,8 @@ public sealed class ImportedApprovalFixture : IAsyncLifetime
 
 /// <summary>
 /// Spec 246 User Story 1: an imported Elsa 3 reusable activity is published by the apply and runs as a graph activity,
-/// from a caller and through its direct-start wrapper; a reusable the graph provider cannot hold is refused.
+/// from a caller (a reusable imports as an activity only; running one directly is #6325); a reusable the graph provider
+/// cannot hold is refused.
 /// </summary>
 public sealed class ImportedReusableRunsTests(ImportedApprovalFixture fixture) : IClassFixture<ImportedApprovalFixture>
 {
@@ -124,18 +125,14 @@ public sealed class ImportedReusableRunsTests(ImportedApprovalFixture fixture) :
     }
 
     [Theory]
-    [InlineData("approval-v1", "Approved")]
-    [InlineData("rejection-v1", "Rejected")]
-    public async Task Direct_start_wrapper_runs_the_published_activity(string sourceVersionId, string outcome)
+    [InlineData("caller-v1", "approval-v1", "Approved")]
+    [InlineData("rejection-caller-v1", "rejection-v1", "Rejected")]
+    public async Task Called_activity_completes_with_its_converted_outcome(string callerVersionId, string sourceVersionId, string outcome)
     {
         var reusable = sourceVersionId == "approval-v1" ? fixture.Reusable : fixture.Rejecting;
-        var wrapper = await fixture.PublishAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
+        var caller = await fixture.PublishAsync(callerVersionId);
 
-        // The approval wrapper passes its request's approve member to the declared input. The rejecting reusable declares
-        // no inputs, so its wrapper is started without one: an undeclared input is refused at start (#3728).
-        var run = sourceVersionId == "approval-v1"
-            ? await Host.RunAsync(wrapper, new JsonObject { ["approve"] = true })
-            : await Host.RunAsync(wrapper);
+        var run = await Host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         var activity = Assert.Single(run.Activities, state => state.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));
@@ -143,13 +140,31 @@ public sealed class ImportedReusableRunsTests(ImportedApprovalFixture fixture) :
     }
 
     [Fact]
+    public void Reusable_imports_as_its_activity_only()
+    {
+        // No workflow is built for a reusable (2026-11-29, Joey); running an activity directly is #6325.
+        Assert.All([fixture.Reusable, fixture.Rejecting], item =>
+        {
+            Assert.Null(item["workflowDefinitionId"]);
+            Assert.Null(item["workflowVersionId"]);
+        });
+        var reusableSources = fixture.Apply.Body["sources"]!.AsArray().Where(source => source!["activityDefinitionId"] is not null).ToArray();
+        Assert.Equal(2, reusableSources.Length);
+        Assert.All(reusableSources, source =>
+        {
+            Assert.Null(source!["workflowDefinitionId"]);
+            Assert.Null(source["workflowNavigationIdentity"]);
+        });
+    }
+
+    [Fact]
     public async Task Flowchart_bodied_reusable_publishes_and_runs()
     {
         var publication = await PublicationAsync();
         Assert.Equal(ReusableActivityImportDrafts.GraphProviderKey, publication.Provider.ProviderKey);
-        var wrapper = await fixture.PublishAsync(Elsa3ImportHost.Required(fixture.Rejecting, "workflowVersionId"));
+        var caller = await fixture.PublishAsync("rejection-caller-v1");
 
-        var run = await Host.RunAsync(wrapper);
+        var run = await Host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         // The body ran: its flowchart, the decision and the one Complete it reached.
@@ -197,14 +212,14 @@ public sealed class ImportedReusableValueReadTests
     [Theory]
     [InlineData(true, "Approved")]
     [InlineData(false, "Rejected")]
-    public async Task A_body_reads_the_input_its_wrapper_passed(bool approve, string outcome)
+    public async Task A_body_reads_the_input_its_caller_passed(bool approve, string outcome)
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var (apply, items) = await host.ImportAsync("reads-input", "reusable-reads-input");
+        var (_, items, caller) = await host.ImportCalledAsync("reads-input", "input-reader-v1",
+            new Dictionary<string, string> { ["approve"] = approve ? "true" : "false" }, "reusable-reads-input");
         var reusable = Assert.Single(items);
-        var wrapper = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
 
-        var run = await host.RunAsync(wrapper, new JsonObject { ["approve"] = approve });
+        var run = await host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         var activity = Assert.Single(run.Activities, state => state.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));
@@ -237,15 +252,14 @@ public sealed class ImportedReusableVariableWriteTests
     public async Task ApplyDiscount_imports_publishes_and_discounts_on_every_call()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var (apply, items) = await host.ImportAsync("apply-discount", "reusable-apply-discount");
+        var (apply, items, caller) = await host.ImportCalledAsync("apply-discount", "apply-discount-v1", null, "reusable-apply-discount");
         Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
         var reusable = Assert.Single(items);
-        var wrapper = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
 
         // Two calls: each activation starts from Total = 100, so each discounts to 90.
         foreach (var _ in Enumerable.Range(0, 2))
         {
-            var run = await host.RunAsync(wrapper);
+            var run = await host.RunAsync(caller);
 
             Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
             var activity = Assert.Single(run.Activities, state => state.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));

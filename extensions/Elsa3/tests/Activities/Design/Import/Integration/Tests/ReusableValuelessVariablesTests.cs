@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Elsa3.Activities.Design.Import.Models;
@@ -16,14 +15,13 @@ public sealed class ReusableValuelessVariablesTests
     public async Task A_reusable_whose_variables_have_no_value_publishes_and_runs()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var (apply, items) = await host.ImportAsync("import-valueless-variables", "reusable-valueless-variables");
+        var (apply, items, caller) = await host.ImportCalledAsync("import-valueless-variables", "valueless-variables-v1", null, "reusable-valueless-variables");
         Assert.True((int)apply.StatusCode < 300, apply.Body.ToJsonString());
         var state = Assert.Single(apply.Body["publications"]!.AsArray());
         Assert.True((int?)state!["status"] == (int)ReusableActivityPublicationStatus.Published, state.ToJsonString());
         var reusable = items.Single(item => (bool?)item["isReusable"] == true);
-        var wrapper = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
 
-        var run = await host.RunAsync(wrapper, new JsonObject());
+        var run = await host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         var activity = Assert.Single(run.Activities, activityState => activityState.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));

@@ -153,6 +153,10 @@ internal static class Elsa3MigrationCodeTable
         [ReusableActivityImportDiagnosticCodes.UnsupportedStartTrigger] = Patch,
         [ReusableActivityImportDiagnosticCodes.PublishingUnavailable] = Patch,
         [ReusableActivityImportDiagnosticCodes.DependencyNotPublished] = Patch,
+        // The target's name is Elsa 3 authored text; the fixed text keeps the report free of it.
+        [ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity] = new(PatchDefinition,
+            FixedText: "This definition dispatches or executes a workflow that is usable as an activity. In Elsa 4 that workflow is an activity, not a workflow, so there is nothing to start.",
+            FixedGuidance: "Use it as an activity step in this workflow instead of dispatching it, or clear 'usable as an activity' on it in Elsa 3. Starting an activity directly is tracked as #6325."),
 
         // Reconciliation: Elsa3ReconciliationDiagnosticCodes (ELS3-RECONCILE-*). Skips are reported at Error. Their causes
         // can carry an Elsa 4 message, so the report writes a fixed text.
@@ -175,7 +179,7 @@ internal static class Elsa3MigrationCodeTable
             FixedText: "This definition has no published version, so its latest version was converted.",
             FixedGuidance: "Check that the latest version is the one to migrate."),
         [Elsa3MigrationToolingCodes.SupersededVersion] = new(PatchDefinition,
-            FixedText: "A newer version of this definition was selected, so this version's workflow was imported for its findings only and is neither published nor exported. For a reusable, only its wrapper workflow is superseded: its activity version is still published and exported.",
+            FixedText: "A newer version of this definition was selected, so this version's workflow was imported for its findings only and is neither published nor exported.",
             FixedGuidance: "Nothing to do unless this version is the one to migrate."),
         [Elsa3MigrationToolingCodes.ImportRefused] = new(PatchDefinition,
             FixedText: "The import refused the selection as a whole, so no selected definition was applied.",

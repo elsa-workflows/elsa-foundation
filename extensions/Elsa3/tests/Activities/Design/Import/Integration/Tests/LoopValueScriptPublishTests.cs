@@ -31,7 +31,7 @@ public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// #5849: the same loop inside a reusable activity. The template compiles, the wrapper that places it publishes, and
+    /// #5849: the same loop inside a reusable activity. The template compiles, a caller that places it publishes, and
     /// the placed loop body reads the loop's iteration value on every pass, for For and ForEach alike.
     /// </summary>
     [Theory]
@@ -40,12 +40,10 @@ public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
     public async Task A_loop_value_read_inside_a_reusable_activity_publishes_and_runs(string fixture, string[] expected)
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var (apply, items) = await host.ImportAsync($"import-{fixture}", fixture);
+        var (apply, _, caller) = await host.ImportCalledAsync($"import-{fixture}", $"{fixture}-v1", null, fixture);
         Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
-        var reusable = Assert.Single(items);
-        var wrapper = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
 
-        var run = await host.RunAsync(wrapper);
+        var run = await host.RunAsync(caller);
         output.WriteLine(run.Describe());
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());

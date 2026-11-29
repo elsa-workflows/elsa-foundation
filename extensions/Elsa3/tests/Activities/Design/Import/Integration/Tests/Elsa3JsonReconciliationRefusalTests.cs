@@ -19,7 +19,7 @@ public sealed class Elsa3JsonReconciliationRefusalTests : IDisposable
         WriteMixedFolder();
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true, reconcileFolder: _folder.FullName);
 
-        foreach (var imported in new[] { "caller", "approval", "http-hello" })
+        foreach (var imported in new[] { "caller", "http-hello" })
             Assert.True(await host.ActivePublicationAsync(imported) is not null, $"'{imported}' was not published. Log: {string.Join(" | ", host.Warnings.Entries)}");
         foreach (var skipped in new[] { "broken", "broken-caller", "finishes", "no-root" })
         {
@@ -34,8 +34,8 @@ public sealed class Elsa3JsonReconciliationRefusalTests : IDisposable
 
         // A reusable that converts with a behaviour difference imports, and its warning is logged.
         Assert.Contains(host.Warnings.Entries, entry => entry.StartsWith("Information", StringComparison.Ordinal) && entry.Contains("ELS3-BEHAVIOUR-", StringComparison.Ordinal));
-        // Reusables: approval and the behaviour-warning one. Workflows: caller, http-hello and both wrappers.
-        Assert.Contains(host.Warnings.Entries, entry => entry.Contains("2 reusable activities and 4 workflows in place; 4 workflows published by this start; 4 skipped", StringComparison.Ordinal));
+        // Reusables: approval and the behaviour-warning one. Workflows: caller and http-hello; a reusable has no workflow.
+        Assert.Contains(host.Warnings.Entries, entry => entry.Contains("2 reusable activities and 2 workflows in place; 2 workflows published by this start; 4 skipped", StringComparison.Ordinal));
     }
 
     [Fact]

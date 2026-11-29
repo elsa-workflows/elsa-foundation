@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Xunit;
@@ -17,12 +16,11 @@ public sealed class ReusableFlaggedStartTests
     public async Task A_reusable_with_a_flagged_non_trigger_imports_and_starts_there()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var (apply, items) = await host.ImportAsync("import-flagged-start", "reusable-flagged-start");
+        var (apply, items, caller) = await host.ImportCalledAsync("import-flagged-start", "flagged-start-v1", null, "reusable-flagged-start");
         Assert.True((int)apply.StatusCode < 300, apply.Body.ToJsonString());
         var reusable = items.Single(item => (bool?)item["isReusable"] == true);
-        var wrapper = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
 
-        var run = await host.RunAsync(wrapper, new JsonObject());
+        var run = await host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         var activity = Assert.Single(run.Activities, state => state.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));

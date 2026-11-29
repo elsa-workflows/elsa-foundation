@@ -33,7 +33,10 @@ public sealed class FixtureRunTests
         Assert.Equal("convert-with-adjustments", definitions[("legacy-tax-lookup", 1)].GetProperty("bucket").GetString());
         Assert.Equal(["legacy-tax-lookup-v1"], definitions[("invoice-tax", 1)].GetProperty("blockedBy").EnumerateArray().Select(item => item.GetString()));
         Assert.Contains("ELS3-MIGRATION-NO-PUBLISHED-VERSION", Codes(definitions[("draft-refund", 1)]));
-        Assert.Contains("ELS3-MIGRATION-SUPERSEDED-VERSION", Codes(definitions[("calculate-discount", 1)]));
+        // calculate-discount is a reusable: its older version's activity is published and exported, and with no wrapper
+        // workflow (2026-11-29, #6325) nothing of it is superseded.
+        Assert.DoesNotContain("ELS3-MIGRATION-SUPERSEDED-VERSION", Codes(definitions[("calculate-discount", 1)]));
+        Assert.True(definitions[("calculate-discount", 1)].GetProperty("published").GetBoolean());
         Assert.False(definitions.ContainsKey(("calculate-discount", 2)));
 
         // Every skip is an error finding, and an apply-refused definition carries the converter's own diagnostic.

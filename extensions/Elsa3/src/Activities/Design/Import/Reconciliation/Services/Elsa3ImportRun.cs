@@ -64,7 +64,7 @@ internal sealed record Elsa3ImportRunRefusal(
     Exception? Exception);
 
 /// <summary>
-/// One imported workflow or wrapper version the run could publish. Only the newest of a workflow definition is
+/// One imported workflow version the run could publish. Only the newest of a workflow definition is
 /// published; an older one is imported, has no <see cref="Status"/>, and names the version it was superseded by.
 /// </summary>
 /// <param name="Status">The publication's outcome; <c>null</c> for a superseded version.</param>
@@ -80,7 +80,7 @@ internal sealed record Elsa3WorkflowPublication(
 /// <param name="PlanItems">The analysis' items with their diagnostics; empty when nothing was analysed.</param>
 /// <param name="Skipped">The items left out, in the order they were left out, with their cause and code.</param>
 /// <param name="ReusablePublications">The publish phase's states of the applied reusable versions.</param>
-/// <param name="WorkflowPublications">The applied workflow and wrapper versions whose reusables were published.</param>
+/// <param name="WorkflowPublications">The applied workflow versions whose reusables were published.</param>
 /// <param name="Warnings">The conversion warnings of the applied items.</param>
 /// <param name="Refusal">A refusal the run could not pin on one definition; nothing more ran in this scope after it.</param>
 /// <param name="ApplyDiagnostics">
@@ -106,7 +106,7 @@ internal sealed record Elsa3ImportRunResult(
     public int ReusablesInPlace => ReusablePublications.Count(state =>
         state.Status is ReusableActivityPublicationStatus.Published or ReusableActivityPublicationStatus.AlreadyPublished);
 
-    /// <summary>Workflow definitions (wrappers included) whose newest imported version has been published, by this run or earlier.</summary>
+    /// <summary>Workflow definitions whose newest imported version has been published, by this run or earlier.</summary>
     public int WorkflowsInPlace => WorkflowPublications.Count(publication =>
         publication.Status is WorkflowPublicationStatus.Published or WorkflowPublicationStatus.AlreadyPublished);
 
@@ -190,7 +190,7 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         if (result is null)
             return Result(scope, plan.Items, skipped, applyDiagnostics, blocked: blockedDiagnostics);
 
-        // A reusable the publisher did not publish blocks every workflow that uses it, its wrapper included.
+        // A reusable the publisher did not publish blocks every workflow that uses it.
         var refused = (result.Publications ?? [])
             .Where(state => state.Status is not (ReusableActivityPublicationStatus.Published or ReusableActivityPublicationStatus.AlreadyPublished))
             .ToDictionary(

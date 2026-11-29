@@ -36,7 +36,7 @@ public sealed class Elsa3WorkflowDefinitionImporter : IElsa3WorkflowDefinitionIm
                 Elsa3MigrationDiagnosticSeverity.Error,
                 ReusableActivityImportDiagnosticCodes.SelectionInvalid,
                 $"Elsa 3 reusable workflow '{input.Definition.DefinitionId}' requires collection-aware plan/apply import.",
-                guidance: "Analyze the full reusable workflow collection so exact references, cycles, and direct-start wrappers can be reviewed before application.",
+                guidance: "Analyze the full reusable workflow collection so exact references and cycles can be reviewed before application.",
                 metadata: BuildDiagnosticMetadata(input)));
         }
 

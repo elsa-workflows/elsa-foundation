@@ -58,8 +58,8 @@ Findings within a definition are ordered by stage, then path, then code, all ord
 
 `definitionId`, `name`, `version`, `sourceVersionId`, `isReusable`, `bucket`, `blockedBy` (the source version ids of
 the **root** refused definitions, the ones refused for a finding of their own, reached through any chain of
-dependencies; empty when not blocked), `published` (boolean), `exportedTo` (a path relative to `--out`, or `null`; for a reusable, the activities file), `wrapperExportedTo` (for a
-reusable, the path of its wrapper workflow file; `null` otherwise, always written like `exportedTo`), and `findings`.
+dependencies; empty when not blocked), `published` (boolean), `exportedTo` (a path relative to `--out`, or `null`; for a reusable, the activities file), and `findings`.
+*(2026-11-29, Joey: no wrappers; running an activity directly is #6325. `wrapperExportedTo` is removed.)*
 
 **Bucket rule** (FR-017): `incompatible` if any finding has remedy `none`. Otherwise `convert-as-is` if there is no
 `mustFix` and no `reconsider` finding. Otherwise `convert-with-adjustments`. A blocked definition still carries its own
@@ -93,9 +93,9 @@ remedy, used whenever the code is emitted at Error, because constants carry no s
 converter's, the import's and reconciliation's codes, and the tooling's own `ELS3-MIGRATION-*` codes:
 `ELS3-MIGRATION-INPUT-UNREADABLE` (a file that is not valid JSON; remedy `patch-definition`),
 `ELS3-MIGRATION-UNSUPPORTED-INPUT` (an existing code, for valid JSON that holds no Elsa 3 definition) and
-`ELS3-MIGRATION-NO-PUBLISHED-VERSION` (Info) and `ELS3-MIGRATION-SUPERSEDED-VERSION` (Info: an older selected workflow version, or an older reusable version's
-wrapper, imported for its findings but neither published nor exported, as in startup reconciliation; an older
-reusable version's activity is published and exported) and `ELS3-MIGRATION-IMPORT-REFUSED` (Error, remedy `patch-definition`, fixed text: a
+`ELS3-MIGRATION-NO-PUBLISHED-VERSION` (Info) and `ELS3-MIGRATION-SUPERSEDED-VERSION` (Info: an older selected workflow version, imported for its findings but neither published nor
+exported, as in startup reconciliation; an older reusable version's activity is published and exported, and a reusable
+has no workflow) and `ELS3-MIGRATION-IMPORT-REFUSED` (Error, remedy `patch-definition`, fixed text: a
 run-level import refusal that carries no code of its own) and `ELS3-MIGRATION-RUN-REFUSED` (Error, remedy
 `patch-definition`: a selected definition that a run-level refusal kept from being applied). The table lists `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` as a `storage-driver` component code
 (a Reconsider warning; its remedy, `build-component`, applies only if it is ever emitted at Error). The new JavaScript

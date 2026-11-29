@@ -70,7 +70,7 @@
     inBucket.forEach(function (d) {
       var box = add(app, el("details"));
       add(box, el("summary", d.definitionId + " v" + d.version + (d.name ? " · " + d.name : "") + (d.isReusable ? " · reusable" : "") + " · " + d.findings.length + " findings"));
-      table(box, ["Source version", "Published", "Exported to", "Wrapper exported to", "Blocked by"], [[code(d.sourceVersionId), d.published ? "yes" : "no", d.exportedTo || "", d.wrapperExportedTo || "", d.blockedBy.join(", ")]]);
+      table(box, ["Source version", "Published", "Exported to", "Blocked by"], [[code(d.sourceVersionId), d.published ? "yes" : "no", d.exportedTo || "", d.blockedBy.join(", ")]]);
       categories.forEach(function (c) {
         var inCategory = d.findings.filter(function (f) { return f.category === c[0]; });
         if (inCategory.length === 0) return;

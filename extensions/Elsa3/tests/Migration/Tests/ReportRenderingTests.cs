@@ -49,7 +49,9 @@ public sealed class ReportRenderingTests
         Assert.False(finding.ContainsKey("nodeId"));
         Assert.False(finding.ContainsKey("publishStoppedHere"));
         Assert.True(finding.ContainsKey("path"));
-        Assert.True(json["definitions"]![0]!.AsObject().ContainsKey("wrapperExportedTo"));
+        // A required member is written even when null; a reusable has no wrapper, so none is reported.
+        Assert.True(json["definitions"]![0]!.AsObject().ContainsKey("exportedTo"));
+        Assert.False(json["definitions"]![0]!.AsObject().ContainsKey("wrapperExportedTo"));
     }
 
     [Fact]

@@ -26,7 +26,7 @@ public sealed class MigratedExportTests(MigratedExportTests.Runs runs) : IClassF
 
         var definitions = Definitions(runs.First);
         var named = definitions.Values
-            .SelectMany(definition => new[] { Text(definition, "exportedTo"), Text(definition, "wrapperExportedTo") })
+            .Select(definition => Text(definition, "exportedTo"))
             .OfType<string>()
             .Where(path => path.StartsWith("migrated/workflows/", StringComparison.Ordinal))
             .Distinct(StringComparer.Ordinal)
@@ -34,11 +34,11 @@ public sealed class MigratedExportTests(MigratedExportTests.Runs runs) : IClassF
         var written = Directory.EnumerateFiles(Path.Combine(migrated, "workflows")).Select(path => "migrated/workflows/" + Path.GetFileName(path)).Order(StringComparer.Ordinal);
         Assert.Equal(written, named);
 
-        // A workflow goes to its own file; a reusable to the activities file, and its wrapper to its own file.
+        // A workflow goes to its own file; a reusable to the activities file only, with no workflow file (#6325).
         Assert.Equal("migrated/workflows/order-intake.json", Text(definitions[("order-intake", 1)], "exportedTo"));
-        Assert.Null(Text(definitions[("order-intake", 1)], "wrapperExportedTo"));
         Assert.Equal(ActivitiesPath, Text(definitions[("format-address", 1)], "exportedTo"));
-        Assert.Equal("migrated/workflows/format-address.json", Text(definitions[("format-address", 1)], "wrapperExportedTo"));
+        Assert.False(File.Exists(Path.Combine(migrated, "workflows", "format-address.json")));
+        Assert.All(definitions.Values, definition => Assert.False(definition.TryGetProperty("wrapperExportedTo", out _)));
 
         foreach (var file in Directory.EnumerateFiles(Path.Combine(migrated, "workflows")))
         {
@@ -60,7 +60,6 @@ public sealed class MigratedExportTests(MigratedExportTests.Runs runs) : IClassF
         {
             var definition = definitions[(id, 1)];
             Assert.Null(Text(definition, "exportedTo"));
-            Assert.Null(Text(definition, "wrapperExportedTo"));
             Assert.False(File.Exists(Path.Combine(runs.First, "migrated", "workflows", id + ".json")), id);
         }
 
