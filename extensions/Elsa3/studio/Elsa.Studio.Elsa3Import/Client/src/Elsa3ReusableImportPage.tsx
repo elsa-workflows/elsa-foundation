@@ -144,7 +144,8 @@ export function Elsa3ReusableImportPage({
   );
   const pageSelectableItems = pageItems.filter(item =>
     isElsa3ReusableImportItemSelectable(item) &&
-    (!requiredDependencyIds.has(item.sourceVersionId) || requestedSelection.has(item.sourceVersionId))
+    !requiredDependencyIds.has(item.sourceVersionId) &&
+    !requestedSelection.has(item.sourceVersionId)
   );
   const summary = useMemo(
     () => summarizeElsa3ReusableImportSelection(analysis?.items ?? [], expandedSelection),
@@ -187,6 +188,10 @@ export function Elsa3ReusableImportPage({
     setExpandedSelection(new Set());
     setReadiness(null);
     setSelectionStatus("idle");
+    setWorkflowSearch("");
+    setWorkflowType("all");
+    setWorkflowEligibility("all");
+    setTablePage(0);
     setStep("export");
     setPublishImportedActivities(false);
     setIdempotencyKey("");

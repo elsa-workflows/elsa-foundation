@@ -120,8 +120,7 @@
   gap: 0.6rem;
 }
 
-.elsa3-import-choice small,
-.elsa3-import-row-choice small {
+.elsa3-import-choice small {
   display: block;
   margin-block-start: 0.2rem;
   color: var(--studio-text-muted);
@@ -165,27 +164,6 @@
   overflow-wrap: anywhere;
 }
 
-.elsa3-import-group-stack {
-  display: grid;
-  gap: 1rem;
-}
-
-.elsa3-import-group {
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-md);
-  overflow: hidden;
-}
-
-.elsa3-import-group-header {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  overflow-wrap: anywhere;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  background: var(--studio-surface-raised);
-}
-
 .elsa3-import-row {
   display: grid;
   gap: 0.75rem;
@@ -193,16 +171,162 @@
   border-block-start: 1px solid var(--studio-border);
 }
 
-.elsa3-import-row-choice {
-  display: flex;
-  align-items: flex-start;
+.elsa3-import-table-toolbar {
+  display: grid;
   gap: 0.75rem;
+  min-width: 0;
+}
+
+.elsa3-import-table-filters {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) repeat(2, minmax(9rem, 1fr));
+  align-items: end;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.elsa3-import-filter {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.elsa3-import-filter select {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+
+.elsa3-import-table-bulk,
+.elsa3-import-pagination,
+.elsa3-import-pagination > div,
+.elsa3-import-review-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.elsa3-import-table-bulk > span,
+.elsa3-import-table-note,
+.elsa3-import-pagination > span,
+.elsa3-import-review-action > span {
+  color: var(--studio-text-muted);
+}
+
+.elsa3-import-table-container {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.elsa3-import-table {
+  min-width: 48rem;
+}
+
+.elsa3-import-table :is(th, td) {
+  vertical-align: top;
+}
+
+.elsa3-import-table-workflow,
+.elsa3-import-table-version {
+  overflow-wrap: anywhere;
+}
+
+.elsa3-import-table-workflow > strong,
+.elsa3-import-table-workflow > small,
+.elsa3-import-table-version > strong,
+.elsa3-import-table-version > small {
+  display: block;
+}
+
+.elsa3-import-table-workflow > small,
+.elsa3-import-table-version > small,
+.elsa3-import-table-status > small {
+  margin-block-start: 0.2rem;
+  color: var(--studio-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.elsa3-import-table-checkbox {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+}
+
+.elsa3-import-table-status {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 8rem;
+}
+
+.elsa3-import-table-status[data-state="selected"] > strong {
+  color: var(--studio-success);
+}
+
+.elsa3-import-table-status[data-state="blocked"] > strong,
+.elsa3-import-table-status[data-state="required"] > strong {
+  color: var(--studio-warning);
+}
+
+.elsa3-import-row-details {
+  min-width: 5rem;
+}
+
+.elsa3-import-row-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.elsa3-import-row-detail-body {
+  display: grid;
+  gap: 0.75rem;
+  min-width: min(24rem, 70vw);
+  padding-block: 0.75rem;
+}
+
+.elsa3-import-row-detail-body h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+.elsa3-import-row-detail-body ul {
+  margin-block: 0;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.elsa3-import-empty {
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-md);
+  padding: 1rem;
 }
 
 .studio-technical-details-body .elsa3-import-technical-ids {
   display: grid;
   grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
   gap: 0.5rem;
+}
+
+.elsa3-import-review-action {
+  justify-content: flex-end;
+}
+
+@media (max-width: 42rem) {
+  .elsa3-import-table-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .elsa3-import-table-bulk,
+  .elsa3-import-pagination,
+  .elsa3-import-review-action {
+    align-items: stretch;
+  }
+
+  .elsa3-import-pagination > div {
+    justify-content: flex-start;
+  }
 }
 
 .elsa3-import-warning {
