@@ -87,6 +87,7 @@ public sealed class Elsa3HttpStatusOutcomeTests
         { "object-not-a-list", """{ "typeName": "Int32[]", "expression": { "type": "Object", "value": "200" } }""" },
         // Elsa 3's descriptor registry matches expression types case-sensitively: "object" deserializes to no list.
         { "object-lowercase-type", """{ "typeName": "Int32[]", "expression": { "type": "object", "value": "[200]" } }""" },
+        { "literal-lowercase-type", """{ "typeName": "Int32[]", "expression": { "type": "literal", "value": "[200,404]" } }""" },
     };
 
     [Theory]
@@ -99,6 +100,16 @@ public sealed class Elsa3HttpStatusOutcomeTests
         Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract && d.Path == "$.root.activities[0].expectedStatusCodes");
         var edge = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
         Assert.DoesNotContain("literally", edge.Guidance);
+    }
+
+    [Fact]
+    public async Task A_lowercase_expression_type_is_refused_as_one_Elsa_3_ran_with_its_default()
+    {
+        var result = await ConvertAsync("""{ "typeName": "Int32[]", "expression": { "type": "literal", "value": "[200,404]" } }""", ("404", "missing"));
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+        Assert.Contains("expression type 'literal'", error.Message);
+        Assert.Contains("ran the default [200]", error.Message);
     }
 
     [Fact]

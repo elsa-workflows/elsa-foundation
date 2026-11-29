@@ -123,7 +123,13 @@ internal sealed partial class Elsa3ActivityNormalizer
         switch (rule.Contract)
         {
             case Elsa3ValueContract.NonemptyHttpStatusCodes:
-                if (TryNonemptyStatusList(value) is { } codes)
+                if (Elsa3TypedValues.TryGetExpression(value, out var statusSyntax, out _) &&
+                    statusSyntax is not ("Literal" or "Object" or "Json") &&
+                    (statusSyntax.Equals("Literal", StringComparison.OrdinalIgnoreCase) || statusSyntax.Equals("Object", StringComparison.OrdinalIgnoreCase) ||
+                     statusSyntax.Equals("Json", StringComparison.OrdinalIgnoreCase)))
+                    fitted = Outside($"has expression type '{statusSyntax}', which Elsa 3 does not recognise because its expression types are case-sensitive, so Elsa 3 ran the default [200]",
+                        "Spell the expression type as Elsa 3 does ('Literal' or 'Object') in the Elsa 3 workflow, and check which status codes the workflow should route on, before converting.");
+                else if (TryNonemptyStatusList(value) is { } codes)
                     fitted = Elsa3TypedValues.CreateLiteral(StatusListAlias, new JsonArray(codes.Select(code => (JsonNode?)JsonValue.Create(code)).ToArray()));
                 else
                     fitted = Outside("must be a nonempty list of status codes that Elsa 3 reads as integers: a cleared list selects Done for every response in Elsa 3 but Failed for non-2xx responses in Elsa 4, an item Elsa 3 cannot read as an integer faults the activity, and an expression is not evaluated",
@@ -170,7 +176,7 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// <summary>
     /// #6306: the distinct codes of a nonempty status list as Elsa 3.6 evaluated it, or null when it holds none or only an
     /// expression decides it. A literal holds JSON numbers (Elsa 3's default converter reads no quoted integers); an
-    /// <c>Object</c> value (or the obsolete <c>Json</c> type, the same Elsa 3 handler; both matched case-sensitively, as
+    /// <c>Object</c> value (or the obsolete <c>Json</c> type, the same Elsa 3 handler; expression types are matched case-sensitively, as
     /// Elsa 3's descriptor registry does) is read with Elsa 3's <c>IntegerJsonConverter</c>, which also parses quoted integers, as its
     /// Studio stores them (<c>["200","201"]</c>). The declared type (<c>Int32[]</c>, <c>List&lt;Int32&gt;</c>) does not
     /// matter: Elsa 3 converts to the member's <c>ICollection&lt;int&gt;</c>. Each code names one outcome, so the list
@@ -180,11 +186,10 @@ internal sealed partial class Elsa3ActivityNormalizer
     {
         string? text;
         bool quotedItems;
-        if (Elsa3TypedValues.TryGetLiteral(value, out var literal))
-            (text, quotedItems) = (literal, false);
-        else if (Elsa3TypedValues.TryGetExpression(value, out var type, out var expression) &&
-                 type is "Object" or "Json")
-            (text, quotedItems) = (expression.ValueKind == JsonValueKind.String ? expression.GetString() : expression.GetRawText(), true);
+        if (value.ValueKind != JsonValueKind.Object && Elsa3TypedValues.TryGetLiteral(value, out var bare))
+            (text, quotedItems) = (bare, false);
+        else if (Elsa3TypedValues.TryGetExpression(value, out var type, out var expression) && type is "Literal" or "Object" or "Json")
+            (text, quotedItems) = (expression.ValueKind == JsonValueKind.String ? expression.GetString() : expression.GetRawText(), type != "Literal");
         else
             return null;
 

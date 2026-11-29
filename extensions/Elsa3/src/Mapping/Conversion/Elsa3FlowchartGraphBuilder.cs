@@ -324,10 +324,10 @@ internal static class Elsa3FlowchartGraphBuilder
                     continue;
                 }
 
-                if (resolved.Outcomes.Dynamic is { UnmatchedOutcome: not null } valueOutcomes &&
+                if (resolved.Entry is not null && resolved.Outcomes.Dynamic is { UnmatchedOutcome: not null } valueOutcomes &&
                     DynamicItems(sourcePlan, valueOutcomes.SourceInputKey) is { } items)
                 {
-                    // #6306: an activity with a catch-all (SendHttpRequest's "Unmatched status code") completes only with the
+                    // #6306: a built-in map entry (FlowSendHttpRequest, whose Elsa 3 and Elsa 4 inputs agree) whose activity has a catch-all (SendHttpRequest's "Unmatched status code") completes only with the
                     // input's items or the catch-all, so with the items known the port is one Elsa 3 never fired either, or
                     // the input was refused and its own diagnostic says why; "list them literally" would not help. Without
                     // a catch-all (RunJavaScript's possible outcomes) the run time may complete with any name, so the
