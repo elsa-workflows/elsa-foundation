@@ -44,7 +44,7 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [Theory]
     [InlineData("JavaScript", "return ['POST'];")]
     [InlineData("Liquid", "{{ Variables.Methods }}")]
-    public async Task A_computed_list_is_refused_with_guidance(string expressionType, string script)
+    public async Task A_computed_list_on_a_start_endpoint_is_refused_with_guidance(string expressionType, string script)
     {
         var result = await ConvertAsync(Endpoint(expressionType, script, "String[]"));
 
@@ -59,7 +59,12 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [InlineData("Object", "[]", "names no HTTP method")]
     [InlineData("Literal", "[\" \"]", "names no HTTP method")]
     [InlineData("Literal", "[\" POST\"]", "surrounding spaces")]
-    [InlineData("Literal", "POST", "JSON array")]
+    [InlineData("Literal", " POST", "surrounding spaces")]
+    [InlineData("Literal", "POST,PUT", "not a single HTTP method")]
+    [InlineData("Literal", "[\"GET POST\"]", "not a single HTTP method")]
+    [InlineData("Literal", "null", "the text null")]
+    [InlineData("Object", "null", "the text null")]
+    [InlineData("Literal", "[\"POST\"", "JSON array")]
     [InlineData("Object", "{\"method\":\"POST\"}", "JSON array")]
     [InlineData("Literal", "[1]", "JSON array")]
     [InlineData("Literal", "[null]", "JSON array")]
@@ -69,6 +74,30 @@ public sealed class Elsa3HttpEndpointMethodsTests
 
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
         Assert.Contains(reason, diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Literal")]
+    [InlineData("Object")]
+    public async Task A_single_method_name_as_text_converts_as_Elsa_3_read_it(string expressionType)
+    {
+        var result = await ConvertAsync(Endpoint(expressionType, "post", "String[]"));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("[\"POST\"]", Text(Input(Node(result.Value!.State, "endpoint"), "SupportedMethods")));
+    }
+
+    [Fact]
+    public async Task A_computed_list_on_a_mid_flow_endpoint_is_carried_as_both_evaluate_it_at_run_time()
+    {
+        var endpoint = Activity("endpoint", "Elsa.HttpEndpoint",
+            ("path", Literal("/orders")), ("supportedMethods", Expression("JavaScript", "return ['POST'];", "List<String>")));
+
+        var result = await ConvertAsync(Sequence("root", endpoint));
+
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains(Node(result.Value!.State, "endpoint").Inputs, input => input.ReferenceKey == "SupportedMethods");
     }
 
     [Fact]
@@ -86,8 +115,8 @@ public sealed class Elsa3HttpEndpointMethodsTests
 
     [Theory]
     [InlineData("Literal", "")]
-    [InlineData("Literal", "null")]
     [InlineData("Object", " ")]
+    [InlineData("JavaScript", " ")]
     public async Task A_blank_list_is_left_unbound_so_both_route_GET(string expressionType, string value)
     {
         var result = await ConvertAsync(Endpoint(expressionType, value, "String[]"));
@@ -100,6 +129,7 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [InlineData("""{"typeName":"String[]"}""")]
     [InlineData("""{"typeName":"String[]","expression":{}}""")]
     [InlineData("""{"typeName":"List<String>","expression":{"type":"Object","value":null}}""")]
+    [InlineData("""{"typeName":"String[]","memoryReference":{"id":"methods"}}""")]
     public async Task A_value_without_a_list_is_left_unbound_so_both_route_GET(string json)
     {
         var endpoint = Activity("endpoint", "Elsa.HttpEndpoint", ("path", Literal("/orders")), ("supportedMethods", JsonDocument.Parse(json).RootElement.Clone()));

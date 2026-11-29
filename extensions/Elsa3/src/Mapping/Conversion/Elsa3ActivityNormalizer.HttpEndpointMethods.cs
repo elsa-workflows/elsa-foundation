@@ -12,11 +12,12 @@ internal sealed partial class Elsa3ActivityNormalizer
 
     /// <summary>
     /// An HttpEndpoint's supported methods (#6310). Elsa 3 saved the list as <c>String[]</c> or <c>List&lt;String&gt;</c>,
-    /// held by a literal or an Object expression; Elsa 4's member is a string list it fixes when the workflow is
-    /// published. A fixed list of method names is bound as that list. A value Elsa 3 read as no list (no expression, a
-    /// blank or null) is left unbound: GET in both. An empty list is refused, because Elsa 3 indexed no route for it
-    /// while Elsa 4 would route GET, and so is a name with surrounding spaces, which Elsa 3 never matched. A computed
-    /// list has no value at publish and is refused.
+    /// held by a literal or an Object expression; Elsa 4's member is a string list. A fixed list of method names is bound
+    /// as that list. Elsa 3 read text that is not JSON as one method name, unsplit, so such text converts as a one-name
+    /// list. A value Elsa 3 read as no list (no expression, a blank value or a blank script) is left unbound: GET in both.
+    /// Elsa 3 routed no request for an empty list, a name with surrounding spaces or the text <c>null</c>, so those are
+    /// refused. A computed list is refused on a start endpoint, whose methods Elsa 4 fixes when the workflow is published;
+    /// a mid-flow endpoint evaluates it at run time in both, so it is carried.
     /// </summary>
     private static JsonElement? CheckHttpEndpointMethods(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
@@ -25,14 +26,17 @@ internal sealed partial class Elsa3ActivityNormalizer
             json = value.GetRawText();
         else if (!Elsa3TypedValues.TryGetLiteral(value, out json) && !TryGetObjectExpression(value, out json))
         {
-            if (Elsa3TypedValues.IsExpression(value) || Elsa3TypedValues.IsCaptured(value))
-                return Outside("is computed by an expression or variable; Elsa 4 fixes an endpoint's methods when the workflow is published, so it needs them as a fixed list");
-            // No expression: Elsa 3 read no list and routed GET, as Elsa 4 does for an unbound list.
-            return null;
+            // No expression (Elsa 3 loading ignores a saved memory reference) or a blank script: Elsa 3 read no list and
+            // routed GET, as Elsa 4 does for an unbound list.
+            if (!Elsa3TypedValues.IsExpression(value) || IsBlankExpression(value))
+                return null;
+            if (context.Activity.CustomProperties?.CanStartWorkflow != true)
+                return value;
+            return Outside("is computed by an expression or variable on a start endpoint; Elsa 4 fixes a start endpoint's methods when the workflow is published, so it needs them as a fixed list");
         }
 
-        // A blank or null list is GET in both: Elsa 3 falls back to GET, and Elsa 4 defaults an unbound list to GET.
-        if (string.IsNullOrWhiteSpace(json) || json.Trim() == "null")
+        // Blank text is no list in Elsa 3 (GET), and Elsa 4 defaults an unbound list to GET.
+        if (string.IsNullOrWhiteSpace(json))
             return null;
 
         return ReadMethodList(json, out var methods) switch
@@ -40,6 +44,8 @@ internal sealed partial class Elsa3ActivityNormalizer
             MethodList.Valid => Elsa3TypedValues.CreateLiteral("List<String>", new JsonArray(methods.Select(method => (JsonNode?)JsonValue.Create(method)).ToArray())),
             MethodList.Empty => Outside("names no HTTP method; Elsa 3 routes no request for an empty list, while Elsa 4 would route GET"),
             MethodList.Padded => Outside("has a method name with surrounding spaces, which Elsa 3 never matched to a request; Elsa 4 would route the trimmed name"),
+            MethodList.NotAMethod => Outside("has a method name that is not a single HTTP method, such as a comma-separated list, which Elsa 3 never matched to a request"),
+            MethodList.NullText => Outside("is the text null, which Elsa 3 read as a method named 'null' that no request uses"),
             _ => Outside("must be a JSON array of HTTP method names, such as [\"POST\"]")
         };
 
@@ -50,15 +56,27 @@ internal sealed partial class Elsa3ActivityNormalizer
         }
     }
 
-    private enum MethodList { Valid, NotAList, Empty, Padded }
+    /// <summary>An RFC 9110 token character: a method name is one token, so a comma, space or quote never occurs in one.</summary>
+    private static bool IsMethodTokenChar(char c) => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c);
+
+    private enum MethodList { Valid, NotAList, Empty, Padded, NullText, NotAMethod }
 
     /// <summary>
-    /// Reads a JSON array of method names, upper-cased and deduplicated as Elsa 4 lists them. Blank names are dropped:
-    /// Elsa 3 never matched them, and Elsa 4 skips them.
+    /// Reads a JSON array of method names, or text Elsa 3 read as one name, upper-cased and deduplicated as Elsa 4 lists
+    /// them. Blank names are dropped: Elsa 3 never matched them, and Elsa 4 skips them.
     /// </summary>
     private static MethodList ReadMethodList(string json, out IReadOnlyList<string> methods)
     {
         methods = [];
+        // Elsa 3 parsed JSON only for text whose first non-space character is '[' or '{'; any other text is one method
+        // name, unsplit.
+        if (json.TrimStart()[0] is not ('[' or '{'))
+        {
+            if (json == "null")
+                return MethodList.NullText;
+            json = JsonSerializer.Serialize(new[] { json });
+        }
+
         JsonNode? node;
         try
         {
@@ -82,6 +100,8 @@ internal sealed partial class Elsa3ActivityNormalizer
                 continue;
             if (name.Trim().Length != name.Length)
                 return MethodList.Padded;
+            if (!name.All(IsMethodTokenChar))
+                return MethodList.NotAMethod;
             if (!names.Contains(name, StringComparer.OrdinalIgnoreCase))
                 names.Add(name.ToUpperInvariant());
         }
