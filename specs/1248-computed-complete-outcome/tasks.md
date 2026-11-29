@@ -1,0 +1,30 @@
+# Tasks: Complete and finish take their outcome from an expression
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md)
+
+## Phase 1: Graph Complete (US1, US2, US5)
+
+- [X] T001 `Complete.computedOutcome` input; shape check faults the Complete (D-1, D-3)
+- [X] T002 Boundary matches by key then name; computed fault message names the Complete, value and declared outcomes (D-4)
+- [X] T003 Publish: conflict, literal refusal, reaches every emitted outcome, complete routes (D-2)
+- [X] T004 Regenerate the activity contract surface baseline
+- [X] T005 Behaviour tests: accepted values, key-before-name, undeclared names fault the boundary, non-outcomes fault the Complete, conflict
+- [X] T006 Publish tests: computed accepted with every route, literal refused, conflict
+
+## Phase 2: Converter (US3)
+
+- [X] T007 Carry a JavaScript `Outcomes` to `computedOutcome`; declare exactly the declared outcomes plus `Done` (D-5)
+- [X] T008 Mapping tests (shape, declared outcomes incl. one no literal names, `done` collision, refused scripts, Liquid)
+- [X] T009 End-to-end run tests: routes, null and `Done`, real faults (workflow Faulted, no poisoned work item)
+- [ ] T010 With spec 1244 merged: flip #6272's `The_S15_workflow_as_activity_sub_no_longer_stops_on_its_Set_Output` to a publish test
+
+## Phase 3: finish and plain workflows (US4)
+
+- [ ] T011 Settle D-6 with the coordinator, then implement and test it
+
+## Phase 4: Studio, native, docs
+
+- [ ] T012 Live Studio check: the generic editor shows `computedOutcome` and saves an expression (FR-007)
+- [X] T013 Native kernel follow-up #6279; the kernel already refuses the input by name
+- [X] T014 Docs (FR-011)
+- [ ] T015 Full affected suites; review loop; Status: Implemented
