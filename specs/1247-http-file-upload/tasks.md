@@ -67,3 +67,12 @@
   migration and import integration.
 - [ ] T022 Set spec Status to Implemented. Update the PR description, then run the review loop until clean, mark the PR
   ready, and tell S-15 the PR number.
+
+## Phase 6: Approval change (coordinator, 2026-11-29)
+
+- [x] T023 Project a stored File without `content` in the script value bridge; keep the full JSON as the write origin and
+  compare a value holding a file with its projection; `fileToBytes` reads bytes through `IScriptValueEvaluation.TryGetFileContent`.
+- [x] T024 Write a changed file back with its stored content; refuse setting `content` and writing a script-built stored
+  file shape; `WorkflowFile` members are `[JsonRequired]`, so the projection fails a `File` variable's type check.
+- [x] T025 Converter: `ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE` when an endpoint that takes files has a limit above 1 MiB.
+- [x] T026 Tests: Jint projection and input-expression tests, Primitives shape tests, converter warning tests, end-to-end rerun.

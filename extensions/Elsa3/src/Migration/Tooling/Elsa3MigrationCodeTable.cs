@@ -81,6 +81,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.DispatchInputUndeclared] = Patch,
         // ELS3-BEHAVIOUR-* are Reconsider warnings; the remedy applies only if one is ever emitted at Error.
         [Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome] = Patch,
+        [Elsa3ActivityDiagnosticCodes.UploadAboveInline] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle] = Patch,
         [Elsa3ActivityDiagnosticCodes.DispatchInputNames] = Patch,
         [Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated] = Patch,

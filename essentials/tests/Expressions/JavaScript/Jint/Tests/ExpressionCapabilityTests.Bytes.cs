@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using Elsa.Expressions.JavaScript.Core.Contracts;
-using Elsa.Primitives.Models;
 using Jint.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -14,20 +13,6 @@ namespace Elsa.Expressions.JavaScript.Jint.Tests;
 /// </summary>
 public sealed partial class ExpressionCapabilityTests
 {
-    private static readonly string FileLiteral = JsonSerializer.Serialize(
-        WorkflowFile.FromBytes("doc", "note.txt", "text/plain", Encoding.UTF8.GetBytes("héllo")),
-        Elsa.Serialization.Core.JsonBaseline.Options);
-
-    [Fact]
-    public async Task FileToBytes_returns_the_files_bytes_as_a_Uint8Array()
-    {
-        var (binding, script) = await BothAsync(
-            $"(() => {{ const b = fileToBytes({FileLiteral}); return [b instanceof Uint8Array, b.length, bytesToString(b)]; }})()");
-
-        foreach (var result in new[] { binding, script })
-            Assert.Equal("[true,6,\"héllo\"]", result.GetRawText());
-    }
-
     [Fact]
     public async Task Byte_helpers_match_elsa_3_and_round_trip()
     {

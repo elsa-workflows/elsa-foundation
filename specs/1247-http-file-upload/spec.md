@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Draft
+**Status**: Approved (coordinator, 2026-11-29, with the D3 change: a script does not see `content`)
 
 **Input**: Issue #3194 (Elsa 3 resource variables) and the "HttpEndpoint file upload" row of #1152 (formerly #1116),
 part of initiative #3052. The S-15 JTest run (#5662) cannot pass `http/form-files-tests.json` because the converter
@@ -109,14 +109,34 @@ A file value is stored, snapshotted, journalled and restored like any other JSON
 HttpEndpoint result, in a variable, in an output capture. Nothing is live, so nothing is lost at a suspend, a resume
 or a retry (V7). It keeps the protection policy of where it is stored; nothing about secrets changes.
 
-### D3. Scripts see the file as JSON and read bytes through built-in functions
+### D3. Scripts see a file without its bytes, and read bytes through built-in functions
 
-A script sees a file as the JSON object above. Bytes come from built-in functions, available in input bindings and
-in Run JavaScript alike (spec 1223 C1):
+ADR 0046 (*Kinds*): "A script sees the reference, never the bytes." Inline Base64 is a storage form only. So the JSON
+script profile projects a file without `content`: a script reading the value above sees
+
+```json
+{ "name": "mock-data-xml", "fileName": "mock-data.xml", "contentType": "application/xml", "length": 128 }
+```
+
+- **Which values are files.** Values enter a script as JSON, without their declared type, so the bridge recognizes a
+  file by its exact stored shape: a JSON object whose members are exactly `name`, `fileName`, `contentType` (strings),
+  `length` (a number) and `content` (a string). The shape is the `File` kind's own; a user's object with these five
+  members and no others is treated as a file.
+- **Writing one back.** A file the script read keeps its stored bytes when it leaves the script: written back
+  unchanged, or with another member changed (`f.name = "x"`), it is written with its stored `content`, inside a list
+  or object too. A script that sets `content` on a file it read fails the evaluation.
+- **Building one.** A script cannot create a file. Writing an object with the stored file shape that the script did
+  not read as a file fails the evaluation; an object of the projected shape (no `content`) written to a `File`
+  variable fails its type check. Files come from activity outputs (HttpEndpoint `Files` and `File` here). A
+  registered function that produces files is a later addition; it would return the stored shape, which enters the
+  script projected like any other file.
+- **Host functions.** A file passed to a host function arrives as the script sees it, without `content`.
+
+Bytes come from built-in functions, available in input bindings and in Run JavaScript alike (spec 1223 C1):
 
 | Function | Behaviour |
 |---|---|
-| `fileToBytes(file)` | The file's bytes as a `Uint8Array`. `file` is a file value; anything else fails the evaluation with a message naming the function. |
+| `fileToBytes(file)` | The file's bytes as a `Uint8Array`. `file` is a file the script read (or an item of one it read); anything else, a script-built object included, fails the evaluation with a message naming the function. |
 | `bytesToString(bytes)` | UTF-8 decode, as Elsa 3. |
 | `bytesFromString(text)` | UTF-8 encode, as Elsa 3. |
 | `bytesToBase64(bytes)` | Standard Base64, as Elsa 3. |
@@ -284,6 +304,10 @@ suite's response.
 - **FR-006**: File values MUST survive persistence, suspension and resumption unchanged.
 - **FR-007**: Scripts MUST have `fileToBytes`, `bytesToString`, `bytesFromString`, `bytesToBase64` and
   `bytesFromBase64` as built-ins with the behaviour of D3.
+- **FR-007a**: A script MUST NOT see a file's `content`: the JSON script profile projects a file as `name`,
+  `fileName`, `contentType` and `length`. A file the script read MUST keep its stored `content` when written back,
+  changed or not; setting `content` on it, or writing a script-built object of the stored file shape, MUST fail the
+  evaluation, and `fileToBytes` MUST accept only files the script read.
 - **FR-008**: A `Uint8Array` leaving a script MUST fail the evaluation with a message naming `bytesToBase64` and
   `bytesToString`.
 - **FR-009**: The converter MUST map `FormFile`/`IFormFile` variables (single, array, list) to `File`, and carry the
@@ -294,6 +318,8 @@ suite's response.
 - **FR-011**: The converter MUST keep refusing `Stream` and `byte[]` variables, with guidance an Elsa 3 author can
   follow in Elsa 3.
 - **FR-012**: The converter MUST stop emitting `ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED`.
+- **FR-012a**: The converter MUST warn with `ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE`, never lowering the limit, when an
+  endpoint that takes files has a `RequestSizeLimit` or `FileSizeLimit` above 1 MiB.
 - **FR-013**: The converter documentation (`extensions/Elsa3/src/Mapping/README.md`), spec 1223's host-functions
   contract and spec 247's conversion contract MUST describe the new rules.
 
@@ -312,11 +338,30 @@ suite's response.
 - **SC-003**: Each of the four limits rejects a violating upload with Elsa 3's status code and starts no instance,
   proven by tests.
 - **SC-004**: A file read after a suspend and resume equals the uploaded bytes, proven by a test.
+- **SC-005**: Tests prove a script sees no `content`, a file written back keeps its bytes, and a script-built file is
+  refused.
+
+### D6. Forward path: a stored blob reference
+
+Because a script never sees `content`, a later storage profile can replace the inline bytes with a reference (store,
+locator, retention tied to the instance) without changing what scripts see: the stored shape gains the reference
+instead of `content`, the bridge projects the same four members, and `fileToBytes` resolves the reference. That spec
+also lifts the inline bound below.
+
+### D7. Elsa 3 size limits above the inline bound
+
+Elsa 4 holds an uploaded file inline in workflow state, bounded by the endpoint's request size limit; its default
+inline bound is the HTTP endpoint's default maximum request body, 1 MiB. The converter carries an Elsa 3 endpoint's
+`RequestSizeLimit` and `FileSizeLimit` unchanged; it never lowers them. When the endpoint takes files (it captures
+`Files` or `File`, or sets a file limit) and either limit is above 1 MiB, the converter warns with
+`ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE`: such uploads become that much durable workflow state. The guidance: lower the
+limit in the Elsa 3 workflow if uploads can be smaller, or accept the larger state until blob storage (D6) exists.
 
 ## Out of scope
 
-- Files larger than the request size limit, and a blob storage profile for file values (ADR 0046's reference form).
-  It is additive: a stored file gets `storage` and `locator` instead of `content`, and `fileToBytes` resolves it.
+- A blob storage profile for file values (ADR 0046's reference form: store, locator, retention). It is additive (D6):
+  scripts already see no `content`, so only storage and `fileToBytes` change.
+- A registered function that produces files from a script.
 - HttpEndpoint outcome ports for the upload limits (#1115, its own #1152 row).
 - A bytes value kind, and `Stream` in any form.
 - Activities that produce files other than HttpEndpoint (for example a downloaded file from Send HTTP Request), and

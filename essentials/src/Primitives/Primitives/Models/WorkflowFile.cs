@@ -1,19 +1,30 @@
+using System.Text.Json.Serialization;
+
 namespace Elsa.Primitives.Models;
 
 /// <summary>
 /// A file held as a durable workflow value: the <c>File</c> kind (spec 1247 D1). It is plain JSON with its bytes inline
 /// as standard Base64, so it is stored, captured and restored like every other value, and nothing about it is live
 /// (ADR 0046 V7, <em>Kinds</em>). The member names are the camelCase names of Elsa 3's <c>IFormFile</c> members, so a
-/// converted script that reads <c>file.name</c> reads the same value. Scripts read the bytes through the
-/// <c>fileToBytes</c> built-in, never by decoding <see cref="Content"/> themselves, so a later storage profile that
-/// holds the bytes elsewhere changes no script.
+/// converted script that reads <c>file.name</c> reads the same value. <see cref="Content"/> is a storage form only: a
+/// script sees a file without it and reads the bytes through the <c>fileToBytes</c> built-in (spec 1247 D3, ADR 0046
+/// <em>Kinds</em>), so a later storage profile that holds the bytes elsewhere changes no script.
 /// </summary>
 /// <param name="Name">The form field name the file was posted under.</param>
 /// <param name="FileName">The file name the client sent, without any directory part.</param>
 /// <param name="ContentType">The media type the client sent; <c>application/octet-stream</c> when it sent none.</param>
 /// <param name="Length">The size in bytes.</param>
 /// <param name="Content">The bytes, standard Base64.</param>
-public sealed record WorkflowFile(string Name, string FileName, string ContentType, long Length, string Content)
+/// <remarks>
+/// Every member is required: an object without <c>content</c> (what a script sees, spec 1247 D3) is no file, so writing one
+/// to a <c>File</c> variable fails its type check.
+/// </remarks>
+public sealed record WorkflowFile(
+    [property: JsonRequired] string Name,
+    [property: JsonRequired] string FileName,
+    [property: JsonRequired] string ContentType,
+    [property: JsonRequired] long Length,
+    [property: JsonRequired] string Content)
 {
     /// <summary>The kind's alias.</summary>
     public const string Alias = "File";

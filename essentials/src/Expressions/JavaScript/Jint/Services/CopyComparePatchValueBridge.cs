@@ -50,6 +50,11 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         private readonly List<ExecutionWarning> _warnings = [];
         public IReadOnlyList<ExecutionWarning> Warnings => _warnings;
         private readonly Dictionary<ObjectInstance, JsonElement> _origins = new(ReferenceEqualityComparer.Instance);
+        // Spec 1247 D3: the stored JSON of each file the evaluation entered, content included; the script holds the file
+        // without its content. A value holding a file is compared with its projection (every file without content), kept
+        // apart from the origin it is written from, so an unchanged file compares equal and still leaves with its bytes.
+        private readonly Dictionary<ObjectInstance, JsonElement> _files = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<ObjectInstance, JsonElement> _comparisons = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<ObjectInstance, string> _originPaths = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<string, string> _markerPaths = new(StringComparer.Ordinal);
         private readonly List<JavaScriptLossyNumber> _exact = [];
@@ -189,6 +194,15 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         }
 
         public bool TryFindLoss(double value, out JavaScriptLossyNumber? number) => _lossyByValue.TryGetValue(value, out number);
+
+        public bool TryGetFileContent(JsValue value, out string content)
+        {
+            content = string.Empty;
+            if (value is not ObjectInstance instance || !_files.TryGetValue(instance, out var stored))
+                return false;
+            content = stored.GetProperty(FileContentMember).GetString()!;
+            return true;
+        }
 
         public IReadOnlyCollection<JavaScriptLossyNumber> WrittenExactly => _exact;
 
@@ -346,11 +360,14 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                 _markerPaths.Remove(marker);
         }
 
-        // The marker standing for an unchanged entered object, or null to serialize it.
+        // The marker standing for an unchanged entered object, or null to serialize it. A file the script read always gets
+        // one, so it leaves with its stored content (spec 1247 D3).
         private string? MarkerFor(ObjectInstance instance)
         {
-            if (_currentMarkers is null || !_origins.TryGetValue(instance, out var origin) || !IsUnchanged(instance))
+            if (_currentMarkers is null || !_origins.TryGetValue(instance, out var origin))
                 return null;
+            if (!IsUnchanged(instance))
+                return _files.TryGetValue(instance, out var stored) ? FileMarker(instance, stored) : null;
             // Numbered across the evaluation, not per Mark: a nested Mark (a toJSON calling a host function that reads
             // a variable) must not reuse a marker whose origin path the outer Mark still needs.
             var marker = _markerPrefix + (_markerCount++).ToString(CultureInfo.InvariantCulture);
@@ -360,6 +377,114 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         }
 
         private Dictionary<string, JsonElement>? _currentMarkers;
+
+        /// <summary>
+        /// A changed file the script read: its members as the script holds them, with its stored content put back. A script
+        /// never sees the content, so setting it is refused.
+        /// </summary>
+        private string FileMarker(ObjectInstance instance, JsonElement stored)
+        {
+            if (instance.GetOwnProperty(FileContentMember) != PropertyDescriptor.Undefined)
+                throw new JavaScriptException(_engine.Intrinsics.TypeError,
+                    "A script cannot set a file's content. Read its bytes with fileToBytes(file); files come from activity outputs.");
+
+            var text = Serialize(instance, infinity: true, markers: null)
+                ?? throw new InvalidOperationException("A JavaScript result must be representable as persistable JSON.");
+            JsonElement written;
+            using (EvaluationLimits.ExcludeHostWork(_engine))
+            {
+                using var current = JsonDocument.Parse(text);
+                var buffer = new ArrayBufferWriter<byte>();
+                using (var writer = NewWriter(buffer))
+                {
+                    writer.WriteStartObject();
+                    foreach (var property in current.RootElement.EnumerateObject())
+                        property.WriteTo(writer);
+                    writer.WritePropertyName(FileContentMember);
+                    stored.GetProperty(FileContentMember).WriteTo(writer);
+                    writer.WriteEndObject();
+                }
+
+                using var document = JsonDocument.Parse(buffer.WrittenMemory);
+                written = document.RootElement.Clone();
+            }
+
+            var marker = _markerPrefix + (_markerCount++).ToString(CultureInfo.InvariantCulture);
+            _currentMarkers![marker] = written;
+            return marker;
+        }
+
+        private const string FileContentMember = "content";
+
+        // The value as a script sees it: every stored file in it without its content.
+        private static JsonElement Project(JsonElement element)
+        {
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var writer = NewWriter(buffer))
+                WriteProjected(element, writer);
+            using var document = JsonDocument.Parse(buffer.WrittenMemory);
+            return document.RootElement.Clone();
+        }
+
+        private static void WriteProjected(JsonElement element, Utf8JsonWriter writer)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    var file = IsStoredFile(element);
+                    writer.WriteStartObject();
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        if (file && property.Name == FileContentMember)
+                            continue;
+                        writer.WritePropertyName(property.Name);
+                        WriteProjected(property.Value, writer);
+                    }
+
+                    writer.WriteEndObject();
+                    break;
+                case JsonValueKind.Array:
+                    writer.WriteStartArray();
+                    foreach (var item in element.EnumerateArray())
+                        WriteProjected(item, writer);
+                    writer.WriteEndArray();
+                    break;
+                default:
+                    element.WriteTo(writer);
+                    break;
+            }
+        }
+
+        // The stored File shape (spec 1247 D1): exactly name, fileName, contentType, length and content.
+        private static bool IsStoredFile(JsonElement element)
+        {
+            if (element.ValueKind != JsonValueKind.Object)
+                return false;
+            var count = 0;
+            foreach (var property in element.EnumerateObject())
+            {
+                count++;
+                var fits = property.Name switch
+                {
+                    "name" or "fileName" or "contentType" or FileContentMember => property.Value.ValueKind == JsonValueKind.String,
+                    "length" => property.Value.ValueKind == JsonValueKind.Number,
+                    _ => false
+                };
+                if (!fits)
+                    return false;
+            }
+
+            return count == 5;
+        }
+
+        // A script cannot create a file: an object of the stored file shape leaving the script that is not a file it read
+        // (a file it read leaves as a marker, never as an object).
+        private static void RefuseScriptBuiltFile(JsonElement element)
+        {
+            if (IsStoredFile(element))
+                throw new InvalidOperationException(
+                    "A script cannot create a file: files come from activity outputs, such as an HTTP Endpoint's Files. Pass on a file the script read instead.");
+        }
 
         private JsValue NewReplacer()
         {
@@ -468,6 +593,8 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         {
             if (!_origins.TryGetValue(instance, out var origin))
                 return false;
+            if (_comparisons.TryGetValue(instance, out var projection))
+                origin = projection;
 
             var text = Serialize(instance, infinity: true, markers: null);
             bool unchanged;
@@ -483,16 +610,43 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
             return unchanged;
         }
 
-        private JsValue Create(JsonElement element, string path)
+        private JsValue Create(JsonElement element, string path) => Create(element, path, out _);
+
+        // holdsFile: whether the value is or contains a stored file, whose projection it is then compared with.
+        private JsValue Create(JsonElement element, string path, out bool holdsFile)
         {
+            holdsFile = false;
             switch (element.ValueKind)
             {
+                case JsonValueKind.Object when IsStoredFile(element):
+                {
+                    // Spec 1247 D3: a script sees a file without its bytes.
+                    var value = _engine.Intrinsics.Object.Construct(Arguments.Empty);
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        if (property.Name != FileContentMember)
+                            value.DefineOwnProperty(property.Name, new PropertyDescriptor(Create(property.Value, ValuePaths.Member(path, property.Name)), writable: true, enumerable: true, configurable: true));
+                    }
+
+                    _origins[value] = element;
+                    _files[value] = element;
+                    _comparisons[value] = Project(element);
+                    _originPaths[value] = path;
+                    holdsFile = true;
+                    return value;
+                }
                 case JsonValueKind.Object:
                 {
                     var value = _engine.Intrinsics.Object.Construct(Arguments.Empty);
                     foreach (var property in element.EnumerateObject())
-                        value.DefineOwnProperty(property.Name, new PropertyDescriptor(Create(property.Value, ValuePaths.Member(path, property.Name)), writable: true, enumerable: true, configurable: true));
+                    {
+                        value.DefineOwnProperty(property.Name, new PropertyDescriptor(Create(property.Value, ValuePaths.Member(path, property.Name), out var memberHoldsFile), writable: true, enumerable: true, configurable: true));
+                        holdsFile |= memberHoldsFile;
+                    }
+
                     _origins[value] = element;
+                    if (holdsFile)
+                        _comparisons[value] = Project(element);
                     _originPaths[value] = path;
                     return value;
                 }
@@ -504,12 +658,15 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                     var index = 0;
                     foreach (var item in element.EnumerateArray())
                     {
-                        items[index] = Create(item, ValuePaths.Index(path, index));
+                        items[index] = Create(item, ValuePaths.Index(path, index), out var itemHoldsFile);
+                        holdsFile |= itemHoldsFile;
                         index++;
                     }
 
                     var value = new JsArray(_engine, items);
                     _origins[value] = element;
+                    if (holdsFile)
+                        _comparisons[value] = Project(element);
                     _originPaths[value] = path;
                     return value;
                 }
@@ -578,6 +735,7 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                     element.WriteTo(writer);
                     break;
                 case JsonValueKind.Object:
+                    RefuseScriptBuiltFile(element);
                     writer.WriteStartObject();
                     foreach (var property in element.EnumerateObject())
                     {
@@ -629,6 +787,8 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
             List<JavaScriptPrecisionLoss> losses,
             IReadOnlyDictionary<string, JsonElement> markers)
         {
+            if (current.ValueKind == JsonValueKind.Object)
+                RefuseScriptBuiltFile(current);
             if (SameJavaScriptValue(original, current, markers))
             {
                 // Kept as stored: its lossy numbers keep every digit, so they were not read and lost (FR-015).

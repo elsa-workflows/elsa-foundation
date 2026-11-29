@@ -182,8 +182,8 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 
   An uploaded-file type (`FormFile`, `IFormFile`, any namespace) converts to Elsa 4's `File` kind, and a list or array
   of one (`FormFile[]`, `List<IFormFile>`, the array flag, a CLR `List`1[[…IFormFile…]]`) to a `File` list or array
-  (spec 1247). A `File` is JSON whose `name`, `fileName`, `contentType` and `length` match `IFormFile`'s members, with
-  the bytes inline as Base64. A starting value on such a variable is refused: a file comes only from an upload.
+  (spec 1247). A `File` is JSON whose `name`, `fileName`, `contentType` and `length` match `IFormFile`'s members; its
+  bytes are stored inline as Base64, and a script sees the file without them. A starting value on such a variable is refused: a file comes only from an upload.
   `Stream`, `byte[]` (or `Byte` with the array flag), and a file inside another shape (nested, or in a dictionary) are
   refused with or without a starting value: a stream is live and cannot be stored, and Elsa 4 has no bytes type. The
   guidance works in Elsa 3: keep an upload in a `FormFile` variable, or bytes as Base64 text in a `String` variable.

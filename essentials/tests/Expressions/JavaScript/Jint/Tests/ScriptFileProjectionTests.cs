@@ -1,0 +1,131 @@
+using System.Text.Json;
+using Elsa.Expressions.Core.Contracts;
+using Elsa.Expressions.Core.Models;
+using Elsa.Expressions.JavaScript.Core.Contracts;
+using Elsa.Expressions.JavaScript.Jint;
+using Jint.Runtime;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Elsa.Expressions.JavaScript.Jint.Tests;
+
+/// <summary>
+/// Spec 1247 D3: a script sees a file without its <c>content</c>, reads its bytes only through <c>fileToBytes</c>, keeps
+/// the stored bytes when it writes a file back, and cannot create one.
+/// </summary>
+public sealed class ScriptFileProjectionTests
+{
+    // "héllo" in UTF-8, Base64.
+    private const string File = """{"name":"doc","fileName":"note.txt","contentType":"text/plain","length":6,"content":"aMOpbGxv"}""";
+    private const string Files = "[" + File + "," + """{"name":"b","fileName":"b.txt","contentType":"text/plain","length":1,"content":"Qg=="}""" + "]";
+
+    [Fact]
+    public async Task A_script_sees_a_file_without_its_content()
+    {
+        var (session, result) = await RunAsync("return [Object.keys(variables.upload).join(','), variables.upload.content === undefined, variables.upload.length];");
+
+        Assert.Equal("""["name,fileName,contentType,length",true,6]""", result!.Value.GetRawText());
+        Assert.Empty(session.Writes);
+    }
+
+    [Fact]
+    public async Task FileToBytes_reads_the_stored_bytes()
+    {
+        var (_, result) = await RunAsync("return bytesToString(fileToBytes(variables.upload));");
+
+        Assert.Equal("héllo", result!.Value.GetString());
+    }
+
+    [Theory]
+    [InlineData("variables.copy = variables.upload; return 1;")]
+    [InlineData("variables.copy = { item: variables.upload }; return 1;")]
+    public async Task A_file_written_elsewhere_keeps_its_content(string source)
+    {
+        var (session, _) = await RunAsync(source);
+
+        Assert.Contains("\"content\":\"aMOpbGxv\"", Assert.Single(session.Writes).Value!.Value.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_file_changed_by_the_script_keeps_its_content()
+    {
+        var (session, _) = await RunAsync("variables.upload.name = 'renamed'; return 1;");
+
+        var written = Assert.Single(session.Writes).Value!.Value;
+        Assert.Equal("renamed", written.GetProperty("name").GetString());
+        Assert.Equal("aMOpbGxv", written.GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task A_changed_file_inside_a_list_keeps_its_content()
+    {
+        var (session, _) = await RunAsync("variables.files[1].name = 'x'; variables.files.push(variables.files[0]); return 1;", variable: "files", value: Files);
+
+        var written = Assert.Single(session.Writes).Value!.Value;
+        Assert.Equal(3, written.GetArrayLength());
+        Assert.Equal("Qg==", written[1].GetProperty("content").GetString());
+        Assert.Equal("aMOpbGxv", written[2].GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task A_file_returned_keeps_its_content()
+    {
+        var (_, result) = await RunAsync("return variables.upload;");
+
+        Assert.Equal("aMOpbGxv", result!.Value.GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task Setting_a_files_content_fails()
+    {
+        await Assert.ThrowsAnyAsync<Exception>(() => RunAsync("variables.upload.content = 'QQ=='; return 1;"));
+    }
+
+    [Theory]
+    [InlineData("variables.copy = { name: 'a', fileName: 'a.txt', contentType: 'text/plain', length: 1, content: 'QQ==' }; return 1;")]
+    [InlineData("return [{ name: 'a', fileName: 'a.txt', contentType: 'text/plain', length: 1, content: 'QQ==' }];")]
+    public async Task A_script_cannot_create_a_file(string source)
+    {
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() => RunAsync(source));
+
+        Assert.Contains("cannot create a file", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("fileToBytes({ name: 'a', fileName: 'a.txt', contentType: 'text/plain', length: 1, content: 'QQ==' })")]
+    [InlineData("fileToBytes(JSON.parse(JSON.stringify(variables.upload)))")]
+    public async Task FileToBytes_refuses_a_file_the_script_did_not_read(string expression)
+    {
+        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => RunAsync($"return {expression}.length;"));
+
+        Assert.Contains("fileToBytes", exception.Message, StringComparison.Ordinal);
+    }
+
+    private static async Task<(Session Session, JsonElement? Result)> RunAsync(string source, string variable = "upload", string value = File)
+    {
+        var session = new Session(variable, value);
+        var services = new ServiceCollection();
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var evaluator = scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>();
+        var result = await evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(source, JsonSerializer.SerializeToElement(new { }), CancellationToken.None)
+        {
+            Variables = session
+        });
+        return (session, result.Value);
+    }
+
+    private sealed class Session(string variable, string value) : IScriptVariableSession
+    {
+        public List<(string Name, JsonElement? Value)> Writes { get; } = [];
+        public IReadOnlyList<string> CandidateNames { get; } = [variable, "copy"];
+        public bool HasReadProtectedValue => false;
+        public bool IsReadOnly(string name) => false;
+
+        public ExpressionVariableRead Read(string name) =>
+            name == variable ? ExpressionVariableRead.Present(JsonSerializer.Deserialize<JsonElement>(value)) : ExpressionVariableRead.Present(JsonSerializer.Deserialize<JsonElement>("null"));
+
+        public void Write(string name, JsonElement? written) => Writes.Add((name, written?.Clone()));
+    }
+}

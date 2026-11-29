@@ -142,6 +142,12 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>HttpEndpoint.RequestSizeLimit: an oversized request has no outcome in Elsa 4.</summary>
     public const string RequestSizeNoOutcome = "ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME";
 
+    /// <summary>
+    /// HttpEndpoint that takes files with a RequestSizeLimit or FileSizeLimit above Elsa 4's default inline bound (1 MiB):
+    /// the limit is kept, and such uploads become that much durable workflow state (spec 1247 D7).
+    /// </summary>
+    public const string UploadAboveInline = "ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE";
+
     /// <summary>SendHttpRequest outcomes: Done no longer co-fires, and non-2xx goes to Failed.</summary>
     public const string HttpOutcomeSingle = "ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE";
 

@@ -1,5 +1,6 @@
 using System.Text;
 using Elsa.Expressions.JavaScript.Core.Contracts;
+using Elsa.Expressions.JavaScript.Jint.Contracts;
 using Jint;
 using Jint.Native;
 using Jint.Native.Object;
@@ -21,10 +22,13 @@ internal static class JavaScriptByteFunctions
     public const string LeavingScriptMessage =
         "Binary data cannot leave a script: workflow values are JSON. Convert it first with bytesToBase64(bytes) or bytesToString(bytes).";
 
-    /// <summary>Installs the functions as non-writable globals of <paramref name="engine"/>.</summary>
-    public static void Install(Engine engine)
+    /// <summary>
+    /// Installs the functions as non-writable globals of <paramref name="engine"/>. <c>fileToBytes</c> reads a file's
+    /// stored bytes from <paramref name="values"/>: a script sees a file without its content (spec 1247 D3).
+    /// </summary>
+    public static void Install(Engine engine, IScriptValueEvaluation values)
     {
-        Define(engine, JavaScriptBuiltInFunctions.FileToBytes, (_, arguments) => FileToBytes(engine, arguments));
+        Define(engine, JavaScriptBuiltInFunctions.FileToBytes, (_, arguments) => FileToBytes(engine, values, arguments));
         Define(engine, JavaScriptBuiltInFunctions.BytesToString, (_, arguments) =>
             new JsString(Encoding.UTF8.GetString(Bytes(engine, JavaScriptBuiltInFunctions.BytesToString, arguments))));
         Define(engine, JavaScriptBuiltInFunctions.BytesFromString, (_, arguments) =>
@@ -49,17 +53,17 @@ internal static class JavaScriptByteFunctions
         // Jint's DataView type is internal.
         value is ObjectInstance instance && instance.GetType().Name == "JsDataView";
 
-    private static JsValue FileToBytes(Engine engine, JsValue[] arguments)
+    private static JsValue FileToBytes(Engine engine, IScriptValueEvaluation values, JsValue[] arguments)
     {
         const string name = JavaScriptBuiltInFunctions.FileToBytes;
-        if (arguments.Length == 0 || arguments[0] is not ObjectInstance file ||
-            !file.Get("content").IsString() || !file.Get("fileName").IsString() || !file.Get("contentType").IsString())
+        // Only a file the script read has bytes: a script cannot create one (spec 1247 D3).
+        if (arguments.Length == 0 || !values.TryGetFileContent(arguments[0], out var content))
             throw new JavaScriptException(engine.Intrinsics.TypeError,
-                $"{name}: the argument is not a file. Pass a File value, for example an HTTP Endpoint's Files item.");
+                $"{name}: the argument is not a file the script read. Pass a File value, for example an HTTP Endpoint's Files item.");
 
         try
         {
-            return NewBytes(engine, Convert.FromBase64String(file.Get("content").AsString()));
+            return NewBytes(engine, Convert.FromBase64String(content));
         }
         catch (FormatException)
         {

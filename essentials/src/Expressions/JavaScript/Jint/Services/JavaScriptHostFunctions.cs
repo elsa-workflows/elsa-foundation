@@ -107,7 +107,7 @@ internal sealed class JavaScriptHostFunctions
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(options);
         // The byte built-ins exchange Uint8Arrays, not JSON, so they are installed directly (spec 1247 D3).
-        JavaScriptByteFunctions.Install(engine);
+        JavaScriptByteFunctions.Install(engine, context.Values);
         if (_globals.Count == 0 && _namespaces.Count == 0)
             return;
 

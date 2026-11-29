@@ -97,6 +97,16 @@ pre-stable means no shims.
   `ArrayBuffer.isView(value)`, with the message from FR-008. `PlainJson.TryStringify` must not accept typed arrays as
   plain values. A script's own `JSON.stringify` is unaffected.
 
+- **Projection (FR-007a, approval change).** `CopyComparePatchValueBridge` recognizes a stored file by its exact shape on
+  entry and builds it without `content`.
+  - The full JSON stays the write origin (`_origins`), and each value holding a file is compared with its projection
+    (`_comparisons`), so an unchanged file list is unchanged.
+  - Every file the script read leaves through a marker: unchanged, it gets the stored JSON; changed, it gets the members
+    as held plus the stored `content`.
+  - Setting `content` is a `TypeError`, and a stored-shape object reaching the writer is refused as script-built.
+  - `fileToBytes` reads bytes through `IScriptValueEvaluation.TryGetFileContent` (object identity).
+  - `WorkflowFile` members are `[JsonRequired]`.
+
 ### 4. Converter (FR-009 to FR-013)
 
 - `Elsa3VariableMapper`:

@@ -44,6 +44,7 @@ public sealed class HttpFormFilesTests
         // The suite's assertions.
         Assert.True(response.StatusCode == HttpStatusCode.Accepted, $"{(int)response.StatusCode}: {body}");
         var json = JsonNode.Parse(body)!;
+        Assert.True(json["count"] is not null, body);
         Assert.Equal(2, json["count"]!.GetValue<int>());
         Assert.Equal("mock-data-xml", json["parsedFormFiles"]![0]!["name"]!.GetValue<string>());
         Assert.Equal(Xml, json["parsedFormFiles"]![0]!["content"]!.GetValue<string>());
