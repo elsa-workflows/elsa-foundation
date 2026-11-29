@@ -146,7 +146,8 @@ describe("Elsa 3 reusable import workbench", () => {
     expect(container.textContent).toContain("Page 1 of 3");
     expect(container.textContent).toContain("Search covers 102 currently loaded exact source versions only.");
 
-    click(button(container, "Next workflow page"));
+    input(container, "Workflow name or source ID", "Workflow 51");
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
     click(checkbox(container, "Select Workflow 51 exact source version 1"));
     await waitFor(() => expect(expandElsa3ReusableSelection).toHaveBeenCalledTimes(1));
 
@@ -155,8 +156,7 @@ describe("Elsa 3 reusable import workbench", () => {
     expect(container.textContent).toContain("Workflow 102");
     expect(container.textContent).toContain("1 exact version selected");
 
-    input(container, "Workflow name or source ID", "");
-    click(button(container, "Next workflow page"));
+    input(container, "Workflow name or source ID", "Workflow 51");
     expect(checkbox(container, "Select Workflow 51 exact source version 1").checked).toBe(true);
   });
 
@@ -213,32 +213,48 @@ describe("Elsa 3 reusable import workbench", () => {
         isReady: true,
         diagnostics: []
       })
-      .mockResolvedValueOnce({
-        collectionHandle: "collection",
-        planId: "plan",
-        requestedSourceVersionIds: [],
-        expandedSourceVersionIds: [],
-        addedDependencySourceVersionIds: [],
-        isReady: true,
-        diagnostics: []
+      .mockImplementationOnce((_context, _collection, _plan, sourceVersionIds) => {
+        const dependencies = sourceVersionIds.includes("source-1") ? ["source-2"] : [];
+        return Promise.resolve({
+          collectionHandle: "collection",
+          planId: "plan",
+          requestedSourceVersionIds: sourceVersionIds,
+          expandedSourceVersionIds: [...new Set([...sourceVersionIds, ...dependencies])],
+          addedDependencySourceVersionIds: dependencies,
+          isReady: true,
+          diagnostics: []
+        });
       });
 
     const container = render(<Elsa3ReusableImportPage context={context} navigate={vi.fn()} />);
     input(container, "Collection ID", "collection");
     click(button(container, "Analyze collection"));
     await waitFor(() => expect(container.querySelectorAll("tbody tr")).toHaveLength(50));
+    click(button(container, "Next workflow page"));
+    const secondPageIds = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")].map(row => {
+      const label = row.querySelector<HTMLInputElement>("input[type=checkbox]")?.getAttribute("aria-label") ?? "";
+      return `source-${label.match(/Workflow (\d+)/)?.[1]}`;
+    });
+    click(button(container, "Previous workflow page"));
     click(checkbox(container, "Select Workflow 1 exact source version 1"));
     await waitFor(() => expect(container.textContent).toContain("Required dependency"));
     expect(checkbox(container, "Select Workflow 2 exact source version 1").checked).toBe(false);
 
+    const expectedRequested = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")]
+      .filter(row => row.dataset.selectionState !== "Required dependency")
+      .filter(row => !row.querySelector<HTMLInputElement>("input[type=checkbox]")?.disabled)
+      .map(row => {
+        const label = row.querySelector<HTMLInputElement>("input[type=checkbox]")?.getAttribute("aria-label") ?? "";
+        return `source-${label.match(/Workflow (\d+)/)?.[1]}`;
+      });
+
     click(button(container, "Select eligible rows on this page"));
     await waitFor(() => expect(expandElsa3ReusableSelection).toHaveBeenCalledTimes(2));
     const bulkRequested = vi.mocked(expandElsa3ReusableSelection).mock.calls[1]?.[3] ?? [];
-    expect(bulkRequested).toContain("source-1");
+    expect(bulkRequested.sort()).toEqual(expectedRequested.sort());
     expect(bulkRequested).not.toContain("source-2");
     expect(bulkRequested).not.toContain("source-3");
-    expect(bulkRequested).not.toContain("source-51");
-    expect(bulkRequested).toHaveLength(48);
+    expect(bulkRequested.some(id => secondPageIds.includes(id))).toBe(false);
   });
 
   it("retries the identical idempotent Apply when receipt lookup is not found", async () => {

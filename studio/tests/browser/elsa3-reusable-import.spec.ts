@@ -70,20 +70,24 @@ test("Elsa 3 import pages exact rows, preserves a valid subset, expands closure,
   await expect(page.getByText("ELS3-REUSABLE-AMBIGUOUS-REFERENCE", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("ELS3-REUSABLE-UNSUPPORTED-REFERENCE", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("ELS3-REUSABLE-UNSUPPORTED-TRIGGER", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("owner-v1 → invalid-cycle-v1 → owner-v1", { exact: true }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Details for invalid-cycle v1" }).click();
+  await expect(page.getByText("Cycle: owner-v1 → invalid-cycle-v1 → owner-v1", { exact: true }).first()).toBeVisible();
+  await workflowSearch.fill("invalid-cycle-v1");
+  await page.locator('summary[aria-label="Details for invalid-cycle v1"]').click();
   await expect(page.getByText(/Node.*reuse-node.*root\.activities\[0\]/).first()).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Select invalid-cycle exact source version 1" })).toBeDisabled();
+  await workflowSearch.fill("");
 
   await page.getByRole("button", { name: "Load next analysis page from 100" }).click();
   await expect(page.getByText("All 102 exact source versions are loaded.")).toBeVisible();
   await workflowSearch.fill("ordinary-v1");
   const ordinaryRow = page.getByRole("row").filter({ hasText: "ordinary-v1" });
-  await ordinaryRow.getByRole("button", { name: "Details for ordinary v1" }).click();
+  await ordinaryRow.locator('summary[aria-label="Details for ordinary v1"]').click();
   await expect(ordinaryRow.getByText("Direct starts", { exact: true })).toBeVisible();
   await workflowSearch.fill("");
 
+  await workflowSearch.fill("owner-v1");
   await page.getByRole("checkbox", { name: "Select owner exact source version 1" }).check();
+  await workflowSearch.fill("");
   await expect(page.getByText("Required dependency")).toBeVisible();
   expect(state.selectionBody).toEqual({
     planId: "plan",
@@ -98,6 +102,7 @@ test("Elsa 3 import pages exact rows, preserves a valid subset, expands closure,
   await expect(collectionId).toHaveValue("collection");
   await page.getByRole("button", { name: "Continue to workflows" }).click();
   await expect(selection).toBeFocused();
+  await workflowSearch.fill("owner-v1");
   await expect(page.getByRole("checkbox", { name: "Select owner exact source version 1" })).toBeChecked();
   expect(state.analysisRequests).toBe(2);
   await page.getByRole("button", { name: "Review exact import" }).click();

@@ -219,6 +219,7 @@
 .elsa3-import-table-container {
   max-width: 100%;
   min-width: 0;
+  overflow-x: auto;
 }
 
 .elsa3-import-table {

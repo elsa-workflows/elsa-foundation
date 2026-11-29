@@ -96,6 +96,12 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 continue;
             }
 
+            if (property.DirectInput is not null)
+            {
+                LowerDirectInput(definition, input, property, diagnostics);
+                continue;
+            }
+
             if (property.Expression is not null)
             {
                 if (isScriptBody?.Invoke(property.Activity, property.PropertyName) == true)
@@ -313,6 +319,51 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             property.Value,
             rewrite.Definition!.Language,
             JsonSerializer.SerializeToElement(rewrite.Definition));
+    }
+
+    private static void LowerDirectInput(
+        Elsa3WorkflowDefinition definition,
+        DiagnosticScope input,
+        ActivityProperty property,
+        List<Elsa3MigrationDiagnostic> diagnostics)
+    {
+        var binding = property.DirectInput!;
+        if (binding.Name is null)
+        {
+            diagnostics.Add(CreateDiagnostic(
+                input,
+                property,
+                Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape,
+                "Elsa 3 Input expression must contain an input object with a non-empty name.",
+                "Reference a declared Elsa 3 workflow input or replace the binding with an explicit expression.",
+                $"{property.JsonPath}.expression.value"));
+            return;
+        }
+
+        var matches = definition.Inputs
+            .Where(workflowInput => string.Equals(workflowInput.Name, binding.Name, StringComparison.Ordinal))
+            .ToArray();
+        if (matches.Length != 1)
+        {
+            var ambiguous = matches.Length > 1;
+            diagnostics.Add(CreateDiagnostic(
+                input,
+                property,
+                ambiguous ? Elsa3ImportDiagnosticCodes.AmbiguousReference : Elsa3ImportDiagnosticCodes.DanglingReference,
+                ambiguous
+                    ? $"Input '{binding.Name}' is declared more than once by this Elsa 3 workflow."
+                    : $"Input '{binding.Name}' is not declared by this Elsa 3 workflow.",
+                ambiguous
+                    ? "Give every Elsa 3 workflow input a unique name before import."
+                    : "Declare the input on this workflow or update the binding to an existing input.",
+                $"{property.JsonPath}.expression.value"));
+            return;
+        }
+
+        property.Activity.AdditionalProperties[property.PropertyName] = CreateArgument(
+            property.Value,
+            "Input",
+            JsonSerializer.SerializeToElement(new { referenceKey = matches[0].Name }));
     }
 
     /// <summary>
@@ -763,6 +814,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     contract.ActivityNodeId.Equals(nodeId, StringComparison.Ordinal) &&
                     contract.PropertyName.Equals(propertyName, StringComparison.OrdinalIgnoreCase));
                 TryReadTypedValue(value, out var memoryId, out var expression);
+                var directInput = TryReadDirectInput(value);
                 var stablePropertyKey = occurrences
                     .FirstOrDefault(occurrence => occurrence.Direction == Elsa3PropertyDirection.Input)?.StablePropertyKey
                     ?? occurrences.FirstOrDefault()?.StablePropertyKey
@@ -779,6 +831,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     value,
                     memoryId,
                     expression,
+                    directInput,
                     inputContract,
                     occurrences);
             }
@@ -815,6 +868,26 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 Value = expressionValue.GetString() ?? string.Empty,
             };
         }
+    }
+
+    private static DirectInputBinding? TryReadDirectInput(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object ||
+            !value.TryGetProperty("expression", out var expression) ||
+            expression.ValueKind != JsonValueKind.Object ||
+            !expression.TryGetProperty("type", out var type) ||
+            type.ValueKind != JsonValueKind.String ||
+            !string.Equals(type.GetString(), "Input", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        if (!expression.TryGetProperty("value", out var input) ||
+            input.ValueKind != JsonValueKind.Object ||
+            !input.TryGetProperty("name", out var name) ||
+            name.ValueKind != JsonValueKind.String ||
+            string.IsNullOrWhiteSpace(name.GetString()))
+            return new DirectInputBinding(null);
+
+        return new DirectInputBinding(name.GetString());
     }
 
     /// <summary>
@@ -1074,8 +1147,11 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         JsonElement Value,
         string? MemoryReferenceId,
         Elsa3Expression? Expression,
+        DirectInputBinding? DirectInput,
         Elsa3PropertyContract? InputContract,
         IReadOnlyList<Elsa3MemoryOccurrence> Occurrences);
+
+    private sealed record DirectInputBinding(string? Name);
 
     /// <summary>The caller's diagnostic metadata (input kind, source name, plan item, …) and the definition id.</summary>
     private sealed record DiagnosticScope(IReadOnlyDictionary<string, string> Metadata, string DefinitionId);
