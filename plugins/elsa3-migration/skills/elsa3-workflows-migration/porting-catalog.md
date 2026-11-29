@@ -202,7 +202,7 @@ public string Currency { get; set; } = "EUR";
    property the same default in C# as in `DefaultValue`.
 3. Mark inputs the activity cannot run without with `[Required]` from `Elsa.Activities.Runtime.Core.Attributes`. The
    .NET `System.ComponentModel.DataAnnotations.RequiredAttribute` compiles too but Elsa 4 ignores it. An input with a
-   default is optional: never mark it `[Required]`, or publishing refuses the activity.
+   `DefaultValue` is optional: never mark it `[Required]`, or publishing refuses every workflow that uses the activity.
 4. An Elsa 3 `UIHandler` or `DefaultValueProvider` becomes `OptionsProvider` on `[ActivityInput]`, or a static default.
    Decide per input.
 5. Keep the input names: the converted workflows bind values to them by name.
