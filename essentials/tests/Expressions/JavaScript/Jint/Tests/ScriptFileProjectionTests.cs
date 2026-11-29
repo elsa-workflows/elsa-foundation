@@ -119,6 +119,22 @@ public sealed class ScriptFileProjectionTests
         Assert.Equal("Qg==", written[1].GetProperty("content").GetString());
     }
 
+    [Theory]
+    // Another file with the same visible members: the container is changed, and written with that file's bytes.
+    [InlineData("variables.files[0] = variables.other; return 1;", 0)]
+    [InlineData("variables.files.reverse(); return 1;", 1)]
+    public async Task A_container_holding_another_file_is_changed(string source, int index)
+    {
+        // "b.txt" has the same name, fileName, contentType and length as the second file, but other bytes.
+        const string twins = """[{"name":"b","fileName":"b.txt","contentType":"text/plain","length":1,"content":"Qg=="},{"name":"b","fileName":"b.txt","contentType":"text/plain","length":1,"content":"Qw=="}]""";
+        var session = new MultiSession(new() { ["files"] = twins, ["other"] = """{"name":"b","fileName":"b.txt","contentType":"text/plain","length":1,"content":"RA=="}""" });
+
+        await RunAsync(source, session);
+
+        var written = Assert.Single(session.Writes).Value!.Value;
+        Assert.Equal(index == 0 ? "RA==" : "Qw==", written[0].GetProperty("content").GetString());
+    }
+
     [Fact]
     public async Task A_sparse_array_with_a_huge_length_fails_without_allocating_it()
     {
@@ -166,6 +182,11 @@ public sealed class ScriptFileProjectionTests
     private static async Task<(Session Session, JsonElement? Result)> RunAsync(string source, string variable = "upload", string value = File)
     {
         var session = new Session(variable, value);
+        return (session, await RunAsync(source, session));
+    }
+
+    private static async Task<JsonElement?> RunAsync(string source, IScriptVariableSession session)
+    {
         var services = new ServiceCollection();
         new JintFeature().ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
@@ -175,7 +196,20 @@ public sealed class ScriptFileProjectionTests
         {
             Variables = session
         });
-        return (session, result.Value);
+        return result.Value;
+    }
+
+    private sealed class MultiSession(Dictionary<string, string> values) : IScriptVariableSession
+    {
+        public List<(string Name, JsonElement? Value)> Writes { get; } = [];
+        public IReadOnlyList<string> CandidateNames { get; } = [.. values.Keys];
+        public bool HasReadProtectedValue => false;
+        public bool IsReadOnly(string name) => false;
+
+        public ExpressionVariableRead Read(string name) =>
+            values.TryGetValue(name, out var json) ? ExpressionVariableRead.Present(JsonSerializer.Deserialize<JsonElement>(json)) : ExpressionVariableRead.Missing;
+
+        public void Write(string name, JsonElement? written) => Writes.Add((name, written?.Clone()));
     }
 
     private sealed class Session(string variable, string value) : IScriptVariableSession

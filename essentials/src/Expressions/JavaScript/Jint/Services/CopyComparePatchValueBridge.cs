@@ -55,6 +55,9 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         // apart from the origin it is written from, so an unchanged file compares equal and still leaves with its bytes.
         private readonly Dictionary<ObjectInstance, JsonElement> _files = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<ObjectInstance, JsonElement> _comparisons = new(ReferenceEqualityComparer.Instance);
+        // Where each file a value holds was entered: a value is unchanged only while every slot still holds that very file,
+        // since the projection cannot tell two files with the same visible members apart.
+        private readonly Dictionary<ObjectInstance, List<(JsValue[] Path, ObjectInstance File)>> _fileSlots = new(ReferenceEqualityComparer.Instance);
         // The markers standing for a changed file: their members are as the script holds them, still carrying undefined and
         // infinity markers, so they are written member by member (FileMarker).
         private readonly HashSet<string> _fileMarkers = new(StringComparer.Ordinal);
@@ -643,7 +646,45 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                 unchanged = SameJavaScriptValue(origin, document.RootElement, null);
             }
 
+            if (unchanged && _fileSlots.TryGetValue(instance, out var slots))
+                unchanged = slots.All(slot => ReferenceEquals(Resolve(instance, slot.Path), slot.File));
             return unchanged;
+        }
+
+        // The value at a path of own data properties, or null when a step is missing or an accessor (no script code runs).
+        private static ObjectInstance? Resolve(ObjectInstance root, JsValue[] path)
+        {
+            JsValue current = root;
+            foreach (var key in path)
+            {
+                if (current is not ObjectInstance instance)
+                    return null;
+                var descriptor = instance.GetOwnProperty(key);
+                if (descriptor == PropertyDescriptor.Undefined || descriptor.IsAccessorDescriptor())
+                    return null;
+                current = descriptor.Value;
+            }
+
+            return current as ObjectInstance;
+        }
+
+        // The file slots of a value Create just built: itself when it is a file, else those recorded for it.
+        private IEnumerable<(JsValue[] Path, ObjectInstance File)> SlotsOf(JsValue value)
+        {
+            if (value is not ObjectInstance instance)
+                return [];
+            if (_files.ContainsKey(instance))
+                return [([], instance)];
+            return _fileSlots.TryGetValue(instance, out var slots) ? slots : [];
+        }
+
+        private void AddSlots(ref List<(JsValue[] Path, ObjectInstance File)>? slots, JsValue key, JsValue child)
+        {
+            foreach (var (path, file) in SlotsOf(child))
+            {
+                slots ??= [];
+                slots.Add(([key, .. path], file));
+            }
         }
 
         private JsValue Create(JsonElement element, string path) => Create(element, path, out _);
@@ -674,15 +715,22 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                 case JsonValueKind.Object:
                 {
                     var value = _engine.Intrinsics.Object.Construct(Arguments.Empty);
+                    List<(JsValue[] Path, ObjectInstance File)>? slots = null;
                     foreach (var property in element.EnumerateObject())
                     {
-                        value.DefineOwnProperty(property.Name, new PropertyDescriptor(Create(property.Value, ValuePaths.Member(path, property.Name), out var memberHoldsFile), writable: true, enumerable: true, configurable: true));
+                        var member = Create(property.Value, ValuePaths.Member(path, property.Name), out var memberHoldsFile);
+                        value.DefineOwnProperty(property.Name, new PropertyDescriptor(member, writable: true, enumerable: true, configurable: true));
                         holdsFile |= memberHoldsFile;
+                        if (memberHoldsFile)
+                            AddSlots(ref slots, new JsString(property.Name), member);
                     }
 
                     _origins[value] = element;
                     if (holdsFile)
+                    {
                         _comparisons[value] = Project(element);
+                        _fileSlots[value] = slots!;
+                    }
                     _originPaths[value] = path;
                     return value;
                 }
@@ -691,18 +739,24 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                     // Built from its items, as an array literal is (#6221): an array filled index by index through
                     // DefineOwnProperty loses elements in Jint's slice whenever the start is above 0.
                     var items = new JsValue[element.GetArrayLength()];
+                    List<(JsValue[] Path, ObjectInstance File)>? slots = null;
                     var index = 0;
                     foreach (var item in element.EnumerateArray())
                     {
                         items[index] = Create(item, ValuePaths.Index(path, index), out var itemHoldsFile);
                         holdsFile |= itemHoldsFile;
+                        if (itemHoldsFile)
+                            AddSlots(ref slots, new JsString(index.ToString(CultureInfo.InvariantCulture)), items[index]);
                         index++;
                     }
 
                     var value = new JsArray(_engine, items);
                     _origins[value] = element;
                     if (holdsFile)
+                    {
                         _comparisons[value] = Project(element);
+                        _fileSlots[value] = slots!;
+                    }
                     _originPaths[value] = path;
                     return value;
                 }
