@@ -1,7 +1,7 @@
 # Elsa 3 Send HTTP Request → Elsa 4: what converts faithfully and what stays with the author
 
 This analysis covers `Elsa.SendHttpRequest` and `Elsa.FlowSendHttpRequest` (Elsa 3.6.3) and their Elsa 4
-counterpart `Elsa.Http.SendHttpRequest`. It follows the faithful-or-refuse policy: the converter either produces an
+counterpart, the Elsa 4 `SendHttpRequest` (`Elsa.Activities.Http.Activities.SendHttpRequest`). It follows the faithful-or-refuse policy: the converter either produces an
 Elsa 4 workflow that behaves as the Elsa 3 one did, or refuses with guidance the author can act on.
 
 Sources:
@@ -222,7 +222,11 @@ goes out as `Accept: application/json, text/plain`.
 Elsa 4 `RequestHeaders` is `IDictionary<string,string>`, one string per header, added with
 `TryAddWithoutValidation`.
 
-The converter accepts a literal map whose values are all scalars or one-element arrays. It refuses:
+The normalizer accepts a literal map whose values are all scalars or one-element arrays. It keeps the Elsa 3
+declaration (`HttpHeaders`, a map of string arrays), though, and the value-flow lowerer's type check runs on literals
+too, so such a map appears to be refused with `VF-IMP-008` (item 4) while it is declared `HttpHeaders`. This was read
+from the code, not checked by running the converter; the response-headers path avoids it by re-declaring the value as
+`Object`. The normalizer refuses:
 
 - any script, Liquid or Variable source, even one that returns one string per header;
 - a static map in `Object` syntax (only the `Literal` expression type is read; the response-headers path, by
@@ -247,8 +251,8 @@ most headers but not for `User-Agent` (space-separated) or `Cookie`, and does no
 
 **Finding:** `Property 'RequestHeaders' declares type 'HttpHeaders', but the target member requires '…'.` The
 lowerer raises this one for scripts and variables alike: its "script declared as" variant applies only to an untyped
-single-value member, and `RequestHeaders` is a dictionary. 16 findings, presumably on the item 3 nodes whose source is a script or a variable (the dry
-run's per-node overlap was not checked).
+single-value member, and `RequestHeaders` is a dictionary. 16 findings, presumably on item 3 nodes whose source is a script or a variable, and possibly on literal
+`HttpHeaders`-declared maps (the dry run's per-node overlap was not checked). Item 3's runtime change covers both.
 
 This is item 3 seen from the value-flow lowerer: the declared Elsa 3 type (`string[]` values) does not match the
 Elsa 4 member (`string` values). With item 3's runtime change the member becomes a string-array map, the declaration
