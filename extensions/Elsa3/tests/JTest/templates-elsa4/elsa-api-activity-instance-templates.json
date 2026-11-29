@@ -8,7 +8,7 @@
         "templates": [
             {
                 "name": "elsa-activity-instance-get",
-                "description": "Gets the activity instance. Elsa 4: Elsa 4 exposes activity input and output values only as diagnostic snapshot trees, not as plain JSON; until a plain value read exists (value-capture initiative #5647) activityState and outputs are not supplied.",
+                "description": "Gets the activity instance. Elsa 4: activityState holds the activity's inputs and outputs its outputs, each read as plain JSON through the value payload read with format=plain (spec 1249). A value whose snapshot is truncated or redacted is refused there and is absent here.",
                 "params": {
                     "baseUrl": {
                         "type": "string",
@@ -71,20 +71,69 @@
                             "status": "{{ $.activityStatusMap['{{ $.this.body.status }}'] }}",
                             "id": "{{ $.this.body.activityExecutionId }}",
                             "startedAt": "{{ $.this.body.startedAt }}",
-                            "completedAt": "{{ $.this.body.completedAt }}"
+                            "completedAt": "{{ $.this.body.completedAt }}",
+                            "snapshots": "{{ $.this.body.valueSnapshots }}",
+                            "activityState": {},
+                            "outputs": {}
                         }
+                    },
+                    {
+                        "type": "for",
+                        "name": "Read the ActivityInput values as plain JSON",
+                        "items": "{{ $.snapshots[?(@.subject == 'ActivityInput' && @.accessState == 'resolutionAvailable')] }}",
+                        "steps": [
+                            {
+                                "type": "http",
+                                "name": "Execute endpoint: value payload, plain (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload?format=plain",
+                                "method": "GET",
+                                "headers": [
+                                    {
+                                        "name": "Authorization",
+                                        "value": "{{$.authHeader}}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.activityState.{{ $.item.name }}": "{{ $.this.body.payload }}"
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        "type": "for",
+                        "name": "Read the ActivityOutput values as plain JSON",
+                        "items": "{{ $.snapshots[?(@.subject == 'ActivityOutput' && @.accessState == 'resolutionAvailable')] }}",
+                        "steps": [
+                            {
+                                "type": "http",
+                                "name": "Execute endpoint: value payload, plain (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload?format=plain",
+                                "method": "GET",
+                                "headers": [
+                                    {
+                                        "name": "Authorization",
+                                        "value": "{{$.authHeader}}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.outputs.{{ $.item.name }}": "{{ $.this.body.payload }}"
+                                }
+                            }
+                        ]
                     }
                 ],
                 "output": {
                     "status": "{{ $.status }}",
                     "id": "{{ $.id }}",
                     "startedAt": "{{ $.startedAt }}",
-                    "completedAt": "{{ $.completedAt }}"
+                    "completedAt": "{{ $.completedAt }}",
+                    "activityState": "{{ $.activityState }}",
+                    "outputs": "{{ $.outputs }}"
                 }
             },
             {
                 "name": "elsa-activity-instance-find",
-                "description": "Finds and activity instance by id in the specified workflow instance. Elsa 4: the first execution of the node whose id equals the activity id or ends with ':' and it. Elsa 4 exposes activity input and output values only as diagnostic snapshot trees, not as plain JSON; until a plain value read exists (value-capture initiative #5647) activityState and outputs are not supplied.",
+                "description": "Finds and activity instance by id in the specified workflow instance. Elsa 4: the first execution of the node whose id equals the activity id or ends with ':' and it. activityState and outputs come from elsa-activity-instance-get.",
                 "params": {
                     "baseUrl": {
                         "type": "string",
@@ -179,7 +228,9 @@
                             "startedAt": "{{ $.this.startedAt }}",
                             "completedAt": "{{ $.this.completedAt }}",
                             "status": "{{ $.this.status }}",
-                            "id": "{{ $.this.id }}"
+                            "id": "{{ $.this.id }}",
+                            "activityState": "{{ $.this.activityState }}",
+                            "outputs": "{{ $.this.outputs }}"
                         }
                     }
                 ],
@@ -187,7 +238,9 @@
                     "status": "{{ $.status }}",
                     "id": "{{ $.id }}",
                     "startedAt": "{{ $.startedAt }}",
-                    "completedAt": "{{ $.completedAt }}"
+                    "completedAt": "{{ $.completedAt }}",
+                    "activityState": "{{ $.activityState }}",
+                    "outputs": "{{ $.outputs }}"
                 }
             },
             {

@@ -14,6 +14,7 @@
         }
     },
     "dispatchWaitTimeMilliseconds": 60000,
+    "undeclaredOutcomeStatusCode": 200,
     "awaitedDispatch": {
         "httpStatusCode": 200,
         "rootStatus": "Running",

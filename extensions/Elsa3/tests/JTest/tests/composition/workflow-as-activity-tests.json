@@ -78,7 +78,7 @@
                     "name": "unknown",
                     "case": {
                         "expectedOutcome": "unknown_outcome",
-                        "expectedStatusCode": 200,
+                        "expectedStatusCode": "{{ $.env.undeclaredOutcomeStatusCode }}",
                         "description": "200 is returned; that is not any explicit status code that the workflow returns. Reason being: no HTTP responses are executed because the unknown outcome is not handled by root workflow"
                     }
                 }

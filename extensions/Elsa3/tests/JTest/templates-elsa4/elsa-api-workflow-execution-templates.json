@@ -401,7 +401,7 @@
             },
             {
                 "name": "elsa-get-workflow-instance-variables",
-                "description": "Gets the variables the workflow instance keeps, keyed by variable id; a variable the instance does not keep is absent. Elsa 4: Elsa 4 exposes workflow outputs and variable values only as diagnostic snapshot trees, not as plain JSON; until a plain value read exists (value-capture initiative #5647) this template does not supply them.",
+                "description": "Gets the variables the workflow instance keeps, keyed by variable key; a variable the instance does not keep is absent. Elsa 4: each variable's current value is read as plain JSON through the variable-write payload read with format=plain (spec 1249); a value whose snapshot is truncated or redacted is refused there and is absent here.",
                 "params": {
                     "baseUrl": {
                         "type": "string",
@@ -420,22 +420,58 @@
                 },
                 "steps": [
                     {
-                        "type": "assert",
-                        "name": "Values not readable as plain JSON on Elsa 4",
+                        "type": "http",
+                        "name": "Execute endpoint: instance variables (Elsa 4)",
+                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/variables",
+                        "method": "GET",
+                        "headers": [
+                            {
+                                "name": "Authorization",
+                                "value": "{{$.authHeader}}"
+                            }
+                        ],
                         "assert": [
                             {
                                 "op": "equals",
-                                "actualValue": "snapshot tree",
-                                "expectedValue": "plain JSON",
-                                "description": "blocked: value capture - Elsa 4 has no plain-JSON read for variables"
+                                "actualValue": "{{$.this.status}}",
+                                "expectedValue": 200
+                            }
+                        ],
+                        "save": {
+                            "summaries": "{{ $.this.body }}",
+                            "variables": {}
+                        }
+                    },
+                    {
+                        "type": "for",
+                        "name": "Read each captured variable value as plain JSON",
+                        "items": "{{ $.summaries[?(@.value.state == 'captured')] }}",
+                        "steps": [
+                            {
+                                "type": "http",
+                                "name": "Execute endpoint: variable write payload, plain (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/variable-writes/{{ $.item.value.payloadRef.entryId }}/payload?value={{ $.item.value.payloadRef.value }}&format=plain",
+                                "method": "GET",
+                                "headers": [
+                                    {
+                                        "name": "Authorization",
+                                        "value": "{{$.authHeader}}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.variables.{{ $.item.variableKey }}": "{{ $.this.body.payload }}"
+                                }
                             }
                         ]
                     }
-                ]
+                ],
+                "output": {
+                    "variables": "{{ $.variables }}"
+                }
             },
             {
                 "name": "elsa-get-workflow-instance-input-output",
-                "description": "Gets the workflow instance's input and output, keyed by input and output name. Elsa 4: Elsa 4 exposes workflow outputs and variable values only as diagnostic snapshot trees, not as plain JSON; until a plain value read exists (value-capture initiative #5647) this template does not supply them.",
+                "description": "Gets the workflow instance's input and output, keyed by input and output name. Elsa 4: the outputs are read with format=plain (spec 1249), which repeats each output's name on its entry; each plain value is saved under that name. An output whose snapshot is truncated or redacted has no value and is absent here. Elsa 4 has no read for workflow input, so input is not supplied.",
                 "params": {
                     "baseUrl": {
                         "type": "string",
@@ -454,18 +490,52 @@
                 },
                 "steps": [
                     {
-                        "type": "assert",
-                        "name": "Values not readable as plain JSON on Elsa 4",
+                        "type": "http",
+                        "name": "Execute endpoint: workflow instance, plain outputs (Elsa 4)",
+                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}?format=plain",
+                        "method": "GET",
+                        "headers": [
+                            {
+                                "name": "Authorization",
+                                "value": "{{$.authHeader}}"
+                            }
+                        ],
                         "assert": [
                             {
                                 "op": "equals",
-                                "actualValue": "snapshot tree",
-                                "expectedValue": "plain JSON",
-                                "description": "blocked: value capture - Elsa 4 has no plain-JSON read for input, output"
+                                "actualValue": "{{$.this.status}}",
+                                "expectedValue": 200
+                            }
+                        ],
+                        "save": {
+                            "outputs": "{{ $.this.body.outputs }}",
+                            "output": {}
+                        }
+                    },
+                    {
+                        "type": "for",
+                        "name": "Key each plain output value by its name",
+                        "items": "{{ $.outputs.* }}",
+                        "steps": [
+                            {
+                                "type": "assert",
+                                "name": "Save the output",
+                                "assert": [
+                                    {
+                                        "op": "exists",
+                                        "actualValue": "{{ $.item.name }}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.output.{{ $.item.name }}": "{{ $.item.value }}"
+                                }
                             }
                         ]
                     }
-                ]
+                ],
+                "output": {
+                    "output": "{{ $.output }}"
+                }
             },
             {
                 "name": "elsa-count-workflow-instances",
