@@ -51,7 +51,7 @@ refusal or a warning. The `201`/`409` connections were refused too, until the st
 | 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for nonempty JSON responses (decided: convert, with a warning) | converter | M |
 | 6b | `Result` captured | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | No; the author reads the other outputs | converter (guidance) | S |
 | 7 | Non-2xx without expected codes | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` (warning) | Warning is mostly noise; narrow it | converter | S |
-| 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is dropped with only a warning (decided: fold a script, refuse a literal token) | converter (the fold depends on item 3's runtime change) | M |
+| 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is dropped with only a warning (decided: fold a script, refuse a literal token) | converter (the fold depends on item 3's converter narrowing; on its runtime change only for multi-value or `HttpHeaders`-declared headers) | M |
 | 9 | `DisableAuthorizationHeaderValidation` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` (warning) | Narrow: raise only when a script `Authorization` is folded in and validation was on | converter | S |
 
 Sizes: S is up to a day including tests, M is two to four days, L is more than a week.
@@ -173,8 +173,9 @@ string pass-through above.
 JSON standard, and a receiver that compares bytes is rare. This is a converter change plus the runtime precondition
 above, with a behaviour warning only when the script may produce dates.
 
-**Size:** M (expression inputs that honour a conversion, detect declared/expected object result, emit the conversion,
-publish-time check, integration test that posts and compares the received body).
+**Size:** M (expression and whole-variable inputs that honour a conversion, string pass-through, a lowerer result
+type that publication accepts when `JsonString` is bound, detect declared/expected object result, emit the
+conversion, publish-time check, integration test that posts and compares the received body).
 
 ### 2c. Object content with any other content type
 
@@ -220,6 +221,8 @@ Elsa 4 `RequestHeaders` is `IDictionary<string,string>`, one string per header, 
 The converter accepts a literal map whose values are all scalars or one-element arrays. It refuses:
 
 - any script, Liquid or Variable source, even one that returns one string per header;
+- a static map in `Object` syntax (only the `Literal` expression type is read; the response-headers path, by
+  contrast, reads an `Object` expression as a static map);
 - a literal header with several values.
 
 **Faithful mapping:** the same shape as the response-headers fix that already landed for `WriteHttpResponse.Headers`
@@ -227,7 +230,7 @@ The converter accepts a literal map whose values are all scalars or one-element 
 `SendHttpRequest.RequestHeaders` to `IDictionary<string,string[]>` with that converter, and add each header with
 `TryAddWithoutValidation(name, values)`. .NET then sends several values the way Elsa 3 did. The converter then:
 
-- carries a literal map unchanged (arrays included);
+- carries a literal or `Object`-syntax static map unchanged (arrays included), as the response-headers path does;
 - carries a script declared `HttpHeaders` or `Object` and lets Elsa 4 convert the result at run time, as it already
   does for response headers.
 
@@ -391,8 +394,9 @@ behaves as Elsa 3's header did. The connection still wins when bound. Fold `Auth
   return Object.assign({}, h, a != null && String(a).trim() ? { Authorization: String(a) } : {});`
   (a literal header map takes the place of `h`'s function). Wrapping a raw body would lose a bare-expression body
   such as `'Bearer ' + getToken()`: it has no `return`, so the function yields `undefined` and the header is dropped.
-  This needs both sources to be JavaScript or literal (Liquid would need its own rule) and depends on item 3
-  accepting scripts.
+  This needs both sources to be JavaScript or literal (Liquid would need its own rule). It depends on item 3's
+  converter narrowing (accepting a script header map); it needs item 3's runtime change only when the headers have
+  several values or are declared `HttpHeaders`.
 
 Byte-level: `AuthenticationHeaderValue.Parse(...).ToString()` normalizes whitespace (`Bearer  abc` → `Bearer abc`);
 Elsa 4 sends the value as written. Receivers do not distinguish these.
@@ -411,7 +415,8 @@ connections. Options:
 Recommendation: A for script values (the credential already came from somewhere else at run time), B for a literal
 token (a credential written into the definition should not be carried forward silently).
 
-**Size:** M for A (depends on item 3), S for B.
+**Size:** M for A (depends on item 3's converter narrowing, and on its runtime change for multi-value or
+`HttpHeaders`-declared headers), S for B.
 
 ## 9. `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED`
 
@@ -450,10 +455,12 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
 1. **Request headers and authorization** (items 3, 4, 8, 9). Elsa 4 runtime: `RequestHeaders` as a string-array map
    with the single-or-array converter. Converter: carry literal and `HttpHeaders`/`Object` script maps; fold a script
    `Authorization` into the headers and refuse a literal token; narrow the authorization warnings. Largest single reduction in findings
-   (20 + 16, and the two authorization warnings except on nodes with a folded script value).
+   (20 + 16, and the two authorization warnings except on nodes with a folded script value, where the warning is kept,
+   or a literal token, which becomes a refusal).
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body; expression and whole-variable inputs honour an
    authored `JsonString` conversion, which passes a string value through unchanged. Converter: carry
-   String-typed computed content for JSON, text and XML types, refuse String content for form and binary types, and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types; split the
+   String-typed computed content for JSON, text and XML types, refuse String content for form and binary types, and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
+   for that binding (today the lowerer keeps the Elsa 3 `Object` declaration, which publication refuses); split the
    refusal guidance for form, binary and computed content types.
 3. **Response reading** (item 6, and item 7's narrowing). Capture `ResponseBody` with a `Json` conversion for an
    Object-typed `ParsedContent` capture, with the behaviour warning; sharper `Result` guidance.
