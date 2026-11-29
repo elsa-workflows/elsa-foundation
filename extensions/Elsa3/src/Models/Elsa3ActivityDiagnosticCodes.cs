@@ -139,9 +139,6 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string BulkDispatchChildResultRead = "ELS3-ACTIVITY-BULK-DISPATCH-CHILD-RESULT-READ";
 
-    /// <summary>HttpEndpoint.ParsedContent: Elsa 4 does not parse form posts, and text becomes a string.</summary>
-    public const string FormPostNotParsed = "ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED";
-
     /// <summary>HttpEndpoint.RequestSizeLimit: an oversized request has no outcome in Elsa 4.</summary>
     public const string RequestSizeNoOutcome = "ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME";
 

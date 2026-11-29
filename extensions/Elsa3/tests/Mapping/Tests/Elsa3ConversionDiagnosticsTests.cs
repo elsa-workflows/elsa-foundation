@@ -43,7 +43,6 @@ public sealed class Elsa3ConversionDiagnosticsTests
     /// <summary>The behaviour warnings plain workflows raise; the two reusable-outcome warnings are spec 236 US4's.</summary>
     public static TheoryData<string> WarningCases() =>
     [
-        Elsa3ActivityDiagnosticCodes.FormPostNotParsed,
         Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome,
         Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle,
         Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
@@ -220,11 +219,8 @@ public sealed class Elsa3ConversionDiagnosticsTests
     {
         switch (code)
         {
-            case Elsa3ActivityDiagnosticCodes.FormPostNotParsed:
             case Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome:
-                var endpoint = code == Elsa3ActivityDiagnosticCodes.FormPostNotParsed
-                    ? Activity("node", "Elsa.HttpEndpoint", ("path", Literal("/x")), ("parsedContent", Captured("body")))
-                    : Activity("node", "Elsa.HttpEndpoint", ("path", Literal("/x")), ("requestSizeLimit", Literal("1024", "Int64")));
+                var endpoint = Activity("node", "Elsa.HttpEndpoint", ("path", Literal("/x")), ("requestSizeLimit", Literal("1024", "Int64")));
                 endpoint.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
                 return Sequence("root", endpoint);
             case Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle:

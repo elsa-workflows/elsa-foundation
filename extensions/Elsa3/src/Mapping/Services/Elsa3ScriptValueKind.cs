@@ -17,4 +17,7 @@ public enum Elsa3ScriptValueKind
 
     /// <summary>A .NET list or dictionary, wrapped with JavaScript array or object behaviour.</summary>
     Collection,
+
+    /// <summary>An uploaded file (<c>FormFile</c>, <c>IFormFile</c>): an Elsa 4 <c>File</c> value with the same member names (spec 1247).</summary>
+    File,
 }

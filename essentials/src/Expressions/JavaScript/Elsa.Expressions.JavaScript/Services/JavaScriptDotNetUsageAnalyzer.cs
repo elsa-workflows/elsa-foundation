@@ -43,6 +43,9 @@ internal sealed class JavaScriptDotNetUsageAnalyzer(IEnumerable<JavaScriptHostFu
     /// .NET members of a list or dictionary with no JavaScript counterpart: in Elsa 3 <c>items.Count</c> was the count,
     /// in Elsa 4 it reads <c>undefined</c>.
     /// </summary>
+    // The IFormFile members an Elsa 4 File value carries under the same camelCase name (spec 1247 D1).
+    private static readonly HashSet<string> FileMembers = new(StringComparer.Ordinal) { "name", "fileName", "contentType", "length" };
+
     private static readonly HashSet<string> DotNetCollectionMembers = new(StringComparer.Ordinal)
     {
         "Count", "Keys", "Values", "Capacity", "Comparer", "IsReadOnly", "IsFixedSize", "IsSynchronized", "SyncRoot",
@@ -190,9 +193,14 @@ internal sealed class JavaScriptDotNetUsageAnalyzer(IEnumerable<JavaScriptHostFu
         {
             if (KnownKind(member.Object) is { } kind)
             {
-                // A list or dictionary answered property reads like a JavaScript value, except its .NET members; anything
-                // else had no JSON member.
-                if (kind != JavaScriptDotNetValueKind.Collection || MemberName(member) is { } read && DotNetCollectionMembers.Contains(read))
+                // A list or dictionary answered property reads like a JavaScript value, except its .NET members; a file
+                // keeps the members an Elsa 4 File value has (spec 1247); anything else had no JSON member.
+                if (kind == JavaScriptDotNetValueKind.File)
+                {
+                    if (MemberName(member) is not { } fileMember || !FileMembers.Contains(fileMember))
+                        AddKnown(member, kind);
+                }
+                else if (kind != JavaScriptDotNetValueKind.Collection || MemberName(member) is { } read && DotNetCollectionMembers.Contains(read))
                     AddKnown(member, kind);
                 else if (member.Computed)
                     Visit(member.Property);
@@ -278,6 +286,8 @@ internal sealed class JavaScriptDotNetUsageAnalyzer(IEnumerable<JavaScriptHostFu
                     $"JavaScript uses a member of a GUID in '{Quote(node)}'. Elsa 3 handed scripts a .NET Guid; Elsa 4 gives its canonical text. Only toString() with no arguments returns the same text. {JsonGuidance}",
                 JavaScriptDotNetValueKind.Collection =>
                     $"JavaScript invokes a .NET member of a list or dictionary in '{Quote(node)}'. In Elsa 4 the value is a JSON array or object, with the JavaScript members only. {JsonGuidance}",
+                JavaScriptDotNetValueKind.File =>
+                    $"JavaScript uses a member of an uploaded file in '{Quote(node)}' that an Elsa 4 File does not have. A File is JSON with name, fileName, contentType and length; read its bytes with fileToBytes(file), for example bytesToString(fileToBytes(file)).",
                 _ =>
                     $"JavaScript uses a member of a value that was a live .NET object in Elsa 3, in '{Quote(node)}'. {JsonGuidance}",
             }));

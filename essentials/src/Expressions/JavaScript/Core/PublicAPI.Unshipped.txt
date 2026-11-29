@@ -98,6 +98,7 @@ Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetUsageContext.KnownVal
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetUsageContext.KnownValues.init -> void
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetValueKind
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetValueKind.Collection = 2 -> Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetValueKind
+Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetValueKind.File = 3 -> Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetValueKind
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetValueKind.Guid = 1 -> Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetValueKind
 Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetValueKind.Object = 0 -> Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetValueKind
 override Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptDotNetUsage.Equals(object? obj) -> bool
