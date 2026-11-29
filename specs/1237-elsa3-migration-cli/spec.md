@@ -30,7 +30,8 @@ the run leaves behind are in the output folder: `report.json`, `report.html` and
 
 The report is the product. It is complete without an AI reading it. It is redacted, so it can be handed to an AI model
 provider: codes, JSON paths, type names, function names and definition identities, never a literal value or a script
-body from the user's definitions or settings.
+body from the user's definitions or settings. Publish findings are the exception: they carry Elsa 4's own message
+(FR-019, Q14).
 
 **Example.** An export holds 40 Elsa 3 definitions. Three use `Acme.Activities.SendInvoice`, a custom activity, and
 one calls `formatIban()`, a JavaScript global the user registered in Elsa 3. The engineer runs `inventory` from their
@@ -173,7 +174,8 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
 **Acceptance Scenarios**:
 
 1. **Given** any run, **When** `report.json` is written, **Then** it validates against the report schema of its
-   `schemaVersion`. No sentinel string from the definitions or the settings appears in it or in `report.html`.
+   `schemaVersion`. No sentinel string from the definitions or the settings appears in it or in `report.html`,
+   except in an Elsa 4 message a publish finding carries (Q14).
 2. **Given** `report.json`, **When** `report.html` is rendered, **Then** it shows the same data and nothing more, and
    opens offline.
 
@@ -384,7 +386,8 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
   leading code becomes the finding's code, and a quoted node id its `nodeId`). Identities are allowed: definition ids and names,
   including the id of a referenced definition such as a dispatch target, type names, function names, setting keys,
   and member names: input, output, variable and property names, including a literal key that names a target member
-  or a dispatch target's input, because JSON paths carry them anyway. Redaction is the only mode.
+  or a dispatch target's input, because JSON paths carry them anyway. Redaction, with the publish-finding exception
+  above, is the only mode; `redacted: true` means exactly that.
 - **FR-020**: `report.json` MUST carry an integer `schemaVersion`, starting at 1, and conform to the schema this
   specification publishes. Removing a field, or changing its meaning, increments the version. Adding a field does not.
 - **FR-021**: `report.html` MUST be a single self-contained file that renders exactly the data in `report.json`, with
@@ -460,7 +463,8 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
 - **SC-004 - Loadable output**: The migration host, with JSON workflow and activity reconciliation over a run's
   `migrated/`, loads every exported reusable and workflow, including a workflow that pins an older reusable version,
   and also when the run exported no reusable or no workflow.
-- **SC-005 - Redaction**: The sentinel test finds no sentinel in `report.json` or `report.html`.
+- **SC-005 - Redaction**: The sentinel test finds no sentinel in `report.json` or `report.html` outside the Elsa 4
+  message of a publish finding (Q14).
 - **SC-006 - Determinism**: Two runs over the same input produce byte-identical `report.json` and `migrated/`.
 - **SC-007 - Assess resolves**: With the fixture feature project, `assess` clears every finding that names one of the
   project's components, except that a value-only read of a function the project now provides becomes

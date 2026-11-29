@@ -70,7 +70,8 @@ execution starts. Data Protection is replaced with an ephemeral key ring.
 
 The report names identities only: definition ids and names, version ids, codes, paths, node ids, feature names and
 component names (activity types, function names, variable types, storage drivers). It never copies a literal, a script,
-a variable value or a setting value (`report.redacted` is always `true`):
+a variable value or a setting value (`report.redacted` is always `true`), except in the Elsa 4 message of a publish
+finding (below):
 
 - converter messages are written without input text;
 - a code the converter does not own (an Elsa 4 publication code, for example) gets the code table's fixed text instead

@@ -70,9 +70,9 @@ internal sealed class ImportedWorkflowPublisher(
             .ToList();
         // A workflow can target another one of the same run (a Dispatch Workflow), which compiles only once that one is
         // published. The versions come in import order, not in that order, so one refused for an unpublished target is
-        // tried again once a round published its target (#6315). Each further round follows a round that published at
-        // least one version, and only failed versions are tried again, so it ends.
-        var attempted = pending.ToDictionary(version => version.SourceVersionId, StringComparer.Ordinal);
+        // tried again, in import order, once a round published its target (#6315); a chain of dispatches publishes one
+        // link per round. Each further round follows a round that published at least one version, so it ends.
+        var attempted = pending.ToArray();
         while (pending.Count > 0)
         {
             var published = new HashSet<string>(StringComparer.Ordinal);
@@ -87,16 +87,18 @@ internal sealed class ImportedWorkflowPublisher(
                 results[newest.SourceVersionId] = outcome;
             }
 
-            pending = pending
-                .Where(version => WorkflowExecutableTargetNotPublishedException.Find(results[version.SourceVersionId].Failure) is { } target
+            pending = attempted
+                .Where(version => results[version.SourceVersionId].Status == WorkflowPublicationStatus.Failed
+                                  && WorkflowExecutableTargetNotPublishedException.Find(results[version.SourceVersionId].Failure) is { } target
                                   && published.Contains(target.TargetDefinitionId))
                 .ToList();
         }
 
         // Only the final outcome of a version is a failure; a refusal a later round got past is not (#6315).
-        foreach (var (sourceVersionId, outcome) in results.Where(entry => entry.Value.Status == WorkflowPublicationStatus.Failed))
+        foreach (var version in attempted)
         {
-            var version = attempted[sourceVersionId];
+            if (results[version.SourceVersionId] is not { Status: WorkflowPublicationStatus.Failed } outcome)
+                continue;
             logger.LogWarning(outcome.Failure,
                 "Publishing imported workflow '{DefinitionId}' version {Version} failed: {Message}",
                 version.WorkflowDefinitionId, version.Version, outcome.Failure?.Message);

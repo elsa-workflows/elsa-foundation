@@ -68,7 +68,8 @@ public sealed class PublishFailureFindingsTests
     {
         var rejection = new ActivityDataSelectionRejectedException([
             new ValidationError("n4/inputs/Body", "VF-STATE-001", "Input 'Body' reads variable 'Missing', which is not declared."),
-            new ValidationError("$activity", "ActivityDataSelection/ContractSchema", "The activity contract schema is unsupported.")]);
+            new ValidationError("$activity", "ActivityDataSelection/ContractSchema", "The activity contract schema is unsupported."),
+            new ValidationError("root/variables", "VF-STATE-002", "Workflow outputs require an inline leaf.")]);
         var failure = Compilation(rejection.Message, rejection);
 
         var findings = Definition(Build(Collect([Workflow("w")], [Failed("w", failure)])), "w").Findings;
@@ -79,7 +80,10 @@ public sealed class PublishFailureFindingsTests
         var second = findings.Single(finding => finding.Code == "ActivityDataSelection/ContractSchema");
         Assert.Null(second.NodeId);
         Assert.Null(second.PublishStoppedHere);
-        Assert.Equal(2, findings.Count);
+        var rootLevel = findings.Single(finding => finding.Code == "VF-STATE-002");
+        Assert.Null(rootLevel.NodeId);
+        Assert.EndsWith("(Elsa 4 path: root/variables)", rootLevel.Message, StringComparison.Ordinal);
+        Assert.Equal(3, findings.Count);
     }
 
     [Fact]

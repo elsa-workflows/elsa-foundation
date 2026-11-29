@@ -23,6 +23,10 @@ public sealed class PublishFailureRunTests
         // a-caller dispatches z-target, which publishes later in the run; b-caller dispatches y-broken, which does not convert.
         Write(export, Definition("a-caller", Dispatch("z-target")));
         Write(export, Definition("z-target", WriteLine()));
+        // A chain imported against its order: k-chain dispatches m-chain, which dispatches n-chain.
+        Write(export, Definition("k-chain", Dispatch("m-chain")));
+        Write(export, Definition("m-chain", Dispatch("n-chain")));
+        Write(export, Definition("n-chain", WriteLine()));
         Write(export, Definition("b-caller", Dispatch("y-broken")));
         Write(export, Definition("y-broken", Activity("Unknown", "Acme.NotAnActivity")));
         Write(export, Definition("c-coded", WriteLine()));
@@ -44,6 +48,8 @@ public sealed class PublishFailureRunTests
 
         Assert.True(definitions["z-target"].GetProperty("published").GetBoolean());
         Assert.True(definitions["a-caller"].GetProperty("published").GetBoolean(), "a dispatcher before its target is published once the target is");
+        foreach (var link in new[] { "k-chain", "m-chain", "n-chain" })
+            Assert.True(definitions[link].GetProperty("published").GetBoolean(), $"{link} of a dispatch chain did not publish");
 
         var blocked = definitions["b-caller"];
         Assert.False(blocked.GetProperty("published").GetBoolean());

@@ -442,7 +442,8 @@ internal static class Elsa3MigrationRun
                     var node = finding.Path.Split('/', 2)[0];
                     yield return new(string.IsNullOrWhiteSpace(finding.Type) ? Elsa3MigrationToolingCodes.CompileRefused : finding.Type,
                         isError ? FindingSeverity.Error : FindingSeverity.Warning, FindingStage.Publish, null,
-                        node.Length == 0 || node.StartsWith('$') ? null : node,
+                        // '$activity' and 'root' name the workflow or activity as a whole, not a node of the definition.
+                        node.Length == 0 || node.StartsWith('$') || node == "root" ? null : node,
                         string.IsNullOrWhiteSpace(finding.Path) ? finding.Message : $"{finding.Message} (Elsa 4 path: {finding.Path})",
                         CompileRefusalGuidance, PublishStoppedHere: stopsHere, Elsa4Message: true);
                 }

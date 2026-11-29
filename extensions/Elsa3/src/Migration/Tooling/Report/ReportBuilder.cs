@@ -225,7 +225,9 @@ internal static class ReportBuilder
         finding.Severity == FindingSeverity.Error
         && !string.Equals(finding.Code, Elsa3.Activities.Design.Import.Reconciliation.Models.Elsa3ReconciliationDiagnosticCodes.BlockedByDependency, StringComparison.Ordinal)
         && !string.Equals(finding.Code, Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.DependencyNotPublished, StringComparison.Ordinal)
-        && !(string.Equals(finding.Code, Elsa3MigrationToolingCodes.DispatchTargetNotPublished, StringComparison.Ordinal) && definition.BlockedBy.Count > 0));
+        // A dispatch target the run did not publish is a dependency; publish stopped at it, not here. One outside the
+        // run stopped publish here, so it is an error of this definition's own.
+        && !(string.Equals(finding.Code, Elsa3MigrationToolingCodes.DispatchTargetNotPublished, StringComparison.Ordinal) && !finding.PublishStoppedHere));
 
     private static IEnumerable<ReportFinding> OrderFindings(IEnumerable<ReportFinding> findings) => findings
         .OrderBy(finding => finding.Stage, StringComparer.Ordinal)
