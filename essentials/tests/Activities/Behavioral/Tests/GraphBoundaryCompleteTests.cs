@@ -339,6 +339,19 @@ public sealed class GraphBoundaryCompleteTests
         Assert.Equal(expected.Contains("Succeeded"), run.DidRun("node-on-succeeded"));
     }
 
+    // A null computed outcome means done (FR-003); a boundary that does not emit done faults it as unknown, as it faults
+    // the value "done". (A null literal reads as unbound in this harness, so the equivalent "done" is used.)
+    [Fact]
+    public async Task ComputedOutcome_NamingDoneWhereTheBoundaryDoesNotEmitIt_FaultsTheBoundary()
+    {
+        var run = await RunInParentAsync(Boundary(ComputedCompleteNode("node-exit", "\"done\""), completeOutcomes: FailOrSucceed), allowPendingWork: true);
+
+        var boundary = run.State(BoundaryNodeId);
+        Assert.Equal(ActivityExecutionStatus.Faulted, boundary.Status);
+        Assert.Equal(GraphActivity.CompleteOutcomeUnknownFaultCode, boundary.Fault!.Code);
+        Assert.Contains("names 'done'", boundary.Fault.Message, StringComparison.Ordinal);
+    }
+
     // When one outcome's name is another's reference key, the reference key wins: matching is by key first, then name.
     [Fact]
     public async Task ComputedOutcome_MatchesAReferenceKeyBeforeAName()

@@ -20,11 +20,11 @@
 
 ## Phase 3: finish and plain workflows (US4)
 
-- [X] T011 D-6 option (a): compiler accepts the expression, executor reads it; mapping and end-to-end run tests (name, null, list, "")
+- [X] T011 D-6 option (a): compiler accepts the expression, executor reads it; mapping and end-to-end run tests (name, one-element list, null, absent; two-name list, [], [1], "", a number, an object)
 
 ## Phase 4: Studio, native, docs
 
-- [ ] T012 Live Studio check: the generic editor shows `computedOutcome` and saves an expression (FR-007)
-- [X] T013 Native kernel follow-up #6279; the kernel already refuses the input by name
+- [X] T012 Live Studio check (Migration host + Essentials Studio): the generic editor shows "Computed outcome" with its description, switches to JavaScript, keeps `'done'` after a reload, and the activity publishes 1.0.0; no Studio change needed (FR-007)
+- [X] T013 Native kernel follow-up #6279; the kernel already refuses the input by name (MappingRefusalTests)
 - [X] T014 Docs (FR-011)
 - [ ] T015 Full affected suites; review loop; Status: Implemented

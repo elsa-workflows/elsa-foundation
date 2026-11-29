@@ -81,13 +81,13 @@ run follows the port the value names.
 
 **Acceptance Scenarios**:
 
-1. **Given** the expression returns `"escalate"` (not declared), `"Approve"` (wrong letter case), `" approve"` or `""`,
-   **When** it runs, **Then** the Complete faults. The incident names the Complete, the value and the declared outcomes
-   `Done`, `approve`, `refer`, `reject`. No caller path after the activity runs.
-2. **Given** the expression returns `[]`, `["approve", "escalate"]` or `["approve", 1]`, **When** it runs, **Then** it
-   faults the same way.
-3. **Given** the expression returns `42`, `true` or an object, **When** it runs, **Then** it faults. (Elsa 3 completed
-   with `Done`.)
+1. **Given** the expression returns `"escalate"` (not declared), `"Approve"` (wrong letter case) or `" approve"`,
+   **When** it runs, **Then** the reusable activity faults at its boundary. The fault names the Complete, the value and
+   the declared outcomes `Done`, `approve`, `refer`, `reject`. No caller path after the activity runs.
+2. **Given** the expression returns `["approve", "escalate"]`, **When** it runs, **Then** it faults the same way.
+3. **Given** the expression returns `""`, `[]`, `["approve", 1]`, `42`, `true` or an object, **When** it runs,
+   **Then** the Complete faults, naming itself and the value. (Elsa 3 completed with `Done` for a number, a Boolean or
+   an object.)
 
 ### User Story 3 - The JTest composition converts and routes on the sub's outcome (Priority: P1)
 
@@ -111,9 +111,11 @@ is accepted.
 1. **Given** a root-flowchart Complete whose outcome expression returns `"Approved"`, **When** the workflow runs,
    **Then** it finishes with outcome `Approved`, whether or not the workflow declares it.
 2. **Given** the expression returns `null` or `undefined`, **When** it runs, **Then** it finishes with `Done`.
-3. **Given** the expression returns `""`, a list, a number, a Boolean or an object, **When** it runs, **Then** the run
+3. **Given** the expression returns `["Approved"]`, **When** it runs, **Then** it finishes with `Approved`.
+4. **Given** the expression returns `""`, `["Approved", "Rejected"]`, `[]`, `[1]`, a number, a Boolean or an object,
+   **When** it runs, **Then** the run
    stops at an incident on the finish node whose message names it, the value, and that `finish` takes one outcome name.
-4. **Given** the Complete is not in the root flowchart, **When** converted, **Then** it is refused as a literal Complete
+5. **Given** the Complete is not in the root flowchart, **When** converted, **Then** it is refused as a literal Complete
    there is refused today.
 
 ### User Story 5 - An Elsa 4 author sets an outcome expression in Studio (Priority: P2)
@@ -174,9 +176,10 @@ is accepted.
 **Elsa 4 `finish`**
 
 - **FR-006**: The `finish` intrinsic MUST accept its outcome as an expression. A non-empty string finishes the workflow
-  with that outcome; `null` or `undefined` finishes with `Done`; any other value (`""`, a list, a number, a Boolean, an
-  object) throws a message naming the node, the value, and that `finish` names one outcome. The literal path is
-  unchanged. **The difference from Complete is deliberate:** a reusable Complete gives a real activity fault (the
+  with that outcome, and so does a one-element list of a non-empty string (an Elsa 3 outcome is a collection, so scripts
+  often return `["Approved"]`); `null` or `undefined` finishes with `Done`; any other value (`""`, a list of two or more,
+  an empty list, a list with a non-string item, a number, a Boolean, an object) throws a message naming the node, the
+  value, and that `finish` names one outcome. The literal path is unchanged. **The difference from Complete is deliberate:** a reusable Complete gives a real activity fault (the
   workflow faults), while `finish` gives a retryable `SchedulerWorkPoisoned` incident and the workflow stays Running,
   because an intrinsic has no fault path (option C, rejected). An expression that declares `Any` is read as it is, so
   the message shows a list as a list; one that declares `String` is coerced first.

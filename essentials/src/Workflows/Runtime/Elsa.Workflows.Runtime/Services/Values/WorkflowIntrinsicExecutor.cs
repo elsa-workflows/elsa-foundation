@@ -626,6 +626,9 @@ public sealed class WorkflowIntrinsicExecutor(
             throw SecretBindingDiagnostics.WithheldInputNotResolved(inputKey);
     }
 
+    /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
+    private const string DisplayNameMetadataKey = "displayName";
+
     private static string ReadComputedFinishOutcome(ValueEnvelope value, ExecutableNode node)
     {
         ThrowIfWithheld(value, WorkflowIntrinsicInputKeys.Outcome);
@@ -634,8 +637,12 @@ public sealed class WorkflowIntrinsicExecutor(
             return ActivityOutcomes.Done;
         if (value.InlineValue is { ValueKind: JsonValueKind.String } text && text.GetString() is { Length: > 0 } name)
             return name;
+        // An Elsa 3 outcome is a collection, so a script often returns one name in a list; that list names one outcome.
+        if (value.InlineValue is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() == 1 &&
+            list[0] is { ValueKind: JsonValueKind.String } only && only.GetString() is { Length: > 0 } listed)
+            return listed;
         var shown = value.InlineValue is { } inline ? inline.GetRawText() : "a value stored outside the workflow";
-        var label = node.Metadata.GetValueOrDefault("displayName") is { Length: > 0 } display ? $"'{display}' ({node.ExecutableNodeId})" : $"'{node.AuthoredActivityId}' ({node.ExecutableNodeId})";
+        var label = node.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } display ? $"'{display}' ({node.ExecutableNodeId})" : $"'{node.AuthoredActivityId}' ({node.ExecutableNodeId})";
         throw new InvalidOperationException(
             $"Finish node {label} computed {shown}, which is not one outcome name. Finish ends the workflow with one outcome: return a non-empty name, or null for Done.");
     }

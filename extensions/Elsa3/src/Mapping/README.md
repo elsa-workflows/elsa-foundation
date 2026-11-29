@@ -281,7 +281,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     several, each matched exactly; a name the workflow does not declare faults the activity, and any other value (a
     number, an object, `""`, `[]`) faults the Complete. Elsa 3 silently followed nothing for an unknown name and
     turned other values into `Done`. In a workflow that is not reusable, a root-flowchart Complete's JavaScript outcome
-    becomes `finish`'s outcome expression: any non-empty name finishes the workflow, `null` is `Done`, and any other
+    becomes `finish`'s outcome expression: any non-empty name (or a one-element list of one) finishes the workflow, `null` is `Done`, and any other
     value stops the run at an incident naming the node and the value. An outcome expression in another language stays
     `ELS3-ACTIVITY-UNSUPPORTED-MODE`.
 - **Flowcharts** (spec 239) become Elsa 4 Flowcharts with their connections:

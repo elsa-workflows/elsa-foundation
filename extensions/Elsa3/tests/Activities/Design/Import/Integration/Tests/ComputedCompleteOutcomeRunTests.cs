@@ -21,17 +21,19 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
         await using var host = await Elsa3ImportHost.StartAsync();
         var caller = await ImportAsync(host);
 
-        foreach (var (pick, expected) in new (JsonNode?, string[])[]
+        foreach (var (pick, absent, expected) in new (JsonNode?, bool, string[])[]
                  {
-                     ("succeed", ["succeed"]),
-                     ("fail", ["fail"]),
-                     (null, ["Done"]),
-                     ("done", ["Done"]),
-                     ("Done", ["Done"]),
-                     (new JsonArray("succeed", "fail", "succeed"), ["fail", "succeed"]),
+                     ("succeed", false, ["succeed"]),
+                     ("fail", false, ["fail"]),
+                     (null, false, ["Done"]),
+                     // An absent input reads as undefined in the scripts, which is Done too.
+                     (null, true, ["Done"]),
+                     ("done", false, ["Done"]),
+                     ("Done", false, ["Done"]),
+                     (new JsonArray("succeed", "fail", "succeed"), false, ["fail", "succeed"]),
                  })
         {
-            var run = await host.RunAsync(caller, new JsonObject { ["Pick"] = pick?.DeepClone() });
+            var run = await host.RunAsync(caller, absent ? new JsonObject() : new JsonObject { ["Pick"] = pick?.DeepClone() });
             output.WriteLine($"{pick?.ToJsonString() ?? "null"}: {run.Describe()}");
 
             Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
@@ -77,7 +79,7 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
 
     /// <summary>
     /// A plain workflow's root Complete becomes <c>finish</c> with the script as its outcome: any non-empty name finishes
-    /// it, null is Done, and a value that is not one name stops the run at a (retryable) incident with a clear message,
+    /// it, null is Done, and a value that is not one name (a one-element list counts as its name) stops the run at a (retryable) incident with a clear message,
     /// as any failing input does; an intrinsic has no fault path (spec 1248: an intrinsic fault path is rejected).
     /// </summary>
     [Fact]
@@ -88,16 +90,17 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
         Assert.True(import.Apply.StatusCode == HttpStatusCode.Created, import.Apply.Body.ToJsonString());
         var workflow = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(import.Item("computed-finish-v1"), "workflowVersionId"));
 
-        foreach (var (pick, expected) in new (JsonNode?, string)[] { ("Approved", "Approved"), (null, "Done") })
+        foreach (var (pick, absent, expected) in new (JsonNode?, bool, string)[] { ("Approved", false, "Approved"), (new JsonArray("Approved"), false, "Approved"), (null, false, "Done"), (null, true, "Done") })
         {
-            var run = await host.RunAsync(workflow, new JsonObject { ["Pick"] = pick?.DeepClone() });
+            // An absent input reads as undefined in the script.
+            var run = await host.RunAsync(workflow, absent ? new JsonObject() : new JsonObject { ["Pick"] = pick?.DeepClone() });
             output.WriteLine($"{pick?.ToJsonString() ?? "null"}: {run.Describe()}");
 
             Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
             Assert.Equal([expected], Node(run, "complete").Completion?.OutcomeNames);
         }
 
-        foreach (var pick in new JsonNode?[] { new JsonArray("Approved"), "" })
+        foreach (var pick in new JsonNode?[] { new JsonArray("Approved", "Rejected"), new JsonArray(), new JsonArray(1), "", 42, new JsonObject { ["outcome"] = "Approved" } })
         {
             var run = await host.RunAsync(workflow, new JsonObject { ["Pick"] = pick?.DeepClone() });
             output.WriteLine($"{pick?.ToJsonString()}: {run.Describe()}");

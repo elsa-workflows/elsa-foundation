@@ -729,7 +729,9 @@ public sealed class ExecutableNodeCompiler(
     /// </summary>
     private static bool IsComputedOutcome(ActivityNode activity) =>
         activity.Inputs.FirstOrDefault(input => input.ReferenceKey == WorkflowIntrinsicInputKeys.Outcome)?.Value is { ExpressionType: { Length: > 0 } type } &&
-        !StringComparer.OrdinalIgnoreCase.Equals(type, "Literal");
+        !StringComparer.OrdinalIgnoreCase.Equals(type, "Literal") &&
+        !StringComparer.OrdinalIgnoreCase.Equals(type, "Object") &&
+        !StringComparer.OrdinalIgnoreCase.Equals(type, "Default");
 
     private static TypeReference? ComputedOutcomeType(ActivityNode activity) =>
         RuntimeInputBindingCompiler.TryReadPortableExpressionDefinition(

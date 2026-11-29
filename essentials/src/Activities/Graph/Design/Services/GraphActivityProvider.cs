@@ -928,7 +928,8 @@ public sealed class GraphActivityProvider(
             .Where(x => StringComparer.Ordinal.Equals(x.ReferenceKey, CompleteComputedOutcomeInputKey))
             .Any(x => x.Value?.ExpressionType is { Length: > 0 } type &&
                       !string.Equals(type, "Literal", StringComparison.OrdinalIgnoreCase) &&
-                      !string.Equals(type, "Object", StringComparison.OrdinalIgnoreCase));
+                      !string.Equals(type, "Object", StringComparison.OrdinalIgnoreCase) &&
+                      !string.Equals(type, "Default", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The emitted outcomes a Complete node can complete with: all of them when it computes its outcome.</summary>
     private static IEnumerable<string> CompleteRouteReferenceKeys(GraphNode node, IEnumerable<string> emittedReferenceKeys) =>
