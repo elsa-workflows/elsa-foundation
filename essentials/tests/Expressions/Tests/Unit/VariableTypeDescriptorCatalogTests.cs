@@ -33,6 +33,21 @@ public sealed class VariableTypeDescriptorCatalogTests
         Assert.DoesNotContain(descriptors, x => x.DisplayName == "Object" || x.ClrType == typeof(object));
     }
 
+    // Spec 1247 FR-001: File is a selectable kind in single, array and list form, shown as JSON and stored by elsa.json.
+    [Fact]
+    public void File_is_a_selectable_kind_in_every_collection_form()
+    {
+        var descriptor = Assert.Single(new VariableTypeDescriptorCatalog([new DefaultVariableTypeDescriptorProvider()]).GetDescriptors(), x => x.Alias == "File");
+
+        Assert.Equal(typeof(Elsa.Primitives.Models.WorkflowFile), descriptor.ClrType);
+        Assert.Equal("json", descriptor.DefaultEditor);
+        Assert.True(descriptor.SupportsDurability);
+        Assert.Contains("elsa.json", descriptor.CompatibleStorageDriverKeys);
+        Assert.Contains(Elsa.Primitives.Models.CollectionKind.Single, descriptor.SupportedCollectionKinds);
+        Assert.Contains(Elsa.Primitives.Models.CollectionKind.Array, descriptor.SupportedCollectionKinds);
+        Assert.Contains(Elsa.Primitives.Models.CollectionKind.List, descriptor.SupportedCollectionKinds);
+    }
+
     // Spec 1228 FR-020: DateOnly and TimeOnly are kinds.
     [Theory]
     [InlineData("DateOnly", typeof(DateOnly))]

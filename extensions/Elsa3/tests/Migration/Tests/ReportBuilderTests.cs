@@ -165,7 +165,7 @@ public sealed class ReportBuilderTests
     public void Summary_exit_code_and_ordering()
     {
         var report = Build(
-            Definition("b", version: 2, findings: [Finding(Elsa3ActivityDiagnosticCodes.FormPostNotParsed, FindingSeverity.Warning)]),
+            Definition("b", version: 2, findings: [Finding(Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome, FindingSeverity.Warning)]),
             Definition("b", version: 1, published: false, exportedTo: null),
             Definition("a", findings:
             [

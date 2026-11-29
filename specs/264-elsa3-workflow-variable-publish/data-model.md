@@ -32,7 +32,7 @@ No persisted model changes. The change is in how one Elsa 3 shape maps to one El
 | `List<T>`, `T[]`, array flag, with `T` known to Elsa 4 | a JSON array | Elsa 4 type `T`, kind List or Array; the items converted to `T` |
 | a type Elsa 4 does not know: `List<T>` or `T[]` with `T` unknown, a nested collection, a custom class, an unregistered enum | none, or JSON (`{…}`, `[…]`) | `Object`, holding the parsed JSON (revised after review) |
 | a type Elsa 4 does not know | anything but a JSON object or array (`order-1`, `42`) | refused |
-| a resource: `FormFile`, `IFormFile`, `Stream`, `byte[]`, alone or as an element | any, or none | refused (#3194) |
+| a resource: `FormFile`, `IFormFile`, `Stream`, `byte[]`, alone or as an element | any, or none | refused (#3194); since spec 1247, `FormFile`/`IFormFile` convert to `File` and only `Stream`/`byte[]` are refused |
 | `ObjectDictionary`, `HttpHeaders` | a JSON object | `Object` holding the object |
 | a collection whose element type Elsa 4 knows | text that is not a JSON array (`a, b`) | refused; the guidance shows `["a","b"]` |
 | any dictionary | text that is not a JSON object | refused, with an example object |

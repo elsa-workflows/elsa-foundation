@@ -13,7 +13,7 @@ internal static class Elsa3ScriptValueKinds
 
     private static readonly HashSet<string> WrappedTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "TimeSpan", "Uri", "FormFile", "IFormFile", "HttpFile", "Stream", "MemoryStream", "FileStream", "Byte[]", "DateOnly",
+        "TimeSpan", "Uri", "HttpFile", "Stream", "MemoryStream", "FileStream", "Byte[]", "DateOnly",
         "TimeOnly", "CultureInfo", "TimeZoneInfo", "Version", "IPAddress", "Encoding",
     };
 
@@ -27,6 +27,9 @@ internal static class Elsa3ScriptValueKinds
             return isArray ? Elsa3ScriptValueKind.Collection : Elsa3ScriptValueKind.Json;
 
         var name = SimpleName(typeName);
+        // An uploaded file is an Elsa 4 File value; a list of them is a JSON array (spec 1247).
+        if (name.Equals("FormFile", StringComparison.OrdinalIgnoreCase) || name.Equals("IFormFile", StringComparison.OrdinalIgnoreCase))
+            return isArray ? Elsa3ScriptValueKind.Collection : Elsa3ScriptValueKind.File;
         if (WrappedTypes.Contains(name))
             return Elsa3ScriptValueKind.Object;
         if (isArray)

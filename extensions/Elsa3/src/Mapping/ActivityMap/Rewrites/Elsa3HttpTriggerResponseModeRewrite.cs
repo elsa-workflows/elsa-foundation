@@ -30,8 +30,12 @@ internal sealed class Elsa3HttpTriggerResponseModeRewrite : IElsa3NodeRewrite
 
     public Elsa3NodeRewriteKind Kind => Elsa3NodeRewriteKind.HttpTriggerResponseMode;
 
+    /// <summary>Elsa 4's default inline bound for an upload: the HTTP endpoint's default maximum request body.</summary>
+    internal const long InlineUploadBytes = 1024 * 1024;
+
     public ValueTask ApplyAsync(Elsa3RewriteContext context, CancellationToken cancellationToken)
     {
+        WarnUploadAboveInline(context);
         foreach (var (member, suffix, requestProperty) in Projections)
         {
             if (!context.TryGetProperty(member, out var property, out var value) || !Elsa3TypedValues.IsCaptured(value))
@@ -43,6 +47,49 @@ internal sealed class Elsa3HttpTriggerResponseModeRewrite : IElsa3NodeRewrite
         }
 
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Spec 1247 D7: an endpoint that takes files (it captures Files or File, or sets a file limit) keeps its size limits
+    /// as authored, never lowered. A limit above Elsa 4's default inline bound means uploads that large become workflow
+    /// state, so the converter says so.
+    /// </summary>
+    private static void WarnUploadAboveInline(Elsa3RewriteContext context)
+    {
+        var takesFiles = new[] { "Files", "File" }.Any(output => context.TryGetProperty(output, out _, out var value) && Elsa3TypedValues.IsCaptured(value)) ||
+                         new[] { "FileSizeLimit", "AllowedFileExtensions", "BlockedFileExtensions", "AllowedMimeTypes" }
+                             .Any(input => context.TryGetProperty(input, out _, out var value) && Elsa3TypedValues.IsBound(value));
+        if (!takesFiles)
+            return;
+
+        var request = Limit(context, "RequestSizeLimit", out var requestProperty);
+        var file = Limit(context, "FileSizeLimit", out var fileProperty);
+        string Bytes(long value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        if (request is { } requestBytes && requestBytes > InlineUploadBytes)
+            context.Warning(Elsa3ActivityDiagnosticCodes.UploadAboveInline,
+                $"RequestSizeLimit is {Bytes(requestBytes)} bytes, above the 1 MiB Elsa 4 holds an upload inline by default. The limit is kept, so uploads that large become that much workflow state.",
+                "Lower the limit in the Elsa 3 workflow if uploads can be smaller, or accept the larger workflow state until Elsa 4 stores files outside it.",
+                requestProperty);
+
+        // A file limit above what the request may carry: Elsa 4 bounds every request by RequestSizeLimit, or the host's
+        // default of 1 MiB without one, so files that large are refused with 413 (D7: said, never silently lowered).
+        var requestBound = request ?? InlineUploadBytes;
+        if (file is { } fileBytes && fileBytes > requestBound)
+            context.Warning(Elsa3ActivityDiagnosticCodes.UploadAboveInline,
+                request is null
+                    ? $"FileSizeLimit is {Bytes(fileBytes)} bytes, but without a RequestSizeLimit Elsa 4 refuses a request over the host's default of 1 MiB (413), so files that large cannot arrive."
+                    : $"FileSizeLimit is {Bytes(fileBytes)} bytes, above RequestSizeLimit ({Bytes(requestBound)} bytes): Elsa 4 refuses a larger request (413), so files that large cannot arrive.",
+                "In the Elsa 3 workflow, set RequestSizeLimit to at least the largest upload you accept (uploads above 1 MiB become that much workflow state), or lower FileSizeLimit.",
+                fileProperty);
+    }
+
+    private static long? Limit(Elsa3RewriteContext context, string name, out string property)
+    {
+        if (context.TryGetProperty(name, out property, out var value) && Elsa3TypedValues.TryGetLiteral(value, out var literal) &&
+            long.TryParse(literal, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var bytes))
+            return bytes;
+        return null;
     }
 
     /// <summary>The workflow variable the set node writes, or null when the capture cannot be expressed (reported).</summary>

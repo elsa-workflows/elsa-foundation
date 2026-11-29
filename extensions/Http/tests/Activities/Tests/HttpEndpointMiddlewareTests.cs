@@ -36,7 +36,7 @@ namespace Elsa.Activities.Http.Tests;
 /// (item 10), a configuration fault maps to 500 rather than 401 (item 11), and a client abort during dispatch is
 /// swallowed rather than surfaced as a pipeline exception (item 12).
 /// </summary>
-public sealed class HttpEndpointMiddlewareTests
+public sealed partial class HttpEndpointMiddlewareTests
 {
     private const string DefinitionId = "definition-1";
 
@@ -1495,7 +1495,8 @@ public sealed class HttpEndpointMiddlewareTests
         bool authorize = false,
         string? policy = null,
         long? requestSizeLimit = null,
-        ResponseMode responseMode = ResponseMode.Async)
+        ResponseMode responseMode = ResponseMode.Async,
+        HttpEndpointUploadLimits? upload = null)
     {
         var hash = HttpEndpointStimulus.Hash(template, method);
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -1512,6 +1513,7 @@ public sealed class HttpEndpointMiddlewareTests
                 sizeLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (responseMode != ResponseMode.Async)
             metadata[Elsa.Http.Core.HttpEndpointRouting.ResponseModeMetadataKey] = responseMode.ToString();
+        upload?.WriteTo(metadata);
 
         return new BookmarkState(
             BookmarkId: $"http-endpoint:{workflowExecutionId}:{method.ToLowerInvariant()}",
@@ -1599,7 +1601,8 @@ public sealed class HttpEndpointMiddlewareTests
         TimeSpan? requestTimeout = null,
         long? requestSizeLimit = null,
         ResponseMode responseMode = ResponseMode.Async,
-        bool includeResponseMode = false)
+        bool includeResponseMode = false,
+        HttpEndpointUploadLimits? upload = null)
     {
         var hash = HttpEndpointStimulus.Hash(template, method);
 
@@ -1622,6 +1625,7 @@ public sealed class HttpEndpointMiddlewareTests
                 sizeLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (includeResponseMode || responseMode != ResponseMode.Async)
             metadata[Elsa.Http.Core.HttpEndpointRouting.ResponseModeMetadataKey] = responseMode.ToString();
+        upload?.WriteTo(metadata);
 
         return new WorkflowTriggerBinding(
             TriggerBindingId: WorkflowTriggerBinding.BuildId(artifactId, nodeId, hash),

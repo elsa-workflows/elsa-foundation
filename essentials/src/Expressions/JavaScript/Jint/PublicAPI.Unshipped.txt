@@ -51,6 +51,7 @@ Elsa.Expressions.JavaScript.Jint.Options.FeatureOptions.MaxStatements.set -> voi
 Elsa.Expressions.JavaScript.Jint.Contracts.IScriptValueBridge
 Elsa.Expressions.JavaScript.Jint.Contracts.IScriptValueEvaluation
 Elsa.Expressions.JavaScript.Jint.Contracts.IScriptValueEvaluation.Enter(string! key, System.Text.Json.JsonElement value) -> Jint.Native.JsValue!
+Elsa.Expressions.JavaScript.Jint.Contracts.IScriptValueEvaluation.TryGetFileContent(Jint.Native.JsValue! value, out string! content) -> bool
 Elsa.Expressions.JavaScript.Jint.Contracts.IScriptValueEvaluation.Collect(string! key, Jint.Native.JsValue! current, bool assigned) -> Elsa.Expressions.JavaScript.Core.Models.ScriptValueChange!
 Elsa.Expressions.JavaScript.Jint.Contracts.IScriptValueEvaluation.Preview(string! key, Jint.Native.JsValue! current, bool assigned) -> Elsa.Expressions.JavaScript.Core.Models.ScriptValueChange!
 Elsa.Expressions.JavaScript.Jint.Contracts.IScriptValueEvaluation.Write(Jint.Native.JsValue! value, string! path) -> Elsa.Expressions.JavaScript.Core.Models.ScriptValueWrite!

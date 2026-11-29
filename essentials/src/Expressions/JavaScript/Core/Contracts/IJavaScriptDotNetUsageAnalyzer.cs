@@ -42,6 +42,12 @@ public enum JavaScriptDotNetValueKind
 
     /// <summary>A .NET list or dictionary, which behaved as a JavaScript array or object: native members are available.</summary>
     Collection,
+
+    /// <summary>
+    /// An uploaded file (Elsa 3 <c>IFormFile</c>), an Elsa 4 <c>File</c> value (spec 1247): its <c>name</c>,
+    /// <c>fileName</c>, <c>contentType</c> and <c>length</c> read the same; no other member exists.
+    /// </summary>
+    File,
 }
 
 /// <summary>
