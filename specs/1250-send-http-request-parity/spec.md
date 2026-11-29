@@ -1,0 +1,295 @@
+# Feature Specification: Send HTTP Request parity
+
+**Feature Branch**: `agent/claude/3052-send-http-request-parity`
+
+**Created**: 2026-11-29
+
+**Status**: Draft
+
+**Input**: Part of initiative #3052. The analysis in PR #6313
+(`docs/initiatives/3052/2026-11-29-elsa3-send-http-request-conversion.md`) splits the Elsa 3 Send HTTP Request findings
+into faithful conversions and author adjustments. Joey accepted its four decisions on 2026-11-29 ("Yes, all four").
+This spec applies them. Status-code outcomes are already handled by #6306 (PR #6323) and are not repeated here.
+
+## Problem
+
+A real migration dry run (51 definitions) leaves the Send HTTP Request family as the largest cluster of refusals. It
+sits on HTTP-heavy definitions, including reusable executors that block the workflows that call them. Per finding:
+`ParsedContent` captured 26, `Content` must be a known literal 24, `RequestHeaders` must be a literal map 20, `Result`
+captured 11. Two behaviour warnings fire on every node whether or not they apply.
+
+Example: an Elsa 3 flow request that posts a computed JSON order with a computed tenant header and token, and reads a
+field of the parsed response.
+
+```json
+{
+  "type": "Elsa.FlowSendHttpRequest",
+  "url": { "typeName": "Uri", "expression": { "type": "Literal", "value": "https://api.acme.example/orders" } },
+  "method": { "typeName": "String", "expression": { "type": "Literal", "value": "POST" } },
+  "contentType": { "typeName": "String", "expression": { "type": "Literal", "value": "application/json" } },
+  "content": { "typeName": "Object", "expression": { "type": "JavaScript", "value": "return { sku: getSku(), qty: 2 };" } },
+  "requestHeaders": { "typeName": "HttpHeaders", "expression": { "type": "JavaScript", "value": "return { 'X-Acme-Tenant': getTenant() };" } },
+  "authorization": { "typeName": "String", "expression": { "type": "JavaScript", "value": "return 'Bearer ' + getToken();" } },
+  "parsedContent": { "typeName": "Object", "memoryReference": { "id": "AcmeOrderResponse" } }
+}
+```
+
+Today:
+
+- `content` is refused: the converter cannot tell whether a computed value is empty (Elsa 4 omits an empty body, Elsa 3
+  sent it) and Elsa 4's `Content` is text while the script returns an object.
+- `requestHeaders` is refused: Elsa 4 takes one literal string per header; Elsa 3 took a string or an array per header,
+  from any source.
+- `authorization` is **dropped** with only a warning. The converted request goes out without credentials and gets
+  `401`. This is a silent behaviour change, which the faithful-or-refuse policy (D-13) does not allow.
+- `parsedContent` is refused: Elsa 4 has no parsed-content output.
+- `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` and `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` are raised on every node, also on
+  nodes where the difference they describe cannot occur.
+
+What Elsa 3 (3.6.3, `SendHttpRequestBase.PrepareRequest`) does:
+
+1. If `Authorization` is not null or white space, it becomes the `Authorization` header, parsed and validated unless
+   `DisableAuthorizationHeaderValidation` is true. A blank value adds nothing.
+2. Each `RequestHeaders` entry is added with `Headers.Add(name, values)`. The value may be a string-array map, a string
+   map or an object map (a script declared `Object`); a string value counts as one value.
+3. A body is sent when `ContentType` and `Content` are both non-null, including empty text. The content type picks the
+   writer: JSON (`application/json`, `text/json`, and any type no other writer claims) sends a string as is and
+   serializes any other value as JSON; text (`text/plain`, `text/html`, `text/richtext`) sends `ToString()`; XML
+   serializes with `XmlSerializer`; form builds form fields from the object; `application/octet-stream` sends bytes.
+4. `ParsedContent` is the response body parsed by the response content type: JSON is parsed into an object for an
+   `Object` capture (text for a `String` capture), XML and text stay text, other types become a file, an empty body is
+   `null`.
+
+## User Scenarios & Testing
+
+### User Story 1 - Computed headers and credentials convert (Priority: P1)
+
+A migration engineer converts a workflow whose requests compute headers and an authorization value in JavaScript. The
+converted request sends the same headers and the same `Authorization` header as Elsa 3 did. A credential written as a
+literal in the definition is not carried forward silently: the conversion is refused with guidance to move it to an
+http connection.
+
+**Why this priority**: the largest single reduction in refusals (header maps and their type mismatches), and it removes
+the one silent behaviour change (dropped credentials).
+
+**Independent Test**: convert the example above with only `requestHeaders` and `authorization` set, publish it in
+Elsa 4, run it against a test endpoint and compare the received headers with Elsa 3's.
+
+**Acceptance Scenarios**:
+
+1. **Given** a literal header map `{"Accept": ["application/json", "text/plain"], "X-Acme-Tenant": "north"}`, **When**
+   converted and run, **Then** the request carries `Accept: application/json, text/plain` and `X-Acme-Tenant: north`.
+2. **Given** a JavaScript header map declared `HttpHeaders` or `Object` returning one string or an array per header,
+   **When** converted, **Then** it publishes without a type-mismatch finding and sends those headers.
+3. **Given** a JavaScript `authorization`, **When** converted, **Then** the converted `RequestHeaders` adds an
+   `Authorization` header with the script's value whenever it is not blank, next to the authored headers, and a warning
+   advises moving the credential to an http connection.
+4. **Given** a non-blank literal `authorization`, **When** converted, **Then** the conversion is refused with guidance
+   to create an http connection, bind it to the converted node's Connection, and clear Authorization.
+5. **Given** no `authorization` (or a blank literal), **When** converted, **Then** no authorization warning is raised.
+
+---
+
+### User Story 2 - Computed request bodies convert (Priority: P1)
+
+A migration engineer converts requests whose body is computed: text from a script or template, or an object posted as
+JSON. The converted request sends the same body.
+
+**Why this priority**: the second largest refusal cluster, on the same HTTP-heavy definitions.
+
+**Independent Test**: convert requests with String-declared, Liquid and Object-declared JSON content, publish, run and
+compare the received body with Elsa 3's.
+
+**Acceptance Scenarios**:
+
+1. **Given** computed String content (a JavaScript declared `String`, or a Liquid template) that evaluates to empty text,
+   **When** converted and run, **Then** an empty body is sent with the authored content type, as Elsa 3 did.
+2. **Given** JavaScript content declared `Object` (or another non-text type) with a literal JSON content type, **When**
+   it returns an object, **Then** the converted request sends that object as JSON; **When** it returns a string,
+   **Then** it sends the string as is; **When** it returns null or nothing, **Then** no body is sent.
+3. **Given** object content with a form, XML, text or binary content type, or with a computed content type, **When**
+   converted, **Then** the conversion is refused with guidance specific to that case.
+4. **Given** literal empty content with a content type, **When** converted, **Then** it converts and sends an empty body.
+
+---
+
+### User Story 3 - Parsed responses convert, with a plain warning (Priority: P2)
+
+A migration engineer converts a workflow that captures `ParsedContent` into a variable and reads fields from it. The
+converted workflow captures the response body into that variable, parsed as JSON. A warning states plainly that an
+empty or non-JSON response now faults the capture, where Elsa 3 returned null, the text or a file.
+
+**Why this priority**: the largest refusal count, but the mapping is exact only for JSON responses; the decision accepts
+the documented difference.
+
+**Independent Test**: convert a capture of `ParsedContent` into an Object variable, run it against an endpoint returning
+JSON (fields readable downstream) and one returning an empty body (the capture faults, as the warning says).
+
+**Acceptance Scenarios**:
+
+1. **Given** `ParsedContent` captured into an `Object` (or untyped) workflow variable, **When** converted, **Then** the
+   Elsa 4 node captures `ResponseBody` into that variable with a JSON conversion and the warning above is raised.
+2. **Given** `ParsedContent` captured into a `String` variable, **When** converted, **Then** `ResponseBody` is captured
+   as text, with a warning that an empty body is now empty text where Elsa 3 gave null, and a non-text response is its
+   text where Elsa 3 gave a file.
+3. **Given** `ParsedContent` captured into a variable of any other type, **When** converted, **Then** it stays refused,
+   with guidance that names the Elsa 4 way: capture `ResponseBody` with a JSON conversion after conversion.
+4. **Given** `Result` captured, **When** converted, **Then** it stays refused with guidance to read `StatusCode`,
+   `ResponseBody` or `ResponseHeaders` instead and to remove the `Result` capture before converting.
+
+---
+
+### User Story 4 - Warnings only where they apply (Priority: P3)
+
+A migration engineer reads the conversion report and sees an HTTP behaviour warning only on nodes where the behaviour
+actually differs.
+
+**Acceptance Scenarios**:
+
+1. **Given** a `FlowSendHttpRequest`, or a `SendHttpRequest` in a Sequence, **When** converted, **Then**
+   `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is not raised.
+2. **Given** a `SendHttpRequest` in a Flowchart with an outgoing `Done` connection, **When** converted, **Then** it is
+   raised.
+3. **Given** a node without a folded `Authorization`, **When** converted, **Then**
+   `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` is not raised; **Given** a folded script `Authorization` with validation on,
+   **Then** it is raised.
+
+### Edge Cases
+
+- `RequestHeaders` null: stays refused (Elsa 3 faults on null request headers).
+- Header map from a Liquid template or a Variable expression combined with a script `Authorization`: refused with
+  guidance to compute the headers in JavaScript (the fold composes JavaScript only).
+- `Authorization` from Liquid, a Variable or an Object expression: refused with guidance to move the credential to a
+  connection, or to compute it in JavaScript.
+- Header map with its own `Authorization` entry plus a non-blank `authorization` input: Elsa 3 faulted (the header
+  takes one value); the converted request sends the input's value. An improvement on a run that failed in Elsa 3.
+- Authorization value with extra white space (`Bearer  abc`): Elsa 3's parse normalized it; Elsa 4 sends it as written.
+  Receivers do not distinguish these.
+- A content-type header in `RequestHeaders`: Elsa 3 faulted; Elsa 4 drops it. Unchanged; no working Elsa 3 workflow
+  does this.
+- Object content returning a `Date`: Elsa 4 sends JavaScript's ISO text; Elsa 3 sent .NET's round-trip text. Same
+  instant, possibly different digits. Accepted under decision 2 ("same JSON value").
+- Object content from a Variable expression: refused with guidance to read the variable in a JavaScript expression (the
+  converter cannot tell whether the variable holds text, which Elsa 3 sent as is, or an object).
+- `ParsedContent` captured into a container (non-workflow) variable: unchanged (`OutputNotRepresentable`).
+
+## Requirements
+
+### Functional Requirements
+
+**Part 1 — request headers and authorization**
+
+- **FR-001** (Elsa 4): `SendHttpRequest.RequestHeaders` takes a map from header name to one string or an array of
+  strings, read as `WriteHttpResponse.Headers` is (#5803). Several values of one header are sent as the platform sends
+  several values of one request header (comma-separated on one line), and headers are added without validation.
+- **FR-002** (converter): a literal or static `Object`-expression header map is carried with an array per header,
+  several values included. An empty literal binds nothing.
+- **FR-003** (converter): a JavaScript header map declared `HttpHeaders`, `Object` or a compatible dictionary is carried;
+  it publishes without `VF-IMP-008`.
+- **FR-004** (converter): a JavaScript `Authorization` is folded into `RequestHeaders` as one JavaScript expression that
+  evaluates the authored headers and the authorization script, and sets `Authorization` (replacing any entry of that
+  name, in any letter case) to the authorization value's text when it is neither null, undefined nor blank. Headers may
+  be absent, a literal map, a static Object map or JavaScript; with a Liquid or Variable header map the conversion is
+  refused with guidance.
+- **FR-005** (converter): the fold raises `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION`, reworded: the credential is
+  sent as a request header computed as in Elsa 3 and kept in workflow state; move it to an http connection.
+- **FR-006** (converter): a non-blank literal `Authorization` (or one from an Object, Liquid or Variable expression) is
+  refused with guidance: create an http connection for the endpoint, bind it to the converted node's Connection, and
+  clear Authorization before converting (or, for a computed value, compute it in JavaScript). A blank or absent value
+  converts with nothing to fold and no warning. The drop-with-warning path is removed.
+- **FR-007** (converter): `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` is raised only when an `Authorization` is folded and
+  `DisableAuthorizationHeaderValidation` is not `true`.
+
+**Part 2 — request body**
+
+- **FR-008** (Elsa 4): `SendHttpRequest` sends a body whenever `Content` is not null, empty text included, with the
+  content type (default `text/plain`).
+- **FR-009** (converter): literal empty `Content` converts (it is no longer refused).
+- **FR-010** (converter): computed `Content` declared `String` (JavaScript, Variable of a String variable) and Liquid
+  content are carried unchanged, whatever the content type.
+- **FR-011** (converter): JavaScript `Content` declared any other non-binary type, with a literal `ContentType` that
+  Elsa 3's JSON writer handles (`application/json`, `text/json`, a `+json` type, or any media type no other Elsa 3 writer
+  claims), converts to a String JavaScript expression that returns the script's value unchanged when it is a string,
+  null or undefined, and its JSON text otherwise.
+- **FR-012** (converter): an `Object`-expression `Content` (static JSON) with such a content type converts to literal
+  text holding that JSON value.
+- **FR-013** (converter): object content that cannot convert is refused with one of these guidance lines:
+  - form (`application/x-www-form-urlencoded`): build the form body in the script, for example
+    `return 'sku=' + encodeURIComponent(sku) + '&qty=2';`, declare it String, and keep the content type;
+  - binary (`application/octet-stream`, or a `Byte[]`/`Stream` declaration): Elsa 4's Send HTTP Request sends text only;
+    redesign the step;
+  - text or XML: return the text the receiver expects from the script and declare it String;
+  - computed content type: set a literal content type, or return a string declared String;
+  - Variable expression: read the variable in a JavaScript expression.
+
+**Part 3 — response reading and outcome warning**
+
+- **FR-014** (converter): a `ParsedContent` capture into a workflow variable typed `Object`/untyped converts to a
+  `ResponseBody` capture into that variable with a JSON conversion, and raises a new behaviour warning stating that the
+  response must be JSON: an empty or non-JSON response faults the capture in Elsa 4, where Elsa 3 returned null (empty
+  body), the text (text and XML responses) or a file (other content types).
+- **FR-015** (converter): a `ParsedContent` capture into a `String` variable converts to a `ResponseBody` capture as is,
+  with the same warning code worded for text (empty body gives empty text instead of null; a non-text response gives
+  its text instead of a file).
+- **FR-016** (converter): other `ParsedContent` captures stay refused, with guidance: after conversion, capture
+  `ResponseBody` into a variable with a JSON conversion and handle empty responses; remove the `ParsedContent` capture
+  before converting.
+- **FR-017** (converter): the `Result` refusal's guidance reads: read `StatusCode`, `ResponseBody` or `ResponseHeaders`
+  instead of the response object; remove the `Result` capture before converting.
+- **FR-018** (converter): `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is raised only for a `SendHttpRequest` (non-flow) node in
+  a Flowchart that has an outgoing connection from its `Done` port.
+
+**Cross-cutting**
+
+- **FR-019**: new and reworded diagnostic codes are registered in the migration code table, the spec 236 diagnostic-code
+  contract and the Mapping README; affected fixtures are regenerated in place (pre-stable: no compatibility shims).
+
+### Key Entities
+
+- **Elsa 3 Send HTTP Request node**: `Elsa.SendHttpRequest` / `Elsa.FlowSendHttpRequest` with inputs `Content`,
+  `ContentType`, `RequestHeaders`, `Authorization`, `DisableAuthorizationHeaderValidation` and outputs `ParsedContent`,
+  `Result`.
+- **Elsa 4 Send HTTP Request**: `Elsa.Http.SendHttpRequest`, inputs `Content` (text), `ContentType`, `RequestHeaders`
+  (string-or-array map after FR-001), `Connection`; one result with `StatusCode`, `ResponseBody` (formatted text),
+  `ResponseHeaders`.
+
+## Success Criteria
+
+### Measurable Outcomes
+
+- **SC-001**: on the dry-run selection, the `RequestHeaders` literal-map refusals and the `HttpHeaders` type-mismatch
+  findings on Send HTTP Request nodes drop to zero except for Liquid/Variable maps combined with an authorization (FR-004).
+- **SC-002**: no converted Send HTTP Request loses an Elsa 3 `Authorization` value silently: every node with one either
+  folds it or is refused.
+- **SC-003**: the "Content must be a known literal" refusals drop to the form, binary, text/XML-object, computed-type and
+  Variable-object cases of FR-013.
+- **SC-004**: `ParsedContent` refusals drop to captures into variables that are neither `Object`/untyped nor `String`.
+- **SC-005**: the two narrowed warnings appear only on nodes matching FR-007 and FR-018.
+- **SC-006**: an integration test shows, for each converted shape (headers with several values, folded authorization,
+  empty String body, object JSON body, string returned by an Object script, parsed JSON response, empty response
+  faulting), the same request or captured value as Elsa 3's documented behaviour.
+
+## Assumptions
+
+- **Mechanism for decision 2 (object content as JSON).** The decision names the `JsonString` conversion. That profile
+  serializes *every* value, so a string returned by an `Object`-declared script (common: the designer default type is
+  `Object`, and authors often `return JSON.stringify(...)`) would be sent quoted, where Elsa 3's JSON writer sent it as
+  is. FR-011 therefore wraps the script so a string passes through and any other value becomes its JSON text. The result
+  is the same JSON value the decision accepted, and a string is not double-encoded. **The coordinator is asked to confirm
+  this reading of decision 2.**
+- Studio edits `RequestHeaders` through the generic dictionary editor, as it does `WriteHttpResponse.Headers`; no Studio
+  change is needed for FR-001. Studio leaves `Content` unset when the field is cleared, so FR-008 does not make a cleared
+  field send an empty body (verified in the plan).
+- FR-001 and FR-008 change an Elsa 4 activity's input contract before the first stable release; no ADR is needed (they
+  follow the existing `WriteHttpResponse.Headers` shape and Elsa 3 semantics). Existing Elsa 4 workflows with a literal
+  single-string header map keep working, because a single string per header still reads.
+- The non-flow `Done` mapping onto `Failed`/`Timeout` (analysis item 7, faithful alternative) needs a JTest probe of Elsa
+  3's empty-port completion; this spec only narrows the warning.
+
+## Out of scope
+
+- Status-code outcomes and status lists (#6306).
+- Form, XML and binary content, cleared or computed status lists, `Result`: these stay with the author, with the sharper
+  guidance above.
+- The `charset=utf-8` parameter Elsa 4 adds to the content type, and the extra content headers in `ResponseHeaders`.
+- Retry and resilience strategies.
