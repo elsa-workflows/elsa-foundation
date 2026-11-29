@@ -187,12 +187,13 @@ the shape). Then read the result:
    untyped (status `untyped`, with the decision in Notes), or register the type in an Elsa 4 feature (case 16).
    A JavaScript function named `get<Name>` that is not found may be the accessor Elsa 3 generated for a variable or
    input (`getTotal()` for a variable `Total`). Check each definition that calls it:
-   - it declares a variable or input of that name: the tool should have resolved the call; report it to the tool's
-     maintainers;
+   - it declares a variable or input of that name, on the workflow or on any container (Sequence, Flowchart,
+     Parallel) around the call: the read worked in Elsa 3, and the tool should have resolved it; report it to the
+     tool's maintainers;
    - it is a reusable workflow (usable as an activity): Elsa 3 ran it inside the workflow that used it, so the call
      read that caller's variable. Look for a caller that declares the name, or that uses the reusable workflow inside
-     a For or ForEach loop when the name is the loop's current value or index (`getCurrentValue()`,
-     `getCurrentIndex()`); if one does, the read worked in Elsa 3,
+     a loop when the name is that loop's current value (`getCurrentValue()` for a For, whose current value is its
+     index, or a ForEach) or current index (`getCurrentIndex()`, for a ForEach only); if one does, the read worked in Elsa 3,
      and the fix is to pass the value in as an input of the reusable workflow, not to declare a variable in it;
    - otherwise the call failed in Elsa 3 too: it is a defect in the definition, not code to port. Declare the
      variable or remove the read in the Elsa 3 definition, then export again.
