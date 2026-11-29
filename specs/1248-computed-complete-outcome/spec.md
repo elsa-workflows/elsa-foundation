@@ -48,7 +48,8 @@ Elsa 3 expression once and names the case for the result. Each case holds a lite
 - value `"succeed"` → Complete(`succeed`);
 - value `"fail"` → Complete(`fail`);
 - a list such as `["succeed", "fail"]` → Complete(`[succeed, fail]`);
-- anything else → the script throws, and the Switch faults with a message naming the value and the declared outcomes.
+- anything else → the script throws. As for any Elsa 4 input expression that throws, the run stops at the Switch with a
+  retryable incident whose message names the value and the declared outcomes.
 
 Publish sees only literal Completes, so the activity's outcomes stay exact. One Switch whose value is computed once
 follows the pattern spec 1246 uses for an expression Switch mode (one node, the expression's language and conversion
@@ -74,8 +75,8 @@ and publish, and the root routes on the outcome the request names.
    `succeed` and the root answers 202.
 3. **Given** the root calls the sub with outcome `fail`, **When** it runs, **Then** the root answers 417.
 4. **Given** the root calls the sub with outcome `unknown_outcome`, **When** it runs, **Then** the sub faults with a
-   message naming `unknown_outcome`, `fail` and `succeed`. Elsa 3 silently stopped and answered 200; this deliberately
-   differs (see SC-002).
+   message naming `unknown_outcome`, `fail` and `succeed`: the run stops at an incident and no response is written.
+   Elsa 3 silently stopped and answered 200; this deliberately differs (see SC-002).
 
 ### User Story 2 - A reusable Complete with an expression outcome completes with what Elsa 3 completed with (Priority: P1)
 
@@ -98,8 +99,8 @@ script returns each accepted value, called from a flowchart that routes on every
 
 ### User Story 3 - A value that names no declared outcome fails clearly (Priority: P1)
 
-When the value names an outcome the workflow does not declare, or is no outcome at all, the activity faults at run
-time with a message naming the value and the declared outcomes, instead of silently stopping.
+When the value names an outcome the workflow does not declare, or is no outcome at all, the run stops at the converted
+Complete with an incident whose message names the value and the declared outcomes, instead of silently going on.
 
 **Acceptance Scenarios**:
 
@@ -167,8 +168,10 @@ same Switch, whose cases each `finish` with one declared outcome.
   - a string → that one outcome, compared exactly, with no trimming and letter case kept;
   - a list whose items are all strings → the set of those outcomes, duplicates dropped, order ignored; one item is the
     same as that string.
-- **FR-005**: Any other value MUST make the Switch fault at run time, before any Complete runs, with a message that
-  names the Complete, the value, and the outcomes it may name. This covers an outcome not in the outcome set, an empty
+- **FR-005**: Any other value MUST make the value script throw, before any Complete runs, with a message that names the
+  Complete, the value, and the outcomes it may name. Elsa 4 handles it as it handles any input expression that throws:
+  the run stops at the Switch with a retryable input-failure incident (`SchedulerWorkPoisoned`) carrying that message. This
+  spec calls that a fault. This covers an outcome not in the outcome set, an empty
   list, a list with a non-string item, a number, a Boolean and an object.
 - **FR-006**: Where lists are not lowered (the cap in FR-002, or a workflow that is not reusable), a list value of more
   than one outcome MUST fault with a message that says why. Above the cap the conversion MUST also emit a warning on the
@@ -201,8 +204,8 @@ same Switch, whose cases each `finish` with one declared outcome.
 - **SC-001**: The original `composition-workflow-as-activity-sub.json` and `-root.json` convert and publish with no error
   diagnostic, once spec 1244 is merged for the rest of the sub.
 - **SC-002**: On the Migration host, `workflow-as-activity-tests.json` passes its `succeed` and `fail` cases with the
-  original definitions. Its `unknown` case (Elsa 3: no response, 200) now meets a fault; S-15 adjusts that case's
-  expectation to the faulted run, with migration guidance that an outcome the workflow does not declare now faults.
+  original definitions. Its `unknown` case (Elsa 3: no response, 200) now stops at an incident; S-15 adjusts that case's
+  expectation to the stopped run, with migration guidance that an outcome the workflow does not declare now faults.
 - **SC-003**: Run tests cover every accepted value shape in FR-004 and at least four rejected values in FR-005, each
   completing with the outcomes Elsa 3 completed with or faulting with the stated message.
 - **SC-004**: Every existing Complete and End conversion and run test passes unchanged.
@@ -213,5 +216,6 @@ same Switch, whose cases each `finish` with one declared outcome.
   flowchart's ordinal port match (`Flowchart.Tokens`, `ConnectionsExtensions.OutboundConnections`).
 - Elsa 4 already supports a reusable Complete with one literal outcome or several (spec 1208 FR-029), a MatchFirst
   Switch with case bodies, and `finish` inside a Switch case body. No engine, contract or Studio change.
-- A script that throws in a Switch value faults the Switch with the thrown message.
+- A script that throws in a Switch value stops the run with an input-failure incident carrying the thrown message
+  (verified by the run tests; the same holds for every converted expression).
 - Pre-stable: no compatibility shim; affected fixtures are regenerated.

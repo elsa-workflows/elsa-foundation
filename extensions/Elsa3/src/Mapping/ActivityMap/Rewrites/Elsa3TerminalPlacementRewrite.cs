@@ -11,6 +11,8 @@ namespace Elsa3.Mapping.ActivityMap.Rewrites;
 /// becomes the <c>finish</c> intrinsic (End finishes with <c>Done</c>); anywhere else it is unconvertible, because
 /// <c>finish</c> ends the whole workflow. Reusable workflows emit the graph <c>Complete</c> activity instead (plan
 /// D-1 to D-4), handled by <see cref="ApplyReusableAsync"/>, with one literal outcome or several (spec 1208 FR-029).
+/// A Complete whose outcome is JavaScript is lowered to a Switch over literal Completes (spec 1248,
+/// <see cref="Elsa3ComputedOutcomeLowering"/>).
 /// </summary>
 internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 {
@@ -22,13 +24,21 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
     public async ValueTask ApplyAsync(Elsa3RewriteContext context, CancellationToken cancellationToken)
     {
-        if (!TryReadOutcomes(context, out var outcomes, out var property))
-            return;
-
         var parent = context.Node.Parent;
-        var inRootFlowchart = parent is not null &&
+        // A case of a lowered expression outcome (spec 1248) stands where its Complete stood, which was checked.
+        var inRootFlowchart = context.Plan.OutcomeCaseCompletes.Contains(context.Activity) ||
+                              parent is not null &&
                               ReferenceEquals(parent, context.Plan.Definition.Root) &&
                               StringComparer.Ordinal.Equals(parent.Type, RootFlowchartType);
+
+        if (Elsa3ComputedOutcomeLowering.TryGetScript(context, out var scriptProperty, out var script))
+        {
+            await Elsa3ComputedOutcomeLowering.ApplyAsync(context, scriptProperty, script, inRootFlowchart, cancellationToken);
+            return;
+        }
+
+        if (!TryReadOutcomes(context, out var outcomes, out var property))
+            return;
 
         // Elsa 3 End ends only its enclosing flowchart (a terminal node), so it converts only where that is the whole
         // definition: its root flowchart. This narrows spec 236 D-3 for reusable workflows (spec 239 FR-011).
@@ -48,10 +58,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
         if (!inRootFlowchart)
         {
-            context.Error(UnsupportedMode,
-                $"Elsa 3 '{context.Activity.Type}' ends only its enclosing container here; Elsa 4 'finish' would end the whole workflow.",
-                "Move the node into the workflow's root flowchart, or end the container with its natural completion.",
-                property);
+            OutsideRootFlowchart(context, property);
             return;
         }
 
@@ -68,6 +75,13 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
         context.SetProperty(Elsa3IntrinsicContracts.OutcomeKey, Elsa3TypedValues.CreateLiteral("String", outcomes[0]));
     }
+
+    /// <summary>A Complete or End of a workflow that is not reusable, outside its root flowchart.</summary>
+    internal static void OutsideRootFlowchart(Elsa3RewriteContext context, string property) =>
+        context.Error(UnsupportedMode,
+            $"Elsa 3 '{context.Activity.Type}' ends only its enclosing container here; Elsa 4 'finish' would end the whole workflow.",
+            "Move the node into the workflow's root flowchart, or end the container with its natural completion.",
+            property);
 
     /// <summary>The graph Complete activity spec 237 adds: it ends the nearest reusable activity from any depth.</summary>
     internal const string CompleteActivityTypeKey = "Elsa.Activities.Graph.Runtime.Activities.Complete";
@@ -111,7 +125,8 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
     /// <summary>
     /// The literal outcomes a Complete names, distinct and in order (<c>Done</c> when none; End always <c>Done</c>), or
-    /// reports why they cannot be read. An outcome given by an expression only Elsa 3 can evaluate stays refused.
+    /// reports why they cannot be read. A JavaScript outcome is lowered before this (spec 1248); an outcome given by an
+    /// expression in another language stays refused.
     /// </summary>
     private static bool TryReadOutcomes(Elsa3RewriteContext context, out IReadOnlyList<string> outcomes, out string property)
     {
@@ -122,8 +137,8 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
         if (!TryReadNameList(value, out var text, out var names))
         {
             context.Error(UnsupportedMode,
-                "The outcome is set by an expression; Elsa 4 needs literal outcomes.",
-                "Name the outcomes literally.",
+                "The outcome is set by an expression that is not JavaScript; Elsa 4 needs literal outcomes, and converts only a JavaScript outcome into them.",
+                "Name the outcomes literally, or compute them with JavaScript.",
                 property);
             return false;
         }
