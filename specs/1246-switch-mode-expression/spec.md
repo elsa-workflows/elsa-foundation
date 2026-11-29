@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Draft
+**Status**: Implemented — PR #6270; approved by the coordinator 2026-11-29 (option C)
 
 **Input**: Part of initiative #3052, a parity gap listed in #1152. The S-15 JTest corpus (PR #5662) has an Elsa 3 Switch
 whose mode is chosen per request. The converter refuses it, so S-15 replaced the mode with a literal `MatchFirst` in

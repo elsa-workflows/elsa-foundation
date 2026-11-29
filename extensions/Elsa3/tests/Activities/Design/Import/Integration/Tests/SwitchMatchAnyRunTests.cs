@@ -203,6 +203,72 @@ public sealed class SwitchMatchAnyRunTests
         Assert.Single(run.Activities, item => item.Execution.ExecutableNodeId == "after");
     }
 
+    /// <summary>
+    /// Spec 1246: a JavaScript mode is read when the switch runs. One MatchAny Switch keeps every case body's id, and
+    /// each case condition reads the mode, so it selects what Elsa 3 selected for that mode value.
+    /// </summary>
+    [Theory]
+    [InlineData("return 'MatchAny'", "a,c,empty", "a,c")]
+    [InlineData("' matchany '", "a,c,empty", "a,c")]
+    [InlineData("1", "a,c,empty", "a,c")]
+    [InlineData("var picked = 'MatchFirst'; picked", "a", "a")]
+    [InlineData("return 0", "a", "a")]
+    [InlineData("'0'", "a", "a")]
+    [InlineData("return null", "a", "a")]
+    [InlineData("", "a", "a")]
+    public async Task An_expression_mode_selects_the_cases_Elsa3_selected(string modeScript, string labels, string effects)
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var source = Source("MatchAny", true, true);
+        source["root"]!["activities"]![0]!["mode"] = JavaScript(modeScript);
+        var run = await host.RunAsync(await ImportAndPublish(host, source));
+        Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
+        Assert.Empty(run.Incidents);
+        Assert.Equal(labels.Split(','), Assert.Single(run.Activities, item => item.Execution.ExecutableNodeId == "route").Completion!.OutcomeNames);
+        var expected = effects.Split(',').Append("after").Order(StringComparer.Ordinal);
+        Assert.Equal(expected, run.ExecutedNodeIds.Where(id => id is "a" or "b" or "c" or "fallback" or "after").Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("return 'MatchAny'")]
+    [InlineData("return 'MatchFirst'")]
+    public async Task An_expression_mode_with_no_match_runs_the_default(string modeScript)
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var source = Source("MatchAny", false, true);
+        source["root"]!["activities"]![0]!["mode"] = JavaScript(modeScript);
+        var run = await host.RunAsync(await ImportAndPublish(host, source));
+        Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
+        Assert.Equal(["Default"], Assert.Single(run.Activities, item => item.Execution.ExecutableNodeId == "route").Completion!.OutcomeNames);
+        Assert.Equal(["after", "fallback"], run.ExecutedNodeIds.Where(id => id is "a" or "b" or "c" or "fallback" or "after").Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("return 'Sometimes'", "\"Sometimes\"")]
+    [InlineData("return 2", "2")]
+    public async Task An_unknown_expression_mode_faults_the_switch_naming_the_value(string modeScript, string shown)
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var source = Source("MatchAny", true, true);
+        source["root"]!["activities"]![0]!["mode"] = JavaScript(modeScript);
+        var run = await host.RunAsync(await ImportAndPublish(host, source));
+        Assert.NotEqual(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
+        var incident = Assert.Single(run.Incidents);
+        Assert.Equal("route", incident.ExecutableNodeId);
+        Assert.Contains($"has mode {shown}", incident.Message, StringComparison.Ordinal);
+        Assert.Contains("MatchFirst, MatchAny", incident.Message, StringComparison.Ordinal);
+        // FR-005: every case condition is pinned before the Switch activates, so the fault comes before any case body or
+        // the default is scheduled; none of them has an execution record at all.
+        Assert.DoesNotContain(run.ExecutedNodeIds, id => id is "a" or "b" or "c" or "fallback" or "after");
+        Assert.DoesNotContain(run.Activities, item => item.Execution.ExecutableNodeId is "a" or "b" or "c" or "fallback" or "after");
+    }
+
+    private static JsonObject JavaScript(string value) => new()
+    {
+        ["typeName"] = "Elsa.Workflows.SwitchMode, Elsa.Workflows.Core",
+        ["expression"] = new JsonObject { ["type"] = "JavaScript", ["value"] = value }
+    };
+
     private static async Task<PublishedWorkflow> ImportAndPublish(Elsa3ImportHost host, JsonObject source)
     {
         var (items, apply) = await Import(host, source);

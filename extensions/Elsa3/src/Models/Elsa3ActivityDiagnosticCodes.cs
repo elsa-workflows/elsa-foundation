@@ -214,4 +214,11 @@ public static class Elsa3ActivityDiagnosticCodes
     /// one at a time; Elsa 4 runs them concurrently, so a shared value can lose updates (spec 1242 FR-020a).
     /// </summary>
     public const string BulkDispatchOuterWrite = "ELS3-BEHAVIOUR-BULK-DISPATCH-OUTER-WRITE";
+
+    /// <summary>
+    /// Switch / FlowSwitch: the mode is a JavaScript expression. The one Elsa 4 Switch runs as MatchAny and each case's
+    /// condition reads the mode, so the mode and, under MatchFirst, earlier conditions are read once per case; an unknown
+    /// mode faults the switch (spec 1246).
+    /// </summary>
+    public const string SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME";
 }
