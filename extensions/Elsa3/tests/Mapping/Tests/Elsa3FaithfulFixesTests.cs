@@ -273,7 +273,7 @@ public sealed class Elsa3FaithfulFixesTests
     {
         var endpoint = Activity("endpoint", "Elsa.HttpEndpoint",
             ("path", Literal("/orders")),
-            ("supportedMethods", Expression("JavaScript", "true", "Boolean")));
+            ("requestTimeout", Expression("JavaScript", "true", "Boolean")));
         endpoint.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", endpoint)));

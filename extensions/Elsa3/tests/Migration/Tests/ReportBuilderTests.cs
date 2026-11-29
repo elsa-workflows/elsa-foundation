@@ -228,7 +228,7 @@ public sealed class ReportBuilderTests
         new(id, id, version, $"{id}-v{version}", false, published, exportedTo, null, blockedBy ?? [], findings ?? []);
 
     internal static ReportInput Input(CollectedDefinition[] definitions) =>
-        new("inventory", "1.0.0-test", false, definitions, [], [], [], [], ["Elsa3Mapping"], ["CShells:Shells:default:Features:Elsa3Mapping"], true);
+        new("inventory", "1.0.0-test", false, null, definitions, [], [], [], [], ["Elsa3Mapping"], ["CShells:Shells:default:Features:Elsa3Mapping"], true);
 
     private static MigrationReport Build(params CollectedDefinition[] definitions) => ReportBuilder.Build(Input(definitions));
 }

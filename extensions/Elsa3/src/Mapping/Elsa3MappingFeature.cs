@@ -92,8 +92,9 @@ public class Elsa3MappingFeature : IShellFeature
         services.AddScoped<Elsa3WorkflowDefinitionToWorkflowDefinitionVersion>();
         services.AddScoped<IReusableActivityImportMaterializer, Elsa3ReusableActivityImportMaterializer>();
         services.AddScoped<IReusableActivityImportBlockedItemAnalyzer, Elsa3ReusableActivityImportMaterializer>();
-        // Lets the import analyzer refuse only real start triggers in a reusable workflow (spec 246 D-6).
-        services.TryAddSingleton<IReusableActivityTriggerClassifier, Elsa3ReusableActivityTriggerClassifier>();
+        // Lets the import analyzer refuse only real start triggers in a reusable workflow (spec 246 D-6). Scoped: it resolves
+        // custom types through the scope's activity catalog and replaced-type index, like conversion (#6312).
+        services.TryAddScoped<IReusableActivityTriggerClassifier, Elsa3ReusableActivityTriggerClassifier>();
         // The converter's revision numbers and identifies imported versions ({n}.{R}.0, #3921); a host or test may
         // register its own first.
         services.TryAddSingleton<IElsa3ConverterRevision, Elsa3ConverterRevision>();
