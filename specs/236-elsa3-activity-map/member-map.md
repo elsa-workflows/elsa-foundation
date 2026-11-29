@@ -105,8 +105,8 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | SetVariable.Value | `value` | R1; unbound or null → unconvertible (required) | 20 |
 | SetOutput.OutputName | see below | R5 (literal only) | 10 |
 | SetOutput.OutputValue | see below | R1 | 10 |
-| SetOutput in a plain workflow, or naming an output the enclosing reusable workflow does not declare | `elsa.intrinsic.set-output@1` (`name`, `value`); writes the running workflow's output, as Elsa 3's fallback does | R1 | — |
-| SetOutput in a reusable workflow naming one of its declared outputs | `elsa.intrinsic.set@1` targeting a synthesized graph variable for that output; the graph manifest's `outputMappings` maps the output to that variable | R7 (see "SetOutput in reusable workflows") | 1 file (`composition-workflow-as-activity-sub`) |
+| SetOutput in a plain workflow | `elsa.intrinsic.set-output@1` (`name`, `value`); writes the running workflow's output | R1 | — |
+| SetOutput in a reusable workflow | naming a declared output: the graph's own `elsa.intrinsic.set-output@1` with the declared output's exact name; naming an undeclared output: refused, `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT` (spec 1244) | R5 (see "SetOutput in reusable workflows") | 1 file (`composition-workflow-as-activity-sub`) |
 | Correlate.CorrelationId | `elsa.intrinsic.set-correlation-id@1` `value` | R1 | 19 |
 | SetName.Value | `elsa.intrinsic.set-instance-name@1` `value` | R1; empty or unbound → unconvertible (required) | 1 |
 | Finish | `elsa.intrinsic.finish@1` | R1 + R2 (`outcome = "Done"`) | 0 |
@@ -245,31 +245,15 @@ version differences and the bounded S-2 integration boundary.
 
 ## SetOutput in reusable workflows
 
-Elsa 3's `SetOutput` writes to the nearest ancestor activity that declares an output of that name, else to the
-workflow output. Inside one definition only the definition itself declares outputs, so the target is always that
-definition: the workflow output for a plain workflow, and the workflow-as-activity's output for a reusable one.
+Superseded by spec 1244 (FR-010). Elsa 3's `SetOutput` writes to the nearest ancestor that declares an output of that
+name; inside a reusable workflow that is the workflow-as-activity itself. Elsa 4's graph Set Output binds to the
+enclosing graph contract by name, so a `SetOutput` naming a declared output converts to the graph's own Set Output
+(name matched case-insensitively, the declared output's exact name written), with no synthesized variable and no
+`outputMappings`. One naming an undeclared output is refused with `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`.
 
-Elsa 4's `set-output` intrinsic always writes the running workflow's output (`WorkflowIntrinsicExecutor`,
-`NewWorkflowOutputChange`) and does not see graph boundaries. A graph activity's outputs are captured only from the
-manifest's `outputMappings`, evaluated when the graph completes (`GraphActivityScope.CaptureOutputsAsync`). The
-materializer writes `outputMappings: []` today, so a converted reusable workflow's outputs are always empty, and its
-`SetOutput` nodes would write the calling workflow's output.
-
-The conversion, for each declared output `O` of a reusable workflow:
-
-1. A graph variable is synthesized for `O`, with `O`'s type and storage driver and a reference key derived
-   deterministically from `O`'s reference key that cannot collide with an authored variable.
-2. Every `SetOutput` node naming `O` becomes `elsa.intrinsic.set@1` targeting that variable, with its value binding.
-3. The manifest's `outputMappings` maps `O` to that variable.
-
-Last write wins and the value is read at completion, which matches Elsa 3. An output nothing sets maps to an unset
-variable, which reads as null, as in Elsa 3.
-
-The direct-start wrapper (the reusable workflow's original identity) must carry the graph activity's outputs into its
-own workflow outputs, instead of the null outputs it sets today.
-
-Both changes alter the content of the materializer's `BuildGraphManifest` and `BuildWrapperState` without restructuring
-them (spec FR-019).
+Elsa 3 reads an output nothing set as null. Collection import keeps that for a body whose root completes with Done
+(a flowchart, sequence, parallel or loop): the body starts with one visible Set Output of null per declared output that
+accepts null, and a later Set Output replaces it. The native question of absent outputs is #6280.
 
 ## Complete and End in reusable workflows
 
