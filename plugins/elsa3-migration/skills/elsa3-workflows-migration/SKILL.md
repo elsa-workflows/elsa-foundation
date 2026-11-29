@@ -89,22 +89,21 @@ The tool runs from the clone with `dotnet run`. Use absolute paths for the expor
 output folder in your workspace:
 
 ```text
-dotnet run --project <clone>/extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> --out <output>
-dotnet run --project <clone>/extensions/Elsa3/src/Migration/Cli -- workflows assess <export> --out <output>
+dotnet run --project <clone>/extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> --out <output> [--source-time-zone <zone>]
+dotnet run --project <clone>/extensions/Elsa3/src/Migration/Cli -- workflows assess <export> --out <output> [--source-time-zone <zone>]
 ```
 
 `<export>` is a folder of Elsa 3 definition JSON files (searched recursively) or a `.zip`. The tool writes
 `report.json`, `report.html` and a `migrated/` folder into `<output>`.
 
 `inventory` reads only the clone's committed settings. `assess` also reads the migration host's local settings and the
-environment, which is how the features you port and any converter setting reach it. A converter setting that a
-finding's guidance names (for example the date interpretation and the source time zone) belongs to the Elsa 3 mapping
-feature, which only the tool composes: the migration host does not, and refuses to become ready when its local
-settings list that feature. So pass a converter setting as an environment variable of the `assess` command only,
-named `CShells__Shells__default__Features__Elsa3Mapping__<Setting>` (for example
-`CShells__Shells__default__Features__Elsa3Mapping__DateInterpretation`), never in `shells.Local.json`. The converted
-files already carry its effect, so the host needs no such setting. Record the settings used in the plan's Notes, so
-every rerun uses the same ones. `inventory` ignores them, so its report still shows the findings they settle.
+environment, which is how the features you port reach it. When a finding's guidance names the date interpretation
+(Elsa 3 read local date and time in its server's time zone; Elsa 4 runs in UTC), pass the Elsa 3 server's IANA time
+zone with `--source-time-zone <zone>` (for example `--source-time-zone Europe/Amsterdam`), to `inventory` and `assess`
+alike. Confirm the zone with the user first. It applies to that run only: the converted files carry it, the migration
+host needs no setting, and the report records it under `options`. Record it in the plan's Notes so every rerun uses
+the same one. Do not put converter settings in `shells.Local.json`: the migration host reads that file too and does
+not compose the converter.
 
 After every run, record `Last report` in the plan: the path of `report.json`, the full command as run, its exit code,
 the date, and the report's `tool` name and version once a report is written (the template's `Last report` line shows
