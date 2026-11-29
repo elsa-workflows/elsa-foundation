@@ -639,8 +639,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
                 null,
                 x.StorageDriverType,
                 null)).ToArray(),
-            // No output captures: a capture must target a declared workflow variable, and the wrapper declares none. The
-            // wrapper's Set Outputs read the node's outputs as activity results (BuildWrapperStateAsync).
+            // No output captures here: BuildWrapperStateAsync adds them, each into a wrapper variable the Set Outputs read.
             []);
         return new([], wrapperRoot, inputs, outputs, null);
     }
