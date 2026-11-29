@@ -504,7 +504,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     /// <summary>
     /// The direct-start wrapper: the reusable workflow's original identity, running the graph activity. When the
     /// workflow declares outputs, the wrapper is a Sequence of the graph node and one <c>set-output</c> per output that
-    /// copies the graph node's output into the wrapper's own (spec FR-004e).
+    /// copies the graph node's output into the wrapper's own (spec FR-004e): the node captures each output into a wrapper
+    /// variable (an output capture must target a declared workflow variable) and the Set Output reads that variable.
     /// </summary>
     private async ValueTask<WorkflowDefinitionState> BuildWrapperStateAsync(
         ReusableActivityImportItem item,
@@ -515,25 +516,27 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         if (!state.Outputs.Any())
             return state;
 
-        var graphNode = state.RootActivity;
         var sequenceId = ReusableActivityImportIdentity.Create("wrapper-sequence", item.SourceVersionId);
+        var variables = state.Outputs.Select(output => new VariableDefinition(
+            ReusableActivityImportIdentity.Create("wrapper-variable", $"{item.SourceVersionId}:{output.ReferenceKey}"),
+            output.Name,
+            output.Type,
+            StorageDriverType: null,
+            Default: null)).ToArray();
+        var graphNode = state.RootActivity! with
+        {
+            Outputs = state.Outputs.Zip(variables, (output, variable) =>
+                new ArgumentState(output.ReferenceKey, VariableRead(variable), null, null, null, null)).ToArray()
+        };
         var children = new List<ActivityNode> { graphNode };
-        foreach (var output in state.Outputs)
+        foreach (var (output, variable) in state.Outputs.Zip(variables))
         {
             children.Add(new ActivityNode(
                 ReusableActivityImportIdentity.Create("wrapper-output", $"{item.SourceVersionId}:{output.ReferenceKey}"),
                 "elsa.intrinsic.set-output@1",
                 [
                     new ArgumentState("name", ArgumentValue.FromClr(output.ReferenceKey, "Literal"), null, null, null, null),
-                    new ArgumentState(
-                        "value",
-                        ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new
-                        {
-                            producerNodeId = graphNode.NodeId,
-                            projectionKey = output.ReferenceKey,
-                            producerScopeId = sequenceId
-                        }), "ActivityResult"),
-                        null, null, null, null)
+                    new ArgumentState("value", VariableRead(variable), null, null, null, null)
                 ],
                 [])
             {
@@ -548,7 +551,11 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             [],
             [],
             new ActivityNodeStructure(SequenceStructureKind, StructureSchemaVersion, payload));
-        return state with { RootActivity = sequence };
+        return state with { Variables = variables, RootActivity = sequence };
+
+        static ArgumentValue VariableRead(VariableDefinition variable) => ArgumentValue.FromClr(
+            JsonSerializer.SerializeToElement(new { referenceKey = variable.ReferenceKey, declaringScopeId = VariableReference.WorkflowScopeId }),
+            "Variable");
     }
 
     /// <summary>
@@ -632,7 +639,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
                 null,
                 x.StorageDriverType,
                 null)).ToArray(),
-            outputs.Select(x => ArgumentState.Null(x.ReferenceKey)).ToArray());
+            // No output captures here: BuildWrapperStateAsync adds them, each into a wrapper variable the Set Outputs read.
+            []);
         return new([], wrapperRoot, inputs, outputs, null);
     }
 
