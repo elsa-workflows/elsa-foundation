@@ -51,6 +51,44 @@ public sealed class GraphBodyIntrinsicWriteTests
     }
 
     [Fact]
+    public async Task The_activity_output_mapped_to_its_variable_reads_the_value_a_body_set_wrote()
+    {
+        // US1 AS1 (output half): the output mapping reads the variable after the body Set changed it.
+        await using var harness = GraphBodyStepWriteTests.NewHarness();
+        var boundary = Boundary(SetTotal("node-set", 42),
+            variables: [Total(0)],
+            outputs: [new GraphActivityOutputDescriptor("sum", ObjectType, WellKnownRuntimeDurableValueStorageDrivers.Json, "Sum")],
+            outputMappings: [new GraphActivityOutputMappingDescriptor("sum", new GraphActivityExpression("JavaScript", JsonSerializer.SerializeToElement("getVariable('Total')")))]);
+
+        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(boundary, CallerTotal()));
+
+        run.AssertWorkflowCompleted();
+        var rows = await harness.Services.GetRequiredService<IDurableValueStateStore>().ListAllDurableValueStatesAsync(run.WorkflowState!.WorkflowExecutionId);
+        var output = Assert.Single(rows, value => value.DurableValueId.EndsWith(":output:3:sum", StringComparison.Ordinal));
+        Assert.Equal(42, output.InlineValue!.Value.GetInt32());
+    }
+
+    [Fact]
+    public async Task A_nested_body_set_cannot_reach_the_outer_activitys_variable()
+    {
+        // SC-004: a body Set acts only on its nearest reusable activity. An inner body addressing the outer boundary's
+        // variable faults and the outer row keeps its value.
+        await using var harness = GraphBoundaryCompleteTests.NewHarness();
+        var inner = Boundary(GraphBoundaryCompleteTests.Sequence("node-inner-body", SetTotal("node-set", 42, boundaryId: "node-outer"), Echo("node-read", Variable("total", BoundaryNodeId))),
+            variables: [Total(0)]);
+        var outer = Boundary(inner, variables: [Total(5)], nodeId: "node-outer");
+
+        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(outer),
+            allowPendingWorkOnTerminalCompletion: false, allowAcceptedButFaulted: true);
+
+        Assert.NotEqual(WorkflowExecutionStatus.Completed, run.WorkflowState?.Status);
+        Assert.Empty(run.State("node-set").VariableWrites ?? []);
+        run.AssertDidNotRun("node-read");
+        Assert.Equal(5, (await RowAsync(harness, run, "node-outer")).InlineValue!.Value.GetInt32());
+        Assert.Equal(0, (await RowAsync(harness, run, BoundaryNodeId)).InlineValue!.Value.GetInt32());
+    }
+
+    [Fact]
     public async Task Each_activation_of_the_activity_changes_its_own_variable()
     {
         // US1 AS3: two activations of the same body each keep their own row.
@@ -82,19 +120,19 @@ public sealed class GraphBodyIntrinsicWriteTests
     }
 
     [Theory]
-    [InlineData("external")]
-    [InlineData("merge")]
-    [InlineData("missing")]
-    public async Task A_refused_body_write_faults_the_step_and_leaves_the_variable_unchanged(string refusal)
+    [InlineData("encrypted", "requires encryption or external storage")]
+    [InlineData("merge", "only Set can")]
+    [InlineData("missing", "does not store")]
+    public async Task A_refused_body_write_faults_the_step_and_leaves_the_variable_unchanged(string refusal, string message)
     {
         // US1 AS4, FR-004 and FR-015: a body write that cannot commit faults the step and saves nothing; the next body
         // step never runs and the boundary's row keeps its value.
         await using var harness = GraphBoundaryCompleteTests.NewHarness();
-        var external = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.External);
+        var encrypted = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, requiresEncryption: true);
         var write = refusal switch
         {
-            "external" => SetTotal("node-set", 42, binding: new RuntimeInputBinding(WorkflowIntrinsicInputKeys.Value, Int32, external,
-                RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Inline(Int32, JsonSerializer.SerializeToElement(42), external))),
+            "encrypted" => SetTotal("node-set", 42, binding: new RuntimeInputBinding(WorkflowIntrinsicInputKeys.Value, Int32, encrypted,
+                RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Inline(Int32, JsonSerializer.SerializeToElement(42), encrypted))),
             "merge" => SetTotal("node-set", 42, kind: WorkflowIntrinsicKind.Merge),
             _ => SetTotal("node-set", 42, variableKey: "missing")
         };
@@ -104,6 +142,7 @@ public sealed class GraphBodyIntrinsicWriteTests
             allowPendingWorkOnTerminalCompletion: false, allowAcceptedButFaulted: true);
 
         Assert.NotEqual(WorkflowExecutionStatus.Completed, run.WorkflowState?.Status);
+        Assert.True(run.DispatchReason?.Contains(message, StringComparison.Ordinal) == true, run.DispatchReason);
         Assert.Empty(run.State("node-set").VariableWrites ?? []);
         run.AssertDidNotRun("node-read");
         Assert.Equal(0, (await RowAsync(harness, run, BoundaryNodeId)).InlineValue!.Value.GetInt32());

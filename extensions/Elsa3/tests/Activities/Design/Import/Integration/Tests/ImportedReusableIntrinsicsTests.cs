@@ -36,6 +36,23 @@ public sealed class ImportedReusableIntrinsicsTests
     }
 
     [Fact]
+    public async Task An_output_no_Set_Output_wrote_reads_as_null_in_the_caller()
+    {
+        // FR-010, Elsa 3 parity: maybe-tag sets its output Tag only when Flag is true. Called with false, the body's initial
+        // Set Output of null stands, and the caller reads Tag as null instead of faulting on an absent output.
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (apply, _) = await host.ImportAsync("maybe-tag", "reusable-maybe-tag", "caller-maybe-tag");
+        Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
+        var caller = await host.PublishWorkflowAsync("maybe-tag-caller-v1");
+
+        var run = await host.RunAsync(caller);
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Contains("on-null", run.ExecutedNodeIds);
+        Assert.DoesNotContain("on-value", run.ExecutedNodeIds);
+    }
+
+    [Fact]
     public async Task The_S15_workflow_as_activity_sub_no_longer_stops_on_its_Set_Output()
     {
         // US3 AS5, SC-002: the S-15 JTest sub's Set Output converts. Its Complete still computes its outcome

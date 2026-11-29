@@ -8,6 +8,7 @@ using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Services;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Mapping.ActivityMap.Rewrites;
@@ -237,7 +238,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             {
                 convertedById[item.SourceVersionId] = converted;
                 var lineage = canonicalByDefinition[source.DefinitionId];
-                activities.Add(BuildActivity(item, source, lineage, converted));
+                activities.Add(BuildActivity(item, source, lineage, await WithInitialOutputsAsync(item, converted, cancellationToken)));
                 workflows.Add(BuildWorkflow(item, source, lineage, await BuildWrapperStateAsync(item, mappedState, cancellationToken)));
             }
             else
@@ -542,6 +543,52 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             [],
             new ActivityNodeStructure(SequenceStructureKind, StructureSchemaVersion, payload));
         return state with { RootActivity = sequence };
+    }
+
+    /// <summary>
+    /// Elsa 3 reads a declared output that no Set Output wrote as null; Elsa 4 leaves it absent, so a caller reading it would
+    /// fault. The converted body therefore starts with one visible Set Output of null per declared output that accepts
+    /// null, and the body's own Set Output, which runs later, replaces it. The body becomes a Sequence of those Set Outputs
+    /// and the converted root, and the boundary's Done maps from the Sequence's Done. An output whose type has no null
+    /// (a Boolean, say) stays absent when no Set Output writes it.
+    /// </summary>
+    private async ValueTask<Elsa3ConvertedDefinition> WithInitialOutputsAsync(
+        ReusableActivityImportItem item,
+        Elsa3ConvertedDefinition converted,
+        CancellationToken cancellationToken)
+    {
+        var state = converted.State;
+        var nullable = state.Outputs.Where(output => NullPolicyDefaults.AcceptsNull(output.Type, _types, _typeDescriptors)).ToArray();
+        if (nullable.Length == 0 || state.RootActivity is not { } root)
+            return converted;
+
+        var children = nullable.Select(output => new ActivityNode(
+            ReusableActivityImportIdentity.Create("reusable-initial-output", $"{item.SourceVersionId}:{output.ReferenceKey}"),
+            "elsa.intrinsic.set-output@1",
+            [
+                new ArgumentState("name", ArgumentValue.FromClr(output.ReferenceKey, "Literal"), null, null, null, null),
+                new ArgumentState("value", ArgumentValue.FromClr(null, "Literal"), null, null, null, null)
+            ],
+            [])
+        {
+            Intrinsic = new AuthoredWorkflowIntrinsic(AuthoredWorkflowIntrinsicKind.SetOutput, output.Type)
+        }).Append(root).ToArray();
+        var payload = JsonSerializer.SerializeToElement(new { activities = children, variables = Array.Empty<object>() }, options: Elsa3NativeStructureBuilder.PayloadJsonOptions);
+        var sequence = new ActivityNode(
+            ReusableActivityImportIdentity.Create("reusable-body-sequence", item.SourceVersionId),
+            await SequenceVersionIdAsync(cancellationToken),
+            [],
+            [],
+            new ActivityNodeStructure(SequenceStructureKind, StructureSchemaVersion, payload));
+        return converted with
+        {
+            State = state with { RootActivity = sequence },
+            OutcomeMappings = converted.OutcomeMappings
+                .Select(mapping => StringComparer.Ordinal.Equals(mapping.BoundaryOutcomeReferenceKey, Elsa3OutcomeKey.DoneKey)
+                    ? mapping with { SourceOutcomeReferenceKey = Elsa3OutcomeKey.Done }
+                    : mapping)
+                .ToArray()
+        };
     }
 
     /// <summary>The catalog version of Elsa 4's Sequence with the highest valid SemVer.</summary>

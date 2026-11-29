@@ -87,7 +87,7 @@ Correlate and Set Name (spec 1244), and does not for Finish.
    | In the reusable body | In Elsa 4 |
    |---|---|
    | Set Variable | Sets the reusable workflow's own variable for this call. It never reaches the caller's variables. |
-   | Set Output | Sets the reusable workflow's declared output for this call, which the caller reads. The name matches a declared output regardless of case, as in Elsa 3; a name the workflow does not declare is refused (`ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`): declare the output, or remove the Set Output. |
+   | Set Output | Sets the reusable workflow's declared output for this call, which the caller reads. The name matches a declared output regardless of case, as in Elsa 3; a name the workflow does not declare is refused (`ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`): declare the output, or remove the Set Output. An output no Set Output writes reads as null, as in Elsa 3: the converted body starts with one Set Output of null per declared output whose type admits null, and a later Set Output replaces it. |
    | Correlate | Sets the **caller's** correlation id, as in Elsa 3. Waits created before it keep the correlation they captured. |
    | Set Name | Names the **caller's** instance, as in Elsa 3. |
    | HTTP Endpoint with *Headers* or *Query String Data* captured | Converts: the body variable holds the rebuilt value. |
