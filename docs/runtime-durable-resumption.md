@@ -121,7 +121,7 @@ are settled in discovery order.
 - The sweep reads next steps in one request per page of runs and asks the gate only about runs it can use. A pass reads on past held runs for up to ten pages.
 - The sweep remembers where it was in the backlog between ticks (least recently used scopes are evicted first). It resumes after the last run it visited and starts over after a short page, so a fixed set of runs that stay claimable without draining cannot hog the window.
 - The position moves past a failed re-drive; that run keeps its work and its back-off, and a later walk reaches it again.
-- A run whose mailbox is running another turn is answered `Deferred` (failure code `runtime.resumption.mailbox-busy`). The backlog position moves past it, as past any dispatched run; since nothing was re-driven, a recovery candidate keeps the scanner's cursor in place and a source candidate stays listed. A live lease alone holds nothing back: a departed host's reclaimed run keeps its unexpired lease and is re-driven at once.
+- A run whose mailbox is running another turn is answered `Deferred` (failure code `runtime.resumption.mailbox-busy`). The backlog position and the scanner's cursor move past it, as past any deferral, since a turn is running on that run here; but because nothing was re-driven, a source candidate stays listed. A live lease alone holds nothing back: a departed host's reclaimed run keeps its unexpired lease and is re-driven at once.
 - A queue without claimable discovery keeps the older first-page listing, and the sweep logs a warning once per queue type per host.
 
 ## Wall-clock rollback during an active segment

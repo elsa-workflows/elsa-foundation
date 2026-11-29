@@ -88,8 +88,9 @@ public sealed class RuntimeResumptionService(
     private static readonly WorkflowExecutionCommandDispatchOptions RedriveDispatchOptions = new() { DeferWhenBusy = true };
 
     // Failure code of a re-drive deferred because the mailbox was running another turn. Nothing was re-driven, so a
-    // recovery candidate keeps the scan cursor in place and a sourced candidate stays listed: a reclaimed execution must
-    // not be settled behind, say, a short alteration turn and then wait for its departed host's lease to time out.
+    // sourced candidate stays listed: a reclaimed execution must not be settled behind, say, a short alteration turn and
+    // then wait for its departed host's lease to time out. The recovery cursor still moves on: a turn is running on that
+    // execution here, and pinning the page for as long as it runs would hold back every candidate on later pages.
     internal const string MailboxBusyFailure = "runtime.resumption.mailbox-busy";
     private readonly IRuntimeRecoverySweepCursorStore sweepCursorStore = recoveryCursorStore ?? new InMemoryRuntimeRecoverySweepCursorStore();
     private readonly IRuntimeRecoveryCandidateSource[] candidateSources = recoveryCandidateSources?.ToArray() ?? [];
@@ -334,8 +335,7 @@ public sealed class RuntimeResumptionService(
         // does a candidate whose pause check failed, which was never looked at. A held candidate is not a failure: its
         // drain would stop at the pause gate, so it is dealt with until the scan wraps.
         var failed = discovery.RecoveryCandidateUnchecked || dispatches.Any(dispatch => dispatch.Outcome is
-            RuntimeResumptionDispatchOutcome.Faulted or RuntimeResumptionDispatchOutcome.Rejected ||
-            IsMailboxBusy(dispatch) && discovery.RecoveryCandidateIds.Contains(dispatch.WorkflowExecutionId));
+            RuntimeResumptionDispatchOutcome.Faulted or RuntimeResumptionDispatchOutcome.Rejected);
         var cursor = failed ? discovery.PreviousCursor : discovery.CursorToCommit;
         if (cursor is null)
             sweepCursorStore.Clear(discovery.Scope, discovery.Scanner);
@@ -417,7 +417,6 @@ public sealed class RuntimeResumptionService(
             selection.ExecutionIds,
             selection.Held,
             selection.RecoveryCandidateUnchecked,
-            candidates.Select(candidate => candidate.WorkflowExecutionId).ToHashSet(StringComparer.Ordinal),
             scope,
             scannerName,
             cursor,
@@ -723,7 +722,6 @@ public sealed class RuntimeResumptionService(
         IReadOnlyCollection<string> ExecutionIds,
         IReadOnlyCollection<string> Held,
         bool RecoveryCandidateUnchecked,
-        IReadOnlySet<string> RecoveryCandidateIds,
         string Scope,
         string Scanner,
         RuntimeRecoverySweepCursor? PreviousCursor,
