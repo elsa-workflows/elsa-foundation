@@ -10,7 +10,6 @@
         "expectedStatusCode": 202,
         "endpoint": "qa/test-implicit-branching",
         "definitionId": "1fd212d023250c3f",
-        "versionId": "d50fdd1399f8b13c",
         "version": 1,
         "activityIds": {
             "httpEndpoint": "90a21363cda86c6c",
@@ -116,8 +115,8 @@
                         },
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.instances[0].definitionVersionId }}",
-                            "expectedValue": "{{ $.globals.versionId }}"
+                            "actualValue": "{{ $.this.instances[0].version }}",
+                            "expectedValue": "{{ $.globals.version }}"
                         },
                         {
                             "op": "equals",

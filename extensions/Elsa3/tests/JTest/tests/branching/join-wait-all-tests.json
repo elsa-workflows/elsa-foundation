@@ -8,7 +8,6 @@
         "authHeader": null,
         "workflowInstanceId": null,
         "endpoint": "qa/branching/wait-all",
-        "versionId": "eea36ed7ebf12c38",
         "definitionId": "7c3751d00f707633",
         "version": 1,
         "expectedStatusCode": 200,
@@ -106,8 +105,8 @@
                         },
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.instances[0].definitionVersionId }}",
-                            "expectedValue": "{{ $.globals.versionId }}"
+                            "actualValue": "{{ $.this.instances[0].version }}",
+                            "expectedValue": "{{ $.globals.version }}"
                         }
                     ],
                     "save": {

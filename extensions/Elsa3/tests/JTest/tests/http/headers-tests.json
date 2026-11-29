@@ -10,7 +10,6 @@
         "headerName": "custom-header",
         "headerValue": "TestHeader1234",
         "definitionId": "12758460d794cb4f",
-        "versionId": "d02519dfc1683769",
         "version": 1,
         "activityIds":{
             "httpEndpoint": "63529e14d0c77073",
@@ -105,8 +104,8 @@
                         },
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.instances[0].definitionVersionId }}",
-                            "expectedValue": "{{ $.globals.versionId }}"
+                            "actualValue": "{{ $.this.instances[0].version }}",
+                            "expectedValue": "{{ $.globals.version }}"
                         },
                         {
                             "op": "equals",

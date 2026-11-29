@@ -7,7 +7,6 @@
     "globals": {
         "endpoint": "qa/correlate-guid",
         "definitionId": "18276fa5f694bf4c",
-        "versionId": "221952ddc0d34e65",
         "version": 1
     },
     "tests": [
@@ -81,8 +80,8 @@
                         },
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.instances[0].definitionVersionId }}",
-                            "expectedValue": "{{ $.globals.versionId }}"
+                            "actualValue": "{{ $.this.instances[0].version }}",
+                            "expectedValue": "{{ $.globals.version }}"
                         },
                         {
                             "op": "equals",

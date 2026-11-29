@@ -8,7 +8,6 @@
     "authHeader": null,
     "workflowInstanceId": null,
     "endpoint": "qa/branching/fork-parallel",
-    "versionId": "b5a9dbe4bbb0ddad",
     "definitionId": "1827851ae82eae1096",
     "version": 1,
     "expectedStatusCode": 202,
@@ -87,8 +86,8 @@
             },
             {
               "op": "equals",
-              "actualValue": "{{ $.this.instances[0].definitionVersionId }}",
-              "expectedValue": "{{ $.globals.versionId }}"
+              "actualValue": "{{ $.this.instances[0].version }}",
+              "expectedValue": "{{ $.globals.version }}"
             },
             {
               "op": "equals",

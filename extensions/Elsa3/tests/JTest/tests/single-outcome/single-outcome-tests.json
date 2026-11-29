@@ -8,7 +8,6 @@
     "globals": {
         "workflowDefinitionFile": "workflow-definitions/single-outcome-activities.json",
         "workflowDefinitionEndpoint": "qa/jtest/single-outcome-activities-test",
-        "workflowDefinitionVersionId": "3d6982c1e19aff18",
         "workflowDefinitionVersion": 1,
         "workflowDefinitionId": "b82759f221414c088f",
         "authHeader": null,
@@ -151,8 +150,8 @@
                         },
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.instances[0].definitionVersionId }}",
-                            "expectedValue": "{{ $.globals.workflowDefinitionVersionId }}"
+                            "actualValue": "{{ $.this.instances[0].version }}",
+                            "expectedValue": "{{ $.globals.workflowDefinitionVersion }}"
                         },
                         {
                             "op": "equals",

@@ -13,7 +13,6 @@
                 "failCaseStatusCode": 417
             }
         },
-        "versionId": "8727d1a1714f1a23",
         "definitionId": "123751d0e5707622",
         "version": 1,
         "endpoint": "qa/branching/flows",
@@ -119,8 +118,8 @@
                         },
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.instances[0].definitionVersionId }}",
-                            "expectedValue": "{{ $.globals.versionId }}"
+                            "actualValue": "{{ $.this.instances[0].version }}",
+                            "expectedValue": "{{ $.globals.version }}"
                         },
                         {
                             "op": "equals",
