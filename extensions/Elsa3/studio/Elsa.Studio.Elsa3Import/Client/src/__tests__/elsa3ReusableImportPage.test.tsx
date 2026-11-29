@@ -98,6 +98,7 @@ describe("Elsa 3 reusable import workbench", () => {
 
     click(checkbox(container, "Select owner exact source version 1"));
     await waitFor(() => expect(container.textContent).toContain("Required dependency"));
+    click(summary(container, "Details for owner v1"));
     click(button(container, "Review exact import"));
     expect(container.textContent).toContain("Reusable activities2");
     click(button(container, "Import plan details"));
@@ -180,7 +181,7 @@ describe("Elsa 3 reusable import workbench", () => {
     select(container, "Eligibility", "blocked");
     expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(checkbox(container, "Select Blocked workflow exact source version 1").disabled).toBe(true);
-    click(button(container, "Details for Blocked workflow v1"));
+    click(summary(container, "Details for Blocked workflow v1"));
     expect(container.textContent).toContain("ELS3-REUSABLE-DEPENDENCY-CYCLE");
 
     input(container, "Workflow name or source ID", "no matching source");
@@ -546,6 +547,12 @@ function button(container: HTMLElement, label: string) {
 function checkbox(container: HTMLElement, label: string) {
   const element = container.querySelector<HTMLInputElement>(`input[type=checkbox][aria-label="${label}"]`);
   if (!element) throw new Error(`Checkbox '${label}' not found.`);
+  return element;
+}
+
+function summary(container: HTMLElement, label: string) {
+  const element = container.querySelector<HTMLElement>(`summary[aria-label="${label}"]`);
+  if (!element) throw new Error(`Details '${label}' not found.`);
   return element;
 }
 
