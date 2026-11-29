@@ -10,7 +10,7 @@ One row per suite file under `tests/` (spec 1235, data-model.md). Results: see d
 | `branching/join-wait-all-active-tests.json` | branching-wait-all-active.json | excluded (coordinator, 2026-11-24: re-evaluate on Elsa 4) | excluded | 4 |
 | `branching/join-wait-all-tests.json` | branching-wait-all.json | pass | blocked: JOIN (#4193; `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`: WaitAll join where not every branch provably runs) | 11, 29 |
 | `branching/join-wait-any-tests.json` | branching-wait-any.json | pass | blocked: JOIN (#4193; `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`: WaitAny join whose branches can run at the same time) | 11, 29 |
-| `branching/switch-match-any-mode-tests.json` | branching-flows.json | fails on the run set: the adjusted copy fixes the mode to MatchFirst, so only one of the two cases runs (run 45); waiting on spec 1246 (Switch mode set by an expression, PR #6270), then the copy goes (Joey, 2026-11-29) | waiting on spec 1246 (Switch mode set by an expression, PR #6270) | 11, 47 |
+| `branching/switch-match-any-mode-tests.json` | branching-flows.json | pass (run 56, run set; the MatchFirst adjustment is gone) | spec 1246 merged (766f68014d); Elsa 4 rerun pending: run 55 answered 408 at 100 % CPU (instances completed without incidents in 93-160 s), so it is not a result | 11, 56 |
 | `branching/switch-match-first-mode-tests.json` | branching-flows.json | pass | pass (run 47, migration host) | 11, 47 |
 | `branching/switchflow-case-default-tests.json` | branching-flows.json | pass | pass (run 47, migration host) | 11, 47 |
 | `branching/switchflow-case-fail-tests.json` | branching-flows.json | pass | pass (run 47, migration host) | 11, 47 |

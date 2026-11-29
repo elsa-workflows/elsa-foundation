@@ -462,8 +462,8 @@
                 "mode": {
                     "typeName": "Elsa.Workflows.SwitchMode, Elsa.Workflows.Core",
                     "expression": {
-                        "type": "Literal",
-                        "value": "MatchFirst"
+                        "type": "JavaScript",
+                        "value": "return getHttpRequestBody().flow.switch.mode"
                     }
                 },
                 "default": {
