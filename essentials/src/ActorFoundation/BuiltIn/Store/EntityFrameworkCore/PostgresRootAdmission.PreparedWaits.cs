@@ -36,10 +36,15 @@ internal sealed partial class PostgresRootAdmission
                 VALUES ({PreparedWaitAuthorityMarkerId}, {format.StoreSchema}, {format.MessageProtocol}, {format.JournalCodec})
                 """, token);
         }
-        await RequirePreparedWaitAuthorityAsync(db, token);
-        await EfStore.RequirePostgresTableDefinitionsAsync(db, table, Definition, token);
+        await VerifyPreparedWaitDefinitionsAsync(db, token);
+    }
 
-        static string Definition(string name) => $"""CREATE TABLE "{name}" ({RootEventAdmission.PreparedWaitReceiptColumns(sqlite: false)})""";
+    private static string Definition(string name) => $"""CREATE TABLE "{name}" ({RootEventAdmission.PreparedWaitReceiptColumns(sqlite: false)})""";
+
+    private static async Task VerifyPreparedWaitDefinitionsAsync(KernelDb db, CancellationToken token)
+    {
+        await RequirePreparedWaitAuthorityAsync(db, token);
+        await EfStore.RequirePostgresTableDefinitionsAsync(db, RootEventAdmission.PreparedWaitReceiptTable, Definition, token);
     }
 
     private static async Task RequirePreparedWaitAuthorityAsync(KernelDb db, CancellationToken token)

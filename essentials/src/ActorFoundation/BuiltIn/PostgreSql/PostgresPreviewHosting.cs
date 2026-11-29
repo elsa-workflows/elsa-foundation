@@ -217,14 +217,8 @@ public static partial class PostgresPreviewHosting
                     // replica startup must only validate an established store. Reapplying idempotent DDL still
                     // locks live tables and can deadlock with a status read.
                     if (db.RequiredFormat == StoreFormat.RootShipped &&
-                        await EfStore.VerifyInstalledRootWorkflowHistoryAsync(db, cancellationToken))
-                    {
-                        await PostgresRootAdmission.RequireIngressIssuerAsync(db, cancellationToken);
-                        await PostgresRootAdmission.ReadInstalledPartitionCountAsync(db, cancellationToken);
-                        if (db.PublicEventHost is { } eventHost)
-                            await PostgresRootAdmission.RequirePublicEventHostAsync(db, eventHost, cancellationToken);
+                        await EfStore.VerifyInstalledShippedRootAsync(db, cancellationToken))
                         return;
-                    }
                 }
             }
             // Complete a fresh install or one interrupted before the shipped history marker committed.

@@ -93,19 +93,21 @@ public sealed partial class EfStore
         }
     }
 
-    internal static async Task<bool> VerifyInstalledRootWorkflowHistoryAsync(KernelDb db, CancellationToken token)
+    internal static async Task<bool> VerifyInstalledShippedRootAsync(KernelDb db, CancellationToken token)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await LockCompatibleStoreFormatAsync(db, token);
         if (!await db.Database.SqlQueryRaw<bool>("""
             SELECT to_regclass('"FoundationWorkflowHistoryFormat"') IS NOT NULL AS "Value"
             """).SingleAsync(token)) return false;
 
-        await using var transaction = await db.Database.BeginTransactionAsync(token);
-        await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", token);
         await RequirePreviewInstallSchemaAsync(db, token);
         var version = await ReadWorkflowHistoryVersionAsync(db, token)
             ?? throw new StoreFormatException("The shipped workflow history format marker is missing.");
         await VerifyRootWorkflowHistoryAsync(db, version, token);
-        await transaction.CommitAsync(token);
+        await PostgresRootAdmission.VerifyInstalledShippedRootAsync(db, token);
+        // The catalog comparisons rendered transient definitions. Leave the installed store untouched.
+        await transaction.RollbackAsync(token);
         return true;
     }
 
