@@ -722,13 +722,15 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     /// <summary>
     /// Whether the node is not a trigger, so its <c>canStartWorkflow</c> flag can only pick a flowchart's start: its map
-    /// entry says so, or, without one, the catalog activity an alias or catalog key resolved it to is not a trigger
-    /// (#6312). A replacement or an unresolved node is not known to be a non-trigger.
+    /// entry says so; without one, the catalog activity an alias or catalog key resolved it to is not a trigger, or it is
+    /// a replacement, which always targets a reusable graph activity, never a trigger (#6312). An unresolved node is not
+    /// known to be a non-trigger.
     /// </summary>
     internal static bool IsNonTrigger(Elsa3NodePlan? node) => node?.Resolved switch
     {
         { Entry: { } entry } => IsNonTrigger(entry),
         { Source: Elsa3ResolvedSource.Alias or Elsa3ResolvedSource.Verbatim, IsTrigger: false } => true,
+        { Source: Elsa3ResolvedSource.Replacement } => true,
         _ => false
     };
 

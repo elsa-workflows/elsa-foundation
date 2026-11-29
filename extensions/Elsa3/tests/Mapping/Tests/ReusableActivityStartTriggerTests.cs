@@ -138,6 +138,28 @@ public sealed class ReusableActivityStartTriggerTests
     }
 
     [Fact]
+    public async Task A_second_flagged_call_to_a_sibling_reusable_something_leads_into_is_not_a_start_trigger()
+    {
+        var catalog = RealActivityCatalog.CreateWith(typeof(LookupRecordsActivity).Assembly);
+        var call = Activity("call", "Acme.SiblingReusable");
+        call.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
+        var reusable = ReusableStartingAt(Activity("start", "Acme.LookupRecords"));
+        reusable.Root.Activities!.Add(call);
+        reusable.Root.Connections!.Add(Connect("next", "Done", "call"));
+        // The collection plan rewrites a reusable call to the sibling's exact graph activity version.
+        var replacements = new Dictionary<string, Elsa3.Mapping.Mappings.Elsa3ActivityExactReplacement>
+        {
+            ["call"] = new("sibling-version", [], new HashSet<string>())
+        };
+
+        var converted = await ConversionServices.ConvertAsync(catalog, reusable, isReusable: true, configure: RegisterTestActivityTypes,
+            replacements: replacements);
+
+        Assert.DoesNotContain(converted.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphStartTriggerMisplaced);
+        Assert.True(converted.Succeeded, Describe(converted.Diagnostics));
+    }
+
+    [Fact]
     public async Task Without_a_classifier_a_flagged_custom_type_is_refused_and_told_how_to_clear_the_flag()
     {
         var reusable = ReusableActivityImportFixtures.Workflow("reusable", "reusable-v1", 1, true,
