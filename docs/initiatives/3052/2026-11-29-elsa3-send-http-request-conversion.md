@@ -415,7 +415,7 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
    `Authorization` into the headers and refuse a literal token; narrow the authorization warnings. Largest single reduction in findings
    (20 + 16 + every warning on these nodes).
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body. Converter: carry
-   String-typed computed content; bind object content with `JsonString` for literal JSON content types; split the
+   String-typed computed content and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types; split the
    refusal guidance for form, binary and computed content types.
 3. **Response reading** (item 6, and item 7's narrowing). Capture `ResponseBody` with a `Json` conversion for an
    Object-typed `ParsedContent` capture, with the behaviour warning; sharper `Result` guidance.
