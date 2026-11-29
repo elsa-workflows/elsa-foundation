@@ -80,7 +80,8 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, IRoute
             if (read.RejectedStatus == 413) { await ProblemAsync(context, 413, "BodyTooLarge", "The HTTP request exceeds the configured body limit."); return; }
             if (read.Model is not { } request) { await ProblemAsync(context, 400, "InvalidBody", "Use a supported content type and valid request body."); return; }
             // A standalone trigger delivers the parsed body only; a multipart upload has none, so it stays refused (spec 1247).
-            if (request.Body is null && (request.Form is not null || request.Files is not null)) { await ProblemAsync(context, 400, "InvalidBody", "Use a supported content type and valid request body."); return; }
+            if (Microsoft.Net.Http.Headers.MediaTypeHeaderValue.TryParse(context.Request.ContentType, out var mediaType) &&
+                mediaType.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase)) { await ProblemAsync(context, 400, "InvalidBody", "Use a supported content type and valid request body."); return; }
             var payload = request.Body is null ? JsonSerializer.SerializeToElement<object?>(null, options: Elsa.Serialization.Core.JsonBaseline.Options) : bodyParser.Parse(context.Request.ContentType, request.Body);
             if (payload is null) { await ProblemAsync(context, 400, "InvalidBody", "Use a supported content type and valid request body."); return; }
             var key = context.Request.Headers["Idempotency-Key"].ToString();

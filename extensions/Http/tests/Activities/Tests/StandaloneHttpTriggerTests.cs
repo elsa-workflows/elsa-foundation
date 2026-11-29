@@ -74,14 +74,18 @@ public sealed class StandaloneHttpTriggerTests
 
     [Theory]
     // A standalone trigger delivers the parsed body only: an upload has none, and a malformed one is no 413 (spec 1247 D5).
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Multipart_body_is_refused_with_400_and_has_no_admission_effect(bool wellFormed)
+    [InlineData("upload")]
+    [InlineData("empty")]
+    [InlineData("malformed")]
+    public async Task Multipart_body_is_refused_with_400_and_has_no_admission_effect(string kind)
     {
         const string crlf = "\r\n";
-        var body = wellFormed
-            ? "--x" + crlf + "Content-Disposition: form-data; name=\"f\"; filename=\"a.txt\"" + crlf + crlf + "A" + crlf + "--x--" + crlf
-            : "--x" + crlf + "not a part";
+        var body = kind switch
+        {
+            "upload" => "--x" + crlf + "Content-Disposition: form-data; name=\"f\"; filename=\"a.txt\"" + crlf + crlf + "A" + crlf + "--x--" + crlf,
+            "empty" => "--x--" + crlf,
+            _ => "--x" + crlf + "not a part"
+        };
         using var fixture = new Fixture();
         fixture.Http.Request.ContentType = "multipart/form-data; boundary=x";
         fixture.Http.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));

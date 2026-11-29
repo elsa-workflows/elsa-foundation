@@ -135,6 +135,30 @@ public sealed class ScriptFileProjectionTests
         Assert.Equal(index == 0 ? "RA==" : "Qw==", written[0].GetProperty("content").GetString());
     }
 
+    [Theory]
+    // A slot that held plain metadata (a file's visible members, no bytes) now holds a real file: a change.
+    [InlineData("""{"meta":{"name":"b","fileName":"b.txt","contentType":"text/plain","length":1}}""", "variables.doc.meta = variables.other; return 1;")]
+    [InlineData("""[{"name":"b","fileName":"b.txt","contentType":"text/plain","length":1}]""", "variables.doc[0] = variables.other; return 1;")]
+    [InlineData("""{"a":{"meta":{"name":"b","fileName":"b.txt","contentType":"text/plain","length":1}},"x":0}""", "variables.doc.a.meta = variables.other; variables.doc.x = 1; return 1;")]
+    public async Task A_file_placed_where_metadata_was_is_written_with_its_bytes(string doc, string source)
+    {
+        var session = new MultiSession(new() { ["doc"] = doc, ["other"] = """{"name":"b","fileName":"b.txt","contentType":"text/plain","length":1,"content":"RA=="}""" });
+
+        await RunAsync(source, session);
+
+        Assert.Contains("\"content\":\"RA==\"", Assert.Single(session.Writes).Value!.Value.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FileToBytes_fails_on_content_that_is_not_base64()
+    {
+        const string broken = """{"name":"doc","fileName":"a.txt","contentType":"text/plain","length":1,"content":"not base64!"}""";
+
+        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => RunAsync("return fileToBytes(variables.upload).length;", value: broken));
+
+        Assert.Contains("fileToBytes", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_sparse_array_with_a_huge_length_fails_without_allocating_it()
     {

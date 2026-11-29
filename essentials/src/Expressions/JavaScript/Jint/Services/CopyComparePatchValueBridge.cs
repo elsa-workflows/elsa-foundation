@@ -646,27 +646,45 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                 unchanged = SameJavaScriptValue(origin, document.RootElement, null);
             }
 
-            if (unchanged && _fileSlots.TryGetValue(instance, out var slots))
-                unchanged = slots.All(slot => ReferenceEquals(Resolve(instance, slot.Path), slot.File));
+            if (unchanged && _files.Count > 0)
+                unchanged = FilesStayInTheirSlots(instance);
             return unchanged;
         }
 
-        // The value at a path of own data properties, or null when a step is missing or an accessor (no script code runs).
-        private static ObjectInstance? Resolve(ObjectInstance root, JsValue[] path)
+        /// <summary>
+        /// Whether the files <paramref name="instance"/> holds now are exactly those entered in it, each in its slot. The
+        /// projection cannot tell a file from another with the same visible members, or from plain metadata without bytes,
+        /// so a file moved in, out or between slots is a change. Only own data properties are followed; no script code runs.
+        /// </summary>
+        private bool FilesStayInTheirSlots(ObjectInstance instance)
         {
-            JsValue current = root;
-            foreach (var key in path)
-            {
-                if (current is not ObjectInstance instance)
-                    return null;
-                var descriptor = instance.GetOwnProperty(key);
-                if (descriptor == PropertyDescriptor.Undefined || descriptor.IsAccessorDescriptor())
-                    return null;
-                current = descriptor.Value;
-            }
-
-            return current as ObjectInstance;
+            var expected = _fileSlots.TryGetValue(instance, out var slots) ? slots : [];
+            var found = new List<(string Path, ObjectInstance File)>();
+            CollectFiles(instance, string.Empty, found, new HashSet<ObjectInstance>(ReferenceEqualityComparer.Instance));
+            if (found.Count != expected.Count)
+                return false;
+            var byPath = expected.ToDictionary(slot => SlotKey(slot.Path), slot => slot.File, StringComparer.Ordinal);
+            return found.All(file => byPath.TryGetValue(file.Path, out var entered) && ReferenceEquals(entered, file.File));
         }
+
+        private void CollectFiles(ObjectInstance value, string path, List<(string Path, ObjectInstance File)> found, HashSet<ObjectInstance> visited)
+        {
+            if (!visited.Add(value))
+                return;
+            foreach (var key in value.GetOwnPropertyKeys(Types.String))
+            {
+                var descriptor = value.GetOwnProperty(key);
+                if (descriptor == PropertyDescriptor.Undefined || descriptor.IsAccessorDescriptor() || descriptor.Value is not ObjectInstance child)
+                    continue;
+                var childPath = path + "\u0001" + key.ToString();
+                if (_files.ContainsKey(child))
+                    found.Add((childPath, child));
+                else
+                    CollectFiles(child, childPath, found, visited);
+            }
+        }
+
+        private static string SlotKey(JsValue[] path) => string.Concat(path.Select(key => "\u0001" + key.ToString()));
 
         // The file slots of a value Create just built: itself when it is a file, else those recorded for it.
         private IEnumerable<(JsValue[] Path, ObjectInstance File)> SlotsOf(JsValue value)
