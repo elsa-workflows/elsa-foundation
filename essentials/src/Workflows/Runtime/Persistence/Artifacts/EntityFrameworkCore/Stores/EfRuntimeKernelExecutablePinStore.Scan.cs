@@ -26,6 +26,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
         }
         RequireScanScope(state, scope);
         state.SchemaVersion = WriteScanVersion(state.SchemaVersion);
+        if (UsesPinBuckets && state.LastOrdinal >= BucketWidth - pins.Length) throw InvalidScan();
         // Zero is reserved for the frozen prefix created by the predecessor writer. The same transaction
         // commits the allocated positive ordinals and pins, so opening a pass cannot miss a late insert.
         foreach (var pin in pins)
@@ -44,6 +45,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
         var pin = context.Model.FindEntityType(typeof(RuntimeKernelExecutablePinEntity))!;
         var scanTable = quote.DelimitIdentifier(scan.GetTableName()!, scan.GetSchema());
         var pinTable = quote.DelimitIdentifier(pin.GetTableName()!, pin.GetSchema());
+        if (UsesPinBuckets) return await InsertBucketPinsAsync(scope, pins, pinTable, token);
         var payload = JsonSerializer.Serialize(pins.Select(row => new
         {
             id = row.Id, fingerprint = row.Fingerprint, artifact = row.ArtifactId, content = row.ContentJson
@@ -100,6 +102,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
     {
         Bind(scope);
         RuntimeStorePageRequest.ValidateLimit(limit, nameof(limit));
+        if (UsesPinBuckets) return await ReadBucketPageAsync(scope, limit, cancellationToken);
         var scopeKey = Encode(scope.Value);
         var pins = OpenPins(context, scope).Where(row => row.ScopeKey == scopeKey);
         var state = await ScanState(scope).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
@@ -140,6 +143,10 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
         CancellationToken cancellationToken = default)
     {
         Bind(scope);
+        if (UsesPinBuckets)
+            return page is BucketPage bucket && bucket.Scope == scope
+                ? await AdvanceBucketPageAsync(scope, bucket, cancellationToken)
+                : throw new ArgumentException("The attempted executable pin page belongs to a different scan scope.", nameof(page));
         if (page is not ScanPage selected || selected.Scope != scope)
             throw new ArgumentException("The attempted executable pin page belongs to a different scan scope.", nameof(page));
         var position = selected.Position;
