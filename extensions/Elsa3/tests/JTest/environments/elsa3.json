@@ -14,7 +14,7 @@
         }
     },
     "dispatchWaitTimeMilliseconds": 60000,
-    "awaitedBulkDispatch": {
+    "awaitedDispatch": {
         "httpStatusCode": 200,
         "rootStatus": "Running",
         "rootSubStatus": "Suspended",

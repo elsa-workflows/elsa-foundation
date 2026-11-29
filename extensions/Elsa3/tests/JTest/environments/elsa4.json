@@ -14,7 +14,7 @@
         }
     },
     "dispatchWaitTimeMilliseconds": 60000,
-    "awaitedBulkDispatch": {
+    "awaitedDispatch": {
         "httpStatusCode": 202,
         "rootStatus": "Finished",
         "rootSubStatus": "Finished",

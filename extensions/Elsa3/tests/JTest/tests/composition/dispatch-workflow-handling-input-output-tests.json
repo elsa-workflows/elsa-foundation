@@ -59,7 +59,7 @@
                         {
                             "op": "equals",
                             "actualValue": "{{$.this.status}}",
-                            "expectedValue": 200,
+                            "expectedValue": "{{ $.env.awaitedDispatch.httpStatusCode }}",
                             "description": "Expecting 200 because the HTTP Response cannot exeute when awaiting the dispatched sub workflow"
                         }
                     ]
@@ -91,12 +91,12 @@
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.instances[0].status }}",
-                            "expectedValue": "Running"
+                            "expectedValue": "{{ $.env.awaitedDispatch.rootStatus }}"
                         },
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.instances[0].subStatus }}",
-                            "expectedValue": "Suspended",
+                            "expectedValue": "{{ $.env.awaitedDispatch.rootSubStatus }}",
                             "description": "Suspended substatus because HTTP response activity was suspended"
                         }
                     ],

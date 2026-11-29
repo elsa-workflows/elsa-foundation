@@ -47,10 +47,10 @@
                     "name": "waitForCompletion_true",
                     "case": {
                         "waitForCompletion": true,
-                        "expectedHttpResponseStatusCode": "{{ $.env.awaitedBulkDispatch.httpStatusCode }}",
-                        "expectedRootWorkflowStatus": "{{ $.env.awaitedBulkDispatch.rootStatus }}",
-                        "expectedRootWorkflowSubStatus": "{{ $.env.awaitedBulkDispatch.rootSubStatus }}",
-                        "expectedHttpResponseActivityStatus": "{{ $.env.awaitedBulkDispatch.writeHttpResponseStatus }}"
+                        "expectedHttpResponseStatusCode": "{{ $.env.awaitedDispatch.httpStatusCode }}",
+                        "expectedRootWorkflowStatus": "{{ $.env.awaitedDispatch.rootStatus }}",
+                        "expectedRootWorkflowSubStatus": "{{ $.env.awaitedDispatch.rootSubStatus }}",
+                        "expectedHttpResponseActivityStatus": "{{ $.env.awaitedDispatch.writeHttpResponseStatus }}"
                     }
                 },
                 {

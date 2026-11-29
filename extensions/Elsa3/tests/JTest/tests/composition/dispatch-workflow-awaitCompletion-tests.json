@@ -62,7 +62,7 @@
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.status }}",
-                            "expectedValue": 200,
+                            "expectedValue": "{{ $.env.awaitedDispatch.httpStatusCode }}",
                             "description": "We should actually expect 202, but because of the bug the HTTP Response activity is never completed, hence not returning the status code that we would expect."
                         }
                     ]
@@ -94,13 +94,13 @@
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.instances[0].status }}",
-                            "expectedValue": "Running",
+                            "expectedValue": "{{ $.env.awaitedDispatch.rootStatus }}",
                             "description": "Due to the bug: this should not actually be Running"
                         },
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.instances[0].subStatus }}",
-                            "expectedValue": "Suspended",
+                            "expectedValue": "{{ $.env.awaitedDispatch.rootSubStatus }}",
                             "description": "Due to the bug: this should not actually be Suspended"
                         }
                     ],
@@ -168,7 +168,7 @@
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.status }}",
-                            "expectedValue": "Running",
+                            "expectedValue": "{{ $.env.awaitedDispatch.writeHttpResponseStatus }}",
                             "description": "Status 'Completed' would be expected, but because of HttpContext switching the HTTP response activity can never complete"
                         },
                         {
