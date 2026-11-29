@@ -15,8 +15,8 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// held by a literal or an Object expression; Elsa 4's member is a string list. A fixed list of method names is bound
     /// as that list. Elsa 3 read text that is not JSON as one method name, unsplit, so such text converts as a one-name
     /// list. A value Elsa 3 read as no list (no expression, a blank value or a blank script) is left unbound: GET in both.
-    /// Elsa 3 routed no request for an empty list or a name with surrounding spaces, while Elsa 4 would route GET or the
-    /// trimmed name, so those are refused. Any other name converts as written: a name no request uses, such as
+    /// Elsa 3 never matched a blank name or one with surrounding spaces, so those are dropped; a list left with no name
+    /// routed nothing in Elsa 3, while Elsa 4 would route GET or the trimmed name, so it is refused. Any other name converts as written: a name no request uses, such as
     /// <c>POST,PUT</c>, routes nothing in either. A computed list is refused on a start endpoint, whose methods Elsa 4 fixes when the workflow is published;
     /// a mid-flow endpoint evaluates it at run time in both, so it is carried. Its run-time value is not checked: an empty
     /// list there routes nothing in Elsa 3 and GET in Elsa 4, as the literal refusals below describe.
@@ -44,8 +44,7 @@ internal sealed partial class Elsa3ActivityNormalizer
         return ReadMethodList(json, out var methods) switch
         {
             MethodList.Valid => Elsa3TypedValues.CreateLiteral("List<String>", new JsonArray(methods.Select(method => (JsonNode?)JsonValue.Create(method)).ToArray())),
-            MethodList.Empty => Outside("names no HTTP method; Elsa 3 routes no request for an empty list, while Elsa 4 would route GET"),
-            MethodList.Padded => Outside("has a method name with surrounding spaces, which Elsa 3 never matched to a request; Elsa 4 would route the trimmed name"),
+            MethodList.Empty => Outside("names no HTTP method a request can match (an empty list, or only blank names or names with surrounding spaces); Elsa 3 routes no request for it, while Elsa 4 would route GET or the trimmed name"),
             _ => Outside("must be a JSON array of HTTP method names, such as [\"POST\"]")
         };
 
@@ -56,7 +55,7 @@ internal sealed partial class Elsa3ActivityNormalizer
         }
     }
 
-    private enum MethodList { Valid, NotAList, Empty, Padded }
+    private enum MethodList { Valid, NotAList, Empty }
 
     /// <summary>
     /// Reads a JSON array of method names, or text Elsa 3 read as one name, upper-cased and deduplicated as Elsa 4 lists
@@ -92,10 +91,10 @@ internal sealed partial class Elsa3ActivityNormalizer
             if (item is not JsonValue element || element.GetValueKind() != JsonValueKind.String)
                 return MethodList.NotAList;
             var name = element.GetValue<string>();
-            if (string.IsNullOrWhiteSpace(name))
+            // Elsa 3 never matched a blank name or one with surrounding spaces; Elsa 4 skips the first and would trim the
+            // second, so both are dropped and route nothing, as in Elsa 3.
+            if (string.IsNullOrWhiteSpace(name) || name.Trim().Length != name.Length)
                 continue;
-            if (name.Trim().Length != name.Length)
-                return MethodList.Padded;
             // Both versions route a method by its invariant lower case, so that decides duplicates. An ASCII name is shown
             // upper-cased, as Elsa 4 lists methods; any other is kept as written, since upper-casing could map it onto
             // a real method (a dotless i in OPTIONS).

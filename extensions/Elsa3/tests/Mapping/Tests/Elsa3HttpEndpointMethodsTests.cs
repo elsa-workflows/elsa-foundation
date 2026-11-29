@@ -57,8 +57,8 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [InlineData("Literal", "[]", "names no HTTP method")]
     [InlineData("Object", "[]", "names no HTTP method")]
     [InlineData("Literal", "[\" \"]", "names no HTTP method")]
-    [InlineData("Literal", "[\" POST\"]", "surrounding spaces")]
-    [InlineData("Literal", " POST", "surrounding spaces")]
+    [InlineData("Literal", "[\" POST\"]", "names no HTTP method")]
+    [InlineData("Literal", " POST", "names no HTTP method")]
     [InlineData("Literal", "[\"POST\"", "JSON array")]
     [InlineData("Object", "{\"method\":\"POST\"}", "JSON array")]
     [InlineData("Literal", "[1]", "JSON array")]
@@ -76,6 +76,7 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [InlineData("Object", "post", "[\"POST\"]")]
     [InlineData("Literal", "null", "[\"NULL\"]")]
     [InlineData("Literal", "POST,PUT", "[\"POST,PUT\"]")]
+    [InlineData("Literal", "[\"POST\",\" GET\"]", "[\"POST\"]")]
     [InlineData("Literal", "[\"optıons\",\"OPTıONS\"]", "[\"optıons\"]")]
     public async Task Text_converts_as_the_one_method_name_Elsa_3_read_it_as(string expressionType, string value, string expected)
     {
