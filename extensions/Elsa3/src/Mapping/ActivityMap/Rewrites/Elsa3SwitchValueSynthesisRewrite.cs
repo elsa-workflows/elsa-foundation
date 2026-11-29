@@ -190,33 +190,35 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
     }
 
     /// <summary>
-    /// Spec 1246 FR-002 to FR-005: one case's Elsa 4 condition when the Elsa 3 mode is an expression. Like Elsa 3 it
-    /// evaluates every case condition in order, then the mode, which it reads as Elsa 3 converted it to its enum, faulting on
-    /// any other value. Under MatchAny the case is taken when its own condition holds; under MatchFirst only when it is the
-    /// first case whose condition holds. Each source sits on its own line, so none can reach into the next. Arrow
-    /// functions keep the expression rewriter's top-level <c>this</c> and <c>arguments</c> refusals in force.
+    /// Spec 1246 FR-002 to FR-005: one case's Elsa 4 condition when the Elsa 3 mode is an expression. In Elsa 3's order it
+    /// first evaluates the mode (an input, evaluated before the activity runs), reading it as Elsa 3 converted it to its
+    /// enum and faulting on any other value, then every case condition in case order. Under MatchAny the case is taken
+    /// when its own condition holds; under MatchFirst only when it is the first case whose condition holds. Each source
+    /// sits on its own line, so none can reach into the next. Arrow functions keep the expression rewriter's top-level
+    /// <c>this</c> and <c>arguments</c> refusals in force.
     /// </summary>
     private static string ModeGuardedCondition(Elsa3RewriteContext context, string modeScript, IReadOnlyList<string> conditions, int position)
     {
         // A JavaScript string literal of the message's start; the serializer escapes any quote or line break in the name.
         var prefix = JsonSerializer.Serialize($"Switch '{(string.IsNullOrWhiteSpace(context.Activity.Name) ? context.Activity.Id : context.Activity.Name)}' has mode ");
         // The helper names carry a '$elsa3' prefix no Elsa 3 script plausibly uses, so they hide no name of the author's.
-        var script = new StringBuilder("(() => {\n  const $elsa3SwitchMatches = [\n");
-        foreach (var condition in conditions)
-            script.Append("    !!").Append(condition).Append(",\n");
-        return script.Append("  ];\n  const $elsa3SwitchMode = (() => {\n")
+        var script = new StringBuilder("(() => {\n  const $elsa3SwitchMode = (() => {\n")
             .Append(modeScript)
             .Append("\n  })();\n")
             .Append("  const $elsa3SwitchModeName = typeof $elsa3SwitchMode === 'string' ? $elsa3SwitchMode.trim().toLowerCase() : $elsa3SwitchMode;\n")
-            .Append("  if ($elsa3SwitchModeName === 1 || $elsa3SwitchModeName === '1' || $elsa3SwitchModeName === 'matchany') {\n")
-            .Append("    return $elsa3SwitchMatches[").Append(position).Append("];\n  }\n")
-            .Append("  if (!($elsa3SwitchModeName === undefined || $elsa3SwitchModeName === null || $elsa3SwitchModeName === 0 || $elsa3SwitchModeName === '0' || $elsa3SwitchModeName === 'matchfirst')) {\n")
+            .Append("  const $elsa3SwitchMatchesAny = $elsa3SwitchModeName === 1 || $elsa3SwitchModeName === '1' || $elsa3SwitchModeName === 'matchany';\n")
+            .Append("  if (!$elsa3SwitchMatchesAny && !($elsa3SwitchModeName === undefined || $elsa3SwitchModeName === null || $elsa3SwitchModeName === 0 || $elsa3SwitchModeName === '0' || $elsa3SwitchModeName === 'matchfirst')) {\n")
             // A string shows quoted; any other value as String() gives it (NaN, a symbol, a BigInt), never a throw.
             .Append("    let $elsa3Shown;\n")
             .Append("    try { $elsa3Shown = typeof $elsa3SwitchMode === 'string' ? JSON.stringify($elsa3SwitchMode) : String($elsa3SwitchMode); } catch (error) { $elsa3Shown = 'of type ' + typeof $elsa3SwitchMode; }\n")
             .Append("    throw new Error(").Append(prefix)
             .Append(" + $elsa3Shown + '; the mode must be MatchFirst, MatchAny, 0, 1, null or undefined.');\n  }\n")
-            .Append("  return $elsa3SwitchMatches.indexOf(true) === ").Append(position).Append(";\n})()").ToString();
+            .Append("  const $elsa3SwitchMatches = [\n");
+        foreach (var condition in conditions)
+            script.Append("    !!").Append(condition).Append(",\n");
+        return script.Append("  ];\n")
+            .Append("  return $elsa3SwitchMatchesAny ? $elsa3SwitchMatches[").Append(position)
+            .Append("] : $elsa3SwitchMatches.indexOf(true) === ").Append(position).Append(";\n})()").ToString();
     }
 
     /// <summary>

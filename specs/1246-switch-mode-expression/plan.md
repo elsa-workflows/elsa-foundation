@@ -38,17 +38,21 @@ and each case's Boolean condition reads the mode (option C in the spec). Convert
 
    ```js
    (() => {
-     const switchMatches = [ !!(cond_0), ..., !!(cond_n) ];   // every condition, in case order, as Elsa 3
-     const switchMode = (() => { <mode body> })();
-     const switchModeName = typeof switchMode === 'string' ? switchMode.trim().toLowerCase() : switchMode;
-     if (switchModeName === 1 || switchModeName === '1' || switchModeName === 'matchany') { return switchMatches[i]; }
-     if (!(undefined | null | 0 | '0' | 'matchfirst')) { throw new Error('Switch "<name>" has mode ...'); }
-     return switchMatches.indexOf(true) === i;
+     const $elsa3SwitchMode = (() => { <mode body> })();          // first, as Elsa 3 evaluated its Mode input
+     const $elsa3SwitchModeName = /* trimmed, lower-cased when a string */;
+     const $elsa3SwitchMatchesAny = /* 1 | '1' | 'matchany' */;
+     if (!$elsa3SwitchMatchesAny && !(/* undefined | null | 0 | '0' | 'matchfirst' */)) {
+       throw new Error("Switch '<name>' has mode " + shown + '; the mode must be ...');
+     }
+     const $elsa3SwitchMatches = [ !!(cond_0), ..., !!(cond_n) ];   // every condition, in case order, as Elsa 3
+     return $elsa3SwitchMatchesAny ? $elsa3SwitchMatches[i] : $elsa3SwitchMatches.indexOf(true) === i;
    })()
    ```
 
    Arrow functions keep the expression rewriter's refusal of top-level `this` and `arguments` (it treats arrows as
-   transparent). The warning is raised, and the conditions composed, only when no case was refused.
+   transparent). The `$elsa3` prefix keeps the helpers from hiding an author's name. The warning is raised, and the
+   conditions composed, only when no case was refused. A refusal the expression rewriter raises inside the mode or a
+   condition is reported once per case, at the case's condition property; the conversion is refused either way.
 
    The composed source is Elsa 3 JavaScript, so the expression rewriter converts it like any other condition (FR-008):
    host functions, variable reads and the strict-mode check.

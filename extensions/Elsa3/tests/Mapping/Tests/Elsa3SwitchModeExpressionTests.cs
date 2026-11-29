@@ -43,13 +43,15 @@ public sealed class Elsa3SwitchModeExpressionTests
         Assert.NotNull(Node(result.Value.State, "case1-line"));
         var conditions = cases.Select(item => Source(item.GetProperty("condition").Deserialize<ArgumentState>(Web)!)).ToArray();
         Assert.All(conditions, condition => Assert.Contains("the mode must be MatchFirst, MatchAny, 0, 1, null or undefined", condition, StringComparison.Ordinal));
-        // Like Elsa 3, every case evaluates every case condition, in case order; MatchFirst takes the first that holds.
+        // Like Elsa 3, every case reads the mode first, then every case condition in case order; MatchFirst takes the
+        // first that holds.
         const string matches = "const $elsa3SwitchMatches = [\n    !!(({ case: 1 }).case === 1),\n    !!(({ case: 2 }).case === 2),\n  ];";
         Assert.All(conditions, condition => Assert.Contains(matches, condition, StringComparison.Ordinal));
-        Assert.Contains("return $elsa3SwitchMatches[0];", conditions[0], StringComparison.Ordinal);
-        Assert.Contains("return $elsa3SwitchMatches.indexOf(true) === 0;", conditions[0], StringComparison.Ordinal);
-        Assert.Contains("return $elsa3SwitchMatches[1];", conditions[1], StringComparison.Ordinal);
-        Assert.Contains("return $elsa3SwitchMatches.indexOf(true) === 1;", conditions[1], StringComparison.Ordinal);
+        Assert.All(conditions, condition => Assert.True(
+            condition.IndexOf("has mode", StringComparison.Ordinal) < condition.IndexOf(matches, StringComparison.Ordinal),
+            "The mode is read and checked before any case condition."));
+        Assert.Contains("return $elsa3SwitchMatchesAny ? $elsa3SwitchMatches[0] : $elsa3SwitchMatches.indexOf(true) === 0;", conditions[0], StringComparison.Ordinal);
+        Assert.Contains("return $elsa3SwitchMatchesAny ? $elsa3SwitchMatches[1] : $elsa3SwitchMatches.indexOf(true) === 1;", conditions[1], StringComparison.Ordinal);
     }
 
     [Fact]

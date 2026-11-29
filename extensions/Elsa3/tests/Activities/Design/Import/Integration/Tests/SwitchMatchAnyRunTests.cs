@@ -209,7 +209,7 @@ public sealed class SwitchMatchAnyRunTests
     /// </summary>
     [Theory]
     [InlineData("return 'MatchAny'", "a,c,empty", "a,c")]
-    [InlineData("' matchany '", "a,c,empty", "a,c")]
+    [InlineData("' MatchAny '", "a,c,empty", "a,c")]
     [InlineData("1", "a,c,empty", "a,c")]
     [InlineData("'1'", "a,c,empty", "a,c")]
     [InlineData("var picked = 'MatchFirst'; picked", "a", "a")]
@@ -243,6 +243,33 @@ public sealed class SwitchMatchAnyRunTests
         Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
         Assert.Equal(["Default"], Assert.Single(run.Activities, item => item.Execution.ExecutableNodeId == "route").Completion!.OutcomeNames);
         Assert.Equal(["after", "fallback"], run.ExecutedNodeIds.Where(id => id is "a" or "b" or "c" or "fallback" or "after").Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// Elsa 3 evaluated the mode input before the activity ran, so an invalid mode faults ahead of a case condition that
+    /// would also fault.
+    /// </summary>
+    [Fact]
+    public async Task An_unknown_mode_faults_before_any_case_condition_runs()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var source = Source("MatchAny", true, true);
+        var route = source["root"]!["activities"]![0]!;
+        route["mode"] = JavaScript("return 'Sometimes'");
+        route["cases"]!.AsArray()[0]!["condition"] = new JsonObject { ["type"] = "JavaScript", ["value"] = "JSON.parse('{').ok" };
+        var run = await host.RunAsync(await ImportAndPublish(host, source));
+        Assert.Contains("Switch 'route' has mode \"Sometimes\"", Assert.Single(run.Incidents).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Names are read case-insensitively, a leniency over Elsa 3, whose enum parse was case-sensitive.</summary>
+    [Fact]
+    public async Task A_mode_name_in_another_letter_case_is_accepted()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var source = Source("MatchAny", true, true);
+        source["root"]!["activities"]![0]!["mode"] = JavaScript("'matchany'");
+        var run = await host.RunAsync(await ImportAndPublish(host, source));
+        Assert.Equal(["a", "c", "empty"], Assert.Single(run.Activities, item => item.Execution.ExecutableNodeId == "route").Completion!.OutcomeNames);
     }
 
     [Theory]
@@ -296,7 +323,7 @@ public sealed class SwitchMatchAnyRunTests
     }
 
     /// <summary>
-    /// Elsa 3 evaluated every case condition before reading the mode, so a later condition that throws faults the switch
+    /// Elsa 3 evaluated every case condition before choosing by mode, so a later condition that throws faults the switch
     /// even under MatchFirst when an earlier case matched.
     /// </summary>
     [Fact]
