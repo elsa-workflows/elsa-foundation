@@ -78,6 +78,14 @@ public sealed class RuntimeResumptionService(
     IRuntimeAdmissionLoadSignal? loadSignal = null) : IRuntimeResumptionService
 {
     private const string DispatchSource = "runtime-resumption";
+
+    // The re-drive never waits for a busy mailbox (#6232). The sweep is serial, so a re-drive that waited behind a long
+    // drain (a bulk dispatch root draining inside its start call held its mailbox for minutes) stopped every later sweep
+    // and with it the outbox step that starts children: the undelivered starts stayed pending with no error. A busy
+    // mailbox answers Deferred instead. Its turn drains the queued work, and the next sweep re-drives what is left. A
+    // lease check could not stand in for this: a departed host's reclaimed execution keeps a live lease and must be
+    // re-driven at once.
+    private static readonly WorkflowExecutionCommandDispatchOptions RedriveDispatchOptions = new() { DeferWhenBusy = true };
     private readonly IRuntimeRecoverySweepCursorStore sweepCursorStore = recoveryCursorStore ?? new InMemoryRuntimeRecoverySweepCursorStore();
     private readonly IRuntimeRecoveryCandidateSource[] candidateSources = recoveryCandidateSources?.ToArray() ?? [];
     private readonly ILogger<RuntimeResumptionService> logger = logger ?? NullLogger<RuntimeResumptionService>.Instance;
@@ -138,7 +146,7 @@ public sealed class RuntimeResumptionService(
             var id = executionIds[index];
             var terminal = await service.PurgeIfTerminalAsync(request, id, ct);
             outcomes[index] = (terminal, service.TerminalHistoryFailureDispatch(id, terminal) ??
-                (terminal.IsTerminal || await service.IsOwnedByLiveDrainAsync(id, ct) ? null : await service.RedriveAsync(id, ct)));
+                (terminal.IsTerminal ? null : await service.RedriveAsync(id, ct)));
         }
         if (operationScopeFactory is not null && request.MaxConcurrentDispatches > 1)
         {
@@ -228,12 +236,6 @@ public sealed class RuntimeResumptionService(
     // A read, never an acquisition: acquiring ownership always issues a newer fencing token, which would fence the live
     // drain out instead of waiting for it. Any unexpired lease counts, an alteration's borrowed one included: that one
     // is released or expires within a lease duration, and the next sweep purges.
-    //
-    // A live, non-terminal execution is not re-driven either (#6232). Its drain holds the execution's mailbox and drains
-    // the work it queued itself, so a re-drive could only wait behind it: the in-process mailbox admits one turn at a
-    // time, and the sweep is serial. A bulk dispatch root drained for minutes inside its start call, and every sweep in
-    // that time sat in that one re-drive, so not one post-commit item (no child start) was delivered until the root
-    // ended. A drain that stops with work left releases its lease, and the next sweep re-drives the execution.
     private async ValueTask<bool> IsOwnedByLiveDrainAsync(string workflowExecutionId, CancellationToken cancellationToken)
     {
         var ownership = await executionLivenessStateStore.FindAsync(
@@ -663,7 +665,7 @@ public sealed class RuntimeResumptionService(
                 metadata: metadata,
                 partition: partition);
 
-            var dispatchResult = await agent.EnqueueAsync(envelope, cancellationToken);
+            var dispatchResult = await agent.EnqueueAsync(envelope, RedriveDispatchOptions, cancellationToken);
 
             return new RuntimeResumptionDispatch(
                 workflowExecutionId,

@@ -12,19 +12,18 @@ public sealed partial class RuntimeResumptionServiceTests
     private static readonly TimeSpan SweepDeadline = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// #6232: a bulk dispatch root drains inside its start call, holding its in-process mailbox for minutes, while its
-    /// queued scheduler work makes it a backlog candidate. The sweep re-drove it and waited on that mailbox, and the pump
-    /// is serial, so no later sweep ran: the outbox step that starts the children never ran again, and the undelivered
-    /// child starts stayed pending and claimable with no error. A live drain owns its own queue, so the sweep now leaves
-    /// that execution alone, re-drives the others and finishes; once the drain releases its lease it is re-driven.
+    /// #6232: a bulk dispatch root drains inside its start call and holds its in-process mailbox for minutes, while its
+    /// queued scheduler work makes it a backlog candidate. The sweep re-drove it and waited on that mailbox. The pump is
+    /// serial, so no later sweep ran: the outbox step that starts the children never ran again, and the undelivered child
+    /// starts stayed pending and claimable with no error. The re-drive now answers Deferred while the mailbox runs another
+    /// turn, the sweep finishes and re-drives the others, and once the turn ends the execution is re-driven as usual.
     /// </summary>
     [Fact]
-    public async Task SweepAsync_DoesNotWaitBehindTheMailboxOfAnExecutionALiveDrainOwns()
+    public async Task SweepAsync_DoesNotWaitBehindAMailboxThatIsRunningAnotherTurn()
     {
         var executor = new MailboxHoldingExecutor("wfexec-root");
         var agents = new InProcessWorkflowExecutionActorProvider(executor);
         var outbox = new FakeOutboxProcessor();
-        var liveness = new InMemoryExecutionLivenessStateStore();
         var service = new RuntimeResumptionService(
             outbox,
             await QueueWithBacklogAsync("wfexec-root", "wfexec-other"),
@@ -35,14 +34,9 @@ public sealed partial class RuntimeResumptionServiceTests
             new InMemoryWorkflowExecutionStateStore(),
             OpenPauseGate(),
             new RuntimeResumptionDiscoveryStateStore(),
-            liveness);
-        var ownership = new RuntimeExecutionOwnershipService(
-            liveness,
-            new FakeTimeProvider(Now),
-            new RuntimeExecutionOwnershipOptions { OwnerId = "owner-root-drain", LeaseDuration = TimeSpan.FromMinutes(1) });
+            new InMemoryExecutionLivenessStateStore());
 
-        // The root's start call: it owns the execution and holds its mailbox for as long as its drain runs.
-        var lease = await ownership.AcquireAsync("wfexec-root");
+        // The root's start call holds its mailbox for as long as its drain runs.
         var rootAgent = await agents.GetAgentAsync(Activation("wfexec-root"));
         var rootStart = rootAgent.EnqueueAsync(Envelope("wfexec-root", "start")).AsTask();
         await executor.Holding;
@@ -52,35 +46,62 @@ public sealed partial class RuntimeResumptionServiceTests
 
         // Both sweeps ran their outbox step: the next batch of child starts is not stranded behind the root.
         Assert.Equal(2, outbox.Requests.Count);
-        Assert.Equal(["wfexec-other"], first.Dispatches.Select(dispatch => dispatch.WorkflowExecutionId));
-        Assert.Equal(["wfexec-other"], second.Dispatches.Select(dispatch => dispatch.WorkflowExecutionId));
-        Assert.DoesNotContain(executor.Processed, envelope => envelope.WorkflowExecutionId == "wfexec-root" && envelope.EnvelopeId != "start");
+        foreach (var sweep in new[] { first, second })
+        {
+            Assert.Equal(
+                [("wfexec-other", RuntimeResumptionDispatchOutcome.Accepted), ("wfexec-root", RuntimeResumptionDispatchOutcome.Deferred)],
+                sweep.Dispatches.Select(dispatch => (dispatch.WorkflowExecutionId, dispatch.Outcome)).Order());
+        }
+        Assert.Equal(["start"], executor.Processed.Where(envelope => envelope.WorkflowExecutionId == "wfexec-root").Select(envelope => envelope.EnvelopeId));
 
-        // The drain ends and releases its lease; its execution is re-driven like any other.
+        // The turn ends; the deferred re-drives consumed no key, so the next sweep's re-drive runs.
         executor.Release();
         await rootStart.WaitAsync(SweepDeadline);
-        Assert.True((await ownership.ReleaseAsync(lease)).Succeeded);
         var afterRelease = await service.SweepAsync(new RuntimeResumptionSweepRequest()).AsTask().WaitAsync(SweepDeadline);
 
         Assert.Contains(afterRelease.Dispatches, dispatch =>
             dispatch.WorkflowExecutionId == "wfexec-root" && dispatch.Outcome == RuntimeResumptionDispatchOutcome.Accepted);
+        Assert.Equal(2, executor.Processed.Count(envelope => envelope.WorkflowExecutionId == "wfexec-root"));
     }
 
-    /// <summary>A lease that expired owns nothing: a drain that died is re-driven as before (#6232).</summary>
+    /// <summary>
+    /// A live execution lease alone does not hold a re-drive back (#6232): a departed host's reclaimed execution keeps
+    /// its unexpired lease, and the sweep must re-drive it at once. Only a mailbox running another turn defers.
+    /// </summary>
     [Fact]
-    public async Task SweepAsync_RedrivesAnExecutionWhoseDrainLeaseExpired()
+    public async Task SweepAsync_RedrivesAnExecutionWithALiveLeaseWhoseMailboxIsFree()
     {
-        var harness = new Harness(workQueue: await QueueWithBacklogAsync("wfexec-crashed"));
+        var harness = new Harness(workQueue: await QueueWithBacklogAsync("wfexec-reclaimed"));
         await new RuntimeExecutionOwnershipService(
                 harness.Liveness,
-                new FakeTimeProvider(Now - TimeSpan.FromMinutes(2)),
-                new RuntimeExecutionOwnershipOptions { OwnerId = "owner-crashed", LeaseDuration = TimeSpan.FromMinutes(1) })
-            .AcquireAsync("wfexec-crashed");
+                new FakeTimeProvider(Now),
+                new RuntimeExecutionOwnershipOptions { OwnerId = "owner-departed", LeaseDuration = TimeSpan.FromMinutes(5) })
+            .AcquireAsync("wfexec-reclaimed");
 
         var result = await harness.Service.SweepAsync(new RuntimeResumptionSweepRequest());
 
         var dispatch = Assert.Single(result.Dispatches);
-        Assert.Equal(("wfexec-crashed", RuntimeResumptionDispatchOutcome.Accepted), (dispatch.WorkflowExecutionId, dispatch.Outcome));
+        Assert.Equal(("wfexec-reclaimed", RuntimeResumptionDispatchOutcome.Accepted), (dispatch.WorkflowExecutionId, dispatch.Outcome));
+    }
+
+    /// <summary>A caller that may wait still queues behind the running turn, unchanged (#6232).</summary>
+    [Fact]
+    public async Task EnqueueAsync_WaitsForTheRunningTurnUnlessAskedToDefer()
+    {
+        var executor = new MailboxHoldingExecutor("wfexec-held");
+        var agent = await new InProcessWorkflowExecutionActorProvider(executor).GetAgentAsync(Activation("wfexec-held"));
+        var running = agent.EnqueueAsync(Envelope("wfexec-held", "first")).AsTask();
+        await executor.Holding;
+
+        var deferred = await agent.EnqueueAsync(Envelope("wfexec-held", "deferred"), new WorkflowExecutionCommandDispatchOptions { DeferWhenBusy = true });
+        var waiting = agent.EnqueueAsync(Envelope("wfexec-held", "waiting")).AsTask();
+
+        Assert.Equal(WorkflowExecutionCommandDispatchStatus.Deferred, deferred.Status);
+        Assert.False(waiting.IsCompleted);
+        executor.Release();
+        Assert.Equal(WorkflowExecutionCommandDispatchStatus.Accepted, (await waiting.WaitAsync(SweepDeadline)).Status);
+        await running.WaitAsync(SweepDeadline);
+        Assert.Equal(["first", "waiting"], executor.Processed.Select(envelope => envelope.EnvelopeId));
     }
 
     private static WorkflowExecutionActorActivationRequest Activation(string workflowExecutionId) =>
@@ -111,16 +132,21 @@ public sealed partial class RuntimeResumptionServiceTests
     {
         private readonly TaskCompletionSource _holding = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly List<WorkflowExecutionCommandEnvelope> _processed = [];
         private int _held;
 
         public Task Holding => _holding.Task;
-        public List<WorkflowExecutionCommandEnvelope> Processed { get; } = [];
+
+        public IReadOnlyList<WorkflowExecutionCommandEnvelope> Processed
+        {
+            get { lock (_processed) return _processed.ToArray(); }
+        }
 
         public void Release() => _released.TrySetResult();
 
         public async ValueTask<WorkflowExecutionCommandProcessResult> ProcessAsync(WorkflowExecutionCommandEnvelope envelope, CancellationToken cancellationToken = default)
         {
-            lock (Processed) Processed.Add(envelope);
+            lock (_processed) _processed.Add(envelope);
             if (envelope.WorkflowExecutionId == heldWorkflowExecutionId && Interlocked.Exchange(ref _held, 1) == 0)
             {
                 _holding.TrySetResult();

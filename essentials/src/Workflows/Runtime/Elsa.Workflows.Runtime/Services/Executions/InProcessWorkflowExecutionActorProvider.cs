@@ -403,7 +403,12 @@ public sealed class InProcessWorkflowExecutionActorProvider : IWorkflowExecution
                 Status != WorkflowExecutionActorStatus.Passivated ? _drainControl.Wait() : null;
             try
             {
-                await _mailbox.WaitAsync(cancellationToken);
+                // A caller that must not wait behind another turn (the resumption sweep's re-drive, #6232) is answered
+                // Deferred before anything is admitted: its key stays unconsumed and the running turn drains the queue.
+                if (options.DeferWhenBusy && !await _mailbox.WaitAsync(TimeSpan.Zero, cancellationToken))
+                    return DispatchResult(envelope, WorkflowExecutionCommandDispatchStatus.Deferred, "In-process workflow execution mailbox is running another turn.");
+                if (!options.DeferWhenBusy)
+                    await _mailbox.WaitAsync(cancellationToken);
             }
             catch (OperationCanceledException)
             {
