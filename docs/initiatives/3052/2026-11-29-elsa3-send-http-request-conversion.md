@@ -115,7 +115,8 @@ content type (for example one that answers `415 Unsupported Media Type` without 
 change makes it exact: send a body when `Content` is not null, even when it is empty (`if (Content is null) return;`).
 After that, the converter carries any String-typed computed `Content` unchanged.
 
-**Decision needed:** whether Elsa 4's "empty means no body" is deliberate. If Studio sets `Content` to `""` when a
+**Decided (see Decisions):** an empty but non-null `Content` sends an empty body. The open point for the spec is
+whether Elsa 4's "empty means no body" was deliberate. If Studio sets `Content` to `""` when a
 field is cleared, the change would make a `GET` send an empty body with `text/plain`. Keeping null and empty apart in
 Studio (clear means unset) avoids that.
 
@@ -138,10 +139,9 @@ value is the same. Two byte-level differences remain:
   baseline may not.
 - Date values: Elsa 3 writes a `DateTime` in round-trip form; Elsa 4 writes what the script value holds.
 
-**Decision needed:** whether "the same JSON value, possibly different escaping" counts as faithful. It does by the JSON
-standard, and a receiver that compares bytes is rare. If yes, this is a converter change with a behaviour warning only
-when the script may produce dates. If no, it stays a refusal with guidance "return `JSON.stringify(...)` from the
-script and declare it String".
+**Decided (see Decisions):** "the same JSON value, possibly different escaping" counts as faithful. It does by the
+JSON standard, and a receiver that compares bytes is rare. This is a converter change, with a behaviour warning only
+when the script may produce dates.
 
 **Size:** M (detect declared/expected object result, emit the conversion, publish-time check, integration test that
 posts and compares the received body).
@@ -283,7 +283,7 @@ JSON (Object) or text (String) and nonempty. It differs when:
 - the response is not JSON (Elsa 3 gave the text or an `HttpFile`; Elsa 4's conversion faults);
 - the body is empty (Elsa 3 gave `null`; Elsa 4 gives `""`, and the `Json` conversion of `""` faults).
 
-**Decision needed:** keep the refusal (strict reading), or convert with the `Json` conversion plus a behaviour warning
+**Decided (see Decisions): convert.** The options were to keep the refusal (strict reading), or convert with the `Json` conversion plus a behaviour warning
 ("the response must be JSON; an empty or non-JSON response faults the capture in Elsa 4 where Elsa 3 gave null, the
 text or a file"). Argument for converting: an Object capture whose readers use fields only worked in Elsa 3 for JSON
 responses, so the fault replaces a downstream failure. Argument against: the converter cannot see the readers, and an
@@ -360,7 +360,8 @@ behaves as Elsa 3's header did. The connection still wins when bound. Fold `Auth
 Byte-level: `AuthenticationHeaderValue.Parse(...).ToString()` normalizes whitespace (`Bearer  abc` → `Bearer abc`);
 Elsa 4 sends the value as written. Receivers do not distinguish these.
 
-**Decision needed:** the fold keeps the credential in workflow state, as Elsa 3 did. Elsa 4 removed the input on
+**Decided (see Decisions): fold a script value (A), refuse a literal token (B).** The fold keeps the credential in
+workflow state, as Elsa 3 did. Elsa 4 removed the input on
 purpose so credentials live on connections. Options:
 
 - **A. Fold and warn** ("Move this credential to an http connection"): behaviour preserved, credential handling
@@ -421,10 +422,20 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
 Item 5 is a converter fix. It belongs with the status-code work if that does not already cover it; it is not spec
 material. Item 7 can ride with part 3 or be a small converter fix on its own.
 
-Decisions this spec needs before it can be written:
+## Decisions
 
-1. Item 2a: may an empty-but-not-null `Content` send an empty body in Elsa 4? (recommend yes)
-2. Item 2b: does "same JSON value, possibly different escaping" count as faithful? (recommend yes)
-3. Item 6a: convert `ParsedContent` with a `Json` conversion and warning, or keep refusing? (recommend convert)
-4. Item 8: fold `Authorization` into headers (A), refuse (B), or A for scripts and B for literal tokens?
-   (recommend the split)
+Decided 2026-11-29 by Joey, in his words: "Yes, all four". Each question below was put with the recommendation
+shown, so the recommendation is the decision.
+
+1. **Item 2a, empty request body:** an empty but non-null `Content` sends an empty body in Elsa 4, as in Elsa 3.
+2. **Item 2b, object content as JSON:** object `Content` with a JSON content type, bound through the `JsonString`
+   conversion, counts as faithful: the same JSON value, though escaping may differ.
+3. **Item 6a, `ParsedContent`:** converts to a `ResponseBody` capture with a `Json` conversion, plus a behaviour
+   warning. The warning says plainly that an empty or non-JSON response now faults the capture, where Elsa 3 returned
+   `null` (empty body), the text (text and XML responses) or a file (other content types).
+4. **Item 8, `Authorization`:** split. A script value is folded into `RequestHeaders` (option A). A literal token is
+   refused, with guidance to move the credential to an http connection (option B). The current behaviour, which drops
+   the value with only a warning and loses the credentials, goes away. Item 9's warning follows: it is raised only
+   when a script `Authorization` is folded in and Elsa 3 validated it.
+
+The spec "Send HTTP Request parity" applies these decisions.
