@@ -112,10 +112,10 @@ public sealed class Elsa3ReusableTerminalTests
     }
 
     [Theory]
-    [InlineData("{{ Pick }}", "Liquid")]
+    [InlineData("pick()", "JavaScript")]
     [InlineData("done", "Literal")]
     [InlineData("[\"Approved\",\"done\"]", "Literal")]
-    public async Task A_non_javascript_expression_or_a_done_collision_is_unconvertible(string outcomes, string expressionType)
+    public async Task An_expression_or_a_done_collision_is_unconvertible(string outcomes, string expressionType)
     {
         var complete = Activity("complete", "Elsa.Complete", ("outcomes", Expression(expressionType, outcomes, "Object")));
 

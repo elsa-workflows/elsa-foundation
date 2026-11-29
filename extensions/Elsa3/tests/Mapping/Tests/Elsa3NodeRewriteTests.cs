@@ -119,7 +119,7 @@ public sealed class Elsa3NodeRewriteTests
 
     [Theory]
     [InlineData("[\"a\",\"b\"]", "Literal")]
-    [InlineData("{{ Outcome }}", "Liquid")]
+    [InlineData("getOutcome()", "JavaScript")]
     public async Task Complete_with_several_outcomes_or_an_expression_is_unconvertible(string outcomes, string expressionType)
     {
         var complete = Activity("complete", "Elsa.Complete", ("outcomes", Expression(expressionType, outcomes, "Object")));

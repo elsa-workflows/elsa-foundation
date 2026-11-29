@@ -33,12 +33,6 @@ internal sealed class Elsa3ConversionPlan(Elsa3ConversionRequest request, Elsa3W
     public List<(string Outcome, string NodeId, string JsonPath)> CompleteOutcomes { get; } = [];
 
     /// <summary>
-    /// The literal Completes a Complete with an expression outcome was lowered to (spec 1248): each is one case of the
-    /// Switch that took that Complete's place, so it is placed where that Complete was.
-    /// </summary>
-    public HashSet<Elsa3Activity> OutcomeCaseCompletes { get; } = new(ReferenceEqualityComparer.Instance);
-
-    /// <summary>
     /// Elsa 3 memory slots that a synthesized workflow variable stands in for (plan D-13): a consumer of the slot reads
     /// the variable.
     /// </summary>
