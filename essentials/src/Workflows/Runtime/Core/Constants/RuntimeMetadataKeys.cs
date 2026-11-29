@@ -144,6 +144,18 @@ public static class RuntimeMetadataKeys
     /// <summary>Retry-After hint, in whole seconds, accompanying a <see cref="DispatchShed"/> result.</summary>
     public const string DispatchRetryAfterSeconds = "runtime.dispatch.retryAfterSeconds";
     /// <summary>
+    /// Set to <c>"true"</c> on a <c>Deferred</c> result answered because the execution's mailbox was running another turn
+    /// and the caller asked not to wait (<see cref="Models.WorkflowExecutionCommandDispatchOptions.DeferWhenBusy"/>, #6232).
+    /// Nothing was admitted and no idempotency key was consumed.
+    /// </summary>
+    public const string DispatchMailboxBusy = "runtime.dispatch.mailboxBusy";
+    /// <summary>
+    /// Set to <c>"true"</c> on an <c>Accepted</c> result answered when the execution's mailbox admitted the command, while
+    /// its turn runs on detached from the caller (<see cref="Models.WorkflowExecutionCommandDispatchOptions.DetachAfterAdmission"/>,
+    /// #6232). The turn's own result goes to <see cref="Models.WorkflowExecutionCommandDispatchOptions.DetachedTurnCompleted"/>.
+    /// </summary>
+    public const string DispatchDetached = "runtime.dispatch.detached";
+    /// <summary>
     /// Set to <c>"true"</c> on an <c>AcceptedButFaulted</c> dispatch result whose drain had a commit refused by a checkpoint
     /// rule (<see cref="Exceptions.RuntimeCheckpointCommitValidationException"/>). The runtime faults an execution a rule
     /// refused, but an execution whose first commit was refused has no accepted state to fault, so a caller that started it

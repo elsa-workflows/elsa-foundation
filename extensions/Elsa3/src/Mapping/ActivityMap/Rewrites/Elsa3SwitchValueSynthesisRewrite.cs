@@ -14,8 +14,9 @@ namespace Elsa3.Mapping.ActivityMap.Rewrites;
 /// expression returning the label of the first true case, keys each case by its label, and routes case and default
 /// activities into the <c>Switch.Case[{match}]</c> and <c>Switch.Default</c> slots. In MatchAny mode Elsa 3 takes every
 /// true case; the Elsa 4 Switch in <c>MatchAny</c> mode does the same from one Boolean condition per case (spec 1208
-/// FR-028), so each case keeps its own condition and recursively converted body (S-12). Expression modes remain
-/// refused. The normalized/lowered new body-containing shape receives scoped control-outcome safety checks.
+/// FR-028), so each case keeps its own condition and recursively converted body (S-12). A JavaScript mode with cases
+/// keeps the one Switch in MatchAny mode, each case condition reading the mode (spec 1246); with no cases the mode decides
+/// nothing and is dropped. Other expression modes remain refused. The normalized/lowered new body-containing shape receives scoped control-outcome safety checks.
 /// </summary>
 internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
 {
@@ -32,24 +33,55 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
     public ValueTask ApplyAsync(Elsa3RewriteContext context, CancellationToken cancellationToken)
     {
         var matchAny = false;
+        // Spec 1246: a JavaScript mode, as the body of a function returning Elsa 3's mode value.
+        string? modeScript = null;
         if (context.TryGetProperty("Mode", out var modeProperty, out var mode) && Elsa3TypedValues.IsBound(mode))
         {
-            var literal = Elsa3TypedValues.TryGetLiteral(mode, out var text) ? text?.Trim() : null;
+            var isLiteral = Elsa3TypedValues.TryGetLiteral(mode, out var text);
+            var literal = isLiteral ? text?.Trim() : null;
             matchAny = literal is not null && (literal.Equals(MatchAnyMode, StringComparison.OrdinalIgnoreCase) || literal == "1");
             var matchFirst = literal is not null && (literal.Equals("MatchFirst", StringComparison.OrdinalIgnoreCase) || literal == "0");
-            if (!matchAny && !matchFirst)
+            if (!isLiteral)
+            {
+                if (!TryModeScript(mode, out modeScript, out var modeReason))
+                {
+                    context.Error(UnsupportedMode,
+                        $"The switch mode is set by an expression that {modeReason}, so its value cannot be read when the switch runs.",
+                        "Set the mode to MatchFirst or MatchAny literally, or write it as a JavaScript expression that ends with its value.",
+                        modeProperty);
+                    return ValueTask.CompletedTask;
+                }
+            }
+            else if (!matchAny && !matchFirst)
             {
                 context.Error(UnsupportedMode,
-                    literal is null
-                        ? "The switch mode is set by an expression; Elsa 4 needs the mode when the workflow is published."
-                        : "The switch mode is neither MatchFirst nor MatchAny, so it has no Elsa 4 counterpart; Elsa 4 takes the first matching case (MatchFirst) or every matching case (MatchAny).",
+                    "The switch mode is neither MatchFirst nor MatchAny, so it has no Elsa 4 counterpart; Elsa 4 takes the first matching case (MatchFirst) or every matching case (MatchAny).",
                     "Set the mode to MatchFirst or MatchAny literally, or split the switch into separate decisions.",
                     modeProperty);
                 return ValueTask.CompletedTask;
             }
         }
 
-        if (!context.TryGetProperty("Cases", out var casesProperty, out var cases) || cases.ValueKind != JsonValueKind.Array)
+        var hasCases = context.TryGetProperty("Cases", out var casesProperty, out var cases) && cases.ValueKind == JsonValueKind.Array;
+        if (modeScript is not null)
+        {
+            if (!hasCases || cases.GetArrayLength() == 0)
+            {
+                // No case for the mode to choose between: the default (or nothing) runs in either mode (FR-010).
+                context.Warning(SwitchModeAtRunTime,
+                    "The switch mode is set by an expression, but the switch has no cases, so the mode decides nothing and is no longer evaluated. An Elsa 3 mode value that could not be converted to a mode faulted this switch; in Elsa 4 it does not.",
+                    "No action is needed unless the workflow relied on an invalid mode faulting the switch.",
+                    modeProperty);
+                modeScript = null;
+            }
+            else
+            {
+                // Each case reads the mode itself, so the one Elsa 4 Switch runs as MatchAny (FR-001, FR-002).
+                matchAny = true;
+            }
+        }
+
+        if (!hasCases)
         {
             if (matchAny)
                 context.Node.StructureFields[ModeField] = MatchAnyMode;
@@ -59,6 +91,8 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
         var labels = new HashSet<string>(StringComparer.Ordinal);
         context.Node.SourceNames["cases"] = casesProperty;
         var script = new StringBuilder("(function () {");
+        var guarded = new List<(string Property, string Condition)>();
+        var failed = false;
         var index = 0;
         foreach (var @case in cases.EnumerateArray())
         {
@@ -76,6 +110,7 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
                     "Give every case a distinct label.",
                     casesProperty,
                     caseIndex);
+                failed = true;
                 index++;
                 continue;
             }
@@ -89,6 +124,7 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
                     "Write the case condition as one JavaScript expression.",
                     casesProperty,
                     $"{caseIndex}.condition");
+                failed = true;
                 index++;
                 continue;
             }
@@ -99,9 +135,12 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
                 // The condition is read with JavaScript truthiness, as the MatchFirst value script reads it, so both
                 // modes select the same cases; the Elsa 4 condition input needs a Boolean, never null.
                 var property = ConditionProperty(caseId);
-                context.SetProperty(property, condition is "true" or "false"
-                    ? Elsa3TypedValues.CreateLiteral("Boolean", JsonValue.Create(condition == "true"))
-                    : Elsa3TypedValues.CreateExpression("Boolean", "JavaScript", $"!!{condition}"));
+                if (modeScript is not null)
+                    guarded.Add((property, condition)); // composed once every case's condition is known
+                else
+                    context.SetProperty(property, condition is "true" or "false"
+                        ? Elsa3TypedValues.CreateLiteral("Boolean", JsonValue.Create(condition == "true"))
+                        : Elsa3TypedValues.CreateExpression("Boolean", "JavaScript", $"!!{condition}"));
                 if (hasActivity)
                 {
                     context.AddChild(CaseSlot, label, activity, $"{context.Node.JsonPath}.{casesProperty}[{index}].activity");
@@ -130,6 +169,17 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
         if (matchAny)
         {
             context.Node.StructureFields[ModeField] = MatchAnyMode;
+            if (modeScript is not null && !failed)
+            {
+                var conditions = guarded.Select(item => item.Condition).ToArray();
+                for (var position = 0; position < guarded.Count; position++)
+                    context.SetProperty(guarded[position].Property, Elsa3TypedValues.CreateExpression("Boolean", "JavaScript",
+                        ModeGuardedCondition(context, modeScript, conditions, position)));
+                context.Warning(SwitchModeAtRunTime,
+                    "The switch mode is set by an expression. Elsa 4 fixes a switch's mode at publish, so the switch runs as MatchAny and each case's condition reads the mode: under MatchFirst a case is taken only when it is the first whose condition holds. Every case evaluates the mode and all case conditions, so they are read once per case rather than once, and must give the same result each time. A mode other than MatchFirst, MatchAny, 0, 1, null or undefined faults the switch before any case runs.",
+                    "No action is needed when the mode and the case conditions only read values. Move any side effect (such as a variable write) or changing value (such as a random number or the clock) out of them.",
+                    modeProperty);
+            }
             return ValueTask.CompletedTask;
         }
 
@@ -137,6 +187,95 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
         if (labels.Count > 0)
             context.SetProperty(ValueKey, Elsa3TypedValues.CreateExpression("String", "JavaScript", script.ToString()));
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Spec 1246 FR-002 to FR-005: one case's Elsa 4 condition when the Elsa 3 mode is an expression. In Elsa 3's order it
+    /// first evaluates the mode (an input, evaluated before the activity runs), reading it as Elsa 3 converted it to its
+    /// enum and faulting on any other value, then every case condition in case order. Under MatchAny the case is taken
+    /// when its own condition holds; under MatchFirst only when it is the first case whose condition holds. Each source
+    /// sits on its own line, so none can reach into the next. Arrow functions keep the expression rewriter's top-level
+    /// <c>this</c> and <c>arguments</c> refusals in force.
+    /// </summary>
+    private static string ModeGuardedCondition(Elsa3RewriteContext context, string modeScript, IReadOnlyList<string> conditions, int position)
+    {
+        // A JavaScript string literal of the message's start; the serializer escapes any quote or line break in the name.
+        var prefix = JsonSerializer.Serialize($"Switch '{(string.IsNullOrWhiteSpace(context.Activity.Name) ? context.Activity.Id : context.Activity.Name)}' has mode ");
+        // The helper names carry a '$elsa3' prefix no Elsa 3 script plausibly uses, so they hide no name of the author's.
+        var script = new StringBuilder("(() => {\n  const $elsa3SwitchMode = (() => {\n")
+            .Append(modeScript)
+            .Append("\n  })();\n")
+            .Append("  const $elsa3SwitchModeName = typeof $elsa3SwitchMode === 'string' ? $elsa3SwitchMode.trim().toLowerCase() : $elsa3SwitchMode;\n")
+            .Append("  const $elsa3SwitchMatchesAny = $elsa3SwitchModeName === 1 || $elsa3SwitchModeName === '1' || $elsa3SwitchModeName === 'matchany';\n")
+            .Append("  if (!$elsa3SwitchMatchesAny && !($elsa3SwitchModeName === undefined || $elsa3SwitchModeName === null || $elsa3SwitchModeName === 0 || $elsa3SwitchModeName === '0' || $elsa3SwitchModeName === 'matchfirst')) {\n")
+            // A string shows quoted; any other value as String() gives it (NaN, a symbol, a BigInt), never a throw.
+            .Append("    let $elsa3Shown;\n")
+            .Append("    try { $elsa3Shown = typeof $elsa3SwitchMode === 'string' ? JSON.stringify($elsa3SwitchMode) : String($elsa3SwitchMode); } catch (error) { $elsa3Shown = 'of type ' + typeof $elsa3SwitchMode; }\n")
+            .Append("    throw new Error(").Append(prefix)
+            .Append(" + $elsa3Shown + '; the mode must be MatchFirst, MatchAny, 0, 1, null or undefined.');\n  }\n")
+            .Append("  const $elsa3SwitchMatches = [\n");
+        foreach (var condition in conditions)
+            script.Append("    !!").Append(condition).Append(",\n");
+        return script.Append("  ];\n")
+            .Append("  return $elsa3SwitchMatchesAny ? $elsa3SwitchMatches[").Append(position)
+            .Append("] : $elsa3SwitchMatches.indexOf(true) === ").Append(position).Append(";\n})()").ToString();
+    }
+
+    /// <summary>
+    /// A JavaScript mode as the body of a function returning Elsa 3's mode value: a script's completion value, its last
+    /// expression, gets a <c>return</c>; a trailing <c>return</c> stays. Any other trailing statement could carry a
+    /// completion value a return cannot reproduce, as the expression rewriter refuses it (spec 247 research R-1). An empty
+    /// script returned nothing, which Elsa 3 read as MatchFirst.
+    /// </summary>
+    private static bool TryModeScript(JsonElement mode, out string? body, out string reason)
+    {
+        body = null;
+        if (!Elsa3TypedValues.TryGetExpression(mode, out var type, out var expression))
+        {
+            reason = "has a shape the converter does not recognise";
+            return false;
+        }
+
+        if (!string.Equals(type, "JavaScript", StringComparison.OrdinalIgnoreCase))
+        {
+            reason = $"is a '{type}' expression, and only JavaScript or a literal is converted";
+            return false;
+        }
+
+        if (expression.ValueKind != JsonValueKind.String)
+        {
+            reason = "is JavaScript whose source is not text";
+            return false;
+        }
+
+        var source = expression.GetString() ?? string.Empty;
+        Script parsed;
+        try
+        {
+            parsed = new Parser(new ParserOptions { AllowReturnOutsideFunction = true }).ParseScript(source);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
+        {
+            reason = "could not be parsed as JavaScript";
+            return false;
+        }
+
+        reason = string.Empty;
+        switch (parsed.Body.Count == 0 ? null : parsed.Body[^1])
+        {
+            case null:
+                body = "return undefined;";
+                return true;
+            case ReturnStatement:
+                body = source;
+                return true;
+            case ExpressionStatement last:
+                body = source[..last.Start] + "return " + source[last.Start..];
+                return true;
+            default:
+                reason = "ends with a statement rather than its value";
+                return false;
+        }
     }
 
     /// <summary>

@@ -70,7 +70,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | Switch.Cases[].Condition | prop | — (one `Value`, compared to `match`) | R7: synthesize `Value` returning the label of the first true case (MatchFirst) | 1 |
 | Switch.Cases[].Activity | port | slot `Switch.Case[{match}]` | R1 | 1 (2 cases) |
 | Switch.Default | port | slot `Switch.Default` | R1 | 1 |
-| Switch.Mode | input | — (first match only) | R3: literal `MatchFirst` or absent is removed; `MatchAny` or an expression → unconvertible | 1 (expression → unconvertible) |
+| Switch.Mode | input | structure `mode` (absent = MatchFirst) | R3: literal `MatchFirst` or absent is removed; literal `MatchAny` → Elsa 4 `MatchAny` (spec 1208 FR-028); a JavaScript mode → `MatchAny` with mode-guarded case conditions (spec 1246); another expression language → unconvertible | 1 (JavaScript mode, spec 1246) |
 | Switch.Output | output | — (never assigned in Elsa 3) | R4 | 1 |
 | Switch outcome `Done` | outcome | `<match>`, `Default` | R8 | — |
 | Flowchart.Activities | port | slot `Flowchart.Activities` | R1 | 49 |
@@ -89,7 +89,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | FlowDecision outcomes True/False | If `True`/`False` | R1 | 92 connections |
 | FlowSwitch → Switch | `Switch` | R1 | 1 |
 | FlowSwitch.Cases `[{label, condition}]` | `cases[{match}]` + synthesized `Value` | R7 (as Switch) | 1 |
-| FlowSwitch.Mode | — | R3 (as Switch.Mode) | 1 (MatchFirst) |
+| FlowSwitch.Mode | — | R3 (as Switch.Mode, including the JavaScript mode of spec 1246) | 1 (MatchFirst) |
 | FlowSwitch outcomes labels, `Default` | match values, `Default` | R1 | 3 connections |
 | FlowFork | fan-out connections | R8 (spec 239); branches by expression → R6 (`UNSUPPORTED-MODE`) | 4 |
 | FlowJoin.Mode (WaitAny default, WaitAll, WaitAllActive) | implicit join of what follows | R8 (spec 239): WaitAllActive converts; WaitAny only with mutually exclusive branches; WaitAll only when every branch provably runs; else `GRAPH-JOIN-UNSUPPORTED` | 7 |

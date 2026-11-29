@@ -360,7 +360,9 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
             // Spec 1242: the bulk dispatch rewrite raises the item-input warning, and lowering the outer-write warning.
             Elsa3ActivityDiagnosticCodes.BulkDispatchItemInputs,
-            Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite
+            Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite,
+            // Spec 1246: the Switch rewrite raises it for a JavaScript mode.
+            Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime
         ];
 
         Assert.All(declared, code => Assert.Contains(code, codes));
