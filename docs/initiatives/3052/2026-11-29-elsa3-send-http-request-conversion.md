@@ -62,7 +62,7 @@ Sizes: S is up to a day including tests, M is two to four days, L is more than a
 |---|---|---|
 | `Content` | `Input<object?>`; written by the content factory the content type selects | `string?`; sent as `StringContent` |
 | Body sent when | `ContentType != null && Content != null` | `Content` is not null **and not empty** |
-| Content-type header | Exactly as authored for JSON, text and XML (`RawStringContent`, no charset); a content type with parameters (`application/json; charset=utf-8`) faults, because `new MediaTypeHeaderValue(...)` takes no parameters; form and binary use their own `HttpContent` | `StringContent` appends `; charset=utf-8` |
+| Content-type header | Exactly as authored for JSON, text and XML (`RawStringContent`, no charset); a content type with parameters (`application/json; charset=utf-8`) faults, because `new MediaTypeHeaderValue(...)` takes no parameters; form and binary use their own `HttpContent` | `StringContent` appends `; charset=utf-8` to a media type without parameters; with parameters it appears to fault too (its `MediaTypeHeaderValue(mediaType, charset)` takes a bare media type; not checked by running it) |
 | `ContentType` default | none (no body without it) | `text/plain` |
 | `RequestHeaders` | `HttpHeaders` = `Dictionary<string,string[]>`; JSON reads a string or an array per header; added with validation (`Headers.Add`) | `IDictionary<string,string>`; one value per header; added without validation |
 | `Authorization` | `string?`; parsed with `AuthenticationHeaderValue.Parse` unless validation is disabled | removed; credentials come from a bound `Connection` |
@@ -146,8 +146,9 @@ Elsa 4's `Content` is a string. The script result is a structured value, not tex
 
 **Faithful mapping:** bind `Content` with the `JsonString` conversion (profile `elsa.json-string@1`, which serializes a
 structured value into a plain String target) when `ContentType` is a literal JSON media type without parameters (`application/json`, `text/json`, or `+json`;
-Elsa 3 matched by exact media type, otherwise fell back to the JSON factory too; with parameters Elsa 3 faults, so
-those stay refused, in 2a too). It is faithful only when the runtime value is not a string: Elsa 3's
+Elsa 3 matched by exact media type, otherwise fell back to the JSON factory too; with parameters Elsa 3 faults, and
+Elsa 4's `StringContent` appears to fault as well, so carrying them needs no refusal; the spec confirms this with a
+test). It is faithful only when the runtime value is not a string: Elsa 3's
 `JsonContentFactory` sends a string as is (`content as string ?? JsonSerializer.Serialize(content)`), and Elsa 3
 scripts on `Content` can be declared `Object` while returning `JSON.stringify(...)` (`Content` is `Input<object?>`); Elsa 4's
 `SerializeJsonAsString` serializes a JSON string value again (`{"a":1}` goes out as `"{\"a\":1}"`). So either the
@@ -362,9 +363,10 @@ Done." It is an entry-level warning, so it is raised on **every** Send HTTP Requ
 
 **Faithful mapping** for the last case: connect the Elsa 3 `Done` target to Elsa 4 `Done`, `Failed` and `Timeout`.
 Elsa 3 also completes with `Done` after a transport failure or timeout when the `FailedToConnect`/`Timeout` port is
-empty: its scheduler invokes the completion callback at once when there is no activity to schedule
-(`ActivityExecutionContextSchedulerStrategy`), and the callback completes the activity with no outcome, which is
-`Done`. A JTest probe would confirm it; it is not a prerequisite.
+empty: when the activity runs in the foreground, its scheduler invokes the completion callback at once when there
+is no activity to schedule (`ActivityExecutionContextSchedulerStrategy`; the background-execution branch records a
+scheduled item with no node instead, which this analysis did not trace), and the callback completes the activity with no outcome, which is
+`Done`. A JTest probe would confirm it, including the background case.
 
 **Recommendation:** raise the warning only for a non-flow node with an outgoing `Done` connection in a Flowchart, or
 replace it with the mapping above.
