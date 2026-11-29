@@ -48,10 +48,10 @@ refusal or a warning. The `201`/`409` connections were refused too, until the st
 | 3 | Header map not literal, or a header with several values | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change (mirror of the response-headers fix) | runtime + converter | M |
 | 4 | `HttpHeaders`-declared script into Elsa 4 `RequestHeaders` | `VF-IMP-008` | Same fix as 3 | (with 3) | — |
 | 5 | Expected status list cleared or computed | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Static `Object` lists: yes (fixed). Cleared or computed lists: no | author | — |
-| 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for JSON responses (decided: convert, with a warning) | converter | M |
+| 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for nonempty JSON responses (decided: convert, with a warning) | converter | M |
 | 6b | `Result` captured | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | No; the author reads the other outputs | converter (guidance) | S |
 | 7 | Non-2xx without expected codes | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` (warning) | Warning is mostly noise; narrow it | converter | S |
-| 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is dropped with only a warning (decided: fold a script, refuse a literal token) | converter | M |
+| 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is dropped with only a warning (decided: fold a script, refuse a literal token) | converter (the fold depends on item 3's runtime change) | M |
 | 9 | `DisableAuthorizationHeaderValidation` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` (warning) | Narrow: raise only when a script `Authorization` is folded in and validation was on | converter | S |
 
 Sizes: S is up to a day including tests, M is two to four days, L is more than a week.
@@ -94,7 +94,11 @@ Elsa 3:
 
 ```csharp
 if (contentType != null && content != null)
+{
+    var factories = context.GetServices<IHttpContentFactory>();
+    var factory = SelectContentWriter(contentType, factories);
     request.Content = factory.CreateHttpContent(content, contentType);
+}
 ```
 
 An empty string is not null, so Elsa 3 sends `Content-Type: application/json` and `Content-Length: 0`.
@@ -113,7 +117,9 @@ content type (for example one that answers `415 Unsupported Media Type` without 
 
 **Faithful mapping:** none in the converter alone; the value is only known at run time. One small Elsa 4 runtime
 change makes it exact: send a body when `Content` is not null, even when it is empty (`if (Content is null) return;`).
-After that, the converter carries String-typed computed `Content` unchanged for content types whose Elsa 3 factory
+After that, the converter carries computed `Content` declared String unchanged (provided Elsa 4 turns the script
+result into a string as Elsa 3 did for a String declaration; Elsa 4 converts only a value of the matching kind, so a
+String-declared script that returns a number or object needs confirming) for content types whose Elsa 3 factory
 passes a string through: JSON (including the fallback for unlisted media types), text and XML. For
 `application/x-www-form-urlencoded` and `application/octet-stream` Elsa 3 faults on a string
 (`FormUrlEncodedHttpContentFactory` deserializes the serialized string into a dictionary; `BinaryContentFactory`
@@ -174,9 +180,9 @@ publish-time check, integration test that posts and compares the received body).
 
 | Content type | Elsa 3 sends | Elsa 4 counterpart |
 |---|---|---|
-| `text/plain`, `text/html` | `content.ToString()`, for a script object the text `System.Dynamic.ExpandoObject` | none needed: nobody relies on it |
+| `text/plain`, `text/richtext`, `text/html` | `content.ToString()`, for a script object the text `System.Dynamic.ExpandoObject` | none needed: nobody relies on it |
 | `application/x-www-form-urlencoded` | `FormUrlEncodedContent` built from the object's fields | none; Elsa 4 sends the string as is |
-| `application/xml`, `text/xml` | `XmlSerializer` of the object (faults for an `ExpandoObject`) | none |
+| `application/xml`, `text/xml`, `application/soap+xml` | `XmlSerializer` of the object (faults for an `ExpandoObject`) | none |
 | `application/octet-stream` | `byte[]` or `Stream` as binary | none; Elsa 4 sends text only |
 | any media type no factory lists (for example `text/csv`, `application/vnd.acme`) | JSON, through the `JsonContentFactory` fallback, as in 2b | 2b's mapping is equally faithful; the spec decides whether to include these types |
 
@@ -379,10 +385,12 @@ behaves as Elsa 3's header did. The connection still wins when bound. Fold `Auth
 - literal authorization: refused (option B in the decision below), so it is not folded;
 - script authorization, with literal or script headers: one script that adds the header only when the value is not
   blank, as Elsa 3 did (`if (!string.IsNullOrWhiteSpace(authorization))`):
-  each Elsa 3 script body is wrapped as a function and called, as the lowerer does for Elsa 3 bodies, for example
-  `const a = (() => { <authorization> })(); const h = (() => { <headers> })();
+  each Elsa 3 body is first lowered as the lowerer lowers Elsa 3 bodies (its completion value turned into `return`,
+  accessors rewritten, the prelude added), then wrapped and combined, for example
+  `const a = (function () { <lowered authorization> })(); const h = (function () { <lowered headers> })();
   return Object.assign({}, h, a != null && String(a).trim() ? { Authorization: String(a) } : {});`
-  (a literal header map takes the place of `h`'s function).
+  (a literal header map takes the place of `h`'s function). Wrapping a raw body would lose a bare-expression body
+  such as `'Bearer ' + getToken()`: it has no `return`, so the function yields `undefined` and the header is dropped.
   This needs both sources to be JavaScript or literal (Liquid would need its own rule) and depends on item 3
   accepting scripts.
 
@@ -390,11 +398,12 @@ Byte-level: `AuthenticationHeaderValue.Parse(...).ToString()` normalizes whitesp
 Elsa 4 sends the value as written. Receivers do not distinguish these.
 
 **Decided (see Decisions): fold a script value (A), refuse a literal token (B).** The fold keeps the credential in
-workflow state, as Elsa 3 did. Elsa 4 removed the input on
-purpose so credentials live on connections. Options:
+workflow state. Unlike Elsa 3's `Authorization` input, which was marked `CanContainSecrets`, the Elsa 4
+`RequestHeaders` input is not marked sensitive. Elsa 4 removed the input on purpose so credentials live on
+connections. Options:
 
-- **A. Fold and warn** ("Move this credential to an http connection"): behaviour preserved, credential handling
-  unchanged from Elsa 3.
+- **A. Fold and warn** ("Move this credential to an http connection"): behaviour preserved; the credential stays in
+  workflow state, now in an input not marked sensitive.
 - **B. Refuse with guidance**: "Create an http connection for this endpoint, bind it to the converted node's
   Connection, and clear Authorization before converting." Faithful-or-refuse satisfied; more manual work per node.
 - Not acceptable either way: today's drop-and-warn.
