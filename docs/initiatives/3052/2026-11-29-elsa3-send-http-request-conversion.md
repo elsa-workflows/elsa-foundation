@@ -149,7 +149,7 @@ structured value into a plain String target) when `ContentType` is a literal JSO
 Elsa 3 matched by exact media type, otherwise fell back to the JSON factory too; with parameters Elsa 3 faults, so
 those stay refused, in 2a too). It is faithful only when the runtime value is not a string: Elsa 3's
 `JsonContentFactory` sends a string as is (`content as string ?? JsonSerializer.Serialize(content)`), and Elsa 3
-scripts on `Content` are usually declared `Object` even when they `return JSON.stringify(...)`; Elsa 4's
+scripts on `Content` can be declared `Object` while returning `JSON.stringify(...)` (`Content` is `Input<object?>`); Elsa 4's
 `SerializeJsonAsString` serializes a JSON string value again (`{"a":1}` goes out as `"{\"a\":1}"`). So either the
 JSON-string step passes a string value through unchanged, as Elsa 3 did (an Elsa 4 precondition), or the converter
 limits the mapping to sources proven to produce a non-string. For a non-string value the JSON value is the same. Two
@@ -310,7 +310,7 @@ Example: Elsa 3 captures `ParsedContent` into the Object variable `AcmeOrderResp
 `getAcmeOrderResponse().orderId`. An Elsa 4 workflow that captures `ResponseBody` into an `Any` variable with
 conversion `Json` gives the same object for a JSON response.
 
-**Faithful mapping:** only for the response content types the converter cannot see. The candidate mapping for an
+**Faithful mapping:** not provable, because the converter cannot see the response content type. The candidate mapping for an
 Object capture, `ResponseBody` with a `Json` conversion, is exact when the response is JSON and nonempty. A String
 capture would map to `ResponseBody` as is, exact only for nonempty JSON, XML, `text/plain` and `text/html` responses:
 for other content types (for example `text/csv`) Elsa 3's `FileHttpContentParser` ignores the target type and yields an
@@ -388,12 +388,15 @@ behaves as Elsa 3's header did. The connection still wins when bound. Fold `Auth
 - literal authorization: refused (option B in the decision below), so it is not folded;
 - script authorization, with literal or script headers: one script that adds the header only when the value is not
   blank, as Elsa 3 did (`if (!string.IsNullOrWhiteSpace(authorization))`):
-  each Elsa 3 body is first lowered as the lowerer lowers Elsa 3 bodies (its completion value turned into `return`,
-  accessors rewritten, the prelude added), then wrapped and combined, for example
-  `const a = (function () { <lowered authorization> })(); const h = (function () { <lowered headers> })();
-  return Object.assign({}, h, a != null && String(a).trim() ? { Authorization: String(a) } : {});`
-  (a literal header map takes the place of `h`'s function). Wrapping a raw body would lose a bare-expression body
-  such as `'Bearer ' + getToken()`: it has no `return`, so the function yields `undefined` and the header is dropped.
+  Elsa 4 parses an input expression as one parenthesized expression (`PreparedJavaScript` wraps it in `( … )`), so
+  the fold must itself be one expression. Each Elsa 3 body is first lowered in Expression mode, as the lowerer lowers
+  input expressions (accessors rewritten, a body with a top-level `return` already wrapped as an immediately invoked
+  function), so each lowered part is already an expression. They are then combined in one immediately invoked
+  function, for example
+  `(function () { const a = (<lowered authorization expression>); const h = (<lowered headers expression or literal map>);
+  return Object.assign({}, h, a != null && String(a).trim() ? { Authorization: String(a) } : {}); })()`.
+  Putting a raw or lowered body inside `function () { … }` instead would lose a bare-expression body such as
+  `'Bearer ' + getToken()`: it has no `return`, so the function yields `undefined` and the header is dropped.
   This needs both sources to be JavaScript or literal (Liquid would need its own rule). It depends on item 3's
   converter narrowing (accepting a script header map); it needs item 3's runtime change only when the headers have
   several values or are declared `HttpHeaders`.
