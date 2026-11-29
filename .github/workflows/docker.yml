@@ -147,6 +147,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - uses: docker/setup-docker-action@v5
+        with:
+          version: v28.5.2
       - name: Build and verify an offline Essentials image
         env:
           ELSA_IMAGE_BUILDER_TARGET: linux/${{ matrix.arch }}

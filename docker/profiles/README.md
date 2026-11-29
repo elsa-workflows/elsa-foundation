@@ -26,9 +26,11 @@ For a demo, pass `--output-root` with an existing directory outside the checkout
 ### Try Essentials with Nuplane Image Builder
 
 Run the same helper with `--image-builder` to assemble lean Essentials with
-`nuplane-image`. The helper packs the source snapshot, builds its Foundation
-base, and saves `recipe.json` and `recipe.lock.json` alongside the shell settings
-in the lab directory. The recipe uses the lab's local feed and base image.
+`nuplane-image`. This path needs Docker with Buildx and Docker API 1.49 or newer
+for platform-specific image inspection. The helper packs the source snapshot,
+builds its Foundation base, and saves `recipe.json` and `recipe.lock.json`
+alongside the shell settings in the lab directory. The recipe uses the lab's
+local feed and base image.
 
 ```sh
 python3 tools/docker-profiles/local-server-profile.py --image-builder
