@@ -35,23 +35,23 @@ order and reads a field of the parsed response.
 ```
 
 Today every one of the computed `content`, `requestHeaders`, `authorization` and `parsedContent` lines produces a
-refusal or a warning, and the `201`/`409` connections are refused (the status-code issue handled separately).
+refusal or a warning. The `201`/`409` connections were refused too, until the status-code fix (item 1) landed.
 
 ## Summary
 
 | # | Difference | Finding | Faithful mapping? | Needs | Size |
 |---|---|---|---|---|---|
-| 1 | Status-code connections | `ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED` | Yes (handled separately) | converter | — |
+| 1 | Status-code connections | `ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED` | Yes (fixed) | converter | done |
 | 2a | Computed **String** content may be empty | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change | runtime + converter | S |
-| 2b | Computed **object** content with a JSON content type | same | Yes, with a JSON-string conversion; byte-level escaping may differ | converter (+ decision) | M |
+| 2b | Computed **object** content with a JSON content type | same | Yes, with a JSON-string conversion; byte-level escaping may differ (decided: faithful) | converter | M |
 | 2c | Object content with text, form, XML or binary content types | same | No | author | — |
 | 3 | Header map not literal, or a header with several values | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change (mirror of the response-headers fix) | runtime + converter | M |
 | 4 | `HttpHeaders`-declared script into Elsa 4 `RequestHeaders` | `VF-IMP-008` | Same fix as 3 | (with 3) | — |
-| 5 | Expected status list cleared or computed | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Static `Object` lists: yes. Cleared or computed lists: no | converter / author | S |
-| 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for JSON responses | decision | M |
+| 5 | Expected status list cleared or computed | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Static `Object` lists: yes (fixed). Cleared or computed lists: no | author | — |
+| 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for JSON responses (decided: convert, with a warning) | converter | M |
 | 6b | `Result` captured | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | No | author | — |
 | 7 | Non-2xx without expected codes | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` (warning) | Warning is mostly noise; narrow it | converter | S |
-| 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is silently dropped | converter (+ decision) | M |
+| 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is silently dropped (decided: fold a script, refuse a literal token) | converter | M |
 | 9 | `DisableAuthorizationHeaderValidation` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` (warning) | Warning is noise as long as 8 drops the header | converter | S |
 
 Sizes: S is up to a day including tests, M is two to four days, L is more than a week.
@@ -75,9 +75,9 @@ Sizes: S is up to a day including tests, M is two to four days, L is more than a
 
 Elsa 3 fires the code outcome and `Done` together, so a node can have a `201` connection and a `Done` connection and
 both run. Elsa 4 fires one outcome; the converter already maps the Elsa 3 `Done` port onto every value outcome
-(`Outcome("Done", ValueOutcomesPlaceholder)`), so both targets still run. The open issue is that `Object`-syntax lists
-(`"[\"201\"]"`) and quoted items are not read as literal, so the code connections are refused. A separate change fixes
-this. Item 5 depends on it.
+(`Outcome("Done", ValueOutcomesPlaceholder)`), so both targets still run. In the dry run the code connections were
+refused because lists in `Object` syntax (`"[\"201\"]"`) and quoted items were not read as a fixed list. The
+status-code fix now reads them and normalizes them to a `List<Int32>` literal. Nothing is left for this analysis.
 
 ## 2. `Content` must be literal String content whose body presence is known
 
@@ -230,24 +230,23 @@ already emits `[200]` when the member is absent or null.
 | Elsa 3 list | Elsa 3 outcomes | Elsa 4 with the same list | Converter today |
 |---|---|---|---|
 | `[201, 409]` literal | `201`/`409`/`Unmatched status code` + `Done` | `201`/`409`/`Unmatched status code` | carries |
-| `"[\"201\"]"` in `Object` syntax | same | same | refuses (not literal) |
+| `"[\"201\"]"` in `Object` syntax | same | same | carries, normalized to `[201]` |
 | cleared (`[]`, blank, literal null) | `Done` for **every** response | `Done` for 2xx, `Failed` for others | refuses |
 | computed by a script | whatever the script returns, at run time | outcome ports are fixed at publish time | refuses |
 
 **Faithful mapping:**
 
 - `Object` syntax with static JSON (items as numbers or numeric strings): treat as literal and normalize to
-  `[201, 409]`. Elsa 3 deserialized that JSON to `Int32[]` without evaluating anything. Likely already covered by the
-  status-code fix; if not, S.
+  `[201, 409]`. Elsa 3 deserialized that JSON to `Int32[]` without evaluating anything. Done by the status-code fix.
 - Cleared list: no exact counterpart. Elsa 4 cannot express "every response, one branch" without codes: `Failed` also
   carries transport failures, which Elsa 3 sent to `Failed to connect`. Listing all codes is not practical.
 - Computed list: no counterpart; Elsa 4 fixes the outcome ports when it publishes.
 
-**Author guidance** (exists, keep it): "Set a nonempty literal ExpectedStatusCodes list in Elsa 3 and review its
-Done/status connections before converting." For a cleared list, add: "If every response should continue on one path,
-list the codes the endpoint returns and connect them all to that path."
+**Author guidance** (in place since the status-code fix): "Set a nonempty ExpectedStatusCodes list in Elsa 3 and review
+its Done/status connections before converting. If every response should continue on one path, list the codes the
+endpoint returns and connect them all to that path."
 
-**Size:** S if `Object`-syntax lists are not already handled by the status-code fix; otherwise nothing.
+**Size:** nothing left.
 
 ## 6. `ParsedContent` and `Result`
 
@@ -410,17 +409,17 @@ validation was on; otherwise remove it.
 One spec, **"Send HTTP Request parity"**, with three parts, in this order:
 
 1. **Request headers and authorization** (items 3, 4, 8, 9). Elsa 4 runtime: `RequestHeaders` as a string-array map
-   with the single-or-array converter. Converter: carry literal and `HttpHeaders`/`Object` script maps; fold
-   `Authorization` (per the item 8 decision); narrow the authorization warnings. Largest single reduction in findings
+   with the single-or-array converter. Converter: carry literal and `HttpHeaders`/`Object` script maps; fold a script
+   `Authorization` into the headers and refuse a literal token; narrow the authorization warnings. Largest single reduction in findings
    (20 + 16 + every warning on these nodes).
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body. Converter: carry
-   String-typed computed content; bind object content with `JsonString` for literal JSON content types (per the item
-   2b decision); split the refusal guidance for form, binary and computed content types.
-3. **Response reading** (item 6, and item 7's narrowing). Per the item 6a decision: either the `Json`-conversion
-   capture with a warning, or sharper guidance only. `Result` guidance in either case.
+   String-typed computed content; bind object content with `JsonString` for literal JSON content types; split the
+   refusal guidance for form, binary and computed content types.
+3. **Response reading** (item 6, and item 7's narrowing). Capture `ResponseBody` with a `Json` conversion for an
+   Object-typed `ParsedContent` capture, with the behaviour warning; sharper `Result` guidance.
 
-Item 5 is a converter fix. It belongs with the status-code work if that does not already cover it; it is not spec
-material. Item 7 can ride with part 3 or be a small converter fix on its own.
+Item 5 needs no spec: the status-code fix handled the static lists, and cleared or computed lists stay with the
+author. Item 7 can ride with part 3 or be a small converter fix on its own.
 
 ## Decisions
 
