@@ -32,7 +32,8 @@ public sealed class RunCollectionTests
     public void A_reusable_publication_diagnostic_keeps_its_Elsa_4_message_but_not_the_imports_own()
     {
         var elsa4 = new ReusableActivityPublicationState("a-activity", "a-v1", ReusableActivityPublicationStatus.Refused, "VF-ACT-014",
-            [new ActivityDiagnostic("VF-ACT-014", ActivityDiagnosticSeverity.Error, "Input 'X' has a default and must be optional.", new ActivityDiagnosticSubject("activity", "a"))]);
+            [new ActivityDiagnostic("VF-ACT-014", ActivityDiagnosticSeverity.Error, "Input 'X' has a default and must be optional.", new ActivityDiagnosticSubject("activity", "a"),
+                Remediation: "upload it again under a new idempotency key")]);
         var imports = new ReusableActivityPublicationState("b-activity", "b-v1", ReusableActivityPublicationStatus.Refused, ReusableActivityImportPublishPhase.PublicationFailed,
             [new ActivityDiagnostic(ReusableActivityImportPublishPhase.PublicationFailed, ActivityDiagnosticSeverity.Error, "failed unexpectedly",
                 new ActivityDiagnosticSubject("activity", "b"), Remediation: "apply it under a new idempotency key")]);
@@ -42,6 +43,7 @@ public sealed class RunCollectionTests
 
         var a = Assert.Single(report.Definitions.Single(definition => definition.DefinitionId == "a").Findings, finding => finding.Severity == "error");
         Assert.Equal("Input 'X' has a default and must be optional.", a.Message);
+        Assert.Equal(Elsa3MigrationCodeTable.UnlistedGuidance, a.Guidance);
         var b = Assert.Single(report.Definitions.Single(definition => definition.DefinitionId == "b").Findings, finding => finding.Severity == "error");
         Assert.Equal(Elsa3MigrationCodeTable.UnlistedText, b.Message);
         Assert.DoesNotContain("idempotency", b.Guidance, StringComparison.Ordinal);

@@ -400,8 +400,11 @@ internal static class Elsa3MigrationRun
             };
             var stopsHere = severity == FindingSeverity.Error && !stopped;
             stopped |= stopsHere;
+            // An Elsa 4 diagnostic keeps its message, but its remediation is the import's, written for the upload API
+            // (a new idempotency key, one apply); the code table's guidance speaks to the CLI instead.
+            var elsa4 = IsElsa4Code(diagnostic.Code);
             yield return new(diagnostic.Code, severity, FindingStage.Publish, diagnostic.Location?.JsonPointer, null, diagnostic.Message,
-                diagnostic.Remediation, PublishStoppedHere: stopsHere, Elsa4Message: IsElsa4Code(diagnostic.Code));
+                elsa4 ? null : diagnostic.Remediation, PublishStoppedHere: stopsHere, Elsa4Message: elsa4);
         }
     }
 
@@ -488,6 +491,7 @@ internal static class Elsa3MigrationRun
     /// <summary>
     /// Whether a reusable's publication diagnostic is Elsa 4's own: the import writes some itself (an unexpected failure,
     /// a blocked dependency), whose texts speak to the upload API, so the code table's fixed text reports those.
+    /// A schema refusal (<c>schema-write-refused</c>, <c>schema-version-not-finalized</c>) is Elsa 4's.
     /// </summary>
     private static bool IsElsa4Code(string code) =>
         !ImportCodes.Contains(code) && code != ReusableActivityImportPublishPhase.PublicationFailed;
