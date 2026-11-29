@@ -248,6 +248,7 @@ public sealed class SwitchMatchAnyRunTests
     [Theory]
     [InlineData("return 'Sometimes'", "\"Sometimes\"")]
     [InlineData("return 2", "2")]
+    [InlineData("return 0 / 0", "NaN")]
     public async Task An_unknown_expression_mode_faults_the_switch_naming_the_value(string modeScript, string shown)
     {
         await using var host = await Elsa3ImportHost.StartAsync();

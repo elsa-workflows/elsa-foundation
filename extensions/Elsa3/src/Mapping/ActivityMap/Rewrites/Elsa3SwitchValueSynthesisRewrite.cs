@@ -200,19 +200,23 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
     {
         // A JavaScript string literal of the message's start; the serializer escapes any quote or line break in the name.
         var prefix = JsonSerializer.Serialize($"Switch '{(string.IsNullOrWhiteSpace(context.Activity.Name) ? context.Activity.Id : context.Activity.Name)}' has mode ");
-        var script = new StringBuilder("(() => {\n  const switchMatches = [\n");
+        // The helper names carry a '$elsa3' prefix no Elsa 3 script plausibly uses, so they hide no name of the author's.
+        var script = new StringBuilder("(() => {\n  const $elsa3SwitchMatches = [\n");
         foreach (var condition in conditions)
             script.Append("    !!").Append(condition).Append(",\n");
-        return script.Append("  ];\n  const switchMode = (() => {\n")
+        return script.Append("  ];\n  const $elsa3SwitchMode = (() => {\n")
             .Append(modeScript)
             .Append("\n  })();\n")
-            .Append("  const switchModeName = typeof switchMode === 'string' ? switchMode.trim().toLowerCase() : switchMode;\n")
-            .Append("  if (switchModeName === 1 || switchModeName === '1' || switchModeName === 'matchany') {\n")
-            .Append("    return switchMatches[").Append(position).Append("];\n  }\n")
-            .Append("  if (!(switchModeName === undefined || switchModeName === null || switchModeName === 0 || switchModeName === '0' || switchModeName === 'matchfirst')) {\n")
+            .Append("  const $elsa3SwitchModeName = typeof $elsa3SwitchMode === 'string' ? $elsa3SwitchMode.trim().toLowerCase() : $elsa3SwitchMode;\n")
+            .Append("  if ($elsa3SwitchModeName === 1 || $elsa3SwitchModeName === '1' || $elsa3SwitchModeName === 'matchany') {\n")
+            .Append("    return $elsa3SwitchMatches[").Append(position).Append("];\n  }\n")
+            .Append("  if (!($elsa3SwitchModeName === undefined || $elsa3SwitchModeName === null || $elsa3SwitchModeName === 0 || $elsa3SwitchModeName === '0' || $elsa3SwitchModeName === 'matchfirst')) {\n")
+            // A string shows quoted; any other value as String() gives it (NaN, a symbol, a BigInt), never a throw.
+            .Append("    let $elsa3Shown;\n")
+            .Append("    try { $elsa3Shown = typeof $elsa3SwitchMode === 'string' ? JSON.stringify($elsa3SwitchMode) : String($elsa3SwitchMode); } catch (error) { $elsa3Shown = 'of type ' + typeof $elsa3SwitchMode; }\n")
             .Append("    throw new Error(").Append(prefix)
-            .Append(" + JSON.stringify(switchMode) + '; the mode must be MatchFirst, MatchAny, 0, 1, null or undefined.');\n  }\n")
-            .Append("  return switchMatches.indexOf(true) === ").Append(position).Append(";\n})()").ToString();
+            .Append(" + $elsa3Shown + '; the mode must be MatchFirst, MatchAny, 0, 1, null or undefined.');\n  }\n")
+            .Append("  return $elsa3SwitchMatches.indexOf(true) === ").Append(position).Append(";\n})()").ToString();
     }
 
     /// <summary>
