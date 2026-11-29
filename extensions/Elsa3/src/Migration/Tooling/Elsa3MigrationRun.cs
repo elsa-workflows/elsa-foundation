@@ -1,4 +1,5 @@
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Publishing.Exceptions;
@@ -166,6 +167,7 @@ internal static class Elsa3MigrationRun
                     .ThenByDescending(item => item.Definition.Version)
                     .First().Definition.Id,
                 StringComparer.Ordinal);
+        var dispatchBlockers = DispatchBlockers(workflows, sourceOfWorkflowDefinition);
         // Warnings of applied items, and the conversion diagnostics of items the apply refused or left out for a refused
         // dependency (their plan items carry none).
         var versionDiagnostics = results.SelectMany(result => result.Warnings.Concat(result.ApplyDiagnostics).Concat(result.BlockedDiagnostics)).ToArray();
@@ -198,16 +200,15 @@ internal static class Elsa3MigrationRun
 
             var blockedBy = new List<string>();
             var publishFailure = workflows.TryGetValue(sourceVersionId, out var failed) ? failed.PublishFailure : null;
-            // A workflow refused because a workflow it dispatches is not published is blocked by that one (#6315).
+            // A workflow refused because a workflow it dispatches is not published is blocked by that one, or, when that
+            // one is not in the run, refused for it (#6315). Any other such refusal says why by its own message.
             var unpublishedTarget = WorkflowExecutableTargetNotPublishedException.Find(publishFailure);
-            var dispatchTarget = unpublishedTarget is not null
-                                 && sourceOfWorkflowDefinition.GetValueOrDefault(unpublishedTarget.TargetDefinitionId) is { } target
-                                 && target != sourceVersionId
-                ? target
-                : null;
+            var dispatchTarget = dispatchBlockers.GetValueOrDefault(sourceVersionId);
+            var targetOutsideRun = unpublishedTarget is not null && !sourceOfWorkflowDefinition.ContainsKey(unpublishedTarget.TargetDefinitionId);
             if (dispatchTarget is not null)
                 blockedBy.Add(dispatchTarget);
-            var failureFindings = publishFailure is null ? [] : PublishFindings(publishFailure, unpublishedTarget, dispatchTarget is not null).ToArray();
+            var failureFindings = publishFailure is null ? []
+                : PublishFindings(publishFailure, dispatchTarget is not null || targetOutsideRun ? unpublishedTarget : null, dispatchTarget is not null).ToArray();
             reusables.TryGetValue(sourceVersionId, out var reusableState);
             var notPublished = planItem is { IsReusable: true } && reusableState is not null
                                && reusableState.Status is not (ReusableActivityPublicationStatus.Published or ReusableActivityPublicationStatus.AlreadyPublished);
@@ -304,6 +305,40 @@ internal static class Elsa3MigrationRun
     }
 
     /// <summary>
+    /// The definition of the run each refused workflow waited on: the source version id of the dispatch target it was
+    /// refused for, when that target is another definition of the run that was not published. A workflow that dispatches
+    /// itself, a dispatch cycle (none of whose members can publish first) and a target that did publish are not a
+    /// dependency to wait on, so they are left out and reported by their own message (#6315).
+    /// </summary>
+    private static Dictionary<string, string> DispatchBlockers(
+        IReadOnlyDictionary<string, Elsa3WorkflowPublication> workflows,
+        IReadOnlyDictionary<string, string> sourceOfWorkflowDefinition)
+    {
+        var blockers = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (sourceVersionId, publication) in workflows)
+        {
+            if (WorkflowExecutableTargetNotPublishedException.Find(publication.PublishFailure) is not { } unpublished
+                || sourceOfWorkflowDefinition.GetValueOrDefault(unpublished.TargetDefinitionId) is not { } target
+                || target == sourceVersionId
+                || workflows.GetValueOrDefault(target)?.Status is WorkflowPublicationStatus.Published or WorkflowPublicationStatus.AlreadyPublished)
+                continue;
+            blockers[sourceVersionId] = target;
+        }
+
+        var cyclic = blockers.Keys.Where(start =>
+        {
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            for (var next = blockers[start]; visited.Add(next) && blockers.TryGetValue(next, out var after); next = after)
+                if (after == start)
+                    return true;
+            return false;
+        }).ToArray();
+        foreach (var sourceVersionId in cyclic)
+            blockers.Remove(sourceVersionId);
+        return blockers;
+    }
+
+    /// <summary>
     /// A run-level refusal's findings: its own diagnostics when it carries them (their messages are the converter's, or are
     /// replaced by the code table's fixed text), otherwise <c>ELS3-MIGRATION-IMPORT-REFUSED</c> with its fixed text. The
     /// refusal's cause and exception message are never copied (FR-019).
@@ -377,7 +412,8 @@ internal static class Elsa3MigrationRun
     /// <c>ELS3-RECONCILE-PUBLISH-FAILED</c> skip reports.
     /// </summary>
     /// <param name="failure">The exception the publication stopped at.</param>
-    /// <param name="unpublishedTarget">The unpublished target in <paramref name="failure"/>'s chain, when there is one.</param>
+    /// <param name="unpublishedTarget">The unpublished target in <paramref name="failure"/>'s chain, when it is reported as
+    /// a dependency; otherwise <c>null</c>, and the refusal is reported by its own message.</param>
     /// <param name="targetInRun">Whether that target is a definition of this run, which <c>blockedBy</c> then names.</param>
     private static IEnumerable<CollectedFinding> PublishFindings(
         Exception failure,
@@ -394,6 +430,27 @@ internal static class Elsa3MigrationRun
 
         switch (failure)
         {
+            case WorkflowExecutableCompilationException compilation when DataSelectionRejection(compilation) is { Findings.Length: > 0 } rejection:
+                // A summary refusal ("One or more activity data references are invalid.") over per-reference findings,
+                // each of which says which reference and why.
+                var stoppedAtError = false;
+                foreach (var finding in rejection.Findings)
+                {
+                    var isError = !finding.Severity.Equals(ValidationSeverities.Warning, StringComparison.OrdinalIgnoreCase);
+                    var stopsHere = isError && !stoppedAtError;
+                    stoppedAtError |= stopsHere;
+                    var node = finding.Path.Split('/', 2)[0];
+                    yield return new(string.IsNullOrWhiteSpace(finding.Type) ? Elsa3MigrationToolingCodes.CompileRefused : finding.Type,
+                        isError ? FindingSeverity.Error : FindingSeverity.Warning, FindingStage.Publish, null,
+                        node.Length == 0 || node.StartsWith('$') ? null : node,
+                        string.IsNullOrWhiteSpace(finding.Path) ? finding.Message : $"{finding.Message} (Elsa 4 path: {finding.Path})",
+                        CompileRefusalGuidance, PublishStoppedHere: stopsHere, Elsa4Message: true);
+                }
+
+                if (!stoppedAtError)
+                    yield return new(Elsa3MigrationToolingCodes.CompileRefused, FindingSeverity.Error, FindingStage.Publish, null, null,
+                        compilation.Message, CompileRefusalGuidance, PublishStoppedHere: true, Elsa4Message: true);
+                break;
             case WorkflowExecutableCompilationException compilation:
                 var (code, nodeId, text) = CompileRefusalText.Read(compilation.Message);
                 yield return new(code ?? Elsa3MigrationToolingCodes.CompileRefused, FindingSeverity.Error, FindingStage.Publish, null, nodeId,
@@ -425,6 +482,15 @@ internal static class Elsa3MigrationRun
                 yield return PublishFailed(conflict.Code);
                 break;
         }
+    }
+
+    /// <summary>The activity data selection refusal a compilation refusal wraps, when it wraps one.</summary>
+    private static ActivityDataSelectionRejectedException? DataSelectionRejection(Exception failure)
+    {
+        for (Exception? current = failure; current is not null; current = current.InnerException)
+            if (current is ActivityDataSelectionRejectedException rejection)
+                return rejection;
+        return null;
     }
 
     /// <summary>The guidance of a compilation refusal reported by its own message.</summary>

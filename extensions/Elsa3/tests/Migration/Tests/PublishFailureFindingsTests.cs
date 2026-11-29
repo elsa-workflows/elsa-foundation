@@ -1,6 +1,7 @@
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
+using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -63,6 +64,25 @@ public sealed class PublishFailureFindingsTests
     }
 
     [Fact]
+    public void A_data_reference_refusal_reports_each_reference_with_its_rule_node_and_message()
+    {
+        var rejection = new ActivityDataSelectionRejectedException([
+            new ValidationError("n4/inputs/Body", "VF-STATE-001", "Input 'Body' reads variable 'Missing', which is not declared."),
+            new ValidationError("$activity", "ActivityDataSelection/ContractSchema", "The activity contract schema is unsupported.")]);
+        var failure = Compilation(rejection.Message, rejection);
+
+        var findings = Definition(Build(Collect([Workflow("w")], [Failed("w", failure)])), "w").Findings;
+
+        var first = findings.Single(finding => finding.Code == "VF-STATE-001");
+        Assert.Equal(("n4", true), (first.NodeId, first.PublishStoppedHere));
+        Assert.Equal("Input 'Body' reads variable 'Missing', which is not declared. (Elsa 4 path: n4/inputs/Body)", first.Message);
+        var second = findings.Single(finding => finding.Code == "ActivityDataSelection/ContractSchema");
+        Assert.Null(second.NodeId);
+        Assert.Null(second.PublishStoppedHere);
+        Assert.Equal(2, findings.Count);
+    }
+
+    [Fact]
     public void An_unknown_failure_still_reports_the_bare_publish_failure_with_its_fixed_text()
     {
         var report = Build(Collect([Workflow("w")], [Failed("w", new InvalidOperationException(Sentinel))]));
@@ -103,6 +123,57 @@ public sealed class PublishFailureFindingsTests
         var finding = Assert.Single(caller.Findings);
         Assert.Equal((Elsa3MigrationToolingCodes.DispatchTargetNotPublished, true), (finding.Code, finding.PublishStoppedHere));
     }
+
+    [Fact]
+    public void A_workflow_that_dispatches_itself_is_refused_by_its_own_message()
+    {
+        var report = Build(Collect([Workflow("loop")], [Failed("loop", Unpublished("d1", "loop"))]));
+
+        var loop = Definition(report, "loop");
+        Assert.Empty(loop.BlockedBy);
+        var finding = Assert.Single(loop.Findings);
+        Assert.Equal((Elsa3MigrationToolingCodes.CompileRefused, "d1", true), (finding.Code, finding.NodeId, finding.PublishStoppedHere));
+        Assert.Equal(DispatchMessage("d1", "loop"), finding.Message);
+    }
+
+    [Fact]
+    public void Workflows_that_dispatch_each_other_are_each_refused_by_their_own_message_and_are_their_own_roots()
+    {
+        var report = Build(Collect([Workflow("a"), Workflow("b"), Workflow("c")],
+            [Failed("a", Unpublished("da", "b")), Failed("b", Unpublished("db", "a")), Failed("c", Unpublished("dc", "a"))]));
+
+        foreach (var id in new[] { "a", "b" })
+        {
+            var cyclic = Definition(report, id);
+            Assert.Empty(cyclic.BlockedBy);
+            var finding = Assert.Single(cyclic.Findings);
+            Assert.Equal((Elsa3MigrationToolingCodes.CompileRefused, true), (finding.Code, finding.PublishStoppedHere));
+        }
+
+        // A workflow that waits on a member of the cycle is blocked by it.
+        var c = Definition(report, "c");
+        Assert.Equal(["a-v1"], c.BlockedBy);
+        Assert.Equal(Elsa3MigrationToolingCodes.DispatchTargetNotPublished, Assert.Single(c.Findings).Code);
+    }
+
+    [Fact]
+    public void A_refusal_for_a_target_that_did_publish_is_not_a_dependency()
+    {
+        var published = new Elsa3WorkflowPublication(Version("target"), WorkflowPublicationStatus.Published, null, null);
+
+        var report = Build(Collect([Workflow("target"), Workflow("caller")], [published, Failed("caller", Unpublished("d1", "target"))]));
+
+        var caller = Definition(report, "caller");
+        Assert.Empty(caller.BlockedBy);
+        var finding = Assert.Single(caller.Findings);
+        Assert.Equal((Elsa3MigrationToolingCodes.CompileRefused, true), (finding.Code, finding.PublishStoppedHere));
+    }
+
+    private static string DispatchMessage(string node, string target) =>
+        $"DispatchWorkflow node '{node}' target '{target}' must resolve to exactly one accessible live Published artifact.";
+
+    private static WorkflowExecutableCompilationException Unpublished(string node, string target) =>
+        Compilation(DispatchMessage(node, target), new WorkflowExecutableTargetNotPublishedException(node, target, DispatchMessage(node, target)));
 
     private static WorkflowExecutableCompilationException Compilation(string message, Exception? inner = null) =>
         new("definition", "version", message, inner ?? new ArgumentException(message));

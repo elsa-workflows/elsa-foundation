@@ -101,7 +101,8 @@ run-level import refusal that carries no code of its own) and `ELS3-MIGRATION-RU
 `ELS3-MIGRATION-COMPILE-REFUSED` (Error, no fixed text: an Elsa 4 compilation refusal without a code, reported by its
 own message, Q14) and `ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED` (Error, fixed text: a workflow refused because a
 workflow it dispatches is not published; `blockedBy` names that one when it is in the run, and the finding then does
-not make this definition a root). The table lists `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` as a `storage-driver` component code
+not make this definition a root; a self-dispatch, a dispatch cycle or a target that did publish is reported as a
+compilation refusal instead). The table lists `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` as a `storage-driver` component code
 (a Reconsider warning; its remedy, `build-component`, applies only if it is ever emitted at Error). The new JavaScript
 component code of FR-016a (T004b) has kind `javascript-function` and remedy `build-component`.
 `ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED` is a `storage-driver` component code too. `fixedText` is the

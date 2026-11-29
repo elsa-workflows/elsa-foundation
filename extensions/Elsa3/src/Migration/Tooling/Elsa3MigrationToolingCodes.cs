@@ -26,7 +26,7 @@ internal static class Elsa3MigrationToolingCodes
 
     /// <summary>
     /// Elsa 4 refused to compile the workflow at publish with a message that carries no code; the finding carries that
-    /// message, redacted (#6315).
+    /// message as it is (#6315, spec Q14).
     /// </summary>
     public const string CompileRefused = "ELS3-MIGRATION-COMPILE-REFUSED";
 
