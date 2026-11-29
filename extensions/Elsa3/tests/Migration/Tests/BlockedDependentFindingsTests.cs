@@ -115,6 +115,31 @@ public sealed class BlockedDependentFindingsTests
         Assert.Contains((FunctionMissing, "someFunction"), Findings(consumer));
     }
 
+    [Fact]
+    public async Task A_reusable_in_a_ForEach_body_is_a_dependency_not_a_component_to_build()
+    {
+        // #6309: the loop's body is a property of the ForEach, not one of its listed activities.
+        using var host = new TestHostFolder();
+        var loop = $$"""
+            {
+              "id": "Loop", "nodeId": "Workflow1:Loop", "name": "Loop", "type": "Elsa.ForEach", "version": 1,
+              "items": { "typeName": "Object", "expression": { "type": "Literal", "value": "[1]" } },
+              "body": {{ReusableNode("UseRefused", "acme-refused")}}
+            }
+            """;
+        var export = Export(host,
+            ("refused.json", RefusedReusable("acme-refused")),
+            ("consumer.json", Definition("acme-consumer", reusable: false, [loop])));
+
+        using var report = await InventoryAsync(host, export);
+
+        var consumer = Definitions(report.RootElement)["acme-consumer"];
+        Assert.Equal(["acme-refused-v1"], BlockedBy(consumer));
+        Assert.DoesNotContain(Findings(consumer), finding => finding.Code == "ELS3-ACTIVITY-UNMAPPED-TYPE");
+        Assert.DoesNotContain(report.RootElement.GetProperty("components").EnumerateArray(),
+            component => component.GetProperty("name").GetString() == Name("acme-refused"));
+    }
+
     private static void AssertEachFindingOnce(JsonElement root, params (string Component, string DefinitionId)[] expected)
     {
         var components = root.GetProperty("components").EnumerateArray()

@@ -238,21 +238,9 @@ public sealed class ReusableActivityCollectionAnalyzer(
 
     private static bool IsReusable(Elsa3WorkflowDefinition definition) => definition.Options?.UsableAsActivity == true;
 
-    private static IEnumerable<(Elsa3Activity Activity, string Path, bool IsRoot)> EnumerateActivities(Elsa3Activity? root)
-    {
-        if (root is null)
-            yield break;
-
-        var stack = new Stack<(Elsa3Activity Activity, string Path, bool IsRoot)>();
-        stack.Push((root, "/root", true));
-        while (stack.TryPop(out var current))
-        {
-            yield return current;
-            var children = current.Activity.Activities ?? [];
-            for (var index = children.Count - 1; index >= 0; index--)
-                stack.Push((children[index], $"{current.Path}/activities/{index}", false));
-        }
-    }
+    // Every activity, including those a container's properties embed (a ForEach body, Switch cases, #6309).
+    private static IEnumerable<(Elsa3Activity Activity, string Path, bool IsRoot)> EnumerateActivities(Elsa3Activity? root) =>
+        Elsa3ActivityTree.Enumerate(root, Elsa.Serialization.Core.JsonBaseline.Options);
 
     /// <summary>
     /// Built-in activities that start another workflow by its definition id. Their <c>workflowDefinitionId</c> is the

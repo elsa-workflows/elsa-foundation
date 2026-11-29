@@ -206,6 +206,18 @@ public sealed class VersionSelectionTests
     }
 
     [Fact]
+    public void A_reusable_in_a_container_body_pins_its_version()
+    {
+        // #6309: a ForEach body is a property of the loop, not one of its listed activities.
+        var items = Items(("lib", 1, true, null), ("lib", 2, true, null),
+            ("app", 1, true, """{"id":"l","nodeId":"l","type":"Elsa.ForEach","version":1,"body":{"id":"r","nodeId":"r","type":"lib","version":1}}"""));
+
+        var result = VersionSelection.Select(items, allVersions: false);
+
+        Assert.Equal(["app-v1", "lib-v1", "lib-v2"], result.Selected.Select(item => item.Definition.Id).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void Dispatch_targets_pin_nothing()
     {
         // 'target' is reusable, so only the dispatch exclusion keeps its older version out.
