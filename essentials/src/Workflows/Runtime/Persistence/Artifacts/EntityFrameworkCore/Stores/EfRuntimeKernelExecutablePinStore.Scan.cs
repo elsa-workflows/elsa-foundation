@@ -32,8 +32,8 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
             pin.InsertionOrdinal = state.LastOrdinal = checked(state.LastOrdinal + 1);
     }
 
-    // The shared terminal checkpoint already holds its owner and publication authority. Extend the retention
-    // tail and publish its pins together so the scope's ordinal row is locked only for this final statement.
+    // Shared admission already holds its Foundation and publication authority. Extend the retention
+    // tail and publish its pins together near the commit boundary.
     private async Task<int?> TryInsertSharedPinsAsync(PersistenceScope scope, RuntimeKernelExecutablePinEntity[] pins, CancellationToken token)
     {
         var version = pins[0].SchemaVersion;

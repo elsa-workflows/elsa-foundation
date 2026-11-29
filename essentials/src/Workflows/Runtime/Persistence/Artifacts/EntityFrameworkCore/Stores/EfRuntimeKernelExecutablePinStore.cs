@@ -233,11 +233,11 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             if (shared?.Authority is { } target && (lockedSource = await ReadAtomicSourceAsync(target, token)) is null)
                 return false;
 
-            if (shared is { CanCommit: not null } admission)
+            if (shared is { } admission)
             {
-                // Actor writes already hold their owner fence, and publication/material authority stays locked.
-                // Allocate retention ordinals only after those writes so independent owners do not wait on
-                // this scope's ordinal row for an entire actor checkpoint.
+                // Stage Foundation admission while publication and material authority stays locked.
+                // Allocate retention ordinals just before commit, once creator or checkpoint writes have landed
+                // in this transaction. Both admission paths acquire the Foundation locks before the ordinal.
                 var path = await context.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_setting('search_path') AS "Value" """)
                     .SingleAsync(token);
                 if (!await admission.Write(transaction.GetDbTransaction(), token)) return false;
@@ -249,7 +249,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             var pending = missing.Select(Create).OrderBy(row => row.Id, StringComparer.Ordinal).ToArray();
             if (pending.Length > 0)
             {
-                var written = shared?.CanCommit is not null && shareLock
+                var written = shared is not null && shareLock
                     ? await TryInsertSharedPinsAsync(scope, pending, token)
                     : null;
                 if (written is { } count)
@@ -263,7 +263,6 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
                 }
             }
             await context.SaveChangesAsync(token);
-            if (shared is { CanCommit: null } oneWay && !await oneWay.Write(transaction.GetDbTransaction(), token)) return false;
             foreach (var (grant, expires) in deadlines)
                 if (clock.GetUtcNow() >= expires)
                     throw new WorkflowExecutableRootWriteLeaseLostException(grant.ArtifactId, grant.LeaseId);
