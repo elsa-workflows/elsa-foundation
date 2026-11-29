@@ -171,20 +171,26 @@ public sealed class GraphActivity(
                 $"Complete node '{notification.NotifyingChildExecutableNodeId}' names no boundary outcome, so graph activity '{context.ExecutableNode.ExecutableNodeId}' cannot complete with one.")));
         }
 
+        var computed = ReadComputed(notification);
         var boundaryOutcomeNames = new List<string>(referenceKeys.Count);
         foreach (var referenceKey in referenceKeys)
         {
+            // A computed outcome (spec 1248) may name an outcome by reference key or, failing that, by name, exactly.
             var completeOutcome = referenceKey is null
                 ? null
-                : Descriptor.CompleteOutcomes.FirstOrDefault(x => StringComparer.Ordinal.Equals(x.ReferenceKey, referenceKey));
+                : Descriptor.CompleteOutcomes.FirstOrDefault(x => StringComparer.Ordinal.Equals(x.ReferenceKey, referenceKey))
+                  ?? (computed is null ? null : Descriptor.CompleteOutcomes.FirstOrDefault(x => StringComparer.Ordinal.Equals(x.BoundaryOutcomeName, referenceKey)));
             if (completeOutcome is null)
             {
                 return ValueTask.FromResult(RuntimeStructuralContinuation.Faulted(new ActivityFault(
                     CompleteOutcomeUnknownFaultCode,
-                    $"Complete node '{notification.NotifyingChildExecutableNodeId}' names boundary outcome '{referenceKey}', which graph activity '{context.ExecutableNode.ExecutableNodeId}' does not declare.")));
+                    computed is { } value
+                        ? $"Complete node {value.Name} computed {value.Value}, which names '{referenceKey}', an outcome graph activity '{context.ExecutableNode.ExecutableNodeId}' does not declare. It declares {string.Join(", ", Descriptor.CompleteOutcomes.Select(x => StringComparer.Ordinal.Equals(x.ReferenceKey, x.BoundaryOutcomeName) ? $"'{x.ReferenceKey}'" : $"'{x.BoundaryOutcomeName}' ('{x.ReferenceKey}')"))}."
+                        : $"Complete node '{notification.NotifyingChildExecutableNodeId}' names boundary outcome '{referenceKey}', which graph activity '{context.ExecutableNode.ExecutableNodeId}' does not declare.")));
             }
 
-            boundaryOutcomeNames.Add(completeOutcome.BoundaryOutcomeName);
+            if (!boundaryOutcomeNames.Contains(completeOutcome.BoundaryOutcomeName, StringComparer.Ordinal))
+                boundaryOutcomeNames.Add(completeOutcome.BoundaryOutcomeName);
         }
 
         // A Complete exit may name several boundary outcomes; the boundary passes every one to its parent (FR-032).
@@ -557,6 +563,19 @@ public sealed class GraphActivity(
 
         throw new InvalidOperationException(
             $"Graph entry node '{entryNodeId}' is not a direct child of boundary node '{boundary.ExecutableNodeId}'.");
+    }
+
+    /// <summary>The computed value and the Complete's name a computed exit carries (spec 1248); null for a literal exit.</summary>
+    private static (string Value, string Name)? ReadComputed(ActivityChildNotifiedContext notification)
+    {
+        if (notification.Payload is not { ValueKind: JsonValueKind.Object } payload ||
+            !payload.TryGetProperty(GraphCompleteNotification.ComputedValuePayloadKey, out var value) ||
+            value.ValueKind != JsonValueKind.String)
+            return null;
+        var name = payload.TryGetProperty(GraphCompleteNotification.CompleteNamePayloadKey, out var display) && display.ValueKind == JsonValueKind.String
+            ? $"'{display.GetString()}' ({notification.NotifyingChildExecutableNodeId})"
+            : $"'{notification.NotifyingChildExecutableNodeId}'";
+        return (value.GetString()!, name);
     }
 
     // A non-string entry reads as null, which no declared boundary outcome matches, so it faults as an unknown outcome.

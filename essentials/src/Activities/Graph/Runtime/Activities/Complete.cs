@@ -49,9 +49,33 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity
     [ActivityInput(Key = "outcomes")]
     public ICollection<string>? Outcomes { get; set; }
 
+    /// <summary>The fault code when a computed outcome is not an outcome name, a list of them, or null (spec 1248).</summary>
+    public const string ComputedOutcomeInvalidFaultCode = "activity.graph.complete.computed-outcome-invalid";
+
+    /// <summary>The input key of <see cref="ComputedOutcome"/>.</summary>
+    public const string ComputedOutcomeInputKey = "computedOutcome";
+
+    /// <summary>
+    /// The outcome computed at run time, bound to an expression (spec 1248): an outcome's reference key or name, a list of
+    /// them, or null for <c>done</c>. Publication counts it as able to complete with any emitted outcome; the boundary
+    /// faults when the value names one it does not declare. Exclusive with <see cref="Outcome"/> and
+    /// <see cref="Outcomes"/>.
+    /// </summary>
+    [ActivityInput(Key = ComputedOutcomeInputKey, DisplayName = "Computed outcome", Description = "An expression returning the outcome to complete with: an outcome name, a list of them, or null for Done. Leave Outcome and Outcomes empty.")]
+    public object? ComputedOutcome { get; set; }
+
+    /// <summary>The natural outcome's reference key, which a null computed outcome completes with.</summary>
+    private const string DoneReferenceKey = "done";
+
+    /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
+    private const string DisplayNameMetadataKey = "displayName";
+
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {
         ArgumentNullException.ThrowIfNull(runtimeContext);
+        if (IsComputed(runtimeContext.ExecutableNode))
+            return ValueTask.FromResult(ExecuteComputed(runtimeContext));
+
         // Publication refuses a node that sets both inputs (activity.graph.complete.outcome-conflict); a node that
         // reaches run time with both anyway faults rather than silently dropping one of them.
         if (!string.IsNullOrWhiteSpace(Outcome) && Outcomes is { Count: > 0 })
@@ -78,16 +102,80 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity
                 $"Complete node '{runtimeContext.ExecutableNode.ExecutableNodeId}' has no boundary outcome.")));
         }
 
+        return ValueTask.FromResult(Notify(runtimeContext, outcomes, computed: null));
+    }
+
+    /// <summary>
+    /// Spec 1248: reads the computed value as outcome names (null → <c>done</c>; a string; a list of strings) and passes
+    /// them to the boundary, which matches each against its declared outcomes. Any other value faults this node.
+    /// </summary>
+    private RuntimeStructuralContinuation ExecuteComputed(IRuntimeActivityExecutionContext runtimeContext)
+    {
+        var node = runtimeContext.ExecutableNode;
+        if (!string.IsNullOrWhiteSpace(Outcome) || Outcomes is { Count: > 0 })
+        {
+            return RuntimeStructuralContinuation.Faulted(new ActivityFault(
+                OutcomeConflictFaultCode,
+                $"Complete node {Describe(node)} sets both '{ComputedOutcomeInputKey}' and a literal outcome."));
+        }
+
+        var value = ComputedOutcome switch
+        {
+            null => default,
+            JsonElement element => element,
+            var other => JsonSerializer.SerializeToElement(other, Elsa.Serialization.Core.JsonBaseline.Options)
+        };
+        string[]? outcomes = value.ValueKind switch
+        {
+            JsonValueKind.Undefined or JsonValueKind.Null => [DoneReferenceKey],
+            JsonValueKind.String when value.GetString() is { Length: > 0 } name => [name],
+            JsonValueKind.Array when value.GetArrayLength() > 0 && value.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String && item.GetString()!.Length > 0) =>
+                value.EnumerateArray().Select(item => item.GetString()!).Distinct(StringComparer.Ordinal).ToArray(),
+            _ => null
+        };
+        if (outcomes is null)
+        {
+            return RuntimeStructuralContinuation.Faulted(new ActivityFault(
+                ComputedOutcomeInvalidFaultCode,
+                $"Complete node {Describe(node)} computed {value.GetRawText()}, which is not an outcome: it must be an outcome name, a non-empty list of outcome names, or null for done."));
+        }
+
+        return Notify(runtimeContext, outcomes, value);
+    }
+
+    private static RuntimeStructuralContinuation Notify(IRuntimeActivityExecutionContext runtimeContext, string[] outcomes, JsonElement? computed)
+    {
         var payload = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             [GraphCompleteNotification.OutcomePayloadKey] = outcomes[0]
         };
         if (outcomes.Length > 1)
             payload[GraphCompleteNotification.OutcomesPayloadKey] = outcomes;
+        if (computed is { } value)
+        {
+            payload[GraphCompleteNotification.ComputedValuePayloadKey] = value.ValueKind == JsonValueKind.Undefined ? "null" : value.GetRawText();
+            if (runtimeContext.ExecutableNode.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } name)
+                payload[GraphCompleteNotification.CompleteNamePayloadKey] = name;
+        }
         runtimeContext.RequestAncestorNotification(
             WellKnownRuntimeActivityConsumers.GraphActivity,
             GraphCompleteNotification.Code,
             JsonSerializer.SerializeToElement(payload, Elsa.Serialization.Core.JsonBaseline.Options));
-        return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
+        return RuntimeStructuralContinuation.Complete();
     }
+
+    /// <summary>
+    /// Whether the node computes its outcome: <see cref="ComputedOutcome"/> is bound to an expression or another runtime
+    /// source. An unbound input arrives as an absent or null literal, so only a present literal counts besides those
+    /// (publication refuses a literal there, spec 1248 FR-001); an expression that evaluates to null still completes
+    /// with <c>done</c>.
+    /// </summary>
+    private static bool IsComputed(ExecutableNode node) =>
+        node.InputBindings.TryGetValue(ComputedOutcomeInputKey, out var binding) &&
+        (binding.Source != RuntimeInputBindingSource.Literal || binding.Literal?.Presence == ValuePresence.Present);
+
+    private static string Describe(ExecutableNode node) =>
+        node.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } name
+            ? $"'{name}' ({node.ExecutableNodeId})"
+            : $"'{node.ExecutableNodeId}'";
 }
