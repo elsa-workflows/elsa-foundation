@@ -106,11 +106,12 @@ internal static class JavaScriptByteFunctions
             }
             case JsArray array:
             {
-                var length = (int)array.Length;
-                var bytes = new byte[length];
-                for (var index = 0; index < length; index++)
-                    bytes[index] = ToByte(engine, name, array.Get((uint)index));
-                return bytes;
+                // Grown as the elements are read, never from the declared length: a sparse array's length costs the script
+                // nothing, so a hole fails at once instead of after a host allocation of that size.
+                var bytes = new List<byte>();
+                for (uint index = 0; index < array.Length; index++)
+                    bytes.Add(ToByte(engine, name, array.Get(index)));
+                return bytes.ToArray();
             }
             default:
                 throw new JavaScriptException(engine.Intrinsics.TypeError,

@@ -134,7 +134,8 @@ script profile projects a file without `content`: a script reading the value abo
   registered function that produces files is a later addition; it would return the stored shape, which enters the
   script projected like any other file.
 - **Host functions.** A file passed to a host function arrives as the script sees it, without `content`. So does a
-  copy made with `deepClone`, a host function: the copy is plain JSON without bytes, not a file.
+  copy made with `deepClone`, a host function: the copy is plain JSON without bytes, not a file. An argument holding
+  the stored file shape is one the script built, so the call fails: a function cannot turn it into a file.
 
 Bytes come from built-in functions, available in input bindings and in Run JavaScript alike (spec 1223 C1):
 
@@ -179,8 +180,10 @@ Refused:
 - `openReadStream()` anywhere else, for example `const s = f.openReadStream(); streamToBytes(s)`: `VF-IMP-012`;
 - a `streamToBytes`/`streamToBase64` call whose argument is not `<expression>.openReadStream()` (or whose receiver is a
   comma expression): `ELS3-JS-HOST-FUNCTION-MISSING`, as today, so a host that rebuilt the function still takes it over;
-- `VF-IMP-012` for another `IFormFile` member on a value the converter knows is a file (a variable or output of that type, or a
-  `const`/`let` alias of one): `headers`, `contentDisposition`, `copyTo(...)`, `openReadStream` read without a call.
+- `VF-IMP-012` for another `IFormFile` member on a value the converter knows is a file (a variable of that type, or a
+  `const`/`let` alias of one): `headers`, `contentDisposition`, `copyTo(...)`, `openReadStream` read without a call. An
+  uncaptured activity output read in a script carries no Elsa 3 type in the converter today, for any type; such a read
+  of an unknown member reads `undefined`.
 
 A `File` array is a JSON array, so `formFiles.length`, `formFiles[i]` and the array methods work as on any array.
 
@@ -363,6 +366,9 @@ inline bound is the HTTP endpoint's default maximum request body, 1 MiB. The con
 `Files` or `File`, or sets a file limit) and either limit is above 1 MiB, the converter warns with
 `ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE`: such uploads become that much durable workflow state. The guidance: lower the
 limit in the Elsa 3 workflow if uploads can be smaller, or accept the larger state until blob storage (D6) exists.
+Elsa 4 bounds every request by `RequestSizeLimit`, or the host's default of 1 MiB without one, so a `FileSizeLimit`
+above that bound is warned with the same code: files that large are refused with 413 and cannot arrive. The guidance:
+set `RequestSizeLimit` to at least the largest upload accepted, or lower `FileSizeLimit`.
 
 ## Out of scope
 

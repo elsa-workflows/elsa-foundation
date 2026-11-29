@@ -88,6 +88,32 @@ public sealed class ScriptFileProjectionTests
     }
 
     [Fact]
+    public async Task A_deepClone_of_a_file_is_plain_json_without_its_bytes()
+    {
+        var (_, result) = await RunAsync("const copy = deepClone(variables.upload); return [copy.content === undefined, copy.name];");
+
+        Assert.Equal("""[true,"doc"]""", result!.Value.GetRawText());
+    }
+
+    [Fact]
+    public async Task A_file_placed_inside_a_changed_file_keeps_both_contents()
+    {
+        var (session, _) = await RunAsync("variables.files[0].attachment = variables.files[1]; return 1;", variable: "files", value: Files);
+
+        var outer = Assert.Single(session.Writes).Value!.Value[0];
+        Assert.Equal("aMOpbGxv", outer.GetProperty("content").GetString());
+        Assert.Equal("Qg==", outer.GetProperty("attachment").GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task A_sparse_array_with_a_huge_length_fails_without_allocating_it()
+    {
+        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => RunAsync("const a = []; a.length = 4294967295; return bytesToBase64(a);"));
+
+        Assert.Contains("bytesToBase64", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_file_returned_keeps_its_content()
     {
         var (_, result) = await RunAsync("return variables.upload;");
@@ -104,6 +130,8 @@ public sealed class ScriptFileProjectionTests
     [Theory]
     [InlineData("variables.copy = { name: 'a', fileName: 'a.txt', contentType: 'text/plain', length: 1, content: 'QQ==' }; return 1;")]
     [InlineData("return [{ name: 'a', fileName: 'a.txt', contentType: 'text/plain', length: 1, content: 'QQ==' }];")]
+    // Through a host function it would come back as a file the script read.
+    [InlineData("const f = deepClone({ name: 'a', fileName: 'a.txt', contentType: 'text/plain', length: 1, content: 'QQ==' }); return bytesToString(fileToBytes(f));")]
     public async Task A_script_cannot_create_a_file(string source)
     {
         var exception = await Assert.ThrowsAnyAsync<Exception>(() => RunAsync(source));

@@ -258,9 +258,14 @@ internal sealed class JavaScriptHostFunctions
                         json = JintResultMaterializer.Stringify(engine, value);
                 }
 
-                return json is not null
+                var argument = json is not null
                     ? JintResultMaterializer.ParseResult(json, options)
                     : throw new InvalidOperationException("It has no JSON form (a function or a symbol).");
+                // A file the script read arrives without its content (spec 1247 D3), so a stored file shape here was built by
+                // the script; passed through a function (deepClone) it would come back as a file the script read.
+                if (StoredFiles.ContainsStoredFile(argument))
+                    throw new InvalidOperationException(StoredFiles.ScriptBuiltMessage);
+                return argument;
             }
         }
         catch (InvalidOperationException exception)

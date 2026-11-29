@@ -50,6 +50,7 @@ public sealed class Elsa3FileConversionTests
     [InlineData("fileSizeLimit", "2097152", true, true)]
     [InlineData("requestSizeLimit", "5242880", true, true)]
     [InlineData("requestSizeLimit", "1048576", true, false)]
+    [InlineData("fileSizeLimit", "524288", true, false)]
     // An endpoint that takes no files keeps its body limit without this warning.
     [InlineData("requestSizeLimit", "5242880", false, false)]
     public async Task A_size_limit_above_the_inline_bound_is_kept_and_warned(string limit, string bytes, bool takesFiles, bool warns)
@@ -64,6 +65,23 @@ public sealed class Elsa3FileConversionTests
         Assert.Equal(warns, result.Diagnostics.Any(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.UploadAboveInline));
         var key = limit == "fileSizeLimit" ? "FileSizeLimit" : "RequestSizeLimit";
         Assert.Equal(bytes, Text(Input(Node(result.Value!.State, "endpoint"), key)));
+    }
+
+    [Theory]
+    [InlineData("4194304", "2097152", 1)]
+    [InlineData("1048576", "2097152", 1)]
+    [InlineData("4194304", "8388608", 2)]
+    public async Task A_file_limit_above_the_request_bound_is_warned(string request, string file, int warnings)
+    {
+        var endpoint = Endpoint(
+            ("requestSizeLimit", Literal(request, "Int64")),
+            ("fileSizeLimit", Literal(file, "Int64")),
+            ("files", Captured("files", "FormFile[]")));
+
+        var result = await ConvertAsync(Sequence("root", endpoint), FormFiles);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(warnings, result.Diagnostics.Count(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.UploadAboveInline));
     }
 
     [Fact]

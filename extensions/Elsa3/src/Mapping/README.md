@@ -203,7 +203,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   and `FileSizeLimit`, `AllowedFileExtensions`, `BlockedFileExtensions` and `AllowedMimeTypes` to the same inputs, which
   Elsa 4 checks before the workflow starts, answering 413 or 415 with Elsa 3's message. `ParsedContent` holds a form
   post's fields, as in Elsa 3. The `File too large`, `Invalid file extension` and `Invalid file MIME type` outcomes stay
-  refused (#1115).
+  refused (#1115). On an endpoint that takes files, a `RequestSizeLimit` or `FileSizeLimit` above 1 MiB, the bound Elsa 4
+  holds an upload inline by default, is kept and warned with `ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE`: uploads that large
+  become that much workflow state.
 - **HttpEndpoint headers and query string.** A captured `Headers` or `QueryStringData` gets a synthesized `set` node
   right after the endpoint. It rebuilds the Elsa 3 shape from Elsa 4's `Request` output (one value → string, several →
   array) into the captured variable, or into `http.{node}.headers` / `.query` for a bare memory slot. The

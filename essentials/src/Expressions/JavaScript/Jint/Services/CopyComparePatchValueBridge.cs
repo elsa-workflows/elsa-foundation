@@ -58,6 +58,8 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         // The markers standing for a changed file: their members are as the script holds them, still carrying undefined and
         // infinity markers, so they are written member by member (FileMarker).
         private readonly HashSet<string> _fileMarkers = new(StringComparer.Ordinal);
+        // The changed file FileMarker is serializing: its own members are marked, but it is not marked again.
+        private ObjectInstance? _fileInProgress;
         private readonly Dictionary<ObjectInstance, string> _originPaths = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<string, string> _markerPaths = new(StringComparer.Ordinal);
         private readonly List<JavaScriptLossyNumber> _exact = [];
@@ -370,7 +372,7 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         // one, so it leaves with its stored content (spec 1247 D3).
         private string? MarkerFor(ObjectInstance instance)
         {
-            if (_currentMarkers is null || !_origins.TryGetValue(instance, out var origin))
+            if (_currentMarkers is null || ReferenceEquals(instance, _fileInProgress) || !_origins.TryGetValue(instance, out var origin))
                 return null;
             if (!IsUnchanged(instance))
                 return _files.TryGetValue(instance, out var stored) ? FileMarker(instance, stored) : null;
@@ -394,8 +396,21 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                 throw new JavaScriptException(_engine.Intrinsics.TypeError,
                     "A script cannot set a file's content. Read its bytes with fileToBytes(file); files come from activity outputs.");
 
-            var text = Serialize(instance, infinity: true, markers: null)
-                ?? throw new InvalidOperationException("A JavaScript result must be representable as persistable JSON.");
+            // Serialized with the current markers, so an entered value the script placed inside the file (another file
+            // included) is still written from its stored JSON.
+            var outer = _fileInProgress;
+            _fileInProgress = instance;
+            string text;
+            try
+            {
+                text = Serialize(instance, infinity: true, markers: _currentMarkers)
+                    ?? throw new InvalidOperationException("A JavaScript result must be representable as persistable JSON.");
+            }
+            finally
+            {
+                _fileInProgress = outer;
+            }
+
             JsonElement written;
             using (EvaluationLimits.ExcludeHostWork(_engine))
             {
@@ -447,7 +462,7 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
             writer.WriteEndObject();
         }
 
-        private const string FileContentMember = "content";
+        private const string FileContentMember = StoredFiles.ContentMember;
 
         // The value as a script sees it: every stored file in it without its content.
         private static JsonElement Project(JsonElement element)
@@ -488,35 +503,14 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
             }
         }
 
-        // The stored File shape (spec 1247 D1): exactly name, fileName, contentType, length and content.
-        private static bool IsStoredFile(JsonElement element)
-        {
-            if (element.ValueKind != JsonValueKind.Object)
-                return false;
-            var count = 0;
-            foreach (var property in element.EnumerateObject())
-            {
-                count++;
-                var fits = property.Name switch
-                {
-                    "name" or "fileName" or "contentType" or FileContentMember => property.Value.ValueKind == JsonValueKind.String,
-                    "length" => property.Value.ValueKind == JsonValueKind.Number,
-                    _ => false
-                };
-                if (!fits)
-                    return false;
-            }
-
-            return count == 5;
-        }
+        private static bool IsStoredFile(JsonElement element) => StoredFiles.IsStoredFile(element);
 
         // A script cannot create a file: an object of the stored file shape leaving the script that is not a file it read
         // (a file it read leaves as a marker, never as an object).
         private static void RefuseScriptBuiltFile(JsonElement element)
         {
             if (IsStoredFile(element))
-                throw new InvalidOperationException(
-                    "A script cannot create a file: files come from activity outputs, such as an HTTP Endpoint's Files. Pass on a file the script read instead.");
+                throw new InvalidOperationException(StoredFiles.ScriptBuiltMessage);
         }
 
         private JsValue NewReplacer()
