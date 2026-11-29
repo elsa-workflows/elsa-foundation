@@ -46,8 +46,9 @@ internal static class JintResultMaterializer
     /// <summary>
     /// A replacer that fails on binary data before it is serialized (spec 1247 FR-008): a typed array would otherwise
     /// become an object keyed by index. It runs the caller's own <paramref name="inner"/> replacer after the check. Only the
-    /// engine's own serialization uses it; a script's <c>JSON.stringify</c> is untouched. Plain data never gets here
-    /// (<see cref="PlainJson"/> gives up on any typed array), so the check costs nothing on the common path.
+    /// engine's own serialization uses it; a script's <c>JSON.stringify</c> is untouched. Plain data is serialized by
+    /// <see cref="PlainJson"/> and never gets here; it gives up on a typed array, as on any value it cannot prove plain, so
+    /// every byte array reaches this check.
     /// </summary>
     private static JsValue BinaryGuard(Engine engine, JsValue? inner) =>
         new global::Jint.Runtime.Interop.ClrFunction(engine, "binaryGuard", (holder, arguments) =>
