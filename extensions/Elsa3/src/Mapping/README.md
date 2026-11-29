@@ -272,10 +272,16 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     `End` ends only its enclosing flowchart, so elsewhere it is `ELS3-ACTIVITY-UNSUPPORTED-MODE`.
   - `Done` is always declared and mapped from the natural completion.
   - Several literal outcomes (a JSON list, literal or `Object`) become the graph `Complete`'s literal `outcomes` list of
-    reference keys, so the caller follows every one of them (spec 1208 FR-029); one outcome stays `outcome`. An
-    expression outcome, and several outcomes in a workflow that is not reusable (Elsa 4 `finish` names one), are
-    `ELS3-ACTIVITY-UNSUPPORTED-MODE`. An undeclared outcome is declared with a warning; a declared outcome nothing
-    reaches is dropped with a warning.
+    reference keys, so the caller follows every one of them (spec 1208 FR-029); one outcome stays `outcome`. Several
+    outcomes in a workflow that is not reusable (Elsa 4 `finish` names one) are `ELS3-ACTIVITY-UNSUPPORTED-MODE`. An
+    undeclared outcome is declared with a warning; a declared outcome nothing reaches is dropped with a warning.
+  - A JavaScript outcome (spec 1248) carries over to the graph `Complete`'s `computedOutcome`, converted as every
+    script is. It may name any declared outcome, so the activity declares exactly the declared outcomes plus `Done`
+    and none is dropped as unreached. At run time `null` is `Done`, a string is one outcome and a list of strings
+    several, each matched exactly; a name the workflow does not declare faults the activity, and any other value (a
+    number, an object, `""`, `[]`) faults the Complete. Elsa 3 silently followed nothing for an unknown name and
+    turned other values into `Done`. In a workflow that is not reusable a JavaScript outcome stays
+    `ELS3-ACTIVITY-UNSUPPORTED-MODE`, and so does an outcome expression in another language.
 - **Flowcharts** (spec 239) become Elsa 4 Flowcharts with their connections:
   - A connection keeps its source, target and port. The port is mapped by the map's outcome rules (an Elsa 3 `If` or
     `Switch` completes with `Done`; Elsa 4's completes with `True`/`False` or a case match, so one connection becomes
