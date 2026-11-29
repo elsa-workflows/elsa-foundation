@@ -131,6 +131,26 @@ public sealed class Elsa3FileConversionTests
         Assert.DoesNotContain("openReadStream", script, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_comma_expression_receiver_is_not_rewritten()
+    {
+        var result = await ConvertScriptAsync("streamToBytes((1, getFormFiles()[0]).openReadStream())");
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing);
+    }
+
+    [Theory]
+    [InlineData("(() => { function fileToBytes(x) { return x; } return streamToBytes(getFormFiles()[0].openReadStream()); })()")]
+    [InlineData("(() => { const bytesToBase64 = x => x; return streamToBase64(getFormFiles()[0].openReadStream()); })()")]
+    public async Task A_script_declaring_the_rewrite_target_is_ambiguous(string expression)
+    {
+        var result = await ConvertScriptAsync(expression);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.AmbiguousReference);
+    }
+
     [Theory]
     [InlineData("(() => { const s = getFormFiles()[0].openReadStream(); return streamToBytes(s); })()")]
     [InlineData("getFormFiles()[0].openReadStream")]
@@ -146,6 +166,8 @@ public sealed class Elsa3FileConversionTests
     [InlineData("getFirst().name + getFirst().fileName + getFirst().contentType + getFirst().length", true)]
     [InlineData("getFirst().headers", false)]
     [InlineData("getFirst().copyTo(null)", false)]
+    [InlineData("(() => { const f = getFirst(); return f.headers; })()", false)]
+    [InlineData("(() => { const f = getFirst(); return f.fileName; })()", true)]
     public async Task A_file_keeps_the_members_a_File_value_has(string expression, bool converts)
     {
         var result = await ConvertScriptAsync(expression, new Elsa3Variable { Id = "first", Name = "First", TypeName = "IFormFile" });

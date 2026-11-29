@@ -40,7 +40,7 @@ The capabilities and functions available to Elsa 4 JavaScript expressions under 
 | `bytesToBase64(b)` | `(Uint8Array \| number[]) => string` | Standard Base64, as Elsa 3 |
 | `bytesFromBase64(s)` | `(string) => Uint8Array` | Standard Base64 decode, as Elsa 3; invalid text fails the evaluation |
 
-**Contract tests**: each returns a string; `newShortGuid` for a fixed GUID equals Elsa 3's algorithm output; `parseGuid('{6F9619FF-8B86-D011-B42D-00CF4FC964FF}')` returns `6f9619ff-8b86-d011-b42d-00cf4fc964ff`; `stringFromBase64(stringToBase64(x)) === x` for UTF-8 `x`; no `toJson` global exists.
+**Contract tests**: each JSON built-in returns a string (the spec 1247 byte built-ins return a `Uint8Array` or take one: `bytesToString(bytesFromString(x)) === x`, `bytesFromBase64(bytesToBase64(b))` equals `b`); `newShortGuid` for a fixed GUID equals Elsa 3's algorithm output; `parseGuid('{6F9619FF-8B86-D011-B42D-00CF4FC964FF}')` returns `6f9619ff-8b86-d011-b42d-00cf4fc964ff`; `stringFromBase64(stringToBase64(x)) === x` for UTF-8 `x`; no `toJson` global exists.
 
 ## C4 — Refused functions
 

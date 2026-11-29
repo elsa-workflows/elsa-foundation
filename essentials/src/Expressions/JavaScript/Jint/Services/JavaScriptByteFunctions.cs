@@ -136,7 +136,8 @@ internal static class JavaScriptByteFunctions
             ? arguments[0].AsString()
             : throw new JavaScriptException(engine.Intrinsics.TypeError, $"{name}: the argument is not a string.");
 
+    // Configurable, as the other built-ins: a script's own top-level declaration of the name hides it (spec 1223 FR-027).
     private static void Define(Engine engine, string name, Func<JsValue, JsValue[], JsValue> implementation) =>
         engine.Global.DefineOwnProperty(name, new PropertyDescriptor(
-            new ClrFunction(engine, name, implementation), writable: false, enumerable: false, configurable: false));
+            new ClrFunction(engine, name, implementation), writable: false, enumerable: false, configurable: true));
 }

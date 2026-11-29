@@ -66,6 +66,16 @@ public sealed partial class ExpressionCapabilityTests
     }
 
     [Fact]
+    public void A_host_function_cannot_take_a_byte_built_in_name()
+    {
+        using var provider = Build(services => services.AddSingleton(new JavaScriptHostFunctionDeclaration(JavaScriptBuiltInFunctions.FileToBytes, _ => default)));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => provider.GetServices<CShells.Lifecycle.IShellInitializer>().ToArray());
+
+        Assert.Contains("'fileToBytes'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_scripts_own_JSON_stringify_of_bytes_is_unaffected()
     {
         var (binding, _) = await BothAsync("JSON.stringify(bytesFromString('A'))");

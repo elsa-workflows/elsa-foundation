@@ -347,6 +347,10 @@ public sealed partial class ExpressionCapabilityTests
     [InlineData("const deepClone = o => 7; return deepClone(1);")]
     [InlineData("function deepClone(o) { return 7; } return deepClone(1);")]
     [InlineData("const newGuid = () => 7; return newGuid();")]
+    // Spec 1247: the byte built-ins are hidden the same way.
+    [InlineData("const bytesToBase64 = o => 7; return bytesToBase64(1);")]
+    [InlineData("function bytesToString(o) { return 7; } return bytesToString(1);")]
+    [InlineData("const fileToBytes = o => 7; return fileToBytes(1);")]
     public async Task A_declaration_of_a_built_in_name_hides_it_on_both_surfaces(string source)
     {
         // Spec 1223 FR-027: declaring a built-in name gets a warning and the declaration wins, also at the top level of

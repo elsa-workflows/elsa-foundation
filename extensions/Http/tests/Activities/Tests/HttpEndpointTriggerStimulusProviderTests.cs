@@ -17,7 +17,7 @@ namespace Elsa.Activities.Http.Tests;
 /// returns empty for other activity types, and fails the publish when a routing-significant input is not an
 /// authored literal.
 /// </summary>
-public sealed class HttpEndpointTriggerStimulusProviderTests
+public sealed partial class HttpEndpointTriggerStimulusProviderTests
 {
     private readonly HttpEndpointTriggerStimulusProvider _provider = new();
 
