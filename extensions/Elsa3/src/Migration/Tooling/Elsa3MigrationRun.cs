@@ -400,11 +400,12 @@ internal static class Elsa3MigrationRun
             };
             var stopsHere = severity == FindingSeverity.Error && !stopped;
             stopped |= stopsHere;
-            // An Elsa 4 diagnostic keeps its message, but its remediation is the import's, written for the upload API
-            // (a new idempotency key, one apply); the code table's guidance speaks to the CLI instead.
+            // An Elsa 4 diagnostic keeps its message and its remediation, except where the import rewrote the remediation
+            // for the upload API (a new idempotency key, one apply); the code table's guidance speaks to the CLI there.
             var elsa4 = IsElsa4Code(diagnostic.Code);
+            var uploadRemediation = UploadRemediationCodes.Contains(diagnostic.Code);
             yield return new(diagnostic.Code, severity, FindingStage.Publish, diagnostic.Location?.JsonPointer, null, diagnostic.Message,
-                elsa4 ? null : diagnostic.Remediation, PublishStoppedHere: stopsHere, Elsa4Message: elsa4);
+                uploadRemediation ? null : diagnostic.Remediation, PublishStoppedHere: stopsHere, Elsa4Message: elsa4);
         }
     }
 
@@ -493,6 +494,18 @@ internal static class Elsa3MigrationRun
     /// a blocked dependency), whose texts speak to the upload API, so the code table's fixed text reports those.
     /// A schema refusal (<c>schema-write-refused</c>, <c>schema-version-not-finalized</c>) is Elsa 4's.
     /// </summary>
+    /// <summary>
+    /// Elsa 4 codes whose remediation the import rewrites for the upload API: the schema refusals
+    /// (<c>ReusableActivityImportRefusals.SchemaWriteRefused</c>) and an insufficient version bump
+    /// (<c>ReusableActivityImportPublishPhase.ForImport</c>).
+    /// </summary>
+    private static readonly HashSet<string> UploadRemediationCodes = new(StringComparer.Ordinal)
+    {
+        Elsa.Primitives.Exceptions.SchemaWriteRefusedException.RefusalCode,
+        Elsa.Primitives.Exceptions.SchemaDormancyRefusedException.RefusalCode,
+        "activity.version.bump-insufficient"
+    };
+
     private static bool IsElsa4Code(string code) =>
         !ImportCodes.Contains(code) && code != ReusableActivityImportPublishPhase.PublicationFailed;
 

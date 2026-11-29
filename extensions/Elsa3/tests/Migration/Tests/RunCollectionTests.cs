@@ -32,18 +32,22 @@ public sealed class RunCollectionTests
     public void A_reusable_publication_diagnostic_keeps_its_Elsa_4_message_but_not_the_imports_own()
     {
         var elsa4 = new ReusableActivityPublicationState("a-activity", "a-v1", ReusableActivityPublicationStatus.Refused, "VF-ACT-014",
-            [new ActivityDiagnostic("VF-ACT-014", ActivityDiagnosticSeverity.Error, "Input 'X' has a default and must be optional.", new ActivityDiagnosticSubject("activity", "a"),
-                Remediation: "upload it again under a new idempotency key")]);
+            [new ActivityDiagnostic("activity.runtime.storage-driver-missing", ActivityDiagnosticSeverity.Error, "Input 'X' needs a storage driver.", new ActivityDiagnosticSubject("activity", "a"),
+                Remediation: "Register the required durable value storage driver before publication.")]);
+        var rewritten = new ReusableActivityPublicationState("c-activity", "c-v1", ReusableActivityPublicationStatus.Refused, "activity.version.bump-insufficient",
+            [new ActivityDiagnostic("activity.version.bump-insufficient", ActivityDiagnosticSeverity.Error, "The version bump is too small.", new ActivityDiagnosticSubject("activity", "c"),
+                Remediation: "Select it together with the newer versions in one apply.")]);
         var imports = new ReusableActivityPublicationState("b-activity", "b-v1", ReusableActivityPublicationStatus.Refused, ReusableActivityImportPublishPhase.PublicationFailed,
             [new ActivityDiagnostic(ReusableActivityImportPublishPhase.PublicationFailed, ActivityDiagnosticSeverity.Error, "failed unexpectedly",
                 new ActivityDiagnosticSubject("activity", "b"), Remediation: "apply it under a new idempotency key")]);
 
-        var definitions = Collect([Reusable("a"), Reusable("b")], reusables: [elsa4, imports]).Definitions;
+        var definitions = Collect([Reusable("a"), Reusable("b"), Reusable("c")], reusables: [elsa4, imports, rewritten]).Definitions;
         var report = ReportBuilder.Build(new ReportInput("assess", "0", false, null, definitions, [], [], [], [], [], [], true));
 
         var a = Assert.Single(report.Definitions.Single(definition => definition.DefinitionId == "a").Findings, finding => finding.Severity == "error");
-        Assert.Equal("Input 'X' has a default and must be optional.", a.Message);
-        Assert.Equal(Elsa3MigrationCodeTable.UnlistedGuidance, a.Guidance);
+        Assert.Equal(("Input 'X' needs a storage driver.", "Register the required durable value storage driver before publication."), (a.Message, a.Guidance));
+        var c = Assert.Single(report.Definitions.Single(definition => definition.DefinitionId == "c").Findings, finding => finding.Severity == "error");
+        Assert.Equal(("The version bump is too small.", Elsa3MigrationCodeTable.UnlistedGuidance), (c.Message, c.Guidance));
         var b = Assert.Single(report.Definitions.Single(definition => definition.DefinitionId == "b").Findings, finding => finding.Severity == "error");
         Assert.Equal(Elsa3MigrationCodeTable.UnlistedText, b.Message);
         Assert.DoesNotContain("idempotency", b.Guidance, StringComparison.Ordinal);
