@@ -38,18 +38,18 @@ Tests are xunit only (vitest for Studio). `[P]` = can run in parallel (different
   retire `ReusableIntrinsicUnsupported`; add both new codes to `Elsa3ActivityDiagnosticCodes` and the migration code table.
 - [x] T007 [US3] `Elsa3ReusableOutputWriteRewrite`: native graph Set Output with the declared name; undeclared output
   refused with `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`. *Review round 2: collection import (`Elsa3ReusableActivityImportMaterializer.WithInitialOutputsAsync`, not this rewrite)
-  starts a flowchart or sequence body with one visible Set Output of null per declared output that accepts null
+  starts a body whose root is a structure that completes with Done (not If or Switch) with one visible Set Output of null per declared output that accepts null
   (coordinator decision (a)), so an output only some paths set reads as null, as in Elsa 3
   (`An_output_no_Set_Output_wrote_reads_as_null_in_the_caller`, `A_body_Set_Output_replaces_the_initial_null`). Not
-  tested: a non-nullable output left unset (stays absent), and a non-structure root (not wrapped). The native question is
+  tested: a non-nullable output left unset (stays absent), a leaf, replacement, If or Switch root (not wrapped; an If or
+  Switch root that sets an output on one branch only leaves it absent on the other). The native question is
   #6280.*
 - [x] T008 [US3] Guidance: `Elsa3ReusableGuidance` (Finish, undeclared output), `Elsa3ExpressionRewriter` texts.
 - [x] T009 [US3] Tests: conversion tests (extensions/Elsa3/tests/Mapping/Tests), import-and-run tests for `Enrich`,
   the Set Variable reusable, and the two S-15 subs with their roots (extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests);
   refusal fixtures move to a Finish reusable. *Done: `ImportedReusableIntrinsicsTests` (Enrich runs end to end; the
-  storage-drivers sub and root import and publish; Finish and undeclared output refused). The composition sub no
-  longer stops on its Set Output but is still refused for a computed Complete outcome (`ELS3-ACTIVITY-UNSUPPORTED-MODE`),
-  a separate gap (SC-002 allows a later, different refusal). US3 AS3 (a captured HTTP Endpoint projection) is
+  storage-drivers sub and root import and publish; Finish and undeclared output refused). With spec 1248 merged,
+  the composition sub (Set Output, computed Complete outcome) and its root import and publish too. US3 AS3 (a captured HTTP Endpoint projection) is
   tested at conversion only; no import-and-run test resumes an endpoint inside a reusable body.*
 
 ## Phase 4: User Story 2 — Correlate and Set Name act on the caller (P2)

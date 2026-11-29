@@ -269,7 +269,8 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     case-insensitively, as in Elsa 3, and the declared output's exact name is written. An undeclared name is
     `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`. `SetVariable` sets the reusable's own variable (scope `workflow`), and
     `Correlate` and `SetName` act on the calling workflow, as in Elsa 3.
-  - When the body's root is a flowchart or sequence, collection import wraps it in a Sequence that starts with one
+  - When the body's root is a structure that completes with Done (a flowchart, sequence, parallel or loop; not If or
+    Switch, which select their own outcomes), collection import wraps it in a Sequence that starts with one
     visible Set Output of null per declared output whose type accepts null, so an output that only some paths set reads
     as null in the caller, as in Elsa 3 (a later Set Output replaces it). The boundary's `Done` then maps from that
     Sequence's completion. An output with no null (a Boolean) stays absent when unset.

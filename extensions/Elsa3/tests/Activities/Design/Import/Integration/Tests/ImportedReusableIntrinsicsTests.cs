@@ -69,18 +69,17 @@ public sealed class ImportedReusableIntrinsicsTests
     }
 
     [Fact]
-    public async Task The_S15_workflow_as_activity_sub_no_longer_stops_on_its_Set_Output()
+    public async Task The_S15_workflow_as_activity_definitions_publish()
     {
-        // US3 AS5, SC-002: the S-15 JTest sub's Set Output converts. Its Complete still computes its outcome
-        // (`return getOutcome();`), which Elsa 4 refuses as a separate gap (ELS3-ACTIVITY-UNSUPPORTED-MODE).
-        await using var host = await Elsa3ImportHost.StartAsync();
-        var handle = await host.UploadCollectionAsync("jtest-composition-workflow-as-activity-sub");
-        var (planId, items) = await host.AnalyzeAsync(handle);
+        // US3 AS5, SC-002 (spec 1248 T010): the S-15 JTest sub (Set Output, a Complete that computes its outcome) and its
+        // root, which starts on an HTTP endpoint and correlates.
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var (apply, items) = await host.ImportAsync("composition",
+            "jtest-composition-workflow-as-activity-sub", "jtest-composition-workflow-as-activity-root");
 
-        var apply = await host.ApplyAsync(handle, planId, "composition", Elsa3ImportHost.Required(Assert.Single(items), "sourceVersionId"));
-
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, apply.StatusCode);
-        Assert.Equal([Elsa3ActivityDiagnosticCodes.UnsupportedMode], apply.DiagnosticCodes.Where(code => code.StartsWith("ELS3-ACTIVITY-", StringComparison.Ordinal)).Distinct());
+        Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
+        var root = items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "8ca47b6bc7bd1f0b");
+        await host.PublishWorkflowAsync(Elsa3ImportHost.Required(root, "workflowVersionId"));
     }
 
     [Fact]

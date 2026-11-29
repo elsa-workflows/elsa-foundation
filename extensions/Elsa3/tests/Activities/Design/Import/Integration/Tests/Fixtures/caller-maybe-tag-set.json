@@ -2,7 +2,7 @@
   "id": "maybe-tag-set-caller-v1",
   "definitionId": "maybe-tag-set-caller",
   "name": "maybe-tag-set-caller",
-  "description": "Test-owned caller of maybe-tag (spec 1244): passes Flag false and routes on whether Tag is null.",
+  "description": "Test-owned caller of maybe-tag (spec 1244): passes Flag true and routes on whether Tag is null.",
   "createdAt": "1970-01-01T00:00:00Z",
   "version": 1,
   "toolVersion": "3.6.0",
