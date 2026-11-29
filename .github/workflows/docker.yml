@@ -149,11 +149,11 @@ jobs:
           global-json-file: global.json
       - name: Build and verify an offline Essentials image
         env:
-          PLATFORM: linux/${{ matrix.arch }}
+          ELSA_IMAGE_BUILDER_TARGET: linux/${{ matrix.arch }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/profile-build" "$RUNNER_TEMP/profile-evidence"
-          python3 tools/docker-profiles/local-server-profile.py --image-builder --platform "$PLATFORM" \
+          python3 tools/docker-profiles/local-server-profile.py --image-builder --platform "$ELSA_IMAGE_BUILDER_TARGET" \
             --output-root "$RUNNER_TEMP/profile-build" 2>&1 | tee "$RUNNER_TEMP/profile-evidence/build.log"
           # shellcheck source=/dev/null
           source "$RUNNER_TEMP"/profile-build/elsa-docker-profiles.*/demo.env
