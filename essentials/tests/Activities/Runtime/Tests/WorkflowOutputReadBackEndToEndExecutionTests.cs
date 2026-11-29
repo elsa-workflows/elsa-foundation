@@ -142,12 +142,14 @@ public sealed class WorkflowOutputReadBackEndToEndExecutionTests
         var result = Assert.Contains(OutputName, plain.Outputs);
         Assert.Equal(OutputValue, Assert.IsType<JsonElement>(result.Value).GetString());
         Assert.Null(result.SnapshotIncomplete);
+        Assert.Equal(OutputName, result.Name);
         var incomplete = Assert.Contains("Long", plain.Outputs);
         Assert.True(incomplete.SnapshotIncomplete);
         Assert.Null(incomplete.Value);
         Assert.False(incomplete.IsRedacted);
         Assert.Equal("string", Assert.IsType<JsonElement>(tree.Outputs[OutputName].Value).GetProperty("kind").GetString());
         Assert.Null(tree.Outputs["Long"].SnapshotIncomplete);
+        Assert.Null(tree.Outputs[OutputName].Name);
     }
 
     [Fact]
@@ -164,6 +166,7 @@ public sealed class WorkflowOutputReadBackEndToEndExecutionTests
         Assert.True(sensitive.IsRedacted);
         Assert.Null(sensitive.Value);
         Assert.Null(sensitive.SnapshotIncomplete);
+        Assert.Equal("Secret", sensitive.Name);
     }
 
     private DurableValueState NewSensitiveOutputState(string workflowExecutionId, string outputName, string value, bool sensitive = true) =>

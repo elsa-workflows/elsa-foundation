@@ -92,10 +92,9 @@ The Elsa 4 templates live on S-15's branch. The diff:
   input) or `outputs[name]` (subject output); output both. `elsa-activity-instance-find` passes them on.
 - `elsa-get-workflow-instance-variables`: list `/variables`, read each `payloadRef` with `format=plain`, save keyed by
   variable key.
-- `elsa-get-workflow-instance-input-output`: read the instance with `format=plain` and return its `outputs` as `output`.
-  JTest's JSONPath (RFC 9535) has no key selector and its `for` step does not iterate an object, so the template cannot
-  re-key the outputs: each output's plain value is under `.value` (`output.Result.value.message`). `input` stays
-  unsupplied (no read).
+- `elsa-get-workflow-instance-input-output`: read the instance with `format=plain`, loop over `outputs.*` and save each
+  entry's `value` under its `name`. JTest's JSONPath (RFC 9535) has no key selector and its `for` step does not iterate
+  an object, which is why the plain format repeats the name on each entry (FR-003). `input` stays unsupplied (no read).
 
 ## Project Structure
 

@@ -57,9 +57,9 @@ public sealed class WorkflowInstanceDetailsService(
         var outputs = outputProjections.ToDictionary(
             output => output.Name,
             output => !canInspectSensitiveValues
-                ? WorkflowOutputView.Redacted(output.CapturedAt)
+                ? plain ? WorkflowOutputView.Redacted(output.CapturedAt) with { Name = output.Name } : WorkflowOutputView.Redacted(output.CapturedAt)
                 : plain
-                    ? WorkflowOutputView.Plain(output)
+                    ? WorkflowOutputView.Plain(output) with { Name = output.Name }
                     : WorkflowOutputView.From(output),
             StringComparer.Ordinal);
 

@@ -71,7 +71,7 @@ take `format=plain` (spec 1249) to return the JSON value instead:
 
 A complete tree reads back exactly as the value written. A tree with a truncated, redacted, error or unsupported part
 anywhere is refused: 409 `snapshotIncomplete` on the payload reads; on the instance read that output has
-`snapshotIncomplete: true` and no value. A full-payload capture and an overwritten or refused variable value are
+`snapshotIncomplete: true` and no value. With the plain format each output entry also carries its `name`. A full-payload capture and an overwritten or refused variable value are
 already plain and come back unchanged. Permissions, outcomes and audit are those of the read without the option.
 This option is provisional: the value-capture initiative's audited JSON read-back replaces it.
 

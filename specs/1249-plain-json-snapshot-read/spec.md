@@ -124,6 +124,8 @@ An authorized caller reads a workflow instance with the plain format and gets ea
   today's response) and `plain`.
 - **FR-002**: The variable-write payload read MUST accept the same `format` option.
 - **FR-003**: The workflow instance read MUST accept the same `format` option. It applies to the workflow outputs only.
+  With `plain`, each output entry also carries its own name, so a client that walks the entries without their keys can
+  still tell them apart.
 - **FR-004**: With `plain`, a complete tree MUST be returned as the plain JSON value that the tree describes. Number
   text, string text, member names and order, item order and `null` are kept exactly.
 - **FR-005**: With `plain`, an incomplete tree MUST be refused: 409 with the code `snapshotIncomplete` on the two payload

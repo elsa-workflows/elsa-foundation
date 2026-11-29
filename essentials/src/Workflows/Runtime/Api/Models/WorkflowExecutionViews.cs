@@ -138,6 +138,13 @@ public sealed record WorkflowOutputView(
     public bool? SnapshotIncomplete { get; init; }
 
     /// <summary>
+    /// Spec 1249 (provisional): the output's name, repeated on each entry with the plain format so a client that walks
+    /// the entries without their keys can still tell them apart; absent otherwise.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+
+    /// <summary>
     /// Spec 1249 (provisional): the output with a diagnostic snapshot replaced by its plain value, or marked
     /// <see cref="SnapshotIncomplete"/> when the snapshot is not complete. Redacted and full-payload outputs are unchanged.
     /// </summary>
