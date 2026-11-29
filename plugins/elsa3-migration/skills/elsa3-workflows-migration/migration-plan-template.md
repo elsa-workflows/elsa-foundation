@@ -44,7 +44,9 @@ Source: a path (for a variable type, the file that registers its alias), `not fo
 for).
 Cases: porting catalog case numbers, in catalog order.
 Status: todo → porting → ported → verified, or redesign / dropped (with the decision in Notes);
-        a storage driver: todo → interviewed (with the goal and decision in Notes).
+        a storage driver: todo → interviewed (with the goal and decision in Notes);
+        a reusable workflow the tool reported as an activity: tool gap (reported to the tool's maintainers);
+        a variable type the user keeps untyped: untyped (with the decision in Notes).
 -->
 
 | Kind | Elsa 3 name | Uses | Source | Elsa 4 target | Cases | Tests to port | Status |

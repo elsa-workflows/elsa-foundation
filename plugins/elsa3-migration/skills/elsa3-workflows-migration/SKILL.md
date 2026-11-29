@@ -158,8 +158,9 @@ the shape). Then read the result:
    `Elsa 3 built-in` and do not search for them. An activity type with no namespace that matches a reusable
    workflow in the export (Elsa 3 names a workflow used as an activity after its name with each word
    capitalised and the spaces removed, so `Acme - send invoice` is used as `Acme-SendInvoice`) is that workflow, not code: record its source as the
-   workflow's file, do not port it, and report the finding to the tool's maintainers, because the tool should have
-   resolved it.
+   workflow's file and its status as `tool gap`, do not port it, and report the finding to the tool's maintainers,
+   because the tool should have resolved it. The definitions that use it wait for a tool fix, or the user accepts
+   their refusal.
 5. Ask for the folders or repositories of the Elsa 3 source (asking once per folder before searching it) and record
    them under `Elsa 3 source`. For each other component, run a focused search:
    - **an activity type** `Ns.Type`: a class named `Type` in namespace `Ns`; `[Activity("Ns"` on a class named `Type`
@@ -172,8 +173,8 @@ the shape). Then read the result:
    - **a storage driver**: the namespace and class before the comma in its assembly-qualified name.
 6. Record each component's source location, or `not found`. For a component not found, ask for more source, or record
    the user's decision to redesign or drop the definitions that use it. A variable type whose findings are all Take
-   into account still converts, typed as any value; when it is not found, record the user's choice in Notes: keep
-   it untyped, or register the type in an Elsa 4 feature (case 16).
+   into account still converts, typed as any value; when it is not found, record the user's choice: keep it
+   untyped (status `untyped`, with the decision in Notes), or register the type in an Elsa 4 feature (case 16).
 7. Set `Stage: prepare`.
 
 ## Stage 2: prepare
@@ -240,10 +241,11 @@ When every component is `ported`, `redesign`, `dropped` or `interviewed`, set `S
      to the plan, with the reason and the date;
    - a Reconsider or Take into account finding (no remedy): go to the component row its kind and name point to when it
      has one, otherwise to the definition and path, and record what the user decides;
-   - a storage-driver finding repeats on every run; it does not reopen an `interviewed` row.
+   - a storage-driver finding repeats on every run; it does not reopen an `interviewed` row. In the same way a finding
+     never reopens a `tool gap` or `untyped` row.
 5. Tell the user about `missingTargets`: dispatched workflows the export does not contain.
 6. **Rerun** `workflows assess` after each round of changes. A component row becomes `verified` when no finding of any
-   category in the last report names it (a storage-driver row stays `interviewed`).
+   category in the last report names it (a storage-driver row stays `interviewed`, and `tool gap` and `untyped` rows keep their status).
 7. The test migration is done when no input or run finding is left unaccepted, and every remaining definition converts
    or carries a refusal the user accepted in the plan. Then set `Stage: handoff`.
 
