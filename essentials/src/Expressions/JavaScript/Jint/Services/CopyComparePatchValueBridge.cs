@@ -144,7 +144,7 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                             Patch(entry.Element, marked.Root, key, writer, changed, losses, marked.Markers);
                         }
 
-                        patched = JintResultMaterializer.ParseResult(System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), _options, projectFiles: true);
+                        patched = JintResultMaterializer.ParseResult(System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), _options, projectFiles: true, fileContentBytes: _fileContentBytes);
                     }
                 }
                 finally
@@ -255,7 +255,7 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
 
                     // The serialized value is returned as is only when nothing in it was replaced: no marker, no loss and
                     // no Infinity, which is written as null even when no lossy entered number has its sign.
-                    json = JintResultMaterializer.ParseResult(System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), _options, projectFiles: true);
+                    json = JintResultMaterializer.ParseResult(System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan), _options, projectFiles: true, fileContentBytes: _fileContentBytes);
                 }
             }
             finally
@@ -480,6 +480,19 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         }
 
         private const string FileContentMember = StoredFiles.ContentMember;
+
+        // The Base64 content of every file the evaluation entered: the bytes a result may carry beyond the result limit,
+        // since the script never held them. A file repeated in a result counts against the limit each further time.
+        private long _fileContentBytes;
+
+        private long FileBound => _options.MaxResultBytes + _fileContentBytes;
+
+        // Checked while an entered value is written back, so repeating a file cannot grow the output past the bound first.
+        private void EnsureWithinFileBound(Utf8JsonWriter writer)
+        {
+            if (_fileContentBytes > 0 && writer.BytesCommitted + writer.BytesPending > FileBound)
+                throw new InvalidOperationException($"A JavaScript result exceeds the configured limit of {_options.MaxResultBytes} bytes.");
+        }
 
         // The value as a script sees it: every stored file in it without its content.
         private static JsonElement Project(JsonElement element)
@@ -730,6 +743,7 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
 
                     _origins[value] = element;
                     _files[value] = element;
+                    _fileContentBytes += element.GetProperty(FileContentMember).GetString()!.Length;
                     _comparisons[value] = Project(element);
                     _originPaths[value] = path;
                     holdsFile = true;
@@ -837,9 +851,11 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
                     break;
                 case JsonValueKind.String when markers.TryGetValue(element.GetString()!, out var origin) && _fileMarkers.Contains(element.GetString()!):
                     WriteChangedFile(origin, path, arrayPath, writer, losses, markers);
+                    EnsureWithinFileBound(writer);
                     break;
                 case JsonValueKind.String when markers.TryGetValue(element.GetString()!, out var origin):
                     origin.WriteTo(writer);
+                    EnsureWithinFileBound(writer);
                     // Written from its original JSON: its lossy numbers keep every digit.
                     if (_markerPaths.TryGetValue(element.GetString()!, out var originPath))
                         WroteExactly(originPath);

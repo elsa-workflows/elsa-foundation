@@ -389,4 +389,8 @@ set `RequestSizeLimit` to at least the largest upload accepted, or lower `FileSi
 
 - No new ADR is needed: ADR 0046 *Kinds* already names files as a kind with inline Base64 for small content, and
   function-based byte access. The inline-only bound is this spec's scoping, recorded here.
-- Pre-stable: stored fixtures and executables affected by the new request model are regenerated, without shims.
+- Pre-stable: stored fixtures and executables affected by the new request model are regenerated, without shims. The
+  request model's new members stay off the wire when empty, so no stored request changes.
+- HttpEndpoint keeps `[Version("1.1.0")]`: its new inputs are optional and its new outputs additive, activity
+  versioning (§E2.8) is a draft, and compatibility starts at the first stable release (spec 1245 changed Dispatch
+  Workflow's outputs the same way). The activity contract baseline records the new members.

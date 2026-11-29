@@ -64,7 +64,7 @@ internal static class JintResultMaterializer
     /// limit counts the result as a script produced it: a stored file's content, which the bridge put back and the script
     /// never held, is not counted (spec 1247 D3).
     /// </summary>
-    public static JsonElement ParseResult(string json, FeatureOptions options, bool intermediate = false, bool projectFiles = false)
+    public static JsonElement ParseResult(string json, FeatureOptions options, bool intermediate = false, bool projectFiles = false, long fileContentBytes = 0)
     {
         ArgumentNullException.ThrowIfNull(json);
         ArgumentNullException.ThrowIfNull(options);
@@ -72,7 +72,8 @@ internal static class JintResultMaterializer
         ValidatePositive(options.MaxResultDepth, nameof(options.MaxResultDepth));
         ValidatePositive(options.MaxResultNodes, nameof(options.MaxResultNodes));
 
-        if (!intermediate && !projectFiles && Encoding.UTF8.GetByteCount(json) > options.MaxResultBytes)
+        // With files projected, the raw text may also carry the content of the files the evaluation entered, once each.
+        if (!intermediate && Encoding.UTF8.GetByteCount(json) > options.MaxResultBytes + (projectFiles ? fileContentBytes : 0))
             throw ResultTooLarge(options);
 
         JsonDocument document;

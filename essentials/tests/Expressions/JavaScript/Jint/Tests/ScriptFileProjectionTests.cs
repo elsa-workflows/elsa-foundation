@@ -128,6 +128,19 @@ public sealed class ScriptFileProjectionTests
     }
 
     [Theory]
+    // A file's bytes may leave beyond the result limit once per file entered: repeating it counts against the limit.
+    [InlineData("return Array(200).fill(variables.upload);")]
+    [InlineData("variables.copy = Array(200).fill(variables.upload); return 1;")]
+    public async Task Repeating_a_file_does_not_get_around_the_result_limit(string source)
+    {
+        var large = JsonSerializer.Serialize(Elsa.Primitives.Models.WorkflowFile.FromBytes("doc", "big.bin", null, new byte[900_000]), Elsa.Serialization.Core.JsonBaseline.Options);
+
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() => RunAsync(source, value: large));
+
+        Assert.Contains("exceeds the configured limit", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     // Another file with the same visible members: the container is changed, and written with that file's bytes.
     [InlineData("variables.files[0] = variables.other; return 1;", 0)]
     [InlineData("variables.files.reverse(); return 1;", 1)]
