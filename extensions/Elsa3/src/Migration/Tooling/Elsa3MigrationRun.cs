@@ -490,11 +490,6 @@ internal static class Elsa3MigrationRun
     }
 
     /// <summary>
-    /// Whether a reusable's publication diagnostic is Elsa 4's own: the import writes some itself (an unexpected failure,
-    /// a blocked dependency), whose texts speak to the upload API, so the code table's fixed text reports those.
-    /// A schema refusal (<c>schema-write-refused</c>, <c>schema-version-not-finalized</c>) is Elsa 4's.
-    /// </summary>
-    /// <summary>
     /// Elsa 4 codes whose remediation the import rewrites for the upload API: the schema refusals
     /// (<c>ReusableActivityImportRefusals.SchemaWriteRefused</c>) and an insufficient version bump
     /// (<c>ReusableActivityImportPublishPhase.ForImport</c>).
@@ -506,6 +501,11 @@ internal static class Elsa3MigrationRun
         "activity.version.bump-insufficient"
     };
 
+    /// <summary>
+    /// Whether a reusable's publication diagnostic is Elsa 4's own: the import writes some itself (an unexpected failure,
+    /// a blocked dependency), whose texts speak to the upload API, so the code table's fixed text reports those.
+    /// A schema refusal (<c>schema-write-refused</c>, <c>schema-version-not-finalized</c>) is Elsa 4's.
+    /// </summary>
     private static bool IsElsa4Code(string code) =>
         !ImportCodes.Contains(code) && code != ReusableActivityImportPublishPhase.PublicationFailed;
 
