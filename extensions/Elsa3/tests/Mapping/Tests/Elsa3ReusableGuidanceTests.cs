@@ -2,6 +2,7 @@ using System.Text.Json;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Activities.Design.Import.Services;
 using Elsa3.Mapping.Conversion;
+using Elsa3.Mapping.Resolution;
 using Elsa3.Mapping.Tests.Support;
 using Elsa3.Models;
 using Xunit;
@@ -10,62 +11,89 @@ using static Elsa3.Mapping.Tests.Elsa3BuiltInConversionTests;
 namespace Elsa3.Mapping.Tests;
 
 /// <summary>
-/// What a migration engineer reads when a reusable workflow is refused (spec 246 guidance review). In Elsa 3 a reusable
-/// workflow runs inside the workflow that uses it, so Correlate, Set Name and Finish act on that caller, and each refusal
-/// says which change to the Elsa 3 workflow keeps that behaviour, or that the workflow has to wait.
+/// What a migration engineer reads when a reusable workflow is converted (spec 246 guidance review, spec 1244). In Elsa 3 a
+/// reusable workflow runs inside the workflow that uses it, so Correlate, Set Name and Finish act on that caller. Elsa 4
+/// keeps that for Correlate and Set Name, so they convert with Set Variable and Set Output; Finish is refused with advice
+/// that keeps its behaviour visible in each caller.
 /// </summary>
 public sealed class Elsa3ReusableGuidanceTests
 {
     [Theory]
-    [InlineData("Elsa.SetVariable", "remove the Set Variable: nothing else changes")]
-    [InlineData("Elsa.SetOutput", "remove the Set Output")]
-    [InlineData("Elsa.Correlate", "add a Correlate with the same value to each workflow that uses this activity, directly before the activity")]
-    [InlineData("Elsa.SetName", "add a Set Name with the same value to each workflow that uses this activity")]
-    [InlineData("Elsa.Finish", "connect that outcome to a Finish")]
-    public async Task An_intrinsic_in_a_reusable_body_gets_advice_for_its_own_type(string type, string advice)
+    [InlineData("Elsa.SetVariable", Elsa3IntrinsicContracts.Set)]
+    [InlineData("Elsa.SetOutput", Elsa3IntrinsicContracts.SetOutput)]
+    [InlineData("Elsa.Correlate", Elsa3IntrinsicContracts.SetCorrelationId)]
+    [InlineData("Elsa.SetName", Elsa3IntrinsicContracts.SetInstanceName)]
+    public async Task An_intrinsic_in_a_reusable_body_converts(string type, string intrinsic)
     {
         var result = await ConvertReusableAsync(Intrinsic(type));
 
-        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
-        Assert.Equal(Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported, error.Code);
-        Assert.Contains($"'n' ({type})", error.Message, StringComparison.Ordinal);
-        Assert.Contains(advice, error.Guidance, StringComparison.Ordinal);
-        Assert.Contains("elsa-foundation#3023", error.Guidance, StringComparison.Ordinal);
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(intrinsic, Node(result.Value!.State, "n").ActivityVersionId);
     }
 
     [Fact]
-    public async Task Finish_explains_that_in_Elsa_3_it_ends_the_calling_workflow()
+    public async Task Set_variable_targets_the_reusables_own_variable()
     {
+        // FR-001: the converter addresses the reusable's own variables as scope `workflow`.
+        var result = await ConvertReusableAsync(Intrinsic("Elsa.SetVariable"));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var variable = Node(result.Value!.State, "n").Intrinsic!.Variable!;
+        Assert.Equal("variable-total", variable.ReferenceKey);
+        Assert.True(variable.IsWorkflowScope);
+    }
+
+    [Fact]
+    public async Task Set_output_names_the_declared_output_exactly_with_no_synthesized_variable()
+    {
+        // FR-010, Q3: Elsa 3 matched 'TOTAL' to the declared 'total'; the graph compiler compares exactly.
+        var result = await ConvertReusableAsync(Activity("n", "Elsa.SetOutput", ("outputName", Literal("TOTAL")), ("outputValue", Literal("1"))));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var name = Input(Node(result.Value!.State, "n"), "name").Value.Value;
+        Assert.Equal("total", name is JsonElement element ? element.GetString() : name);
+        Assert.Empty(result.Value.OutputMappings);
+        Assert.DoesNotContain(result.Value.State.Variables, variable => variable.ReferenceKey.StartsWith("output.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Set_output_of_an_undeclared_output_is_refused()
+    {
+        var result = await ConvertReusableAsync(Activity("n", "Elsa.SetOutput", ("outputName", Literal("Other")), ("outputValue", Literal("1"))));
+
+        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.ReusableUndeclaredOutput, error.Code);
+        Assert.Contains("Declare an output named 'Other'", error.Guidance, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Finish_is_refused_with_why_and_how_to_restructure()
+    {
+        // FR-013.
         var result = await ConvertReusableAsync(Intrinsic("Elsa.Finish"));
 
         var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.ReusableFinishUnsupported, error.Code);
+        Assert.Equal("n", error.Metadata["ActivityNodeId"]);
         Assert.Contains("ends the whole workflow that uses it", error.Guidance, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Set_output_says_how_a_caller_gets_the_output_back_as_a_regular_workflow()
-    {
-        var result = await ConvertReusableAsync(Intrinsic("Elsa.SetOutput"));
-
-        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
-        Assert.Contains("ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE", error.Guidance, StringComparison.Ordinal);
-        Assert.Contains("Dispatch Workflow's Result", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("never completes or returns its outputs", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("through the outcomes the activity completes with", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("replace the Finish with a Complete that names a new outcome", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("connect that outcome to a Finish", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("is not equivalent", error.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("headers", "Headers")]
-    [InlineData("queryStringData", "QueryStringData")]
-    public async Task A_captured_http_endpoint_projection_is_reported_on_the_endpoint(string property, string output)
+    [InlineData("headers")]
+    [InlineData("queryStringData")]
+    public async Task A_captured_http_endpoint_projection_converts(string property)
     {
+        // US3 AS3: the synthesized Set after the endpoint writes the reusable's own variable.
         var endpoint = Activity("n", "Elsa.HttpEndpoint", ("path", Literal("/orders")), (property, Captured("variable-total")));
 
         var result = await ConvertReusableAsync(endpoint);
 
-        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported);
-        Assert.Contains("'n' (Elsa.HttpEndpoint)", error.Message, StringComparison.Ordinal);
-        Assert.Equal("n", error.Metadata["ActivityNodeId"]);
-        Assert.Contains($"Remove the capture of '{output}' from the HTTP Endpoint", error.Guidance, StringComparison.Ordinal);
-        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Message.Contains("n.http-", StringComparison.Ordinal));
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
     }
 
     [Fact]

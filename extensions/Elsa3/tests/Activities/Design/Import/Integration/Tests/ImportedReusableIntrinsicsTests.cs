@@ -1,0 +1,88 @@
+using System.Net;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa3.Activities.Design.Import.Integration.Tests.Support;
+using Elsa3.Models;
+using Xunit;
+
+namespace Elsa3.Activities.Design.Import.Integration.Tests;
+
+/// <summary>
+/// Spec 1244 User Stories 1–3: an Elsa 3 reusable workflow whose body uses Set Variable, Set Output, Correlate and Set Name
+/// imports, publishes and runs as a graph activity; Finish and an undeclared Set Output are refused with their own codes.
+/// </summary>
+public sealed class ImportedReusableIntrinsicsTests
+{
+    [Fact]
+    public async Task Enrich_sets_its_variable_and_output_and_the_caller_reads_the_output()
+    {
+        // US3 AS1, SC-001 (spec 236 SC-006): the body sets its own variable Draft, Set Output 'result' writes the declared
+        // output Result from it, and the caller's captured Result carries checked = true. US2 AS1: Correlate and Set Name in
+        // the body act on the caller's instance.
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (apply, _) = await host.ImportAsync("enrich", "reusable-enrich", "caller-enrich");
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
+        var caller = await host.PublishWorkflowAsync("enrich-caller-v1");
+
+        var run = await host.RunAsync(caller);
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Contains("on-checked", run.ExecutedNodeIds);
+        Assert.DoesNotContain("on-unchecked", run.ExecutedNodeIds);
+        Assert.Equal("order-7", run.Workflow!.CorrelationId);
+        var write = Assert.Single(run.Activities.Where(state => state.VariableWrites is { Count: > 0 }).SelectMany(state => state.VariableWrites!),
+            record => record.VariableKey == "draft");
+        Assert.Equal(VariableWriteSource.Intrinsic, write.Writer.Source);
+    }
+
+    [Fact]
+    public async Task The_S15_workflow_as_activity_sub_no_longer_stops_on_its_Set_Output()
+    {
+        // US3 AS5, SC-002: the S-15 JTest sub's Set Output converts. Its Complete still computes its outcome
+        // (`return getOutcome();`), which Elsa 4 refuses as a separate gap (ELS3-ACTIVITY-UNSUPPORTED-MODE).
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var handle = await host.UploadCollectionAsync("jtest-composition-workflow-as-activity-sub");
+        var (planId, items) = await host.AnalyzeAsync(handle);
+
+        var apply = await host.ApplyAsync(handle, planId, "composition", Elsa3ImportHost.Required(Assert.Single(items), "sourceVersionId"));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, apply.StatusCode);
+        Assert.Equal([Elsa3ActivityDiagnosticCodes.UnsupportedMode], apply.DiagnosticCodes.Where(code => code.StartsWith("ELS3-ACTIVITY-", StringComparison.Ordinal)).Distinct());
+    }
+
+    [Fact]
+    public async Task The_S15_storage_drivers_definitions_publish()
+    {
+        // US3 AS5, SC-002: the S-15 JTest sub (Set Variable of its own variables, Set Output) and its root, which starts
+        // on an HTTP endpoint.
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var (apply, items) = await host.ImportAsync("storage-drivers",
+            "jtest-storage-drivers-variables-sub-workflow", "jtest-storage-drivers-variables-root-workflow");
+
+        Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
+        var root = items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "cbe0a66965aa026c");
+        await host.PublishWorkflowAsync(Elsa3ImportHost.Required(root, "workflowVersionId"));
+    }
+
+    [Fact]
+    public Task A_reusable_using_Finish_is_refused_with_its_own_code() =>
+        AssertRefusedAsync("reusable-finishes", Elsa3ActivityDiagnosticCodes.ReusableFinishUnsupported);
+
+    [Fact]
+    public Task A_reusable_setting_an_undeclared_output_is_refused() =>
+        AssertRefusedAsync("reusable-sets-undeclared-output", Elsa3ActivityDiagnosticCodes.ReusableUndeclaredOutput);
+
+    /// <summary>Applies the one reusable of <paramref name="fixtureName"/> in a fresh host; the refusal writes nothing.</summary>
+    private static async Task AssertRefusedAsync(string fixtureName, string code)
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var handle = await host.UploadCollectionAsync(fixtureName);
+        var (planId, items) = await host.AnalyzeAsync(handle);
+        var before = await host.CountDesignRowsAsync();
+
+        var apply = await host.ApplyAsync(handle, planId, fixtureName, Elsa3ImportHost.Required(Assert.Single(items), "sourceVersionId"));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, apply.StatusCode);
+        Assert.Contains(code, apply.DiagnosticCodes);
+        Assert.Equal(before, await host.CountDesignRowsAsync());
+    }
+}

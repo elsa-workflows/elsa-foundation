@@ -103,8 +103,10 @@ public sealed class GraphActivityProvider(
 
     IReadOnlyList<ActivityProviderDiagnosticDescriptor> IActivityProviderDiagnosticCatalog.DiagnosticDescriptors { get; } =
     [
-        new("activity.graph.set-local-target-invalid", "Set must target a declared variable of an enclosing native body container.",
-            "Choose a body-local variable below this reusable activity's boundary."),
+        new("activity.graph.set-local-target-invalid", "Set must target a declared variable of this activity or of an enclosing native body container.",
+            "Choose one of this reusable activity's own variables, or a variable of a container that encloses the Set inside the body."),
+        new("activity.graph.identity-intrinsic-invalid", "Correlate or Set Name inside a graph activity has an unsupported shape.",
+            "Provide exactly one value and no child structure or output captures."),
         new("activity.graph.set-local-invalid", "Set of a body-local variable has an unsupported shape.",
             "Provide exactly one storable value without child structure or output captures."),
         new("activity.graph.local-value-invalid", "A body-local value could not be compiled to its declared contract.",
@@ -314,7 +316,9 @@ public sealed class GraphActivityProvider(
                 if (node.IsSetOutput)
                     localNodes.Add(CompileSetOutput(node, request.Contract.Outputs.Single(output => output.Name == ReadLiteralInput(node, WorkflowIntrinsicInputKeys.Name)), compiler!));
                 else if (node.IsSetVariable)
-                    localNodes.Add(CompileLocalSet(node, LocalVariableTarget(node, nodes)!, graph, nodes, request.Contract, compiler!));
+                    localNodes.Add(CompileLocalSet(node, LocalVariableTarget(node, graph, nodes)!, graph, nodes, request.Contract, compiler!));
+                else if (node.IsIdentityIntrinsic)
+                    localNodes.Add(CompileIdentity(node, compiler!));
                 else
                     structures.Add(node.NodeId, CompileBodyStructure(node, compiler));
             }
@@ -576,15 +580,18 @@ public sealed class GraphActivityProvider(
                 }
             }
 
-            // Only boundary output assignment and writes to native body-local frames are supported.
+            // Spec 1244: boundary output assignment, writes to the graph's own variables and to native body-local frames,
+            // and the running workflow's correlation ID and instance name are supported.
             if (TryGetPropertyIgnoreCase(candidate.Element, "intrinsic", out var intrinsic) &&
                 intrinsic.Value.ValueKind != JsonValueKind.Null &&
                 !(TryReadRootNode(candidate.Element, out var activity) && (activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.SetOutput && activity.ActivityVersionId == "elsa.intrinsic.set-output@1" ||
-                   activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.Set && activity.ActivityVersionId == "elsa.intrinsic.set@1")))
+                   activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.Set && activity.ActivityVersionId == "elsa.intrinsic.set@1" ||
+                   activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.SetCorrelationId && activity.ActivityVersionId == "elsa.intrinsic.set-correlation-id@1" ||
+                   activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.SetInstanceName && activity.ActivityVersionId == "elsa.intrinsic.set-instance-name@1")))
             {
                 diagnostics.Add(Diagnostic(
                     "activity.graph.intrinsic-unsupported",
-                    "Only Set Output and Set of a declared enclosing body-local variable are supported inside a graph activity.",
+                    "Only Set Output, Set of a variable of this activity or of an enclosing body container, Correlate and Set Name are supported inside a graph activity.",
                     subject,
                     $"{candidate.JsonPointer}/{EscapePointer(intrinsic.Name)}"));
             }
@@ -617,14 +624,24 @@ public sealed class GraphActivityProvider(
 
         foreach (var node in nodes.Where(node => node.IsSetVariable))
         {
-            if (LocalVariableTarget(node, nodes) is null)
+            if (LocalVariableTarget(node, graph, nodes) is null)
                 diagnostics.Add(Diagnostic("activity.graph.set-local-target-invalid",
-                    $"Set '{node.NodeId}' must target one declared variable of an enclosing native body container, below this graph boundary.",
+                    $"Set '{node.NodeId}' must target one declared variable of this activity, or of a native body container that encloses it.",
                     subject, $"{node.JsonPointer}/intrinsic/variable", node.NodeId));
             if (node.Activity.Inputs.Count() != 1 || node.Activity.Inputs.SingleOrDefault()?.ReferenceKey != WorkflowIntrinsicInputKeys.Value ||
                 node.Activity.Inputs.FirstOrDefault()?.Value is null || node.Activity.Outputs.Any() || node.Activity.Structure is not null ||
                 node.Activity.ExecutionPlacement != default || node.Activity.Inputs.Any(input => string.Equals(input.Value?.ExpressionType, "Secret", StringComparison.OrdinalIgnoreCase)))
                 diagnostics.Add(Diagnostic("activity.graph.set-local-invalid", "Set of a body-local variable requires exactly one storable value and no child structure or captures.",
+                    subject, node.JsonPointer, node.NodeId));
+        }
+
+        foreach (var node in nodes.Where(node => node.IsIdentityIntrinsic))
+        {
+            if (node.Activity.Inputs.Count() != 1 || node.Activity.Inputs.SingleOrDefault()?.ReferenceKey != WorkflowIntrinsicInputKeys.Value ||
+                node.Activity.Inputs.FirstOrDefault()?.Value is null || node.Activity.Outputs.Any() || node.Activity.Structure is not null ||
+                node.Activity.ExecutionPlacement != default || node.Activity.Inputs.Any(input => string.Equals(input.Value?.ExpressionType, "Secret", StringComparison.OrdinalIgnoreCase)))
+                diagnostics.Add(Diagnostic("activity.graph.identity-intrinsic-invalid",
+                    $"{(node.Activity.Intrinsic!.Kind == AuthoredWorkflowIntrinsicKind.SetCorrelationId ? "Correlate" : "Set Name")} '{node.NodeId}' requires exactly one value and no child structure or captures.",
                     subject, node.JsonPointer, node.NodeId));
         }
 
@@ -1037,10 +1054,17 @@ public sealed class GraphActivityProvider(
         entry.IsLocalIntrinsic ? [new("done", "Done", true)] :
             dependencies.FirstOrDefault(x => x.OccurrenceId == entry.NodeId)?.Contract.Outcomes ?? [];
 
-    private VariableDefinition? LocalVariableTarget(GraphNode node, IReadOnlyList<GraphNode> nodes)
+    private VariableDefinition? LocalVariableTarget(GraphNode node, ActivityGraphManifest graph, IReadOnlyList<GraphNode> nodes)
     {
         var target = node.Activity.Intrinsic?.Variable;
-        if (target is null || target.IsWorkflowScope || target.DeclaringScopeId == "activity-graph") return null;
+        if (target is null) return null;
+        // Spec 1244 FR-001: the graph's own variables, addressed inside the body as scope `workflow` (or Studio's legacy
+        // `activity-graph`). Placement remaps that scope to the placed boundary; nothing outside the body is reachable.
+        if (target.IsWorkflowScope || target.DeclaringScopeId == "activity-graph")
+        {
+            var own = graph.Variables.Where(variable => variable.ReferenceKey == target.ReferenceKey).ToArray();
+            return own.Length == 1 ? new VariableDefinition(own[0].ReferenceKey, own[0].Name, own[0].Type, own[0].StorageDriverKey, null) : null;
+        }
         var parentId = node.ParentOccurrenceId;
         var visited = new HashSet<string>(StringComparer.Ordinal);
         while (parentId is not null && visited.Add(parentId))
@@ -1104,7 +1128,32 @@ public sealed class GraphActivityProvider(
         return new ExecutableNode($"set-local:{node.NodeId}", node.NodeId, "elsa.intrinsic.set", "1.0.0",
             WellKnownRuntimeActivityConsumers.Intrinsic, payload, bindings, new Dictionary<string, string>(),
             intrinsicKind: WorkflowIntrinsicKind.Set,
-            intrinsicVariable: new RuntimeVariableReference(target.ReferenceKey, node.Activity.Intrinsic!.Variable!.DeclaringScopeId!));
+            intrinsicVariable: new RuntimeVariableReference(target.ReferenceKey,
+                node.Activity.Intrinsic!.Variable!.IsWorkflowScope ? VariableReference.WorkflowScopeId : node.Activity.Intrinsic.Variable.DeclaringScopeId!));
+    }
+
+    /// <summary>
+    /// Spec 1244 FR-005: Correlate and Set Name in a body change the running workflow's correlation ID and instance name
+    /// (the caller's), as at workflow level. Parent, slot and index let placement attach the leaf in the body.
+    /// </summary>
+    private static ExecutableNode CompileIdentity(GraphNode node, IActivityTemplateInputBindingCompiler compiler)
+    {
+        var authoredKind = node.Activity.Intrinsic!.Kind;
+        var kind = authoredKind == AuthoredWorkflowIntrinsicKind.SetCorrelationId
+            ? WorkflowIntrinsicKind.SetCorrelationId
+            : WorkflowIntrinsicKind.SetInstanceName;
+        var bindings = compiler.CompileGraphIntrinsicInputs(node.NodeId,
+            [new InputDefinition(WorkflowIntrinsicInputKeys.Value, WorkflowIntrinsicInputKeys.Value, new TypeReference("String"), null,
+                WorkflowIntrinsicInputKeys.Value, null, IsNullable: true, IsRequired: true)], node.Activity.Inputs)
+            .ToDictionary(binding => binding.Key, binding => binding.Value, StringComparer.Ordinal);
+        var payload = JsonSerializer.SerializeToElement(new
+        {
+            kind = authoredKind.ToString(), schemaVersion = "1.0.0", node.ParentOccurrenceId, node.ChildSlotName, node.ChildIndex
+        }, NodeSerializerOptions);
+        var prefix = kind == WorkflowIntrinsicKind.SetCorrelationId ? "set-correlation-id" : "set-instance-name";
+        return new ExecutableNode($"{prefix}:{node.NodeId}", node.NodeId, $"elsa.intrinsic.{authoredKind.ToString().ToLowerInvariant()}", "1.0.0",
+            WellKnownRuntimeActivityConsumers.Intrinsic, payload, bindings, new Dictionary<string, string>(),
+            intrinsicKind: kind);
     }
 
     private ExecutableNode CompileSetOutput(GraphNode node, ActivityOutputContract output, IActivityTemplateInputBindingCompiler compiler)
@@ -1897,7 +1946,8 @@ public sealed class GraphActivityProvider(
         if (writeOrderAnalyzer is null)
             return;
 
-        var result = writeOrderAnalyzer.Analyze(root, activityStructureService, includeIntrinsics: false, stepWrites.Facts, cancellationToken);
+        // Spec 1244 FR-007: a body Set is a writer, as in a workflow.
+        var result = writeOrderAnalyzer.Analyze(root, activityStructureService, includeIntrinsics: true, stepWrites.Facts, cancellationToken);
         foreach (var finding in result.UnorderedWrites)
         {
             diagnostics.Add(Warning(
@@ -1988,7 +2038,8 @@ public sealed class GraphActivityProvider(
     {
         public bool IsSetOutput => Activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.SetOutput;
         public bool IsSetVariable => Activity.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.Set;
-        public bool IsLocalIntrinsic => IsSetOutput || IsSetVariable;
+        public bool IsIdentityIntrinsic => Activity.Intrinsic?.Kind is AuthoredWorkflowIntrinsicKind.SetCorrelationId or AuthoredWorkflowIntrinsicKind.SetInstanceName;
+        public bool IsLocalIntrinsic => IsSetOutput || IsSetVariable || IsIdentityIntrinsic;
     }
     private sealed record NodeCandidate(JsonElement Element, string JsonPointer);
 }

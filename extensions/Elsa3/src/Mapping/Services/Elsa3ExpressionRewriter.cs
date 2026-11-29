@@ -215,10 +215,10 @@ public sealed class Elsa3ExpressionRewriter(
 
     /// <summary>
     /// What to change in the Elsa 3 workflow when an expression assigns a value: Elsa 4 expressions are pure. In Elsa 3
-    /// terms, because the engineer edits the Elsa 3 workflow; the reusable caveat is spec 246 D-7.
+    /// terms, because the engineer edits the Elsa 3 workflow.
     /// </summary>
     private const string MutationGuidance =
-        "Move the assignment into a Set Variable activity in the Elsa 3 workflow. In a reusable workflow, Elsa 4 has no Set Variable yet (ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED); a Run JavaScript script can set its variables.";
+        "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow.";
 
     /// <summary>
     /// #5894: an input expression changes a value it read from a variable. Elsa 3 handed scripts an object variable live,
@@ -243,8 +243,7 @@ public sealed class Elsa3ExpressionRewriter(
     /// and a Run JavaScript script is where a step writes variables (its setters convert there).
     /// </summary>
     private const string VariableWriteGuidance =
-        "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow. " +
-        "In a reusable workflow, Elsa 4 has no Set Variable activity yet (ELS3-ACTIVITY-REUSABLE-INTRINSIC-UNSUPPORTED); use the Run JavaScript activity there.";
+        "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow.";
 
     public Elsa3ExpressionRewriteResult Rewrite(
         string language,
@@ -267,7 +266,7 @@ public sealed class Elsa3ExpressionRewriter(
     /// <param name="reusableWorkflow">
     /// Script mode: the script runs in a reusable workflow's body. It writes the body's own variables as any script does
     /// (spec 1241), but not the reusable workflow's inputs, which Elsa 3 held as local variables, nor running-workflow
-    /// state (#3023).
+    /// state from a script (spec 1234 FR-011): a body changes it with a Correlate, Set Name or Set Output node (spec 1244).
     /// </param>
     public Elsa3ExpressionRewriteResult Rewrite(
         string language,
@@ -1042,7 +1041,7 @@ public sealed class Elsa3ExpressionRewriter(
         /// </summary>
         private bool ConvertsVariableWrites => Mode == Elsa3JavaScriptMode.Script;
 
-        /// <summary>A closed reusable body has no running-workflow state to read or change (#3023).</summary>
+        /// <summary>A closed reusable body's script does not change running-workflow state; its Correlate, Set Name and Set Output nodes do (spec 1244).</summary>
         private bool ConvertsWorkflowState => Mode == Elsa3JavaScriptMode.Script && !IsReusable;
 
         /// <summary>The script's last top-level statement, which becomes its <c>return</c>: a converted setter there keeps returning nothing.</summary>
@@ -2790,7 +2789,7 @@ public sealed class Elsa3ExpressionRewriter(
         /// </summary>
         private void ConvertWorkflowState(CallExpression call, Identifier callee)
         {
-            const string guidance = "Use a direct setOutput(name, value), setCorrelationId(value) or setWorkflowInstanceName(value) call in a Run JavaScript body. Inputs only read; move identity writes to a Correlate activity or Set Name activity. Closed reusable graph bodies cannot change running-workflow state (#3023).";
+            const string guidance = "Use a direct setOutput(name, value), setCorrelationId(value) or setWorkflowInstanceName(value) call in a Run JavaScript body. Inputs only read; move identity writes to a Correlate activity or Set Name activity. In a reusable workflow's body a script does not change the correlation ID, instance name or outputs; use a Correlate, Set Name or Set Output activity in the body instead.";
             if (!ConvertsWorkflowState)
             {
                 Issues.Add(new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.ForbiddenCapability,

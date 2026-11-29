@@ -59,40 +59,26 @@ internal sealed class Elsa3DefinitionConverter(
     }
 
     /// <summary>
-    /// A graph activity resolves every node to a published activity version, and engine intrinsics have none, so a
-    /// reusable body that uses one cannot be published (spec 246 D-7). Refusing it here names the Elsa 3 node, where the
-    /// publisher would only report an unresolved dependency.
+    /// A reusable body holds Set Variable, Set Output, Correlate and Set Name as a workflow does (spec 1244). Finish is the
+    /// one engine intrinsic it cannot hold: in Elsa 3 it ends the whole calling workflow from inside the activity, which
+    /// Elsa 4 does not carry over (FR-013). Refusing it here names the Elsa 3 node and says how to restructure.
     /// </summary>
-    private static void RefuseIntrinsics(Elsa3ConversionPlan plan)
+    private static void RefuseFinish(Elsa3ConversionPlan plan)
     {
         // A node already refused for its own reason (an End outside the root flowchart) is reported once.
         var refused = RefusedNodeIds(plan);
         foreach (var node in plan.Nodes.Values
-                     .Where(node => node.Intrinsic is not null || node.Resolved?.Source == Elsa3ResolvedSource.Intrinsic)
+                     .Where(node => node.Intrinsic?.Kind == AuthoredWorkflowIntrinsicKind.Finish ||
+                                    node.Resolved is { Source: Elsa3ResolvedSource.Intrinsic, ActivityVersionId: Elsa3IntrinsicContracts.Finish })
                      .Where(node => !refused.Contains(node.Node.NodeId))
                      .OrderBy(node => node.JsonPath, StringComparer.Ordinal))
         {
-            // A step conversion synthesized after an HTTP Endpoint (plan D-12) is reported on the endpoint the engineer
-            // knows, with the capture that caused it.
-            if (node.SynthesizedFrom is var (endpoint, output))
-            {
-                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(
-                    plan,
-                    Elsa3MigrationDiagnosticSeverity.Error,
-                    Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported,
-                    $"Reusable workflow node '{endpoint.NodeId}' ({endpoint.Type}) captures its '{output}' output, which needs a step a graph activity cannot hold yet.",
-                    Elsa3ReusableGuidance.HttpProjection(output),
-                    node.JsonPath,
-                    new Dictionary<string, string> { ["ActivityNodeId"] = endpoint.NodeId, ["ActivityType"] = endpoint.Type }));
-                continue;
-            }
-
             plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(
                 plan,
                 Elsa3MigrationDiagnosticSeverity.Error,
-                Elsa3ActivityDiagnosticCodes.ReusableIntrinsicUnsupported,
-                $"Reusable workflow node '{node.Node.NodeId}' ({node.Node.Type}) becomes an Elsa 4 engine intrinsic, which a graph activity cannot hold yet.",
-                Elsa3ReusableGuidance.Intrinsic(node.Node.Type),
+                Elsa3ActivityDiagnosticCodes.ReusableFinishUnsupported,
+                $"Reusable workflow node '{node.Node.NodeId}' ({node.Node.Type}) ends the whole workflow that uses this activity; Elsa 4 does not let an activity end its caller.",
+                Elsa3ReusableGuidance.Finish,
                 node.JsonPath,
                 new Dictionary<string, string> { ["ActivityNodeId"] = node.Node.NodeId, ["ActivityType"] = node.Node.Type }));
         }
@@ -187,7 +173,7 @@ internal sealed class Elsa3DefinitionConverter(
         await LowerAsync(plan, cancellationToken);
         CheckBesideRefusals(plan, Elsa3SwitchSafety.Validate);
         if (request.IsReusable)
-            RefuseIntrinsics(plan);
+            RefuseFinish(plan);
         return (plan, boundaryOutcomes);
     }
 
