@@ -64,14 +64,30 @@ internal sealed class ImportedWorkflowPublisher(
         CancellationToken cancellationToken)
     {
         var results = new Dictionary<string, WorkflowPublicationOutcome>(StringComparer.Ordinal);
-        foreach (var newest in versions
-                     .GroupBy(version => version.WorkflowDefinitionId, StringComparer.Ordinal)
-                     .Select(group => group.OrderByDescending(version => SemVer(version.Version)).First()))
+        var pending = versions
+            .GroupBy(version => version.WorkflowDefinitionId, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(version => SemVer(version.Version)).First())
+            .ToList();
+        // A workflow can target another one of the same run (a Dispatch Workflow), which compiles only once that one is
+        // published. The versions come in import order, not in that order, so one refused for an unpublished target is
+        // tried again after a round that published something (#6315); each round publishes at least one, so it ends.
+        while (pending.Count > 0)
         {
-            var outcome = await PublishOnceAsync(newest, tenantId, cancellationToken);
-            if (outcome.Status != WorkflowPublicationStatus.Failed)
-                await EnsureDraftAsync(newest, cancellationToken);
-            results[newest.SourceVersionId] = outcome;
+            var progressed = false;
+            foreach (var newest in pending)
+            {
+                var outcome = await PublishOnceAsync(newest, tenantId, cancellationToken);
+                if (outcome.Status != WorkflowPublicationStatus.Failed)
+                {
+                    progressed = true;
+                    await EnsureDraftAsync(newest, cancellationToken);
+                }
+                results[newest.SourceVersionId] = outcome;
+            }
+
+            pending = progressed
+                ? pending.Where(version => WorkflowExecutableTargetNotPublishedException.Find(results[version.SourceVersionId].Failure) is not null).ToList()
+                : [];
         }
         return results;
     }

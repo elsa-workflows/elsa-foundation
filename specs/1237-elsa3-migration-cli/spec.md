@@ -378,7 +378,10 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
   setting value from the input. Diagnostic messages and guidance the converter emits for the report MUST meet this
   rule. A converter message that embeds such text is changed at the converter. For a code the converter does not own
   (an Elsa 4 publication or compilation code), the report carries the code, its path and a fixed text from the code
-  table, never the Elsa 4 message, which may quote script source. Identities are allowed: definition ids and names,
+  table, never the Elsa 4 message, which may quote script source. Exception (#6315, Q14): a publish finding carries
+  Elsa 4's own message, whatever it quotes, because that message is what says why publication failed: the message of
+  each publication diagnostic, and of a compilation refusal, which carries no diagnostics and usually no code (its
+  leading code becomes the finding's code, and a quoted node id its `nodeId`). Identities are allowed: definition ids and names,
   including the id of a referenced definition such as a dispatch target, type names, function names, setting keys,
   and member names: input, output, variable and property names, including a literal key that names a target member
   or a dispatch target's input, because JSON paths carry them anyway. Redaction is the only mode.
@@ -438,6 +441,7 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
 | Q9 | How do the engineer's own features reach the run? | As project references the engineer adds to the migration host, which the CLI references. No packages are loaded. |
 | Q10 | What about an engineer with their own Elsa 4 host? | No `--host` option: the migration host is the host. The engineer adds their features to it. |
 | Q11 | Who finds an Elsa 3 global that a registered prefixed host function carries as its member name that is referenced but not called? | The converter, with a diagnostic of its own that names the global at the reference's JSON path. The CLI only reports codes, so the finding reaches the report as a Must fix `patch-definition` finding with no component kind: a host function already provides the name, so nothing is left to build. |
+| Q14 | How does the report say why Elsa 4 refused to publish or compile a workflow (#6315)? | With Elsa 4's own message, unredacted (Joey, 2026-11-29): a fixed text cannot say why, and sensitive values exist at run time, not in what is published. Each publication diagnostic keeps its message; a compilation refusal, an exception message usually without a code, becomes a finding whose leading code (`VF-ACT-014: …`) is its code, or `ELS3-MIGRATION-COMPILE-REFUSED` without one, with the message as its text. A refusal because a dispatched workflow is not published is a dependency, not a refusal: `ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED`, with `blockedBy` naming the target when it is in the run. |
 | Q13 | What do the CLI's own findings (unreadable input file, no published version) use as codes? | Codes of the tooling's own, `ELS3-MIGRATION-*`, in the same code table. An existing code such as `ELS3-MIGRATION-UNSUPPORTED-INPUT` is reused where it fits. |
 
 ## Success Criteria *(mandatory)*

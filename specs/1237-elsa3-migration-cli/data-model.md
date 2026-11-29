@@ -44,7 +44,7 @@ export root, use `/` separators, and are ordinal-sorted. A zip entry path is use
 | `stage` | `input`, `conversion`, `import` or `publish`. |
 | `path` | JSON path into the Elsa 3 definition, or `null` for publish findings that have none. |
 | `nodeId` | Activity node id, when known. |
-| `message` | Redacted message text (FR-019). For a code the converter does not own, the code table's fixed text. |
+| `message` | Redacted message text (FR-019). For a code the converter does not own, the code table's fixed text; for an Elsa 4 publication diagnostic or compilation refusal, Elsa 4's own message (Q14). |
 | `guidance` | Redacted guidance text. |
 | `publishStoppedHere` | `true` on the publish finding at which publish stopped (FR-014). |
 | `routine` | `true` for a code the code table marks routine, such as the null-policy Info added to every definition. |
@@ -97,7 +97,11 @@ converter's, the import's and reconciliation's codes, and the tooling's own `ELS
 wrapper, imported for its findings but neither published nor exported, as in startup reconciliation; an older
 reusable version's activity is published and exported) and `ELS3-MIGRATION-IMPORT-REFUSED` (Error, remedy `patch-definition`, fixed text: a
 run-level import refusal that carries no code of its own) and `ELS3-MIGRATION-RUN-REFUSED` (Error, remedy
-`patch-definition`: a selected definition that a run-level refusal kept from being applied). The table lists `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` as a `storage-driver` component code
+`patch-definition`: a selected definition that a run-level refusal kept from being applied), and, for publish (#6315):
+`ELS3-MIGRATION-COMPILE-REFUSED` (Error, no fixed text: an Elsa 4 compilation refusal without a code, reported by its
+own message, Q14) and `ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED` (Error, fixed text: a workflow refused because a
+workflow it dispatches is not published; `blockedBy` names that one when it is in the run, and the finding then does
+not make this definition a root). The table lists `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` as a `storage-driver` component code
 (a Reconsider warning; its remedy, `build-component`, applies only if it is ever emitted at Error). The new JavaScript
 component code of FR-016a (T004b) has kind `javascript-function` and remedy `build-component`.
 `ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED` is a `storage-driver` component code too. `fixedText` is the

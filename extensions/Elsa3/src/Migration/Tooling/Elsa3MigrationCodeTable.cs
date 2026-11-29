@@ -183,5 +183,10 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3MigrationToolingCodes.RunRefused] = new(PatchDefinition,
             FixedText: "This definition was not applied because the import refused the run; see runFindings.",
             FixedGuidance: "Fix the run finding, then run the migration again."),
+        // An Elsa 4 compilation refusal: its message, redacted by CompileRefusalText, is the finding's text (#6315).
+        [Elsa3MigrationToolingCodes.CompileRefused] = Patch,
+        [Elsa3MigrationToolingCodes.DispatchTargetNotPublished] = new(PatchDefinition,
+            FixedText: "Elsa 4 could not publish this workflow because a workflow it dispatches (at the reported node) is not published. When that workflow is part of this run, blockedBy names it; otherwise it is missing from the export.",
+            FixedGuidance: "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again."),
     };
 }

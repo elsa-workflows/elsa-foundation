@@ -1,6 +1,7 @@
 using CShells.Features;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Expressions.Core.Contracts;
+using Elsa.Workflows.Publishing.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -31,6 +32,12 @@ public sealed class AcmeMigrationFixtureFeature : IShellFeature
     /// </summary>
     public string? Throw { get; set; }
 
+    /// <summary>
+    /// Test-only (#6315): <c>definitionId:mode</c> pairs, separated by commas, of workflow definitions whose compilation
+    /// is refused at publish, with a leading code (<c>coded</c>) or without one (<c>uncoded</c>).
+    /// </summary>
+    public string? RefuseCompileOf { get; set; }
+
     public void ConfigureServices(IServiceCollection services)
     {
         if (!string.IsNullOrEmpty(Throw))
@@ -40,5 +47,10 @@ public sealed class AcmeMigrationFixtureFeature : IShellFeature
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IVariableTypeDescriptorProvider, OrderDtoTypeDescriptorProvider>());
         foreach (var function in AcmeHostFunctions.All)
             services.AddSingleton(function);
+        if (!string.IsNullOrWhiteSpace(RefuseCompileOf))
+        {
+            var refusals = CompileRefusalSource.Parse(RefuseCompileOf);
+            services.AddScoped<IExecutableCompilationSource>(_ => new CompileRefusalSource(refusals));
+        }
     }
 }
