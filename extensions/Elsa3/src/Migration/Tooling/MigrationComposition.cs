@@ -34,6 +34,7 @@ internal sealed class MigrationComposition : IAsyncDisposable
     private const string ActivityReconciliation = "JsonActivityReconciliation";
     private const string Locking = "FileSystemDistributedLocking";
     private const string DataProtectionStore = "Elsa:DataProtection:EntityFrameworkCore";
+    private const string Elsa3Mapping = "Elsa3Mapping";
 
     private readonly IHost _host;
     private readonly SqliteConnection _keepAlive;
@@ -65,11 +66,16 @@ internal sealed class MigrationComposition : IAsyncDisposable
     /// Test seam (T015): the root descriptors before the host's <c>AddHostServices</c> call, and after it and the Data
     /// Protection replacement.
     /// </param>
+    /// <param name="sourceTimeZone">
+    /// <c>--source-time-zone</c>: when set, the run-override layer sets the CLI's own <c>Elsa3Mapping</c> feature to the
+    /// date interpretation <c>SourceTimeZone</c> in this IANA zone. It never touches the migration host's configuration.
+    /// </param>
     public static async Task<(MigrationComposition? Composition, MigrationRefusal? Refusal)> ComposeAsync(
         MigrationCommand command,
         HostWiring wiring,
         CancellationToken cancellationToken,
-        Action<IReadOnlyList<ServiceDescriptor>, IReadOnlyList<ServiceDescriptor>>? observeHostServices = null)
+        Action<IReadOnlyList<ServiceDescriptor>, IReadOnlyList<ServiceDescriptor>>? observeHostServices = null,
+        string? sourceTimeZone = null)
     {
         ArgumentNullException.ThrowIfNull(wiring);
         var runId = Guid.NewGuid().ToString("N");
@@ -88,7 +94,7 @@ internal sealed class MigrationComposition : IAsyncDisposable
             keepAlive.Open();
 
             var assemblies = ComposedAssemblies();
-            var (layers, facts) = Configure(command, wiring, assemblies, connectionString, new RunFolders(runFolder, workflows, activities));
+            var (layers, facts) = Configure(command, wiring, assemblies, connectionString, new RunFolders(runFolder, workflows, activities), sourceTimeZone);
             listedFeatures = facts.Features;
 
             var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
@@ -224,7 +230,8 @@ internal sealed class MigrationComposition : IAsyncDisposable
         HostWiring wiring,
         IReadOnlyList<Assembly> assemblies,
         string connectionString,
-        RunFolders folders)
+        RunFolders folders,
+        string? sourceTimeZone)
     {
         // 1. The host's layers behind the key filter. inventory reads only the committed files.
         // The raw layers are read once and disposed, so their file watchers do not outlive the run.
@@ -282,6 +289,12 @@ internal sealed class MigrationComposition : IAsyncDisposable
             overrides[$"{featuresPath}:Tasks:StartupTasksOnly"] = "true";
         if (listed.Contains(Locking))
             overrides[$"{featuresPath}:{Locking}:LocksFolderPath"] = Path.Combine(folders.Root, "locks");
+        // --source-time-zone: a converter setting, so it goes to the CLI's own Elsa3Mapping feature in this run's layer only.
+        if (sourceTimeZone is not null)
+        {
+            overrides[$"{featuresPath}:{Elsa3Mapping}:DateInterpretation"] = "SourceTimeZone";
+            overrides[$"{featuresPath}:{Elsa3Mapping}:SourceTimeZone"] = sourceTimeZone;
+        }
 
         var settingKeys = composed.AsEnumerable()
             .Where(setting => setting.Value is not null && IsRecordedKey(setting.Key, shellName))

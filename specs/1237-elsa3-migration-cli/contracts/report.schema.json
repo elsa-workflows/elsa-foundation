@@ -61,6 +61,10 @@
       "properties": {
         "allVersions": {
           "type": "boolean"
+        },
+        "sourceTimeZone": {
+          "type": "string",
+          "description": "The IANA time zone given with --source-time-zone; absent when the run used the converter's own date interpretation."
         }
       }
     },

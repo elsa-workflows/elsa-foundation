@@ -74,7 +74,7 @@ internal static class ReportBuilder
             input.Command,
             byCategory.MustFix + byCategory.Reconsider > 0 ? 1 : 0,
             Redacted: true,
-            new ReportOptions(input.AllVersions),
+            new ReportOptions(input.AllVersions, input.SourceTimeZone),
             summary,
             BuildComponents(definitions),
             definitions,
