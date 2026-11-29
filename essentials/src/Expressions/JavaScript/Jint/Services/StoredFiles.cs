@@ -19,21 +19,21 @@ internal static class StoredFiles
     {
         if (element.ValueKind != JsonValueKind.Object)
             return false;
-        var count = 0;
+        // Each of the five members exactly once: JSON allows a repeated key, which must not stand in for a missing one.
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in element.EnumerateObject())
         {
-            count++;
             var fits = property.Name switch
             {
                 "name" or "fileName" or "contentType" or ContentMember => property.Value.ValueKind == JsonValueKind.String,
                 "length" => property.Value.ValueKind == JsonValueKind.Number,
                 _ => false
             };
-            if (!fits)
+            if (!fits || !seen.Add(property.Name))
                 return false;
         }
 
-        return count == 5;
+        return seen.Count == 5;
     }
 
     /// <summary>Whether <paramref name="element"/> is or holds an object of the stored File shape.</summary>

@@ -176,6 +176,18 @@ public sealed class ScriptFileProjectionTests
     }
 
     [Fact]
+    public async Task A_repeated_key_does_not_make_an_object_a_file()
+    {
+        // Five members, but "name" twice and no content: plain JSON, so the script sees all of it and fileToBytes refuses it.
+        const string repeated = """{"name":"a","name":"b","fileName":"x.txt","contentType":"text/plain","length":1}""";
+
+        var (session, result) = await RunAsync("variables.upload.fileName = 'y'; try { fileToBytes(variables.upload); return 'no'; } catch (e) { return 'refused'; }", value: repeated);
+
+        Assert.Equal("refused", result!.Value.GetString());
+        Assert.Equal("y", Assert.Single(session.Writes).Value!.Value.GetProperty("fileName").GetString());
+    }
+
+    [Fact]
     public async Task FileToBytes_fails_on_content_that_is_not_base64()
     {
         const string broken = """{"name":"doc","fileName":"a.txt","contentType":"text/plain","length":1,"content":"not base64!"}""";
