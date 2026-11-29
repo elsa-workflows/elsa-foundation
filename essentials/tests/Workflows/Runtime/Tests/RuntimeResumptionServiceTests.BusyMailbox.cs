@@ -51,6 +51,7 @@ public sealed partial class RuntimeResumptionServiceTests
             Assert.Equal(
                 [("wfexec-other", RuntimeResumptionDispatchOutcome.Accepted), ("wfexec-root", RuntimeResumptionDispatchOutcome.Deferred)],
                 sweep.Dispatches.Select(dispatch => (dispatch.WorkflowExecutionId, dispatch.Outcome)).Order());
+            Assert.Equal(RuntimeResumptionService.MailboxBusyFailure, sweep.Dispatches.Single(dispatch => dispatch.WorkflowExecutionId == "wfexec-root").Failure);
         }
         Assert.Equal(["start"], executor.Processed.Where(envelope => envelope.WorkflowExecutionId == "wfexec-root").Select(envelope => envelope.EnvelopeId));
 
@@ -84,24 +85,43 @@ public sealed partial class RuntimeResumptionServiceTests
         Assert.Equal(("wfexec-reclaimed", RuntimeResumptionDispatchOutcome.Accepted), (dispatch.WorkflowExecutionId, dispatch.Outcome));
     }
 
-    /// <summary>A caller that may wait still queues behind the running turn, unchanged (#6232).</summary>
+    /// <summary>
+    /// A busy deferral re-drove nothing, so a sourced candidate (a departed host's reclaimed execution) stays listed
+    /// rather than being settled behind another turn and left to wait for its lease to time out (#6232).
+    /// </summary>
     [Fact]
-    public async Task EnqueueAsync_WaitsForTheRunningTurnUnlessAskedToDefer()
+    public async Task SweepAsync_KeepsASourcedCandidateListedWhileItsMailboxIsBusy()
     {
-        var executor = new MailboxHoldingExecutor("wfexec-held");
-        var agent = await new InProcessWorkflowExecutionActorProvider(executor).GetAgentAsync(Activation("wfexec-held"));
-        var running = agent.EnqueueAsync(Envelope("wfexec-held", "first")).AsTask();
+        var executor = new MailboxHoldingExecutor("wfexec-reclaimed");
+        var agents = new InProcessWorkflowExecutionActorProvider(executor);
+        var source = new FakeCandidateSource(NewCandidate("wfexec-reclaimed"));
+        var service = new RuntimeResumptionService(
+            new FakeOutboxProcessor(),
+            new FakeWorkQueue(),
+            new FakeRecoveryScanner(),
+            agents,
+            new ShortRuntimeExecutionIdGenerator(),
+            new FakeTimeProvider(Now),
+            new InMemoryWorkflowExecutionStateStore(),
+            OpenPauseGate(),
+            new RuntimeResumptionDiscoveryStateStore(),
+            new InMemoryExecutionLivenessStateStore(),
+            recoveryCandidateSources: [source]);
+        var turn = (await agents.GetAgentAsync(Activation("wfexec-reclaimed"))).EnqueueAsync(Envelope("wfexec-reclaimed", "alteration")).AsTask();
         await executor.Holding;
 
-        var deferred = await agent.EnqueueAsync(Envelope("wfexec-held", "deferred"), new WorkflowExecutionCommandDispatchOptions { DeferWhenBusy = true });
-        var waiting = agent.EnqueueAsync(Envelope("wfexec-held", "waiting")).AsTask();
+        var whileBusy = await service.SweepAsync(new RuntimeResumptionSweepRequest()).AsTask().WaitAsync(SweepDeadline);
 
-        Assert.Equal(WorkflowExecutionCommandDispatchStatus.Deferred, deferred.Status);
-        Assert.False(waiting.IsCompleted);
+        Assert.Equal(RuntimeResumptionDispatchOutcome.Deferred, Assert.Single(whileBusy.Dispatches).Outcome);
+        Assert.Empty(source.Settled);
+        Assert.Equal(["wfexec-reclaimed"], source.Listed);
+
         executor.Release();
-        Assert.Equal(WorkflowExecutionCommandDispatchStatus.Accepted, (await waiting.WaitAsync(SweepDeadline)).Status);
-        await running.WaitAsync(SweepDeadline);
-        Assert.Equal(["first", "waiting"], executor.Processed.Select(envelope => envelope.EnvelopeId));
+        await turn.WaitAsync(SweepDeadline);
+        var afterTurn = await service.SweepAsync(new RuntimeResumptionSweepRequest()).AsTask().WaitAsync(SweepDeadline);
+
+        Assert.Equal(RuntimeResumptionDispatchOutcome.Accepted, Assert.Single(afterTurn.Dispatches).Outcome);
+        Assert.Equal(["wfexec-reclaimed"], source.Settled);
     }
 
     private static WorkflowExecutionActorActivationRequest Activation(string workflowExecutionId) =>
