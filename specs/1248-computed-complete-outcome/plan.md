@@ -34,7 +34,7 @@ computes its outcome when the input is bound to anything but an absent or null l
 an unset input as a null literal); an expression evaluating to null still computes `done`.
 
 **D-2 Publish** (`GraphActivityProvider`). A Complete with `computedOutcome` set: with `outcome`/`outcomes` also set →
-`activity.graph.complete.outcome-conflict`; bound to a literal (`Literal` or `Object` expression type) →
+`activity.graph.complete.outcome-conflict`; bound to a literal (`Literal`, `Object` or `Default` expression type) or to a blank value →
 `activity.graph.complete.computed-outcome-expression-required`; otherwise it reaches every emitted outcome, so
 `outcome-mapping-required` is satisfied, and the descriptor's `completeOutcomes` routes list every emitted outcome.
 
@@ -56,7 +56,7 @@ workflow it becomes `computedOutcome` (the property conversion lowers it like an
 
 **D-6 `finish`** (coordinator 2026-11-29: take the expression, throw on a malformed value). The compiler accepts an expression on `finish`'s outcome, typed as
 the expression declares (`Any` for a converted script) and nullable; the literal check applies to literals only. The
-executor materializes it: null → `Done`, a non-empty string → that outcome, anything else throws a clear message, which
+executor materializes it: null → `Done`, a non-empty string or a one-element list of one → that outcome, anything else throws a clear message, which
 poisons the work item (a retryable incident). An intrinsic fault path is rejected (spec option C).
 
 ## Project Structure

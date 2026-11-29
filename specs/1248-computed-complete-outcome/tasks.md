@@ -27,4 +27,4 @@
 - [X] T012 Live Studio check (Migration host + Essentials Studio): the generic editor shows "Computed outcome" with its description, switches to JavaScript, keeps `'done'` after a reload, and the activity publishes 1.0.0; no Studio change needed (FR-007)
 - [X] T013 Native kernel follow-up #6279; the kernel already refuses the input by name (MappingRefusalTests)
 - [X] T014 Docs (FR-011)
-- [ ] T015 Full affected suites; review loop; Status: Implemented
+- [X] T015 Affected suites green; review loop converged in round 3; Status: Implemented

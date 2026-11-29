@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Issue #6273, part of initiative #3052. The S-15 JTest corpus (PR #5662) has a reusable Elsa 3 workflow whose
 Complete takes its outcome from an expression. The converter refuses it, which blocks the workflow, its caller and their
@@ -83,7 +83,7 @@ run follows the port the value names.
 
 1. **Given** the expression returns `"escalate"` (not declared), `"Approve"` (wrong letter case) or `" approve"`,
    **When** it runs, **Then** the reusable activity faults at its boundary. The fault names the Complete, the value and
-   the declared outcomes `Done`, `approve`, `refer`, `reject`. No caller path after the activity runs.
+   the declared outcomes `approve`, `Done`, `refer`, `reject` (listed by reference key). No caller path after the activity runs.
 2. **Given** the expression returns `["approve", "escalate"]`, **When** it runs, **Then** it faults the same way.
 3. **Given** the expression returns `""`, `[]`, `["approve", 1]`, `42`, `true` or an object, **When** it runs,
    **Then** the Complete faults, naming itself and the value. (Elsa 3 completed with `Done` for a number, a Boolean or
@@ -115,8 +115,8 @@ is accepted.
 4. **Given** the expression returns `""`, `["Approved", "Rejected"]`, `[]`, `[1]`, a number, a Boolean or an object,
    **When** it runs, **Then** the run
    stops at an incident on the finish node whose message names it, the value, and that `finish` takes one outcome name.
-5. **Given** the Complete is not in the root flowchart, **When** converted, **Then** it is refused as a literal Complete
-   there is refused today.
+5. **Given** the Complete is not in the root flowchart, **When** converted, **Then** it is refused, as a literal Complete
+   outside the root flowchart is refused today.
 
 ### User Story 5 - An Elsa 4 author sets an outcome expression in Studio (Priority: P2)
 
@@ -139,7 +139,8 @@ is accepted.
   retryable input-failure incident.
 - **Native kernel host** (Actor Foundation, the Workbench's opt-in Core Preview). Its Complete takes one literal outcome
   today (no list either), and it refuses a Complete input it does not model, naming the node and the input. A computed
-  Complete is refused there the same way; support is follow-up #6279. The Migration host and the default Workbench run
+  Complete is refused there the same way, and so is a `finish` with an outcome expression ("needs a literal, non-blank
+  'outcome'"); support is follow-up #6279. The Migration host and the default Workbench run
   the classic runtime.
 - **Elsa 3 Liquid or C# outcome expressions.** They stay refused, as every non-JavaScript expression is.
 
