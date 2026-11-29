@@ -841,6 +841,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             return CheckHttpResponseHeaders(context, propertyName, value);
         if (rule.Contract == Elsa3ValueContract.DispatchInputs)
             return CheckDispatchInputs(context, rule, propertyName, value);
+        if (rule.Contract == Elsa3ValueContract.HttpEndpointMethods)
+            return CheckHttpEndpointMethods(context, propertyName, value);
         if (CheckFocusedContract(context, rule, propertyName, value, out var focused))
             return focused;
         if (!Elsa3TypedValues.IsBound(value))

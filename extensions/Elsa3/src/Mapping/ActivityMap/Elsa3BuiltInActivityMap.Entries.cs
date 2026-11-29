@@ -138,7 +138,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
         Catalog("HttpEndpoint", Http + "HttpEndpoint",
             [
                 Narrow("Path", "Path", Elsa3ValueContract.LiteralOnly) with { OnNull = NullRefused("Elsa 3 cannot route an endpoint without a path.") },
-                Carry("SupportedMethods", "SupportedMethods") with { OnNull = NullAsNull },
+                Narrow("SupportedMethods", "SupportedMethods", Elsa3ValueContract.HttpEndpointMethods) with { OnNull = NullAsNull },
                 Carry("Authorize", "Authorize") with { OnNull = NullUnbound },
                 Carry("Policy", "Policy") with { OnNull = NullAsNull },
                 Carry("RequestTimeout", "RequestTimeout") with { OnNull = NullAsNull },
