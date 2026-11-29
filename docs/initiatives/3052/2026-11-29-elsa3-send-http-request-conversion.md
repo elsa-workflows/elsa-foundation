@@ -276,7 +276,7 @@ already emits `[200]` when the member is absent or null.
 **Faithful mapping:**
 
 - `Object` syntax with static JSON (items as numbers or numeric strings): treat as literal and normalize to
-  `[201, 409]`. Elsa 3 deserialized that JSON to `Int32[]` without evaluating anything. Done by the status-code fix.
+  `[201, 409]`. Elsa 3 read that JSON into the member's `ICollection<int>` without evaluating anything. Done by the status-code fix.
 - Cleared list: no exact counterpart. Elsa 4 cannot express "every response, one branch" without codes: `Failed` also
   carries transport failures, which Elsa 3 sent to `Failed to connect`. Listing all codes is not practical.
 - Computed list: no counterpart; Elsa 4 fixes the outcome ports when it publishes.
@@ -304,6 +304,11 @@ type:
 | `text/plain`, `text/html` | the text | the text |
 | anything else | an `HttpFile` (stream, filename, content type) | an `HttpFile` |
 | empty body | `null` | `null` |
+
+Elsa 3 returns `null` when `ContentLength` is not positive (`HasContent`). It sends with the default
+`HttpCompletionOption.ResponseContentRead`, so the body is buffered, and .NET computes `ContentLength` from the buffer
+when the response carries no Content-Length header (chunked or decompressed responses). So `null` should mean an empty
+body in practice; this was not checked by running it, and the spec's tests should include a chunked JSON response.
 
 Elsa 4 has no `ParsedContent`. It returns `ResponseBody`, the body as text, marked as formatted content. A downstream
 binding (an input, or a capture into a variable) can ask for a conversion: `{ "mode": "Json" }` parses formatted
@@ -393,8 +398,9 @@ behaves as Elsa 3's header did. The connection still wins when bound. Fold `Auth
 - literal authorization: refused (option B in the decision below), so it is not folded;
 - script authorization, with literal or script headers: one script that adds the header only when the value is not
   blank, as Elsa 3 did (`if (!string.IsNullOrWhiteSpace(authorization))`):
-  Elsa 4 parses an input expression as one parenthesized expression (`PreparedJavaScript` wraps it in `( … )`), so
-  the fold must itself be one expression. Each Elsa 3 body is first lowered in Expression mode, as the lowerer lowers
+  Elsa 4 wraps an expression-shaped input in `( … )` and runs any other text as a statement body
+  (`PreparedJavaScript`); the converter's Expression mode requires one expression
+  (`Elsa3ExpressionRewriter.CheckStrictMode`), so the fold must itself be one expression. Each Elsa 3 body is first lowered in Expression mode, as the lowerer lowers
   input expressions (accessors rewritten, a body with a top-level `return` already wrapped as an immediately invoked
   function), so each lowered part is already an expression. They are then combined in one immediately invoked
   function, for example
