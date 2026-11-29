@@ -2118,6 +2118,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         if (property.Expression is null ||
             !property.Expression.Type.Equals("Literal", StringComparison.OrdinalIgnoreCase) ||
             !SimpleName(declared.Alias).Equals("String", StringComparison.OrdinalIgnoreCase) ||
+            declared.CollectionKind != CollectionKind.Single ||
             member.CollectionKind != CollectionKind.Single)
             return TypesMatch(declared, member);
 

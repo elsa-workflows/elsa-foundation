@@ -51,6 +51,18 @@ public sealed class Elsa3ArrayDeclarationTests
         Assert.Contains("declares type 'Int32[]', but the target member requires 'List<String>'", diagnostic.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_string_array_literal_is_not_parsed_into_a_scalar_member()
+    {
+        var endpoint = Activity("endpoint", "Elsa.HttpEndpoint",
+            ("path", Literal("/orders")), ("requestTimeout", Literal("00:00:05", "String[]")));
+        endpoint.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
+
+        var result = await ConvertAsync(Sequence("root", endpoint));
+
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.IncompatibleValue);
+    }
+
     private static Task<Elsa3MigrationResult<Elsa3ConvertedDefinition>> ConvertAsync(Elsa3Activity root) =>
         ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root));
 }
