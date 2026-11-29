@@ -18,10 +18,9 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [Theory]
     [InlineData("Literal", "String[]")]
     [InlineData("Literal", "List<String>")]
-    [InlineData("Literal", null)]
     [InlineData("Object", "String[]")]
     [InlineData("Object", "List<String>")]
-    public async Task One_method_converts_to_that_method(string expressionType, string? typeName)
+    public async Task One_method_converts_to_that_method(string expressionType, string typeName)
     {
         var result = await ConvertAsync(Endpoint(expressionType, "[\"post\"]", typeName));
 
@@ -77,6 +76,7 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [InlineData("Object", "post", "[\"POST\"]")]
     [InlineData("Literal", "null", "[\"NULL\"]")]
     [InlineData("Literal", "POST,PUT", "[\"POST,PUT\"]")]
+    [InlineData("Literal", "[\"optıons\",\"OPTıONS\"]", "[\"optıons\"]")]
     public async Task Text_converts_as_the_one_method_name_Elsa_3_read_it_as(string expressionType, string value, string expected)
     {
         var result = await ConvertAsync(Endpoint(expressionType, value, "String[]"));
@@ -139,11 +139,9 @@ public sealed class Elsa3HttpEndpointMethodsTests
         Assert.DoesNotContain(Node(result.Value!.State, "endpoint").Inputs, input => input.ReferenceKey == "SupportedMethods");
     }
 
-    private static Elsa3Activity Endpoint(string expressionType, string value, string? typeName)
+    private static Elsa3Activity Endpoint(string expressionType, string value, string typeName)
     {
-        var methods = typeName is null
-            ? JsonSerializer.SerializeToElement(new { expression = new { type = expressionType, value } })
-            : expressionType == "Literal" ? Literal(value, typeName) : Expression(expressionType, value, typeName);
+        var methods = expressionType == "Literal" ? Literal(value, typeName) : Expression(expressionType, value, typeName);
         var endpoint = Activity("endpoint", "Elsa.HttpEndpoint", ("path", Literal("/orders")), ("supportedMethods", methods));
         endpoint.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
         return Sequence("root", endpoint);

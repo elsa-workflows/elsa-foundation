@@ -18,7 +18,8 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// Elsa 3 routed no request for an empty list or a name with surrounding spaces, while Elsa 4 would route GET or the
     /// trimmed name, so those are refused. Any other name converts as written: a name no request uses, such as
     /// <c>POST,PUT</c>, routes nothing in either. A computed list is refused on a start endpoint, whose methods Elsa 4 fixes when the workflow is published;
-    /// a mid-flow endpoint evaluates it at run time in both, so it is carried.
+    /// a mid-flow endpoint evaluates it at run time in both, so it is carried. Its run-time value is not checked: an empty
+    /// list there routes nothing in Elsa 3 and GET in Elsa 4, as the literal refusals below describe.
     /// </summary>
     private static JsonElement? CheckHttpEndpointMethods(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
@@ -85,6 +86,7 @@ internal sealed partial class Elsa3ActivityNormalizer
             return MethodList.NotAList;
 
         var names = new List<string>();
+        var routed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in array)
         {
             if (item is not JsonValue element || element.GetValueKind() != JsonValueKind.String)
@@ -94,8 +96,11 @@ internal sealed partial class Elsa3ActivityNormalizer
                 continue;
             if (name.Trim().Length != name.Length)
                 return MethodList.Padded;
-            if (!names.Contains(name, StringComparer.OrdinalIgnoreCase))
-                names.Add(name.ToUpperInvariant());
+            // Both versions route a method by its invariant lower case, so that decides duplicates. An ASCII name is shown
+            // upper-cased, as Elsa 4 lists methods; any other is kept as written, since upper-casing could map it onto
+            // a real method (a dotless i in OPTIONS).
+            if (routed.Add(name.ToLowerInvariant()))
+                names.Add(name.All(char.IsAscii) ? name.ToUpperInvariant() : name);
         }
 
         methods = names;

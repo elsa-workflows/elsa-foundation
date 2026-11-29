@@ -180,7 +180,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     input,
                     property,
                     Elsa3ImportDiagnosticCodes.IncompatibleValue,
-                    $"Property '{property.PropertyName}' declares type '{ReadNormalizedType(property.Value).ToDisplayString()}', but the target member requires '{property.InputContract.Type.ToDisplayString()}'.",
+                    $"Property '{property.PropertyName}' declares type '{DeclaredTypeName(property.Value)}', but the target member requires '{property.InputContract.Type.ToDisplayString()}'.",
                     "Change the Elsa 3 typed value to the target activity member type before import.",
                     $"{property.JsonPath}.typeName",
                     property.MemoryReferenceId));
@@ -1957,6 +1957,10 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         var declared = ReadType(value);
         return Elsa3TypeShapes.GetValueOrDefault(declared.Alias) ?? declared;
     }
+
+    /// <summary>The declared Elsa 3 type as the author wrote it, with array syntax spelled out (<c>String[]</c>).</summary>
+    private static string DeclaredTypeName(JsonElement value) =>
+        ReadNormalizedType(value) is { CollectionKind: CollectionKind.Array } array ? array.ToDisplayString() : ReadType(value).Alias;
 
     private static readonly IReadOnlyDictionary<string, TypeReference> Elsa3TypeShapes = new Dictionary<string, TypeReference>(StringComparer.Ordinal)
     {
