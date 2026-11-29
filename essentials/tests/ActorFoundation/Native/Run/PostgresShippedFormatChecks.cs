@@ -390,6 +390,21 @@ internal static class PostgresShippedFormatChecks
             await context.Database.ExecuteSqlRawAsync("""
                 DROP INDEX "IX_FoundationRootInbox_Inspectable";
                 ALTER INDEX "ShippedInspectable" RENAME TO "IX_FoundationRootInbox_Inspectable";
+                ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata;
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an inactive Park projection");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_park_metadata;
+                ALTER TABLE "Messages" DISABLE TRIGGER kernel_root_self_insert;
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an inactive private-inbox trigger");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "Messages" ENABLE TRIGGER kernel_root_self_insert;
+                ALTER TABLE "FoundationRootChildCascades" RENAME TO "HiddenChildCascades";
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an incomplete physical root source");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "HiddenChildCascades" RENAME TO "FoundationRootChildCascades";
                 DELETE FROM "FoundationPublicEventHost";
                 """, token);
             await RequireStartupRefusalAsync("same-version startup without configuration refuses a missing Event host singleton");

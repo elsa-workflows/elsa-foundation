@@ -104,10 +104,11 @@ public sealed partial class EfStore
         await RequirePreviewInstallSchemaAsync(db, token);
         var version = await ReadWorkflowHistoryVersionAsync(db, token)
             ?? throw new StoreFormatException("The shipped workflow history format marker is missing.");
-        await VerifyRootWorkflowHistoryAsync(db, version, token);
+        await VerifyRootWorkflowHistoryAsync(db, version, token, verifyActorList: true);
         await PostgresRootAdmission.VerifyInstalledShippedRootAsync(db, token);
         // The catalog comparisons rendered transient definitions. Leave the installed store untouched.
         await transaction.RollbackAsync(token);
+        await PostgresRootAdmission.RequirePublicEventHostAsync(db, db.PublicEventHost, token);
         return true;
     }
 
@@ -116,20 +117,22 @@ public sealed partial class EfStore
             SELECT "Version" AS "Value" FROM "FoundationWorkflowHistoryFormat" WHERE "Singleton"
             """).SingleOrDefaultAsync(token);
 
-    private static async Task VerifyRootWorkflowHistoryAsync(KernelDb db, int version, CancellationToken token)
+    private static async Task VerifyRootWorkflowHistoryAsync(KernelDb db, int version, CancellationToken token, bool verifyActorList = false)
     {
         RequireHistoryVersion(version, WorkflowHistoryVersion(db));
-        await RequireRootWorkflowHistorySourceAsync(db, installed: true, token);
+        await RequireRootWorkflowHistorySourceAsync(db, installed: true, token, verifyActorList);
         if (db.UsesRootTerminalOutput) await RequirePostgresRootTerminalOutputSchemaAsync(db, token);
         if (db.UsesRootSequencedJournal) await RequirePostgresSequencedJournalAsync(db, token);
         if (db.UsesRootPlayback) await RequirePostgresPlaybackAsync(db, token);
     }
 
-    private static async Task RequireRootWorkflowHistorySourceAsync(KernelDb db, bool installed, CancellationToken token)
+    private static async Task RequireRootWorkflowHistorySourceAsync(KernelDb db, bool installed, CancellationToken token,
+        bool verifyActorList = false)
     {
-        // History reads the actor's own list row, so it requires the projector of this profile and not the Park metadata.
+        // A replica also reads Park metadata through the actor list. History's own install only requires its projector.
         var projection = ActorListProjection.Of(db);
         var required = installed ? projection.WorkflowHistoryTriggers : projection.SourceTriggers;
+        if (verifyActorList) required = required.Union(projection.ListTriggers).ToArray();
         if (!await db.Database.SqlQuery<bool>($"""
             SELECT to_regclass('"FoundationActorList"') IS NOT NULL
                 AND (NOT {installed} OR to_regclass('"FoundationWorkflowHistory"') IS NOT NULL)
