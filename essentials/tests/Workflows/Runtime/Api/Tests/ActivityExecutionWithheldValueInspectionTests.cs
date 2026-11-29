@@ -68,7 +68,7 @@ public sealed class ActivityExecutionWithheldValueInspectionTests
 
         var view = await ViewAsync(canInspectSensitiveValues: true, canResolve: true);
         var input = Assert.Single(view.ValueSnapshots);
-        var read = await Reader(canResolve: true).ReadAsync(WorkflowExecutionId, ActivityExecutionId, input.EvidenceId, default);
+        var read = await Reader(canResolve: true).ReadAsync(WorkflowExecutionId, ActivityExecutionId, input.EvidenceId, ValueFormat.Snapshot, default);
 
         Assert.Equal("unavailable", input.CaptureState);
         Assert.Equal("unavailable", input.AccessState);

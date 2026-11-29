@@ -290,7 +290,7 @@ internal sealed class WorkflowRunInspection(
             case "resolutionAvailable" when payloads is null:
                 return Value(WorkflowRunValueDisclosure.Unavailable, WorkflowRunUnavailableReason.Unsupported);
             case "resolutionAvailable":
-                var read = await payloads!.ReadAsync(execution.WorkflowExecutionId, execution.ActivityExecutionId, snapshot.EvidenceId, cancellationToken);
+                var read = await payloads!.ReadAsync(execution.WorkflowExecutionId, execution.ActivityExecutionId, snapshot.EvidenceId, Requests.ValueFormat.Snapshot, cancellationToken);
                 return read.Outcome switch
                 {
                     ActivityExecutionValuePayloadReadOutcome.Resolved when read.Value is not null =>

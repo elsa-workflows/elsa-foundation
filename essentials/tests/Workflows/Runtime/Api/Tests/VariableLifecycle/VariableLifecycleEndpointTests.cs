@@ -35,6 +35,7 @@ public sealed class VariableLifecycleEndpointTests
     [InlineData(VariableWritePayloadOutcome.Denied, StatusCodes.Status403Forbidden)]
     [InlineData(VariableWritePayloadOutcome.NotFound, StatusCodes.Status404NotFound)]
     [InlineData(VariableWritePayloadOutcome.Unavailable, StatusCodes.Status409Conflict)]
+    [InlineData(VariableWritePayloadOutcome.Incomplete, StatusCodes.Status409Conflict)]
     public async Task A_payload_read_that_releases_nothing_answers_with_its_problem(VariableWritePayloadOutcome outcome, int status)
     {
         var endpoint = new GetVariableWritePayloadEndpoint(new Fixed(payload: new VariableWritePayloadResult(outcome, null)));
@@ -44,6 +45,14 @@ public sealed class VariableLifecycleEndpointTests
         Assert.True(await new WorkflowsRuntimeFaultRenderer().TryWriteAsync(context, signal));
 
         Assert.Equal(status, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_unknown_payload_format_is_refused_before_the_read()
+    {
+        var endpoint = new GetVariableWritePayloadEndpoint(new Fixed(payload: new VariableWritePayloadResult(VariableWritePayloadOutcome.Unavailable, null)));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => endpoint.HandleAsync(new GetVariableWritePayload("a", "entry", Format: "xml"), default));
     }
 
     [Fact]
@@ -72,7 +81,7 @@ public sealed class VariableLifecycleEndpointTests
         public Task<InstanceComparisonResult> CompareAsync(string workflowExecutionId, string otherWorkflowExecutionId, CancellationToken cancellationToken) =>
             Task.FromResult(compare ?? InstanceComparisonResult.NotFound);
 
-        public Task<VariableWritePayloadResult> ReadPayloadAsync(string workflowExecutionId, string entryId, string? value, CancellationToken cancellationToken) =>
+        public Task<VariableWritePayloadResult> ReadPayloadAsync(string workflowExecutionId, string entryId, string? value, ValueFormat format, CancellationToken cancellationToken) =>
             Task.FromResult(payload ?? VariableWritePayloadResult.NotFound);
     }
 }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Models;
+using Elsa.Workflows.Runtime.Api.Requests;
 using Elsa.Workflows.Runtime.Api.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts.Alterations;
@@ -161,7 +162,7 @@ internal sealed class VariableLifecycleInspectionService(
             workflowExecutionId, otherWorkflowExecutionId, executable, true, null, divergence, variables, partial));
     }
 
-    public async Task<VariableWritePayloadResult> ReadPayloadAsync(string workflowExecutionId, string entryId, string? value, CancellationToken cancellationToken)
+    public async Task<VariableWritePayloadResult> ReadPayloadAsync(string workflowExecutionId, string entryId, string? value, ValueFormat format, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
         var which = value ?? PayloadValues.Written;
@@ -230,8 +231,21 @@ internal sealed class VariableLifecycleInspectionService(
             return VariableWritePayloadResult.Unavailable;
         }
 
+        string? releasedFormat = null;
+        // Spec 1249 (provisional): only a written value can be a diagnostic snapshot; it is released as its plain value
+        // only when complete. Overwritten and refused values are kept as written and pass unchanged.
+        if (format == ValueFormat.Plain && captureMode == nameof(RuntimePayloadCaptureMode.DiagnosticSnapshot))
+        {
+            if (!DiagnosticSnapshotPlainJson.TryConvert(released, out released))
+            {
+                await AuditAsync("unavailable");
+                return VariableWritePayloadResult.Incomplete;
+            }
+            releasedFormat = ValueFormats.PlainName;
+        }
+
         await AuditAsync("resolved");
-        return new VariableWritePayloadResult(VariableWritePayloadOutcome.Resolved, new VariableWritePayloadView(entryId, which, captureMode, released.Clone()));
+        return new VariableWritePayloadResult(VariableWritePayloadOutcome.Resolved, new VariableWritePayloadView(entryId, which, captureMode, released.Clone()) { Format = releasedFormat });
 
         ValueTask AuditAsync(string outcome) => auditSink.RecordAsync(new ActivityExecutionValuePayloadAuditRecord(
             workflowExecutionId, auditActivity, evidenceId, authorization.TenantScope, profile, auditSubject,
@@ -615,7 +629,7 @@ public interface IVariableLifecycleInspectionService
     Task<VariableWriteHistoryPageView?> ListWritesAsync(VariableWriteHistoryQuery query, CancellationToken cancellationToken);
     Task<JournalPageView?> ListJournalAsync(string workflowExecutionId, string? cursor, int? take, CancellationToken cancellationToken);
     Task<InstanceComparisonResult> CompareAsync(string workflowExecutionId, string otherWorkflowExecutionId, CancellationToken cancellationToken);
-    Task<VariableWritePayloadResult> ReadPayloadAsync(string workflowExecutionId, string entryId, string? value, CancellationToken cancellationToken);
+    Task<VariableWritePayloadResult> ReadPayloadAsync(string workflowExecutionId, string entryId, string? value, ValueFormat format, CancellationToken cancellationToken);
 }
 
 /// <summary>The write-history filters (FR-003) and page position.</summary>
@@ -647,7 +661,9 @@ public enum VariableWritePayloadOutcome
     Resolved,
     NotFound,
     Denied,
-    Unavailable
+    Unavailable,
+    /// <summary>The plain format was asked for, but the written snapshot is truncated or redacted (spec 1249).</summary>
+    Incomplete
 }
 
 public sealed record VariableWritePayloadResult(VariableWritePayloadOutcome Outcome, VariableWritePayloadView? Value)
@@ -655,4 +671,5 @@ public sealed record VariableWritePayloadResult(VariableWritePayloadOutcome Outc
     public static VariableWritePayloadResult NotFound { get; } = new(VariableWritePayloadOutcome.NotFound, null);
     public static VariableWritePayloadResult Denied { get; } = new(VariableWritePayloadOutcome.Denied, null);
     public static VariableWritePayloadResult Unavailable { get; } = new(VariableWritePayloadOutcome.Unavailable, null);
+    public static VariableWritePayloadResult Incomplete { get; } = new(VariableWritePayloadOutcome.Incomplete, null);
 }

@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Api.Requests;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Api.Contracts;
@@ -16,7 +17,7 @@ public sealed class ActivityExecutionValuePayloadReaderTests
     {
         var harness = await Harness.CreateAsync(canResolve: false);
 
-        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", default);
+        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Snapshot, default);
 
         Assert.Equal(ActivityExecutionValuePayloadReadOutcome.Denied, result.Outcome);
         var audit = Assert.Single(harness.Audit.Records);
@@ -31,7 +32,7 @@ public sealed class ActivityExecutionValuePayloadReaderTests
     {
         var harness = await Harness.CreateAsync(canResolve: true);
 
-        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", default);
+        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Snapshot, default);
 
         Assert.Equal(ActivityExecutionValuePayloadReadOutcome.Resolved, result.Outcome);
         Assert.Equal(42, result.Value!.Payload.GetInt32());
@@ -45,7 +46,7 @@ public sealed class ActivityExecutionValuePayloadReaderTests
         var authorization = new ChangingSubjectAuthorization("subject-before-grant", "");
         var harness = await Harness.CreateAsync(canResolve: true, authorization: authorization);
 
-        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", default);
+        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Snapshot, default);
 
         Assert.Equal(ActivityExecutionValuePayloadReadOutcome.Resolved, result.Outcome);
         Assert.Equal("subject-before-grant", Assert.Single(harness.Audit.Records).AuditSubject);
@@ -57,7 +58,7 @@ public sealed class ActivityExecutionValuePayloadReaderTests
     {
         var harness = await Harness.CreateAsync(canResolve: true, auditSubject: "");
 
-        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", default);
+        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Snapshot, default);
 
         Assert.Equal(ActivityExecutionValuePayloadReadOutcome.Denied, result.Outcome);
         Assert.Null(result.Value);
@@ -81,7 +82,7 @@ public sealed class ActivityExecutionValuePayloadReaderTests
             canInspect: canInspect,
             saveInspection: saveInspection);
 
-        var result = await harness.Reader.ReadAsync("wf", "outer", evidenceId, default);
+        var result = await harness.Reader.ReadAsync("wf", "outer", evidenceId, ValueFormat.Snapshot, default);
 
         Assert.Equal(ActivityExecutionValuePayloadReadOutcome.NotFound, result.Outcome);
         Assert.Null(result.Value);
@@ -100,7 +101,7 @@ public sealed class ActivityExecutionValuePayloadReaderTests
             captureMode: captureMode,
             includePayload: includePayload);
 
-        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", default);
+        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Snapshot, default);
 
         Assert.Equal(ActivityExecutionValuePayloadReadOutcome.Unavailable, result.Outcome);
         Assert.Null(result.Value);
@@ -115,7 +116,7 @@ public sealed class ActivityExecutionValuePayloadReaderTests
         await cancellation.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            harness.Reader.ReadAsync("wf", "outer", "value-1", cancellation.Token).AsTask());
+            harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Snapshot, cancellation.Token).AsTask());
 
         Assert.Empty(harness.Audit.Records);
     }
@@ -137,10 +138,82 @@ public sealed class ActivityExecutionValuePayloadReaderTests
             auditFailure: failure);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            harness.Reader.ReadAsync("wf", "outer", "value-1", default).AsTask());
+            harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Snapshot, default).AsTask());
 
         Assert.Same(failure, exception);
         Assert.Empty(harness.Audit.Records);
+    }
+
+    [Fact]
+    public async Task Plain_format_returns_a_complete_snapshot_as_its_value_and_audits_success()
+    {
+        var harness = await Harness.CreateAsync(
+            canResolve: true,
+            captureMode: RuntimePayloadCaptureMode.DiagnosticSnapshot,
+            payload: DefaultDiagnosticSnapshotFactory.Capture(Json("{\"itemCount\":3,\"items\":[\"a\",\"b\",\"c\"]}")));
+
+        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Plain, default);
+
+        Assert.Equal(ActivityExecutionValuePayloadReadOutcome.Resolved, result.Outcome);
+        Assert.Equal("{\"itemCount\":3,\"items\":[\"a\",\"b\",\"c\"]}", result.Value!.Payload.GetRawText());
+        Assert.Equal("plain", result.Value.Format);
+        Assert.Equal("DiagnosticSnapshot", result.Value.CaptureMode);
+        Assert.Equal("resolved", Assert.Single(harness.Audit.Records).Outcome);
+    }
+
+    [Fact]
+    public async Task Plain_format_refuses_an_incomplete_snapshot_and_audits_it_unavailable()
+    {
+        var harness = await Harness.CreateAsync(
+            canResolve: true,
+            captureMode: RuntimePayloadCaptureMode.DiagnosticSnapshot,
+            payload: DefaultDiagnosticSnapshotFactory.Capture(new string('x', 300)));
+
+        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Plain, default);
+
+        Assert.Equal(ActivityExecutionValuePayloadReadOutcome.Incomplete, result.Outcome);
+        Assert.Null(result.Value);
+        Assert.Equal("unavailable", Assert.Single(harness.Audit.Records).Outcome);
+    }
+
+    [Fact]
+    public async Task Snapshot_format_still_returns_the_tree_unchanged()
+    {
+        var tree = DefaultDiagnosticSnapshotFactory.Capture("hi");
+        var harness = await Harness.CreateAsync(canResolve: true, captureMode: RuntimePayloadCaptureMode.DiagnosticSnapshot, payload: tree);
+
+        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Snapshot, default);
+
+        Assert.Equal(tree.GetRawText(), result.Value!.Payload.GetRawText());
+        Assert.Null(result.Value.Format);
+    }
+
+    [Fact]
+    public async Task Plain_format_returns_a_full_payload_capture_unchanged()
+    {
+        var harness = await Harness.CreateAsync(canResolve: true);
+
+        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Plain, default);
+
+        Assert.Equal(42, result.Value!.Payload.GetInt32());
+        Assert.Null(result.Value.Format);
+    }
+
+    [Fact]
+    public async Task Plain_format_keeps_the_denied_outcome_and_audit()
+    {
+        var harness = await Harness.CreateAsync(canResolve: false, captureMode: RuntimePayloadCaptureMode.DiagnosticSnapshot, payload: DefaultDiagnosticSnapshotFactory.Capture("hi"));
+
+        var result = await harness.Reader.ReadAsync("wf", "outer", "value-1", ValueFormat.Plain, default);
+
+        Assert.Equal(ActivityExecutionValuePayloadReadOutcome.Denied, result.Outcome);
+        Assert.Equal("denied", Assert.Single(harness.Audit.Records).Outcome);
+    }
+
+    private static JsonElement Json(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
     }
 
     private sealed record Harness(
@@ -156,7 +229,8 @@ public sealed class ActivityExecutionValuePayloadReaderTests
             RuntimePayloadCaptureMode captureMode = RuntimePayloadCaptureMode.Payload,
             bool includePayload = true,
             Exception? auditFailure = null,
-            IActivityInspectionContextAsync? authorization = null)
+            IActivityInspectionContextAsync? authorization = null,
+            JsonElement? payload = null)
         {
             var workflows = new InMemoryWorkflowExecutionStateStore();
             var inspections = new InMemoryActivityExecutionInspectionStore();
@@ -192,7 +266,7 @@ public sealed class ActivityExecutionValuePayloadReaderTests
                         captureMode,
                         null,
                         DateTimeOffset.UnixEpoch,
-                        includePayload ? JsonSerializer.SerializeToElement(42) : null,
+                        includePayload ? payload ?? JsonSerializer.SerializeToElement(42) : null,
                         "captured",
                         false,
                         new Dictionary<string, string>(),

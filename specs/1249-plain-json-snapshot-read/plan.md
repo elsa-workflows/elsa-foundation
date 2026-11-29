@@ -77,8 +77,7 @@ the default response is unchanged.
 
 ### Capabilities
 
-`RuntimeApiCapabilities.StaticDeclaration` gains three feature ids on the existing routes:
-`activity-execution-value-payload-plain`, `workflow-instance-variable-write-payload-plain`, `workflow-instance-outputs-plain`.
+No capability id (spec FR-009): capability ids are stable and coarse-grained, the option is provisional.
 
 ### Docs
 
@@ -93,8 +92,10 @@ The Elsa 4 templates live on S-15's branch. The diff:
   input) or `outputs[name]` (subject output); output both. `elsa-activity-instance-find` passes them on.
 - `elsa-get-workflow-instance-variables`: list `/variables`, read each `payloadRef` with `format=plain`, save keyed by
   variable key.
-- `elsa-get-workflow-instance-input-output`: read the instance with `format=plain`, map `outputs.{name}.value` to
-  `output`. `input` stays unsupplied (no read).
+- `elsa-get-workflow-instance-input-output`: read the instance with `format=plain` and return its `outputs` as `output`.
+  JTest's JSONPath (RFC 9535) has no key selector and its `for` step does not iterate an object, so the template cannot
+  re-key the outputs: each output's plain value is under `.value` (`output.Result.value.message`). `input` stays
+  unsupplied (no read).
 
 ## Project Structure
 
@@ -108,5 +109,4 @@ Essentials/src/Workflows/Runtime/Api/
   Endpoints/ActivityExecutions/ValuePayload/Endpoint.cs, Instances/Get/Endpoint.cs, Instances/VariableLifecycle/Endpoints.cs
   Endpoints/RuntimeEndpointSignals.cs + problem renderer
   Models/WorkflowExecutionViews.cs, VariableLifecycleViews.cs
-  Capabilities/RuntimeApiCapabilities.cs
 ```

@@ -52,11 +52,14 @@ public sealed class WorkflowInstanceDetailsService(
         var outputProjections = RuntimeWorkflowOutputStateProjection
             .Project(await durableValueStateStore.ListAllDurableValueStatesAsync(request.WorkflowExecutionId, cancellationToken), payloadCapturePolicy)
             .ToArray();
+        var plain = ValueFormats.Parse(request.Format) == ValueFormat.Plain;
         var outputs = outputProjections.ToDictionary(
             output => output.Name,
-            output => canInspectSensitiveValues
-                ? WorkflowOutputView.From(output)
-                : WorkflowOutputView.Redacted(output.CapturedAt),
+            output => !canInspectSensitiveValues
+                ? WorkflowOutputView.Redacted(output.CapturedAt)
+                : plain
+                    ? WorkflowOutputView.Plain(output)
+                    : WorkflowOutputView.From(output),
             StringComparer.Ordinal);
 
         // Persistence mode + inspection granularity: prefer the mode the run recorded at start so an instance reports

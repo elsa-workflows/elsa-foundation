@@ -130,6 +130,27 @@ public sealed record WorkflowOutputView(
     public static WorkflowOutputView From(WorkflowOutputProjection projection) =>
         new(projection.Value, projection.IsRedacted, projection.RedactionReason, projection.CapturedAt) { CaptureMode = projection.CaptureMode?.ToString() };
 
+    /// <summary>
+    /// Spec 1249 (provisional): <c>true</c> when the plain format was asked for and this output's snapshot is truncated
+    /// or redacted, so <see cref="Value"/> is null; absent otherwise.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? SnapshotIncomplete { get; init; }
+
+    /// <summary>
+    /// Spec 1249 (provisional): the output with a diagnostic snapshot replaced by its plain value, or marked
+    /// <see cref="SnapshotIncomplete"/> when the snapshot is not complete. Redacted and full-payload outputs are unchanged.
+    /// </summary>
+    public static WorkflowOutputView Plain(WorkflowOutputProjection projection)
+    {
+        var view = From(projection);
+        if (projection.IsRedacted || projection.Value is not { } tree || projection.CaptureMode != RuntimePayloadCaptureMode.DiagnosticSnapshot)
+            return view;
+        return Services.DiagnosticSnapshotPlainJson.TryConvert(tree, out var plain)
+            ? view with { Value = plain }
+            : view with { Value = null, SnapshotIncomplete = true };
+    }
+
     public static WorkflowOutputView Redacted(DateTimeOffset capturedAt) =>
         new(null, true, "Caller is not authorized to inspect sensitive values.", capturedAt);
 }

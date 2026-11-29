@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Draft
+**Status**: Approved
 
 **Provisional**: yes. This read is replaced by the audited JSON read-back that the value-capture initiative (#5647)
 designs. It adds no persisted shape, no capture policy and no new permission, so replacing it removes only the option
@@ -133,8 +133,8 @@ An authorized caller reads a workflow instance with the plain format and gets ea
 - **FR-007**: The plain format MUST NOT change who may read, the outcomes denied, not found and unavailable, or the
   audit records of the reads it is added to. A refusal for incompleteness releases no value and is audited as `unavailable`, the outcome the read already uses for a 409.
 - **FR-008**: The plain format MUST NOT change what is captured or stored, nor any capture limit or policy.
-- **FR-009**: The service capabilities document MUST list the plain format on the reads that accept it, so a client can
-  discover it.
+- **FR-009**: The option adds no capability id. Capability ids are stable and coarse-grained (spec 220 FR-012), and this
+  provisional option is described by the API's OpenAPI document instead.
 - **FR-010**: The spec and the API description MUST say the format is provisional and replaced by the value-capture
   initiative's audited JSON read-back.
 

@@ -536,6 +536,33 @@ public sealed class RuntimeMinimalApiBehaviorTests
     }
 
     [Fact]
+    public async Task Value_payload_plain_format_reaches_the_reader_and_an_incomplete_snapshot_is_a_409_snapshotIncomplete()
+    {
+        // Spec 1249: the format query value binds to the read, and an incomplete snapshot answers with its own code.
+        string? seenFormat = "unset";
+        await using var host = await StartAsync(request =>
+        {
+            seenFormat = ((GetActivityExecutionValuePayload)request).Format;
+            return ActivityExecutionValuePayloadReadResult.Incomplete();
+        });
+
+        using var response = await host.Client.GetAsync(ValuePayloadPath + "?format=plain");
+
+        Assert.Equal("plain", seenFormat);
+        await AssertActivityProblemAsync(response, HttpStatusCode.Conflict, "snapshotIncomplete", "Captured value is not complete");
+    }
+
+    [Fact]
+    public async Task Value_payload_unknown_format_is_a_400()
+    {
+        await using var host = await StartAsync(_ => ActivityExecutionValuePayloadReadResult.Incomplete());
+
+        using var response = await host.Client.GetAsync(ValuePayloadPath + "?format=xml");
+
+        await AssertActivityProblemAsync(response, HttpStatusCode.BadRequest, "activity.request.invalid");
+    }
+
+    [Fact]
     public async Task Value_payload_resolution_returns_the_captured_json_and_rethrows_cancellation()
     {
         var value = new ActivityExecutionValuePayloadView("value-1", "Payload", JsonSerializer.SerializeToElement(new { answer = 42 }));
@@ -731,9 +758,10 @@ public sealed class RuntimeMinimalApiBehaviorTests
             string workflowExecutionId,
             string activityExecutionId,
             string evidenceId,
+            ValueFormat format,
             CancellationToken cancellationToken = default) =>
             ValueTask.FromResult((ActivityExecutionValuePayloadReadResult)behavior(
-                new GetActivityExecutionValuePayload(workflowExecutionId, activityExecutionId, evidenceId))!);
+                new GetActivityExecutionValuePayload(workflowExecutionId, activityExecutionId, evidenceId, format == ValueFormat.Plain ? ValueFormats.PlainName : null))!);
     }
 
     private sealed class AllowAuthenticationHandler(
