@@ -155,7 +155,11 @@ the shape). Then read the result:
 4. Mark the Elsa 3 built-ins: a storage driver or activity type whose type name starts with `Elsa.` (Elsa 3's own, such as
    `Elsa.SetVariable`), a storage driver whose type name before the comma is exactly `MemoryStorageDriver` (Elsa 3's Memory driver), and a
    JavaScript function that case 14 of the porting catalog lists as one Elsa 3 defined itself. Record their source as
-   `Elsa 3 built-in` and do not search for them.
+   `Elsa 3 built-in` and do not search for them. An activity type with no namespace that matches a reusable
+   workflow in the export (Elsa 3 names a workflow used as an activity after its name with each word
+   capitalised and the spaces removed, so `Acme - send invoice` is used as `Acme-SendInvoice`) is that workflow, not code: record its source as the
+   workflow's file, do not port it, and report the finding to the tool's maintainers, because the tool should have
+   resolved it.
 5. Ask for the folders or repositories of the Elsa 3 source (asking once per folder before searching it) and record
    them under `Elsa 3 source`. For each other component, run a focused search:
    - **an activity type** `Ns.Type`: a class named `Type` in namespace `Ns`; `[Activity("Ns"` on a class named `Type`
@@ -167,7 +171,9 @@ the shape). Then read the result:
      comma;
    - **a storage driver**: the namespace and class before the comma in its assembly-qualified name.
 6. Record each component's source location, or `not found`. For a component not found, ask for more source, or record
-   the user's decision to redesign or drop the definitions that use it.
+   the user's decision to redesign or drop the definitions that use it. A variable type whose findings are all Take
+   into account still converts, typed as any value; when it is not found, record the user's choice in Notes: keep
+   it untyped, or register the type in an Elsa 4 feature (case 16).
 7. Set `Stage: prepare`.
 
 ## Stage 2: prepare
