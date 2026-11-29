@@ -122,15 +122,17 @@ is accepted.
 ### Edge Cases
 
 - **A declared outcome whose name and reference key differ** (Elsa 3 `Done` → key `done`; an Elsa 4 author's outcome
-  with a display name). A value matches an emitted outcome by reference key first, then by name, both exactly.
+  with a display name). A value matches an emitted outcome by reference key first, then by name, both exactly. One
+  outcome's name may equal another's reference key (an Elsa 4 author can declare that); the reference key wins.
 - **Several values resolving to one outcome** (`["Done", "done"]`). The outcome is completed with once.
 - **A contract that does not emit `Done`** (an Elsa 4 author's choice). `null` then faults like any value that names no
   emitted outcome. Converted workflows always emit `Done`.
 - **The expression throws.** Elsa 4 handles it as it handles any input expression that throws: the run stops at a
   retryable input-failure incident.
-- **Native kernel host** (Actor Foundation). Its Complete takes one literal outcome today (no list either), and it
-  refuses a node it cannot run, naming it. An expression Complete or `finish` is refused there the same way; support is a
-  follow-up.
+- **Native kernel host** (Actor Foundation, the Workbench's opt-in Core Preview). Its Complete takes one literal outcome
+  today (no list either), and it refuses a Complete input it does not model, naming the node and the input. A computed
+  Complete is refused there the same way; support is follow-up #6279. The Migration host and the default Workbench run
+  the classic runtime.
 - **Elsa 3 Liquid or C# outcome expressions.** They stay refused, as every non-JavaScript expression is.
 
 ## Requirements *(mandatory)*
@@ -150,10 +152,16 @@ is accepted.
 - **FR-003**: At run time the value MUST map to outcomes as follows: `null` or `undefined` → the natural outcome `done`;
   a string → one outcome; a list whose items are all strings → those outcomes, duplicates dropped. Each string matches
   an emitted outcome by reference key, else by name, exactly (no trimming, letter case kept).
-- **FR-004**: Any other value MUST fault the Complete, before the boundary completes and before any caller path runs.
-  The fault message MUST name the Complete (its display name when it has one, and its node id), the value, and the
-  emitted outcomes. This covers a string matching no emitted outcome, `""`, an empty list, a list with a non-string
-  item, a number, a Boolean and an object. There is no cap on lists.
+- **FR-004**: Any other value MUST fault loudly, before the boundary completes and before any caller path runs, as an
+  activity fault (the workflow faults), not as a retryable poisoned work item, since retrying cannot change the value:
+  - a value that is no outcome (`""`, an empty list, a list with a non-string item, a number, a Boolean, an object)
+    faults the Complete (`activity.graph.complete.computed-outcome-invalid`), naming it and the value;
+  - a name that matches no emitted outcome faults the reusable activity at its boundary, the one place that knows the
+    declared outcomes (`activity.graph.complete.outcome-unknown`), naming the Complete, the value, the name and every
+    emitted outcome.
+  The Complete is named by its display name, else its node id in the reusable workflow's body, with its executable node
+  id. There is no cap on lists. Only a script that itself throws stays a retryable input-failure incident, as for any
+  input expression.
 - **FR-005**: Join analysis is unchanged: it already treats every activity as able to select several outcomes
   (ADR 0045 §6).
 
