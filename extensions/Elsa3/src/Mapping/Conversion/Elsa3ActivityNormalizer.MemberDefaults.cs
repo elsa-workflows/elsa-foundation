@@ -84,6 +84,8 @@ internal sealed partial class Elsa3ActivityNormalizer
                 ApplyNull(context, rule, absent, property, result, boundBy, "a defaulted empty input");
             return true;
         }
+        if (rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes && RefuseMisspelledStatusSyntax(context, property, source))
+            return true;
         if (IsLiteralNullInput(source))
         {
             if ((rule.OnLiteralNull ?? rule.OnNull) is { } literalNull)
@@ -123,16 +125,14 @@ internal sealed partial class Elsa3ActivityNormalizer
         switch (rule.Contract)
         {
             case Elsa3ValueContract.NonemptyHttpStatusCodes:
-                if (Elsa3TypedValues.TryGetExpression(value, out var statusSyntax, out _) &&
-                    statusSyntax is not ("Literal" or "Object" or "Json") &&
-                    (statusSyntax.Equals("Literal", StringComparison.OrdinalIgnoreCase) || statusSyntax.Equals("Object", StringComparison.OrdinalIgnoreCase) ||
-                     statusSyntax.Equals("Json", StringComparison.OrdinalIgnoreCase)))
-                    fitted = Outside($"has expression type '{statusSyntax}', which Elsa 3 does not recognise because its expression types are case-sensitive, so Elsa 3 ran the default [200]",
-                        "Spell the expression type as Elsa 3 does ('Literal' or 'Object') in the Elsa 3 workflow, and check which status codes the workflow should route on, before converting.");
+                if (RefuseMisspelledStatusSyntax(context, property, value))
+                    fitted = null;
                 else if (TryNonemptyStatusList(value) is { } codes)
                     fitted = Elsa3TypedValues.CreateLiteral(StatusListAlias, new JsonArray(codes.Select(code => (JsonNode?)JsonValue.Create(code)).ToArray()));
                 else
-                    fitted = Outside("must be a nonempty list of status codes that Elsa 3 reads as integers: a cleared list selects Done for every response in Elsa 3 but Failed for non-2xx responses in Elsa 4, an item Elsa 3 cannot read as an integer faults the activity, and an expression is not evaluated",
+                    fitted = Outside("is not a nonempty list of integer status codes in a 'Literal' (numbers) or 'Object' (numbers or quoted integers) value. " +
+                        "Elsa 4 routes on a fixed list of codes, which this value does not give: depending on its shape, Elsa 3 selected Done for every response " +
+                        "(a cleared list), faulted (items it could not read as integers), or decided the codes at run time (an expression)",
                         StatusListGuidance);
                 return true;
             case Elsa3ValueContract.PositiveLiteralTimeSpan:
@@ -172,6 +172,28 @@ internal sealed partial class Elsa3ActivityNormalizer
         context.Activity.AdditionalProperties.Any(p => StringComparer.OrdinalIgnoreCase.Equals(p.Key, "ContentType") &&
             p.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) &&
             !IsDefaultedInput(p.Value) && !IsLiteralNullInput(p.Value));
+
+    /// <summary>
+    /// #6306: Elsa 3 matches expression types case-sensitively, so a status list whose type is <c>literal</c> or
+    /// <c>object</c> deserialized to no input and ran with the default <c>[200]</c>, whatever value it holds (blank and
+    /// null included). Refused, reporting that, rather than read as the authored codes.
+    /// </summary>
+    private static bool RefuseMisspelledStatusSyntax(Elsa3RewriteContext context, string property, JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("expression", out var expression) ||
+            expression.ValueKind != JsonValueKind.Object || !expression.TryGetProperty("type", out var typeElement) ||
+            typeElement.ValueKind != JsonValueKind.String || typeElement.GetString() is not { } syntax ||
+            syntax is "Literal" or "Object" or "Json" ||
+            !(syntax.Equals("Literal", StringComparison.OrdinalIgnoreCase) || syntax.Equals("Object", StringComparison.OrdinalIgnoreCase) ||
+              syntax.Equals("Json", StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        context.Error(ValueOutsideContract,
+            $"Input '{property}' has expression type '{syntax}', which Elsa 3 does not recognise because its expression types are case-sensitive, so Elsa 3 ran the default [200].",
+            "Spell the expression type as Elsa 3 does ('Literal' or 'Object') in the Elsa 3 workflow, and check which status codes the workflow should route on, before converting.",
+            property);
+        return true;
+    }
 
     /// <summary>
     /// #6306: the distinct codes of a nonempty status list as Elsa 3.6 evaluated it, or null when it holds none or only an

@@ -102,13 +102,17 @@ public sealed class Elsa3HttpStatusOutcomeTests
         Assert.DoesNotContain("literally", edge.Guidance);
     }
 
-    [Fact]
-    public async Task A_lowercase_expression_type_is_refused_as_one_Elsa_3_ran_with_its_default()
+    [Theory]
+    [InlineData("""{ "typeName": "Int32[]", "expression": { "type": "literal", "value": "[200,404]" } }""")]
+    [InlineData("""{ "typeName": "Int32[]", "expression": { "type": "literal", "value": "" } }""")]
+    [InlineData("""{ "typeName": "Int32[]", "expression": { "type": "literal", "value": null } }""")]
+    [InlineData("""{ "typeName": "Int32[]", "expression": { "type": "object", "value": "[404]" } }""")]
+    public async Task A_lowercase_expression_type_is_refused_as_one_Elsa_3_ran_with_its_default(string list)
     {
-        var result = await ConvertAsync("""{ "typeName": "Int32[]", "expression": { "type": "literal", "value": "[200,404]" } }""", ("404", "missing"));
+        var result = await ConvertAsync(list, ("404", "missing"));
 
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
-        Assert.Contains("expression type 'literal'", error.Message);
+        Assert.Contains("expression type '", error.Message);
         Assert.Contains("ran the default [200]", error.Message);
     }
 
