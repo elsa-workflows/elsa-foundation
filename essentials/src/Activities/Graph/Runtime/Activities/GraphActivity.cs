@@ -572,7 +572,9 @@ public sealed class GraphActivity(
             !payload.TryGetProperty(GraphCompleteNotification.ComputedValuePayloadKey, out var value) ||
             value.ValueKind != JsonValueKind.String)
             return null;
-        var name = payload.TryGetProperty(GraphCompleteNotification.CompleteNamePayloadKey, out var display) && display.ValueKind == JsonValueKind.String
+        var name = payload.TryGetProperty(GraphCompleteNotification.CompleteNamePayloadKey, out var display) &&
+                   display.ValueKind == JsonValueKind.String &&
+                   !StringComparer.Ordinal.Equals(display.GetString(), notification.NotifyingChildExecutableNodeId)
             ? $"'{display.GetString()}' ({notification.NotifyingChildExecutableNodeId})"
             : $"'{notification.NotifyingChildExecutableNodeId}'";
         return (value.GetString()!, name);

@@ -21,6 +21,6 @@ internal static class GraphCompleteNotification
     /// </summary>
     public const string ComputedValuePayloadKey = "computedValue";
 
-    /// <summary>The <c>Complete</c> node's display name, when it has one, for the boundary's fault message.</summary>
+    /// <summary>The <c>Complete</c> node's display name, else its authored activity id, for the boundary's fault message.</summary>
     public const string CompleteNamePayloadKey = "completeName";
 }

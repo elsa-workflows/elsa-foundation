@@ -70,6 +70,9 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity
     /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
     private const string DisplayNameMetadataKey = "displayName";
 
+    /// <summary>The node metadata a placed node's invocation origin is carried under.</summary>
+    private const string InvocationOriginMetadataKey = "activity.invocationOrigin";
+
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {
         ArgumentNullException.ThrowIfNull(runtimeContext);
@@ -154,8 +157,7 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity
         if (computed is { } value)
         {
             payload[GraphCompleteNotification.ComputedValuePayloadKey] = value.ValueKind == JsonValueKind.Undefined ? "null" : value.GetRawText();
-            if (runtimeContext.ExecutableNode.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } name)
-                payload[GraphCompleteNotification.CompleteNamePayloadKey] = name;
+            payload[GraphCompleteNotification.CompleteNamePayloadKey] = Label(runtimeContext.ExecutableNode);
         }
         runtimeContext.RequestAncestorNotification(
             WellKnownRuntimeActivityConsumers.GraphActivity,
@@ -174,8 +176,34 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity
         node.InputBindings.TryGetValue(ComputedOutcomeInputKey, out var binding) &&
         (binding.Source != RuntimeInputBindingSource.Literal || binding.Literal?.Presence == ValuePresence.Present);
 
+    /// <summary>
+    /// The name an author knows the node by: its display name, else its node id in the reusable activity's body (the
+    /// innermost nested placement of its invocation origin; a placed node's executable id is derived, and its template
+    /// node id is the Complete activity's own root), else its authored activity id.
+    /// </summary>
+    private static string Label(ExecutableNode node)
+    {
+        if (node.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } name)
+            return name;
+        if (node.Metadata.GetValueOrDefault(InvocationOriginMetadataKey) is { Length: > 0 } origin)
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<ActivityInvocationOriginSegment[]>(origin)?
+                        .LastOrDefault(segment => segment.Kind == ActivityInvocationOriginSegmentKind.NestedPlacement) is { Id.Length: > 0 } placement)
+                    return placement.Id;
+            }
+            catch (JsonException)
+            {
+                // An unreadable origin names nothing; the authored id stands in.
+            }
+        }
+
+        return node.AuthoredActivityId;
+    }
+
     private static string Describe(ExecutableNode node) =>
-        node.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } name
-            ? $"'{name}' ({node.ExecutableNodeId})"
-            : $"'{node.ExecutableNodeId}'";
+        StringComparer.Ordinal.Equals(Label(node), node.ExecutableNodeId)
+            ? $"'{node.ExecutableNodeId}'"
+            : $"'{Label(node)}' ({node.ExecutableNodeId})";
 }
