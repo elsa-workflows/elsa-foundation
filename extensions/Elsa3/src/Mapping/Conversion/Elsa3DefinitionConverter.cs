@@ -49,7 +49,7 @@ internal sealed class Elsa3DefinitionConverter(
                 ? [new Elsa3GraphOutcomeMapping(RootDoneKey(plan), Elsa3OutcomeKey.DoneKey)]
                 : [];
             return Elsa3MigrationResult<Elsa3ConvertedDefinition>.Success(
-                new Elsa3ConvertedDefinition(state, plan.OutputMappings.ToArray(), boundaryOutcomes, outcomeMappings),
+                new Elsa3ConvertedDefinition(state, boundaryOutcomes, outcomeMappings),
                 Ordered(plan.Diagnostics));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

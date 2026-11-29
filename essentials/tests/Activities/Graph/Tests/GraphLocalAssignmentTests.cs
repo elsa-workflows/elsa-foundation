@@ -46,6 +46,8 @@ public sealed partial class GraphActivityProviderTests
         var diagnostics = await provider.ValidateAsync(new(GraphActivityProvider.Key, "1", JsonSerializer.SerializeToElement(payload)), OutcomeContract(("done", "Done")));
         Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Code == "activity.graph.intrinsic-unsupported");
         Assert.Equal(refused, diagnostics.Any(diagnostic => diagnostic.Code == "activity.graph.set-local-target-invalid"));
+        // FR-002: the message names the graph's own variables as valid targets.
+        if (refused) Assert.Contains("one declared variable of this activity", Assert.Single(diagnostics, diagnostic => diagnostic.Code == "activity.graph.set-local-target-invalid").Message, StringComparison.Ordinal);
         if (!refused) Assert.Empty(diagnostics);
     }
 }

@@ -618,15 +618,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         {
             rootActivity = state.RootActivity,
             variables,
-            outputMappings = converted.OutputMappings.Select(mapping => new
-            {
-                outputReferenceKey = mapping.OutputReferenceKey,
-                source = new
-                {
-                    syntax = "Variable",
-                    value = new { referenceKey = mapping.VariableReferenceKey, declaringScopeId = VariableReference.WorkflowScopeId }
-                }
-            }).ToArray(),
+            // A converted reusable sets its outputs with its body's own Set Output nodes (spec 1244, Q3).
+            outputMappings = Array.Empty<object>(),
             outcomeMappings = converted.OutcomeMappings.Select(mapping => new
             {
                 sourceOutcomeReferenceKey = mapping.SourceOutcomeReferenceKey,

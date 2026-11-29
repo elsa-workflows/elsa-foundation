@@ -201,8 +201,8 @@ public sealed class Elsa3ReusableTerminalTests
             _ => Elsa3IntrinsicContracts.SetCorrelationId
         };
         Assert.Equal(expected, Node(result.Value!.State, "set").ActivityVersionId);
-        // Q3: no synthesized output variable or output mapping.
-        Assert.Empty(result.Value.OutputMappings);
+        // Q3: no synthesized output variable.
+        Assert.DoesNotContain(result.Value.State.Variables, variable => variable.ReferenceKey.StartsWith("output.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -225,7 +225,6 @@ public sealed class Elsa3ReusableTerminalTests
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Equal(Elsa3IntrinsicContracts.SetOutput, Node(result.Value!.State, "set").ActivityVersionId);
-        Assert.Empty(result.Value.OutputMappings);
     }
 
     /// <summary>

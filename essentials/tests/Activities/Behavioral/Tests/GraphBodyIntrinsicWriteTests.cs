@@ -81,6 +81,34 @@ public sealed class GraphBodyIntrinsicWriteTests
         Assert.Empty(run.State("node-set").VariableWrites ?? []);
     }
 
+    [Theory]
+    [InlineData("external")]
+    [InlineData("merge")]
+    [InlineData("missing")]
+    public async Task A_refused_body_write_faults_the_step_and_leaves_the_variable_unchanged(string refusal)
+    {
+        // US1 AS4, FR-004 and FR-015: a body write that cannot commit faults the step and saves nothing; the next body
+        // step never runs and the boundary's row keeps its value.
+        await using var harness = GraphBoundaryCompleteTests.NewHarness();
+        var external = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.External);
+        var write = refusal switch
+        {
+            "external" => SetTotal("node-set", 42, binding: new RuntimeInputBinding(WorkflowIntrinsicInputKeys.Value, Int32, external,
+                RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Inline(Int32, JsonSerializer.SerializeToElement(42), external))),
+            "merge" => SetTotal("node-set", 42, kind: WorkflowIntrinsicKind.Merge),
+            _ => SetTotal("node-set", 42, variableKey: "missing")
+        };
+        var body = GraphBoundaryCompleteTests.Sequence("node-body", write, Echo("node-read", Variable("total", BoundaryNodeId)));
+
+        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(Boundary(body, variables: [Total(0)])),
+            allowPendingWorkOnTerminalCompletion: false, allowAcceptedButFaulted: true);
+
+        Assert.NotEqual(WorkflowExecutionStatus.Completed, run.WorkflowState?.Status);
+        Assert.Empty(run.State("node-set").VariableWrites ?? []);
+        run.AssertDidNotRun("node-read");
+        Assert.Equal(0, (await RowAsync(harness, run, BoundaryNodeId)).InlineValue!.Value.GetInt32());
+    }
+
     [Fact]
     public async Task A_body_correlate_changes_the_running_workflows_correlation_id()
     {
@@ -103,17 +131,18 @@ public sealed class GraphBodyIntrinsicWriteTests
         Assert.Equal("order-7", run.WorkflowState!.CorrelationId);
     }
 
-    private static ExecutableNode SetTotal(string nodeId, int value, string boundaryId = BoundaryNodeId) => new(
+    private static ExecutableNode SetTotal(string nodeId, int value, string boundaryId = BoundaryNodeId, RuntimeInputBinding? binding = null,
+        WorkflowIntrinsicKind kind = WorkflowIntrinsicKind.Set, string variableKey = "total") => new(
         executableNodeId: nodeId,
         authoredActivityId: $"authored-{nodeId}",
         activityType: "elsa.intrinsic.set",
         activityTypeVersion: "1.0.0",
         descriptorType: WellKnownRuntimeActivityConsumers.Intrinsic,
         descriptorPayload: JsonSerializer.SerializeToElement(new { kind = "Set", schemaVersion = "1.0.0" }),
-        inputBindings: new Dictionary<string, RuntimeInputBinding> { [WorkflowIntrinsicInputKeys.Value] = Literal(Int32, value) },
+        inputBindings: new Dictionary<string, RuntimeInputBinding> { [WorkflowIntrinsicInputKeys.Value] = binding ?? Literal(Int32, value) },
         metadata: new Dictionary<string, string>(),
-        intrinsicKind: WorkflowIntrinsicKind.Set,
-        intrinsicVariable: new RuntimeVariableReference("total", boundaryId));
+        intrinsicKind: kind,
+        intrinsicVariable: new RuntimeVariableReference(variableKey, boundaryId));
 
     private static RuntimeInputBinding Literal<T>(ValueTypeDescriptor type, T value) => new(
         WorkflowIntrinsicInputKeys.Value, type, ValueProtectionPolicy.InstanceInline, RuntimeInputBindingSource.Literal,

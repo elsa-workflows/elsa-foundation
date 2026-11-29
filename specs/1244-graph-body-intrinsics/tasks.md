@@ -23,8 +23,9 @@ Tests are xunit only (vitest for Studio). `[P]` = can run in parallel (different
   runtime AS1–AS4 and SC-004 (essentials/tests/Activities/Behavioral/Tests/GraphBodyIntrinsicWriteTests.cs), write
   order warning AS6. *Done: AS1, AS2, AS3, SC-004 (a Set outside the body faults on the boundary scope) in
   `GraphBodyIntrinsicWriteTests`; AS5 in `GraphLocalAssignmentTests`; AS6 in `GraphBodyIntrinsicTests` (draft validation
-  now counts body intrinsics as writers). Not covered by its own test: AS4 (a faulting value) and FR-015, which reuse the
-  existing intrinsic fault path (the value is materialized and checked before anything is written).*
+  now counts body intrinsics as writers). AS4 and FR-015 in
+  `A_refused_body_write_faults_the_step_and_leaves_the_variable_unchanged` (an external-storage value, a Merge and a
+  missing row each fault the step, the next step never runs and the row keeps its value).*
 
 ## Phase 3: User Story 3 — Elsa 3 reusable workflows import (P1)
 
@@ -45,7 +46,7 @@ Tests are xunit only (vitest for Studio). `[P]` = can run in parallel (different
 - [x] T010 [US2] Graph compiler accepts and compiles Correlate and Set Name; placement allow-lists cover them.
 - [x] T011 [US2] Tests: compile, and run AS1–AS3 (correlation and name on the caller; existing wait keeps its
   correlation; a faulting value changes nothing). *Done: AS1 in `GraphBodyIntrinsicWriteTests` (Correlate) and end to
-  end in the Enrich import test (Correlate and Set Name on the caller). AS2 and AS3 are the workflow-level identity
+  end in the Enrich import test (the caller's correlation ID and instance name are asserted). AS2 and AS3 are the workflow-level identity
   intrinsic's behaviour, which a body node reuses unchanged; no body-specific test.*
 
 ## Phase 5: User Story 4 — Studio (P2)

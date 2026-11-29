@@ -29,6 +29,7 @@ public sealed class ImportedReusableIntrinsicsTests
         Assert.Contains("on-checked", run.ExecutedNodeIds);
         Assert.DoesNotContain("on-unchecked", run.ExecutedNodeIds);
         Assert.Equal("order-7", run.Workflow!.CorrelationId);
+        Assert.Equal("Order 7", run.Workflow.SystemMetadata[Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.InstanceName]);
         var write = Assert.Single(run.Activities.Where(state => state.VariableWrites is { Count: > 0 }).SelectMany(state => state.VariableWrites!),
             record => record.VariableKey == "draft");
         Assert.Equal(VariableWriteSource.Intrinsic, write.Writer.Source);

@@ -52,7 +52,6 @@ public sealed class Elsa3ReusableGuidanceTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         var name = Input(Node(result.Value!.State, "n"), "name").Value.Value;
         Assert.Equal("total", name is JsonElement element ? element.GetString() : name?.ToString());
-        Assert.Empty(result.Value.OutputMappings);
         Assert.DoesNotContain(result.Value.State.Variables, variable => variable.ReferenceKey.StartsWith("output.", StringComparison.Ordinal));
     }
 
@@ -88,12 +87,15 @@ public sealed class Elsa3ReusableGuidanceTests
     [InlineData("queryStringData")]
     public async Task A_captured_http_endpoint_projection_converts(string property)
     {
-        // US3 AS3: the synthesized Set after the endpoint writes the reusable's own variable.
+        // US3 AS3: the synthesized Set after the endpoint writes the reusable's own variable (scope `workflow`).
         var endpoint = Activity("n", "Elsa.HttpEndpoint", ("path", Literal("/orders")), (property, Captured("variable-total")));
 
         var result = await ConvertReusableAsync(endpoint);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var set = Assert.Single(Elsa3ImportedActivityNodes.Walk(result.Value!.State.RootActivity!), node => node.Intrinsic?.Kind == Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Set);
+        Assert.Equal("variable-total", set.Intrinsic!.Variable!.ReferenceKey);
+        Assert.True(set.Intrinsic.Variable.IsWorkflowScope);
     }
 
     [Fact]
