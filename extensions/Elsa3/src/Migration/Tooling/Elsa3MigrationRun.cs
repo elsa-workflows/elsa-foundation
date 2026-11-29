@@ -401,7 +401,7 @@ internal static class Elsa3MigrationRun
             var stopsHere = severity == FindingSeverity.Error && !stopped;
             stopped |= stopsHere;
             yield return new(diagnostic.Code, severity, FindingStage.Publish, diagnostic.Location?.JsonPointer, null, diagnostic.Message,
-                diagnostic.Remediation, PublishStoppedHere: stopsHere, Elsa4Message: true);
+                diagnostic.Remediation, PublishStoppedHere: stopsHere, Elsa4Message: IsElsa4Code(diagnostic.Code));
         }
     }
 
@@ -484,6 +484,13 @@ internal static class Elsa3MigrationRun
                 break;
         }
     }
+
+    /// <summary>
+    /// Whether a reusable's publication diagnostic is Elsa 4's own: the import writes some itself (an unexpected failure,
+    /// a blocked dependency), whose texts speak to the upload API, so the code table's fixed text reports those.
+    /// </summary>
+    private static bool IsElsa4Code(string code) =>
+        !ImportCodes.Contains(code) && code != ReusableActivityImportPublishPhase.PublicationFailed;
 
     /// <summary>The activity data selection refusal a compilation refusal wraps, when it wraps one.</summary>
     private static ActivityDataSelectionRejectedException? DataSelectionRejection(Exception failure)
