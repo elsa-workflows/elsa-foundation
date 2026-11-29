@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Draft
+**Status**: Approved — coordinator 2026-11-29 (FR-011 confirmed; Variable authorization folded too)
 
 **Input**: Part of initiative #3052. The analysis in PR #6313
 (`docs/initiatives/3052/2026-11-29-elsa3-send-http-request-conversion.md`) splits the Elsa 3 Send HTTP Request findings
@@ -81,7 +81,7 @@ Elsa 4, run it against a test endpoint and compare the received headers with Els
    converted and run, **Then** the request carries `Accept: application/json, text/plain` and `X-Acme-Tenant: north`.
 2. **Given** a JavaScript header map declared `HttpHeaders` or `Object` returning one string or an array per header,
    **When** converted, **Then** it publishes without a type-mismatch finding and sends those headers.
-3. **Given** a JavaScript `authorization`, **When** converted, **Then** the converted `RequestHeaders` adds an
+3. **Given** a JavaScript `authorization`, or one bound to a Variable whose type can be a string, **When** converted, **Then** the converted `RequestHeaders` adds an
    `Authorization` header with the script's value whenever it is not blank, next to the authored headers, and a warning
    advises moving the credential to an http connection.
 4. **Given** a non-blank literal `authorization`, **When** converted, **Then** the conversion is refused with guidance
@@ -159,8 +159,9 @@ actually differs.
 - `RequestHeaders` null: stays refused (Elsa 3 faults on null request headers).
 - Header map from a Liquid template or a Variable expression combined with a script `Authorization`: refused with
   guidance to compute the headers in JavaScript (the fold composes JavaScript only).
-- `Authorization` from Liquid, a Variable or an Object expression: refused with guidance to move the credential to a
-  connection, or to compute it in JavaScript.
+- `Authorization` from Liquid or an Object expression, or from a Variable whose type cannot be a string (a number,
+  boolean, collection or other typed value), or from a variable the conversion cannot name: refused with guidance to
+  move the credential to a connection, or to compute it in JavaScript.
 - Header map with its own `Authorization` entry plus a non-blank `authorization` input: Elsa 3 faulted (the header
   takes one value); the converted request sends the input's value. An improvement on a run that failed in Elsa 3.
 - Authorization value with extra white space (`Bearer  abc`): Elsa 3's parse normalized it; Elsa 4 sends it as written.
@@ -186,14 +187,16 @@ actually differs.
   several values included. An empty literal binds nothing.
 - **FR-003** (converter): a JavaScript header map declared `HttpHeaders`, `Object` or a compatible dictionary is carried;
   it publishes without `VF-IMP-008`.
-- **FR-004** (converter): a JavaScript `Authorization` is folded into `RequestHeaders` as one JavaScript expression that
+- **FR-004** (converter): a JavaScript `Authorization`, or a Variable `Authorization` reading a workflow variable typed
+  `String` or untyped (`Object`), is folded into `RequestHeaders` as one JavaScript expression that
   evaluates the authored headers and the authorization script, and sets `Authorization` (replacing any entry of that
   name, in any letter case) to the authorization value's text when it is neither null, undefined nor blank. Headers may
   be absent, a literal map, a static Object map or JavaScript; with a Liquid or Variable header map the conversion is
   refused with guidance.
 - **FR-005** (converter): the fold raises `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION`, reworded: the credential is
   sent as a request header computed as in Elsa 3 and kept in workflow state; move it to an http connection.
-- **FR-006** (converter): a non-blank literal `Authorization` (or one from an Object, Liquid or Variable expression) is
+- **FR-006** (converter): a non-blank literal `Authorization` (or one from an Object or Liquid expression, or a Variable
+  outside FR-004) is
   refused with guidance: create an http connection for the endpoint, bind it to the converted node's Connection, and
   clear Authorization before converting (or, for a computed value, compute it in JavaScript). A blank or absent value
   converts with nothing to fold and no warning. The drop-with-warning path is removed.
@@ -271,12 +274,18 @@ actually differs.
 
 ## Assumptions
 
-- **Mechanism for decision 2 (object content as JSON).** The decision names the `JsonString` conversion. That profile
-  serializes *every* value, so a string returned by an `Object`-declared script (common: the designer default type is
-  `Object`, and authors often `return JSON.stringify(...)`) would be sent quoted, where Elsa 3's JSON writer sent it as
-  is. FR-011 therefore wraps the script so a string passes through and any other value becomes its JSON text. The result
-  is the same JSON value the decision accepted, and a string is not double-encoded. **The coordinator is asked to confirm
-  this reading of decision 2.**
+- **Mechanism for decision 2 (object content as JSON), confirmed by the coordinator.** The decision names the
+  `JsonString` conversion. That profile serializes *every* value, so a string returned by an `Object`-declared script
+  (common: the designer default type is `Object`, and authors often `return JSON.stringify(...)`) would be sent quoted.
+  Elsa 3.6.3's JSON writer (`ContentWriters/JsonContentFactory.cs`) sends a string as is and serializes anything else:
+
+  ```csharp
+  var text = content as string ?? JsonSerializer.Serialize(content);
+  ```
+
+  and `SendHttpRequestBase.SelectContentWriter` falls back to that writer for any media type no other writer claims
+  (`?? new JsonContentFactory()`). FR-011 therefore wraps the script so a string passes through and any other value
+  becomes its JSON text: the same JSON value the decision accepted, and no double-encoded string.
 - Studio edits `RequestHeaders` through the generic dictionary editor, as it does `WriteHttpResponse.Headers`; no Studio
   change is needed for FR-001. Studio leaves `Content` unset when the field is cleared, so FR-008 does not make a cleared
   field send an empty body (verified in the plan).

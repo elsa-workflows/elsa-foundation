@@ -41,18 +41,17 @@ untyped variable), and narrow two warnings.
   expressions are carried. Value-flow lowering already declares the member's own type for a script declared
   `HttpHeaders`/`Object` on a dictionary member whose Elsa 4 shape fits (#5790), so `VF-IMP-008` disappears once the
   member is a string-array map. `SingleHeaderValue` and `TrySingleValueHeaders` are deleted if unused.
-- `Authorization` gets its own rule kind handled by a new normalizer step `ApplyHttpAuthorization` (run after member
-  rules, because it needs the converted `RequestHeaders`):
+- `Authorization` and `DisableAuthorizationHeaderValidation` become structure members read by a new node rewrite,
+  `Elsa3HttpRequestAuthorizationRewrite` (it runs after the member rules, because it needs the converted
+  `RequestHeaders`):
   - absent, null, blank literal → nothing;
-  - JavaScript → compose (below), set `RequestHeaders` to the composed `HttpHeaders` JavaScript expression, warn
+  - JavaScript, or a Variable reading a workflow variable typed `String` or untyped (composed as
+    `getVariable("<name>")`, which the expression rewriter converts like any variable read) → compose (below), set `RequestHeaders` to the composed `HttpHeaders` JavaScript expression, warn
     `HttpAuthorizationUseConnection` (reworded), and warn `AuthHeaderUnvalidated` unless
     `DisableAuthorizationHeaderValidation` is the literal `true`;
-  - non-blank literal, Object, Liquid, Variable, or a header map that is Liquid/Variable → refuse (`RemovedInputBound`
+  - non-blank literal, Object, Liquid, a Variable outside the rule above, or a header map that is Liquid/Variable → refuse (`RemovedInputBound`
     family: new code `ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL` for the literal token, `ValueOutsideContract` for the
     unsupported source shapes) with the FR-006 guidance.
-- `DisableAuthorizationHeaderValidation` becomes a removed input without its own warning (`Removed(..., "true")` without
-  `warning`, but accepting any value: the step above decides the warning). It must not refuse a non-default literal,
-  so it becomes `Structure(...)`-like (read by the authorization step only).
 - Composed headers script (Elsa 3 JavaScript, so the expression rewriter converts host functions and variable reads):
 
   ```js
@@ -95,13 +94,13 @@ untyped variable), and narrow two warnings.
 
 ### Part 3 — response reading (FR-014 … FR-018)
 
-- `ParsedContent` rule: a new output rule kind `ResponseBodyCapture` (replacing `SemanticsChanged` here). The normalizer
-  re-keys a capture to `ResponseBody` and tags the typed value with `"elsa3ParsedContent": true`.
-- `LowerOutputCapture`: for a tagged capture into a declared workflow variable, read the variable's declared type:
-  untyped (`Object`, `Any`, `JsonElement`, `ExpandoObject`, none) → tag the argument with
-  `"elsa4Conversion": "Json"` and raise new warning `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON`; `String` → no conversion,
-  same code with the text wording; other → refuse `MemberSemanticsChanged` with the FR-016 guidance. The tag is removed
-  in any case.
+- `ParsedContent` rule: `ParsedContentCapture("ParsedContent", "ResponseBody")` (the `SemanticsChanged` kind with an Elsa 4
+  key). The member pass looks the capturing memory id up among the workflow variables: untyped (`Object`, `Any`,
+  `JsonElement`, `JsonNode`, `ExpandoObject`) → re-key to `ResponseBody`, tag the typed value with
+  `"elsa4Conversion": "Json"` and raise new warning `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON`; `String` → re-key, same
+  code with the text wording; other → refuse `MemberSemanticsChanged` with the FR-016 guidance. A capture into anything
+  else (container variable, memory slot) is re-keyed and left to value-flow lowering, as any capture. Lowering keeps
+  the tag, because `CreateArgument` keeps the typed value's other properties.
 - `Elsa3ActivityToState.TryGetArgument`: when the typed value carries `elsa4Conversion`, set
   `ArgumentState.Conversion = new AuthoredValueConversionRequest(AuthoredValueConversionMode.Json)`.
 - `Result`: `Lost("Result")` gets `LostGuidance` with the FR-017 text.

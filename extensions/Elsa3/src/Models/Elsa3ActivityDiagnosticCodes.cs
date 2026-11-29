@@ -48,6 +48,9 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>A value does not provably fit the narrower Elsa 4 contract.</summary>
     public const string ValueOutsideContract = "ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT";
 
+    /// <summary>SendHttpRequest.Authorization holds a literal credential, which is not carried forward (spec 1250 FR-006).</summary>
+    public const string HttpAuthorizationLiteral = "ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL";
+
     /// <summary>A variable's starting value cannot be converted to the variable's own type by Elsa 3's rule.</summary>
     public const string VariableValueUnconvertible = "ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE";
 
@@ -160,7 +163,10 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string UploadAboveInline = "ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE";
 
-    /// <summary>SendHttpRequest outcomes: Done no longer co-fires, and non-2xx goes to Failed.</summary>
+    /// <summary>
+    /// A non-flow SendHttpRequest with a Done connection in a Flowchart: Elsa 3 completed it with Done whatever the status;
+    /// Elsa 4 selects Done for 2xx and Failed otherwise (spec 1250 FR-018).
+    /// </summary>
     public const string HttpOutcomeSingle = "ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE";
 
     /// <summary>
@@ -169,11 +175,17 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string DispatchInputNames = "ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES";
 
-    /// <summary>SendHttpRequest: Elsa 4 does not validate the Authorization header.</summary>
+    /// <summary>SendHttpRequest: a folded Authorization Elsa 3 validated is sent unvalidated (spec 1250 FR-007).</summary>
     public const string AuthHeaderUnvalidated = "ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED";
 
-    /// <summary>SendHttpRequest.Authorization was removed; bind an http connection instead.</summary>
+    /// <summary>SendHttpRequest.Authorization computed at run time is folded into RequestHeaders; move it to a connection (spec 1250 FR-005).</summary>
     public const string HttpAuthorizationUseConnection = "ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION";
+
+    /// <summary>
+    /// SendHttpRequest.ParsedContent captured as ResponseBody: an Object capture parses JSON, so an empty or non-JSON response
+    /// faults where Elsa 3 gave null, text or a file; a String capture gets empty text where Elsa 3 gave null (spec 1250).
+    /// </summary>
+    public const string HttpParsedContentJson = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON";
 
     /// <summary>While.Condition is re-read only from persisted state.</summary>
     public const string WhilePersistedCondition = "ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION";

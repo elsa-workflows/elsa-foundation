@@ -366,7 +366,12 @@ public sealed class Elsa3ActivityMapCoverageTests
             // Retired by spec 1247 FR-012: kept, never raised.
             Elsa3ActivityDiagnosticCodes.FormPostNotParsed,
             // Spec 1246: the Switch rewrite raises it for a JavaScript mode.
-            Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime
+            Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime,
+            // Spec 1250: the SendHttpRequest authorization rewrite raises the first two when it folds an Authorization;
+            // value-flow lowering raises the third for a ParsedContent capture.
+            Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection,
+            Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
+            Elsa3ActivityDiagnosticCodes.HttpParsedContentJson
         ];
 
         Assert.All(declared, code => Assert.Contains(code, codes));

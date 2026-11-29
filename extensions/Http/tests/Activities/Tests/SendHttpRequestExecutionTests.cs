@@ -109,7 +109,7 @@ public sealed class SendHttpRequestExecutionTests
         await using var harness = NewHarness(_ => Respond(HttpStatusCode.OK, "hello"));
 
         var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(NewSendNode(
-            requestHeaders: new Dictionary<string, string> { ["authorization"] = _headersEntryValue })));
+            requestHeaders: new Dictionary<string, string[]> { ["authorization"] = [_headersEntryValue] })));
 
         run.AssertOutcomes(NodeId, ActivityOutcomes.Done);
         Assert.Equal([_headersEntryValue], Assert.Single(AuthorizationHeaders(Assert.Single(_requests))));
@@ -140,7 +140,7 @@ public sealed class SendHttpRequestExecutionTests
         });
 
         var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(NewSendNode(
-            requestHeaders: new Dictionary<string, string> { ["authorization"] = _headersEntryValue, ["X-Trace"] = "sent" })));
+            requestHeaders: new Dictionary<string, string[]> { ["authorization"] = [_headersEntryValue], ["X-Trace"] = ["sent"] })));
 
         var result = run.AssertCompleted(NodeId).Completion!.Result.InlineValue!.Value;
         var serialized = result.GetRawText();

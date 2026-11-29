@@ -1,0 +1,323 @@
+using System.Text.Json;
+using Elsa.Activities.Design.Core.Models;
+using Elsa.Workflows.Design.Core.Models;
+using Elsa3.Mapping.Conversion;
+using Elsa3.Mapping.Tests.Support;
+using Elsa3.Models;
+using Xunit;
+using static Elsa3.Mapping.Tests.Elsa3BuiltInConversionTests;
+using static Elsa3.Mapping.Tests.Elsa3FlowchartDiagnosticsTests;
+
+namespace Elsa3.Mapping.Tests;
+
+/// <summary>
+/// Spec 1250: Elsa 3 Send HTTP Request converts faithfully wherever that is safe: header maps from any source with a
+/// string or an array per header, a computed Authorization folded into the request headers, computed request bodies,
+/// and ParsedContent captured as the response body; what cannot convert is refused with guidance for its case.
+/// </summary>
+public sealed class Elsa3SendHttpRequestParityTests
+{
+    private const string Url = "https://api.acme.example/orders";
+
+    // ── Part 1: request headers and authorization ───────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task A_literal_header_map_keeps_several_values_per_header()
+    {
+        var result = await ConvertAsync(("requestHeaders", Literal("""{"Accept":["application/json","text/plain"],"X-Acme-Tenant":"north"}""", "HttpHeaders")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var headers = Input(Call(result), "RequestHeaders");
+        Assert.Equal("""{"Accept":["application/json","text/plain"],"X-Acme-Tenant":["north"]}""", Text(headers));
+    }
+
+    [Theory]
+    [InlineData("HttpHeaders")]
+    [InlineData("Object")]
+    public async Task A_script_header_map_converts_without_a_type_mismatch(string declared)
+    {
+        var result = await ConvertAsync(("requestHeaders", Expression("JavaScript", "return { 'X-Acme-Tenant': 'north' };", declared)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains("X-Acme-Tenant", Source(Input(Call(result), "RequestHeaders")));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == "VF-IMP-008");
+    }
+
+    [Fact]
+    public async Task A_script_authorization_is_folded_into_the_request_headers_with_a_warning()
+    {
+        var result = await ConvertAsync(
+            ("requestHeaders", Literal("""{"X-Acme-Tenant":"north"}""", "HttpHeaders")),
+            ("authorization", Expression("JavaScript", "return 'Bearer ' + 'acme-token';")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var source = Source(Input(Call(result), "RequestHeaders"));
+        Assert.Contains("'Bearer ' + 'acme-token'", source);
+        Assert.Contains("\"X-Acme-Tenant\":[\"north\"]", source);
+        Assert.Contains("$elsa3RequestHeaders['Authorization'] = String($elsa3Authorization)", source);
+        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection);
+        // Elsa 3 validated the header (validation left on).
+        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated);
+    }
+
+    [Fact]
+    public async Task A_folded_authorization_whose_validation_was_off_raises_no_validation_warning()
+    {
+        var result = await ConvertAsync(
+            ("authorization", Expression("JavaScript", "'Bearer ' + 'acme-token'")),
+            ("disableAuthorizationHeaderValidation", Literal("true", "Boolean")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains("return 'Bearer ' + 'acme-token'", Source(Input(Call(result), "RequestHeaders")));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated);
+    }
+
+    [Fact]
+    public async Task A_script_header_map_and_a_script_authorization_fold_into_one_script()
+    {
+        var result = await ConvertAsync(
+            ("requestHeaders", Expression("JavaScript", "return { 'X-Acme-Tenant': 'north' };", "HttpHeaders")),
+            ("authorization", Expression("JavaScript", "return 'Bearer acme-token';")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var source = Source(Input(Call(result), "RequestHeaders"));
+        Assert.Contains("'X-Acme-Tenant': 'north'", source);
+        Assert.Contains("'Bearer acme-token'", source);
+    }
+
+    [Theory]
+    [InlineData("String")]
+    [InlineData("Object")]
+    public async Task An_authorization_read_from_a_text_variable_is_folded(string variableType)
+    {
+        var variables = new[] { new Elsa3Variable { Id = "token-id", Name = "AcmeToken", TypeName = variableType } };
+        var result = await ConvertAsync(variables, ("authorization", Expression("Variable", "token-id")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection);
+        Assert.Contains("AcmeToken", Source(Input(Call(result), "RequestHeaders")));
+    }
+
+    [Fact]
+    public async Task An_authorization_read_from_a_variable_that_cannot_hold_text_is_refused()
+    {
+        var variables = new[] { new Elsa3Variable { Id = "count-id", Name = "AcmeCount", TypeName = "Int32" } };
+        var result = await ConvertAsync(variables, ("authorization", Expression("Variable", "count-id", "Int32")));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+        Assert.Contains("cannot hold the header's text", error.Message);
+        Assert.Contains("http connection", error.Guidance);
+    }
+
+    [Fact]
+    public async Task A_literal_authorization_is_refused_with_connection_guidance()
+    {
+        var result = await ConvertAsync(("authorization", Literal("Bearer acme-literal")));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationLiteral);
+        Assert.DoesNotContain("acme-literal", error.Message);
+        Assert.Contains("bind it to the converted node's Connection", error.Guidance);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection);
+    }
+
+    [Theory]
+    [InlineData("Liquid", "Bearer {{ Variables.AcmeToken }}")]
+    [InlineData("Object", "\"Bearer acme\"")]
+    public async Task An_authorization_the_fold_cannot_compose_is_refused(string syntax, string value)
+    {
+        var result = await ConvertAsync(("authorization", Expression(syntax, value)));
+
+        Assert.False(result.Succeeded);
+        Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract && d.Path!.EndsWith(".authorization", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_liquid_header_map_beside_a_script_authorization_is_refused()
+    {
+        var result = await ConvertAsync(
+            ("requestHeaders", Expression("Liquid", "{\"X-Acme\":\"{{ Variables.A }}\"}", "HttpHeaders")),
+            ("authorization", Expression("JavaScript", "return 'Bearer acme';")));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+        Assert.Contains("RequestHeaders", error.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task No_authorization_raises_no_authorization_warning(string? value)
+    {
+        var result = value is null ? await ConvertAsync() : await ConvertAsync(("authorization", Literal(value)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code is Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection or Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated);
+        Assert.DoesNotContain(Call(result).Inputs, input => input.ReferenceKey == "RequestHeaders");
+    }
+
+    // ── Part 2: request body ────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Literal_empty_content_converts()
+    {
+        var result = await ConvertAsync(("content", Literal("")), ("contentType", Literal("text/plain")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("", Text(Input(Call(result), "Content")));
+    }
+
+    [Theory]
+    [InlineData("JavaScript", "return getVariable('AcmeNote');", "String")]
+    [InlineData("Liquid", "{{ Variables.AcmeNote }}", "Object")]
+    public async Task Computed_text_content_is_carried(string syntax, string script, string declared)
+    {
+        var variables = new[] { new Elsa3Variable { Id = "note-id", Name = "AcmeNote", TypeName = "String" } };
+        var result = await ConvertAsync(variables, ("content", Expression(syntax, script, declared)), ("contentType", Literal("text/plain")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains("AcmeNote", Source(Input(Call(result), "Content")));
+    }
+
+    [Theory]
+    [InlineData("application/json")]
+    [InlineData("application/problem+json")]
+    [InlineData("application/vnd.acme")]
+    public async Task Object_script_content_with_a_JSON_writer_type_is_sent_as_JSON_text(string contentType)
+    {
+        var result = await ConvertAsync(("content", Expression("JavaScript", "return { sku: 'ACME-1', qty: 2 };", "Object")), ("contentType", Literal(contentType)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var source = Source(Input(Call(result), "Content"));
+        Assert.Contains("return { sku: 'ACME-1', qty: 2 };", source);
+        Assert.Contains("typeof $elsa3Content === 'string' ? $elsa3Content : JSON.stringify($elsa3Content)", source);
+    }
+
+    [Fact]
+    public async Task Object_expression_content_with_a_JSON_type_becomes_its_JSON_text()
+    {
+        var result = await ConvertAsync(("content", Expression("Object", "{ \"sku\": \"ACME-1\", \"qty\": 2 }", "Object")), ("contentType", Literal("application/json")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("""{"sku":"ACME-1","qty":2}""", Text(Input(Call(result), "Content")));
+    }
+
+    [Theory]
+    [InlineData("application/x-www-form-urlencoded", "encodeURIComponent")]
+    [InlineData("application/octet-stream", "sends text only")]
+    [InlineData("text/plain", "declare its type as String")]
+    [InlineData("application/xml", "declare its type as String")]
+    public async Task Object_content_another_writer_handled_is_refused_with_its_guidance(string contentType, string guidance)
+    {
+        var result = await ConvertAsync(("content", Expression("JavaScript", "return { sku: 'ACME-1' };", "Object")), ("contentType", Literal(contentType)));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+        Assert.Contains(guidance, error.Message + " " + error.Guidance);
+    }
+
+    [Fact]
+    public async Task Object_content_with_a_computed_content_type_is_refused()
+    {
+        var result = await ConvertAsync(("content", Expression("JavaScript", "return { sku: 'ACME-1' };", "Object")), ("contentType", Expression("JavaScript", "return 'application/json';")));
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+        Assert.Contains("computed", error.Message);
+    }
+
+    [Fact]
+    public async Task Object_content_read_from_a_variable_is_refused()
+    {
+        var variables = new[] { new Elsa3Variable { Id = "order-id", Name = "AcmeOrder", TypeName = "Object" } };
+        var result = await ConvertAsync(variables, ("content", Expression("Variable", "order-id", "Object")), ("contentType", Literal("application/json")));
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+        Assert.Contains("JavaScript expression", error.Guidance);
+    }
+
+    // ── Part 3: response reading and warnings ───────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ParsedContent_captured_into_an_Object_variable_captures_ResponseBody_as_JSON()
+    {
+        var variables = new[] { new Elsa3Variable { Id = "AcmeOrderResponse", Name = "AcmeOrderResponse", TypeName = "Object" } };
+        var result = await ConvertAsync(variables, ("parsedContent", Captured("AcmeOrderResponse")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var capture = Assert.Single(Call(result).Outputs, output => output.ReferenceKey == "ResponseBody");
+        Assert.Equal(AuthoredValueConversionMode.Json, capture.Conversion?.Mode);
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpParsedContentJson);
+        Assert.Contains("an empty or non-JSON response faults the capture", warning.Message);
+    }
+
+    [Fact]
+    public async Task ParsedContent_captured_into_a_String_variable_captures_ResponseBody_as_text()
+    {
+        var variables = new[] { new Elsa3Variable { Id = "AcmeText", Name = "AcmeText", TypeName = "String" } };
+        var result = await ConvertAsync(variables, ("parsedContent", Captured("AcmeText", "String")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var capture = Assert.Single(Call(result).Outputs, output => output.ReferenceKey == "ResponseBody");
+        Assert.Null(capture.Conversion);
+        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpParsedContentJson && d.Message.Contains("empty text", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ParsedContent_captured_into_a_typed_variable_stays_refused_with_Elsa_4_guidance()
+    {
+        var variables = new[] { new Elsa3Variable { Id = "AcmeCount", Name = "AcmeCount", TypeName = "Int32" } };
+        var result = await ConvertAsync(variables, ("parsedContent", Captured("AcmeCount", "Int32")));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
+        Assert.Contains("capture ResponseBody into a variable with a JSON conversion", error.Guidance);
+    }
+
+    [Fact]
+    public async Task A_Result_capture_is_refused_with_guidance_naming_the_Elsa_4_outputs()
+    {
+        var variables = new[] { new Elsa3Variable { Id = "AcmeResponse", Name = "AcmeResponse", TypeName = "Object" } };
+        var result = await ConvertAsync(variables, ("result", Captured("AcmeResponse")));
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Contains("Read StatusCode, ResponseBody or ResponseHeaders", error.Guidance);
+    }
+
+    [Fact]
+    public async Task The_single_outcome_warning_is_not_raised_for_a_flow_request_or_a_request_in_a_sequence()
+    {
+        var flow = await ConvertAsync();
+        var sequence = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(
+            Sequence("root", Activity("call", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri"))))));
+
+        Assert.DoesNotContain(flow.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle);
+        Assert.DoesNotContain(sequence.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle);
+    }
+
+    [Fact]
+    public async Task The_single_outcome_warning_is_raised_for_a_request_connected_from_Done_in_a_flowchart()
+    {
+        var chart = Flowchart("root", Activity("call", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri"))), Write("after"));
+        chart.Connections = [Connect("call", "Done", "after")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle);
+    }
+
+    private static ActivityNode Call(Elsa3MigrationResult<Elsa3ConvertedDefinition> result) => Node(result.Value!.State, "call");
+
+    private static Task<Elsa3MigrationResult<Elsa3ConvertedDefinition>> ConvertAsync(params (string Name, JsonElement Value)[] properties) =>
+        ConvertAsync([], properties);
+
+    private static Task<Elsa3MigrationResult<Elsa3ConvertedDefinition>> ConvertAsync(
+        IEnumerable<Elsa3Variable> variables, params (string Name, JsonElement Value)[] properties)
+    {
+        var all = new List<(string, JsonElement)> { ("url", Literal(Url, "Uri")), ("method", Literal("POST")) };
+        all.AddRange(properties);
+        var chart = Flowchart("root", Activity("call", "Elsa.FlowSendHttpRequest", all.ToArray()));
+        return ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart, variables: variables));
+    }
+}

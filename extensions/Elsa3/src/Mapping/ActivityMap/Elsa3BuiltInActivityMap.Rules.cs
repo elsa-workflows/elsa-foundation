@@ -72,9 +72,12 @@ internal sealed partial class Elsa3BuiltInActivityMap
     private static Elsa3MemberRule UseRestriction(string elsa3, string? required, Elsa3MemberKind kind = Elsa3MemberKind.Port) =>
         new(elsa3, kind, Elsa3MemberRuleKind.UseRestriction, null, Literal(required));
 
-    /// <summary>A captured output whose Elsa 4 counterpart means something else.</summary>
-    private static Elsa3MemberRule SemanticsChanged(string elsa3) =>
-        new(elsa3, Elsa3MemberKind.Output, Elsa3MemberRuleKind.SemanticsChanged);
+    /// <summary>
+    /// A captured output whose Elsa 4 counterpart means something else, captured from <paramref name="elsa4Key"/> when
+    /// value-flow lowering can show the capture reads the same value (spec 1250: ParsedContent from ResponseBody).
+    /// </summary>
+    private static Elsa3MemberRule ParsedContentCapture(string elsa3, string elsa4Key) =>
+        new(elsa3, Elsa3MemberKind.Output, Elsa3MemberRuleKind.SemanticsChanged, elsa4Key);
 
     /// <summary><c>customProperties.canStartWorkflow</c> carried to the Elsa 4 input of that name.</summary>
     private static Elsa3MemberRule CanStartWorkflowCarried() =>

@@ -61,7 +61,9 @@ public sealed class Elsa3ConversionDiagnosticsTests
     {
         var (catalog, root, nodeId) = Unconvertible(kind);
 
-        var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(root));
+        // Spec 1250: ParsedContent is refused only when captured into a variable of a type other than Object or String.
+        Elsa3Variable[] variables = kind == "semantics-changed" ? [new Elsa3Variable { Id = "body", Name = "body", TypeName = "Int32" }] : [];
+        var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(root, variables: variables));
 
         Assert.False(result.Succeeded);
         Assert.Null(result.Value);
@@ -173,7 +175,7 @@ public sealed class Elsa3ConversionDiagnosticsTests
                 node = Activity("node", "Elsa.WriteLine", ("text", Literal("x")), ("bogus", Literal("y")));
                 break;
             case "semantics-changed":
-                node = Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("parsedContent", Captured("body")));
+                node = Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("parsedContent", Captured("body", "Int32")));
                 break;
             case "version-unavailable":
                 catalog.WithoutVersions("Elsa.Activities.Primitives.Activities.WriteLine");
@@ -224,11 +226,15 @@ public sealed class Elsa3ConversionDiagnosticsTests
                 endpoint.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
                 return Sequence("root", endpoint);
             case Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle:
-                return Sequence("root", Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("disableAuthorizationHeaderValidation", Literal("true", "Boolean"))));
+                // Spec 1250 FR-018: a non-flow request whose Done connection runs in a flowchart.
+                var chart = Elsa3FlowchartDiagnosticsTests.Flowchart("root", Activity("node", "Elsa.SendHttpRequest", ("url", Literal("https://example.org"))), Elsa3FlowchartDiagnosticsTests.Write("after"));
+                chart.Connections = [Elsa3FlowchartDiagnosticsTests.Connect("node", "Done", "after")];
+                return chart;
             case Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated:
-                return Sequence("root", Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org"))));
+                return Sequence("root", Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("authorization", Expression("JavaScript", "return 'Bearer x';"))));
             case Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection:
-                return Sequence("root", Activity("node", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")), ("authorization", Literal("Bearer x"))));
+                return Sequence("root", Activity("node", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")), ("authorization", Expression("JavaScript", "return 'Bearer x';")),
+                    ("disableAuthorizationHeaderValidation", Literal("true", "Boolean"))));
             case Elsa3ActivityDiagnosticCodes.WhilePersistedCondition:
                 return Sequence("root", Activity("node", "Elsa.While", ("condition", Literal("false", "Boolean"))));
             case Elsa3ActivityDiagnosticCodes.ForZeroStepFaults:

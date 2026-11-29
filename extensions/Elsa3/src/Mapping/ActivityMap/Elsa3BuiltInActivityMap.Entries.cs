@@ -181,7 +181,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 },
                 Narrow("Content", "Body", Elsa3ValueContract.HttpResponseBody) with { BehaviourWarning = HttpResponseJsonVariant, OnNull = NullAsNull },
                 Narrow("ContentType", "ContentType", Elsa3ValueContract.HttpResponseContentType) with { OnNull = NullAsNull },
-                Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpResponseHeaders) with { OnNull = NullRefused("Elsa 3 faults on null response headers.") }
+                Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 faults on null response headers.") }
             ]),
         NoCounterpart("DownloadHttpFile", "Elsa 4 has no file download activity."),
         NoCounterpart("WriteFileHttpResponse", "Elsa 4 has no file response activity."),
@@ -205,14 +205,20 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 OnLiteralNull = NullRefused("Elsa 3 sends no body when the content type is null.", whenBound: "Content"),
                 OnBlank = NullRefused("Elsa 3.6's JSON writer sends application/json without a charset parameter; Elsa 4 appends charset=utf-8, changing the request header.", whenBound: "Content")
             },
-            Removed("Authorization", warning: HttpAuthorizationUseConnection),
-            Removed("DisableAuthorizationHeaderValidation", "true", warning: AuthHeaderUnvalidated),
-            Narrow("RequestHeaders", "RequestHeaders", Elsa3ValueContract.SingleHeaderValue) with { OnNull = NullRefused("Elsa 3 faults on null request headers.") },
+            // Spec 1250 FR-004 … FR-007: read by the authorization rewrite, which folds a computed value into RequestHeaders.
+            Structure("Authorization", Elsa3MemberKind.Input),
+            Structure("DisableAuthorizationHeaderValidation", Elsa3MemberKind.Input),
+            Narrow("RequestHeaders", "RequestHeaders", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 faults on null request headers.") },
             Removed("EnableResiliency", "false"),
             CarryOutput("StatusCode", "StatusCode"),
-            SemanticsChanged("ParsedContent"),
+            // Spec 1250 FR-014 … FR-016: value-flow lowering decides by the capturing variable's type.
+            ParsedContentCapture("ParsedContent", "ResponseBody"),
             CarryOutput("ResponseHeaders", "ResponseHeaders"),
-            Lost("Result")
+            Lost("Result") with
+            {
+                LostMessage = "Output '{0}' is captured. In Elsa 3 it was the live HTTP response object, which only lived within one burst of execution; Elsa 4 has no such output.",
+                LostGuidance = "Read StatusCode, ResponseBody or ResponseHeaders instead of the response object, and remove the Result capture before converting."
+            }
         };
         if (flow)
         {
@@ -242,7 +248,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 Outcome("Timeout", "Timeout"),
                 Outcome("Unmatched status code", "Unmatched status code")
             ],
-            null,
+            Elsa3NodeRewriteKind.HttpRequestAuthorization,
             HttpOutcomeSingle);
     }
 

@@ -28,5 +28,8 @@ public enum Elsa3NodeRewriteKind
     HttpTriggerResponseMode,
 
     /// <summary>BulkDispatchWorkflows: the generated Dispatch child, the branches and the wait (spec 1242).</summary>
-    BulkDispatchChild
+    BulkDispatchChild,
+
+    /// <summary>SendHttpRequest: a computed Authorization folded into the request headers (spec 1250).</summary>
+    HttpRequestAuthorization
 }

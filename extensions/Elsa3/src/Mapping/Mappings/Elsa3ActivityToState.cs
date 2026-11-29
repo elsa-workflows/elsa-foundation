@@ -116,7 +116,12 @@ public sealed class Elsa3ActivityToState
         object value = expressionValue.ValueKind == JsonValueKind.String
             ? expressionValue.GetString()!
             : expressionValue.Clone();
-        argument = new ArgumentState(key, ArgumentValue.FromClr(value, expressionType), null, null, null, null);
+        // Spec 1250: a conversion the converter chose (a ParsedContent capture parses ResponseBody as JSON).
+        var conversion = Elsa3TypedValues.TryGetMarker(jsonElement, Elsa3TypedValues.ConversionMarker, out var mode) &&
+                         Enum.TryParse<AuthoredValueConversionMode>(mode, ignoreCase: false, out var parsed)
+            ? new AuthoredValueConversionRequest(parsed)
+            : null;
+        argument = new ArgumentState(key, ArgumentValue.FromClr(value, expressionType), null, null, null, null, conversion);
         return true;
     }
 }

@@ -60,7 +60,9 @@ internal static class SendHttpRequestTestSupport
         Uri? url = null,
         int[]? expectedStatusCodes = null,
         ConnectionReference? connection = null,
-        IDictionary<string, string>? requestHeaders = null)
+        IDictionary<string, string[]>? requestHeaders = null,
+        string? content = null,
+        string? contentType = null)
     {
         var inputBindings = new Dictionary<string, RuntimeInputBinding>
         {
@@ -78,7 +80,13 @@ internal static class SendHttpRequestTestSupport
             inputBindings["Connection"] = LiteralBinding("Connection", connection, typeof(ConnectionReference));
 
         if (requestHeaders is not null)
-            inputBindings["RequestHeaders"] = LiteralBinding("RequestHeaders", requestHeaders, typeof(IDictionary<string, string>));
+            inputBindings["RequestHeaders"] = LiteralBinding("RequestHeaders", requestHeaders, typeof(IDictionary<string, string[]>));
+
+        if (content is not null)
+            inputBindings["Content"] = LiteralBinding("Content", content, typeof(string));
+
+        if (contentType is not null)
+            inputBindings["ContentType"] = LiteralBinding("ContentType", contentType, typeof(string));
 
         var activityType = TypeAliasConvention.CanonicalAlias(typeof(SendHttpRequest));
         var resultType = TypeAliasConvention.CanonicalAlias(typeof(SendHttpRequestResult));
@@ -92,7 +100,8 @@ internal static class SendHttpRequestTestSupport
                 "Method" => ValueType(typeof(string)),
                 "ExpectedStatusCodes" => ValueType(typeof(ICollection<int>)),
                 "Connection" => ValueType(typeof(ConnectionReference)),
-                "RequestHeaders" => ValueType(typeof(IDictionary<string, string>)),
+                "RequestHeaders" => ValueType(typeof(IDictionary<string, string[]>)),
+                "Content" or "ContentType" => ValueType(typeof(string)),
                 _ => throw new InvalidOperationException($"Unknown test input '{key}'.")
             },
             isRequired: key == "Url",

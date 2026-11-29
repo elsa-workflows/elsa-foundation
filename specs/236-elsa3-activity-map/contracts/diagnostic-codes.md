@@ -20,7 +20,8 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `VersionUnavailable` | `ELS3-ACTIVITY-VERSION-UNAVAILABLE` | the target key has no valid-SemVer version in the catalog | FR-008 |
 | `StructureUnreadable` | `ELS3-ACTIVITY-STRUCTURE-UNREADABLE` | the target version is in the catalog, but its structure facet cannot be read (added in review) | FR-008 |
 | `UnknownMember` | `ELS3-ACTIVITY-UNKNOWN-MEMBER` | a property neither in the map nor a declared Elsa 4 member | FR-010 |
-| `MemberSemanticsChanged` | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | captured `SendHttpRequest.ParsedContent` | FR-004 |
+| `MemberSemanticsChanged` | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | captured `SendHttpRequest.ParsedContent` into a workflow variable neither Object nor String (spec 1250) | FR-004 |
+| `HttpAuthorizationLiteral` | `ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL` | SendHttpRequest.Authorization holds a literal credential, not carried forward (spec 1250 FR-006) | FR-004 |
 | `ValueOutsideContract` | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | R5 value does not provably fit (non-literal where literal-only, non-string, non-JSON, literal credential) | FR-004 |
 | `OutputNotRepresentable` | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | R4 output captured and no exact projection exists | FR-004 |
 | `RemovedInputBound` | `ELS3-ACTIVITY-REMOVED-INPUT-BOUND` | R3 input absent in Elsa 4 but bound to a non-default value or an expression | FR-004 |
@@ -41,9 +42,11 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `FormPostNotParsed` | `ELS3-BEHAVIOUR-FORM-POST-NOT-PARSED` | **Retired** 2026-11-29 (spec 1247 FR-012): never raised. HttpEndpoint.ParsedContent holds a form post's fields. Kept, never reused |
 | `RequestSizeNoOutcome` | `ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME` | HttpEndpoint.RequestSizeLimit |
 | `UploadAboveInline` | `ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE` | HttpEndpoint.RequestSizeLimit / FileSizeLimit above 1 MiB on an endpoint that takes files (spec 1247 D7) |
-| `HttpOutcomeSingle` | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` | SendHttpRequest outcomes (Done no longer co-fires; non-2xx → Failed). Narrowed by spec 1208 (S-3), 2026-11: only "without expected codes, a non-2xx response goes to Failed"; with codes, `Done` maps onto every code and the unmatched status code |
+| `HttpOutcomeSingle` | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` | SendHttpRequest outcomes (Done no longer co-fires; non-2xx → Failed). Narrowed by spec 1208 (S-3), 2026-11: only "without expected codes, a non-2xx response goes to Failed"; with codes, `Done` maps onto every code and the unmatched status code. Narrowed by spec 1250 FR-018: only a non-flow SendHttpRequest connected from Done in a Flowchart |
 | `DispatchInputNames` | `ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES` | DispatchWorkflow/ExecuteWorkflow input map bound to an expression or captured value: Elsa 4 refuses at run time a name the target does not declare or spells in another letter case; Elsa 3 ignored the first and matched the second (#5808) |
-| `AuthHeaderUnvalidated` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` | SendHttpRequest.DisableAuthorizationHeaderValidation absent or false |
+| `AuthHeaderUnvalidated` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` | A folded SendHttpRequest.Authorization that Elsa 3 validated (DisableAuthorizationHeaderValidation not literal true), spec 1250 FR-007 |
+| `HttpAuthorizationUseConnection` | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` | A SendHttpRequest.Authorization computed at run time (JavaScript or a text variable) folded into RequestHeaders; move it to an http connection (spec 1250 FR-005) |
+| `HttpParsedContentJson` | `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON` | SendHttpRequest.ParsedContent captured as ResponseBody: an Object capture parses JSON (empty or non-JSON faults), a String capture gets empty text instead of null (spec 1250 FR-014, FR-015) |
 | `WhilePersistedCondition` | `ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION` | While.Condition |
 | `ForZeroStepFaults` | `ELS3-BEHAVIOUR-FOR-ZERO-STEP-FAULTS` | For.Step |
 | `BreakStopsAtParallel` | `ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL` | Break inside Parallel/Fork branches |
