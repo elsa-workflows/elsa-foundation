@@ -287,7 +287,8 @@ suite's response.
 
 ### Edge Cases
 
-- A file part with an empty file name: still a file (`fileName` empty); Elsa 3 counted such parts as files too.
+- A part whose file name is empty (`filename=""`): a form field with an empty value, not a file, as ASP.NET's form
+  reader, and so Elsa 3's `Files`, treats it.
 - A file part without a content type: `contentType` is `application/octet-stream`.
 - Two files under the same field name: both appear, in order.
 - A client file name with a path (`C:\x\a.txt`): only `a.txt` is kept.

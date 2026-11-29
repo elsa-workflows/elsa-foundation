@@ -150,6 +150,29 @@ public sealed class ScriptFileProjectionTests
     }
 
     [Fact]
+    public async Task A_deep_chain_of_hidden_properties_neither_crashes_nor_writes()
+    {
+        // The file walk follows only what serialization writes, iteratively: a non-enumerable chain is invisible to it.
+        var session = new MultiSession(new() { ["upload"] = File, ["doc"] = """{"x":0}""" });
+
+        await RunAsync(
+            "variables.upload.name; let o = variables.doc; for (let i = 0; i < 200000; i++) { const n = {}; Object.defineProperty(o, 'h', { value: n }); o = n; } return 1;",
+            session);
+
+        Assert.Empty(session.Writes);
+    }
+
+    [Fact]
+    public async Task A_hidden_file_property_is_no_change()
+    {
+        var session = new MultiSession(new() { ["upload"] = File, ["doc"] = """{"x":0}""" });
+
+        await RunAsync("Object.defineProperty(variables.doc, 'h', { value: variables.upload, enumerable: false }); return 1;", session);
+
+        Assert.DoesNotContain(session.Writes, write => write.Name == "doc");
+    }
+
+    [Fact]
     public async Task FileToBytes_fails_on_content_that_is_not_base64()
     {
         const string broken = """{"name":"doc","fileName":"a.txt","contentType":"text/plain","length":1,"content":"not base64!"}""";

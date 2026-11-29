@@ -52,6 +52,29 @@ public sealed partial class HttpEndpointMiddlewareTests
     }
 
     [Fact]
+    public async Task MultipartEdgeCases_KeepOrder_EmptyFiles_DefaultContentType_AndEmptyFileNamesAsFields()
+    {
+        var router = new RecordingStimulusRouter(StimulusStartOutcome.Started("binding-1", "artifact-1", "wf-exec-1"));
+        var store = await StoreWith(Binding("artifact-1", "upload", "POST"));
+        var middleware = Middleware(router, store, "upload");
+        var crlf = string.Concat((char)13, (char)10);
+        var body =
+            "--b" + crlf + "Content-Disposition: form-data; name=\"doc\"; filename=\"one.txt\"" + crlf + "Content-Type: text/plain" + crlf + crlf + "1" + crlf +
+            "--b" + crlf + "Content-Disposition: form-data; name=\"doc\"; filename=\"empty.bin\"" + crlf + crlf + crlf +
+            "--b" + crlf + "Content-Disposition: form-data; name=\"none\"; filename=\"\"" + crlf + crlf + crlf +
+            "--b--" + crlf;
+        var context = NewContext("/workflows/http/upload", "POST", body: body, contentType: "multipart/form-data; boundary=b");
+
+        await middleware.InvokeAsync(context, _ => Task.CompletedTask);
+
+        var model = Assert.Single(router.Requests).Input!.Value.Deserialize<HttpRequestModel>(Elsa.Serialization.Core.JsonBaseline.Options)!;
+        Assert.Collection(model.Files!,
+            file => Assert.Equal(("doc", "one.txt", "text/plain", 1L), (file.Name, file.FileName, file.ContentType, file.Length)),
+            file => Assert.Equal(("doc", "empty.bin", WorkflowFile.DefaultContentType, 0L, ""), (file.Name, file.FileName, file.ContentType, file.Length, file.Content)));
+        Assert.Equal("", Assert.Single(model.Form!["none"]));
+    }
+
+    [Fact]
     public async Task UrlEncodedForm_KeepsItsBody_AndGainsItsFields()
     {
         var router = new RecordingStimulusRouter(StimulusStartOutcome.Started("binding-1", "artifact-1", "wf-exec-1"));

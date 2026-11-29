@@ -654,37 +654,43 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
         /// <summary>
         /// Whether the files <paramref name="instance"/> holds now are exactly those entered in it, each in its slot. The
         /// projection cannot tell a file from another with the same visible members, or from plain metadata without bytes,
-        /// so a file moved in, out or between slots is a change. Only own data properties are followed; no script code runs.
+        /// so a file moved in, out or between slots is a change. It walks what serialization writes: enumerable own data
+        /// properties, never into binary data, no script code run. It is iterative, and a value deeper than the result depth
+        /// limit (which serializing it would refuse anyway) counts as changed.
         /// </summary>
         private bool FilesStayInTheirSlots(ObjectInstance instance)
         {
             var expected = _fileSlots.TryGetValue(instance, out var slots) ? slots : [];
             var found = new List<(string Path, ObjectInstance File)>();
-            CollectFiles(instance, string.Empty, found, new HashSet<ObjectInstance>(ReferenceEqualityComparer.Instance));
+            var visited = new HashSet<ObjectInstance>(ReferenceEqualityComparer.Instance) { instance };
+            var pending = new Stack<(ObjectInstance Value, List<string> Path)>();
+            pending.Push((instance, []));
+            while (pending.TryPop(out var current))
+            {
+                if (current.Path.Count > _options.MaxResultDepth)
+                    return false;
+                foreach (var key in current.Value.GetOwnPropertyKeys(Types.String))
+                {
+                    var descriptor = current.Value.GetOwnProperty(key);
+                    if (descriptor == PropertyDescriptor.Undefined || !descriptor.Enumerable || descriptor.IsAccessorDescriptor() ||
+                        descriptor.Value is not ObjectInstance child || child is JsTypedArray or JsArrayBuffer)
+                        continue;
+                    var childPath = new List<string>(current.Path) { key.ToString() };
+                    if (_files.ContainsKey(child))
+                        found.Add((SlotKey(childPath), child));
+                    else if (visited.Add(child))
+                        pending.Push((child, childPath));
+                }
+            }
+
             if (found.Count != expected.Count)
                 return false;
-            var byPath = expected.ToDictionary(slot => SlotKey(slot.Path), slot => slot.File, StringComparer.Ordinal);
+            var byPath = expected.ToDictionary(slot => SlotKey(slot.Path.Select(key => key.ToString())), slot => slot.File, StringComparer.Ordinal);
             return found.All(file => byPath.TryGetValue(file.Path, out var entered) && ReferenceEquals(entered, file.File));
         }
 
-        private void CollectFiles(ObjectInstance value, string path, List<(string Path, ObjectInstance File)> found, HashSet<ObjectInstance> visited)
-        {
-            if (!visited.Add(value))
-                return;
-            foreach (var key in value.GetOwnPropertyKeys(Types.String))
-            {
-                var descriptor = value.GetOwnProperty(key);
-                if (descriptor == PropertyDescriptor.Undefined || descriptor.IsAccessorDescriptor() || descriptor.Value is not ObjectInstance child)
-                    continue;
-                var childPath = path + "\u0001" + key.ToString();
-                if (_files.ContainsKey(child))
-                    found.Add((childPath, child));
-                else
-                    CollectFiles(child, childPath, found, visited);
-            }
-        }
-
-        private static string SlotKey(JsValue[] path) => string.Concat(path.Select(key => "\u0001" + key.ToString()));
+        // A slot's path as a JSON array of its keys: no property name can make two paths collide.
+        private static string SlotKey(IEnumerable<string> path) => JsonSerializer.Serialize(path);
 
         // The file slots of a value Create just built: itself when it is a file, else those recorded for it.
         private IEnumerable<(JsValue[] Path, ObjectInstance File)> SlotsOf(JsValue value)
