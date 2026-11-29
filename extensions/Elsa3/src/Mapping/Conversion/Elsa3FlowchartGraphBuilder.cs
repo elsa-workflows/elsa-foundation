@@ -324,6 +324,21 @@ internal static class Elsa3FlowchartGraphBuilder
                     continue;
                 }
 
+                if (resolved.Outcomes.Dynamic is { } valueOutcomes && DynamicItems(sourcePlan, valueOutcomes.SourceInputKey) is { } items)
+                {
+                    // #6306: the input's values are known, so the port is one Elsa 3 never fired either, or the input was
+                    // refused and its own diagnostic says why; "list them literally" would not help.
+                    EdgeError(GraphOutcomeUnmapped, edge,
+                        $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which its Elsa 4 activity does not emit (it emits {Describe(EmittedOutcomes(sourcePlan))}). " +
+                        (items.Count == 0
+                            ? $"Its outcomes come from input '{valueOutcomes.SourceInputKey}', which names none after conversion (when it was refused, its own diagnostic says why)."
+                            : $"Its outcomes come from input '{valueOutcomes.SourceInputKey}', which does not name '{edge.Port}', so Elsa 3 never fired this connection either."),
+                        items.Count == 0
+                            ? $"Name '{edge.Port}' in '{valueOutcomes.SourceInputKey}' (or resolve that input's diagnostic), or remove the connection, before converting."
+                            : $"Add '{edge.Port}' to '{valueOutcomes.SourceInputKey}' so the activity can complete with it, or remove the connection, before converting.");
+                    continue;
+                }
+
                 EdgeError(GraphOutcomeUnmapped, edge,
                     $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which its Elsa 4 activity does not emit (it emits {Describe(EmittedOutcomes(sourcePlan))}).",
                     "Connect from an outcome the activity has. When its outcomes come from an input (status codes, possible outcomes), list them literally.");

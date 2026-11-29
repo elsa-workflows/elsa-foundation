@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Elsa3.Mapping.ActivityMap;
 using Elsa3.Mapping.ActivityMap.Rewrites;
 using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
@@ -9,7 +10,10 @@ namespace Elsa3.Mapping.Conversion;
 
 internal sealed partial class Elsa3ActivityNormalizer
 {
-    private const string StatusListGuidance = "Set a nonempty ExpectedStatusCodes list in Elsa 3 and review its Done/status connections before converting.";
+    /// <summary>The declared type of a converted status list: a list of Int32, the Elsa 4 member's element.</summary>
+    private const string StatusListAlias = "List<Int32>";
+
+    private const string StatusListGuidance = "Set a nonempty ExpectedStatusCodes list in Elsa 3 and review its Done/status connections before converting. If every response should continue on one path, list the codes the endpoint returns and connect them all to that path.";
 
     private static bool HasSourceCorrections(Elsa3MemberRule rule) =>
         rule.OnAbsent is not null || rule.OnBlank is not null || rule.OnLiteralNull is not null ||
@@ -119,7 +123,9 @@ internal sealed partial class Elsa3ActivityNormalizer
         switch (rule.Contract)
         {
             case Elsa3ValueContract.NonemptyHttpStatusCodes:
-                if (!literal || !TryNonemptyStatusList(text))
+                if (TryNonemptyStatusList(value) is { } codes)
+                    fitted = Elsa3TypedValues.CreateLiteral(StatusListAlias, new JsonArray(codes.Select(code => (JsonNode?)JsonValue.Create(code)).ToArray()));
+                else
                     fitted = Outside("must be a nonempty literal status list: Elsa 3 selects Done for every response when cleared, while Elsa 4 selects Failed for non-2xx responses",
                         StatusListGuidance);
                 return true;
@@ -161,19 +167,49 @@ internal sealed partial class Elsa3ActivityNormalizer
             p.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) &&
             !IsDefaultedInput(p.Value) && !IsLiteralNullInput(p.Value));
 
-    private static bool TryNonemptyStatusList(string? text)
+    /// <summary>
+    /// #6306: the distinct codes of a nonempty status list as Elsa 3.6 evaluated it, or null when it holds none or only an
+    /// expression decides it. A literal holds JSON numbers (Elsa 3's default converter reads no quoted integers); an
+    /// <c>Object</c> value is read with Elsa 3's <c>IntegerJsonConverter</c>, which also parses quoted integers, as its
+    /// Studio stores them (<c>["200","201"]</c>). The declared type (<c>Int32[]</c>, <c>List&lt;Int32&gt;</c>) does not
+    /// matter: Elsa 3 converts to the member's <c>ICollection&lt;int&gt;</c>. Each code names one outcome, so the list
+    /// is stored canonically as <see cref="StatusListAlias"/> numbers.
+    /// </summary>
+    private static int[]? TryNonemptyStatusList(JsonElement value)
     {
+        string? text;
+        bool quotedItems;
+        if (Elsa3TypedValues.TryGetLiteral(value, out var literal))
+            (text, quotedItems) = (literal, false);
+        else if (Elsa3TypedValues.TryGetExpression(value, out var type, out var expression) &&
+                 string.Equals(type, "Object", StringComparison.OrdinalIgnoreCase))
+            (text, quotedItems) = (expression.ValueKind == JsonValueKind.String ? expression.GetString() : expression.GetRawText(), true);
+        else
+            return null;
+
         if (string.IsNullOrWhiteSpace(text))
-            return false;
+            return null;
         try
         {
             using var json = JsonDocument.Parse(text);
-            return json.RootElement.ValueKind == JsonValueKind.Array && json.RootElement.GetArrayLength() > 0 &&
-                   json.RootElement.EnumerateArray().All(v => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out _));
+            if (json.RootElement.ValueKind != JsonValueKind.Array || json.RootElement.GetArrayLength() == 0)
+                return null;
+            var codes = new List<int>();
+            foreach (var item in json.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var number))
+                    codes.Add(number);
+                else if (quotedItems && item.ValueKind == JsonValueKind.String &&
+                         int.TryParse(item.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+                    codes.Add(parsed);
+                else
+                    return null;
+            }
+            return codes.Distinct().ToArray();
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
     }
 }
