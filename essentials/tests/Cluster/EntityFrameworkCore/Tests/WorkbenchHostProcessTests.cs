@@ -237,6 +237,16 @@ public sealed class WorkbenchHostProcessTests(FoundationHostFeed feed, ITestOutp
         settings["Nuplane:Setup:AutomaticReconciliation"] = automaticReconciliation.ToString();
         settings["Nuplane:Setup:PollInterval"] = "1.00:00:00";
         settings["Nuplane:Setup:Feeds:0:Directory:Watch"] = "false";
+
+        // Use the same reloadable Workbench composition as the configuration-attestation tests.
+        // An active Actor runtime owns host-lifetime resources and refuses shell replacement.
+        foreach (var feature in new[]
+        {
+            "ActorDecisionsWorkflows", "ActorHttpConnections", "KernelActivitiesHttp", "KernelWorkflowDashboardQueries",
+            "WorkflowsRuntimeKernelHosting", "WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeKernelUserTasksApi"
+        })
+            settings[$"CShells:Shells:default:Features:{feature}"] = "false";
+
         configureSettings?.Invoke(settings);
 
         _host = await WorkbenchHostProcess.StartAsync(WithFixtureFeatures(includeStartupControl, locksDirectory), packageFiles ?? Array.Empty<string>(), settings, awaitShells: warmDefaultShell);
