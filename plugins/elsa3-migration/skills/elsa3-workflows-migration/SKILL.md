@@ -190,12 +190,19 @@ the shape). Then read the result:
    - it declares a variable or input of that name, on the workflow or on any container (Sequence, Flowchart,
      Parallel) around the call: the read worked in Elsa 3, and the tool should have resolved it; report it to the
      tool's maintainers;
-   - it is a reusable workflow (usable as an activity): Elsa 3 ran it inside the workflow that used it, so the call
-     read that caller's variable. Look for a caller that declares the name on its workflow or on a container around the node
-     that uses the reusable workflow (a container elsewhere in the caller does not count), or that uses it inside
-     a loop when the name is that loop's current value (`getCurrentValue()` for a For, whose current value is its
-     index, or a ForEach) or current index (`getCurrentIndex()`, for a ForEach only); if one does, the read worked in Elsa 3,
-     and the fix is to pass the value in as an input of the reusable workflow, not to declare a variable in it;
+   - it is a reusable workflow (usable as an activity): Elsa 3 ran it inside the workflow that used it, and that one
+     inside its own caller when it was a reusable workflow too, so the call could read a name from any workflow up
+     that chain. Follow the chain upwards from each node that uses the reusable workflow. At each step, the name
+     counts when it is:
+     - a variable declared on that workflow, or on a container around the node that uses the next reusable workflow
+       down (a container elsewhere in it does not count);
+     - an input of that workflow, but only when that workflow is itself a reusable workflow (Elsa 3 made a reusable
+       workflow's inputs variables; a top-level workflow's input does not count);
+     - the current value of a loop around that node (`getCurrentValue()`, for a For, whose current value is its index,
+       or a ForEach), or its current index (`getCurrentIndex()`, for a ForEach only).
+
+     If one counts, the read worked in Elsa 3. The fix is to pass the value in as an input of each reusable workflow
+     between that step and the call, not to declare a variable in them;
    - otherwise the call failed in Elsa 3 too: it is a defect in the definition, not code to port. Declare the
      variable or remove the read in the Elsa 3 definition, then export again.
 
