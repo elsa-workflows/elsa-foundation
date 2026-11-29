@@ -486,18 +486,8 @@ public sealed partial class EfWorkflowExecutableStore(
     {
         var scope = RequireScope();
         var id = CreateId(scope, root.ArtifactId);
-        // The collector must update this row to acquire a deletion guard and delete it to remove material.
-        // The shared lock covers admission until commit without a separately committed, timed lease row.
-        var pair = await (from coordination in PostgresAdmissionRowLock.Query<WorkflowExecutableCoordinationEntity>(context, id)
-            join artifact in context.WorkflowExecutables.AsNoTracking() on coordination.Id equals artifact.Id into artifacts
-            from artifact in artifacts.DefaultIfEmpty()
-            select new { Coordination = coordination, Artifact = artifact }).SingleOrDefaultAsync(cancellationToken);
-        if (pair is null || ReadCoordination(pair.Coordination, scope, root.ArtifactId, id).Guard is not null ||
-            pair.Artifact is not { } artifactRow ||
-            !StringComparer.Ordinal.Equals(artifactRow.IncarnationId, pair.Coordination.IncarnationId))
-            return false;
-        // A PostgreSQL row lock may follow an update made after this statement's snapshot. The incarnation
-        // comparison above prevents pairing that newer coordination row with stale material.
+        var artifactRow = await ReadShareLockedMaterialAsync(scope, root.ArtifactId, cancellationToken);
+        if (artifactRow is null) return false;
         if (SharedRootProof?.Matches(scope, root, artifactRow) == true)
             return true;
 
@@ -510,6 +500,70 @@ public sealed partial class EfWorkflowExecutableStore(
 
         SharedRootProof?.Remember(scope, root, artifactRow);
         return true;
+    }
+
+    internal async ValueTask<bool> TryShareLockRootClosureAsync(IReadOnlyCollection<WorkflowExecutableIdentity> roots,
+        CancellationToken cancellationToken)
+    {
+        var scope = RequireScope();
+        var discovered = new Dictionary<string, string>(StringComparer.Ordinal);
+        var pending = new Queue<string>(roots.Select(root => root.ArtifactId));
+
+        // Discover without locks, then take all shared locks in the same order as the lease fence.
+        // Large closures still have the ordinary lease path.
+        const int maximumLockedArtifacts = 64;
+        while (pending.TryDequeue(out var artifactId))
+        {
+            if (discovered.ContainsKey(artifactId)) continue;
+            if (discovered.Count == maximumLockedArtifacts) return false;
+            var id = CreateId(scope, artifactId);
+            var row = await context.WorkflowExecutables.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+            if (row is null) return false;
+            var material = ReadMaterial(row, scope, artifactId, id);
+            discovered.Add(artifactId, row.IncarnationId);
+            var dependencyIds = material.NativeWorkflow is { } native
+                ? native.Dependencies.Select(edge => edge.ArtifactId)
+                : material.Model!.Dependencies.Select(edge => edge.Executable.ArtifactId);
+            foreach (var dependencyId in dependencyIds)
+                pending.Enqueue(dependencyId);
+        }
+
+        var locked = new List<RuntimeExecutionMaterial>(discovered.Count);
+        foreach (var (artifactId, incarnation) in discovered.OrderBy(item => item.Key, StringComparer.Ordinal))
+        {
+            var row = await ReadShareLockedMaterialAsync(scope, artifactId, cancellationToken);
+            if (row is null || row.IncarnationId != incarnation) return false;
+            locked.Add(ReadMaterial(row, scope, artifactId, CreateId(scope, artifactId)));
+        }
+
+        try
+        {
+            _ = WorkflowExecutableDependencyGraph.ResolveMaterialClosure(roots, locked);
+            return roots.All(root => locked.Any(material =>
+                WorkflowExecutableIdentityComparer.MatchesPinnedSnapshot(material.Identity, root)));
+        }
+        catch (WorkflowExecutableDependencyGraphException)
+        {
+            // The locked graph changed or was incomplete. The lease path rechecks it from scratch.
+            return false;
+        }
+    }
+
+    private async ValueTask<WorkflowExecutableEntity?> ReadShareLockedMaterialAsync(string scope, string artifactId,
+        CancellationToken cancellationToken)
+    {
+        var id = CreateId(scope, artifactId);
+        // The collector must update this row to acquire a deletion guard and delete it to remove material.
+        // The shared lock covers publication of the retention root for this physical incarnation.
+        var pair = await (from coordination in PostgresAdmissionRowLock.Query<WorkflowExecutableCoordinationEntity>(context, id)
+            join artifact in context.WorkflowExecutables.AsNoTracking() on coordination.Id equals artifact.Id into artifacts
+            from artifact in artifacts.DefaultIfEmpty()
+            select new { Coordination = coordination, Artifact = artifact }).SingleOrDefaultAsync(cancellationToken);
+        if (pair is null || ReadCoordination(pair.Coordination, scope, artifactId, id).Guard is not null ||
+            pair.Artifact is not { } artifactRow || artifactRow.IncarnationId != pair.Coordination.IncarnationId)
+            return null;
+        _ = RuntimeSchemaWriteVersion.Artifact(context, pair.Coordination.SchemaVersion);
+        return artifactRow;
     }
 
     // Stores only a successful validation of the exact bytes and envelope. The current row

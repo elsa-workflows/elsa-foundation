@@ -19,6 +19,8 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
     : IRuntimeKernelExecutablePinStore, IRuntimeKernelExecutablePinScanStore, IRuntimeMaterialRetentionRootSource,
         IAtomicPublishedExecutablePins
 {
+    private static readonly bool EnableSharedExecutableProtection =
+        Environment.GetEnvironmentVariable("ELSA_EXPERIMENTAL_SHARED_EXECUTABLE_PROTECTION") == "1";
     private static readonly UTF8Encoding PinEncoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly EfWriteRetry Writes = new(EfWriteRetry.DefaultMaxAttempts, error =>
         EfRelationalExceptionClassifier.IsTransientWriteConflict(error) ||
@@ -145,7 +147,15 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                if (shared is not null && await TrySharedMaterialLockAsync() is { } sharedResult) return sharedResult;
+                var expandSharedProtection = EnableSharedExecutableProtection && test is null &&
+                    context.Database.ProviderName == EfProviderNames.PostgreSql;
+                if (shared is not null || expandSharedProtection)
+                {
+                    var sharedResult = await TrySharedMaterialLockAsync(completeClosure: false);
+                    if (sharedResult is not null) return sharedResult.Value;
+                    if (expandSharedProtection && await TrySharedMaterialLockAsync(completeClosure: true) is { } closureResult)
+                        return closureResult;
+                }
                 var initial = await ReadBatchAsync(desired, cancellationToken);
                 if (initial.Released) return false;
                 if (initial.Missing.Count == 0 && test is null) return await ExistingPinIsAdmittedAsync(cancellationToken);
@@ -184,7 +194,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             }
         }
 
-        async ValueTask<bool?> TrySharedMaterialLockAsync()
+        async ValueTask<bool?> TrySharedMaterialLockAsync(bool completeClosure)
         {
             // Every accepting authority is an existing row locked through commit. A missing row refuses or
             // falls back, so no successful admission relies on protecting an absent row or predicate here.
@@ -194,7 +204,11 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
                 var current = await ReadBatchAsync(desired, cancellationToken);
                 if (current.Released) return false;
                 if (current.Missing.Count == 0) return await ExistingPinIsAdmittedAsync(cancellationToken);
-                if (!await material.TryShareLockDependencyFreeRootAsync(Roots(current.Missing).Single(), cancellationToken)) return null;
+                var roots = Roots(current.Missing);
+                var protectedMaterial = completeClosure
+                    ? await material.TryShareLockRootClosureAsync(roots, cancellationToken)
+                    : roots.Length == 1 && await material.TryShareLockDependencyFreeRootAsync(roots[0], cancellationToken);
+                if (!protectedMaterial) return null;
                 return await StageAndCommitAsync(transaction, current.Missing, [], true, cancellationToken);
             }
             finally { context.ChangeTracker.Clear(); }
@@ -249,7 +263,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             var pending = missing.Select(Create).OrderBy(row => row.Id, StringComparer.Ordinal).ToArray();
             if (pending.Length > 0)
             {
-                var written = shared is not null && shareLock
+                var written = shareLock
                     ? await TryInsertSharedPinsAsync(scope, pending, token)
                     : null;
                 if (written is { } count)
