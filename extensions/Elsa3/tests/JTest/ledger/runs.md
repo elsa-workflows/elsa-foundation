@@ -60,6 +60,7 @@ One row per run, newest last; a failed run is never removed (spec 1235 FR-021, d
 | 54 | Elsa 4, migration host | af515b4848 + W6 | spec 1207 implemented | `environments/elsa4.json` | 2.0.4 | The same three suites, fresh host | 0/3 suites, 3/9 cases | 25 published | CPU at 100 % (other sessions building). The awaited calls' 202 passes; roots still running and children not yet found when checked; the non-awaited dispatch answered 408; activity-state reads need #5647. |
 | 55 | Elsa 4, migration host | a984dc5a2b (initiative merged, spec 1246) + the restored Switch mode | spec 1207 implemented | `environments/elsa4.json` | 2.0.4 | The five branching-flows suites, fresh host | not a result: every call answered 408 | 25 published | CPU at 100 % (other sessions building): the instances completed without incidents in 93-160 s, against about 3 s in run 47. Rerun when the machine is quiet. |
 | 56 | Elsa 3 | elsa-server:3.6.3-jtest `sha256:f30e8c78de392a600b0928e5c74ed017b5bda8b44144689f766da2e5b5f42973` | - | `environments/elsa3.json` | 2.0.4 | The five branching-flows suites on the run set, the MatchFirst adjustment dropped | 5/5 suites, 13/13 cases | - | switch-match-any passes on the run set again. |
+| 58 | Elsa 3 | elsa-server:3.6.3-jtest `sha256:f30e8c78de392a600b0928e5c74ed017b5bda8b44144689f766da2e5b5f42973` | - | `environments/elsa3.json` | 2.0.4 | The six HTTP suites on the run set, the form-file adjustment dropped (spec 1247) | 5/6 suites | - | form-files passes on the run set again; headers fails as before (#6291). |
 
 ## Notes
 

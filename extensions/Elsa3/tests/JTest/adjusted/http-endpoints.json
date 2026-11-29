@@ -43,6 +43,13 @@
             "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
         },
         {
+            "id": "2ed3d6758c5eb3da",
+            "name": "FormFiles",
+            "typeName": "FormFile[]",
+            "isArray": false,
+            "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
+        },
+        {
             "id": "7527d5cb4222ee80",
             "name": "ParsedFormFiles",
             "typeName": "Object",
@@ -195,7 +202,12 @@
                 "exposeInvalidFileExtensionOutcome": false,
                 "exposeInvalidFileMimeTypeOutcome": false,
                 "parsedContent": null,
-                "files": null,
+                "files": {
+                    "typeName": "FormFile[]",
+                    "memoryReference": {
+                        "id": "2ed3d6758c5eb3da"
+                    }
+                },
                 "file": null,
                 "routeData": null,
                 "queryStringData": null,
@@ -272,7 +284,7 @@
                     "typeName": "Object",
                     "expression": {
                         "type": "JavaScript",
-                        "value": "return [];"
+                        "value": "const formFiles = getFormFiles();\r\n\r\nvar result = [];\r\nfor(var i=0;i\u003CformFiles.length;i\u002B\u002B)\r\n{\r\n    const formFile = formFiles[i];\r\n    const bytes = streamToBytes(formFile.openReadStream());\r\n    const content = bytesToString(bytes);\r\n    result[i] = {\r\n        name: formFile.name,\r\n        content: content\r\n    }\r\n}\r\n\r\nreturn result;"
                     }
                 },
                 "id": "663cb5d5e47a8f6c",
