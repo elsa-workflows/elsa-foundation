@@ -667,7 +667,8 @@ internal sealed class CopyComparePatchValueBridge(IOptions<FeatureOptions> optio
             pending.Push((instance, []));
             while (pending.TryPop(out var current))
             {
-                if (current.Path.Count > _options.MaxResultDepth)
+                // As deep as a value may enter or leave: one that entered is walked in full.
+                if (current.Path.Count > Math.Max(_options.MaxResultDepth, _options.MaxInputDepth))
                     return false;
                 foreach (var key in current.Value.GetOwnPropertyKeys(Types.String))
                 {

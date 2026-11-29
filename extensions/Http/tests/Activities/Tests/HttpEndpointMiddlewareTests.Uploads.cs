@@ -106,6 +106,23 @@ public sealed partial class HttpEndpointMiddlewareTests
         Assert.False(input.TryGetProperty("files", out _));
     }
 
+    [Theory]
+    [InlineData(71)]
+    [InlineData(5000)]
+    public async Task MultipartBoundaryLongerThanRfc2046Allows_IsRejectedWith400(int length)
+    {
+        var router = new RecordingStimulusRouter(StimulusStartOutcome.Started("binding-1", "artifact-1", "wf-exec-1"));
+        var store = await StoreWith(Binding("artifact-1", "upload", "POST"));
+        var middleware = Middleware(router, store, "upload");
+        var boundary = new string('b', length);
+        var context = NewContext("/workflows/http/upload", "POST", body: "--" + boundary + "--", contentType: "multipart/form-data; boundary=" + boundary);
+
+        await middleware.InvokeAsync(context, _ => Task.CompletedTask);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        Assert.Empty(router.Requests);
+    }
+
     [Fact]
     public async Task MalformedMultipart_IsRejectedWith400_BeforeAnyDispatch()
     {

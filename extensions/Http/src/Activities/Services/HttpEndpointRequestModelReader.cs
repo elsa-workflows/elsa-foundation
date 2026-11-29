@@ -102,7 +102,8 @@ internal static class HttpEndpointRequestModelReader
         string boundary,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(boundary))
+        // RFC 2046 limits a boundary to 70 characters; a longer one is malformed (and would overrun the reader's buffer).
+        if (string.IsNullOrWhiteSpace(boundary) || boundary.Length > 70)
             return null;
 
         var fields = new Dictionary<string, List<string>>(StringComparer.Ordinal);

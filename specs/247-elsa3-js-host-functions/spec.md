@@ -166,6 +166,9 @@ against the results recorded from Elsa 3.
    accepts five formats, so no simple Elsa 4 form is equal (research R-6).
 4. **Given** byte or stream helpers (`bytesToString`, `streamToBytes`, `bytesFromString`), **When** converted,
    **Then** they stay refused: Elsa 4 expression values are JSON and have no byte arrays or streams.
+   *Superseded in part by [spec 1247](../1247-http-file-upload/spec.md) D4: the `bytes*` helpers convert as written
+   (Elsa 4 built-ins), `streamToBytes(f.openReadStream())` converts to `fileToBytes(f)`, and only other stream-helper
+   calls stay refused.*
 
 ---
 

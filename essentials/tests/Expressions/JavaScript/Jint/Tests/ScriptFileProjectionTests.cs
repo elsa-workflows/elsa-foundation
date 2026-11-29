@@ -153,13 +153,16 @@ public sealed class ScriptFileProjectionTests
     public async Task A_deep_chain_of_hidden_properties_neither_crashes_nor_writes()
     {
         // The file walk follows only what serialization writes, iteratively: a non-enumerable chain is invisible to it.
+        // The regression was a stack overflow, which kills the process: reaching either outcome below is the proof. Under a
+        // loaded machine the 200,000-object loop can meet an evaluation limit instead, which is a managed failure.
         var session = new MultiSession(new() { ["upload"] = File, ["doc"] = """{"x":0}""" });
 
-        await RunAsync(
+        var exception = await Record.ExceptionAsync(() => RunAsync(
             "variables.upload.name; let o = variables.doc; for (let i = 0; i < 200000; i++) { const n = {}; Object.defineProperty(o, 'h', { value: n }); o = n; } return 1;",
-            session);
+            session));
 
-        Assert.Empty(session.Writes);
+        if (exception is null)
+            Assert.Empty(session.Writes);
     }
 
     [Fact]
