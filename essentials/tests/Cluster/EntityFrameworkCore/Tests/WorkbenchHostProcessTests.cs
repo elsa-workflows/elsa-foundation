@@ -66,7 +66,7 @@ public sealed class WorkbenchHostProcessTests(FoundationHostFeed feed, ITestOutp
     [InlineData(true)]
     public async Task Reconciliation_adds_updates_and_removes_a_real_feed_package_under_the_selected_reload_profile(bool autoReload)
     {
-        await StartAsync(autoReload, warmDefaultShell: true);
+        await StartAsync(autoReload, warmDefaultShell: true, reloadable: true);
 
         var initial = await ObserveDefaultAsync();
         Assert.NotNull(initial.Generation);
@@ -179,6 +179,7 @@ public sealed class WorkbenchHostProcessTests(FoundationHostFeed feed, ITestOutp
         await StartAsync(
             autoReload: false,
             warmDefaultShell: true,
+            reloadable: true,
             packageFiles: [feed.PreviousPackage],
             configureSettings: settings => HostReadabilityScenario.Configure(settings, hostId, membershipDatabase, controlDirectory, automaticReconciliation: false),
             locksDirectory: locksDirectory,
@@ -222,6 +223,7 @@ public sealed class WorkbenchHostProcessTests(FoundationHostFeed feed, ITestOutp
     private async Task StartAsync(
         bool autoReload,
         bool warmDefaultShell,
+        bool reloadable = false,
         IEnumerable<string>? packageFiles = null,
         bool automaticReconciliation = false,
         bool includeStartupControl = false,
@@ -238,14 +240,17 @@ public sealed class WorkbenchHostProcessTests(FoundationHostFeed feed, ITestOutp
         settings["Nuplane:Setup:PollInterval"] = "1.00:00:00";
         settings["Nuplane:Setup:Feeds:0:Directory:Watch"] = "false";
 
-        // Use the same reloadable Workbench composition as the configuration-attestation tests.
-        // An active Actor runtime owns host-lifetime resources and refuses shell replacement.
-        foreach (var feature in new[]
+        if (reloadable)
         {
-            "ActorDecisionsWorkflows", "ActorHttpConnections", "KernelActivitiesHttp", "KernelWorkflowDashboardQueries",
-            "WorkflowsRuntimeKernelHosting", "WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeKernelUserTasksApi"
-        })
-            settings[$"CShells:Shells:default:Features:{feature}"] = "false";
+            // Use the same reloadable Workbench composition as the configuration-attestation tests.
+            // An active Actor runtime owns host-lifetime resources and refuses shell replacement.
+            foreach (var feature in new[]
+            {
+                "ActorDecisionsWorkflows", "ActorHttpConnections", "KernelActivitiesHttp", "KernelWorkflowDashboardQueries",
+                "WorkflowsRuntimeKernelHosting", "WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeKernelUserTasksApi"
+            })
+                settings[$"CShells:Shells:default:Features:{feature}"] = "false";
+        }
 
         configureSettings?.Invoke(settings);
 
