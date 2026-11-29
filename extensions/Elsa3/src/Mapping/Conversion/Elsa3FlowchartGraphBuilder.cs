@@ -339,7 +339,9 @@ internal static class Elsa3FlowchartGraphBuilder
                             : $"Its outcomes come from input '{valueOutcomes.SourceInputKey}', which does not name '{edge.Port}', so Elsa 3 never fired this connection either."),
                         items.Count == 0
                             ? $"Name '{edge.Port}' in '{valueOutcomes.SourceInputKey}' (or resolve that input's diagnostic), or remove the connection, before converting."
-                            : $"Add '{edge.Port}' to '{valueOutcomes.SourceInputKey}' so the activity can complete with it, or remove the connection, before converting.");
+                            : int.TryParse(edge.Port, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)
+                                ? $"Add '{edge.Port}' to '{valueOutcomes.SourceInputKey}' so the activity can complete with it, or remove the connection, before converting."
+                                : "Remove the connection, or reconnect it from an outcome the activity has, before converting.");
                     continue;
                 }
 

@@ -27,6 +27,10 @@ public sealed class Elsa3HttpStatusOutcomeTests
         { "literal-int-array", """{ "typeName": "Int32[]", "expression": { "type": "Literal", "value": "[200,404]" } }""" },
         { "literal-list", """{ "typeName": "List<Int32>", "expression": { "type": "Literal", "value": "[200,404]" } }""" },
         // The obsolete Json expression type: Elsa 3.6.3 evaluates it with the same Object handler.
+        { "json-raw-array", """{ "typeName": "Int32[]", "expression": { "type": "Json", "value": ["200","404"] } }""" },
+        { "object-raw-array", """{ "typeName": "Int32[]", "expression": { "type": "Object", "value": ["200",404] } }""" },
+        // No typed wrapper: Elsa 3 converts the raw text with its default converter.
+        { "bare-array", """[200,404]""" },
         { "json-quoted", """{ "typeName": "Int32[]", "expression": { "type": "Json", "value": "[\"200\",\"404\"]" } }""" },
     };
 
@@ -114,6 +118,16 @@ public sealed class Elsa3HttpStatusOutcomeTests
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
         Assert.Contains("expression type '", error.Message);
         Assert.Contains("ran the default [200]", error.Message);
+    }
+
+    [Fact]
+    public async Task A_connection_on_a_name_no_status_list_can_hold_is_not_told_to_add_it()
+    {
+        var result = await ConvertAsync(Object("[\"200\"]"), ("200", "ok"), ("OK", "named"));
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+        Assert.Contains("on 'OK'", error.Message);
+        Assert.DoesNotContain("Add 'OK'", error.Guidance);
     }
 
     [Fact]

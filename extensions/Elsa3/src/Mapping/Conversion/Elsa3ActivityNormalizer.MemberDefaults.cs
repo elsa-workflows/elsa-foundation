@@ -94,7 +94,9 @@ internal sealed partial class Elsa3ActivityNormalizer
                 ApplyRule(context, rule, property, JsonNull, result, boundBy);
             return true;
         }
-        if (source.ValueKind == JsonValueKind.Object && !HasLowerableExpressionShape(source))
+        // #6306: Elsa 3 reads a Json-typed status list (raw array or text) with its Object handler; the status contract decides it.
+        if (source.ValueKind == JsonValueKind.Object && !HasLowerableExpressionShape(source) &&
+            !(rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes && Elsa3TypedValues.TryGetExpression(source, out var sourceSyntax, out _) && sourceSyntax == "Json"))
         {
             context.Error(ValueOutsideContract, $"Member '{property}' has unsupported input/expression metadata; a serialized memory reference alone is not an Elsa 3 input expression.",
                 $"Set a compatible expression for '{property}' in Elsa 3; use a Variable expression naming its declaration id for a variable read.", property);
@@ -130,9 +132,8 @@ internal sealed partial class Elsa3ActivityNormalizer
                 else if (TryNonemptyStatusList(value) is { } codes)
                     fitted = Elsa3TypedValues.CreateLiteral(StatusListAlias, new JsonArray(codes.Select(code => (JsonNode?)JsonValue.Create(code)).ToArray()));
                 else
-                    fitted = Outside("is not a nonempty list of integer status codes in a 'Literal' (numbers) or 'Object' (numbers or quoted integers) value. " +
-                        "Elsa 4 routes on a fixed list of codes, which this value does not give: depending on its shape, Elsa 3 selected Done for every response " +
-                        "(a cleared list), faulted (items it could not read as integers), or decided the codes at run time (an expression)",
+                    fitted = Outside("is not a nonempty list of integer status codes in a 'Literal' (numbers) or 'Object' (numbers or quoted integers) value, " +
+                        "so the conversion cannot reproduce the codes Elsa 3 routed on; Elsa 4 routes on a fixed list of codes",
                         StatusListGuidance);
                 return true;
             case Elsa3ValueContract.PositiveLiteralTimeSpan:
@@ -208,7 +209,10 @@ internal sealed partial class Elsa3ActivityNormalizer
     {
         string? text;
         bool quotedItems;
-        if (value.ValueKind != JsonValueKind.Object && Elsa3TypedValues.TryGetLiteral(value, out var bare))
+        // A bare value (no typed wrapper): Elsa 3 converted its text with the default converter, so numbers only.
+        if (value.ValueKind == JsonValueKind.Array)
+            (text, quotedItems) = (value.GetRawText(), false);
+        else if (value.ValueKind != JsonValueKind.Object && Elsa3TypedValues.TryGetLiteral(value, out var bare))
             (text, quotedItems) = (bare, false);
         else if (Elsa3TypedValues.TryGetExpression(value, out var type, out var expression) && type is "Literal" or "Object" or "Json")
             (text, quotedItems) = (expression.ValueKind == JsonValueKind.String ? expression.GetString() : expression.GetRawText(), type != "Literal");
