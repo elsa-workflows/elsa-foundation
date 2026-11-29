@@ -1,5 +1,5 @@
 import "./elsa3Import.css";
-import { StudioStepper, StudioButton, TechnicalDetails, StudioShellBreadcrumbs, StudioPageHeader, StudioField } from "@elsa-workflows/studio-ui";
+import { StudioStepper, StudioButton, TechnicalDetails, StudioShellBreadcrumbs, StudioPageHeader, StudioField, StudioSearchInput, StudioTableContainer } from "@elsa-workflows/studio-ui";
 import {
   useEffect,
   useMemo,
@@ -58,6 +58,7 @@ import type {
 
 const maximumClientUploadBytes = 16 * 1024 * 1024;
 const analysisPageSize = 100;
+const workflowTablePageSize = 50;
 const importSteps = [
   { id: "export", label: "Export" },
   { id: "selection", label: "Choose workflows" },
@@ -96,6 +97,10 @@ export function Elsa3ReusableImportPage({
   const [expandedSelection, setExpandedSelection] = useState<Set<string>>(new Set());
   const [readiness, setReadiness] = useState<Elsa3ReusableImportSelectionReadiness | null>(null);
   const [selectionStatus, setSelectionStatus] = useState<OperationStatus>("idle");
+  const [workflowSearch, setWorkflowSearch] = useState("");
+  const [workflowType, setWorkflowType] = useState("all");
+  const [workflowEligibility, setWorkflowEligibility] = useState("all");
+  const [tablePage, setTablePage] = useState(0);
   const [publishImportedActivities, setPublishImportedActivities] = useState(false);
   const [step, setStep] = useState<ImportStep>("export");
   const [idempotencyKey, setIdempotencyKey] = useState("");
@@ -114,6 +119,33 @@ export function Elsa3ReusableImportPage({
     () => groupElsa3ReusableImportItems(analysis?.items ?? []),
     [analysis?.items]
   );
+  const exactItems = useMemo(() => groups.flatMap(group => group.versions), [groups]);
+  const filteredItems = useMemo(() => {
+    const search = workflowSearch.trim().toLocaleLowerCase();
+    return exactItems.filter(item => {
+      const matchesSearch = !search || [
+        item.sourceName,
+        item.sourceDefinitionId,
+        item.sourceVersionId,
+        item.workflowDefinitionId
+      ].some(value => value?.toLocaleLowerCase().includes(search));
+      const matchesType = workflowType === "all" || (workflowType === "reusable" ? item.isReusable : !item.isReusable);
+      const selectable = isElsa3ReusableImportItemSelectable(item);
+      const matchesEligibility = workflowEligibility === "all" || (workflowEligibility === "eligible" ? selectable : !selectable);
+      return matchesSearch && matchesType && matchesEligibility;
+    });
+  }, [exactItems, workflowEligibility, workflowSearch, workflowType]);
+  const tablePageCount = Math.max(1, Math.ceil(filteredItems.length / workflowTablePageSize));
+  const currentTablePage = Math.min(tablePage, tablePageCount - 1);
+  const pageItems = filteredItems.slice(currentTablePage * workflowTablePageSize, (currentTablePage + 1) * workflowTablePageSize);
+  const requiredDependencyIds = useMemo(
+    () => new Set(readiness?.addedDependencySourceVersionIds ?? []),
+    [readiness?.addedDependencySourceVersionIds]
+  );
+  const pageSelectableItems = pageItems.filter(item =>
+    isElsa3ReusableImportItemSelectable(item) &&
+    (!requiredDependencyIds.has(item.sourceVersionId) || requestedSelection.has(item.sourceVersionId))
+  );
   const summary = useMemo(
     () => summarizeElsa3ReusableImportSelection(analysis?.items ?? [], expandedSelection),
     [analysis?.items, expandedSelection]
@@ -130,13 +162,6 @@ export function Elsa3ReusableImportPage({
     }
     return versions;
   }, [selectedItems]);
-  const completeCycles = useMemo(
-    () => uniqueCycles([
-      ...(analysis?.diagnostics ?? []),
-      ...(analysis?.items.flatMap(item => item.diagnostics) ?? [])
-    ]),
-    [analysis]
-  );
 
   const previousStep = useRef(step);
   useEffect(() => {
@@ -314,11 +339,8 @@ export function Elsa3ReusableImportPage({
     }
   };
 
-  const changeSelection = async (item: Elsa3ReusableImportItem, checked: boolean) => {
-    if (!analysis || !isElsa3ReusableImportItemSelectable(item)) return;
-    const requested = new Set(requestedSelection);
-    if (checked) requested.add(item.sourceVersionId);
-    else requested.delete(item.sourceVersionId);
+  const updateSelection = async (requested: Set<string>) => {
+    if (!analysis) return;
     setRequestedSelection(requested);
     setPublishImportedActivities(false);
     setIdempotencyKey("");
@@ -374,6 +396,21 @@ export function Elsa3ReusableImportPage({
       setExpandedSelection(new Set());
       setMessage(importErrorMessage(error, "Studio could not confirm the exact dependency closure."));
     }
+  };
+
+  const changeSelection = (item: Elsa3ReusableImportItem, checked: boolean) => {
+    if (!isElsa3ReusableImportItemSelectable(item)) return;
+    const requested = new Set(requestedSelection);
+    if (checked) requested.add(item.sourceVersionId);
+    else requested.delete(item.sourceVersionId);
+    void updateSelection(requested);
+  };
+
+  const selectEligibleRowsOnPage = () => {
+    const requested = new Set(requestedSelection);
+    pageSelectableItems.forEach(item => requested.add(item.sourceVersionId));
+    if (requested.size === requestedSelection.size) return;
+    void updateSelection(requested);
   };
 
   const cancelSelection = () => {
@@ -584,7 +621,7 @@ export function Elsa3ReusableImportPage({
             <StudioButton type="button" variant={effectiveCollectionHandle ? "default" : "primary"}
               onClick={() => void upload()} disabled={!files.length || uploadStatus === "loading" || analysisStatus === "loading" || applyStatus === "loading"}>
               {uploadStatus === "loading" ? <LoaderCircle size={14} className="wf-spin" /> : <Upload size={14} />}
-              {uploadStatus === "loading" ? "Uploading files…" : "Upload once"}
+              {uploadStatus === "loading" ? "Uploading files…" : "Upload"}
             </StudioButton>
             {uploadStatus === "loading" ? <StudioButton type="button" onClick={cancelUpload}><XCircle size={14} /> Cancel upload</StudioButton> : null}
             <StudioButton type="button" variant={effectiveCollectionHandle ? "primary" : "default"}
@@ -602,7 +639,7 @@ export function Elsa3ReusableImportPage({
           <header className="elsa3-import-split">
             <div>
               <h2 id="elsa3-analysis-title" ref={analysisHeading} tabIndex={-1}>Choose workflows</h2>
-              <p>Select the workflows you want to import. Studio checks which reusable activities they need.</p>
+              <p>Select exact workflow versions. Studio checks dependencies before the final review.</p>
             </div>
             {analysis.nextOffset !== null || analysis.totalDiagnostics > 0 ? (
               <span className="elsa3-import-progress">
@@ -617,34 +654,76 @@ export function Elsa3ReusableImportPage({
               <div><dt>Plan ID</dt><dd><code>{analysis.planId}</code></dd></div>
             </dl>
           </TechnicalDetails>
-          {completeCycles.length ? (
-            <section className="elsa3-import-warning" aria-label="Complete dependency cycles">
-              <h3>Complete dependency cycles</h3>
-              {completeCycles.map(cycle => <code key={cycle.join(">")}>{cycle.join(" → ")} → {cycle[0]}</code>)}
-              <p>Every invalid cycle member is unselectable. Valid unrelated closures remain available.</p>
-            </section>
-          ) : null}
-          <div className="elsa3-import-group-stack">
-            {groups.map(group => (
-              <section key={group.sourceDefinitionId} className="elsa3-import-group">
-                <header className="elsa3-import-group-header">
-                  <strong>{group.versions.find(item => item.sourceName)?.sourceName || group.sourceDefinitionId}</strong>
-                  <span>{group.versions.length} exact version{group.versions.length === 1 ? "" : "s"}</span>
-                </header>
-                {group.versions.map(item => (
-                  <SourceVersionRow
-                    key={item.sourceVersionId}
-                    item={item}
-                    requested={requestedSelection.has(item.sourceVersionId)}
-                    selected={expandedSelection.has(item.sourceVersionId)}
-                    required={readiness?.addedDependencySourceVersionIds.includes(item.sourceVersionId) ?? false}
-                    disabled={selectionStatus === "loading" || applyStatus === "loading"}
-                    onChange={checked => void changeSelection(item, checked)}
-                  />
-                ))}
-              </section>
-            ))}
+          <div className="elsa3-import-table-toolbar">
+            <div className="elsa3-import-table-filters">
+              <StudioSearchInput type="search" aria-label="Search loaded workflows" placeholder="Workflow name or source ID"
+                value={workflowSearch} onChange={event => { setWorkflowSearch(event.target.value); setTablePage(0); }} />
+              <label className="elsa3-import-filter">
+                <span>Type</span>
+                <select aria-label="Workflow type" value={workflowType} onChange={event => { setWorkflowType(event.target.value); setTablePage(0); }}>
+                  <option value="all">All types</option>
+                  <option value="workflow">Workflows</option>
+                  <option value="reusable">Reusable activities</option>
+                </select>
+              </label>
+              <label className="elsa3-import-filter">
+                <span>Eligibility</span>
+                <select aria-label="Eligibility" value={workflowEligibility} onChange={event => { setWorkflowEligibility(event.target.value); setTablePage(0); }}>
+                  <option value="all">All</option>
+                  <option value="eligible">Eligible</option>
+                  <option value="blocked">Blocked</option>
+                </select>
+              </label>
+            </div>
+            <div className="elsa3-import-table-bulk">
+              <StudioButton type="button" onClick={selectEligibleRowsOnPage}
+                disabled={!pageSelectableItems.length || selectionStatus === "loading" || applyStatus === "loading"}>
+                Select eligible rows on this page
+              </StudioButton>
+              <span>{filteredItems.length} matching exact version{filteredItems.length === 1 ? "" : "s"}</span>
+            </div>
           </div>
+          <p className="elsa3-import-table-note" role="note">
+            Search covers {analysis.processed} currently loaded exact source versions only. Load the next analysis page to include more.
+          </p>
+          {pageItems.length ? (
+            <StudioTableContainer role="region" aria-label="Workflow selection table" tabIndex={0} className="elsa3-import-table-container">
+              <table className="studio-table elsa3-import-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Select</th>
+                    <th scope="col">Workflow</th>
+                    <th scope="col">Version</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageItems.map(item => (
+                    <SourceVersionTableRow
+                      key={item.sourceVersionId}
+                      item={item}
+                      requested={requestedSelection.has(item.sourceVersionId)}
+                      selected={expandedSelection.has(item.sourceVersionId)}
+                      required={requiredDependencyIds.has(item.sourceVersionId)}
+                      disabled={selectionStatus === "loading" || applyStatus === "loading"}
+                      onChange={checked => changeSelection(item, checked)}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </StudioTableContainer>
+          ) : <p className="elsa3-import-empty" role="status">No exact source versions match these filters.</p>}
+          <footer className="elsa3-import-pagination" aria-label="Workflow selection pagination">
+            <span>Page {currentTablePage + 1} of {tablePageCount} · {filteredItems.length} matching exact versions</span>
+            <div>
+              <StudioButton type="button" disabled={currentTablePage === 0}
+                onClick={() => setTablePage(currentTablePage - 1)}>Previous workflow page</StudioButton>
+              <StudioButton type="button" disabled={currentTablePage + 1 >= tablePageCount}
+                onClick={() => setTablePage(currentTablePage + 1)}>Next workflow page</StudioButton>
+            </div>
+          </footer>
           {analysis.nextOffset !== null ? (
             <div className="elsa3-import-actions">
               <StudioButton type="button" onClick={() => void loadNextPage()} disabled={analysisStatus === "loading"}>
@@ -654,16 +733,23 @@ export function Elsa3ReusableImportPage({
             </div>
           ) : <p className="elsa3-import-complete"><CheckCircle2 size={15} /> All {analysis.total} exact source versions are loaded.</p>}
           {selectionStatus === "loading" ? <StudioButton type="button" onClick={cancelSelection}><XCircle size={14} /> Cancel dependency check</StudioButton> : null}
-          {diagnostics.length ? <DiagnosticList diagnostics={diagnostics} /> : null}
+          {diagnostics.length ? (
+            <TechnicalDetails label={`Analysis diagnostics (${diagnostics.length})`}>
+              <DiagnosticList diagnostics={diagnostics} />
+            </TechnicalDetails>
+          ) : null}
           {feedback}
           <footer className="elsa3-import-footer">
             <StudioButton type="button" aria-label="Back to export" onClick={() => goToStep("export")}
               disabled={analysisStatus === "loading" || selectionStatus === "loading"}>Back</StudioButton>
-            <StudioButton type="button" variant="primary"
-              disabled={!readiness?.isReady || selectionStatus === "loading" || analysis.nextOffset !== null || applyStatus === "loading" || Boolean(receipt)}
-              onClick={openReview}>
-              Review exact import
-            </StudioButton>
+            <div className="elsa3-import-review-action">
+              <span aria-live="polite">{expandedSelection.size} exact version{expandedSelection.size === 1 ? "" : "s"} selected</span>
+              <StudioButton type="button" variant="primary"
+                disabled={!readiness?.isReady || selectionStatus === "loading" || analysis.nextOffset !== null || applyStatus === "loading" || Boolean(receipt)}
+                onClick={openReview}>
+                Review exact import
+              </StudioButton>
+            </div>
           </footer>
         </section>
       ) : null}
@@ -742,7 +828,7 @@ export function Elsa3ReusableImportPage({
   );
 }
 
-function SourceVersionRow({
+function SourceVersionTableRow({
   item,
   requested,
   selected,
@@ -758,56 +844,89 @@ function SourceVersionRow({
   onChange(checked: boolean): void;
 }) {
   const selectable = isElsa3ReusableImportItemSelectable(item);
+  const name = item.sourceName || item.sourceDefinitionId;
+  const status = required
+    ? "Required dependency"
+    : requested
+      ? "Selected by you"
+      : selected
+        ? "Selected by dependency closure"
+        : selectable
+          ? "Eligible"
+          : "Blocked";
   return (
-    <article className="elsa3-import-row" data-selectable={selectable}>
-      <label className="elsa3-import-row-choice">
-        <input
-          type="checkbox"
-          checked={requested || selected}
-          disabled={!selectable || disabled}
-          onChange={event => onChange(event.target.checked)}
-          aria-label={`Select ${item.sourceName || item.sourceDefinitionId} exact source version ${item.sourceVersion}`}
-        />
-        <span>
-          <strong>{item.sourceName ? `${item.sourceName} v${item.sourceVersion}` : `Source version ${item.sourceVersion}`}</strong>
-          <small>{item.isReusable ? "Reusable activity and its wrapper workflow" : "Workflow"}</small>
-        </span>
-      </label>
-      {required ? <p className="elsa3-import-required">Required dependency</p> : null}
-      {item.dependencies.length ? (
-        <TechnicalDetails label="Exact dependencies and rewrites">
-          <ul>
-            {item.dependencies.map(dependency => (
-              <li key={`${dependency.nodeId}:${dependency.targetSourceVersionId}`}>
-                Node <code>{dependency.nodeId}</code> → source <code>{dependency.targetSourceVersionId}</code> → Activity Definition version <code>{dependency.targetActivityDefinitionVersionId}</code>
-              </li>
-            ))}
-            {item.rewrites.map(rewrite => (
-              <li key={`rewrite:${rewrite.nodeId}:${rewrite.targetSourceVersionId}`}>
-                Rewrite <code>{rewrite.nodeId}</code> to exact target <code>{rewrite.targetActivityDefinitionVersionId}</code>
-              </li>
-            ))}
-          </ul>
-        </TechnicalDetails>
-      ) : null}
-      {item.directStarts.length ? (
-        <TechnicalDetails label="Direct starts">
-          <ul>{item.directStarts.map(start => <li key={`${start.nodeId}:${start.activityType}`}><code>{start.nodeId}</code> · {start.activityType}</li>)}</ul>
-        </TechnicalDetails>
-      ) : null}
-      {item.diagnostics.length ? <DiagnosticList diagnostics={item.diagnostics} compact /> : null}
-      <TechnicalDetails label="Technical IDs">
-        <dl className="elsa3-import-technical-ids">
-          <dt>Source version ID</dt><dd><code>{item.sourceVersionId}</code></dd>
-          {item.activityTypeKey ? <><dt>Activity type key</dt><dd><code>{item.activityTypeKey}</code></dd></> : null}
-          <dt>Workflow definition ID</dt><dd><code>{item.workflowDefinitionId}</code></dd>
-          <dt>Workflow version ID</dt><dd><code>{item.workflowVersionId}</code></dd>
-          {item.activityDefinitionId ? <><dt>Activity Definition ID</dt><dd><code>{item.activityDefinitionId}</code></dd></> : null}
-          {item.activityDefinitionVersionId ? <><dt>Activity Definition version ID</dt><dd><code>{item.activityDefinitionVersionId}</code></dd></> : null}
-          <dt>Source fingerprint</dt><dd><code>{item.sourceFingerprint}</code></dd>
-        </dl>
-      </TechnicalDetails>
-    </article>
+    <tr data-selectable={selectable} data-selected={selected} data-selection-state={status}>
+      <td>
+        <label className="elsa3-import-table-checkbox">
+          <input
+            type="checkbox"
+            checked={requested}
+            disabled={!selectable || disabled}
+            onChange={event => onChange(event.target.checked)}
+            aria-label={`Select ${name} exact source version ${item.sourceVersion}`}
+          />
+        </label>
+      </td>
+      <td className="elsa3-import-table-workflow">
+        <strong>{name}</strong>
+        <small>{item.sourceDefinitionId}</small>
+      </td>
+      <td className="elsa3-import-table-version">
+        <strong>v{item.sourceVersion}</strong>
+        <small>{item.sourceVersionId}</small>
+      </td>
+      <td>{item.isReusable ? "Reusable activity" : "Workflow"}</td>
+      <td>
+        <div className="elsa3-import-table-status" data-state={required ? "required" : requested || selected ? "selected" : selectable ? "eligible" : "blocked"}>
+          <strong>{status}</strong>
+          {required ? <small>Selected automatically by dependency closure.</small> : null}
+          {!selectable ? <small>Open details to review the blocking diagnostics.</small> : null}
+        </div>
+      </td>
+      <td>
+        <details className="elsa3-import-row-details">
+          <summary aria-label={`Details for ${name} v${item.sourceVersion}`}>Details</summary>
+          <div className="elsa3-import-row-detail-body">
+            {item.diagnostics.length ? <DiagnosticList diagnostics={item.diagnostics} compact /> : null}
+            {item.dependencies.length || item.rewrites.length ? (
+              <section>
+                <h3>Dependencies and rewrites</h3>
+                <ul>
+                  {item.dependencies.map(dependency => (
+                    <li key={`${dependency.nodeId}:${dependency.targetSourceVersionId}`}>
+                      Node <code>{dependency.nodeId}</code> → source <code>{dependency.targetSourceVersionId}</code> → Activity Definition version <code>{dependency.targetActivityDefinitionVersionId}</code>
+                    </li>
+                  ))}
+                  {item.rewrites.map(rewrite => (
+                    <li key={`rewrite:${rewrite.nodeId}:${rewrite.targetSourceVersionId}`}>
+                      Rewrite <code>{rewrite.nodeId}</code> to exact target <code>{rewrite.targetActivityDefinitionVersionId}</code>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            {item.directStarts.length ? (
+              <section>
+                <h3>Direct starts</h3>
+                <ul>{item.directStarts.map(start => <li key={`${start.nodeId}:${start.activityType}`}><code>{start.nodeId}</code> · {start.activityType}</li>)}</ul>
+              </section>
+            ) : null}
+            <section>
+              <h3>Technical IDs</h3>
+              <dl className="elsa3-import-technical-ids">
+                <dt>Source version ID</dt><dd><code>{item.sourceVersionId}</code></dd>
+                {item.activityTypeKey ? <><dt>Activity type key</dt><dd><code>{item.activityTypeKey}</code></dd></> : null}
+                <dt>Workflow definition ID</dt><dd><code>{item.workflowDefinitionId}</code></dd>
+                <dt>Workflow version ID</dt><dd><code>{item.workflowVersionId}</code></dd>
+                {item.activityDefinitionId ? <><dt>Activity Definition ID</dt><dd><code>{item.activityDefinitionId}</code></dd></> : null}
+                {item.activityDefinitionVersionId ? <><dt>Activity Definition version ID</dt><dd><code>{item.activityDefinitionVersionId}</code></dd></> : null}
+                <dt>Source fingerprint</dt><dd><code>{item.sourceFingerprint}</code></dd>
+              </dl>
+            </section>
+          </div>
+        </details>
+      </td>
+    </tr>
   );
 }
 
@@ -1037,14 +1156,6 @@ function isPrivacyBoundaryError(error: unknown) {
 
 function isExpiredCollectionError(error: unknown) {
   return error instanceof StudioHttpError && error.status === 410;
-}
-
-function uniqueCycles(diagnostics: Elsa3MigrationDiagnostic[]) {
-  const cycles = new Map<string, string[]>();
-  diagnostics.forEach(diagnostic => {
-    if (diagnostic.cycle.length) cycles.set(diagnostic.cycle.join(">"), diagnostic.cycle);
-  });
-  return [...cycles.values()];
 }
 
 function createIdempotencyKey() {

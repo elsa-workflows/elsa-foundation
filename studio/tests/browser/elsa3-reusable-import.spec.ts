@@ -239,7 +239,7 @@ test("Elsa 3 export upload sends the selected file and is cancellable without ac
     mimeType: "application/json",
     buffer: Buffer.from(rawCollection)
   });
-  await page.getByRole("button", { name: "Upload once" }).click();
+  await page.getByRole("button", { name: "Upload", exact: true }).click();
   await expect.poll(() => uploadBody).toContain('filename="elsa3.json"');
   await page.getByRole("button", { name: "Cancel upload" }).click();
 
