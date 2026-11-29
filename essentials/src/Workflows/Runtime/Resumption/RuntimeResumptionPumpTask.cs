@@ -216,8 +216,10 @@ public sealed class RuntimeResumptionPumpTask : BackoffSweepWorkerTask
         DateTimeOffset now)
     {
         // A detached re-drive's admission says nothing about its turn, whose outcome arrives through
-        // DetachedRedriveCompleted, possibly before this sweep returns. Clearing the backoff here could undo that outcome.
-        foreach (var dispatch in result.Dispatches.Where(dispatch => !dispatch.Detached))
+        // DetachedRedriveCompleted, possibly before this sweep returns. A deferral re-drove nothing, so it says nothing
+        // either: a later sweep deferred because the faulting turn still held the mailbox would otherwise erase the
+        // backoff that turn's outcome set. Clearing the backoff on either could undo an outcome that counts.
+        foreach (var dispatch in result.Dispatches.Where(dispatch => !dispatch.Detached && dispatch.Outcome != RuntimeResumptionDispatchOutcome.Deferred))
             ApplyExecutionBackoff(new ExecutionBackoffKey(persistenceScope, dispatch.WorkflowExecutionId), dispatch, options, now);
     }
 

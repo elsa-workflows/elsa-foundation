@@ -14,13 +14,16 @@ public sealed class InProcessWorkflowExecutionActorProvider : IWorkflowExecution
 {
     internal DrainControlContext? DrainControls { private get; init; }
     internal ILogger? Logger { private get; init; }
+    /// <summary>Charges a detached turn's dispatches to the admission load, as its caller's charge did before (#6232).</summary>
+    internal IRuntimeAdmissionLoadSignal? LoadSignal { private get; init; }
 
     // Core and distributed composition must use the same wiring, regardless of registration order.
     internal static InProcessWorkflowExecutionActorProvider Create(IServiceProvider services) =>
         new(services.GetRequiredService<IWorkflowExecutionCommandExecutor>(), services.GetRequiredService<RuntimeActorEvictionOptions>())
         {
             DrainControls = services.GetService<DrainControlContext>(),
-            Logger = services.GetService<ILogger<InProcessWorkflowExecutionActorProvider>>()
+            Logger = services.GetService<ILogger<InProcessWorkflowExecutionActorProvider>>(),
+            LoadSignal = services.GetService<IRuntimeAdmissionLoadSignal>()
         };
 
     // In-process diagnostic/routing label only; not persisted across runs (the actor subsystem is in-memory and
@@ -293,7 +296,8 @@ public sealed class InProcessWorkflowExecutionActorProvider : IWorkflowExecution
         // The caller waits only until the mailbox admits the command (#6232). The turn then runs on under the provider's
         // lifetime, terminal eviction included, and its own result goes to the caller's completion callback. The caller's
         // ambient context (its operation scope, session, drain control and load charge) must not reach a turn that
-        // outlives it, so the turn starts on a flow of its own, as a stranded-yield re-drive does. The caller's token
+        // outlives it, so the turn starts on a flow of its own, as a stranded-yield re-drive does, with a load charge
+        // of its own. The caller's token
         // still governs the admission: a caller that gives up before the mailbox admits its command admits nothing.
         private async ValueTask<WorkflowExecutionCommandDispatchResult> DetachAfterAdmissionAsync(
             WorkflowExecutionCommandEnvelope envelope,
@@ -307,9 +311,15 @@ public sealed class InProcessWorkflowExecutionActorProvider : IWorkflowExecution
             AsyncFlowControl? flow = ExecutionContext.IsFlowSuppressed() ? null : ExecutionContext.SuppressFlow();
             try
             {
-                turn = Task.Run(() => DispatchThenMaybeEvictAsync(
-                    envelope,
-                    inner.EnqueueAsync(envelope, options, () => admitted.TrySetResult(), cancellationToken, lifetime)).AsTask());
+                turn = Task.Run(async () =>
+                {
+                    // The caller's charge cannot follow the turn, so the turn carries one of its own: a re-driven drain
+                    // of minutes still weighs on admission for every dispatch it performs.
+                    using var charge = provider.LoadSignal?.OpenCharge();
+                    return await DispatchThenMaybeEvictAsync(
+                        envelope,
+                        inner.EnqueueAsync(envelope, options, () => admitted.TrySetResult(), cancellationToken, lifetime));
+                });
             }
             finally
             {
