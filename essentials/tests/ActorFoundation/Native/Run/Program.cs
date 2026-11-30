@@ -351,6 +351,7 @@ if (args is ["pg-root-timed-job-issuance", var timedFence and ("checked" or "in-
     return await PostgresRootTimedJobIssuance.RunAsync(timedFence, timedPhase);
 if (args is ["pg-root-timed-job-settlement", var settleFence and ("checked" or "in-batch"), var winner and ("complete" or "timeout" or "late-clock" or "unhandled-timeout")])
     return await PostgresRootTimedJobSettlement.RunAsync(settleFence == "in-batch", winner);
+if (args is ["pg-wake-sender"]) return await PostgresWakeSenderChecks.RunAsync();
 if (args is [var runtimeCluster and ("pg-runtime-cluster" or "pg-runtime-cluster-member"), .. var clusterOptions])
 {
     var wake = clusterOptions.LastOrDefault() == "wake";
@@ -517,7 +518,7 @@ Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-varian
     "shipped-foreach-budget <sqlite|postgres> <balanced|durable> <100|1000> | " +
     "workbench-shipped-history <sqlite|postgres> <executable> [playback|descendants] | workbench-shipped-flowcharts <sqlite|postgres> <executable> | " +
     "workbench-http-waits <sqlite|postgres> <executable> [stock|preview|gated] | " +
-    "memory [runs] | pg-runtime-cluster [partitions] [wake]");
+    "memory [runs] | pg-runtime-cluster [partitions] [wake] | pg-wake-sender");
 return 2;
 
 internal static class Cost
