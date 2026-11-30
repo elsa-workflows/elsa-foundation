@@ -46,7 +46,7 @@ refusal or a warning. The `201`/`409` connections were refused too, until the st
 | 2b | Computed **object** content with a JSON content type | same | Yes, with a JSON-string conversion; byte-level escaping may differ (decided: faithful). Needs Elsa 4 to honour the conversion on script and whole-variable inputs and to pass a string value through unchanged | runtime + converter | M |
 | 2c | Object content with text, form, XML or binary content types | same | No for objects and dictionaries, form, XML and binary; JSON element or scalar content under text types, and unlisted media types, left to the spec | author | — |
 | 3 | Header map not literal, or a header with several values | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change (mirror of the response-headers fix) | runtime + converter | M |
-| 4 | `HttpHeaders`-declared script into Elsa 4 `RequestHeaders` | `VF-IMP-008` | Same fix as 3 | (with 3) | — |
+| 4 | `HttpHeaders`-declared literal map into Elsa 4 `RequestHeaders` | `VF-IMP-008` | Same fix as 3 | (with 3) | — |
 | 5 | Expected status list cleared or computed | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Static `Object` lists: yes (fixed). Cleared or computed lists: no | author | — |
 | 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for nonempty JSON responses (decided: convert, with a warning) | converter | M |
 | 6b | `Result` captured | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | No; the author reads the other outputs | converter (guidance) | S |
@@ -250,13 +250,17 @@ most headers but not for `User-Agent` (space-separated) or `Cookie`, and does no
 
 ## 4. `HttpHeaders` value where the Elsa 4 member needs a String map (`VF-IMP-008`)
 
-**Finding:** `Property 'RequestHeaders' declares type 'HttpHeaders', but the target member requires '…'.` The
-lowerer raises this one for scripts and variables alike: its "script declared as" variant applies only to an untyped
-single-value member, and `RequestHeaders` is a dictionary. 16 findings, presumably on item 3 nodes whose source is a script or a variable, and possibly on literal
-`HttpHeaders`-declared maps (the dry run's per-node overlap was not checked). Item 3's runtime change covers both.
+**Finding:** `Property 'RequestHeaders' declares type 'HttpHeaders', but the target member requires '…'.` (Its
+"script declared as" variant applies only to an untyped single-value member, and `RequestHeaders` is a dictionary.)
+16 findings in the dry run.
 
-This is item 3 seen from the value-flow lowerer: the declared Elsa 3 type (`string[]` values) does not match the
-Elsa 4 member (`string` values). With item 3's runtime change the member becomes a string-array map, the declaration
+The converter normalizes first and lowers afterwards (`Elsa3DefinitionConverter`), and the normalizer drops a
+`RequestHeaders` it refuses (item 3: scripts, Liquid, Variable, captures, `Object` syntax, multi-value literals). So
+the lowerer only sees maps the normalizer kept: literal single-value maps, which still carry the `HttpHeaders`
+declaration, and possibly the empty default `{}`. On `RequestHeaders` this finding comes from those, not from scripts
+or variables. Whether all 16 are on `RequestHeaders` was not checked against the dry run.
+
+The declared Elsa 3 type (`string[]` values) does not match the Elsa 4 member (`string` values). With item 3's runtime change the member becomes a string-array map, the declaration
 fits (the lowerer already declares the member's own type for dictionary members whose Elsa 4 shape fits), and the
 finding goes away.
 
@@ -424,7 +428,7 @@ behaves as Elsa 3's header did. The connection still wins when bound. Fold `Auth
   several values or are declared `HttpHeaders`.
 
 Byte-level: `AuthenticationHeaderValue.Parse(...).ToString()` normalizes whitespace (`Bearer  abc` → `Bearer abc`);
-Elsa 4 sends the value as written. Receivers do not distinguish these.
+Elsa 4 sends the value as written. Receivers rarely distinguish these.
 
 **Decided (see Decisions): fold a script value (A), refuse a literal token (B).** The fold keeps the credential in
 workflow state. Unlike Elsa 3's `Authorization` input, which was marked `CanContainSecrets`, the Elsa 4
