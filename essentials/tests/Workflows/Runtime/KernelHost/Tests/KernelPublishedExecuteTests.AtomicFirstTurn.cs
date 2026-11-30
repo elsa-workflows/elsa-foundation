@@ -546,7 +546,10 @@ public sealed partial class KernelPublishedExecuteTests
                 WHERE birth."Reference" = {actor.Id} AND message."Due" > 0
                 """).SingleAsync(token)) == 0)
             {
-                Assert.NotEqual(Contract.ActorStatus.Finished, (await reads.GetAsync(bound, actor, token))?.Header.Status);
+                // The row exists from the first turn's commit until the timer fires, 3 seconds later. A test that sees the
+                // run finished without having seen the row cannot tell whether the timer was durable, so it fails.
+                Assert.False((await reads.GetAsync(bound, actor, token))?.Header.Status == Contract.ActorStatus.Finished,
+                    "The run finished before the test saw its timer row.");
                 await Task.Delay(25, token);
             }
             Assert.True(timers >= 1);
