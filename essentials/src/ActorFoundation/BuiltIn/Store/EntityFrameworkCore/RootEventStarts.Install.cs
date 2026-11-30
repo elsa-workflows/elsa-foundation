@@ -113,6 +113,28 @@ internal static partial class RootEventStarts
                     LOCK TABLE ONLY "FoundationAuthoredStandaloneEventHost", ONLY "FoundationAuthoredStandaloneEventTransfers" IN ACCESS SHARE MODE
                     """, token);
         }
+        await VerifyPostgresDefinitionsAsync(db, token);
+        if (hostAuthority) await RootPublicEventHost.InstallAsync(db, db.PublicEventHost, createPublicAuthority, token);
+        if (bridge) await RootAuthoredStandaloneEvents.InstallAsync(db, createPublicAuthority, token);
+        if (publicStarts)
+        {
+            var format = db.RequiredFormat;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec")
+                VALUES ({PublicAuthorityMarkerId}, {format.StoreSchema}, {format.MessageProtocol}, {format.JournalCodec})
+                ON CONFLICT ("Id") DO NOTHING
+                """, token);
+        }
+    }
+
+    internal static async Task VerifyPostgresDefinitionsAsync(KernelDb db, CancellationToken token, PostgresDefinitionReferences? references = null)
+    {
+        var receipts = db.UsesRootEventStartReceipts;
+        var scan = db.UsesRootEventStartScan;
+        var publicStarts = db.UsesRootPublicEventStarts;
+        var hostAuthority = db.UsesRootPublicEventHost;
+        var dispatch = db.UsesRootPagedPublicEvents;
+        var bridge = db.UsesAuthoredStandaloneEvents;
         var transaction = db.Database.CurrentTransaction ?? throw new InvalidOperationException("Installing event starts requires the install transaction.");
         const string savepoint = "kernel_event_start_definitions";
         var suffix = Guid.NewGuid().ToString("N");
@@ -133,7 +155,7 @@ internal static partial class RootEventStarts
         var compareReceipts = receipts ? $"""CREATE INDEX "{targets}_r" ON "{targets}" {ReceiptColumns};""" : "";
         var compareScan = scan ? $"""CREATE INDEX "{targets}_o" ON "{targets}" {ScanColumns};""" : "";
         await transaction.CreateSavepointAsync(savepoint, token);
-        await db.Database.ExecuteSqlRawAsync($"""
+        await ExecuteTwinAsync($"""
             CREATE TABLE "{slots}" ({SlotColumns(sqlite: false)});
             CREATE TABLE "{registrations}" ({RegistrationColumns(sqlite: false)});
             CREATE INDEX "{registrations}_m" ON "{registrations}" {MatchColumns};
@@ -142,9 +164,9 @@ internal static partial class RootEventStarts
             CREATE INDEX "{targets}_s" ON "{targets}" {SlotPendingColumns};
             {compareReceipts}
             {compareScan}
-            """, token);
+            """);
         if (publicStarts)
-            await db.Database.ExecuteSqlRawAsync($"""
+            await ExecuteTwinAsync($"""
                 CREATE TABLE "{publicRegistrations}" ({RootPublicEventStarts.RegistrationColumns(sqlite: false)});
                 CREATE INDEX "{publicRegistrations}_c" ON "{publicRegistrations}" {RootPublicEventStarts.CatchUpColumns};
                 CREATE TABLE "{publicTargets}" ({RootPublicEventStarts.TargetColumns(sqlite: false)});
@@ -156,24 +178,25 @@ internal static partial class RootEventStarts
                 CREATE UNIQUE INDEX "{publicPublications}_op" ON "{publicPublications}" {RootPublicEventPublications.ReplayColumns};
                 CREATE INDEX "{publicPublications}_r" ON "{publicPublications}" {RootPublicEventPublications.RetainedColumns};
                 CREATE INDEX "{publicPublications}_c" ON "{publicPublications}" {RootPublicEventPublications.CleanupColumns};
-                """, token);
+                """);
 
         if (hostAuthority)
-            await db.Database.ExecuteSqlRawAsync($"""
+            await ExecuteTwinAsync($"""
                 CREATE TABLE "{publicHost}" ({RootPublicEventHost.Columns(sqlite: false)})
-                """, token);
+                """);
 
         if (dispatch)
-            await db.Database.ExecuteSqlRawAsync($"""
+            await ExecuteTwinAsync($"""
                 CREATE TABLE "{publicDispatch}" ({RootPublicEventDispatch.Columns(sqlite: false)});
                 CREATE TABLE "{staged}" ({StagedTargetColumns(sqlite: false)});
                 CREATE INDEX "{staged}_s" ON "{staged}" {StagedSlotColumns};
                 CREATE INDEX "{publicTargets}_p" ON "{publicTargets}" {RootPublicEventStarts.PendingTargetColumns};
-                """, token);
+                """);
 
-        if (bridge) await db.Database.ExecuteSqlRawAsync(BridgeTables(bridgeHost, bridgeTransfers, bridgeTransfers + "_p",
-            db.AllowsDisabledAuthoredStandaloneEvents), token);
+        if (bridge) await ExecuteTwinAsync(BridgeTables(bridgeHost, bridgeTransfers, bridgeTransfers + "_p",
+            db.AllowsDisabledAuthoredStandaloneEvents));
 
+        var prefix = references?.Prefix ?? "";
         var same = await db.Database.SqlQuery<bool>($"""
             WITH pairs(expected, installed) AS (
                 VALUES (pg_catalog.to_regclass({slots}), pg_catalog.to_regclass('"FoundationEventStartSlots"')),
@@ -195,7 +218,7 @@ internal static partial class RootEventStarts
                     array(SELECT ROW(a.attname, a.atttypid, a.attnotnull, a.attcollation, a.atttypmod, a.atthasdef, a.attidentity)::text
                         FROM pg_catalog.pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
                         ORDER BY a.attnum) AS columns,
-                    array(SELECT ROW(k.convalidated, pg_catalog.pg_get_constraintdef(k.oid))::text
+                    array(SELECT ROW(k.convalidated, pg_catalog.replace(pg_catalog.pg_get_constraintdef(k.oid), '"' || {prefix}, '"'))::text
                         FROM pg_catalog.pg_constraint k WHERE k.conrelid = c.oid ORDER BY 1) AS constraints,
                     array(SELECT ROW(i.indisunique, i.indisvalid, i.indisready,
                             substring(pg_catalog.pg_get_indexdef(i.indexrelid) FROM ' USING .*$'))::text
@@ -212,17 +235,8 @@ internal static partial class RootEventStarts
             """).SingleAsync(token);
         await transaction.RollbackToSavepointAsync(savepoint, token);
         if (!same) throw new StoreFormatException("The installed event start definitions differ from the selected profile.");
-        if (hostAuthority) await RootPublicEventHost.InstallAsync(db, db.PublicEventHost, createPublicAuthority, token);
-        if (bridge) await RootAuthoredStandaloneEvents.InstallAsync(db, createPublicAuthority, token);
-        if (publicStarts)
-        {
-            var format = db.RequiredFormat;
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec")
-                VALUES ({PublicAuthorityMarkerId}, {format.StoreSchema}, {format.MessageProtocol}, {format.JournalCodec})
-                ON CONFLICT ("Id") DO NOTHING
-                """, token);
-        }
+
+        Task ExecuteTwinAsync(string sql) => db.Database.ExecuteSqlRawAsync(references?.Rewrite(sql) ?? sql, token);
     }
 
     private static string BridgeTables(string host, string transfers, string pageIndex, bool optionalPublisher) => $"""

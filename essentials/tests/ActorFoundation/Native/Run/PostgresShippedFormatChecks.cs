@@ -58,6 +58,7 @@ internal static class PostgresShippedFormatChecks
             Require(!db.UsesRootValueProtocol && !db.UsesRootJobPreview && !db.UsesRootTimedJobIssuance,
                 "the shipped format excludes values, untimed-only jobs and timed-job issuance");
         }
+        await CheckStartupWithActiveReadersAsync(connection, stop);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch);
         await store.CreateAsync(1);
         await store.InstallPreviewRootSchemaAsync(stop);
@@ -338,6 +339,87 @@ internal static class PostgresShippedFormatChecks
             return await db.Database.SqlQuery<int>($"""
                 SELECT count(*)::integer AS "Value" FROM "FoundationWorkflowHistory" WHERE "Tenant" = {scope.Tenant} AND "Reference" = {root.Id}
                 """).SingleAsync(stop);
+        }
+    }
+
+    private static async Task CheckStartupWithActiveReadersAsync(string connection, CancellationToken token)
+    {
+        // The suite starts with an empty database. Use a separate schema so the public installer can use
+        // its usual partition count and the remaining checks can still create their one-partition store.
+        var schema = "kernel_startup_fixture_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection);
+        await admin.OpenAsync(token);
+        await using var create = new NpgsqlCommand($"CREATE SCHEMA {schema}", admin);
+        await create.ExecuteNonQueryAsync(token);
+        try
+        {
+            var fixture = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema, Pooling = false };
+            var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(fixture.ConnectionString).Options;
+            const string actorType = WorkflowActor.WorkflowActor.ActorType;
+            await PostgresPreviewHosting.InstallShippedAsync(options, actorType, protectsStarts: false, token);
+            await using var context = PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false);
+            await using (var activity = await context.Database.BeginTransactionAsync(token))
+            {
+                await context.Database.ExecuteSqlRawAsync("""
+                    LOCK TABLE "FoundationActorList", "Instances" IN ACCESS SHARE MODE;
+                    LOCK TABLE "Partitions", "FoundationRootIssuer", "FoundationRootBirths", "Subscriptions",
+                        "FoundationEventStartSlots", "FoundationPublicEventPublications" IN ROW EXCLUSIVE MODE;
+                    """, token);
+                using var restart = CancellationTokenSource.CreateLinkedTokenSource(token);
+                restart.CancelAfter(TimeSpan.FromSeconds(10));
+                await PostgresPreviewHosting.InstallShippedAsync(options, actorType, protectsStarts: false, restart.Token);
+                Require(true, "same-version startup verifies the shipped store while active readers and writers hold its tables");
+            }
+            await PostgresPreviewHosting.InstallShippedAsync(options, token);
+            Require(!await context.Database.SqlQueryRaw<bool>("""
+                SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c
+                    JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace
+                    WHERE ns.nspname = pg_catalog.current_schema() AND c.relname LIKE 'kref_%') AS "Value"
+                """).SingleAsync(token), "startup leaves no verification tables after it returns");
+
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "FoundationPreparedWaitReceipts" RENAME TO "HiddenPreparedWaitReceipts"
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses a missing prepared-wait authority");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "HiddenPreparedWaitReceipts" RENAME TO "FoundationPreparedWaitReceipts";
+                ALTER INDEX "IX_FoundationRootInbox_Inspectable" RENAME TO "ShippedInspectable";
+                CREATE UNIQUE INDEX "IX_FoundationRootInbox_Inspectable" ON "Messages" ("Id");
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an incompatible Park inbox index");
+            await context.Database.ExecuteSqlRawAsync("""
+                DROP INDEX "IX_FoundationRootInbox_Inspectable";
+                ALTER INDEX "ShippedInspectable" RENAME TO "IX_FoundationRootInbox_Inspectable";
+                ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata;
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an inactive Park projection");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_park_metadata;
+                ALTER TABLE "Messages" DISABLE TRIGGER kernel_root_self_insert;
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an inactive private-inbox trigger");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "Messages" ENABLE TRIGGER kernel_root_self_insert;
+                ALTER TABLE "FoundationRootChildCascades" RENAME TO "HiddenChildCascades";
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an incomplete physical root source");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "HiddenChildCascades" RENAME TO "FoundationRootChildCascades";
+                DELETE FROM "FoundationPublicEventHost";
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup without configuration refuses a missing Event host singleton");
+
+            async Task RequireStartupRefusalAsync(string label)
+            {
+                try { await PostgresPreviewHosting.InstallShippedAsync(options, token); }
+                catch (StoreFormatException) { Require(true, label); return; }
+                throw new InvalidOperationException(label);
+            }
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand($"DROP SCHEMA {schema} CASCADE", admin);
+            await drop.ExecuteNonQueryAsync(CancellationToken.None);
         }
     }
 
