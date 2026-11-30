@@ -73,12 +73,13 @@ public sealed partial class KernelPublishedExecuteTests
     [InlineData(2)]
     public async Task PostgreSql_atomic_first_turn_commits_the_first_burst_with_its_pin(int owners)
     {
-        var shared = Environment.GetEnvironmentVariable(owners == 1 ? SharedDatabase : SharedDatabase + "_2");
-        Skip.If(string.IsNullOrWhiteSpace(shared), "Requires one empty PostgreSQL database shared by Runtime and the kernel.");
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
+        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn", token);
+        var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
-        await using var app = await BuildAtomicHostAsync(shared!, shared!, edge, token, firstTurn: true, owners);
+        await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true, owners);
         // Eligible: a Sequence of literal WriteLines ends Finished in its first burst with nothing sent.
         var eligible = ExecutableOf("first-turn-eligible", "first-turn-eligible", Sequence("sequence",
             WriteLine("first", Literal("text", "first line")), WriteLine("second", Literal("text", "second line"))));
