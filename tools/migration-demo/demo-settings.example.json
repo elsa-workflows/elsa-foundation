@@ -1,0 +1,6 @@
+{
+  "DataRoot": "C:/local/migration-demo",
+  "SourceTimeZone": "Europe/Amsterdam",
+  "WorkflowFiles": ["workflow-one.json", "workflow-two.json"],
+  "EditNotesPath": "C:/local/migration-demo/DEMO-EDITS.md"
+}

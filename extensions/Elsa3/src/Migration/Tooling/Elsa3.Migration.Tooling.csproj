@@ -14,6 +14,10 @@
   <ItemGroup>
     <EmbeddedResource Include="report.schema.json" LogicalName="Elsa3.Migration.Tooling.report.schema.json" />
     <EmbeddedResource Include="Report\report.html" LogicalName="Elsa3.Migration.Tooling.report.html" />
+    <EmbeddedResource Include="Report\report.css" LogicalName="Elsa3.Migration.Tooling.report.css" />
+    <EmbeddedResource Include="Report\report.js" LogicalName="Elsa3.Migration.Tooling.report.js" />
+    <!-- The Elsa Workflows icon, copied unchanged from Studio's shared brand asset. -->
+    <EmbeddedResource Include="Report\elsa-workflows.png" LogicalName="Elsa3.Migration.Tooling.elsa-workflows.png" />
   </ItemGroup>
 
   <ItemGroup>
