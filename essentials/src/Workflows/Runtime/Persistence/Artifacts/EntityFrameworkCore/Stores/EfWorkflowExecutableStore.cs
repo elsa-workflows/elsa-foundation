@@ -480,6 +480,67 @@ public sealed partial class EfWorkflowExecutableStore(
             cancellationToken);
     }
 
+    internal async ValueTask<bool> TryShareLockDependencyFreeRootAsync(WorkflowExecutableIdentity root, LockedRootMaterialProof? proof,
+        CancellationToken cancellationToken)
+    {
+        var scope = RequireScope();
+        var id = CreateId(scope, root.ArtifactId);
+        // The collector must update this row to acquire a deletion guard and delete it to remove material.
+        // The shared lock covers admission until commit without a separately committed, timed lease row.
+        var pair = await (from coordination in PostgresAdmissionRowLock.Query<WorkflowExecutableCoordinationEntity>(context, id)
+            join artifact in context.WorkflowExecutables.AsNoTracking() on coordination.Id equals artifact.Id into artifacts
+            from artifact in artifacts.DefaultIfEmpty()
+            select new { Coordination = coordination, Artifact = artifact }).SingleOrDefaultAsync(cancellationToken);
+        if (pair is null || ReadCoordination(pair.Coordination, scope, root.ArtifactId, id).Guard is not null ||
+            pair.Artifact is not { } artifactRow ||
+            !StringComparer.Ordinal.Equals(artifactRow.IncarnationId, pair.Coordination.IncarnationId))
+            return false;
+        // A PostgreSQL row lock may follow an update made after this statement's snapshot. The incarnation
+        // comparison above prevents pairing that newer coordination row with stale material.
+        if (proof?.Matches(scope, root, artifactRow) == true)
+            return true;
+
+        var material = ReadMaterial(artifactRow, scope, root.ArtifactId, id);
+        if (!WorkflowExecutableIdentityComparer.MatchesPinnedSnapshot(material.Identity, root))
+            return false;
+        var dependencies = material.Model?.Dependencies.Count ?? material.NativeWorkflow!.Dependencies.Count;
+        if (dependencies != 0)
+            return false;
+
+        proof?.Remember(scope, root, artifactRow);
+        return true;
+    }
+
+    // Stores only a successful validation of the exact bytes and envelope. The current row
+    // must still be read with its coordination lock and guard checked before consulting this.
+    internal sealed class LockedRootMaterialProof
+    {
+        private const int MaxCachedContentLength = 64 * 1024;
+        private Proof? _recent;
+
+        internal bool Matches(string scope, WorkflowExecutableIdentity root, WorkflowExecutableEntity current)
+        {
+            if (Volatile.Read(ref _recent) is not { } proof || proof.Scope != scope || proof.Root != root)
+                return false;
+            var known = proof.Row;
+            return known.Id == current.Id && known.IsModelMaterial == current.IsModelMaterial &&
+                known.ScopeKey == current.ScopeKey && known.ScopeKeyHash == current.ScopeKeyHash &&
+                known.ArtifactId == current.ArtifactId && known.ArtifactIdHash == current.ArtifactIdHash &&
+                known.ArtifactIdOrderKey == current.ArtifactIdOrderKey && known.ArtifactHash == current.ArtifactHash &&
+                known.IncarnationId == current.IncarnationId && known.SchemaVersion == current.SchemaVersion &&
+                known.ContentJson == current.ContentJson;
+        }
+
+        internal void Remember(string scope, WorkflowExecutableIdentity root, WorkflowExecutableEntity row)
+        {
+            if (row.ContentJson.Length <= MaxCachedContentLength)
+                Volatile.Write(ref _recent, new Proof(scope, root, row));
+        }
+
+        // The EF row is an untracked, private read result and is never mutated after validation.
+        private sealed record Proof(string Scope, WorkflowExecutableIdentity Root, WorkflowExecutableEntity Row);
+    }
+
     internal async ValueTask<IReadOnlyList<(WorkflowExecutableRootWriteLease Grant, DateTimeOffset ExpiresAt)>> FenceRootWriteLeasesAsync(IReadOnlyList<WorkflowExecutableRootWriteLease> leases,
         TimeProvider clock, CancellationToken cancellationToken, IReadOnlyCollection<WorkflowExecutableIdentity>? expectedRoots = null)
     {
