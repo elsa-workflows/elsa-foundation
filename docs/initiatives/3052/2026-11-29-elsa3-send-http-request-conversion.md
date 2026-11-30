@@ -86,7 +86,10 @@ String may be empty, in which case Elsa 4 omits the body and its headers.` The c
 non-literal `Content` (JavaScript, Liquid, Variable, Object syntax), because it cannot tell whether the value is empty,
 and does not look at its type. 22 findings.
 
-The refusal hides three different cases.
+The refusal hides three different cases, plus one left to the spec: static `Content` in `Object` syntax. Publication
+resolves an `Object` input's conversion with the member's own type as source (`RuntimeInputBindingCompiler.CompileObjectInput`),
+and `elsa.json-string@1` accepts only typed or structured sources, so 2b's binding does not apply to it as described;
+it stays refused until the spec decides it.
 
 ### 2a. A computed String
 
@@ -121,8 +124,11 @@ After that, the converter carries computed `Content` declared String unchanged (
 result into a string as Elsa 3 did for a String declaration; Elsa 4 converts only a value of the matching kind, so a
 String-declared script that returns a number or object needs confirming) for content types whose Elsa 3 factory
 passes a string through: JSON (including the fallback for unlisted media types), text and XML, and only when
-`ContentType` is a literal of one of those types. With a computed `ContentType` the converter cannot rule out form
-or binary, so String content, literal or computed, under a computed `ContentType` stays refused (the converter
+`ContentType` is a literal of one of those types. A computed `ContentType` stays refused mainly because of values that worked in Elsa 3:
+if it evaluates to null, Elsa 3 sends no body (`contentType != null && content != null`) while Elsa 4 defaults to
+`text/plain` and sends it; if it is blank, Elsa 3 picks the JSON writer and sends `application/json` while Elsa 4 sends
+`text/plain; charset=utf-8`. (It could also be form or binary, where Elsa 3 faulted.) So String content, literal or
+computed, under a computed `ContentType` stays refused (the converter
 carries literal String content there today; the spec should refuse it). For
 `application/x-www-form-urlencoded` and `application/octet-stream` Elsa 3 faults on a string
 (`FormUrlEncodedHttpContentFactory` deserializes the serialized string into a dictionary; `BinaryContentFactory`
@@ -413,6 +419,9 @@ refusal, for a difference that breaks the request.
 behaves as Elsa 3's header did. The connection still wins when bound. Fold `Authorization` into `RequestHeaders`:
 
 - literal authorization: refused (option B in the decision below), so it is not folded;
+- a header map that also names `Authorization` (visible when the map is literal): refused. Elsa 3 set the
+  `Authorization` header first and then called `Headers.Add` for each map entry, which appears to fault on a second
+  value for this single-value header; the fold would instead let one value overwrite the other and send the request;
 - script authorization, with literal or script headers: one script that adds the header only when the value is not
   blank, as Elsa 3 did (`if (!string.IsNullOrWhiteSpace(authorization))`):
   Elsa 4 wraps an expression-shaped input in `( … )` and runs any other text as a statement body
