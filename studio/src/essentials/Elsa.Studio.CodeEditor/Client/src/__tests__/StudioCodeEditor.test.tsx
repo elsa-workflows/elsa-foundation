@@ -80,11 +80,20 @@ describe("StudioCodeEditor", () => {
       click(host.querySelector<HTMLButtonElement>(".studio-code-editor-preview")!);
       fill(editorInput(host), "variables.conn");
       expect(changes.at(-1)).toBe("variables.conn");
+      // Where focus is when the fallback leaves: a keystroke in a gap before CodeMirror focuses is lost (#5886).
+      const focusAtSwap: string[] = [];
+      const observer = new MutationObserver(() => {
+        if (focusAtSwap.length || host.querySelector(".studio-code-editor-input-compact")) return;
+        focusAtSwap.push(host.querySelector(".cm-editor")?.contains(document.activeElement) ? "editor" : document.activeElement?.tagName ?? "none");
+      });
+      observer.observe(host, { childList: true, subtree: true });
 
       resolveEditor({ default: CodeMirrorStudioCodeEditor });
       await waitFor(() => !!host.querySelector(".cm-content"));
       const view = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
       await waitFor(() => view.state.doc.toString() === "variables.conn");
+      observer.disconnect();
+      expect(focusAtSwap).toEqual(["editor"]);
       expect(view.state.doc.toString()).toBe("variables.conn");
       expect(changes.at(-1)).toBe("variables.conn");
     } finally {
