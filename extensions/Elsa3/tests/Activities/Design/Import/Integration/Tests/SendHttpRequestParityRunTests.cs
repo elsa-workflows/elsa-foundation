@@ -120,12 +120,16 @@ public sealed class SendHttpRequestParityRunTests
         Assert.StartsWith("application/json", request.ContentType);
     }
 
-    [Fact]
-    public async Task ParsedContent_of_a_JSON_response_is_readable_downstream()
+    // The receiver writes the body without a Content-Length, so the response is chunked (analysis PR #6313, item 6a).
+    // A JSON body under text/plain is parsed too: the accepted, warned difference of FR-014 (Elsa 3 returned the text).
+    [Theory]
+    [InlineData("/order")]
+    [InlineData("/order-as-text")]
+    public async Task ParsedContent_of_a_JSON_response_is_readable_downstream(string path)
     {
         await using var receiver = await Receiver.Start();
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
-        var fetch = Call(receiver.Url + "/order", id: "fetch");
+        var fetch = Call(receiver.Url + path, id: "fetch");
         fetch["parsedContent"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "AcmeOrderResponse" } };
         var echo = Call(receiver.Url + "/plain", "POST", id: "echo");
         echo["contentType"] = Literal("text/plain");
@@ -204,10 +208,12 @@ public sealed class SendHttpRequestParityRunTests
                 var headers = context.Request.Headers.ToDictionary(header => header.Key, header => header.Value.ToString(), StringComparer.OrdinalIgnoreCase);
                 receiver!.Requests.Enqueue(new(context.Request.Path.Value ?? "", context.Request.Method, context.Request.ContentType, await body.ReadToEndAsync(), headers));
                 context.Response.StatusCode = 200;
-                if (context.Request.Path == "/order")
+                if (context.Request.Path == "/order" || context.Request.Path == "/order-as-text")
                 {
-                    context.Response.ContentType = "application/json";
-                    await context.Response.WriteAsync("""{"orderId":42}""");
+                    context.Response.ContentType = context.Request.Path == "/order" ? "application/json" : "text/plain";
+                    await context.Response.WriteAsync("""{"orderId":""");
+                    await context.Response.Body.FlushAsync();
+                    await context.Response.WriteAsync("42}");
                 }
             });
             await app.StartAsync();

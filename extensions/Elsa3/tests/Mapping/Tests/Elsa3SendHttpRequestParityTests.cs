@@ -111,6 +111,28 @@ public sealed class Elsa3SendHttpRequestParityTests
     }
 
     [Fact]
+    public async Task An_authorization_read_from_a_generic_collection_of_strings_is_refused()
+    {
+        var variables = new[] { new Elsa3Variable { Id = "list-id", Name = "AcmeList", TypeName = "System.Collections.Generic.List`1[[System.String, System.Private.CoreLib]], System.Private.CoreLib" } };
+        var result = await ConvertAsync(variables, ("authorization", Expression("Variable", "list-id")));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract && d.Message.Contains("cannot hold the header's text", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("JavaScript")]
+    [InlineData("Liquid")]
+    public async Task A_blank_authorization_script_folds_nothing_and_warns_nothing(string syntax)
+    {
+        var result = await ConvertAsync(("authorization", Expression(syntax, "  ")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code is Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection or Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated);
+        Assert.DoesNotContain(Call(result).Inputs, input => input.ReferenceKey == "RequestHeaders");
+    }
+
+    [Fact]
     public async Task A_literal_authorization_is_refused_with_connection_guidance()
     {
         var result = await ConvertAsync(("authorization", Literal("Bearer acme-literal")));
@@ -274,7 +296,8 @@ public sealed class Elsa3SendHttpRequestParityTests
         var capture = Assert.Single(Call(result).Outputs, output => output.ReferenceKey == "ResponseBody");
         Assert.Equal(AuthoredValueConversionMode.Json, capture.Conversion?.Mode);
         var warning = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpParsedContentJson);
-        Assert.Contains("an empty or non-JSON response faults the capture", warning.Message);
+        Assert.Contains("is not valid JSON faults the capture", warning.Message);
+        Assert.Contains("served as text/plain or without a content type is now parsed", warning.Message);
     }
 
     [Fact]

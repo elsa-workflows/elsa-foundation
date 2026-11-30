@@ -783,8 +783,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         if (!variable.IsArray && (declared.Length == 0 || TypeAliasConvention.IsAny(declared) || declared is "ExpandoObject" or "JsonElement" or "JsonNode"))
         {
             context.Warning(HttpParsedContentJson,
-                $"Output '{propertyName}' is captured into variable '{variable.Name}' as the response body parsed as JSON. The response must be JSON: an empty or non-JSON response faults the capture in Elsa 4, where Elsa 3 returned null (empty body), the text (text and XML responses) or a file (other content types).",
-                "No action is needed when the endpoint always answers with a JSON body. Otherwise capture ResponseBody as text after conversion and parse it where the body is known to be JSON.",
+                $"Output '{propertyName}' is captured into variable '{variable.Name}' as the response body parsed as JSON, whatever the response content type. Elsa 3 chose by content type, and Elsa 4 cannot: an empty body or one that is not valid JSON faults the capture, where Elsa 3 returned null (empty body), the text (text responses) or a file (other content types); and a JSON body served as text/plain or without a content type is now parsed into an object, where Elsa 3 returned the text.",
+                "No action is needed when the endpoint always answers with a JSON body and a JSON content type. Otherwise capture ResponseBody as text after conversion and parse it where the body is known to be JSON.",
                 propertyName);
             return Elsa3TypedValues.WithMarker(value, Elsa3TypedValues.ConversionMarker, "Json");
         }

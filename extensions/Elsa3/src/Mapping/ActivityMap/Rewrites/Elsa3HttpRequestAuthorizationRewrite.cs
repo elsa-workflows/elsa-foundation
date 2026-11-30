@@ -73,8 +73,11 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
         return ValueTask.CompletedTask;
     }
 
+    // A blank script or template evaluated to null or white space in Elsa 3, which added no header.
     private static bool IsUnset(JsonElement value) =>
-        value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined || Elsa3TypedValues.IsNullLiteral(value) || !Elsa3TypedValues.IsBound(value);
+        value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined || Elsa3TypedValues.IsNullLiteral(value) || !Elsa3TypedValues.IsBound(value) ||
+        Elsa3TypedValues.IsExpression(value) && Elsa3TypedValues.TryGetExpression(value, out _, out var source) &&
+        source.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(source.GetString());
 
     /// <summary>The authorization value as a JavaScript function body: a script's own body, or a read of the variable it names.</summary>
     private static bool TryAuthorizationScript(Elsa3RewriteContext context, JsonElement value, out string body, out string reason)
@@ -133,8 +136,8 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
     /// <summary>A String variable, or an untyped one (Elsa 3's <c>Object</c>), can hold the header text Elsa 3 sent.</summary>
     private static bool CanHoldText(string? typeName)
     {
-        var simple = typeName?.Split(',', 2)[0].Trim() ?? string.Empty;
-        simple = simple[(simple.LastIndexOf('.') + 1)..];
+        // A generic CLR name (List`1[[System.String, …]]) reduces to its generic type, never to an argument's name.
+        var simple = Elsa3TypedValues.SimpleTypeName(typeName ?? string.Empty).Trim();
         return simple.Length == 0 || simple.Equals("String", StringComparison.OrdinalIgnoreCase) || simple.Equals("Object", StringComparison.OrdinalIgnoreCase);
     }
 

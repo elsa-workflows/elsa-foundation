@@ -126,7 +126,8 @@ compare the received body with Elsa 3's.
 
 A migration engineer converts a workflow that captures `ParsedContent` into a variable and reads fields from it. The
 converted workflow captures the response body into that variable, parsed as JSON. A warning states plainly that an
-empty or non-JSON response now faults the capture, where Elsa 3 returned null, the text or a file.
+empty or non-JSON response now faults the capture, where Elsa 3 returned null, the text or a file, and that a JSON body
+served under a non-JSON content type is now parsed, where Elsa 3 returned the text.
 
 **Why this priority**: the largest refusal count, but the mapping is exact only for JSON responses; the decision accepts
 the documented difference.
@@ -241,9 +242,16 @@ actually differs.
 **Part 3 — response reading and outcome warning**
 
 - **FR-014** (converter): a `ParsedContent` capture into a workflow variable typed `Object`/untyped converts to a
-  `ResponseBody` capture into that variable with a JSON conversion, and raises a new behaviour warning stating that the
-  response must be JSON: an empty or non-JSON response faults the capture in Elsa 4, where Elsa 3 returned null (empty
-  body), the text (text and XML responses) or a file (other content types).
+  `ResponseBody` capture into that variable with a JSON conversion, and raises a new behaviour warning stating both
+  differences:
+  - an empty body, or one that is not valid JSON, faults the capture in Elsa 4, where Elsa 3 returned null (empty
+    body), the text (text responses) or a file (other content types); an XML response faulted in Elsa 3 too;
+  - a JSON body served under a non-JSON content type (`text/plain`) or without one is parsed into an object in Elsa 4,
+    where Elsa 3 picked its parser by the response content type and returned the text. This one is silent: no fault.
+
+  Elsa 4 cannot follow Elsa 3 here: a capture's conversion sees the body text, not the response content type, so the
+  conversion cannot choose by it. This is the documented, accepted difference of decision 3; the warning names it so
+  the author can check the endpoint's content type (analysis PR #6313, item 6a).
 - **FR-015** (converter): a `ParsedContent` capture into a `String` variable converts to a `ResponseBody` capture as is,
   with the same warning code worded for text (empty body gives empty text instead of null; a non-text response gives
   its text instead of a file).

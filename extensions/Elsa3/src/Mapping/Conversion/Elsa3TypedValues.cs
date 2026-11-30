@@ -136,16 +136,6 @@ internal static class Elsa3TypedValues
         return true;
     }
 
-    /// <summary>The typed value without <paramref name="marker"/>.</summary>
-    public static JsonElement WithoutMarker(JsonElement value, string marker)
-    {
-        if (!TryGetMarker(value, marker, out _))
-            return value;
-        var node = JsonNode.Parse(value.GetRawText())!.AsObject();
-        node.Remove(marker);
-        return JsonSerializer.SerializeToElement(node, JsonBaseline.Options);
-    }
-
     /// <summary>A literal-bound typed value of type <paramref name="typeAlias"/>.</summary>
     public static JsonElement CreateLiteral(string typeAlias, string literal) =>
         JsonSerializer.SerializeToElement(new JsonObject
