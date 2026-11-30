@@ -127,7 +127,10 @@ carries literal String content there today; the spec should refuse it). For
 `application/x-www-form-urlencoded` and `application/octet-stream` Elsa 3 faults on a string
 (`FormUrlEncodedHttpContentFactory` deserializes the serialized string into a dictionary; `BinaryContentFactory`
 throws `NotSupportedException`), while Elsa 4 sends it; those stay refused. The same gap applies today to literal
-String content under those two types, which the converter carries; the spec should refuse it there too. The converter
+String content under those two types, which the converter carries; the spec should refuse it there too. This differs from item 9 and from content headers in
+`RequestHeaders`, where only some values faulted in Elsa 3 and Elsa 4 is accepted with a warning or as is: here every
+String body under these two types faulted, so the node never worked in Elsa 3, and refusing it blocks no working
+workflow while keeping Elsa 4 from sending a request Elsa 3 never sent. The converter
 also drops its refusal of a literal
 empty `Content` with a content type ("is empty String content: Elsa 3 attaches an empty body and content type, while
 Elsa 4 omits the body and its headers"), which the runtime change makes wrong.
