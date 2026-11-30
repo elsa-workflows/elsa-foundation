@@ -87,12 +87,13 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_atomic_admission_commits_the_pin_with_the_birth_and_refuses_at_the_commit_edge()
     {
-        var shared = Environment.GetEnvironmentVariable(SharedDatabase);
-        Skip.If(string.IsNullOrWhiteSpace(shared), "Requires one empty PostgreSQL database shared by Runtime and the kernel.");
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
+        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_admission", token);
+        var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
-        await using var app = await BuildAtomicHostAsync(shared!, shared!, edge, token);
+        await using var app = await BuildAtomicHostAsync(shared, shared, edge, token);
         var accepted = ExecutableOf("atomic-accepted", "atomic-accepted", Sequence("sequence",
             SetOutput("output", "message", Literal("value", "one transaction"))));
         var retracted = ExecutableOf("atomic-retracted", "atomic-retracted", Sequence("sequence",
@@ -210,6 +211,38 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     private sealed record AtomicRows(long Pins, long Births, long Prepared);
+
+    private const string SharedDatabaseRequired =
+        "Requires KERNEL_EXECUTE_SHARED_POSTGRES: a PostgreSQL connection that may create and drop databases.";
+
+    // Runtime and the kernel share one database in these tests. Each test creates its own and drops it afterwards.
+    private sealed class SharedPostgresDatabase(string maintenance, string name) : IAsyncDisposable
+    {
+        public string ConnectionString { get; } = new Npgsql.NpgsqlConnectionStringBuilder(maintenance) { Database = name }.ToString();
+
+        public static async Task<SharedPostgresDatabase> CreateAsync(string prefix, CancellationToken token)
+        {
+            var maintenance = Environment.GetEnvironmentVariable(SharedDatabase)!;
+            var name = $"{prefix}_{Guid.NewGuid():N}";
+            await ExecuteAsync(maintenance, $"CREATE DATABASE \"{name}\"", token);
+            return new(maintenance, name);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Npgsql.NpgsqlConnection.ClearAllPools();
+            await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", CancellationToken.None);
+        }
+
+        private static async Task ExecuteAsync(string connectionString, string sql, CancellationToken token)
+        {
+            await using var connection = new Npgsql.NpgsqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            await command.ExecuteNonQueryAsync(token);
+        }
+    }
 
     private static async Task<WebApplication> BuildAtomicHostAsync(string foundation, string runtime, SlotLockEdge? edge, CancellationToken token)
     {
