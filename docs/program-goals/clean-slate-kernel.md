@@ -115,8 +115,9 @@ Claude's reading of these decisions, which the owner can correct:
 - K10's mapping rules refuse container-scoped variables, the Merge, Reduce, Return and Control intrinsics, and
   binding conversions other than identity and numeric widening. Converted Elsa 3 workflows may need some of these, so
   the kernel port of #3052 settles which ones the mapper must support.
-- The #3052 follow-ups the triage calls out of scope because they sit on the old core get a second pass when the
-  port is planned: #3023, #3283, #4734, #4805, #4806, #4844, #4856, #4858, and #4721 to #4724 and #4737.
+- The triage's second pass of 30 November puts three #3052 follow-ups in scope as targets for the kernel port, because
+  each closes an unmet requirement of an initiative spec: #4734, #4856 and #4858
+  ([second pass](../reports/ga-scope-triage-2026-11-25/joey-issues.md#owner-decisions-25-november-2026)).
 - The K7 case for early-release joins also covers a `Break` with a suspended sibling, the kernel form of the old core's
   defect #2752.
 
