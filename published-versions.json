@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "b33351e5add330500c96c954c1a095506f7036b7",
+  "last_publish_commit": "45c208ec48f4edb76a7df2a2cc4a76ad1dae64c0",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -1329,13 +1329,13 @@
     },
     {
       "package_id": "Elsa3.Activities.Design.Import",
-      "version": "4.0.33-preview",
-      "commit": "ff76d714a77b4db4bd4ca1c309346c76d3c1fa83"
+      "version": "4.0.34-preview",
+      "commit": "45c208ec48f4edb76a7df2a2cc4a76ad1dae64c0"
     },
     {
       "package_id": "Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore",
-      "version": "4.0.37-preview",
-      "commit": "ff76d714a77b4db4bd4ca1c309346c76d3c1fa83"
+      "version": "4.0.38-preview",
+      "commit": "45c208ec48f4edb76a7df2a2cc4a76ad1dae64c0"
     },
     {
       "package_id": "Elsa3.Activities.Design.Import.Publishing",
@@ -1349,13 +1349,13 @@
     },
     {
       "package_id": "Elsa3.Mapping",
-      "version": "4.0.43-preview",
-      "commit": "91725f629c8733af60504f03a098de3316e6590c"
+      "version": "4.0.44-preview",
+      "commit": "45c208ec48f4edb76a7df2a2cc4a76ad1dae64c0"
     },
     {
       "package_id": "Elsa3.Models",
-      "version": "4.0.25-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.26-preview",
+      "commit": "45c208ec48f4edb76a7df2a2cc4a76ad1dae64c0"
     },
     {
       "package_id": "dotnet-elsa",
