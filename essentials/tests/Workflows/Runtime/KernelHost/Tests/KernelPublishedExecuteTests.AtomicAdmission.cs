@@ -1,0 +1,337 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using CShells;
+using Elsa.ActorFoundation.Hosting;
+using Elsa.Api.AspNetCore;
+using Elsa.Expressions.Core.Contracts;
+using Elsa.Expressions.Core.Models;
+using Elsa.Expressions.JavaScript.Core.Contracts;
+using Elsa.Foundation.Identity.Authorization;
+using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Foundation.Identity.Extensions;
+using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
+using Elsa.Workflows.Publishing.Api.Authorization;
+using Elsa.Workflows.Runtime.Api;
+using Elsa.Workflows.Runtime.Api.Authorization;
+using Elsa.Workflows.Runtime.Api.Handlers;
+using Elsa.Workflows.Runtime.Api.Models;
+using Elsa.Workflows.Runtime.Api.Services;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Extensions;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Extensions;
+using Elsa.Workflows.Runtime.KernelApi;
+using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
+using Kernel.Foundation.Hosting;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using Contract = Kernel.Foundation.Contracts;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+/// <summary>Atomic PostgreSQL admission: the executable pin and the actor birth of a published start share one transaction.</summary>
+public sealed partial class KernelPublishedExecuteTests
+{
+    private const string SharedDatabase = "KERNEL_EXECUTE_SHARED_POSTGRES";
+
+    [Fact]
+    public void Atomic_admission_is_refused_at_composition_without_the_PostgreSQL_kernel()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeKernelHostingFeature
+        {
+            Provider = "Sqlite", SqlitePath = "atomic-admission-refused.db", AtomicPostgresAdmission = true
+        }.ConfigureServices(new ServiceCollection()));
+        Assert.Contains("Atomic PostgreSQL admission", refused.Message, StringComparison.Ordinal);
+    }
+
+    [SkippableFact]
+    public async Task PostgreSql_atomic_admission_refuses_to_start_on_separate_stores()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var app = await BuildAtomicHostAsync(Environment.GetEnvironmentVariable(FoundationDatabase)!,
+            Environment.GetEnvironmentVariable(RuntimeDatabase)!, null, deadline.Token);
+        await using (var runtime = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope))
+            await runtime.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(deadline.Token);
+        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        try
+        {
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => shell.StartAsync(deadline.Token));
+            Assert.Contains("same PostgreSQL connection string", refused.Message, StringComparison.Ordinal);
+        }
+        finally { await shell.StopAsync(CancellationToken.None); }
+    }
+
+    [SkippableFact]
+    public async Task PostgreSql_atomic_admission_commits_the_pin_with_the_birth_and_refuses_at_the_commit_edge()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var token = deadline.Token;
+        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_admission", token);
+        var shared = database.ConnectionString;
+        var edge = new SlotLockEdge();
+        await using var app = await BuildAtomicHostAsync(shared, shared, edge, token);
+        var accepted = ExecutableOf("atomic-accepted", "atomic-accepted", Sequence("sequence",
+            SetOutput("output", "message", Literal("value", "one transaction"))));
+        var retracted = ExecutableOf("atomic-retracted", "atomic-retracted", Sequence("sequence",
+            SetOutput("output", "message", Literal("value", "never runs"))));
+        // Deployment order of the shared store: the Actor Foundation installs into the empty database, then Runtime migrates.
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
+        await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
+        var stores = publication.ServiceProvider;
+        await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+        var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
+        foreach (var executable in new[] { accepted, retracted })
+        {
+            await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
+            var id = executable.Identity;
+            var now = DateTimeOffset.UtcNow;
+            var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
+                id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
+            var result = await coordinator.ActivateAsync(new(executable, source, "default", "publish-" + id.DefinitionId,
+                WorkflowActivationSource.Publishing, 0), token);
+            Assert.True(result.Succeeded, result.Diagnostic);
+        }
+
+        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        await shell.StartAsync(token);
+        try
+        {
+            await app.StartAsync(token);
+            var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
+            using var http = new HttpClient { BaseAddress = new(address) };
+
+            // Accepted: the receipt names a run that finishes, and its pin was written by the birth's transaction.
+            using var started = await ExecuteAsync(accepted.Identity.ArtifactId);
+            Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+            var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await started.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), receipt.CommandDispatchStatus);
+            var actor = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var reads = await shell.ReadAsync(token);
+            Contract.ActorView? view;
+            do
+            {
+                await Task.Delay(50, token);
+                view = await reads.GetAsync(bound, actor, token);
+            } while (view is null || view.Header.Status == Contract.ActorStatus.Running);
+            Assert.Equal(Contract.ActorStatus.Finished, view.Header.Status);
+            var output = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(bound, actor,
+                view.Header.EndedAt!.Value, includeValues: true, cancellationToken: token);
+            using (var document = JsonDocument.Parse(output!.Values!))
+                Assert.Equal("one transaction", document.RootElement.GetProperty("message").GetString());
+            Assert.Equal(new AtomicRows(1, 1, 0), await RowsAsync());
+
+            // The second start's pin is one plain statement (the scope's ordinal counter exists now), so both rows carry
+            // the inserting transaction in xmin. Equal values: the pin and the birth were inserted by one transaction.
+            using var again = await ExecuteAsync(accepted.Identity.ArtifactId);
+            Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+            var second = Assert.IsType<string>((await again.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token))!.WorkflowExecutionId);
+            Assert.NotEqual(actor.Id, second);
+            Assert.Equal(1, await stores.GetRequiredService<RuntimeDbContext>().Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
+                JOIN "RuntimeKernelExecutablePins" pin ON pin.xmin = birth.xmin AND pin."InsertionOrdinal" = 2
+                WHERE birth."Reference" = {second}
+                """).SingleAsync(token));
+            // Neither row is updated while the run executes or when it ends: the witness is read again after the run finished.
+            Assert.Equal(new AtomicRows(2, 2, 0), await RowsAsync());
+
+            // The publication is retracted after the dispatcher's look and before the admission locks the slot row.
+            edge.BeforeSlotLock = async () =>
+            {
+                await using var retraction = await scopes.CreateAsyncScopeAsync(Scope);
+                var deactivated = await retraction.ServiceProvider.GetRequiredService<IWorkflowActivationCoordinator>()
+                    .DeactivateAsync(new(retracted, "default", WorkflowActivationSource.Publishing, 1), token);
+                Assert.True(deactivated.Succeeded, deactivated.Diagnostic);
+            };
+            using var stale = await ExecuteAsync(retracted.Identity.ArtifactId);
+            Assert.Null(edge.BeforeSlotLock);
+            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+            Assert.Equal(new AtomicRows(2, 2, 0), await RowsAsync());
+            // Both accepted runs finish. The refused start left no actor behind.
+            while (await reads.GetAsync(bound, new(second), token) is not { Header.Status: Contract.ActorStatus.Finished })
+                await Task.Delay(50, token);
+            Assert.Equal(2, (await reads.ListAsync(bound, new(), cancellationToken: token)).Items.Count);
+            Assert.Equal(1, await stores.GetRequiredService<RuntimeDbContext>().Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
+                JOIN "RuntimeKernelExecutablePins" pin ON pin.xmin = birth.xmin AND pin."InsertionOrdinal" = 2
+                WHERE birth."Reference" = {second}
+                """).SingleAsync(token));
+
+            // The COMMIT lands, its acknowledgement is lost, and the pins cannot be read back before the budget ends.
+            // The start is recorded, so the answer must not be a refusal that invites a retry as a new start.
+            edge.LoseNextAdmissionCommit = true;
+            using var unsettled = await ExecuteAsync(accepted.Identity.ArtifactId);
+            edge.FailPinReads = false;
+            Assert.False(edge.LoseNextAdmissionCommit);
+            Assert.Equal(HttpStatusCode.InternalServerError, unsettled.StatusCode);
+            Assert.Equal(new AtomicRows(3, 3, 0), await RowsAsync());
+
+            async Task<HttpResponseMessage> ExecuteAsync(string artifact)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{artifact}/execute")
+                    { Content = JsonContent.Create(new { }) };
+                request.Headers.Add("X-Fixture-Subject", "accepted");
+                return await http.SendAsync(request, token);
+            }
+
+            async Task<AtomicRows> RowsAsync() => await stores.GetRequiredService<RuntimeDbContext>().Database.SqlQueryRaw<AtomicRows>("""
+                SELECT (SELECT count(*) FROM "RuntimeKernelExecutablePins") AS "Pins",
+                    (SELECT count(*) FROM "FoundationRootBirths") AS "Births",
+                    (SELECT count(*) FROM "FoundationPreparedRootStarts") AS "Prepared"
+                """).SingleAsync(token);
+        }
+        finally { await shell.StopAsync(CancellationToken.None); }
+    }
+
+    private sealed record AtomicRows(long Pins, long Births, long Prepared);
+
+    private const string SharedDatabaseRequired =
+        "Requires KERNEL_EXECUTE_SHARED_POSTGRES: a PostgreSQL connection that may create and drop databases.";
+
+    // Runtime and the kernel share one database in these tests. Each test creates its own and drops it afterwards.
+    private sealed class SharedPostgresDatabase(string maintenance, string name) : IAsyncDisposable
+    {
+        public string ConnectionString { get; } = new Npgsql.NpgsqlConnectionStringBuilder(maintenance) { Database = name }.ToString();
+
+        public static async Task<SharedPostgresDatabase> CreateAsync(string prefix, CancellationToken token)
+        {
+            var maintenance = Environment.GetEnvironmentVariable(SharedDatabase)!;
+            var name = $"{prefix}_{Guid.NewGuid():N}";
+            await ExecuteAsync(maintenance, $"CREATE DATABASE \"{name}\"", token);
+            return new(maintenance, name);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Npgsql.NpgsqlConnection.ClearAllPools();
+            await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", CancellationToken.None);
+        }
+
+        private static async Task ExecuteAsync(string connectionString, string sql, CancellationToken token)
+        {
+            await using var connection = new Npgsql.NpgsqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            await command.ExecuteNonQueryAsync(token);
+        }
+    }
+
+    private static async Task<WebApplication> BuildAtomicHostAsync(string foundation, string runtime, SlotLockEdge? edge, CancellationToken token)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.Services.AddElsaEndpoints();
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddAuthentication("KernelExecuteFixture").AddScheme<AuthenticationSchemeOptions, FixtureAuthentication>("KernelExecuteFixture", _ => { });
+        builder.Services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal)
+            { "KernelExecuteFixture" });
+        builder.Services.AddPermissionContributor<WorkflowPublishingPermissionContributor>();
+        builder.Services.ReplaceCurrentSubjectPermissionAuthorizer<FixtureReadAuthorizer>();
+        builder.Services.AddAuthorization();
+        builder.Services.AddSingleton<IWorkflowExecutableStartPolicy>(new FixturePolicy());
+        builder.Services.AddSingleton<IPermissionResourceHandler, FixtureRunPolicy>();
+        builder.Services.AddSingleton<IWellKnownTypeRegistry, FixtureTypes>();
+        builder.Services.AddSingleton(new ShellSettings(new ShellId("default")));
+        builder.Services.AddSingleton<IPortableExpressionEvaluator>(new FixtureExpressions());
+        builder.Services.AddSingleton(new WorkflowHttpEndpointSettings("/fixture/workflows", TimeSpan.FromSeconds(3), 4096,
+            (context, _, _) => { context.Response.StatusCode = 504; return ValueTask.CompletedTask; }));
+        KernelRuntimeFixture.Add(builder.Services, "PostgreSql", runtime);
+        if (edge is not null)
+            builder.Services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(edge, new CommitEdge(edge)));
+        var retainedApi = new WorkflowsRuntimeKernelRetainedApiFeature();
+        retainedApi.ConfigureServices(builder.Services);
+        var kernel = new WorkflowsRuntimeKernelFeature();
+        kernel.ConfigureServices(builder.Services);
+        var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
+        {
+            Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicPostgresAdmission = true
+        };
+        kernelHosting.ConfigureServices(builder.Services);
+        kernel.PostConfigureServices(builder.Services);
+        retainedApi.PostConfigureServices(builder.Services);
+        var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        retainedApi.MapEndpoints(app, app.Environment);
+        kernelHosting.MapEndpoints(app, app.Environment);
+        await Task.CompletedTask.WaitAsync(token);
+        return app;
+    }
+
+    // Witnesses on the Runtime context. BeforeSlotLock runs once, just before the admission transaction share-locks
+    // the activation slot row. LoseNextAdmissionCommit fails the acknowledgement of the next shared admission's COMMIT
+    // after it landed, and every pin read after that until FailPinReads is cleared.
+    private sealed class SlotLockEdge : DbCommandInterceptor
+    {
+        public Func<Task>? BeforeSlotLock { get; set; }
+        public bool LoseNextAdmissionCommit { get; set; }
+        public bool FailPinReads { get; set; }
+        internal DbTransaction? Admission { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (FailPinReads && command.CommandText.Contains("RuntimeKernelExecutablePins", StringComparison.Ordinal))
+                throw new TimeoutException("Fixture: the pin store cannot be read.");
+            // Only the shared admission saves the search path before it calls the Actor Foundation write.
+            if (LoseNextAdmissionCommit && command.CommandText.Contains("current_setting('search_path')", StringComparison.Ordinal))
+            {
+                LoseNextAdmissionCommit = false;
+                Admission = command.Transaction;
+            }
+            if (BeforeSlotLock is { } callback && command.CommandText.Contains("activation_slot", StringComparison.Ordinal) &&
+                command.CommandText.Contains("FOR SHARE", StringComparison.Ordinal))
+            {
+                BeforeSlotLock = null;
+                // The retraction must not need a row the admission already locked. A wait here would be a deadlock.
+                await callback().WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+            return result;
+        }
+
+        internal bool Lose(DbTransaction committed)
+        {
+            if (!ReferenceEquals(Admission, committed)) return false;
+            Admission = null;
+            FailPinReads = true;
+            return true;
+        }
+    }
+
+    private sealed class CommitEdge(SlotLockEdge edge) : DbTransactionInterceptor
+    {
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default) => edge.Lose(transaction)
+            ? Task.FromException(new TimeoutException("Fixture: the commit acknowledgement was lost."))
+            : Task.CompletedTask;
+    }
+}

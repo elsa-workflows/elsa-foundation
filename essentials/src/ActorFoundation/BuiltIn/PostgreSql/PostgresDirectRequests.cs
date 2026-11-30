@@ -66,6 +66,20 @@ public sealed class PostgresDirectRequests : IReplyTransport
             (operation, spec, token, caller) => admission.AdmitProtectedRootStartAsync(scope.Tenant, operation, spec, protect, token, caller));
     }
 
+    /// <summary>
+    /// Binds one-way starts whose protector owns the transaction: it protects the executable and calls back to write
+    /// the receipt, the birth and the creator message on the same PostgreSQL transaction.
+    /// </summary>
+    public IProtectedRootStarts BindAtomicPublishedStarts(Contract.BoundScope scope, ProtectAndAdmitRootStartAsync protect)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(protect);
+        if (_startType is not { } actorType || _protectRootStart is null)
+            throw new InvalidOperationException("Atomic published starts require the protected PostgreSQL runtime.");
+        return new BoundProtectedRootStarts(actorType,
+            (operation, spec, token, caller) => admission.AdmitAtomicRootStartAsync(scope.Tenant, operation, spec, protect, token, caller));
+    }
+
     internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
         IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>
         admission.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token);

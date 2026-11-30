@@ -10,6 +10,16 @@ Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `Cancelled
 
 The sweep reads one projected page at a time and sends an exact terminal selection. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
+## Atomic PostgreSQL admission
+
+`AtomicPostgresAdmission` is off by default. When it is on, a published Execute start commits its executable pin, its start receipt, its actor birth and its creator message in one PostgreSQL transaction. Without it, the pin commits in its own transaction before the birth, and a cleanup pass releases the pin of a start that never became a birth.
+
+The setting needs the PostgreSQL provider, and Runtime and the kernel must use the same connection string. Composition refuses the setting on SQLite. Startup refuses it when the two connection strings differ or when the Runtime store is not PostgreSQL; by then the kernel store is already installed. Install order matters for a shared database: the Actor Foundation installs only into an empty database, so install it first and let Runtime migrate afterwards.
+
+The exact publication is checked inside that transaction: the activation slot row and the source reference row are read with row share locks. An executable without dependencies is protected by a share lock on its coordination row. An executable with dependencies takes the existing root-write leases and a SERIALIZABLE transaction instead, and still commits everything together. A publication replaced or retracted before those locks are taken refuses the start, and nothing is written.
+
+When storage fails around COMMIT and the outcome cannot be read back within the start budget, Execute answers with an error. It does not answer "busy, retry", because the start may be recorded. Execute returns the same receipt as without the setting. Other start paths (HTTP routes, events, schedules, child workflows, test runs) are unchanged.
+
 ## Ephemeral Execute qualification
 
 Private protocol 125 exercises Ephemeral published Execute through the installed owner. The stock package keeps Ephemeral Execute unavailable. The requester uses the exact published executable in the shell's bound tenant. If the run needs durable storage, the owner pins that published material and settles the first durable turn before returning its readable run ID.

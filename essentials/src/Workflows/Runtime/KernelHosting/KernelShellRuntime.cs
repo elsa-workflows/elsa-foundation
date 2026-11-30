@@ -158,7 +158,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model]), logs, retention.Window, auxiliary,
             protectChildExecutables || inline is not null ? protection!.ProtectAsync : null, inline);
         await _owner.StartAsync(token);
-        if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.BindPublishedStarts(tenant));
+        if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.AtomicPostgresAdmission
+            ? storage.BindAtomicPublishedStarts(tenant, protection!) : storage.BindPublishedStarts(tenant));
         if (testTenant is not null) Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));
         if (inline is not null) Volatile.Write(ref _publishedInlineStarts, new(inline, model));
