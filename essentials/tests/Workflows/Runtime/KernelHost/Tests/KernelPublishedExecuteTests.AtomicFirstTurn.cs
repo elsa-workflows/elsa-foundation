@@ -423,8 +423,11 @@ public sealed partial class KernelPublishedExecuteTests
             // some are always queued on the owner when it begins its next batch. Meanwhile durable starts are admitted
             // in rounds. The owner finds a round at its next poll: one batch marks their messages as seen and the next
             // holds their turns, each together with the eligible starts queued by then. The test does not see the
-            // owner's batches. That they were mixed shows in what follows: an eligible start in such a batch answers
-            // Committed only when the owner commits it in its own step, under fences the ordinary step has moved.
+            // owner's batches, so no assertion below proves that a batch held both. What it asserts is the outcome
+            // that such batches must not break: every eligible start answers Committed, and every round of durable
+            // starts finishes while the stream runs. That the stream does form such batches was shown when the test
+            // was written, by breaking the stepwise commit in five ways (recorded on the pull request): each turned
+            // this test red.
             var births = await BirthsAsync();
             var streaming = true;
             List<Task<WorkflowExecutionStartDispatchView>> sent = [];
@@ -442,6 +445,7 @@ public sealed partial class KernelPublishedExecuteTests
                 for (var round = 0; round < 6; round++)
                 {
                     var admitted = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => StartAsync(durable)));
+                    var admittedAt = System.Diagnostics.Stopwatch.GetTimestamp();
                     Assert.All(admitted, receipt => Assert.Null(receipt.PersistenceOutcome));
                     var pending = admitted.Select(receipt => Assert.IsType<string>(receipt.WorkflowExecutionId)).ToHashSet(StringComparer.Ordinal);
                     durableRuns.AddRange(pending);
@@ -450,6 +454,8 @@ public sealed partial class KernelPublishedExecuteTests
                         foreach (var reference in pending.ToArray())
                             if (await reads.GetAsync(bound, new(reference), token) is { Header.Status: Contract.ActorStatus.Finished })
                                 pending.Remove(reference);
+                        Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(admittedAt) < TimeSpan.FromSeconds(30),
+                            "A round of durable starts did not finish while eligible starts kept arriving.");
                         await Task.Delay(20, token);
                     }
                 }
@@ -490,8 +496,8 @@ public sealed partial class KernelPublishedExecuteTests
                 """).SingleAsync(token));
 
             // One publication is retracted while a burst of both is queued on the owner. Every start of the retracted
-            // one answers 409, and every start of the other one commits on the owner. At least the step that was
-            // locking the slot when the retraction ran is refused; how many more steps are refused depends on timing.
+            // one answers 409, and every start of the other one commits on the owner. Which steps the owner had
+            // refused and which starts were turned away before they reached it depends on timing.
             births = await BirthsAsync();
             edge.BeforeSlotLock = async () =>
             {
@@ -516,7 +522,8 @@ public sealed partial class KernelPublishedExecuteTests
             }
             Assert.Equal(births + 20, await BirthsAsync());
 
-            // The owner still loads other work after refused starts: a durable start admitted now runs to its end.
+            // No start is pending now. A durable start admitted after the refused ones runs to its end, so nothing
+            // those starts left on the owner stands in the way of its load.
             var afterwards = Assert.IsType<string>((await StartAsync(durable)).WorkflowExecutionId);
             while (await reads.GetAsync(bound, new(afterwards), token) is not { Header.Status: Contract.ActorStatus.Finished })
                 await Task.Delay(50, token);

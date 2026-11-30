@@ -582,13 +582,8 @@ public sealed partial class EfStore
                 foreach (var actor in actors) refusals[actor] = new(InlineRootDisposition.Refused);
                 continue;
             }
-            landed = landed is null ? result : landed with
-            {
-                RetiredReplies = [.. landed.RetiredReplies, .. result.RetiredReplies],
-                RetentionRefusals = landed.RetentionRefusals is null ? result.RetentionRefusals
-                    : result.RetentionRefusals is null ? landed.RetentionRefusals
-                    : landed.RetentionRefusals.Union(result.RetentionRefusals).ToHashSet(StringComparer.Ordinal)
-            };
+            // A step of starts holds no retention delete, so it adds no retention refusals.
+            landed = landed is null ? result : landed with { RetiredReplies = [.. landed.RetiredReplies, .. result.RetiredReplies] };
             current = After(current, step);
         }
 
