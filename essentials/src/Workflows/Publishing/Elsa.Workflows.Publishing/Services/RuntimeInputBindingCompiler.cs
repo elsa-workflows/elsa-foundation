@@ -145,7 +145,7 @@ public sealed class RuntimeInputBindingCompiler(
                     variable.ReferenceKey,
                     variable.Name,
                     variable.Type,
-                    storageProfile,
+                    null,
                     variable.Name,
                     Category: null,
                     IsNullable: true),
