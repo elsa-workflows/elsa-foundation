@@ -15,7 +15,8 @@ internal sealed record PreparedRootStart(string Tenant, string Reference, string
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? FirstRevision = null);
 
 /// <param name="readBirthFingerprint">Reads the stored creation fingerprint of an exact root birth in the bound tenant,
-/// or null when the store has no birth row for it. A duplicate whose birth differs from this start is a conflict.</param>
+/// or null when the store has no birth row for it. A duplicate whose birth differs from this start, or cannot be
+/// compared, is a conflict.</param>
 internal sealed class BoundProtectedRootStarts(string actorType,
     Func<string, StartSpec, CancellationToken, CancellationToken, Task<Contract.Admission?>> admit,
     Func<string, CancellationToken, Task<string?>> readBirthFingerprint) : IProtectedRootStarts
@@ -37,8 +38,8 @@ internal sealed class BoundProtectedRootStarts(string actorType,
             var admission = await admit(operationId, start, budget.Token, cancellationToken);
             // An operation id names one start. A repeat that would start something else must not be told it is the first.
             if (admission is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } first } &&
-                await readBirthFingerprint(first.Id, budget.Token) is { } stored &&
-                !StringComparer.Ordinal.Equals(stored, RootPreparedStarts.OneWayFingerprint(operationId, start)))
+                !StringComparer.Ordinal.Equals(await readBirthFingerprint(first.Id, budget.Token),
+                    RootPreparedStarts.OneWayFingerprint(operationId, start)))
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict);
             if (admission is not null) return admission;
             cancellationToken.ThrowIfCancellationRequested();

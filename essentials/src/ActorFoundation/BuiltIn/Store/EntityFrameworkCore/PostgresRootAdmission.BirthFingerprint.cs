@@ -7,7 +7,7 @@ internal sealed partial class PostgresRootAdmission
 {
     private sealed record BirthFingerprint(bool SourceReady, string? Fingerprint);
 
-    /// <summary>Reads the creation fingerprint stored with an exact root birth, or null when the birth is no longer recorded.</summary>
+    /// <summary>Reads the creation fingerprint stored with an exact root birth, or null when the store has no birth row for it.</summary>
     /// <remarks>Only a duplicate protected start reads this, so the accepted start path keeps its round trips.</remarks>
     internal async Task<string?> ReadRootBirthFingerprintAsync(string tenant, string reference, CancellationToken token)
     {

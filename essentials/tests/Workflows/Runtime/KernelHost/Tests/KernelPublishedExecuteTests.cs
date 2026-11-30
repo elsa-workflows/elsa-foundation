@@ -547,6 +547,10 @@ public sealed partial class KernelPublishedExecuteTests
                 {
                     using var invalid = await ExecuteAsync(flowchart.Identity.ArtifactId, new { inputs = new { message = "x" }, idempotencyKey = invalidKey });
                     Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+                    // The dispatch request itself refuses an empty key; every other invalid key gets the key rule.
+                    var problem = await invalid.Content.ReadAsStringAsync(token);
+                    Assert.True(invalidKey.Length == 0 || problem.Contains("idempotency key must be 1 to 128", StringComparison.Ordinal),
+                        $"[{invalidKey}] {problem}");
                 }
                 Assert.Equal(runs + 1, (await reads.ListAsync(bound, new(), cancellationToken: token)).Items.Count);
             }

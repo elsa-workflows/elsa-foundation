@@ -54,15 +54,16 @@ A client that may retry a start, for example after a timeout or a `429`, sends a
   is the derived operation id and is the same on every attempt.
 - **Different request.** A repeat with the same key that would start something else is refused with
   `409`, `commandDispatchStatus: "Rejected"` and `reason: "IdempotencyKeyConflict"`. The comparison
-  covers the inputs, the selected publication and the calling user. A retry that lands after the
-  workflow was republished to the same slot is therefore also a conflict. Read the first run by
-  listing instances when that happens.
+  covers the inputs, the selected publication and, when the token names a user (`UserId` claim), that
+  user. Clients without a user identity in one tenant share one key space, so give each client its
+  own key prefix. A retry after the workflow was republished is also refused with `409`, either as
+  this conflict or as a stale publication. Read the first run by listing instances when that happens.
 - **Retention.** A key is remembered for the Actor Foundation receipt window, one hour by default.
   After that window, the same key starts a new run.
-- **While the first attempt is in flight.** A retry waits on the first attempt's receipt. It answers
-  `Duplicate` once the first attempt commits, or starts the run itself if the first attempt rolled
-  back. When the retry's own admission budget runs out first, it answers `429` with `Retry-After`,
-  and the client retries again with the same key.
+- **While the first attempt is in flight.** The attempts race for one receipt, and exactly one of
+  them admits the run; every other attempt answers `Duplicate` with that run. When an attempt's
+  admission budget runs out first, it answers `429` with `Retry-After`, and the client retries again
+  with the same key.
 - **Ephemeral workflows.** An inline start of an Ephemeral workflow keeps no durable receipt, so a
   key cannot be honoured there. Such a request is refused with `409` and
   `reason: "IdempotencyKeyRequiresDurableStart"`. Send Ephemeral starts without a key.
