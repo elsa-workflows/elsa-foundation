@@ -157,16 +157,20 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         var pins = starts.Select(start => new RuntimeKernelExecutablePin(scope, actors.Tenant, start.Actor.Id, exact, start.Issuance)).ToArray();
         var shared = new SharedAdmission(write, canCommit, caller);
         // A storage failure can follow a COMMIT that landed, when the store could not read its pins back either.
-        // A later attempt settles it: existing pins answer true. Until then the outcome is unknown, and running out
-        // of budget must not be reported as a refusal the client would retry as a new start.
+        // Only a later attempt that finds the pins settles it, with true. Until then the outcome is unknown: running
+        // out of budget, or a later refusal (the publication may have changed since), must not be reported as a
+        // refusal the client would retry as a new start. The price is that a storage failure before any COMMIT is
+        // also reported as an error and not as "busy" when no later attempt succeeds within the budget.
         Exception? unsettled = null;
         while (true)
         {
             RequireBudget();
-            try { return await TryPinAsync(pins, token, selected, shared); }
+            bool accepted;
+            try { accepted = await TryPinAsync(pins, token, selected, shared); }
             catch (Exception error) when (error is WorkflowExecutableDependencyGraphException or InvalidDataException)
             {
                 logger.LogWarning(error, "Atomic executable protection refused the selected identity for tenant {Tenant}.", actors.Tenant);
+                if (unsettled is not null) throw Unknown();
                 return false;
             }
             catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException ||
@@ -179,16 +183,21 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 RequireBudget();
                 try { await Task.Delay(HeldRetryDelay, clock, token); }
                 catch (OperationCanceledException) { RequireBudget(); throw; }
+                continue;
             }
+            if (accepted || unsettled is null) return accepted;
+            throw Unknown();
         }
 
         void RequireBudget()
         {
             if (!token.IsCancellationRequested) return;
-            if (unsettled is not null && !caller.IsCancellationRequested)
-                throw new TimeoutException("The outcome of the atomic start admission is unknown: storage failed and could not be read back within the budget.", unsettled);
+            if (unsettled is not null && !caller.IsCancellationRequested) throw Unknown();
             token.ThrowIfCancellationRequested();
         }
+
+        TimeoutException Unknown() => new(
+            "The outcome of the atomic start admission is unknown: storage failed and the pins could not be read back.", unsettled);
     }
 
     private static bool IsTransientHeldStorageFailure(Exception error)
