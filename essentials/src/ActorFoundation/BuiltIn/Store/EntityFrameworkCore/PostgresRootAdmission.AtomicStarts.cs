@@ -12,7 +12,7 @@ internal sealed partial class PostgresRootAdmission
     private PinnedRootSource? _atomicStartSource;
 
     internal async Task<Contract.Admission?> AdmitAtomicRootStartAsync(string tenant, string operation, StartSpec spec,
-        Func<PendingRootStart, Func<DbTransaction, CancellationToken, ValueTask<bool>>, CancellationToken, CancellationToken, ValueTask<bool>> protectAndCommit,
+        ProtectAndAdmitRootStartAsync protectAndCommit,
         CancellationToken token, CancellationToken caller)
     {
         RequireCreator(operation, spec);
@@ -39,6 +39,8 @@ internal sealed partial class PostgresRootAdmission
             return await ReadDuplicateAsync() ?? throw new MetadataLimitExceeded(nameof(spec), EfStore.RootContentBytes);
         // Proof of retirement uses the same signed birth identity. The pin and birth become
         // visible together, so cleanup never observes an orphan pin for an uncommitted preparation.
+        // The deadline is part of that signed identity only. This path writes no preparation row, so nothing
+        // enforces it: the caller's budget bounds the attempt instead.
         var stage = new PreparedRootStart(tenant, reference, actor.Id, actor.Partition, digest, fingerprint,
             RootPreparedStarts.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         var offer = RootPreparedStarts.Offer(stage, spec, issuer.Key);
@@ -73,7 +75,11 @@ internal sealed partial class PostgresRootAdmission
             var current = await PinRootNamespaceAsync(db, loadIssuer: true, ct);
             if (current?.Issuer is not { } actual || current.Marker != prepared.Marker || current.Namespace != prepared.Namespace ||
                 actual.Partitions != issuer.Partitions || !CryptographicOperations.FixedTimeEquals(actual.Key, issuer.Key))
+            {
+                // Fail this start and read the store again for the next one: a reinstalled store has a new issuer.
+                Interlocked.CompareExchange(ref _atomicStartSource, null, prepared);
                 throw new StoreFormatException("The shared PostgreSQL connection did not resolve the selected root store.");
+            }
             var write = await WriteStartAsync(db, current, tenant, digest, reference, window, claimFirst: false,
                 creator, fingerprint, fits: true, header, payload, null, ct);
             if (write.Enqueued) return true;

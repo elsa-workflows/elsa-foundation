@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
@@ -67,10 +66,14 @@ public sealed class PostgresDirectRequests : IReplyTransport
             (operation, spec, token, caller) => admission.AdmitProtectedRootStartAsync(scope.Tenant, operation, spec, protect, token, caller));
     }
 
-    // The Runtime protection owns the transaction: it pins the executable and calls back to write the birth on it.
-    internal IProtectedRootStarts BindAtomicPublishedStarts(Contract.BoundScope scope,
-        Func<PendingRootStart, Func<DbTransaction, CancellationToken, ValueTask<bool>>, CancellationToken, CancellationToken, ValueTask<bool>> protect)
+    /// <summary>
+    /// Binds one-way starts whose protector owns the transaction: it protects the executable and calls back to write
+    /// the receipt, the birth and the creator message on the same PostgreSQL transaction.
+    /// </summary>
+    public IProtectedRootStarts BindAtomicPublishedStarts(Contract.BoundScope scope, ProtectAndAdmitRootStartAsync protect)
     {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(protect);
         if (_startType is not { } actorType || _protectRootStart is null)
             throw new InvalidOperationException("Atomic published starts require the protected PostgreSQL runtime.");
         return new BoundProtectedRootStarts(actorType,

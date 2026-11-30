@@ -158,6 +158,7 @@ public sealed partial class KernelPublishedExecuteTests
                 JOIN "RuntimeKernelExecutablePins" pin ON pin.xmin = birth.xmin AND pin."InsertionOrdinal" = 2
                 WHERE birth."Reference" = {second}
                 """).SingleAsync(token));
+            // Neither row is updated while the run executes or when it ends: the witness is read again after the run finished.
             Assert.Equal(new AtomicRows(2, 2, 0), await RowsAsync());
 
             // The publication is retracted after the dispatcher's look and before the admission locks the slot row.
@@ -176,6 +177,20 @@ public sealed partial class KernelPublishedExecuteTests
             while (await reads.GetAsync(bound, new(second), token) is not { Header.Status: Contract.ActorStatus.Finished })
                 await Task.Delay(50, token);
             Assert.Equal(2, (await reads.ListAsync(bound, new(), cancellationToken: token)).Items.Count);
+            Assert.Equal(1, await stores.GetRequiredService<RuntimeDbContext>().Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
+                JOIN "RuntimeKernelExecutablePins" pin ON pin.xmin = birth.xmin AND pin."InsertionOrdinal" = 2
+                WHERE birth."Reference" = {second}
+                """).SingleAsync(token));
+
+            // The COMMIT lands, its acknowledgement is lost, and the pins cannot be read back before the budget ends.
+            // The start is recorded, so the answer must not be a refusal that invites a retry as a new start.
+            edge.LoseNextAdmissionCommit = true;
+            using var unsettled = await ExecuteAsync(accepted.Identity.ArtifactId);
+            edge.FailPinReads = false;
+            Assert.False(edge.LoseNextAdmissionCommit);
+            Assert.Equal(HttpStatusCode.InternalServerError, unsettled.StatusCode);
+            Assert.Equal(new AtomicRows(3, 3, 0), await RowsAsync());
 
             async Task<HttpResponseMessage> ExecuteAsync(string artifact)
             {
@@ -218,7 +233,7 @@ public sealed partial class KernelPublishedExecuteTests
             (context, _, _) => { context.Response.StatusCode = 504; return ValueTask.CompletedTask; }));
         KernelRuntimeFixture.Add(builder.Services, "PostgreSql", runtime);
         if (edge is not null)
-            builder.Services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(edge));
+            builder.Services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(edge, new CommitEdge(edge)));
         var retainedApi = new WorkflowsRuntimeKernelRetainedApiFeature();
         retainedApi.ConfigureServices(builder.Services);
         var kernel = new WorkflowsRuntimeKernelFeature();
@@ -239,21 +254,51 @@ public sealed partial class KernelPublishedExecuteTests
         return app;
     }
 
-    // Runs a callback once, just before the admission transaction share-locks the activation slot row.
+    // Witnesses on the Runtime context. BeforeSlotLock runs once, just before the admission transaction share-locks
+    // the activation slot row. LoseNextAdmissionCommit fails the acknowledgement of the next shared admission's COMMIT
+    // after it landed, and every pin read after that until FailPinReads is cleared.
     private sealed class SlotLockEdge : DbCommandInterceptor
     {
         public Func<Task>? BeforeSlotLock { get; set; }
+        public bool LoseNextAdmissionCommit { get; set; }
+        public bool FailPinReads { get; set; }
+        internal DbTransaction? Admission { get; private set; }
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
+            if (FailPinReads && command.CommandText.Contains("RuntimeKernelExecutablePins", StringComparison.Ordinal))
+                throw new TimeoutException("Fixture: the pin store cannot be read.");
+            // Only the shared admission saves the search path before it calls the Actor Foundation write.
+            if (LoseNextAdmissionCommit && command.CommandText.Contains("current_setting('search_path')", StringComparison.Ordinal))
+            {
+                LoseNextAdmissionCommit = false;
+                Admission = command.Transaction;
+            }
             if (BeforeSlotLock is { } callback && command.CommandText.Contains("activation_slot", StringComparison.Ordinal) &&
                 command.CommandText.Contains("FOR SHARE", StringComparison.Ordinal))
             {
                 BeforeSlotLock = null;
-                await callback();
+                // The retraction must not need a row the admission already locked. A wait here would be a deadlock.
+                await callback().WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
             }
             return result;
         }
+
+        internal bool Lose(DbTransaction committed)
+        {
+            if (!ReferenceEquals(Admission, committed)) return false;
+            Admission = null;
+            FailPinReads = true;
+            return true;
+        }
+    }
+
+    private sealed class CommitEdge(SlotLockEdge edge) : DbTransactionInterceptor
+    {
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default) => edge.Lose(transaction)
+            ? Task.FromException(new TimeoutException("Fixture: the commit acknowledgement was lost."))
+            : Task.CompletedTask;
     }
 }

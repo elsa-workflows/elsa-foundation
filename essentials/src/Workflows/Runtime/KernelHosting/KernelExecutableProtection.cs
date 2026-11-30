@@ -156,9 +156,13 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             return false;
         var pins = starts.Select(start => new RuntimeKernelExecutablePin(scope, actors.Tenant, start.Actor.Id, exact, start.Issuance)).ToArray();
         var shared = new SharedAdmission(write, canCommit, caller);
+        // A storage failure can follow a COMMIT that landed, when the store could not read its pins back either.
+        // A later attempt settles it: existing pins answer true. Until then the outcome is unknown, and running out
+        // of budget must not be reported as a refusal the client would retry as a new start.
+        Exception? unsettled = null;
         while (true)
         {
-            token.ThrowIfCancellationRequested();
+            RequireBudget();
             try { return await TryPinAsync(pins, token, selected, shared); }
             catch (Exception error) when (error is WorkflowExecutableDependencyGraphException or InvalidDataException)
             {
@@ -168,9 +172,22 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException ||
                 IsTransientHeldStorageFailure(error))
             {
-                token.ThrowIfCancellationRequested();
-                await Task.Delay(HeldRetryDelay, clock, token);
+                // Lease failures and a budget that ran out happen before COMMIT, which observes the caller's token.
+                if (error is not (WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException) &&
+                    !(error is OperationCanceledException && token.IsCancellationRequested && !caller.IsCancellationRequested))
+                    unsettled ??= error;
+                RequireBudget();
+                try { await Task.Delay(HeldRetryDelay, clock, token); }
+                catch (OperationCanceledException) { RequireBudget(); throw; }
             }
+        }
+
+        void RequireBudget()
+        {
+            if (!token.IsCancellationRequested) return;
+            if (unsettled is not null && !caller.IsCancellationRequested)
+                throw new TimeoutException("The outcome of the atomic start admission is unknown: storage failed and could not be read back within the budget.", unsettled);
+            token.ThrowIfCancellationRequested();
         }
     }
 
