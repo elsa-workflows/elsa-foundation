@@ -641,9 +641,8 @@ internal static class SqliteShippedInstallChecks
     // A pooled connection keeps the level a previous user set. The hosting options set FULL again at every open.
     private static async Task CheckHostingPinsFullSynchronousAsync(string folder, CancellationToken token)
     {
-        var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
-            { DataSource = Path.Combine(folder, "synchronous.db"), Pooling = true }.ToString())
-            .AddInterceptors(SqliteEmbeddedHosting.FullSynchronousCommits.Instance).Options;
+        var options = SqliteEmbeddedHosting.HostingOptions(new SqliteConnectionStringBuilder
+            { DataSource = Path.Combine(folder, "synchronous.db"), Pooling = true }.ToString());
         await using (var lowered = new KernelDb(options))
         {
             await lowered.Database.OpenConnectionAsync(token);
