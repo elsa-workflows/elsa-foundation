@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "68cf87b8e90af71a34ec6f948e21ff3d71afccc7",
+  "last_publish_commit": "b542acd691be99442c67bf2ca4f881ff5fcbd988",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -154,8 +154,8 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Durable",
-      "version": "4.0.44-preview",
-      "commit": "6b007014f41b29129d81e89e469c1cbac900bf13"
+      "version": "4.0.45-preview",
+      "commit": "b542acd691be99442c67bf2ca4f881ff5fcbd988"
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Hosting",
