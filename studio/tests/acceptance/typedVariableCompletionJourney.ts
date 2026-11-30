@@ -123,8 +123,23 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   await expect(page.locator(".studio-code-editor-input-compact")).toBeFocused();
   await page.keyboard.insertText("variables.conn");
   await expect(page.locator(".studio-code-editor-input-compact")).toHaveValue("variables.conn");
+  // Watch focus at the moment the fallback leaves the page: keystrokes in a gap before CodeMirror focuses are lost.
+  await page.evaluate(() => {
+    const field = document.querySelector(".studio-code-editor-input-compact")!.closest("[data-studio-code-editor]")!;
+    const record: string[] = [];
+    (window as unknown as { promotionFocus: string[] }).promotionFocus = record;
+    const observer = new MutationObserver(() => {
+      if (document.querySelector(".studio-code-editor-input-compact")) return;
+      const active = document.activeElement;
+      record.push(active && field.contains(active) ? "editor" : active?.tagName.toLowerCase() ?? "none");
+      observer.disconnect();
+    });
+    observer.observe(field, { childList: true, subtree: true });
+  });
   releaseRichEditor();
   await expect(page.locator(".cm-content")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { promotionFocus: string[] }).promotionFocus),
+    "Focus stays in the field when CodeMirror replaces the fallback").toEqual(["editor"]);
   await page.unroute(richEditorChunk);
   await expect(compact).toHaveText("variables.conn");
   await expect.poll(source).toBe("variables.conn");
