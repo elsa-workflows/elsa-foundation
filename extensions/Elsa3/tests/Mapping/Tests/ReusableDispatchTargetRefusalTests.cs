@@ -30,7 +30,7 @@ public sealed class ReusableDispatchTargetRefusalTests
         Assert.Equal(ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity, diagnostic.Code);
         Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Contains("Target 'Workflow acme.enrich' is usable as an activity; in Elsa 4 it is an activity, not a workflow", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains("Use it as an activity step in this workflow instead of dispatching it, or clear 'usable as an activity' on it in Elsa 3.", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Use it as an activity step in this workflow instead of starting it with Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows, or clear 'usable as an activity' on it in Elsa 3.", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains("#6325", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Equal("acme.enrich", diagnostic.Metadata["targetDefinitionId"]);
         Assert.Equal("start-enrich", diagnostic.Metadata["nodeId"]);

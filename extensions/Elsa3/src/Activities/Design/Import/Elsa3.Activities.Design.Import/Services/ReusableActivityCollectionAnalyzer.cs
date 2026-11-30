@@ -202,7 +202,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
                         $"Target '{targetName}' is usable as an activity; in Elsa 4 it is an activity, not a workflow, so '{dispatch.NodeId}' ({dispatch.Type}) has no workflow to start.",
                         source.Id,
                         dispatch.Path,
-                        guidance: "Use it as an activity step in this workflow instead of dispatching it, or clear 'usable as an activity' on it in Elsa 3. Starting an activity directly is tracked as #6325.",
+                        guidance: "Use it as an activity step in this workflow instead of starting it with Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows, or clear 'usable as an activity' on it in Elsa 3. Starting an activity directly is tracked as #6325.",
                         metadata: new Dictionary<string, string>
                         {
                             ["nodeId"] = dispatch.NodeId,

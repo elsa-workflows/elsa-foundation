@@ -1,4 +1,4 @@
-﻿using Elsa.Mediator.Core.Contracts;
+using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
@@ -159,6 +159,13 @@ internal sealed class ImportedWorkflowPublisher(
             return new(WorkflowPublicationStatus.AlreadyPublished);
         }
     }
+
+    /// <summary>
+    /// Whether the version's target slot published it before (an earlier start, or an operator). A start never takes back
+    /// a slot, so such a version stays published even when a newer source version supersedes it.
+    /// </summary>
+    public Task<bool> WasPublishedBeforeAsync(ReusableActivityImportedWorkflowVersion version, CancellationToken cancellationToken) =>
+        PublishedByAnotherNodeAsync(version, cancellationToken);
 
     private async Task<bool> PublishedByAnotherNodeAsync(ReusableActivityImportedWorkflowVersion version, CancellationToken cancellationToken)
     {

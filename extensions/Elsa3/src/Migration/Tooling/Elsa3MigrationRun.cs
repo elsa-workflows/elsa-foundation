@@ -267,7 +267,7 @@ internal static class Elsa3MigrationRun
                 if (workflow.SupersededBySourceVersionId is not null)
                 {
                     findings.Add(new(Elsa3MigrationToolingCodes.SupersededVersion, FindingSeverity.Info, FindingStage.Publish, null, null,
-                        "A newer version of this definition was published instead; this version was imported but not published.", null));
+                        "A newer version of this definition was selected instead; this version was imported but not published.", null));
                 }
                 else if (workflow.Status is WorkflowPublicationStatus.Published or WorkflowPublicationStatus.AlreadyPublished)
                 {

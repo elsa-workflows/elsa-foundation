@@ -8,6 +8,7 @@ using Elsa3.Activities.Design.Import.Reconciliation.Models;
 using Elsa3.Activities.Design.Import.Services;
 using Elsa3.Models;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Elsa3.Activities.Design.Import.Reconciliation.Services;
 
@@ -202,11 +203,23 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
 
         var publishableIds = publishable.ToHashSet(StringComparer.Ordinal);
         var workflows = (result.Workflows ?? []).Where(workflow => publishableIds.Contains(workflow.SourceVersionId)).ToArray();
-        // A regular version older than an applied reusable version of the same definition is superseded by it: the
-        // definition is an activity now, so its older workflow must not become the live one (#6325).
-        var supersededByReusable = SupersededByReusable(plan, result.AppliedSourceVersionIds, workflows);
-        var outcomes = await services.GetRequiredService<ImportedWorkflowPublisher>().PublishWithOutcomesAsync(
-            workflows.Where(workflow => !supersededByReusable.ContainsKey(workflow.SourceVersionId)), scope.Value, cancellationToken);
+        // A regular version older than the definition's newest version, when that one is usable as an activity, is
+        // superseded by it: the definition is an activity now, so its older workflow must not become the live one (#6325).
+        // The rule follows the plan, as the dispatch refusal does, whatever became of the reusable version.
+        var publisher = services.GetRequiredService<ImportedWorkflowPublisher>();
+        var supersededByReusable = SupersededByReusable(plan, workflows);
+        var outcomes = new Dictionary<string, WorkflowPublicationOutcome>(await publisher.PublishWithOutcomesAsync(
+            workflows.Where(workflow => !supersededByReusable.ContainsKey(workflow.SourceVersionId)), scope.Value, cancellationToken), StringComparer.Ordinal);
+        // A start never takes back a slot: a superseded version an earlier start published stays published, and is
+        // reported as such, with a warning to retire it if it should no longer run.
+        foreach (var kept in await KeptLiveAsync(publisher, workflows, supersededByReusable, cancellationToken))
+        {
+            supersededByReusable.Remove(kept.SourceVersionId);
+            outcomes[kept.SourceVersionId] = new(WorkflowPublicationStatus.AlreadyPublished);
+            services.GetService<ILogger<Elsa3ImportRun>>()?.LogWarning(
+                "Elsa 3 workflow '{DefinitionId}' is usable as an activity in its newest version, but version {Version} that an earlier start published stays published: a start never takes back a slot. Retire that publication if it should no longer run.",
+                kept.WorkflowDefinitionId, kept.Version);
+        }
         // A workflow whose publication fails stays imported, and the next start tries again (FR-012); it is reported as
         // a skip, so strict mode fails on it (FR-015).
         foreach (var sourceVersionId in outcomes.Where(entry => entry.Value.Status == WorkflowPublicationStatus.Failed).Select(entry => entry.Key))
@@ -365,20 +378,20 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
     }
 
     /// <summary>
-    /// Each imported workflow version older than an applied reusable version of the same Elsa 3 definition, with the
-    /// newest such reusable version. A reusable imports as an activity only, so the definition has no newer workflow.
+    /// Each imported workflow version of an Elsa 3 definition whose newest plan version is usable as an activity, with
+    /// that version. A reusable imports as an activity only, so the definition has no newer workflow.
     /// </summary>
-    private static IReadOnlyDictionary<string, string> SupersededByReusable(
+    private static Dictionary<string, string> SupersededByReusable(
         ReusableActivityImportPlan plan,
-        IReadOnlyList<string> appliedSourceVersionIds,
         IReadOnlyList<ReusableActivityImportedWorkflowVersion> workflows)
     {
-        var applied = appliedSourceVersionIds.ToHashSet(StringComparer.Ordinal);
-        var itemsById = plan.Items.ToDictionary(item => item.SourceVersionId, StringComparer.Ordinal);
+        var itemsById = plan.Items.GroupBy(item => item.SourceVersionId, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var newestReusable = plan.Items
-            .Where(item => item.IsReusable && applied.Contains(item.SourceVersionId))
             .GroupBy(item => item.SourceDefinitionId, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.MaxBy(item => item.SourceVersion)!, StringComparer.Ordinal);
+            .Select(group => group.OrderByDescending(item => item.SourceVersion).ThenByDescending(item => item.SourceVersionId, StringComparer.Ordinal).First())
+            .Where(item => item.IsReusable)
+            .ToDictionary(item => item.SourceDefinitionId, StringComparer.Ordinal);
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var workflow in workflows)
         {
@@ -389,6 +402,29 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         }
 
         return result;
+    }
+
+    /// <summary>Per definition, the newest superseded version its slot published before, if any.</summary>
+    private static async Task<IReadOnlyList<ReusableActivityImportedWorkflowVersion>> KeptLiveAsync(
+        ImportedWorkflowPublisher publisher,
+        IReadOnlyList<ReusableActivityImportedWorkflowVersion> workflows,
+        IReadOnlyDictionary<string, string> superseded,
+        CancellationToken cancellationToken)
+    {
+        var kept = new List<ReusableActivityImportedWorkflowVersion>();
+        foreach (var definition in workflows.Where(workflow => superseded.ContainsKey(workflow.SourceVersionId))
+                     .GroupBy(workflow => workflow.WorkflowDefinitionId, StringComparer.Ordinal))
+        {
+            foreach (var version in definition.OrderByDescending(workflow => Elsa.Primitives.Versioning.SemVer.ToSortKey(workflow.Version), StringComparer.Ordinal))
+            {
+                if (!await publisher.WasPublishedBeforeAsync(version, cancellationToken))
+                    continue;
+                kept.Add(version);
+                break;
+            }
+        }
+
+        return kept;
     }
 
     private static Elsa3ImportRunResult Result(
