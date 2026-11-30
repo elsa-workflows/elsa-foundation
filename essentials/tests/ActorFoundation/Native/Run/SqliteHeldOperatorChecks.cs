@@ -83,9 +83,13 @@ internal static partial class SqliteHostLifetimeChecks
             Require(jobInput.Outcome == Contract.AdmissionOutcome.Accepted, "the live-job refusal follows an earlier ordinary input");
 
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var many = Enumerable.Range(0, PostgresRootAdmission.HeldReplyLimit)
-                .Select(i => CallAsync(capacity, $"hold-{i}", window: 40_000, caller: waiting.Token)).ToArray();
-            await PendingAsync(capacity, PostgresRootAdmission.HeldReplyLimit);
+            var many = new List<Task<Contract.Reply>>(PostgresRootAdmission.HeldReplyLimit);
+            // Admit each row before submitting the next so the edge's admission limit cannot cap this fixture.
+            for (var index = 0; index < PostgresRootAdmission.HeldReplyLimit; index++)
+            {
+                many.Add(CallAsync(capacity, $"hold-{index}", window: 40_000, caller: waiting.Token));
+                await PendingAsync(capacity, index + 1);
+            }
             Require(await CallAsync(capacity, "extra") is { Error: "operator reply capacity" } &&
                 await CallAsync(capacity, "hold-0") is { Error: "repeat" },
                 "the per-root reply capacity refuses a new caller and keeps its prior receipts");
