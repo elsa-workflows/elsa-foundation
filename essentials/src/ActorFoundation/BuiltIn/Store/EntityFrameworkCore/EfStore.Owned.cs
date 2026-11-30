@@ -40,12 +40,20 @@ public sealed partial class EfStore
 
     private CommitDialect RequireDialect() => Dialect ?? throw new NotSupportedException("This engine has no owned commit dialect yet; use CommitSql.EntityFramework.");
 
-    private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null)
+    // The commit's own transaction, opened and pinned before the batch was prepared, so the preparation reads and the
+    // commit share one pinned transaction.
+    private sealed record PinnedCommit(DbTransaction Transaction, uint? Marker);
+
+    private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null,
+        PinnedCommit? pinned = null)
     {
         var dialect = RequireDialect();
         await using var db = create();
-        if (borrowed is not null)
-            db.Database.SetDbConnection(borrowed.Connection ?? throw new InvalidOperationException("The shared transaction has no connection."));
+        // Borrowed: another store owns the transaction and commits it. Pinned: this store opened and pinned it for the
+        // batch's preparation reads, and this commit continues in it and commits it.
+        var joined = borrowed ?? pinned?.Transaction;
+        if (joined is not null)
+            db.Database.SetDbConnection(joined.Connection ?? throw new InvalidOperationException("The shared transaction has no connection."));
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
         db.Database.AutoSavepointsEnabled = false;
         // An already-open connection can have a caller's active reader, which prevents unregistering a temporary function.
@@ -53,9 +61,9 @@ public sealed partial class EfStore
             db.RequiredFormat == StoreFormat.Current &&
             db.Database.GetDbConnection() is SqliteConnection { State: ConnectionState.Closed } connection
             ? SqliteOwnedFormat.NameFor(connection) : null;
-        await using var transaction = borrowed is null
+        await using var transaction = joined is null
             ? await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken))
-            : await db.Database.UseTransactionAsync(borrowed, cancellationToken)
+            : await db.Database.UseTransactionAsync(joined, cancellationToken)
                 ?? throw new InvalidOperationException("The actor store could not join the shared transaction.");
         if (formatFunction is null) await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         long? checkedMarkTime = null;
@@ -72,6 +80,8 @@ public sealed partial class EfStore
             }
             catch (Exception error) { throw new RootMarkPreparationFailure(error); }
         }
+        else if (pinned is not null)
+            marker = db.RootCommitMarker = pinned.Marker;
         else if (db.Database.IsNpgsql() && (db.UsesRootParkOpening || root is not null && db.UsesRootRetirement))
             marker = await PinRootNamespaceForCommitAsync(db, batch, cancellationToken, sharedInline: borrowed is not null);
         if (db.UsesRootScheduleInventory && root is RootCheckpoints qualifiedRoots) root = qualifiedRoots.BindRefusalSource(marker);
