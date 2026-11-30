@@ -22,10 +22,15 @@ public sealed class PostgresWakeSignal : IWakeSignal
         FullMode = BoundedChannelFullMode.DropWrite,
         SingleReader = true,
     });
+    private readonly Action<Exception>? _onError;
     private int _started;
 
-    public PostgresWakeSignal(string connectionString, int partitions)
+    /// <param name="onError">Told each failure of the listening or the sending session. The signal retries on its own;
+    /// without this a node that cannot listen (wrong credentials, a pooler that does not pass notifications) would
+    /// fall back to its periodic poll and say nothing.</param>
+    public PostgresWakeSignal(string connectionString, int partitions, Action<Exception>? onError = null)
     {
+        _onError = onError;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
         _partitions = partitions;
         var connection = new NpgsqlConnectionStringBuilder(connectionString)
@@ -72,6 +77,7 @@ public sealed class PostgresWakeSignal : IWakeSignal
             }
             catch (Exception error) when (error is NpgsqlException or TimeoutException)
             {
+                _onError?.Invoke(error);
                 await Task.Delay(Retry, stop);
             }
         }
@@ -124,6 +130,7 @@ public sealed class PostgresWakeSignal : IWakeSignal
                     sender = null;
                     // A session kept open while idle can be gone at its next use: resend once on a new session.
                     if (reused) continue;
+                    _onError?.Invoke(error);
                     unsent = null;
                     await Task.Delay(Retry, stop);
                 }
