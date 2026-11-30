@@ -75,10 +75,10 @@ public sealed class ImportPublishPermissionTests
         var source = receipt["sources"]![0]!;
         var draftPath = $"design/activities/drafts/{source["activityDraftId"]}";
         var review = await host.PostAsync($"{draftPath}/publication-preflight", new JsonObject { ["expectedDraftRevision"] = 1 });
-        Assert.Equal("3.0.0", (string?)review["reservedVersion"]);
+        Assert.Equal("3.1.0", (string?)review["reservedVersion"]);
         var publication = await host.PostAsync($"{draftPath}/publish", new JsonObject
         {
-            ["expectedDraftRevision"] = 1, ["version"] = "3.0.0", ["idempotencyKey"] = "publish-later",
+            ["expectedDraftRevision"] = 1, ["version"] = "3.1.0", ["idempotencyKey"] = "publish-later",
             ["reviewToken"] = (string?)review["reviewToken"]
         });
         Assert.Equal((string?)source["activityDefinitionVersionId"], (string?)publication["outcome"]!["definitionVersionId"]);
