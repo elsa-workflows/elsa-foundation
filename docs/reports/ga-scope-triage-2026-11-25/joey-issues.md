@@ -5,7 +5,8 @@ across the three pages of the list. Each body was read, and comments were read w
 PRs were checked for their state. The source was read at `main` `1c930f7e4d`. No label, assignment or state was
 touched. After Sipke's answers, at his request, the in-scope issues went onto the
 [4.0 milestone](https://github.com/elsa-workflows/elsa-foundation/milestone/1), together with the three fixes merged on
-the initiative branch (#3809, #5666, #5683). #4919 was already there. #3052 stays off it, because the milestone
+the initiative branch (#3809, #5666, #5683). After the second pass of 30 November, #4734, #4856, #4858 and #4805
+joined them. #4919 was already there. #3052 stays off it, because the milestone
 leaves umbrella issues out.
 
 ## What the verdicts rest on
@@ -37,14 +38,15 @@ leaves umbrella issues out.
 ## Summary
 
 Sipke answered the three owner questions on 25 November (see "Owner decisions" below). The counts include his
-answers. Before them, 6 issues were in scope, 9 waited on him and 30 were out of scope.
+answers and the second pass of 30 November. Before the answers, 6 issues were in scope, 9 waited on him and 30 were
+out of scope. After them and before the second pass, 14 were in scope, 13 done or obsolete and 31 out of scope.
 
 | Verdict | Count |
 |---|---|
-| In scope for GA | 14 |
+| In scope for GA | 17 |
 | Needs an owner call | 0 |
-| Already done, duplicate or obsolete | 13 |
-| Out of scope | 31 |
+| Already done, duplicate or obsolete | 15 |
+| Out of scope | 26 |
 | **Total** | **58** |
 
 **State on 30 November.** Five of the in-scope issues have closed since: #5664, #5681, #5686, #5687 and #5697.
@@ -62,11 +64,29 @@ The verdicts above are as of 25 November.
 value capture join it, and K7 gains a case. The program plan and #4229 do not record them yet. The #4229 coordinator
 writes them into [the plan](../../program-goals/clean-slate-kernel.md).
 
-**Verdicts Q1 reopens.** The verdicts above call these #3052 follow-ups out of scope because they sit on the old core.
-Under full conversion, some may be part of what is rebuilt on the kernel. They keep their verdicts until the kernel port of
-#3052 is planned, and then need a second pass: #3023, #3283, #4734, #4805, #4806, #4844, #4856, #4858 and the S-11
-connector items #4721 to #4724 and #4737. Three stay out whatever that plan says: #4103 comes after the initiative
-by D-16, #4831 is outside the initiative by its own text, and #4857 is BPMN.
+**Second pass, 30 November.** Q1 reopened 13 #3052 follow-ups that the first pass called out of scope because they
+sit on the old core. Since the whole initiative ships in 4.0, the second pass uses one rule. A follow-up that closes
+an unmet MUST requirement or success criterion of one of the initiative's specs is in scope. A follow-up that adds to
+the specs, or concerns activities outside release 1, stays out. The kernel port of #3052 still has no slices, so the
+in-scope items are targets for it. "Already done (initiative branch)" means delivered on the old core on that branch;
+under Q1 it still has to be ported onto the kernel to count for 4.0.
+
+| Issue | Verdict | Deciding fact |
+|---|---|---|
+| #4734 | In scope | Spec 1221 FR-014: retry, re-execute and accept named distinctly in the API and Studio |
+| #4858 | In scope | Spec 1229 FR-006: the payload read reaches write-record values |
+| #4856 | In scope | Spec 1229 SC-004: history and journal first pages within the activity-list read time |
+| #3023 | Already done (initiative branch) | Closed 29 November; spec 1244, PR #6272 |
+| #4805 | Already done (initiative branch) | PR #5786 (spec 1241), merged 26 November |
+| #3283 | Out of scope | No initiative spec requires the full gate on reconciled versions; general correctness work for every reconciliation source |
+| #4806 | Out of scope | Spec 1231 requires recording session reads and dropped members, which is done; showing them adds to it. Borderline: ADR 0046 V6 says a declared loss is never silent |
+| #4844 | Out of scope | Needs a spec 1228 FR-021 amendment |
+| #4721, #4722, #4723 | Out of scope | Connector activities outside release 1; spec 1230 FR-009 is met by these issues |
+| #4724 | Out of scope | DMN, outside release 1 |
+| #4737 | Out of scope | Spec 1230 Q10 keeps the activities unmarked until a background run |
+
+Three other follow-ups stay out of scope whatever the port plan says. #4103 comes after the initiative (D-16). #4831
+is outside the initiative by its own text. #4857 is BPMN.
 
 ### Owner questions as asked
 
@@ -87,8 +107,8 @@ Three questions decided all nine "Needs an owner call" verdicts.
 | [#3191](https://github.com/elsa-workflows/elsa-foundation/issues/3191) | Collection defaults are a JSON array: Studio list editor, no comma parsing | In scope | `["a","b"]` becomes a silently wrong list today. The design is decided and draft PR #3933 exists. No legacy values need keeping before GA. |
 | [#3197](https://github.com/elsa-workflows/elsa-foundation/issues/3197) | Studio graph editor: offer earlier body results in pickers, add the Add-two-numbers browser test | Out of scope | Picker convenience in the reusable-activity editor. Graph bodies already map inputs and outputs. Draft PR #3943 can land after GA. |
 | [#3282](https://github.com/elsa-workflows/elsa-foundation/issues/3282) | Value-flow ordering rules and the expression picker take ordering from structure handlers | Out of scope | Quality refactor (S-5, D-8). The suspected false refusals inside If, Switch and loops are unconfirmed. If a test confirms one, that part becomes a GA defect. |
-| [#4734](https://github.com/elsa-workflows/elsa-foundation/issues/4734) | Name the operator actions Retry and Re-execute distinctly for a faulted activity | Out of scope | Built on old-core alteration kinds from the #3052 branch (#4316). The kernel's incident retry is K11's one-page recover, with its Studio view in K10. |
-| [#4806](https://github.com/elsa-workflows/elsa-foundation/issues/4806) | Inspection API and Studio: show dropped members and session reads (spec 1231 follow-up) | Out of scope | Old-core inspection views of the #3052 variable lifecycle (S-7). K9 and K10 build the kernel's read models and run views. |
+| [#4734](https://github.com/elsa-workflows/elsa-foundation/issues/4734) | Name the operator actions Retry and Re-execute distinctly for a faulted activity | In scope | Second pass, 30 November: spec 1221 FR-014 requires retry, re-execute and accept to be named distinctly in the API and Studio. First pass: Built on old-core alteration kinds from the #3052 branch (#4316). The kernel's incident retry is K11's one-page recover, with its Studio view in K10. |
+| [#4806](https://github.com/elsa-workflows/elsa-foundation/issues/4806) | Inspection API and Studio: show dropped members and session reads (spec 1231 follow-up) | Out of scope | Second pass, 30 November: spec 1231 FR-007 and FR-017 require recording the session reads and a dropped-members warning, and both are recorded. Showing them in the API and Studio adds to the spec. This is borderline: FR-017 cites ADR 0046 V6, which says a declared loss is never silent. First pass: Old-core inspection views of the #3052 variable lifecycle (S-7). K9 and K10 build the kernel's read models and run views. |
 
 ## Management and APIs
 
@@ -97,13 +117,13 @@ Three questions decided all nine "Needs an owner call" verdicts.
 | [#2792](https://github.com/elsa-workflows/elsa-foundation/issues/2792) | Headless workflow submit bypasses every draft validator (validation runs only on draft promotion) | In scope | The definitions API stays in GA, and K10 publishes through it. PR #3929 (open since 6 November) conflicts with `main` and still uses the old `Essentials/` paths. It covers `definitions/submit` only; the 9 November triage added #3141's versions/ingest path to this issue, and that path still needs a fix. |
 | [#3809](https://github.com/elsa-workflows/elsa-foundation/issues/3809) | A Flowchart connection on a port its source node does not declare publishes, and is never followed | Already done (initiative branch) | PR #4314 (spec 1208, S-3) merged into the initiative branch on 17 November and fixes the code side (`VF-AUTH-011`). It reaches `main` only when the initiative lands. K10's definitions-to-kernel mapping needs the same port check. |
 | [#1146](https://github.com/elsa-workflows/elsa-foundation/issues/1146) | Workflow-definition import endpoint reusing the reconciliation pipeline | Out of scope | New feature. The map lists export and import as "No case". Its prerequisites #1144 and #1145 are closed. |
-| [#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023) | Support engine intrinsics in graph activities (SetVariable, SetOutput, Correlate, SetName) | Out of scope | Elsa 3 parity extension. Graph bodies already return values through output mappings (spec 265), and the old graph runtime it targets is retired. The kernel's GraphActivity port (K6) and the intrinsics port (#5747) are where it would land later. |
+| [#3023](https://github.com/elsa-workflows/elsa-foundation/issues/3023) | Support engine intrinsics in graph activities (SetVariable, SetOutput, Correlate, SetName) | Already done (initiative branch) | Second pass, 30 November: closed on 29 November. Spec 1244 (PR #6272) implemented it on the initiative branch. First pass: Elsa 3 parity extension. Graph bodies already return values through output mappings (spec 265), and the old graph runtime it targets is retired. The kernel's GraphActivity port (K6) and the intrinsics port (#5747) are where it would land later. |
 | [#3203](https://github.com/elsa-workflows/elsa-foundation/issues/3203) | Publishing reports only the first error: collect every publish error in one response | Out of scope | Author experience improvement. The compiler it changes may not sit on the kernel's publish path, which K10 has not designed yet. |
-| [#3283](https://github.com/elsa-workflows/elsa-foundation/issues/3283) | Reconciled workflow versions pass the full draft validation gate | Out of scope | File and Git reconciliation sources are outside the GA drive. The kernel registry already refuses hidden activities on any path (K6). |
+| [#3283](https://github.com/elsa-workflows/elsa-foundation/issues/3283) | Reconciled workflow versions pass the full draft validation gate | Out of scope | Second pass, 30 November: no initiative spec requires it, so the rule keeps it out. It is general correctness work for every JSON reconciliation source. The migration CLI (spec 1237) loads converted workflows through that path, so the kernel port may pick it up. First pass: File and Git reconciliation sources are outside the GA drive. The kernel registry already refuses hidden activities on any path (K6). |
 | [#3284](https://github.com/elsa-workflows/elsa-foundation/issues/3284) | Workflow executable compilation reports every error in one refusal | Out of scope | Same as #3203: old-core executable compiler, diagnostics improvement. |
 | [#3974](https://github.com/elsa-workflows/elsa-foundation/issues/3974) | Feature request: OpenAPI document for workflow HTTP endpoint triggers | Out of scope | New capability with no Elsa 3 precedent. The lead parked it on 7 November. Kernel routes (K8) would be its new source. |
-| [#4805](https://github.com/elsa-workflows/elsa-foundation/issues/4805) | Graph activity bodies: check step-variable writes at publish (spec 1231 follow-up) | Out of scope | Old-core step-session follow-up on the #3052 branch (S-7). |
-| [#4844](https://github.com/elsa-workflows/elsa-foundation/issues/4844) | Value model: JSON kind checks — refuse impossible JSON bindings at publish, name the kind at run time | Out of scope | S-8 follow-up on the old core's value-conversion planner. It also needs a spec amendment first. The kernel's binding checks come with K10's mapping. |
+| [#4805](https://github.com/elsa-workflows/elsa-foundation/issues/4805) | Graph activity bodies: check step-variable writes at publish (spec 1231 follow-up) | Already done (initiative branch) | Second pass, 30 November: PR #5786 (spec 1241) merged into the initiative branch on 26 November and delivers it. First pass: Old-core step-session follow-up on the #3052 branch (S-7). |
+| [#4844](https://github.com/elsa-workflows/elsa-foundation/issues/4844) | Value model: JSON kind checks — refuse impossible JSON bindings at publish, name the kind at run time | Out of scope | Second pass, 30 November: it needs a spec 1228 FR-021 amendment first, so it adds a rule to the spec. First pass: S-8 follow-up on the old core's value-conversion planner. It also needs a spec amendment first. The kernel's binding checks come with K10's mapping. |
 | [#5681](https://github.com/elsa-workflows/elsa-foundation/issues/5681) | Source-owned composite activities with dependencies are refused at publish | In scope | Q1 (full conversion in 4.0). Its driver is the Elsa 3 migration CLI (spec 1237): a converted reusable activity must load from a reconciliation source. |
 
 ## Runtime and kernel
@@ -117,14 +137,14 @@ Three questions decided all nine "Needs an owner call" verdicts.
 | [#2752](https://github.com/elsa-workflows/elsa-foundation/issues/2752) | Early composite completion leaves sibling bookmarks, timers and queued work in storage (Flowchart Break, Parallel threshold, finish) | Already done / obsolete | Old-core bookmarks, timers and work items. On the kernel, K7's invariant G5 ("no path outlives its cancelled scope") is the matching check. K7 should include a Break case with a suspended sibling. |
 | [#4103](https://github.com/elsa-workflows/elsa-foundation/issues/4103) | Opt-in .NET interop (proxies) for scripts and input bindings, after the Elsa 3 → 4 initiative | Out of scope | D-16 (12 November): built after the #3052 initiative. Proxies stay off by default. |
 | [#4192](https://github.com/elsa-workflows/elsa-foundation/issues/4192) | Research: settings with a host default and workflow or node overrides | Out of scope | Research spike. The body says no research is done until someone picks it up. |
-| [#4721](https://github.com/elsa-workflows/elsa-foundation/issues/4721) | Microsoft 365 CreateEvent: idempotent re-run so it can run in the background | Out of scope | Connector activities are not on the release 1 list. The `[BackgroundExecutionSafe]` mark is the old core's ADR 0093 worker. |
-| [#4722](https://github.com/elsa-workflows/elsa-foundation/issues/4722) | Microsoft 365 UploadFile: re-run safe conflict behaviour and a C10 answer for its byte[] input | Out of scope | Same as #4721. |
-| [#4723](https://github.com/elsa-workflows/elsa-foundation/issues/4723) | Slack AddReaction: treat already_reacted as success so a re-run is idempotent | Out of scope | Same as #4721. |
-| [#4724](https://github.com/elsa-workflows/elsa-foundation/issues/4724) | EvaluateDecision: prove the body is correct on a background worker | Out of scope | DMN is outside the GA drive, and the worker is the old core's. |
-| [#4737](https://github.com/elsa-workflows/elsa-foundation/issues/4737) | Run the eight connector activities on a background worker, then mark the ones that pass (spec 1230 Q10) | Out of scope | Same as #4721. On the kernel, background work runs as K6 jobs. |
+| [#4721](https://github.com/elsa-workflows/elsa-foundation/issues/4721) | Microsoft 365 CreateEvent: idempotent re-run so it can run in the background | Out of scope | Second pass, 30 November: a connector activity outside release 1. Spec 1230 FR-009 asks for an issue for such a gap, and this issue meets it. First pass: Connector activities are not on the release 1 list. The `[BackgroundExecutionSafe]` mark is the old core's ADR 0093 worker. |
+| [#4722](https://github.com/elsa-workflows/elsa-foundation/issues/4722) | Microsoft 365 UploadFile: re-run safe conflict behaviour and a C10 answer for its byte[] input | Out of scope | Second pass, 30 November: same as #4721. First pass: Same as #4721. |
+| [#4723](https://github.com/elsa-workflows/elsa-foundation/issues/4723) | Slack AddReaction: treat already_reacted as success so a re-run is idempotent | Out of scope | Second pass, 30 November: same as #4721. First pass: Same as #4721. |
+| [#4724](https://github.com/elsa-workflows/elsa-foundation/issues/4724) | EvaluateDecision: prove the body is correct on a background worker | Out of scope | Second pass, 30 November: EvaluateDecision is DMN, outside release 1. Spec 1230 FR-009 is met as for #4721. First pass: DMN is outside the GA drive, and the worker is the old core's. |
+| [#4737](https://github.com/elsa-workflows/elsa-foundation/issues/4737) | Run the eight connector activities on a background worker, then mark the ones that pass (spec 1230 Q10) | Out of scope | Second pass, 30 November: spec 1230 Q10 keeps the eight connector activities unmarked until a background run, so the spec holds with them unmarked. First pass: Same as #4721. On the kernel, background work runs as K6 jobs. |
 | [#4831](https://github.com/elsa-workflows/elsa-foundation/issues/4831) | D-2 commit boundary for host functions declared effectful (with the declaration) | Out of scope | Targets the old core's checkpoint policy (`CoalescingRuntimeCheckpointPersistencePolicy`). The kernel has its own commit and effect-key rules (K6). |
 | [#4857](https://github.com/elsa-workflows/elsa-foundation/issues/4857) | BPMN joins: name every joined branch as a scheduling cause (spec 1229 FR-007) | Out of scope | BPMN is a release 1 non-goal (ADR 0099), and the provenance is old-core. |
-| [#4858](https://github.com/elsa-workflows/elsa-foundation/issues/4858) | ModifyVariable: show the operator's written value in the write history (spec 1229 FR-006) | Out of scope | Old-core alteration and write history on the #3052 branch. |
+| [#4858](https://github.com/elsa-workflows/elsa-foundation/issues/4858) | ModifyVariable: show the operator's written value in the write history (spec 1229 FR-006) | In scope | Second pass, 30 November: spec 1229 FR-006 requires the payload read to reach write-record values, and an operator's ModifyVariable write shows as omitted. The proposed fix targets the old core, so it becomes a requirement for the kernel's write history. First pass: Old-core alteration and write history on the #3052 branch. |
 
 ## Persistence and execution values
 
@@ -136,7 +156,7 @@ Three questions decided all nine "Needs an owner call" verdicts.
 | [#1155](https://github.com/elsa-workflows/elsa-foundation/issues/1155) | No operator control over captured activity values: previews are always capped and full values are unreachable (no Elsa 3 logPersistenceConfig equivalent) | Already done / obsolete | Old-core snapshot code, superseded by the kernel. Its "see more" half is in #5647. Its "hide more" half (exclude values per activity or input) is in no other issue; fold it into #5647 if it should survive. |
 | [#1358](https://github.com/elsa-workflows/elsa-foundation/issues/1358) | Reference GC orphans trigger-binding and recurring-schedule rows of hard-deleted artifacts | Already done / obsolete | Old-core reference GC and trigger stores. Kernel retention and delete are K11. |
 | [#3194](https://github.com/elsa-workflows/elsa-foundation/issues/3194) | Elsa 3 resource variables (FormFile, Stream, byte[]) have no Elsa 4 counterpart: they need their own spec | Out of scope | A durable resource handle is values by reference, cut from release 1. Large bodies stay in state under the checkpoint cap (map, runtime pass). |
-| [#4856](https://github.com/elsa-workflows/elsa-foundation/issues/4856) | Variable write history and journal: first page within the activity-list read time (spec 1229 SC-004) | Out of scope | Performance of the old-core write-history view. K9's read models replace it. |
+| [#4856](https://github.com/elsa-workflows/elsa-foundation/issues/4856) | Variable write history and journal: first page within the activity-list read time (spec 1229 SC-004) | In scope | Second pass, 30 November: spec 1229 SC-004 is unmet. It becomes a target for the kernel's write-history read model, whatever form the fix takes there. First pass: Performance of the old-core write-history view. K9's read models replace it. |
 
 ## Hosting and packaging
 
