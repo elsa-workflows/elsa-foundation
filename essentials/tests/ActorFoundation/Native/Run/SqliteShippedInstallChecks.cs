@@ -653,7 +653,7 @@ internal static class SqliteShippedInstallChecks
         await reopened.Database.OpenConnectionAsync(token);
         Require(await SynchronousAsync(reopened) == 2, "the SQLite hosting options pin synchronous FULL on a reused pooled connection");
         await reopened.Database.CloseConnectionAsync();
-        SqliteConnection.ClearAllPools();
+        SqliteConnection.ClearPool((SqliteConnection)reopened.Database.GetDbConnection());
 
         Task<long> SynchronousAsync(KernelDb db) =>
             db.Database.SqlQueryRaw<long>("""SELECT synchronous AS "Value" FROM pragma_synchronous""").SingleAsync(token);
