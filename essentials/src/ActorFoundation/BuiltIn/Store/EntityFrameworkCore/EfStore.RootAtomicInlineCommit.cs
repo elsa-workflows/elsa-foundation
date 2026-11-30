@@ -6,7 +6,8 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private static async Task<bool> BindSharedTerminalInlineAsync(KernelDb db, InlineRootCheckpoint[] cohort, CancellationToken token)
+    // Binds the first turns of one shared commit: each ended, or waits on a timer the owned writer has inserted.
+    private static async Task<bool> BindSharedInlineAsync(KernelDb db, InlineRootCheckpoint[] cohort, CancellationToken token)
     {
         if (db.Database.CurrentTransaction?.GetDbTransaction() is not NpgsqlTransaction { Connection: { } connection } transaction)
             throw new StoreFormatException("The first-turn checkpoint requires a shared PostgreSQL transaction.");

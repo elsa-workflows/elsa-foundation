@@ -564,7 +564,7 @@ public sealed partial class KernelPublishedExecuteTests
         var ownerOutcomes = new System.Collections.Concurrent.ConcurrentBag<(string Definition, InlineStartDisposition Disposition)>();
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, eligible: workflow =>
         {
-            var admitted = KernelPublishedRunDispatcher.IsEffectFreeFirstBurst(workflow);
+            var admitted = KernelPublishedRunDispatcher.IsOwnerFirstBurst(workflow);
             if (admitted) admittedByProductGate.Add(workflow.Definition);
             return admitted;
         }, inlineRoute: route => async (operation, spec, workflow, ct) =>
@@ -581,7 +581,7 @@ public sealed partial class KernelPublishedExecuteTests
             slots: [Slot("Parallel.Branch[left]", WriteLine("l", Literal("text", "left branch"))),
                 Slot("Parallel.Branch[right]", WriteLine("r", Literal("text", "right branch")))]));
         var waiting = ExecutableOf("gate-waiting", "gate-waiting", Sequence("sequence",
-            Node("delay", Types.Delay, [Literal("Duration", "00:00:03", "TimeSpan")])));
+            Node("delay", Types.Delay, [Literal("Duration", "00:00:05", "TimeSpan")])));
         // Two branches that each arm a timer: the gate admits the shape, the shared commit takes one timer only.
         var twice = ExecutableOf("gate-two-timers", "gate-two-timers", Node("fork", Types.Parallel,
             structure: Structure("elsa.parallel.structure", new
@@ -638,9 +638,10 @@ public sealed partial class KernelPublishedExecuteTests
                 WHERE birth."Reference" = {forked.WorkflowExecutionId} AND instance."Revision" = 1
                 """).SingleAsync(token));
 
-            // A first burst that stops at one Delay commits on the owner. Execute answers before the 3 seconds are over,
-            // and at that moment the timer is a row: the transaction that wrote the birth also wrote the waiting
-            // checkpoint, the history row, a pin and the timer.
+            // A first burst that stops at one Delay commits on the owner. Execute answers long before the 5 seconds are
+            // over. The timer row the test then reads was written by the transaction that wrote the birth, the waiting
+            // checkpoint, the history row and a pin, and Execute answers after that transaction, so the row was there
+            // before the answer.
             var asked = System.Diagnostics.Stopwatch.GetTimestamp();
             var delayed = await StartAsync(waiting);
             var answered = System.Diagnostics.Stopwatch.GetElapsedTime(asked);
@@ -659,10 +660,10 @@ public sealed partial class KernelPublishedExecuteTests
                     AND timer."Due" > 0 AND timer."Sender" = birth."Actor" AND timer."Seen" > 0
                     AND EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
                 """).SingleAsync(token));
-            Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(3), "The timer fired before the test read its row.");
+            Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(5), "The test read the timer row too late to tell.");
             while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })
                 await Task.Delay(50, token);
-            Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) >= TimeSpan.FromSeconds(3));
+            Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) >= TimeSpan.FromSeconds(5));
             // The timer was applied once: one more history row, revision 2, and no timer row left.
             Assert.Equal("2,2,0", await runtime.Database.SqlQuery<string>($"""
                 SELECT (SELECT count(*) FROM "Journal" history WHERE history."Instance" = birth."Actor" AND history."Partition" = birth."Partition")::text
@@ -673,7 +674,7 @@ public sealed partial class KernelPublishedExecuteTests
 
             // A start whose burst does not end in a form the shared commit takes is not kept in memory, although its
             // 3 second wait is shorter than the owner's in-memory limit. The owner refuses it, Execute answers at once
-            // from durable admission, and its timers are rows in the store before they fire.
+            // from durable admission, and its timers are rows in the store before the run finishes.
             asked = System.Diagnostics.Stopwatch.GetTimestamp();
             var forkedWait = await StartAsync(twice);
             answered = System.Diagnostics.Stopwatch.GetElapsedTime(asked);
@@ -729,11 +730,11 @@ public sealed partial class KernelPublishedExecuteTests
             Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
         var bound = EmbeddedTenant.Bind(Scope.Value);
         string reference;
-        long epoch;
+        long epoch, leaseUntil;
 
-        // The first host commits the waiting start and is killed before the timer fires: its loop stops, it gives
-        // nothing up, and its partitions run out by its lease.
-        await using (var first = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true))
+        // The first host commits the waiting start and its stop is cancelled at once, which is a kill: it gives nothing
+        // up. It is not disposed until the test ends, so nothing it does later can release the partition either.
+        await using var first = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true);
         {
             var scopes = first.Services.GetRequiredService<IServiceScopeFactory>();
             await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
@@ -782,15 +783,16 @@ public sealed partial class KernelPublishedExecuteTests
             catch (OperationCanceledException) { }
             // Killed, not stood down: the partition still names the dead owner at the same epoch with a lease that has
             // not run out, the run has not moved, and its timer row is in the store.
-            Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
+            leaseUntil = await runtime.Database.SqlQuery<long>($"""
+                SELECT coalesce(max(node."LeaseUntil"), 0) AS "Value" FROM "FoundationRootBirths" birth
                 JOIN "Partitions" partition ON partition."Id" = birth."Partition" AND partition."Epoch" = {epoch}
                 JOIN "Nodes" node ON node."Id" = partition."Owner"
                 JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance."Revision" = 1
                 JOIN "Messages" timer ON timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition" AND timer."Due" > 0
                 WHERE birth."Reference" = {reference}
                     AND node."LeaseUntil" > floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint
-                """).SingleAsync(token));
+                """).SingleAsync(token);
+            Assert.True(leaseUntil > 0, "The first host gave the partition up or its lease had run out.");
         }
 
         // A second host takes the partition at a higher epoch once the lease has run out. By then the timer is overdue.
@@ -800,10 +802,22 @@ public sealed partial class KernelPublishedExecuteTests
         try
         {
             var reads = await successor.ReadAsync(token);
-            while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
-                await Task.Delay(100, token);
             await using var check = await second.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
             var runtime = check.ServiceProvider.GetRequiredService<RuntimeDbContext>();
+            // Until the dead owner's lease has run out on the database clock, the partition keeps its epoch and the
+            // run does not move: the successor waits for the lease.
+            while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
+            {
+                Assert.False(await runtime.Database.SqlQuery<bool>($"""
+                    SELECT (partition."Epoch" > {epoch} AND floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint < {leaseUntil}) AS "Value"
+                    FROM "Partitions" partition JOIN "FoundationRootBirths" birth ON birth."Partition" = partition."Id"
+                    WHERE birth."Reference" = {reference}
+                    """).SingleAsync(token), "The partition changed owner before the dead owner's lease ran out.");
+                await Task.Delay(100, token);
+            }
+            Assert.True(await runtime.Database.SqlQuery<bool>($"""
+                SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint >= {leaseUntil} AS "Value"
+                """).SingleAsync(token), "The run finished before the dead owner's lease ran out.");
             // Applied once by the new owner: a higher epoch, one more history row, revision 2, and no timer row left.
             Assert.Equal("2,2,0,true", await runtime.Database.SqlQuery<string>($"""
                 SELECT (SELECT count(*) FROM "Journal" history WHERE history."Instance" = birth."Actor" AND history."Partition" = birth."Partition")::text
@@ -861,8 +875,11 @@ public sealed partial class KernelPublishedExecuteTests
                 await Task.Delay(100, token);
             }
 
-            // Waiting starts arrive every 10 ms for three seconds. After 300 ms the timers of earlier starts fire, so the
-            // owner's batches hold continuation turns next to new starts that each insert a timer row.
+            // Waiting starts arrive every 10 ms for three seconds, and after 300 ms the timers of earlier starts fire.
+            // The test does not see the owner's batches, so no assertion proves that one held continuation turns next
+            // to new starts. What it asserts is the outcome such batches must not break: every start answers Committed
+            // and every timer is applied once. That the stream forms such batches was shown when the test was written:
+            // with the per-actor insert sequences of the stepwise commit removed, this test does not finish.
             List<Task<WorkflowExecutionStartDispatchView>> sent = [];
             for (var index = 0; index < 300; index++)
             {

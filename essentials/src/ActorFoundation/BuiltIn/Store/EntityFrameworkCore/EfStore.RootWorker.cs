@@ -445,7 +445,7 @@ public sealed partial class EfStore
                 db.UsesRootValueProtocol != ValueProfile)
                 return false;
             if (Commands.Count > 0 && Commands.All(command => command is InlineRootCheckpoint { SharedStart: not null }))
-                return await BindSharedTerminalInlineAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
+                return await BindSharedInlineAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
             foreach (var command in Commands)
                 if (!await command.BindCheckpointAsync(db, cancellationToken)) return false;
             return true;
@@ -690,7 +690,8 @@ public sealed partial class EfStore
         var positions = batch.Fenced.ToDictionary(fence => fence.Partition, fence => fence.Position);
         var deferred = new HashSet<string>(StringComparer.Ordinal);
         Dictionary<string, InlineRootResult>? inlineRefusals = null;
-        // A start that must commit with its first turn rides a shared commit when its turn is terminal. That is decided
+        // A start that must commit with its first turn rides a shared commit when its turn ended or waits on one timer
+        // of its own. That is decided
         // per turn. The shared commits follow the rest of the batch, one per publication, so these turns are prepared
         // last and in that order.
         var sharesCommits = _inlineStarts?.AtomicPrimary is not null;

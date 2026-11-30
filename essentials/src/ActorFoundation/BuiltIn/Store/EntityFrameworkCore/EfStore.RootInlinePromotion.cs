@@ -130,8 +130,13 @@ public sealed partial class EfStore
         var ended = !parked && row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted);
         bool tracksFirstRevision;
         await using (var profile = create()) tracksFirstRevision = profile.UsesRootInlinePromotion;
-        // A waiting first turn sends its timer. A store that does not track the first revision does not take sends.
-        if (spec.RequiresInlineCommit && !tracksFirstRevision && turn.Sent.Count != 0) return null;
+        // A waiting first turn sends its timer. Refuse it here, where durable admission still takes the start, when this
+        // store would not encode that timer: it does not track the first revision, it issues no timers, or the timer was
+        // not authored with a revision and an ordinal. Encoding such a send throws, and that fails the owner's batch.
+        if (spec.RequiresInlineCommit && turn.Sent is [var timer] && (!tracksFirstRevision ||
+            RootSelfIssuer?.Allows(timer.Due) != true || FoundationSelfSend.AuthoredRevision(timer) != 1 ||
+            RootTimedJobs && FoundationSelfSend.AuthoredOrdinal(timer) is null))
+            return null;
         if (!tracksFirstRevision &&
             (row.Revision != 1 || ended && !spec.RequiresInlineCommit || parked || turn.Sent.Count != 0 || turn.FoundationRootChildSends is not null))
             throw RootShape();

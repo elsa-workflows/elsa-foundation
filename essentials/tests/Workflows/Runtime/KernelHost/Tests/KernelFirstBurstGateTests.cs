@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// <summary>Which published workflows may run their first burst on the local owner before the run is recorded.</summary>
 public sealed class KernelFirstBurstGateTests
 {
-    private static bool Admits(Node root) => KernelPublishedRunDispatcher.IsEffectFreeFirstBurst(Wf.Workflow("gate", root));
+    private static bool Admits(Node root) => KernelPublishedRunDispatcher.IsOwnerFirstBurst(Wf.Workflow("gate", root));
 
     [Fact]
     public void Declared_activity_types_with_literal_inputs_are_admitted()
@@ -29,9 +29,9 @@ public sealed class KernelFirstBurstGateTests
         Assert.True(typeof(WriteLine).IsDefined(typeof(EffectFreeAttribute), false));
         // A Delay waits, so it is not effect-free. It declares that its wait is a timer of the workflow itself.
         Assert.True(typeof(Delay).IsDefined(typeof(TimerWaitAttribute), false));
-        foreach (var type in new[] { typeof(Event), typeof(Kernel.Native.Timer), typeof(Sequence), typeof(WriteLine), typeof(DispatchWorkflow) })
+        foreach (var type in new[] { typeof(Event), typeof(Kernel.Native.Timer), typeof(Cron), typeof(Sequence), typeof(WriteLine), typeof(DispatchWorkflow) })
             Assert.False(type.IsDefined(typeof(TimerWaitAttribute), false), type.Name);
-        // Loops, waits, output, scripts and anything that sends or calls out stay on durable admission.
+        // None of these is effect-free: loops, waits, output, scripts and anything that sends or calls out.
         foreach (var type in new[] { typeof(While), typeof(For), typeof(ForEach), typeof(Do), typeof(Delay), typeof(Event), typeof(Kernel.Native.Timer),
             typeof(PublishEvent), typeof(DispatchWorkflow), typeof(RunJavaScript), typeof(SendEmail), typeof(CallService), typeof(HttpEndpoint),
             typeof(WriteLines), typeof(If), typeof(Switch), typeof(Flowchart) })

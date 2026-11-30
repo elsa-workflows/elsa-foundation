@@ -81,7 +81,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
-        if (durableInline is not null && mode == PersistenceMode.Balanced && (firstTurnEligible ?? IsEffectFreeFirstBurst)(published.Workflow))
+        if (durableInline is not null && mode == PersistenceMode.Balanced && (firstTurnEligible ?? IsOwnerFirstBurst)(published.Workflow))
         {
             // The outer envelope selects execution on the local owner. The stamped workflow itself remains Balanced.
             var outcome = await durableInline(operationId, spec, published.Workflow, cancellationToken);
@@ -130,7 +130,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
     /// the wrong kind faults, two branches each wait on a timer) is not committed on the owner and durable admission
     /// records it. Loops and anything that sends, calls out or waits on something else are not declared and stay out.
     /// </summary>
-    internal static bool IsEffectFreeFirstBurst(Workflow workflow) =>
+    internal static bool IsOwnerFirstBurst(Workflow workflow) =>
         workflow.Nodes.Count is > 0 and <= FirstBurstNodes && workflow.Nodes.Values.All(node =>
             FirstBurstTypes.GetOrAdd(node.Type, static type =>
                 type.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) ||
