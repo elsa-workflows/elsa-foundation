@@ -19,7 +19,7 @@ internal sealed partial class PostgresRootAdmission
         var prepared = Volatile.Read(ref _atomicStartSource) ?? await ReadAtomicStartSourceAsync(token);
         var issuer = prepared.Issuer ?? throw new StoreFormatException(RootIssuerMissing);
         var storedOperation = RootPreparedStarts.OneWayOperation(operation);
-        var digest = FoundationRootCreator.OperationDigest(storedOperation);
+        var digest = RootPreparedStarts.OneWayOperationDigest(operation);
         var name = tenant + "_" + Guid.NewGuid().ToString("N");
         var preferred = InstanceRef.Spread(name, issuer.Partitions);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);

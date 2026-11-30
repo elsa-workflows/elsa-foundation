@@ -149,14 +149,18 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
                 status => !recordCompletion && status == ActorStatus.Finished)
             {
                 AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
-                CommitOwners = storage.AtomicPostgresFirstTurnOwners
+                CommitOwners = storage.AtomicPostgresFirstTurnOwners,
+                // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
+                DeduplicationWindow = storage.AtomicPostgresFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
             };
         }
         else if (storage.TakesInlineStarts || storage.AtomicPostgresFirstTurn)
             inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync)
             {
                 AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
-                CommitOwners = storage.AtomicPostgresFirstTurnOwners
+                CommitOwners = storage.AtomicPostgresFirstTurnOwners,
+                // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
+                DeduplicationWindow = storage.AtomicPostgresFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
             };
 
         bool MatchesInlineMaterial(StartSpec spec, object material) =>

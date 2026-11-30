@@ -37,6 +37,11 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     public ProtectInlineCommitAsync? AtomicPrimaryProtection { get; init; }
     /// <summary>How many local owners attach to this edge. Committed starts rotate over them.</summary>
     public int CommitOwners { get; init; } = 1;
+    /// <summary>
+    /// How long a start's receipt answers a repeated operation. A host whose starts can also take durable admission sets
+    /// the window of that admission here, because both routes keep one receipt per operation.
+    /// </summary>
+    public TimeSpan DeduplicationWindow { get; init; } = TimeSpan.FromHours(1);
 
     private readonly object _gate = new();
     private readonly Contract.BoundScope? _additionalScope;
@@ -69,7 +74,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         return store.EnableInlinePromotionAsync(scope,
             (spec, material) => spec.Model == actorType &&
                 validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), material),
-            protect, TimeSpan.FromHours(1), token, _additionalScope, _allowAdditionalWriteFreeCompletion, AtomicPrimaryProtection);
+            protect, DeduplicationWindow, token, _additionalScope, _allowAdditionalWriteFreeCompletion, AtomicPrimaryProtection);
     }
 
     internal void Attach(EfStore store, Worker worker, Action<Kernel.Runtime.InstanceRef> wake, HeldRootRequests? replies = null)
@@ -260,7 +265,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
                 return new(new(InlineStartDisposition.Unavailable)
                     { RefusalReason = admission.Reason, RetryAfter = admission.RetryAfter });
             }
-            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted with { RequiresInlineCommit = requiresCommit }, material, owner.Wake, selectedScope, held) is not { } admitted)
+            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted with { InlineCommitOperation = requiresCommit ? RootPreparedStarts.OneWayOperationDigest(operationId) : null }, material, owner.Wake, selectedScope, held) is not { } admitted)
                 return new(new(InlineStartDisposition.Unavailable));
             // Queued authored work spends its start permit even if it finishes without a checkpoint.
             attempt.Committed();

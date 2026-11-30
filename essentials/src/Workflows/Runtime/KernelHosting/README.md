@@ -29,10 +29,14 @@ A workflow is eligible when its first burst is statically known to end Finished 
 Outcomes of an eligible start:
 
 - Committed: the run is recorded and finished.
-- Refused (409): the burst ran and nothing is recorded. Causes: the publication was replaced or retracted before the commit locked it; the burst did not end in the one shape the commit takes (for example it faulted); the operation was admitted before; the start was older than 10 seconds at the commit; the owner's node lease had lapsed in the database while its fence still held. The owner keeps serving.
+- Not committed on the owner, with nothing recorded: Execute admits the same operation through durable admission, and that answer is returned. Causes: the publication was replaced or retracted before the commit locked it (durable admission then answers 409); the burst did not end in the one shape the commit takes, for example it faulted (durable admission runs it again and records the fault); the owner's commit batch also held turns the shared commit does not take, another definition or more than 16 turns; the operation was admitted before (durable admission answers with the first run; Execute mints a new operation id per request today, so this needs a client idempotency key); the start was older than 10 seconds at the commit; the owner's node lease had lapsed in the database while its fence still held.
 - Unknown (504): the owner lost its lease or its fence, a storage failure hid the outcome, or the 10 second wait ended. The run may be recorded.
 
-The first burst runs before the run is recorded. That is why only bursts without external effects are eligible: a console line can be printed for a start that is then refused.
+Both routes keep one receipt per operation id, so a repeated operation is answered with the first run whichever route each attempt takes. The first turn keeps its receipt for the same window as durable admission. A start that the owner answers `Refused` with an admission limit is not admitted durably: that refusal is the answer. `Unavailable` goes to durable admission, also when the cause is the tenant's rate on this route; durable admission applies its own limits.
+
+Until the shared commit takes mixed batches, an eligible start that arrives while its owner also commits other turns runs twice: once on the owner without a record, once on durable admission. Under sustained mixed load that can be most eligible starts.
+
+The first burst runs before the run is recorded, and it runs a second time when durable admission takes the start over. That is why only bursts without external effects are eligible: a console line can be printed twice, or for a start that is then refused.
 
 `AtomicPostgresFirstTurnOwners` (1 to 4, default 1) runs that many independent owners in the host. Each is a node of its own, with its own name, lease, partitions and admission limits; eligible starts rotate over them, so a tenant's inline start rate is counted per owner.
 

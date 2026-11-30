@@ -23,6 +23,8 @@ internal abstract class KernelShellStorage
     internal int AtomicPostgresFirstTurnOwners { get; set; } = 1;
     /// <summary>The kernel's connection string when it can share a transaction with the Runtime store, otherwise null.</summary>
     internal virtual string? AtomicAdmissionConnectionString => null;
+    /// <summary>How long durable admission keeps the receipt of a published start. Read after the store is installed.</summary>
+    internal virtual TimeSpan PublishedStartDeduplicationWindow => TimeSpan.FromHours(1);
     internal virtual IProtectedRootStarts BindAtomicPublishedStarts(BoundScope scope, KernelExecutableProtection protection) =>
         throw new InvalidOperationException("Atomic admission requires the PostgreSQL kernel.");
     private enum Profile { Shipped, ManagedSchedules, PreparedStarts, InlineStarts, EventStarts, EventStartReceipts, EventStartScan, SharedActivation, DirectTestRuns, EphemeralTestRuns, PublicEventHost, AttachedTestRuns, HeldEphemeralHttp, RetainedHttpResponse, PreparedHttpWaits }
@@ -340,6 +342,7 @@ internal abstract class KernelShellStorage
         public override bool TakesInlineStarts => PostgresPreviewHosting.TakesInlineStarts(OpenDatabase);
         public override IProtectedRootStarts BindPublishedStarts(BoundScope scope) => Requests.BindProtectedRootStarts(scope);
         internal override string? AtomicAdmissionConnectionString => _connectionString;
+        internal override TimeSpan PublishedStartDeduplicationWindow => Requests.DeduplicationWindow;
         internal override IProtectedRootStarts BindAtomicPublishedStarts(BoundScope scope, KernelExecutableProtection protection) =>
             Requests.BindAtomicPublishedStarts(scope, protection.ProtectAndCommitAsync);
         internal override IPreparedRootStartHandoff BindPreparedStartQualification(BoundScope scope) =>
