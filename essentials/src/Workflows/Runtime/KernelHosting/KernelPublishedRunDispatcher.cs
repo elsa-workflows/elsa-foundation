@@ -111,9 +111,16 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             WorkflowExecutableReferenceRejectionReason.NoLiveReference);
     }
 
+    // Benchmark-only start-route switch for the throughput experiments (#6350); never set in a product host.
+    // Unset keeps the gate below. "none" sends every start through durable admission. "sequence+parallel"
+    // also admits a Parallel of literal WriteLines, which ends in one terminal turn.
+    private static readonly string? BenchFirstTurnRoute = Environment.GetEnvironmentVariable("ELSA_BENCH_FIRST_TURN_ROUTE");
+
     private static bool IsBoundedFirstTurn(Workflow workflow) =>
+        BenchFirstTurnRoute != "none" &&
         workflow.Nodes.Count is > 0 and <= 32 && workflow.Nodes.Values.All(node =>
             node.Type == typeof(Kernel.Native.Sequence) && node.Inputs.Count == 0 ||
+            BenchFirstTurnRoute == "sequence+parallel" && node.Type == typeof(Kernel.Native.Parallel) && node.Inputs.Count == 0 ||
             node.Type == typeof(Kernel.Native.WriteLine) && node.Children.Count == 0 &&
             node.Inputs is { Count: 1 } && node.Inputs.GetValueOrDefault("Text") is LiteralBinding { Value: JsonValue value } &&
             value.TryGetValue<string>(out var text) && text.Length <= 4_096);

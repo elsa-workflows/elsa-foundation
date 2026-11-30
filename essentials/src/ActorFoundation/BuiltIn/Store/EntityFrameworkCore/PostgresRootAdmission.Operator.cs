@@ -545,6 +545,11 @@ internal sealed partial class PostgresRootAdmission
         return command;
     }
 
+    // Benchmark-only preamble switch for the throughput experiments (#6350); never set in a product host.
+    // "marker" keeps the marker pin and one identity row and drops the lock lists and the catalog proof,
+    // which gives the ceiling of what a cheaper validation could save. It removes real guarantees.
+    private static readonly bool BenchMarkerOnlyPreamble = Environment.GetEnvironmentVariable("ELSA_BENCH_PREAMBLE") == "marker";
+
     private static Task<PinnedRootSource> PinRootParkSourcesAsync(KernelDb db, bool loadIssuer, bool pinSequencedJournal,
         CancellationToken token, MarkSourceRead? markRead = null, bool pinInlinePreparation = false)
     {
@@ -585,15 +590,18 @@ internal sealed partial class PostgresRootAdmission
         validate.Parameters.Add(new NpgsqlParameter<int> { TypedValue = (receipts ? 14 : 13) + (childLedger ? 1 : 0) });
         validate.Parameters.Add(new NpgsqlParameter<bool> { TypedValue = receipts });
         validate.Parameters.Add(new NpgsqlParameter<bool> { TypedValue = childLedger });
+        if (BenchMarkerOnlyPreamble)
+            validate = new NpgsqlBatchCommand("SELECT marker.oid, marker.relnamespace, true" + (pinSequencedJournal ? ", true" : "") +
+                """ FROM pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')""");
 
         // Resolve lock targets after setting the local search path. The batch contains only reads and locks.
         // Before sending any business SQL, confirm the locked relations belong to the same physical marker.
-        List<NpgsqlBatchCommand> commands = [pin, new(lockTables)];
+        List<NpgsqlBatchCommand> commands = BenchMarkerOnlyPreamble ? [pin] : [pin, new(lockTables)];
         // Keep the validated lineage table free of user DDL for the whole proof or fenced write.
-        if (db.UsesRootScheduleLineage) commands.Add(new(RootScheduleLineage.PostgresLock));
+        if (db.UsesRootScheduleLineage && !BenchMarkerOnlyPreamble) commands.Add(new(RootScheduleLineage.PostgresLock));
         // Keep trigger state stable until the fenced write commits. ROW EXCLUSIVE permits other
         // writers but conflicts with ALTER TABLE ... ENABLE/DISABLE TRIGGER.
-        if (pinSequencedJournal)
+        if (pinSequencedJournal && !BenchMarkerOnlyPreamble)
         {
             var tables = """LOCK TABLE "Journal", "FoundationSequencedJournal" """;
             if (db.UsesRootPlayback)
