@@ -68,6 +68,7 @@ const importSteps = [
 
 type OperationStatus = "idle" | "loading" | "ready" | "failed";
 type ImportStep = typeof importSteps[number]["id"];
+type WorkflowDraftConflict = { workflowDefinitionId?: string; workflowDraftId?: string };
 
 function focusStep(heading: HTMLHeadingElement | null) {
   heading?.focus({ preventScroll: true });
@@ -106,6 +107,7 @@ export function Elsa3ReusableImportPage({
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [applyStatus, setApplyStatus] = useState<OperationStatus>("idle");
   const [applyMessage, setApplyMessage] = useState("");
+  const [workflowDraftConflict, setWorkflowDraftConflict] = useState<WorkflowDraftConflict | null>(null);
   const [receipt, setReceipt] = useState<Elsa3ReusableImportReceipt | null>(null);
   const [message, setMessage] = useState("");
   const [diagnostics, setDiagnostics] = useState<Elsa3MigrationDiagnostic[]>([]);
@@ -197,6 +199,7 @@ export function Elsa3ReusableImportPage({
     setIdempotencyKey("");
     setApplyStatus("idle");
     setApplyMessage("");
+    setWorkflowDraftConflict(null);
     setReceipt(null);
     setDiagnostics([]);
     setMessage(nextMessage);
@@ -352,6 +355,7 @@ export function Elsa3ReusableImportPage({
     setReceipt(null);
     setApplyStatus("idle");
     setApplyMessage("");
+    setWorkflowDraftConflict(null);
     if (requested.size === 0) {
       selectionController.current?.abort();
       setExpandedSelection(new Set());
@@ -447,6 +451,7 @@ export function Elsa3ReusableImportPage({
     const generation = reviewedOperationGeneration.current;
     setApplyStatus("loading");
     setApplyMessage("Saving the reviewed drafts…");
+    setWorkflowDraftConflict(null);
     setDiagnostics([]);
     try {
       const result = await applyElsa3ReusableImport(
@@ -479,6 +484,7 @@ export function Elsa3ReusableImportPage({
         setApplyStatus("failed");
         setDiagnostics(rejection.diagnostics);
         setApplyMessage(rejection.message);
+        setWorkflowDraftConflict(rejection.workflowDraftConflict ?? null);
         return;
       }
       setApplyMessage("The Apply response was ambiguous. Studio is reconciling through the durable receipt without resubmitting.");
@@ -524,6 +530,7 @@ export function Elsa3ReusableImportPage({
           setApplyStatus("failed");
           setDiagnostics(rejection?.diagnostics ?? []);
           setApplyMessage(rejection?.message ?? identicalRetryReconciliationMessage(retryError));
+          setWorkflowDraftConflict(rejection?.workflowDraftConflict ?? null);
           return;
         }
       }
@@ -544,6 +551,7 @@ export function Elsa3ReusableImportPage({
     setReceipt(result);
     setApplyStatus("ready");
     setApplyMessage("");
+    setWorkflowDraftConflict(null);
     goToStep("result");
   };
 
@@ -813,13 +821,21 @@ export function Elsa3ReusableImportPage({
             <StudioButton type="button" aria-label="Back to workflow selection" onClick={() => goToStep("selection")}
               disabled={applyStatus === "loading"}>Back</StudioButton>
             <div className="elsa3-import-actions">
-              {applyStatus === "failed" ? (
+              {workflowDraftConflict?.workflowDefinitionId && workflowDraftConflict.workflowDraftId ? (
+                <StudioButton type="button" onClick={() => navigate(
+                  `/workflows/definitions?definition=${encodeURIComponent(workflowDraftConflict.workflowDefinitionId!)}`
+                )}>
+                  <Network size={14} /> Review existing workflow draft
+                </StudioButton>
+              ) : applyStatus === "failed" && !workflowDraftConflict ? (
                 <StudioButton type="button" onClick={() => void reconcile(true)}><RefreshCw size={14} /> Check import status</StudioButton>
               ) : null}
-              <StudioButton type="button" variant="primary" onClick={() => void apply()} disabled={applyStatus === "loading"}>
-                {applyStatus === "loading" ? <LoaderCircle size={14} className="wf-spin" /> : <ShieldCheck size={14} />}
-                {applyStatus === "loading" ? "Applying or reconciling" : "Apply reviewed import"}
-              </StudioButton>
+              {!workflowDraftConflict ? (
+                <StudioButton type="button" variant="primary" onClick={() => void apply()} disabled={applyStatus === "loading"}>
+                  {applyStatus === "loading" ? <LoaderCircle size={14} className="wf-spin" /> : <ShieldCheck size={14} />}
+                  {applyStatus === "loading" ? "Applying or reconciling" : "Apply reviewed import"}
+                </StudioButton>
+              ) : null}
             </div>
           </footer>
         </section>
@@ -1116,15 +1132,28 @@ function ConversionWarnings({ warnings }: { warnings: Elsa3MigrationDiagnostic[]
 
 function atomicRejection(error: unknown) {
   if (!(error instanceof StudioHttpError)) return null;
-  const payload = error.payload as { errorCode?: string; diagnostics?: Elsa3MigrationDiagnostic[]; detail?: string } | null;
+  const payload = error.payload as {
+    errorCode?: string;
+    diagnostics?: Elsa3MigrationDiagnostic[];
+    detail?: string;
+    workflowDefinitionId?: string;
+    workflowDraftId?: string;
+  } | null;
   if (error.status !== 409 && error.status !== 422) return null;
+  const isWorkflowDraftConflict = payload?.errorCode === "elsa3.import.workflow-draft-conflict";
   const guaranteed = payload?.errorCode === "elsa3.import.identity-collision" ||
     payload?.errorCode === "elsa3.import.validation-failed" ||
-    payload?.errorCode === "elsa3.import.idempotency-conflict";
+    payload?.errorCode === "elsa3.import.idempotency-conflict" ||
+    isWorkflowDraftConflict;
   if (!guaranteed) return null;
   return {
     diagnostics: payload?.diagnostics ?? [],
-    message: `${payload?.detail ?? error.message} The authoritative atomic operation guarantees that no partial Design documents were written.`
+    message: isWorkflowDraftConflict
+      ? `No changes were made. ${payload?.detail ?? error.message}`
+      : `${payload?.detail ?? error.message} The authoritative atomic operation guarantees that no partial Design documents were written.`,
+    workflowDraftConflict: isWorkflowDraftConflict
+      ? { workflowDefinitionId: payload?.workflowDefinitionId, workflowDraftId: payload?.workflowDraftId }
+      : undefined
   };
 }
 

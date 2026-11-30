@@ -83,6 +83,7 @@ public static class ReusableActivityImportHttp
             ReusableActivityImportNotFoundException => (404, "elsa3.import.not-found", "Elsa 3 import resource not found"),
             ReusableActivityImportExpiredException => (410, "elsa3.import.collection-expired", "Elsa 3 import collection expired"),
             ReusableActivityImportIdempotencyConflictException => (409, "elsa3.import.idempotency-conflict", "Idempotency key conflict"),
+            ReusableActivityWorkflowDraftConflictException => (409, "elsa3.import.workflow-draft-conflict", "Existing workflow draft conflict"),
             ReusableActivityImportCollisionException => (409, "elsa3.import.identity-collision", "Import identity collision"),
             ReusableActivityImportValidationException => (422, "elsa3.import.validation-failed", "Elsa 3 import validation failed"),
             RawCollectionOnlyException => (415, "elsa3.import.raw-collection-only", "Native export upload unavailable"),
@@ -99,7 +100,11 @@ public static class ReusableActivityImportHttp
             status == 500 ? "The Elsa 3 import could not be completed." : exception.Message,
             context.Request.Path,
             code,
-            exception is ReusableActivityImportValidationException validation ? validation.Diagnostics : null);
+            exception is ReusableActivityImportValidationException validation ? validation.Diagnostics : null)
+        {
+            WorkflowDefinitionId = (exception as ReusableActivityWorkflowDraftConflictException)?.WorkflowDefinitionId,
+            WorkflowDraftId = (exception as ReusableActivityWorkflowDraftConflictException)?.WorkflowDraftId
+        };
         context.Response.StatusCode = status;
         context.Response.ContentType = "application/json; charset=utf-8";
         return context.Response.WriteAsync(

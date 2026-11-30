@@ -124,6 +124,50 @@ describe("Elsa 3 reusable import workbench", () => {
     );
   });
 
+  it("shows an actionable link instead of reconciling an existing workflow draft conflict", async () => {
+    const workflow = item("workflow", "workflow-v1", { workflowDefinitionId: "workflow-42" });
+    vi.mocked(analyzeElsa3ReusableCollection).mockResolvedValue(page([workflow]));
+    vi.mocked(expandElsa3ReusableSelection).mockResolvedValue({
+      collectionHandle: "collection",
+      planId: "plan",
+      requestedSourceVersionIds: ["workflow-v1"],
+      expandedSourceVersionIds: ["workflow-v1"],
+      addedDependencySourceVersionIds: [],
+      isReady: true,
+      diagnostics: []
+    });
+    vi.mocked(applyElsa3ReusableImport).mockRejectedValue(new StudioHttpError(
+      409,
+      "An existing workflow draft blocks this import.",
+      null,
+      {
+        errorCode: "elsa3.import.workflow-draft-conflict",
+        detail: "Review the existing workflow draft before importing another version.",
+        workflowDefinitionId: "workflow-42",
+        workflowDraftId: "workflow-draft-42"
+      }
+    ));
+    const navigate = vi.fn();
+
+    const container = render(<Elsa3ReusableImportPage context={context} navigate={navigate} />);
+    input(container, "Collection ID", "collection");
+    click(button(container, "Analyze collection"));
+    await waitFor(() => expect(container.textContent).toContain("workflow-v1"));
+    click(checkbox(container, "Select workflow exact source version 1"));
+    await waitFor(() => expect(container.textContent).toContain("1 exact version selected"));
+    click(button(container, "Review exact import"));
+    click(button(container, "Apply reviewed import"));
+
+    await waitFor(() => expect(container.textContent).toContain("No changes were made"));
+    expect(container.textContent).toContain("Review the existing workflow draft before importing another version.");
+    const buttons = [...container.querySelectorAll("button")].map(button => button.textContent);
+    expect(buttons.some(text => text?.includes("Check import status"))).toBe(false);
+    expect(buttons.some(text => text?.includes("Apply reviewed import"))).toBe(false);
+    expect(getElsa3ReusableImportReceipt).not.toHaveBeenCalled();
+    click(button(container, "Review existing workflow draft"));
+    expect(navigate).toHaveBeenCalledWith("/workflows/definitions?definition=workflow-42");
+  });
+
   it("searches loaded versions across table pages and preserves selections when filtering", async () => {
     const items = Array.from({ length: 102 }, (_, index) => item(`workflow-${index + 1}`, `source-${index + 1}`, {
       sourceName: `Workflow ${index + 1}`
