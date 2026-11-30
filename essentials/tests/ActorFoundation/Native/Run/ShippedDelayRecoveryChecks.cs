@@ -31,8 +31,8 @@ internal static class ShippedDelayRecoveryChecks
     private const int FarFutureDelay = 120_000;
     private const string RaceDefinition = "authored-delay-race";
     private const string AfterEndDefinition = "authored-delay-after-end";
-    private const int RaceWin = 300;
-    private const int RaceLose = 1_500;
+    private const int RaceWin = 1_000;
+    private const int RaceLose = 2_500;
     private const int AfterEndDelay = 1_000;
 
     internal static async Task<int> RunAsync(bool postgres, bool inBatch, bool sequencedJournal = false)

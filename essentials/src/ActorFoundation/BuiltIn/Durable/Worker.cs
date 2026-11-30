@@ -3935,8 +3935,10 @@ public sealed class Worker : IScopeActivation, ITurnServices
             // whose copies were just forgotten, and a poll never returns a row this owner marked or handed over. Keep the
             // whole-set re-read where it can matter: a poll in flight may have read ordinary arrivals for this mailbox and
             // now drops them, and a Faulted (Park) or Cancelled end keeps rows whose re-read is not proven redundant.
+            // A commit built while behind (no hand-over) keeps it too: a poll that overlapped the commit may have set
+            // _caughtUp before this commit's unseen rows were tracked.
             // Both flags change together: only a whole-set poll sets _caughtUp again, and it gates timer hand-over.
-            if (_polling || ended.Status != InstanceStatus.Finished)
+            if (_polling || !handOver || ended.Status != InstanceStatus.Finished)
             {
                 _caughtUp = false;
                 _woken = true;
