@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "91725f629c8733af60504f03a098de3316e6590c",
+  "last_publish_commit": "5d2aa579ca2f4ef558ddfe63a5d41541141678c1",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -164,8 +164,8 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.PostgreSql",
-      "version": "4.0.28-preview",
-      "commit": "d6d8b9527e2343d0909d7bceb2ada75f889f099b"
+      "version": "4.0.29-preview",
+      "commit": "5d2aa579ca2f4ef558ddfe63a5d41541141678c1"
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Runtime",
@@ -179,8 +179,8 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore",
-      "version": "4.0.65-preview",
-      "commit": "d6d8b9527e2343d0909d7bceb2ada75f889f099b"
+      "version": "4.0.66-preview",
+      "commit": "5d2aa579ca2f4ef558ddfe63a5d41541141678c1"
     },
     {
       "package_id": "Elsa.ActorFoundation.Contracts",
