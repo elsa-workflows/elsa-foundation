@@ -54,10 +54,10 @@ public sealed class WebHostShellFeatureDiscoveryTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Elsa3ImportStudio_IsDiscoverableButNotEnabledByDefault()
+    public void Elsa3ImportStudio_IsDiscoverableAndEnabledByDefault()
     {
         Assert.Contains("Elsa3ImportStudio", _discovered);
-        Assert.DoesNotContain("Elsa3ImportStudio", _enabled);
+        Assert.Contains("Elsa3ImportStudio", _enabled);
     }
 
     [Fact]

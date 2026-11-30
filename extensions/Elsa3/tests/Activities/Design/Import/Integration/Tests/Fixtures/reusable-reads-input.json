@@ -75,8 +75,13 @@
         "condition": {
           "typeName": "Boolean",
           "expression": {
-            "type": "JavaScript",
-            "value": "getInput(\"approve\")"
+            "type": "Input",
+            "value": {
+              "name": "approve",
+              "displayName": "Approve",
+              "type": "Boolean",
+              "description": "Caller-provided approval input"
+            }
           }
         }
       },

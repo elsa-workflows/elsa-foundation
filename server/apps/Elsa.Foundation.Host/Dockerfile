@@ -157,6 +157,9 @@ RUN set -- \
 # ---- Runtime stage ----------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
+LABEL io.valenceworks.image-profile.contract="1" \
+      io.valenceworks.image-profile.deps="/app/Elsa.Foundation.Host.deps.json" \
+      io.valenceworks.image-profile.tfm="net10.0"
 
 # curl gives the container a self-contained HTTP healthcheck (aspnet base ships none).
 RUN apt-get update \
@@ -176,7 +179,7 @@ COPY --from=build /app/publish ./
 # Elsa:DataProtection:EntityFrameworkCore:Enabled keeps it in the platform database, ASP.NET Core keeps it in the
 # runtime user's home directory, which no volume covers, so a recreated container signs everyone out
 # (docs/docker.md, "Data Protection keys").
-RUN mkdir -p /app/packages /app/.nuplane && chown -R $APP_UID:$APP_UID /app
+RUN mkdir -p /app/packages /app/.nuplane /app/data /app/profile-activities && chown -R $APP_UID:$APP_UID /app
 
 # Liveness probe (process up + Kestrel serving). Deliberately /health/live, NOT
 # /health/ready: readiness reports 503 while a shell is (re)activating, which is a

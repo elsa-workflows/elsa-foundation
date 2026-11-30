@@ -212,10 +212,16 @@ public static partial class PostgresPreviewHosting
                             "Use an empty dedicated database for this version, or open the existing database with its matching version.",
                             refused);
                     }
+
+                    // Shipped history installs last and publishes its format marker with its triggers. A normal
+                    // replica startup must only validate an established store. Reapplying idempotent DDL still
+                    // locks live tables and can deadlock with a status read.
+                    if (db.RequiredFormat == StoreFormat.RootShipped &&
+                        await EfStore.VerifyInstalledShippedRootAsync(db, cancellationToken))
+                        return;
                 }
             }
-            // Both steps are idempotent: on a store already whole they change nothing, and on one a cut-short first install
-            // left (its marker seeded, the rest not yet) they complete it.
+            // Complete a fresh install or one interrupted before the shipped history marker committed.
             var store = new EfStore(open, postgres: true);
             await store.CreateAsync();
             await store.InstallPreviewRootSchemaAsync(cancellationToken);

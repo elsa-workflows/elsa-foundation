@@ -364,7 +364,7 @@ def smoke(args, migrated_directory=None):
     if args.env_file:
         create.extend(["--env-file", str(args.env_file)])
     if args.shells:
-        create.extend(["--mount", f"type=bind,source={args.shells.resolve()},target=/app/shells.json,readonly"])
+        create.extend(["--mount", f"type=bind,source={args.shells.resolve()},target={args.shell_settings},readonly"])
     if migrated_directory:
         create.extend(["--mount", f"type=bind,source={migrated_directory},target=/app/migrated,readonly"])
     container = docker(*create, args.image_id)
@@ -436,7 +436,10 @@ def read_image_file(image_id, path):
                   "--entrypoint", "cat", image_id, path)
 
 
-def verify_pinned_packages(image_id, allow_add_ons):
+def verify_pinned_packages(image_id, allow_add_ons, image_builder=False):
+    if image_builder:
+        return verify_manifest(image_id, "/app/profile/profile-desired.json", "/app/profile/nuplane.lock.json")
+
     settings = json.loads(read_image_file(image_id, "/app/appsettings.json"))["Nuplane"]
     feed_name = "profile-packages"
     manifest_path = "/app/profile-desired.json"
@@ -460,6 +463,10 @@ def verify_pinned_packages(image_id, allow_add_ons):
         raise RuntimeError("Unexpected profile offline policy")
     if settings["Reconciliation"]["StartupFailurePolicy"] != "FailHost":
         raise RuntimeError("Expected startup to fail if package admission fails")
+    return verify_manifest(image_id, manifest_path, lock_path)
+
+
+def verify_manifest(image_id, manifest_path, lock_path):
     lock = json.loads(read_image_file(image_id, lock_path))
     manifest = json.loads(read_image_file(image_id, manifest_path))
     pins = [
@@ -491,7 +498,8 @@ def verify_lean_foundation(image_id):
 
 
 def verify_profile(args):
-    args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == CURATED)
+    args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == CURATED,
+                                                       image_builder=args.image_builder)
     if args.variant == LEAN:
         verify_lean_foundation(args.image_id)
     with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:
@@ -522,7 +530,7 @@ def verify_profile(args):
 
         args.lean_authored_triggers = ALL_OPTIONAL_TRIGGER_TYPES
         smoke(args)
-        shell_file = read_image_file(args.image_id, "/app/shells.json")
+        shell_file = read_image_file(args.image_id, args.shell_settings)
         for trigger, feature_names in OPTIONAL_TRIGGER_FEATURES.items():
             mounted = copy.copy(args)
             enabled_types = OPTIONAL_TRIGGER_TYPES[trigger]
@@ -565,7 +573,10 @@ def main():
         parser.error("--variant generates its own test configuration and always runs a workflow")
     args.password = os.environ.get("ELSA_SMOKE_PASSWORD", "Password123!")
     try:
-        args.image_id = docker("image", "inspect", "--format", "{{.Id}}", args.image)
+        image = json.loads(docker("image", "inspect", "--format", "{{json .}}", args.image))
+        args.image_id = image["Id"]
+        args.image_builder = "io.valenceworks.image-profile.base-id" in (image["Config"]["Labels"] or {})
+        args.shell_settings = "/app/profile/shells.json" if args.image_builder else "/app/shells.json"
         if args.variant:
             verify_profile(args)
         else:

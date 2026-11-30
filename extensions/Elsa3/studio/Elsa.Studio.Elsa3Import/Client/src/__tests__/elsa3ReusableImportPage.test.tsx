@@ -98,6 +98,7 @@ describe("Elsa 3 reusable import workbench", () => {
 
     click(checkbox(container, "Select owner exact source version 1"));
     await waitFor(() => expect(container.textContent).toContain("Required dependency"));
+    click(summary(container, "Details for owner v1"));
     click(button(container, "Review exact import"));
     expect(container.textContent).toContain("Reusable activities2");
     click(button(container, "Import plan details"));
@@ -121,6 +122,139 @@ describe("Elsa 3 reusable import workbench", () => {
     expect(navigate).toHaveBeenCalledWith(
       "/workflows/activity-definitions?definition=activity-owner&section=versions&version=activity-owner-v1"
     );
+  });
+
+  it("searches loaded versions across table pages and preserves selections when filtering", async () => {
+    const items = Array.from({ length: 102 }, (_, index) => item(`workflow-${index + 1}`, `source-${index + 1}`, {
+      sourceName: `Workflow ${index + 1}`
+    }));
+    vi.mocked(analyzeElsa3ReusableCollection).mockResolvedValue(page(items));
+    vi.mocked(expandElsa3ReusableSelection).mockResolvedValue({
+      collectionHandle: "collection",
+      planId: "plan",
+      requestedSourceVersionIds: ["source-51"],
+      expandedSourceVersionIds: ["source-51"],
+      addedDependencySourceVersionIds: [],
+      isReady: true,
+      diagnostics: []
+    });
+
+    const container = render(<Elsa3ReusableImportPage context={context} navigate={vi.fn()} />);
+    input(container, "Collection ID", "collection");
+    click(button(container, "Analyze collection"));
+    await waitFor(() => expect(container.querySelectorAll("tbody tr")).toHaveLength(50));
+    expect(container.textContent).toContain("Page 1 of 3");
+    expect(container.textContent).toContain("Search covers 102 currently loaded exact source versions only.");
+
+    input(container, "Workflow name or source ID", "Workflow 51");
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+    click(checkbox(container, "Select Workflow 51 exact source version 1"));
+    await waitFor(() => expect(expandElsa3ReusableSelection).toHaveBeenCalledTimes(1));
+
+    input(container, "Workflow name or source ID", "Workflow 102");
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(container.textContent).toContain("Workflow 102");
+    expect(container.textContent).toContain("1 exact version selected");
+
+    input(container, "Workflow name or source ID", "Workflow 51");
+    expect(checkbox(container, "Select Workflow 51 exact source version 1").checked).toBe(true);
+  });
+
+  it("filters by type and eligibility and explains blocked rows in their details", async () => {
+    const cycle = diagnostic("ELS3-REUSABLE-DEPENDENCY-CYCLE");
+    const items = [
+      item("workflow", "workflow-v1", { sourceName: "Workflow", canApply: true }),
+      item("activity", "activity-v1", { sourceName: "Reusable activity", isReusable: true }),
+      item("blocked", "blocked-v1", { sourceName: "Blocked workflow", canApply: false, diagnostics: [cycle] })
+    ];
+    vi.mocked(analyzeElsa3ReusableCollection).mockResolvedValue(page(items));
+
+    const container = render(<Elsa3ReusableImportPage context={context} navigate={vi.fn()} />);
+    input(container, "Collection ID", "collection");
+    click(button(container, "Analyze collection"));
+    await waitFor(() => expect(container.querySelectorAll("tbody tr")).toHaveLength(3));
+
+    select(container, "Workflow type", "reusable");
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(container.textContent).toContain("Reusable activity");
+    select(container, "Workflow type", "all");
+    select(container, "Eligibility", "blocked");
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(checkbox(container, "Select Blocked workflow exact source version 1").disabled).toBe(true);
+    click(summary(container, "Details for Blocked workflow v1"));
+    expect(container.textContent).toContain("ELS3-REUSABLE-DEPENDENCY-CYCLE");
+
+    input(container, "Workflow name or source ID", "no matching source");
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(0);
+    expect(container.textContent).toContain("No exact source versions match these filters.");
+  });
+
+  it("bulk-selects eligible rows on the current page with one closure request and keeps dependencies distinct", async () => {
+    const items = Array.from({ length: 51 }, (_, index) => item(`workflow-${index + 1}`, `source-${index + 1}`, {
+      sourceName: `Workflow ${index + 1}`,
+      canApply: index !== 2,
+      diagnostics: index === 2 ? [diagnostic("ELS3-REUSABLE-DEPENDENCY-CYCLE")] : [],
+      dependencies: index === 0 ? [{
+        ownerSourceVersionId: "source-1",
+        targetSourceDefinitionId: "workflow-2",
+        targetSourceVersionId: "source-2",
+        targetActivityDefinitionVersionId: "activity-source-2-v1",
+        nodeId: "reuse-node"
+      }] : []
+    }));
+    vi.mocked(analyzeElsa3ReusableCollection).mockResolvedValue(page(items));
+    vi.mocked(expandElsa3ReusableSelection)
+      .mockResolvedValueOnce({
+        collectionHandle: "collection",
+        planId: "plan",
+        requestedSourceVersionIds: ["source-1"],
+        expandedSourceVersionIds: ["source-1", "source-2"],
+        addedDependencySourceVersionIds: ["source-2"],
+        isReady: true,
+        diagnostics: []
+      })
+      .mockImplementationOnce((_context, _collection, _plan, sourceVersionIds) => {
+        const dependencies = sourceVersionIds.includes("source-1") ? ["source-2"] : [];
+        return Promise.resolve({
+          collectionHandle: "collection",
+          planId: "plan",
+          requestedSourceVersionIds: sourceVersionIds,
+          expandedSourceVersionIds: [...new Set([...sourceVersionIds, ...dependencies])],
+          addedDependencySourceVersionIds: dependencies,
+          isReady: true,
+          diagnostics: []
+        });
+      });
+
+    const container = render(<Elsa3ReusableImportPage context={context} navigate={vi.fn()} />);
+    input(container, "Collection ID", "collection");
+    click(button(container, "Analyze collection"));
+    await waitFor(() => expect(container.querySelectorAll("tbody tr")).toHaveLength(50));
+    click(button(container, "Next workflow page"));
+    const secondPageIds = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")].map(row => {
+      const label = row.querySelector<HTMLInputElement>("input[type=checkbox]")?.getAttribute("aria-label") ?? "";
+      return `source-${label.match(/Workflow (\d+)/)?.[1]}`;
+    });
+    click(button(container, "Previous workflow page"));
+    click(checkbox(container, "Select Workflow 1 exact source version 1"));
+    await waitFor(() => expect(container.textContent).toContain("Required dependency"));
+    expect(checkbox(container, "Select Workflow 2 exact source version 1").checked).toBe(false);
+
+    const expectedRequested = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")]
+      .filter(row => row.dataset.selectionState !== "Required dependency")
+      .filter(row => !row.querySelector<HTMLInputElement>("input[type=checkbox]")?.disabled)
+      .map(row => {
+        const label = row.querySelector<HTMLInputElement>("input[type=checkbox]")?.getAttribute("aria-label") ?? "";
+        return `source-${label.match(/Workflow (\d+)/)?.[1]}`;
+      });
+
+    click(button(container, "Select eligible rows on this page"));
+    await waitFor(() => expect(expandElsa3ReusableSelection).toHaveBeenCalledTimes(2));
+    const bulkRequested = vi.mocked(expandElsa3ReusableSelection).mock.calls[1]?.[3] ?? [];
+    expect(bulkRequested.sort()).toEqual(expectedRequested.sort());
+    expect(bulkRequested).not.toContain("source-2");
+    expect(bulkRequested).not.toContain("source-3");
+    expect(bulkRequested.some(id => secondPageIds.includes(id))).toBe(false);
   });
 
   it("retries the identical idempotent Apply when receipt lookup is not found", async () => {
@@ -214,7 +348,7 @@ describe("Elsa 3 reusable import workbench", () => {
       size: 2,
       text: () => Promise.resolve("[]")
     } as File);
-    click(button(container, "Upload once"));
+    click(button(container, "Upload"));
     await waitFor(() => expect(uploadElsa3ReusableCollection).toHaveBeenCalledTimes(1));
     click(button(container, "Cancel upload"));
     resolveUpload(uploadResult());
@@ -403,6 +537,15 @@ function input(container: HTMLElement, placeholder: string, value: string) {
   });
 }
 
+function select(container: HTMLElement, label: string, value: string) {
+  const element = container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+  if (!element) throw new Error(`Select '${label}' not found.`);
+  flushSync(() => {
+    element.value = value;
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
 function selectFile(container: HTMLElement, file: File) {
   const element = container.querySelector<HTMLInputElement>("input[type=file]");
   if (!element) throw new Error("File input not found.");
@@ -420,6 +563,12 @@ function button(container: HTMLElement, label: string) {
 function checkbox(container: HTMLElement, label: string) {
   const element = container.querySelector<HTMLInputElement>(`input[type=checkbox][aria-label="${label}"]`);
   if (!element) throw new Error(`Checkbox '${label}' not found.`);
+  return element;
+}
+
+function summary(container: HTMLElement, label: string) {
+  const element = container.querySelector<HTMLElement>(`summary[aria-label="${label}"]`);
+  if (!element) throw new Error(`Details '${label}' not found.`);
   return element;
 }
 

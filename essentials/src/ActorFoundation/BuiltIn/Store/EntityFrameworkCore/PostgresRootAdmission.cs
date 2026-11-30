@@ -222,6 +222,30 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         await ReadInstalledPartitionCountAsync(db, cancellationToken);
     }
 
+    internal static async Task VerifyInstalledShippedRootAsync(KernelDb db, CancellationToken token)
+    {
+        if (await RootKeyedAdmission.MayCreatePostgresAuthorityAsync(db, token) ||
+            await RootEventStarts.MayCreatePostgresPublicAuthorityAsync(db, token) ||
+            await EfStore.MayCreatePostgresRetainedResponseAuthorityAsync(db, token) ||
+            await MayCreatePreparedWaitAuthorityAsync(db, token))
+            throw new StoreFormatException("The shipped PostgreSQL root authority is incomplete.");
+
+        await RequireIngressIssuerAsync(db, token);
+        await ReadInstalledPartitionCountAsync(db, token);
+        await RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
+        await RootScheduleControls.RequirePostgresDefinitionsAsync(db, token);
+        await RootScheduleLineage.RequirePostgresDefinitionsAsync(db, token);
+        await EfStore.VerifyInstalledRootSelfAsync(db, token);
+
+        var references = new PostgresDefinitionReferences();
+        await references.CreateAsync(db, token);
+        await RootKeyedAdmission.VerifyPostgresDefinitionsAsync(db, token, references);
+        await RootEventStarts.VerifyPostgresDefinitionsAsync(db, token, references);
+        await EfStore.VerifyPostgresRetainedRootResponsesAsync(db, token, references);
+        await VerifyPreparedWaitDefinitionsAsync(db, token);
+        await EfStore.RequireRootDefinitionsAsync(db, token);
+    }
+
     internal static async Task<int> ReadInstalledPartitionCountAsync(KernelDb db, CancellationToken cancellationToken)
     {
         var sql = $"""

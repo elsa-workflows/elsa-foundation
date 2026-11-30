@@ -58,19 +58,25 @@ public sealed partial class EfStore
             VALUES ({RetainedResponseAuthorityMarkerId}, {format.StoreSchema}, {format.MessageProtocol}, {format.JournalCodec})
             ON CONFLICT ("Id") DO NOTHING
             """, token);
-        await RequirePostgresRetainedRootResponsesAsync(db, token);
+        await VerifyPostgresRetainedRootResponsesAsync(db, token);
+    }
 
-        await RequirePostgresTableDefinitionsAsync(db, "FoundationRootResponses", PostgresRetainedResponseTable, token);
+    internal static async Task VerifyPostgresRetainedRootResponsesAsync(KernelDb db, CancellationToken token, PostgresDefinitionReferences? references = null)
+    {
+        await RequirePostgresRetainedRootResponsesAsync(db, token);
+        await RequirePostgresTableDefinitionsAsync(db, "FoundationRootResponses", PostgresRetainedResponseTable, token, references);
     }
 
     internal static async Task RequirePostgresTableDefinitionsAsync(KernelDb db, string installed,
-        Func<string, string> definition, CancellationToken token)
+        Func<string, string> definition, CancellationToken token, PostgresDefinitionReferences? references = null)
     {
         var transaction = db.Database.CurrentTransaction ?? throw new InvalidOperationException("Definition verification requires the install transaction.");
         const string savepoint = "kernel_root_table_definition";
         var twin = installed + "_" + Guid.NewGuid().ToString("N");
         await transaction.CreateSavepointAsync(savepoint, token);
-        await db.Database.ExecuteSqlRawAsync(definition(twin), token);
+        var sql = definition(twin);
+        await db.Database.ExecuteSqlRawAsync(references?.Rewrite(sql) ?? sql, token);
+        var prefix = references?.Prefix ?? "";
         var same = await db.Database.SqlQuery<bool>($"""
             WITH pair(expected, installed) AS (
                 VALUES (pg_catalog.to_regclass(pg_catalog.quote_ident({twin})),
@@ -83,7 +89,7 @@ public sealed partial class EfStore
                         LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
                         WHERE a.attrelid = relation.oid AND a.attnum > 0 AND NOT a.attisdropped
                         ORDER BY a.attnum) AS columns,
-                    array(SELECT ROW(c.convalidated, pg_catalog.pg_get_constraintdef(c.oid))::text
+                    array(SELECT ROW(c.convalidated, pg_catalog.replace(pg_catalog.pg_get_constraintdef(c.oid), '"' || {prefix}, '"'))::text
                         FROM pg_catalog.pg_constraint c WHERE c.conrelid = relation.oid ORDER BY 1) AS constraints,
                     array(SELECT ROW(i.indisunique, i.indisprimary, i.indisvalid, i.indisready, i.indimmediate,
                             substring(pg_catalog.pg_get_indexdef(i.indexrelid) FROM ' USING .*$'))::text
