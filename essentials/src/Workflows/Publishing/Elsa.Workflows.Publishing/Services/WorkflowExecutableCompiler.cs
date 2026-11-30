@@ -155,6 +155,11 @@ public sealed class WorkflowExecutableCompiler(
             var state = source.State;
             ArgumentNullException.ThrowIfNull(state);
 
+            foreach (var input in state.Inputs)
+                ValidateWorkflowStorageDriver("input", input.Name, input.StorageDriverType);
+            foreach (var output in state.Outputs)
+                ValidateWorkflowStorageDriver("output", output.Name, output.StorageDriverType);
+
             var rootActivity = state.RootActivity
                 ?? throw new ArgumentException(ActivityTreeProjector.NoRootActivityMessage);
 
@@ -358,6 +363,14 @@ public sealed class WorkflowExecutableCompiler(
         {
             throw new WorkflowExecutableCompilationException(source?.DefinitionId, source?.DefinitionVersionId, exception.Message, exception);
         }
+    }
+
+    private static void ValidateWorkflowStorageDriver(string kind, string name, string? driver)
+    {
+        if (!string.IsNullOrWhiteSpace(driver) &&
+            !StringComparer.Ordinal.Equals(driver, WellKnownRuntimeDurableValueStorageDrivers.Json))
+            throw new ArgumentException(
+                $"Workflow {kind} '{name}' selects storage driver '{driver}', but storage drivers other than '{WellKnownRuntimeDurableValueStorageDrivers.Json}' are not supported for workflow {kind}s yet.");
     }
 
     private static IReadOnlyDictionary<string, RuntimeInputBinding> CompileBoundaryInputs(
