@@ -355,26 +355,35 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     [SkippableFact]
-    public async Task PostgreSql_atomic_first_turn_records_every_start_of_a_burst_over_two_definitions()
+    public async Task PostgreSql_atomic_first_turn_commits_every_eligible_start_of_a_mixed_burst_in_one_transaction()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
         await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn_burst", token);
         var shared = database.ConnectionString;
-        await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true);
+        var edge = new SlotLockEdge();
+        await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true);
         var left = ExecutableOf("burst-left", "burst-left", Sequence("sequence", WriteLine("only", Literal("text", "left"))));
         var right = ExecutableOf("burst-right", "burst-right", Sequence("sequence", WriteLine("only", Literal("text", "right"))));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
-            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        // Not eligible: its turns reach the owner through durable admission and share commit batches with the starts above.
+        var durable = ExecutableOf("burst-durable", "burst-durable", Sequence("sequence",
+            SetOutput("output", "message", Literal("value", "ordinary turn"))));
+        // Two partitions, so the ordinary turns and the shared starts of one batch meet in the same partition's journal.
+        var kernel = new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options;
+        // The partition count is fixed at creation, so the store is created here with the same two steps the shipped
+        // install runs. The shell then finds an established store and only verifies it.
+        var store = new Kernel.EntityFramework.EfStore(() => Kernel.Foundation.Postgres.PostgresPreviewHosting.CreateShippedContext(
+            kernel, Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true), postgres: true);
+        await store.CreateAsync(2);
+        await store.InstallPreviewRootSchemaAsync(token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
         var runtime = stores.GetRequiredService<RuntimeDbContext>();
         await runtime.Database.MigrateAsync(token);
         var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
-        foreach (var executable in new[] { left, right })
+        foreach (var executable in new[] { left, right, durable })
         {
             await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
             var id = executable.Identity;
@@ -408,34 +417,97 @@ public sealed partial class KernelPublishedExecuteTests
                 }
             }
 
-            // Starts of both definitions arrive together, so the owner's commit batches hold both.
-            var births = await BirthsAsync();
-            var burst = await Task.WhenAll(Enumerable.Range(0, 48).Select(index => StartAsync(index % 2 == 0 ? left : right)));
-            Assert.All(burst, receipt => Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), receipt.CommandDispatchStatus));
-            var references = burst.Select(receipt => Assert.IsType<string>(receipt.WorkflowExecutionId)).ToArray();
-            Assert.Equal(48, references.Distinct(StringComparer.Ordinal).Count());
-            foreach (var reference in references)
-                while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
-                    await Task.Delay(50, token);
-            Assert.Equal(births + 48, await BirthsAsync());
+            Assert.Equal(2, await runtime.Database.SqlQueryRaw<int>("""SELECT count(*)::integer AS "Value" FROM "Partitions" """).SingleAsync(token));
 
-            // Whatever answered Committed was written by one transaction: checkpoint, birth and a pin share it.
-            var committed = burst.Where(receipt => receipt.PersistenceOutcome == "Committed").Select(receipt => receipt.WorkflowExecutionId!).ToArray();
+            // Durable starts are admitted first. While the owner picks them up and runs their turns, waves of eligible
+            // starts of both definitions keep arriving, so its commit batches hold ordinary turns and two publications.
+            var births = await BirthsAsync();
+            var ordinary = await Task.WhenAll(Enumerable.Range(0, 24).Select(_ => StartAsync(durable)));
+            Assert.All(ordinary, receipt => Assert.Null(receipt.PersistenceOutcome));
+            var pending = ordinary.Select(receipt => Assert.IsType<string>(receipt.WorkflowExecutionId)).ToHashSet(StringComparer.Ordinal);
+            List<WorkflowExecutionStartDispatchView> eligible = [];
+            for (var wave = 0; wave < 6 || pending.Count > 0; wave++)
+            {
+                Assert.True(wave < 200, "The durable starts did not finish.");
+                eligible.AddRange(await Task.WhenAll(Enumerable.Range(0, 10).Select(index => StartAsync(index % 2 == 0 ? left : right))));
+                foreach (var reference in pending.ToArray())
+                    if (await reads.GetAsync(bound, new(reference), token) is { Header.Status: Contract.ActorStatus.Finished })
+                        pending.Remove(reference);
+            }
+            Assert.Equal(births + 24 + eligible.Count, await BirthsAsync());
+
+            // Every eligible start committed on the owner, whatever else its batch held.
+            Assert.All(eligible, receipt => Assert.Equal("Committed", receipt.PersistenceOutcome));
+
+            // Each of them was written by one transaction: checkpoint, birth and a pin share it.
+            var committed = eligible.Select(receipt => receipt.WorkflowExecutionId!).ToArray();
             Assert.Equal(committed.Length, await runtime.Database.SqlQuery<int>($"""
                 SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
                 JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
                 WHERE birth."Reference" = ANY({committed})
                     AND EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
                 """).SingleAsync(token));
+            // The batches were mixed. Witness: in some partition the journal row just before a shared start's row belongs
+            // to an ordinary run and was written by another transaction than the shared commit.
+            Assert.True(await runtime.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (
+                    SELECT 1 FROM "Journal" shared JOIN "FoundationRootBirths" birth ON birth."Actor" = shared."Instance" AND birth."Partition" = shared."Partition"
+                    JOIN "Journal" other ON other."Partition" = shared."Partition" AND other."Position" = shared."Position" - 1
+                    WHERE birth."Reference" = ANY({committed}) AND other.xmin <> shared.xmin
+                        AND NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" first WHERE first."Actor" = other."Instance"
+                            AND first."Partition" = other."Partition" AND first."Reference" = ANY({committed}))) AS "Value"
+                """).SingleAsync(token));
+            // Shared commits held starts of one publication each: no transaction wrote births of both definitions.
+            Assert.Equal(0, await runtime.Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM (
+                    SELECT birth.xmin::text AS writer FROM "FoundationRootBirths" birth
+                    JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition"
+                    WHERE birth."Reference" = ANY({committed})
+                    GROUP BY birth.xmin::text HAVING count(DISTINCT instance."Definition") > 1) mixed
+                """).SingleAsync(token));
+
+            // One publication is retracted while a burst of both is queued on the owner. Its shared commits are refused,
+            // and the starts of the other publication in the same batches still commit on the owner: a refused commit
+            // leaves the fences where they were, and the next one takes its journal positions from there.
+            births = await BirthsAsync();
+            edge.BeforeSlotLock = async () =>
+            {
+                await using var retraction = await scopes.CreateAsyncScopeAsync(Scope);
+                var deactivated = await retraction.ServiceProvider.GetRequiredService<IWorkflowActivationCoordinator>()
+                    .DeactivateAsync(new(left, "default", WorkflowActivationSource.Publishing, 1), token);
+                Assert.True(deactivated.Succeeded, deactivated.Diagnostic);
+            };
+            var contested = Enumerable.Range(0, 40).Select(index => index % 2 == 0 ? left : right).ToArray();
+            var answers = await Task.WhenAll(contested.Select(executable => SendAsync(executable)));
+            Assert.Null(edge.BeforeSlotLock);
+            for (var index = 0; index < contested.Length; index++)
+            {
+                var (status, receipt) = answers[index];
+                if (ReferenceEquals(contested[index], left))
+                {
+                    Assert.Equal(HttpStatusCode.Conflict, status);
+                    continue;
+                }
+                Assert.Equal(HttpStatusCode.OK, status);
+                Assert.Equal("Committed", receipt.PersistenceOutcome);
+            }
+            Assert.Equal(births + 20, await BirthsAsync());
 
             async Task<WorkflowExecutionStartDispatchView> StartAsync(WorkflowExecutable executable)
+            {
+                var (status, receipt) = await SendAsync(executable);
+                Assert.True(status == HttpStatusCode.OK, $"Execute returned {status} for {executable.Identity.ArtifactId}.");
+                return receipt;
+            }
+
+            async Task<(HttpStatusCode Status, WorkflowExecutionStartDispatchView Receipt)> SendAsync(WorkflowExecutable executable)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{executable.Identity.ArtifactId}/execute")
                     { Content = JsonContent.Create(new { }) };
                 request.Headers.Add("X-Fixture-Subject", "accepted");
                 using var response = await http.SendAsync(request, token);
-                Assert.True(response.StatusCode == HttpStatusCode.OK, $"Execute returned {response.StatusCode}: {await response.Content.ReadAsStringAsync(token)}");
-                return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                return (response.StatusCode, Assert.IsType<WorkflowExecutionStartDispatchView>(
+                    await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token)));
             }
 
             Task<int> BirthsAsync() => runtime.Database.SqlQueryRaw<int>(
