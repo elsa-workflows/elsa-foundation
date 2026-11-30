@@ -59,7 +59,8 @@ internal static class ShippedDelayRecoveryChecks
                 await cold.CreateAsync(1);
                 await cold.InstallPreviewRootSchemaAsync(token);
             }
-            else await SqliteEmbeddedHosting.InstallShippedFileAsync(path, token, qualification);
+            else await SqliteEmbeddedHosting.InstallShippedFileAsync(path, token, qualification,
+                publicEventHost: new(PublicActor.ActorType, ProtectsStarts: false));
 
             var scope = EmbeddedTenant.Bind("shipped-delay");
             bool Authorize(Contract.BoundScope caller, Contract.ActorRef _, string kind) =>
