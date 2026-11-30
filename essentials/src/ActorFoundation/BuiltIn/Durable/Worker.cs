@@ -3931,8 +3931,18 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 FoundationSelfSend.IsSelfInput(item.Message, ended.Id, ended.Creation)).ToArray())
                 Forget(item);
             if (_polling && !Has(Flaw.PollRace)) _retiredRootsDuringPoll.Add(ended.Id);
-            _caughtUp = false;
-            _woken = true;
+            // A plain Finished end with no poll in flight leaves nothing to read back: the terminal commit deleted the rows
+            // whose copies were just forgotten, and a poll never returns a row this owner marked or handed over. Keep the
+            // whole-set re-read where it can matter: a poll in flight may have read ordinary arrivals for this mailbox and
+            // now drops them, and a Faulted (Park) or Cancelled end keeps rows whose re-read is not proven redundant.
+            // A commit built while behind (no hand-over) keeps it too: a poll that overlapped the commit may have set
+            // _caughtUp before this commit's unseen rows were tracked.
+            // Both flags change together: only a whole-set poll sets _caughtUp again, and it gates timer hand-over.
+            if (_polling || !handOver || ended.Status != InstanceStatus.Finished)
+            {
+                _caughtUp = false;
+                _woken = true;
+            }
         }
         if (unit.Slot is { CurrentRow.Status: InstanceStatus.Faulted } restored && unit.Row is { Status: InstanceStatus.Running } recovered &&
             unit.Consumed is [{ Message.Operator: { RootParkMark: not null } recover }])
@@ -4236,7 +4246,10 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 if (seqs is not null) seqs.Dequeue();
                 // Tracked as the promoted path tracks it: a row the poll's horizon reads must be read before a catch-up.
                 if (message.Due is null || message.Due <= Now + (long)_options.Horizon.TotalMilliseconds) _behind[message.InboxKey] = message.Target.Partition;
+                // Read the row at the next pass. Waiting for the periodic poll would keep hand-over off and the row
+                // undelivered for up to a poll interval; this case is rare (a gain while a batch was in flight).
                 _caughtUp = false;
+                _woken = true;
                 continue;
             }
             var seq = durable && seqs is not null ? seqs.Dequeue() : long.MaxValue / 2 + ++_local;
