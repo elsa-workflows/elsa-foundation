@@ -517,7 +517,9 @@ function editorKeymap(runtime: CodeMirrorRuntime): KeyBinding[] {
 function handleUpdate(update: ViewUpdate, entry: CodeMirrorSessionEntry) {
   entry.state = update.state;
   const { runtime } = entry;
-  if (update.docChanged || !completionStatus(update.state)) runtime.explicitCompletion = false;
+  // Typing that filters a keyboard-opened list keeps its intent, so a provider refresh reopens it (#5857). The intent
+  // ends when the list closes: Escape, blur, applying an item, or a list with no matches.
+  if (!completionStatus(update.state)) runtime.explicitCompletion = false;
   if (update.docChanged) {
     runtime.recentJavaScriptInput = runtime.props.document.language === "javascript" &&
       update.transactions.some(transaction => transaction.isUserEvent("input.type"));
