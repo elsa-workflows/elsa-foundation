@@ -53,6 +53,6 @@ internal static class EfAdmissionTargetFence
     {
         var isolation = context.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel;
         if (isolation != IsolationLevel.Serializable && !(locksExistingRow && isolation == IsolationLevel.ReadCommitted))
-            throw new InvalidOperationException("Admission target observations require the caller's SERIALIZABLE transaction.");
+            throw new InvalidOperationException("Admission target observations require the caller's SERIALIZABLE transaction, or READ COMMITTED when an existing row is share-locked.");
     }
 }

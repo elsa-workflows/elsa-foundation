@@ -54,7 +54,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         PinLockedAndAdmitAsync(pins, authority.DefinitionId, authority.SlotName, authority.SourceReferenceId, authority.Matches,
             admit, canCommit, budget, caller);
 
-    // The two forms behind the Runtime-internal contract, in public types so the provider checks can call them.
+    // The two forms behind the Runtime-internal contract. Their parameter types are public, so the provider checks can call them.
     internal ValueTask<bool> PinObservedAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
         WorkflowExecutableSourceReference source, Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
         CancellationToken budget, CancellationToken caller) =>
@@ -157,7 +157,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
                 if (shared is not null && await TrySharedMaterialLockAsync() is { } sharedResult) return sharedResult;
                 var initial = shared is null ? first : await ReadBatchAsync(desired, cancellationToken);
                 if (initial.Released) return false;
-                if (initial.Missing.Count == 0 && test is null) return await ExistingPinIsAdmittedAsync(cancellationToken);
+                if (initial.Missing.Count == 0 && test is null) return true;
                 var accepted = false;
                 // Acquire all immutable material dependencies before starting the Runtime transaction. Foundation
                 // can commit the actor birth only after this transaction makes the pins visible to Runtime GC.
@@ -171,7 +171,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
                             if (current.Released) return;
                             if (current.Missing.Count == 0 && test is null)
                             {
-                                accepted = await ExistingPinIsAdmittedAsync(token);
+                                accepted = true;
                                 return;
                             }
                             var roots = Roots(current.Missing);
@@ -202,20 +202,14 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             {
                 var current = await ReadBatchAsync(desired, cancellationToken);
                 if (current.Released) return false;
-                if (current.Missing.Count == 0) return await ExistingPinIsAdmittedAsync(cancellationToken);
-                if (!await material.TryShareLockDependencyFreeRootAsync(Roots(current.Missing).Single(), rootProof, cancellationToken)) return null;
+                // The pins exist, so an earlier attempt committed them together with its write. The publication may
+                // have been replaced since. That does not undo the admission, and the caller's write is not asked again.
+                if (current.Missing.Count == 0) return true;
+                if (Roots(current.Missing) is not [var root] ||
+                    !await material.TryShareLockDependencyFreeRootAsync(root, rootProof, cancellationToken)) return null;
                 return await StageAndCommitAsync(transaction, current.Missing, [], true, cancellationToken);
             }
             finally { context.ChangeTracker.Clear(); }
-        }
-
-        async ValueTask<bool> ExistingPinIsAdmittedAsync(CancellationToken token)
-        {
-            if (shared?.Authority is not { } authority) return true;
-            if (context.Database.CurrentTransaction is not null)
-                return await ReadAtomicSourceAsync(authority, token) is not null;
-            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-            return await ReadAtomicSourceAsync(authority, token) is not null;
         }
 
         async ValueTask<WorkflowExecutableSourceReference?> ReadAtomicSourceAsync(AtomicPublishedExecutableAuthority target, CancellationToken token)

@@ -1,13 +1,17 @@
+using System.Data;
 using System.Data.Common;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Exceptions;
+using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
@@ -30,7 +34,9 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
         var tenant = new PersistenceScope("shared-pin-tenant");
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<TimeProvider>(new FakeTimeProvider(Now));
+        var clock = new FakeTimeProvider(Now);
+        var began = new BegunTransactions();
+        services.AddSingleton<TimeProvider>(clock);
         services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(tenant));
         WorkflowPublicationDefaults.Add(services);
         new RuntimeArtifactsEntityFrameworkCoreFeature
@@ -38,6 +44,7 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
             Provider = "PostgreSql", ConnectionString = database, CacheWorkflowExecutables = true,
             RecoveryContinuationSigningKey = new string('r', 64)
         }.ConfigureServices(services);
+        services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(began));
         await using var app = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await using var scope = app.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RuntimeDbContext>();
@@ -75,10 +82,29 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
             Assert.Equal(2, _writes);
             await AssertLandedAsync(pinned: 0, written: 0);
 
+            // The caller's write fails: the failure reaches the caller and nothing is visible.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => pins.PinLockedAndAdmitAsync([Pin("failed")], Definition, SlotName,
+                source.SourceReferenceId, Matches, (_, _) => throw new InvalidOperationException("The caller's write failed."),
+                null, CancellationToken.None, CancellationToken.None).AsTask());
+            await AssertLandedAsync(pinned: 0, written: 0);
+
+            // The collector holds a deletion guard on the root: the share lock is not enough and the lease refuses.
+            var guard = Assert.IsType<WorkflowExecutableDeletionGuard>(await material.TryBeginDeletionAsync(root.Identity.ArtifactId,
+                "collecting-root", Now.AddMinutes(1), Now));
+            await Assert.ThrowsAsync<WorkflowExecutableRootWriteLeaseUnavailableException>(() => pins.PinLockedAndAdmitAsync([Pin("guarded")],
+                Definition, SlotName, source.SourceReferenceId, Matches, (transaction, token) => WriteAsync(transaction, "guarded", true, token),
+                null, CancellationToken.None, CancellationToken.None).AsTask());
+            Assert.True(await material.CancelDeletionAsync(guard));
+            Assert.Equal(2, _writes);
+            await AssertLandedAsync(pinned: 0, written: 0);
+
             // The row-locked authority form: slot and source are read and share-locked inside the transaction.
+            // A dependency-free root needs no lease: the one transaction is READ COMMITTED.
+            began.Levels.Clear();
             Assert.True(await pins.PinLockedAndAdmitAsync([Pin("one")], Definition, SlotName, source.SourceReferenceId, Matches,
                 (transaction, token) => WriteAsync(transaction, "one", true, token),
                 () => true, CancellationToken.None, CancellationToken.None));
+            Assert.Equal([IsolationLevel.ReadCommitted], began.Levels);
             await AssertLandedAsync(pinned: 1, written: 1);
 
             // A pin that already exists was committed with its write. The reconciliation does not write again.
@@ -98,18 +124,41 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
             await AssertLandedAsync(pinned: 3, written: 2);
             Assert.Equal(new long[] { 1, 2, 3 }, await db.KernelExecutablePins.OrderBy(pin => pin.InsertionOrdinal).Select(pin => pin.InsertionOrdinal).ToArrayAsync());
 
-            // A root with a dependency cannot take the share-lock path. The leased path still commits both.
+            // A root with a dependency cannot take the share-lock path. The leased SERIALIZABLE path still commits both.
             var dependency = Artifact("dependency");
             var composed = Artifact("composed", new WorkflowExecutableDependency(dependency.Identity.ArtifactId, dependency.Identity.ArtifactHash, ["root"]));
             await material.SaveAsync(dependency);
             await material.SaveAsync(composed);
-            var composedSlot = (await slots.TryActivateAsync(new("definition-composed", SlotName, "activation-c", WorkflowActivationSource.Publishing, 0, Now))).Slot;
-            var composedSource = Source(composed, "activation-c", composedSlot.SlotId, tenant);
-            await sources.SaveAsync(composedSource);
+            var composedSource = await PublishAsync(composed, "activation-c");
+            began.Levels.Clear();
             Assert.True(await pins.PinLockedAndAdmitAsync([new(tenant, tenant.Value, "composed", composed.Identity, "issuance-composed")],
                 "definition-composed", SlotName, composedSource.SourceReferenceId, (_, _) => true,
                 (transaction, token) => WriteAsync(transaction, "composed", true, token), null, CancellationToken.None, CancellationToken.None));
+            Assert.Equal(IsolationLevel.ReadCommitted, began.Levels[0]);
+            Assert.Contains(IsolationLevel.Serializable, began.Levels);
             await AssertLandedAsync(pinned: 4, written: 3);
+
+            // Material replaced under the same artifact id: the proof remembered for the old bytes does not admit them.
+            var swapped = Artifact("swapped");
+            await material.SaveAsync(swapped);
+            var swappedSource = await PublishAsync(swapped, "activation-s");
+            RuntimeKernelExecutablePin Swapped(WorkflowExecutable executable) => new(tenant, tenant.Value, "swapped", executable.Identity, "issuance-swapped");
+            Assert.False(await pins.PinLockedAndAdmitAsync([Swapped(swapped)], "definition-swapped", SlotName, swappedSource.SourceReferenceId,
+                (_, _) => true, (transaction, token) => WriteAsync(transaction, "swapped", false, token), null, CancellationToken.None, CancellationToken.None));
+            var collecting = Assert.IsType<WorkflowExecutableDeletionGuard>(await material.TryBeginDeletionAsync(swapped.Identity.ArtifactId,
+                "replacing-swapped", Now.AddMinutes(1), Now));
+            Assert.True(await material.DeleteAsync(collecting, Now));
+            var replacement = Artifact("swapped", hash: "hash-swapped-new");
+            await material.SaveAsync(replacement);
+            var writes = _writes;
+            await Assert.ThrowsAsync<WorkflowExecutableDependencyGraphException>(() => pins.PinLockedAndAdmitAsync([Swapped(swapped)],
+                "definition-swapped", SlotName, swappedSource.SourceReferenceId, (_, _) => true,
+                (transaction, token) => WriteAsync(transaction, "swapped", true, token), null, CancellationToken.None, CancellationToken.None).AsTask());
+            Assert.Equal(writes, _writes);
+            await AssertLandedAsync(pinned: 4, written: 3);
+            Assert.True(await pins.PinLockedAndAdmitAsync([Swapped(replacement)], "definition-swapped", SlotName, swappedSource.SourceReferenceId,
+                (_, _) => true, (transaction, token) => WriteAsync(transaction, "swapped", true, token), null, CancellationToken.None, CancellationToken.None));
+            await AssertLandedAsync(pinned: 5, written: 4);
 
             // A replaced publication refuses before the caller's write is asked for.
             Assert.True((await slots.TryActivateAsync(new(Definition, SlotName, "activation-b", WorkflowActivationSource.Publishing, slot.Revision, Now))).Succeeded);
@@ -127,9 +176,40 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
                 return ValueTask.FromResult(true);
             }, null, CancellationToken.None, CancellationToken.None));
             Assert.False(asked);
-            await AssertLandedAsync(pinned: 4, written: 3);
+            await AssertLandedAsync(pinned: 5, written: 4);
+
+            // The pin of an admission that committed before the replacement still answers true, without a second write.
+            Assert.True(await pins.PinLockedAndAdmitAsync([Pin("one")], Definition, SlotName, source.SourceReferenceId, Matches, (_, _) =>
+            {
+                asked = true;
+                return ValueTask.FromResult(true);
+            }, null, CancellationToken.None, CancellationToken.None));
+            Assert.False(asked);
+
+            // A source reference that expired refuses, in both forms.
+            var expiring = Artifact("expiring");
+            await material.SaveAsync(expiring);
+            var expiringSlot = (await slots.TryActivateAsync(new("definition-expiring", SlotName, "activation-e", WorkflowActivationSource.Publishing, 0, Now))).Slot;
+            var expiringSource = Source(expiring, "activation-e", expiringSlot.SlotId, tenant) with { ExpiresAt = Now.AddMinutes(1) };
+            await sources.SaveAsync(expiringSource);
+            clock.Advance(TimeSpan.FromMinutes(2));
+            RuntimeKernelExecutablePin[] expired = [new(tenant, tenant.Value, "expired", expiring.Identity, "issuance-expired")];
+            Assert.False(await pins.PinLockedAndAdmitAsync(expired, "definition-expiring", SlotName, expiringSource.SourceReferenceId, (_, _) => true,
+                (transaction, token) => WriteAsync(transaction, "expired", true, token), null, CancellationToken.None, CancellationToken.None));
+            Assert.False(await pins.PinObservedAndAdmitAsync(expired, expiringSlot, expiringSource,
+                (transaction, token) => WriteAsync(transaction, "expired", true, token), null, CancellationToken.None, CancellationToken.None));
+            await AssertLandedAsync(pinned: 5, written: 4);
 
             RuntimeKernelExecutablePin Pin(string actor) => new(tenant, tenant.Value, actor, root.Identity, "issuance-" + actor);
+
+            async Task<WorkflowExecutableSourceReference> PublishAsync(WorkflowExecutable executable, string activation)
+            {
+                var published = await slots.TryActivateAsync(new(executable.Identity.DefinitionId, SlotName, activation, WorkflowActivationSource.Publishing, 0, Now));
+                Assert.True(published.Succeeded);
+                var reference = Source(executable, activation, published.Slot.SlotId, tenant);
+                await sources.SaveAsync(reference);
+                return reference;
+            }
 
             async Task AssertLandedAsync(int pinned, int written)
             {
@@ -154,6 +234,10 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
         parameter.Value = id;
         command.Parameters.Add(parameter);
         await command.ExecuteNonQueryAsync(token);
+        // The Actor Foundation pins its own namespace on the borrowed transaction. The store restores the Runtime path.
+        command.Parameters.Clear();
+        command.CommandText = "SET LOCAL search_path TO pg_catalog";
+        await command.ExecuteNonQueryAsync(token);
         return accept;
     }
 
@@ -163,13 +247,27 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
             Now.AddMinutes(-1), Now.AddMinutes(-1), WorkflowExecutableReferenceScope.Published, ActivationId: activation, SlotId: slotId,
             TenantId: tenant.Value);
 
-    private static WorkflowExecutable Artifact(string id, params WorkflowExecutableDependency[] dependencies) => new(
-        new(id, "definition-" + id, "version-" + id, "1", "hash-" + id),
+    private static WorkflowExecutable Artifact(string id, params WorkflowExecutableDependency[] dependencies) => Artifact(id, "hash-" + id, dependencies);
+
+    private static WorkflowExecutable Artifact(string id, string hash, params WorkflowExecutableDependency[] dependencies) => new(
+        new(id, "definition-" + id, "version-" + id, "1", hash),
         new ExecutableNode("root", "authored", "test/activity", "1.0.0",
             new RuntimeActivityDescriptor("test", "1.0.0", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
         new Dictionary<string, WorkflowExecutableResumeTarget>(), Now.AddHours(-1), new Dictionary<string, string>(),
         inputContract: null, dependencies: dependencies, incidentStrategy: IncidentStrategyBuiltIns.FaultReference);
+
+    private sealed class BegunTransactions : DbTransactionInterceptor
+    {
+        public List<IsolationLevel> Levels { get; } = [];
+
+        public override ValueTask<DbTransaction> TransactionStartedAsync(DbConnection connection, TransactionEndEventData eventData,
+            DbTransaction result, CancellationToken cancellationToken = default)
+        {
+            Levels.Add(result.IsolationLevel);
+            return ValueTask.FromResult(result);
+        }
+    }
 
     private sealed class Access(PersistenceScope scope) : IPersistenceAccessContextAccessor
     {

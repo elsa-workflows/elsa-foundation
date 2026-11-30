@@ -8,6 +8,12 @@ internal sealed record AtomicPublishedExecutableAuthority(string DefinitionId, s
     Func<WorkflowActivationSlot, WorkflowExecutableSourceReference, bool> Matches);
 
 // A PostgreSQL Runtime store can admit the prepared root on its own physical transaction.
+// The pins identify the admission: two calls with the same pins are attempts of the same admission, with the same write.
+// - True: the pins and the write are committed. When the pins already existed, an earlier attempt committed them with
+//   its write, and admit is not called again, also when the publication was replaced in between.
+// - False: nothing of this call is visible. admit returned false, canCommit returned false, a pin was released, or the
+//   publication no longer matches.
+// - An exception leaves the outcome unknown unless the pins can be read back.
 internal interface IAtomicPublishedExecutablePins
 {
     bool CanShareTransaction(string connectionString);
