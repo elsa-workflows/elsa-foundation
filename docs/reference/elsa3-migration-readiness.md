@@ -96,7 +96,8 @@ with **Dispatch Workflow** or **Execute Workflow** instead; otherwise that calle
 
 - The import keeps the Elsa 3 definition id as the Elsa 4 workflow definition id, so the dispatching activity's
   definition id stays as it is.
-- Publish the called workflow before the caller.
+- Publish the called workflow before the caller. On the Actor host, turn on **Cancel child on parent cancellation**
+  in the imported caller before publishing. The imported classic setting leaves it off and the Actor host refuses it.
 - Execute Workflow becomes a durable dispatch in Elsa 4 rather than an in-process call
   (`ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE`); review whether the caller depends on in-process behaviour.
 - **Outputs do not carry over.** A captured Execute Workflow result is refused (`ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE`),
@@ -117,7 +118,11 @@ with **Dispatch Workflow** or **Execute Workflow** instead; otherwise that calle
 
 ## Before the first import (operators)
 
-- The host composes `Elsa3ImportActivitiesPublishing` (it needs `WorkflowsPublishingApi`); without it, an apply that
+- For browser-based imports, Studio Workbench enables [`Elsa3ImportStudio` by default](../../studio/README.md#import-from-elsa-3);
+  other Studio hosts must load the module and enable its shell feature. Studio shows **Import from Elsa 3** only when
+  the selected backend advertises the `elsa.api.elsa3-import` v1 capability with both `import-collections` and
+  `apply-drafts` links.
+- The backend host composes `Elsa3ImportActivitiesPublishing` (it needs `WorkflowsPublishingApi`); without it, an apply that
   selects a reusable workflow is refused with `ELS3-REUSABLE-PUBLISHING-UNAVAILABLE`.
 - Built-in activities come from the host's CLR reconciliation. An activity the host's catalog lacks is refused at
   conversion (`ELS3-ACTIVITY-VERSION-UNAVAILABLE`); one in the catalog but not published is refused at publish with the

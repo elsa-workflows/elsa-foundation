@@ -14,8 +14,8 @@ public sealed class NativeActivityUnsupportedException(string node, string activ
 
 /// <summary>
 /// The release 1 activity list (owner decision of 24 November, card 3 B): each designer activity the kernel runs, by its
-/// catalog type key (the old core's CLR type name), to the Native type that runs it, and the eight it leaves out. A kernel
-/// host hides those eight in Studio's toolbox with an availability set (<see cref="KernelUnsupportedSet"/>), configured in
+/// catalog type key (the old core's CLR type name), to the Native type that runs it, and the recognized classic-only types. A kernel
+/// host hides those classic-only types in Studio's toolbox with an availability set (<see cref="KernelUnsupportedSet"/>), configured in
 /// code from this list so that it is kept once:
 /// <code>
 /// services.Configure&lt;ActivityAvailabilityOptions&gt;(options =&gt;
@@ -54,6 +54,8 @@ public static class NativeActivityCatalog
         ["Elsa.Activities.Primitives.Activities.Fault"] = typeof(Fault),
         ["Elsa.Activities.Primitives.Activities.Inline"] = typeof(Inline),
         ["Elsa.Activities.Scripting.Activities.RunJavaScript"] = typeof(RunJavaScript),
+        [EvaluateDecision.ActivityType] = typeof(EvaluateDecision),
+        ["Elsa.Activities.Primitives.Activities.CreateUserTask"] = typeof(CreateUserTask),
         ["Elsa.Activities.Primitives.Activities.Event"] = typeof(Event),
         ["Elsa.Activities.Primitives.Activities.PublishEvent"] = typeof(PublishEvent),
         ["Elsa.Activities.Scheduling.Activities.Delay"] = typeof(Delay),
@@ -75,10 +77,10 @@ public static class NativeActivityCatalog
         ["Elsa.HttpEndpoint"] = "Elsa.Activities.Http.Activities.HttpEndpoint",
         ["Elsa.DispatchWorkflow"] = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow",
         ["Elsa.RunJavaScript"] = "Elsa.Activities.Scripting.Activities.RunJavaScript",
-        ["Elsa.CreateUserTask"] = "Elsa.Activities.Primitives.Activities.CreateUserTask",
+        [CreateUserTask.ActivityType] = "Elsa.Activities.Primitives.Activities.CreateUserTask",
     };
 
-    /// <summary>The eight the kernel leaves out of release 1: compensation, BPMN, user tasks and console input.</summary>
+    /// <summary>Recognized classic-only Designer activity keys.</summary>
     public static IReadOnlyList<string> Unsupported { get; } =
     [
         "Elsa.Activities.Compensation.Activities.CompensationScope",
@@ -87,8 +89,10 @@ public static class NativeActivityCatalog
         "Elsa.Activities.Bpmn.Activities.BpmnProcess",
         "Elsa.Activities.Bpmn.Activities.BpmnDecision",
         "Elsa.Activities.Bpmn.Activities.RunBpmn",
-        "Elsa.Activities.Primitives.Activities.CreateUserTask",
         "Elsa.Activities.Primitives.Activities.ReadLine",
+        "Elsa.Agent.Review.Activities.HumanReview",
+        "Elsa.Etl.Workflows.Runtime.Activities.RunEtl",
+        "Elsa.Rules.Workflows.Runtime.Activities.RunRules",
     ];
 
     /// <summary>The designer activities the kernel runs, by catalog type key, to their Native types.</summary>
