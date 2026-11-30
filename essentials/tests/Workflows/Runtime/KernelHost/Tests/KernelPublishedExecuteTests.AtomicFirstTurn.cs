@@ -55,17 +55,18 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed partial class KernelPublishedExecuteTests
 {
     [Theory]
-    [InlineData(false, true, 1)]
-    [InlineData(true, false, 2)]
-    [InlineData(true, true, 0)]
-    [InlineData(true, true, 5)]
-    public void Atomic_first_turn_settings_are_refused_at_composition(bool admission, bool firstTurn, int owners)
+    [InlineData(false, true, 1, "requires atomic PostgreSQL admission")]
+    [InlineData(true, false, 2, "One to four local owners")]
+    [InlineData(true, true, 0, "One to four local owners")]
+    [InlineData(true, true, 5, "One to four local owners")]
+    public void Atomic_first_turn_settings_are_refused_at_composition(bool admission, bool firstTurn, int owners, string reason)
     {
-        Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeKernelHostingFeature
+        var refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = "PostgreSql", PostgresConnectionString = "Host=localhost;Database=never-opened",
             AtomicPostgresAdmission = admission, AtomicPostgresFirstTurn = firstTurn, AtomicPostgresFirstTurnOwners = owners
         }.ConfigureServices(new ServiceCollection()));
+        Assert.Contains(reason, refused.Message, StringComparison.Ordinal);
     }
 
     [SkippableTheory]
@@ -122,33 +123,45 @@ public sealed partial class KernelPublishedExecuteTests
             // The receipt already carries the committed end of the first burst. A new owner can briefly hold no partition;
             // such a start takes durable admission, so retry until an owner takes one inline.
             WorkflowExecutionStartDispatchView first;
+            List<Contract.ActorRef> admittedDurably = [];
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             while (true)
             {
                 first = await StartAsync(eligible, HttpStatusCode.OK);
                 if (first.PersistenceOutcome == "Committed") break;
+                admittedDurably.Add(new(Assert.IsType<string>(first.WorkflowExecutionId)));
                 Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20), "No owner took an eligible start inline.");
                 await Task.Delay(100, token);
             }
+            // Starts that fell back to durable admission finish first, so their creator messages are consumed.
+            foreach (var fallback in admittedDurably)
+                while (await reads.GetAsync(bound, fallback, token) is not { Header.Status: Contract.ActorStatus.Finished })
+                    await Task.Delay(50, token);
             Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), first.CommandDispatchStatus);
             Assert.Equal("Finished", first.ActorStatus);
             var view = await reads.GetAsync(bound, new(Assert.IsType<string>(first.WorkflowExecutionId)), token);
             Assert.Equal(Contract.ActorStatus.Finished, view?.Header.Status);
 
-            // One transaction wrote the checkpoint, the birth and the pin. Enough starts make every owner commit at
-            // least one, and each inline start is checked on its own rows.
-            for (var index = 0; index < 4 * owners; index++)
+            // One transaction wrote the receipt, the birth, the checkpoint, its history and the pin. The starts are
+            // sequential, so each commit holds one start and the join finds exactly its rows. The loop runs until every
+            // owner committed at least one start.
+            var committed = 0;
+            started = System.Diagnostics.Stopwatch.GetTimestamp();
+            while (committed < 4 * owners || await CommittingOwnersAsync() < owners)
             {
+                Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(30), "Not every owner committed an inline start.");
                 var next = await StartAsync(eligible, HttpStatusCode.OK);
                 Assert.Equal("Committed", next.PersistenceOutcome);
                 Assert.Equal("Finished", next.ActorStatus);
                 Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
                     SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
+                    JOIN "FoundationRootReceipts" receipt ON receipt."Reference" = birth."Reference" AND receipt."Tenant" = birth."Tenant" AND receipt.xmin = birth.xmin
                     JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
                     JOIN "Journal" journal ON journal."Instance" = birth."Actor" AND journal."Partition" = birth."Partition" AND journal.xmin = birth.xmin
                     JOIN "RuntimeKernelExecutablePins" pin ON pin.xmin = birth.xmin
                     WHERE birth."Reference" = {next.WorkflowExecutionId} AND instance."Revision" = 1
                     """).SingleAsync(token));
+                committed++;
             }
             Assert.Equal(0, await runtime.Database.SqlQueryRaw<int>(
                 """SELECT (SELECT count(*) FROM "FoundationPreparedRootStarts")::integer + (SELECT count(*) FROM "Messages")::integer AS "Value" """).SingleAsync(token));
@@ -194,6 +207,13 @@ public sealed partial class KernelPublishedExecuteTests
 
             Task<int> BirthsAsync() => runtime.Database.SqlQueryRaw<int>(
                 """SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" """).SingleAsync(token);
+
+            // Owners whose partition holds a first checkpoint that was written by its birth's transaction.
+            Task<int> CommittingOwnersAsync() => runtime.Database.SqlQueryRaw<int>("""
+                SELECT count(DISTINCT partition."Owner")::integer AS "Value" FROM "FoundationRootBirths" birth
+                JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
+                JOIN "Partitions" partition ON partition."Id" = birth."Partition"
+                """).SingleAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }

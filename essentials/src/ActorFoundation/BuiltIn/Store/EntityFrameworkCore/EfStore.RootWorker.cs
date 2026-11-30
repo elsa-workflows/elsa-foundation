@@ -518,9 +518,11 @@ public sealed partial class EfStore
             (committed, var refused) = await CommitSharedInlineAsync(work.Batch, work.Checkpoints, sentAt, cancellationToken);
             if (refused)
             {
-                // The protector refused before it asked for the write: the publication no longer matches, or a pin was
-                // released. Nothing of these starts exists and the fence has not moved in the store. Commit the batch
-                // without them, as for a start refused during preparation, so the owner keeps its generation.
+                // The protector answered false: nothing of these starts exists and the fence has not moved in the
+                // store. The cause can lie with the starts (the publication no longer matches, an operation was
+                // admitted before, a start is too old) or with the owner (fence or lease lost). Commit the fence
+                // without them, as for starts refused during preparation. That commit checks the fence itself: when
+                // it lands the owner is sound and the starts are refused, otherwise the owner gives up its generation.
                 var rest = await CommitAsync(work.Batch with { Turns = [] },
                     WorkerCheckpoints([], new(StringComparer.Ordinal), new(StringComparer.Ordinal)), sentAt, cancellationToken);
                 if (!rest.Landed) return rest;
@@ -537,7 +539,7 @@ public sealed partial class EfStore
             ? committed with { InlineRefusals = work.InlineRefusals } : committed;
     }
 
-    // Refused is true only when the protector answered false without asking for the write.
+    // Refused is true when the protector answered false. By its contract nothing was committed then.
     private async ValueTask<(Committed Result, bool Refused)> CommitSharedInlineAsync(CommitBatch batch, RootCheckpoints checkpoints,
         long sentAt, CancellationToken token)
     {
@@ -554,16 +556,14 @@ public sealed partial class EfStore
         var starts = checkpoints.Commands.Cast<InlineRootCheckpoint>().ToArray();
         var offers = starts.Select(command => command.SharedStart!).ToArray();
         Committed staged = new(false, 0, []);
-        var asked = false;
         try
         {
             var accepted = await protect(offers, async (transaction, ct) =>
             {
-                asked = true;
                 staged = await CommitOwnedAsync(batch, waits, sentAt, checkpoints, ct, transaction);
                 return staged.Landed;
             }, () => !PastCommitStep(sentAt, batch) && starts.All(start => start.LeaseRemaining?.Invoke() > TimeSpan.Zero), token);
-            return accepted && staged.Landed ? (staged, false) : (new(false, 0, []), !accepted && !asked);
+            return accepted && staged.Landed ? (staged, false) : (new(false, 0, []), !accepted);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

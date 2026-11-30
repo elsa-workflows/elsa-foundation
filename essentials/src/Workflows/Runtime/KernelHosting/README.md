@@ -29,12 +29,12 @@ A workflow is eligible when its first burst is statically known to end Finished 
 Outcomes of an eligible start:
 
 - Committed: the run is recorded and finished.
-- Refused (409): the publication was replaced or retracted before the commit locked it. The burst ran, nothing is recorded, and the owner keeps serving.
+- Refused (409): the burst ran and nothing is recorded. Causes: the publication was replaced or retracted before the commit locked it; the burst did not end in the one shape the commit takes (for example it faulted); the start was older than 10 seconds at the commit. The owner keeps serving.
 - Unknown (504): the owner lost its lease or its fence, a storage failure hid the outcome, or the 10 second wait ended. The run may be recorded.
 
 The first burst runs before the run is recorded. That is why only bursts without external effects are eligible: a console line can be printed for a start that is then refused.
 
-`AtomicPostgresFirstTurnOwners` (1 to 4, default 1) runs that many independent owners in the host. Each is a node of its own, with its own name, lease and partitions; eligible starts rotate over them.
+`AtomicPostgresFirstTurnOwners` (1 to 4, default 1) runs that many independent owners in the host. Each is a node of its own, with its own name, lease, partitions and admission limits; eligible starts rotate over them, so a tenant's inline start rate is counted per owner.
 
 ## Ephemeral Execute qualification
 

@@ -17,11 +17,11 @@ internal abstract class KernelShellStorage
 {
     /// <summary>Opt-in: a published start commits its executable pin and its birth in one PostgreSQL transaction.</summary>
     internal bool AtomicPostgresAdmission { get; set; }
-    /// <summary>The kernel's connection string when it can share a transaction with the Runtime store, otherwise null.</summary>
     /// <summary>Opt-in: an eligible published Balanced start runs its first turn on a local owner and commits it with its pin.</summary>
     internal bool AtomicPostgresFirstTurn { get; set; }
     /// <summary>How many independent owners this host runs for the atomic first turn.</summary>
     internal int AtomicPostgresFirstTurnOwners { get; set; } = 1;
+    /// <summary>The kernel's connection string when it can share a transaction with the Runtime store, otherwise null.</summary>
     internal virtual string? AtomicAdmissionConnectionString => null;
     internal virtual IProtectedRootStarts BindAtomicPublishedStarts(BoundScope scope, KernelExecutableProtection protection) =>
         throw new InvalidOperationException("Atomic admission requires the PostgreSQL kernel.");
@@ -480,7 +480,21 @@ internal abstract class KernelShellStorage
         {
             public async Task StartAsync(CancellationToken token)
             {
-                foreach (var owner in owners) await owner.StartAsync(token);
+                var started = new List<PostgresPreviewHostedService>();
+                try
+                {
+                    foreach (var owner in owners)
+                    {
+                        await owner.StartAsync(token);
+                        started.Add(owner);
+                    }
+                }
+                catch
+                {
+                    // Do not leave a part of the group owning partitions for a host that failed to start.
+                    foreach (var owner in started) await owner.StopAsync(CancellationToken.None);
+                    throw;
+                }
             }
 
             public Task StopAsync(CancellationToken token) => Task.WhenAll(owners.Select(owner => owner.StopAsync(token)));
