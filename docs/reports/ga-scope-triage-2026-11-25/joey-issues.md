@@ -47,6 +47,9 @@ answers. Before them, 6 issues were in scope, 9 waited on him and 30 were out of
 | Out of scope | 31 |
 | **Total** | **58** |
 
+**State on 30 November.** Five of the in-scope issues have closed since: #5664, #5681, #5686, #5687 and #5697.
+The verdicts above are as of 25 November.
+
 ### Owner decisions, 25 November 2026
 
 | Question | Recommended | Sipke's answer | Effect on the verdicts |
