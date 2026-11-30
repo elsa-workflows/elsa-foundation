@@ -51,10 +51,11 @@ internal static class RootScheduleLineage
         if (!ready) throw new StoreFormatException("The PostgreSQL schedule lineage definitions are incomplete.");
     }
 
+    // markerOid is an expression over the caller's scope, such as "marker.oid"; aliases here must not shadow it.
     internal static string PostgresReady(string markerOid) => $$"""
         EXISTS (
             SELECT 1 FROM pg_catalog.pg_class lineage
-            JOIN pg_catalog.pg_class marker ON marker.oid = {{markerOid}} AND marker.relnamespace = lineage.relnamespace
+            JOIN pg_catalog.pg_class bound ON bound.oid = {{markerOid}} AND bound.relnamespace = lineage.relnamespace
             JOIN pg_catalog.pg_class births ON births.oid = pg_catalog.to_regclass('"FoundationRootBirths"')
                 AND births.relnamespace = lineage.relnamespace
             JOIN pg_catalog.pg_am heap ON heap.oid = lineage.relam AND heap.amname = 'heap' AND heap.amtype = 't'
