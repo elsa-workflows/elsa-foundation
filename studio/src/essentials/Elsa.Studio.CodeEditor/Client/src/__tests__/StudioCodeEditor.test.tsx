@@ -837,6 +837,64 @@ describe("StudioCodeEditor", () => {
     }
   }, 20000);
 
+  it("keeps a keyboard-opened list open while the author filters it through a provider refresh", async () => {
+    const props = { document: codeDocument({ value: "va" }), languageAdapter: javaScriptLanguageAdapter };
+    const items = [{ label: "variables" }, { label: "value" }, { label: "args" }];
+    const originalProvider = vi.fn(() => items);
+    const refreshedProvider = vi.fn(() => items);
+    const { container, rerender, unmount } = renderEditor({ ...props, completionProvider: originalProvider });
+
+    try {
+      await waitFor(() => !!container.querySelector(".cm-content"));
+      const content = container.querySelector<HTMLElement>(".cm-content")!;
+      const view = EditorView.findFromDOM(content)!;
+      view.focus();
+      view.dispatch({ selection: { anchor: 2 } });
+      key(content, " ", { code: "Space", ctrlKey: true });
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+      // The author keeps typing to filter the same list.
+      view.dispatch({ changes: { from: 2, insert: "r" }, selection: { anchor: 3 }, userEvent: "input.type" });
+      await vi.waitFor(() => expect(currentCompletions(view.state).map(item => item.label)).toEqual(["variables"]));
+
+      // Autosave hands the owner's current text back together with refreshed providers.
+      rerender({ ...props, document: codeDocument({ value: "var" }), completionProvider: refreshedProvider });
+
+      await vi.waitFor(() => expect(refreshedProvider).toHaveBeenCalledWith(expect.objectContaining({ explicit: true, position: 3 })));
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+    } finally {
+      unmount();
+    }
+  }, 20000);
+
+  it("keeps a keyboard-opened list dismissed after Escape when the provider refreshes", async () => {
+    const props = { document: codeDocument({ value: "va" }), languageAdapter: javaScriptLanguageAdapter };
+    const items = [{ label: "variables" }, { label: "value" }];
+    const refreshedProvider = vi.fn(() => items);
+    const { container, rerender, unmount } = renderEditor({ ...props, completionProvider: vi.fn(() => items) });
+
+    try {
+      await waitFor(() => !!container.querySelector(".cm-content"));
+      const content = container.querySelector<HTMLElement>(".cm-content")!;
+      const view = EditorView.findFromDOM(content)!;
+      view.focus();
+      view.dispatch({ selection: { anchor: 2 } });
+      key(content, " ", { code: "Space", ctrlKey: true });
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+      view.dispatch({ changes: { from: 2, insert: "r" }, selection: { anchor: 3 }, userEvent: "input.type" });
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+      key(content, "Escape");
+      expect(completionStatus(view.state)).toBeNull();
+
+      rerender({ ...props, document: codeDocument({ value: "var" }), completionProvider: refreshedProvider });
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      expect(refreshedProvider).not.toHaveBeenCalled();
+      expect(completionStatus(view.state)).toBeNull();
+    } finally {
+      unmount();
+    }
+  }, 20000);
+
   it("keeps typing-triggered completion separate from keyboard requests on provider refresh", async () => {
     const props = { document: codeDocument({ value: "" }), languageAdapter: javaScriptLanguageAdapter };
     const originalProvider = vi.fn(() => null);
