@@ -11,7 +11,7 @@ public sealed partial class EfStore
         Func<FormattableString, FormattableString>? Bind);
     private sealed record InlineStarts(Contract.BoundScope Scope, byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
         Func<StartSpec, object, bool> Validate, ProtectRootStartAsync Protect, TimeSpan ReceiptWindow,
-        Contract.BoundScope? AdditionalScope, Func<Contract.ActorStatus, bool>? AllowsAdditionalWriteFreeCompletion, bool HoldsAdditional)
+        Contract.BoundScope? AdditionalScope, Func<Contract.ActorStatus, bool>? AllowsAdditionalWriteFreeCompletion, bool HoldsAdditional, ProtectInlineCommitAsync? AtomicPrimary)
     {
         internal Contract.BoundScope? ScopeFor(string tenant) => tenant == Scope.Tenant ? Scope :
             tenant == AdditionalScope?.Tenant ? AdditionalScope : null;
@@ -25,7 +25,8 @@ public sealed partial class EfStore
 
     internal async Task EnableInlinePromotionAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate,
         ProtectRootStartAsync protect, TimeSpan receiptWindow, CancellationToken token,
-        Contract.BoundScope? additionalScope = null, Func<Contract.ActorStatus, bool>? allowsAdditionalWriteFreeCompletion = null)
+        Contract.BoundScope? additionalScope = null, Func<Contract.ActorStatus, bool>? allowsAdditionalWriteFreeCompletion = null,
+        ProtectInlineCommitAsync? atomicPrimary = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(validate);
@@ -34,7 +35,10 @@ public sealed partial class EfStore
         if ((additionalScope is null) != (allowsAdditionalWriteFreeCompletion is null) || additionalScope?.Tenant == scope.Tenant)
             throw new ArgumentException("An additional inline tenant requires its own completion policy.", nameof(additionalScope));
         await using var db = create();
-        if (!db.UsesRootInlinePromotion || !OwnedCommit ||
+        var supportsAtomic = postgres && db.Database.IsNpgsql() && db.UsesRootPreparedStarts &&
+            db.UsesRootStableBody && db.UsesRootLiveEventWaits;
+        if ((!db.UsesRootInlinePromotion && (atomicPrimary is null || !supportsAtomic)) || !OwnedCommit ||
+            atomicPrimary is not null && !supportsAtomic ||
             additionalScope is not null && !db.UsesRootEphemeralTestRuns)
             throw new NotSupportedException("Inline starts require an owned promotion profile that supports the selected scope.");
         await using var transaction = await (Engine?.BeginAsync(db, token) ?? db.Database.BeginTransactionAsync(token));
@@ -46,7 +50,7 @@ public sealed partial class EfStore
                 throw new InvalidOperationException("Configure inline starts once before binding the worker.");
             _inlineStarts = new(scope, origin.Key, origin.Postgres, validate, protect, receiptWindow,
                 additionalScope, allowsAdditionalWriteFreeCompletion,
-                db.UsesRootHeldEphemeralHttpTestRuns && additionalScope is not null);
+                db.UsesRootHeldEphemeralHttpTestRuns && additionalScope is not null, atomicPrimary);
         }
     }
 
@@ -106,7 +110,7 @@ public sealed partial class EfStore
 
     private async Task<PreparedRoot?> PrepareInlineCheckpointAsync(Contract.BoundScope scope, Message creator, TurnCommit turn,
         PartitionFence fence, TimeSpan receiptWindow, ProtectRootStartAsync protect,
-        InlineStarts? installed, InlineRootCreatorWitness? witness, Func<TimeSpan> leaseRemaining, CancellationToken token)
+        InlineStarts? installed, InlineRootCreatorWitness? witness, Func<TimeSpan> leaseRemaining, CancellationToken token, bool atomic = false)
     {
         if (!OwnedCommit || creator.Start is not { Ephemeral: true, Parent: null } spec ||
             creator.FoundationRootBinding is not { } binding || binding.Actor != creator.Target.Id || binding.Tenant != scope.Tenant ||
@@ -117,11 +121,15 @@ public sealed partial class EfStore
             turn.Instance != binding.Actor || birth != (binding.Tenant, creator.InboxKey) ||
             receiptWindow <= TimeSpan.Zero)
             throw RootShape();
+        if (spec.RequiresInlineCommit && !IsAtomicTerminalInline(turn))
+            return null;
         var parked = turn.FoundationInlinePark is not null;
         var ended = !parked && row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted);
-        await using (var profile = create())
-            if (!profile.UsesRootInlinePromotion &&
-                (row.Revision != 1 || ended || parked || turn.Sent.Count != 0 || turn.FoundationRootChildSends is not null)) throw RootShape();
+        bool tracksFirstRevision;
+        await using (var profile = create()) tracksFirstRevision = profile.UsesRootInlinePromotion;
+        if (!tracksFirstRevision &&
+            (row.Revision != 1 || ended && !spec.RequiresInlineCommit || parked || turn.Sent.Count != 0 || turn.FoundationRootChildSends is not null))
+            throw RootShape();
 
         var fingerprint = CreationProtocol.Fingerprint(spec, creator.Kind, creator.Payload)!;
         var root = new WorkerRoot(binding.Tenant, binding.Reference, binding.Actor, fence.Partition, fingerprint);
@@ -186,6 +194,18 @@ public sealed partial class EfStore
         PreparedRootStart stage;
         PendingRootStart offer;
         (uint Marker, uint Namespace, long Table)? source;
+        if (atomic)
+        {
+            if (installed is not { AtomicPrimary: not null, Postgres: { } physical } ||
+                witness is null || !IsAtomicTerminalInline(turn) || !ReferenceEquals(scope, installed.Scope))
+                throw RootShape();
+            var cutoff = RootPreparedStarts.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            stage = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor, fence.Partition,
+                FoundationRootCreator.OperationDigest(creator.Id), fingerprint, cutoff, tracksFirstRevision ? row.Revision : null);
+            offer = RootPreparedStarts.Offer(stage, spec, installed.Key);
+            return new(journal, MakeCheckpoint(stage, offer, physical) with { SharedStart = offer });
+        }
+
         var remaining = leaseRemaining();
         if (remaining <= TimeSpan.Zero) return null;
         if (remaining > RootPreparedStarts.OneWayBudget) remaining = RootPreparedStarts.OneWayBudget;
@@ -215,11 +235,14 @@ public sealed partial class EfStore
         }
 
         if (leaseRemaining() <= TimeSpan.Zero) return null;
-        var checkpoint = new InlineRootCheckpoint((FirstRootCheckpoint)first.Checkpoint, scope, stage, offer.Issuance,
-            source, (long)receiptWindow.TotalMilliseconds, 0, turn.Journal, fence.Epoch, witness?.LeaseRemaining,
-            turn.FoundationTerminalOutput is { } output ? new RootTerminalOutputCheckpoint(root, row.Revision, output) : null, park,
-            capturedJob, publications ?? []);
-        return new(journal, checkpoint);
+        return new(journal, MakeCheckpoint(stage, offer, source));
+
+        InlineRootCheckpoint MakeCheckpoint(PreparedRootStart prepared, PendingRootStart authorized,
+            (uint Marker, uint Namespace, long Table)? physical) =>
+            new((FirstRootCheckpoint)first.Checkpoint, scope, prepared, authorized.Issuance,
+                physical, (long)receiptWindow.TotalMilliseconds, 0, turn.Journal, fence.Epoch, witness?.LeaseRemaining,
+                turn.FoundationTerminalOutput is { } output ? new RootTerminalOutputCheckpoint(root, row.Revision, output) : null,
+                park, capturedJob, publications ?? []);
 
         async ValueTask<bool> ProtectChildrenAsync(RootChildEffects effects, CancellationToken ct)
         {
@@ -264,6 +287,11 @@ public sealed partial class EfStore
             await transaction.CommitAsync(ct);
         }
     }
+
+    private static bool IsAtomicTerminalInline(TurnCommit turn) =>
+        turn is { Row: { Revision: 1, Status: InstanceStatus.Finished, Parent: null },
+            FoundationInlinePark: null, FoundationInlineJob: null, FoundationRootPublications: null, FoundationTerminalOutput: null,
+            FoundationRootChildSends: null or { Count: 0 }, Sent.Count: 0, Subscribed.Count: 0 };
 
     private static bool MatchesInlineJob(InstanceRow row, InlineJobWinner captured, IReadOnlyList<Message> sends) =>
         row is { Status: InstanceStatus.Running, Creation: 1, Jobs: not null } && captured.Checkpoint is
@@ -322,6 +350,7 @@ public sealed partial class EfStore
         IReadOnlyList<AuthoredRootPublication> Publications)
         : QualifiedRootCheckpoint(First.JournalRevision)
     {
+        internal PendingRootStart? SharedStart { get; init; }
         internal override bool WritesJournal(string actor) => actor == Stage.Actor;
         internal override ValueTask CheckBeforeWriteAsync(KernelDb db, CancellationToken token) => First.CheckBeforeWriteAsync(db, token);
 
@@ -336,7 +365,8 @@ public sealed partial class EfStore
             var now = await ReadInlineClockAsync(db, token);
             if (await ReadInlineLeaseUntilAsync(db, Stage.Partition, Epoch, null, token) is not { } currentLease || currentLease <= now)
                 return false;
-            if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, now, checked(now + ReceiptWindow), token, origin.Bind))
+            if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, now, checked(now + ReceiptWindow), token, origin.Bind,
+                requiresPreparation: SharedStart is null))
                 return false;
             // The sequenced journal and Playback projectors qualify the new row through its birth.
             var journaled = await db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, $"""

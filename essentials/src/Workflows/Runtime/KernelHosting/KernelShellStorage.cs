@@ -18,6 +18,10 @@ internal abstract class KernelShellStorage
     /// <summary>Opt-in: a published start commits its executable pin and its birth in one PostgreSQL transaction.</summary>
     internal bool AtomicPostgresAdmission { get; set; }
     /// <summary>The kernel's connection string when it can share a transaction with the Runtime store, otherwise null.</summary>
+    /// <summary>Opt-in: an eligible published Balanced start runs its first turn on a local owner and commits it with its pin.</summary>
+    internal bool AtomicPostgresFirstTurn { get; set; }
+    /// <summary>How many independent owners this host runs for the atomic first turn.</summary>
+    internal int AtomicPostgresFirstTurnOwners { get; set; } = 1;
     internal virtual string? AtomicAdmissionConnectionString => null;
     internal virtual IProtectedRootStarts BindAtomicPublishedStarts(BoundScope scope, KernelExecutableProtection protection) =>
         throw new InvalidOperationException("Atomic admission requires the PostgreSQL kernel.");
@@ -287,6 +291,7 @@ internal abstract class KernelShellStorage
     {
         private readonly DbContextOptions<KernelDb> _options;
         private PostgresDirectRequests? _requests;
+        private ProtectRootStartAsync? _protectRootStart;
         private readonly string _node;
         private readonly Profile _profile;
         private readonly BoundScope? _publisherScope;
@@ -398,6 +403,7 @@ internal abstract class KernelShellStorage
             if (TakesPreparedStarts)
             {
                 ArgumentNullException.ThrowIfNull(protectRootStart);
+                _protectRootStart = protectRootStart;
                 _requests ??= PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenDatabase, _node,
                     WorkflowActor.ActorType, protectRootStart);
             }
@@ -438,9 +444,23 @@ internal abstract class KernelShellStorage
             var logger = logs.CreateLogger<PostgresPreviewHostedService>();
             if (inlineStarts is not null)
             {
-                var inlineOwner = PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, _node, actor, schedule,
-                    Requests, protectChildBirths!, inlineStarts, Environment.FailFast, retentionWindow, logger);
-                return (inlineOwner, inlineOwner);
+                var first = CreateInline(_node, Requests);
+                if (AtomicPostgresFirstTurnOwners == 1) return (first, first);
+                // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
+                var owners = new List<PostgresPreviewHostedService> { first };
+                for (var index = 1; index < AtomicPostgresFirstTurnOwners; index++)
+                {
+                    var node = $"{_node}-local-{index}";
+                    var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenDatabase, node,
+                        WorkflowActor.ActorType, _protectRootStart!);
+                    owners.Add(CreateInline(node, requests));
+                }
+                var group = new ParallelLocalOwners(owners);
+                return (group, group);
+
+                PostgresPreviewHostedService CreateInline(string node, PostgresDirectRequests requests) =>
+                    PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, node, actor, schedule,
+                        requests, protectChildBirths!, inlineStarts, Environment.FailFast, retentionWindow, logger);
             }
             if (protectChildBirths is not null)
             {
@@ -454,6 +474,21 @@ internal abstract class KernelShellStorage
                 : PostgresPreviewHostedService.CreateWithAuxiliaryActorAndRetention(OpenDatabase, _node, actor, schedule,
                     Environment.FailFast, retentionWindow, logger: logger, requests: Requests);
             return (owner, owner);
+        }
+
+        private sealed class ParallelLocalOwners(IReadOnlyList<PostgresPreviewHostedService> owners) : IHostedService, IAsyncDisposable
+        {
+            public async Task StartAsync(CancellationToken token)
+            {
+                foreach (var owner in owners) await owner.StartAsync(token);
+            }
+
+            public Task StopAsync(CancellationToken token) => Task.WhenAll(owners.Select(owner => owner.StopAsync(token)));
+
+            public async ValueTask DisposeAsync()
+            {
+                foreach (var owner in owners.Reverse()) await owner.DisposeAsync();
+            }
         }
 
         private KernelDb OpenDatabase() => _profile switch

@@ -444,6 +444,8 @@ public sealed partial class EfStore
                 db.UsesRootTimedJobSettlement != TimedJobSettlement || db.UsesRootTimedJobPreview != TimedJobPreview ||
                 db.UsesRootValueProtocol != ValueProfile)
                 return false;
+            if (Commands.Count > 0 && Commands.All(command => command is InlineRootCheckpoint { SharedStart: not null }))
+                return await BindSharedTerminalInlineAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
             foreach (var command in Commands)
                 if (!await command.BindCheckpointAsync(db, cancellationToken)) return false;
             return true;
@@ -510,9 +512,63 @@ public sealed partial class EfStore
             throw failure;
         }
         if (prepared is not { } work) return new(false, 0, []);
-        var committed = await CommitAsync(work.Batch, work.Checkpoints, sentAt, cancellationToken);
+        Committed committed;
+        if (work.Checkpoints.Commands.Any(command => command is InlineRootCheckpoint { SharedStart: not null }))
+        {
+            (committed, var refused) = await CommitSharedInlineAsync(work.Batch, work.Checkpoints, sentAt, cancellationToken);
+            if (refused)
+            {
+                // The protector refused before it asked for the write: the publication no longer matches, or a pin was
+                // released. Nothing of these starts exists and the fence has not moved in the store. Commit the batch
+                // without them, as for a start refused during preparation, so the owner keeps its generation.
+                var rest = await CommitAsync(work.Batch with { Turns = [] },
+                    WorkerCheckpoints([], new(StringComparer.Ordinal), new(StringComparer.Ordinal)), sentAt, cancellationToken);
+                if (!rest.Landed) return rest;
+                var refusals = work.InlineRefusals is null ? new Dictionary<string, InlineRootResult>(StringComparer.Ordinal)
+                    : new Dictionary<string, InlineRootResult>(work.InlineRefusals, StringComparer.Ordinal);
+                foreach (var turn in work.Batch.Turns)
+                    refusals[turn.Instance] = new(InlineRootDisposition.Refused,
+                        RefusalReason: Kernel.Foundation.Contracts.RefusalReason.TargetMismatch);
+                return rest with { InlineRefusals = refusals };
+            }
+        }
+        else committed = await CommitAsync(work.Batch, work.Checkpoints, sentAt, cancellationToken);
         return committed.Landed && work.InlineRefusals is { Count: > 0 }
             ? committed with { InlineRefusals = work.InlineRefusals } : committed;
+    }
+
+    // Refused is true only when the protector answered false without asking for the write.
+    private async ValueTask<(Committed Result, bool Refused)> CommitSharedInlineAsync(CommitBatch batch, RootCheckpoints checkpoints,
+        long sentAt, CancellationToken token)
+    {
+        if (!postgres || !OwnedCommit || _inlineStarts?.AtomicPrimary is not { } protect ||
+            batch.Seen.Count != 0 || batch.Trial.Count != 0 || batch.Turns.Count != checkpoints.Commands.Count ||
+            checkpoints.Commands.Any(command => command is not InlineRootCheckpoint { SharedStart: not null }) ||
+            checkpoints.Publications.Count != 0)
+            throw RootShape();
+        StoreBatchRules.Validate(batch, deferUpdateAliases: true, deferInsertAliases: HasActorAliases, ownedSets: OwnedSetsAvailable,
+            supportsJobTrialClear: SupportsJobTrialClear, supportsDueBacklog: SupportsDueBacklog);
+        CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
+        CommitClockFacts.RejectUnsupported(batch);
+        var waits = Waits(batch);
+        var starts = checkpoints.Commands.Cast<InlineRootCheckpoint>().ToArray();
+        var offers = starts.Select(command => command.SharedStart!).ToArray();
+        Committed staged = new(false, 0, []);
+        var asked = false;
+        try
+        {
+            var accepted = await protect(offers, async (transaction, ct) =>
+            {
+                asked = true;
+                staged = await CommitOwnedAsync(batch, waits, sentAt, checkpoints, ct, transaction);
+                return staged.Landed;
+            }, () => !PastCommitStep(sentAt, batch) && starts.All(start => start.LeaseRemaining?.Invoke() > TimeSpan.Zero), token);
+            return accepted && staged.Landed ? (staged, false) : (new(false, 0, []), !accepted && !asked);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            throw Classify(error);
+        }
     }
 
     private async Task<(CommitBatch, RootCheckpoints, IReadOnlyDictionary<string, InlineRootResult>?)?> PrepareWorkerBatchAsync(
@@ -537,6 +593,11 @@ public sealed partial class EfStore
         var positions = batch.Fenced.ToDictionary(fence => fence.Partition, fence => fence.Position);
         var deferred = new HashSet<string>(StringComparer.Ordinal);
         Dictionary<string, InlineRootResult>? inlineRefusals = null;
+        var atomic = _inlineStarts?.AtomicPrimary is not null && batch.Seen.Count == 0 && batch.Trial.Count == 0 &&
+            batch.Turns is { Count: > 0 and <= 16 } &&
+            batch.Turns[0].RootCreator is InlineRootCreatorWitness { Creator.Start: { RequiresInlineCommit: true } sharedStart } &&
+            batch.Turns.All(turn => IsAtomicTerminalInline(turn) && turn.RootCreator is InlineRootCreatorWitness { Creator.Start: { RequiresInlineCommit: true } start } &&
+                start.Model == sharedStart.Model && start.Definition == sharedStart.Definition);
         foreach (var submitted in batch.Turns)
         {
             var creator = observed is not null ? (PostgresCreatorWitness)submitted.RootCreator! : null;
@@ -562,7 +623,7 @@ public sealed partial class EfStore
                     return worker < commit ? worker : commit;
                 }
                 var promotion = await PrepareInlineCheckpointAsync(scope, inline.Creator, turn, fence,
-                    installed.ReceiptWindow, installed.Protect, installed, inline, Remaining, cancellationToken);
+                    installed.ReceiptWindow, installed.Protect, installed, inline, Remaining, cancellationToken, atomic);
                 if (promotion is null)
                 {
                     (inlineRefusals ??= new(StringComparer.Ordinal)).Add(turn.Instance, new(InlineRootDisposition.Refused));

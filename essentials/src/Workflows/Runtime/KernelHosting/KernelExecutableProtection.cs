@@ -147,6 +147,10 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token, CancellationToken caller) =>
         ProtectAndCommitAsync([start], write, null, token, caller);
 
+    internal ValueTask<bool> ProtectInlineCommitAsync(IReadOnlyList<PendingRootStart> starts,
+        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token) =>
+        ProtectAndCommitAsync(starts, write, canCommit, token, token);
+
     private async ValueTask<bool> ProtectAndCommitAsync(IReadOnlyList<PendingRootStart> starts,
         Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool>? canCommit, CancellationToken token, CancellationToken caller)
     {
