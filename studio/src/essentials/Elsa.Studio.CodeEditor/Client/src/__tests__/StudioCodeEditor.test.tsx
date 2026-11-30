@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
@@ -54,6 +55,50 @@ describe("StudioCodeEditor", () => {
       }));
     } finally {
       unmount();
+    }
+  });
+
+  it("keeps the first text typed into a compact fallback while the rich editor is still loading", async () => {
+    let resolveEditor!: (editor: { default: typeof CodeMirrorStudioCodeEditor }) => void;
+    const loading = new Promise<{ default: typeof CodeMirrorStudioCodeEditor }>(resolve => { resolveEditor = resolve; });
+    const languageAdapter = { language: "javascript", displayName: "JavaScript", loadEditor: () => loading };
+    const changes: string[] = [];
+    // A real owner keeps the value in state and supplies document editing, as the workflow expression field does.
+    function Owner() {
+      const [value, setValue] = useState("");
+      const historyValue = useMemo(() => ({ source: value }), [value]);
+      return <StudioCodeEditor document={codeDocument({ value, uri: "elsa://compact-first-input.js" })} profile="compact"
+        ariaLabel="JavaScript expression" languageAdapter={languageAdapter}
+        documentEditing={{ historyValue, onController() {} }}
+        onChange={next => { changes.push(next.value); setValue(next.value); }} />;
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    flushSync(() => root.render(<Owner />));
+    try {
+      click(host.querySelector<HTMLButtonElement>(".studio-code-editor-preview")!);
+      fill(editorInput(host), "variables.conn");
+      expect(changes.at(-1)).toBe("variables.conn");
+      // Where focus is when the fallback leaves: a keystroke in a gap before CodeMirror focuses is lost (#5886).
+      const focusAtSwap: string[] = [];
+      const observer = new MutationObserver(() => {
+        if (focusAtSwap.length || host.querySelector(".studio-code-editor-input-compact")) return;
+        focusAtSwap.push(host.querySelector(".cm-editor")?.contains(document.activeElement) ? "editor" : document.activeElement?.tagName ?? "none");
+      });
+      observer.observe(host, { childList: true, subtree: true });
+
+      resolveEditor({ default: CodeMirrorStudioCodeEditor });
+      await waitFor(() => !!host.querySelector(".cm-content"));
+      const view = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
+      await waitFor(() => view.state.doc.toString() === "variables.conn");
+      observer.disconnect();
+      expect(focusAtSwap).toEqual(["editor"]);
+      expect(view.state.doc.toString()).toBe("variables.conn");
+      expect(changes.at(-1)).toBe("variables.conn");
+    } finally {
+      flushSync(() => root.unmount());
+      host.remove();
     }
   });
 

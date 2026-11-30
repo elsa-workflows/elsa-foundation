@@ -111,10 +111,37 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   }
 
   // Compact editor: the typed variable's members, each with its type and the declared-type note.
+  // Hold the rich editor chunk back, so the first text lands in the fallback textarea and is carried across the
+  // promotion to CodeMirror (#5886).
+  const richEditorChunk = /\/CodeMirrorStudioCodeEditor-[^/]*\.js(\?|$)/;
+  let releaseRichEditor!: () => void;
+  const richEditorHeld = new Promise<void>(resolve => { releaseRichEditor = resolve; });
+  await page.route(richEditorChunk, async route => { await richEditorHeld; await route.continue(); });
   await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
   const compact = page.getByRole("textbox", { name: "JavaScript expression", exact: true });
   await expect(compact).toBeFocused();
+  await expect(page.locator(".studio-code-editor-input-compact")).toBeFocused();
   await page.keyboard.insertText("variables.conn");
+  await expect(page.locator(".studio-code-editor-input-compact")).toHaveValue("variables.conn");
+  // Watch focus at the moment the fallback leaves the page: keystrokes in a gap before CodeMirror focuses are lost.
+  await page.evaluate(() => {
+    const field = document.querySelector(".studio-code-editor-input-compact")!.closest("[data-studio-code-editor]")!;
+    const record: string[] = [];
+    (window as unknown as { promotionFocus: string[] }).promotionFocus = record;
+    const observer = new MutationObserver(() => {
+      if (document.querySelector(".studio-code-editor-input-compact")) return;
+      const active = document.activeElement;
+      record.push(active && field.contains(active) ? "editor" : active?.tagName.toLowerCase() ?? "none");
+      observer.disconnect();
+    });
+    observer.observe(field, { childList: true, subtree: true });
+  });
+  releaseRichEditor();
+  await expect(page.locator(".cm-content")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { promotionFocus: string[] }).promotionFocus),
+    "Focus stays in the field when CodeMirror replaces the fallback").toEqual(["editor"]);
+  await page.unroute(richEditorChunk);
+  await expect(compact).toHaveText("variables.conn");
   await expect.poll(source).toBe("variables.conn");
   await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
   await page.keyboard.press(".");

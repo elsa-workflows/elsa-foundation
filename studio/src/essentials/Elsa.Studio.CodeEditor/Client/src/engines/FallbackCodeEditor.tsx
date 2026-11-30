@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ChangeEvent, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, type ChangeEvent, type KeyboardEvent } from "react";
 import type { StudioCodeEditorEngineProps } from "../types";
 
 /** A safe generic editor when a language module or rich editor chunk is unavailable. */
@@ -35,7 +35,8 @@ export function FallbackCodeEditor({
     };
   }, [fallbackSelection]);
 
-  useEffect(() => {
+  // Layout timing, like the rich editor's mount: the ready marker and focus change in the same commit as the swap.
+  useLayoutEffect(() => {
     const root = inputRef.current?.closest("[data-studio-code-editor]");
     root?.setAttribute("data-studio-code-editor-ready", "true");
     if (autoFocus) inputRef.current?.focus();
