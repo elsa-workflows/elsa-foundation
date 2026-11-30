@@ -26,7 +26,7 @@ When storage fails around COMMIT and the outcome cannot be read back within the 
 
 A workflow is eligible when its first burst has no effect outside the workflow and is statically known to end. The rule: at most 32 nodes, every activity type declares `[EffectFree]`, and every input is a literal of at most 4,096 characters. `Sequence`, `Parallel` and `WriteLine` declare it today. Loops, waits, output, scripts, expressions and anything that sends, publishes or calls out are not eligible. Any other workflow takes durable admission as before, and so does an eligible one when no owner in this host holds a partition with room: nothing has run at that point.
 
-A start on this route never waits in memory. A first burst that does not end is not kept by the owner, whatever its wait, and durable admission takes the start, so a timer of a Balanced workflow is always a row in the store.
+A start on this route never waits in memory. A first burst that does not end is not kept by the owner, whatever its wait, and durable admission takes the start, so a timer of such a start is always a row in the store before it fires.
 
 Outcomes of an eligible start:
 

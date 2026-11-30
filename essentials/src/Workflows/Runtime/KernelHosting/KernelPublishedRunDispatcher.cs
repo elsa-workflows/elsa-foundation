@@ -123,9 +123,11 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
 
     /// <summary>
     /// Whether the first burst may run on the local owner before the run is recorded. Every activity type declares
-    /// <see cref="Kernel.Native.EffectFreeAttribute"/> and every input is a short literal: the burst then ends Finished
-    /// with nothing sent, evaluates no expression, and can run a second time on durable admission without a difference
-    /// anyone outside can observe. Loops and anything that waits, sends or calls out are not declared and stay out.
+    /// <see cref="Kernel.Native.EffectFreeAttribute"/> and every input is a short literal: the burst sends nothing,
+    /// evaluates no expression, and can run a second time on durable admission without a difference anyone outside can
+    /// observe. It normally ends Finished. One that does not (a literal of the wrong kind faults) is not committed on
+    /// the owner and durable admission records it. Loops and anything that waits, sends or calls out are not declared
+    /// and stay out.
     /// </summary>
     internal static bool IsEffectFreeFirstBurst(Workflow workflow) =>
         workflow.Nodes.Count is > 0 and <= FirstBurstNodes && workflow.Nodes.Values.All(node =>

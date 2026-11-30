@@ -54,6 +54,9 @@ public sealed class KernelFirstBurstGateTests
         Assert.False(Admits(Wf.WriteLine("array", Binding.Literal(new JsonArray("a")))));
         Assert.True(Admits(Wf.WriteLine("long", new string('x', 4_096))));
         Assert.False(Admits(Wf.WriteLine("longer", new string('x', 4_097))));
+        // A literal that is not a string is measured by its JSON text.
+        Assert.True(Admits(Wf.WriteLine("number", Binding.Literal(JsonNode.Parse("1" + new string('0', 4_095))))));
+        Assert.False(Admits(Wf.WriteLine("long-number", Binding.Literal(JsonNode.Parse("1" + new string('0', 4_096))))));
     }
 
     [Fact]

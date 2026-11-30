@@ -14,6 +14,8 @@ public sealed class InputAttribute : Attribute;
 /// the burst that starts it, once its children have completed. A workflow made only of such activities with literal
 /// inputs ends in its first burst with nothing sent, and running that burst twice is harmless. A host may therefore run
 /// it before the run is recorded. Do not mark an activity that sends, publishes, calls out, schedules, loops or waits.
+/// This is narrower than <c>SideEffectProfile.ReplaySafe</c> on a designed activity, which also covers loops and
+/// branching and says nothing about waiting or about ending in one burst.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class EffectFreeAttribute : Attribute;
