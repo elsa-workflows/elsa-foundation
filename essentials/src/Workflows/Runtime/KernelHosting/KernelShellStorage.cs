@@ -491,8 +491,15 @@ internal abstract class KernelShellStorage
                 }
                 catch
                 {
-                    // Do not leave a part of the group owning partitions for a host that failed to start.
-                    foreach (var owner in started) await owner.StopAsync(CancellationToken.None);
+                    // Do not leave a part of the group owning partitions for a host that failed to start. The owner
+                    // that failed may have started in part, so it is stopped too. A failing stop must not hide the
+                    // start failure, and each stop is bounded.
+                    foreach (var owner in owners.Take(started.Count + 1))
+                    {
+                        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                        try { await owner.StopAsync(limit.Token); }
+                        catch (Exception) { }
+                    }
                     throw;
                 }
             }

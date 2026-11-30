@@ -528,9 +528,9 @@ public sealed partial class EfStore
                 if (!rest.Landed) return rest;
                 var refusals = work.InlineRefusals is null ? new Dictionary<string, InlineRootResult>(StringComparer.Ordinal)
                     : new Dictionary<string, InlineRootResult>(work.InlineRefusals, StringComparer.Ordinal);
+                // No reason is given: the protector's false does not say which of the causes above applied.
                 foreach (var turn in work.Batch.Turns)
-                    refusals[turn.Instance] = new(InlineRootDisposition.Refused,
-                        RefusalReason: Kernel.Foundation.Contracts.RefusalReason.TargetMismatch);
+                    refusals[turn.Instance] = new(InlineRootDisposition.Refused);
                 return rest with { InlineRefusals = refusals };
             }
         }
