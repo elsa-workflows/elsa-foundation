@@ -815,8 +815,11 @@ public sealed partial class KernelPublishedExecuteTests
                     """).SingleAsync(token), "The partition changed owner before the dead owner's lease ran out.");
                 await Task.Delay(100, token);
             }
+            // The run's own end time, taken from the database clock in its last commit, is not before that lease ran out.
             Assert.True(await runtime.Database.SqlQuery<bool>($"""
-                SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint >= {leaseUntil} AS "Value"
+                SELECT instance."FoundationTerminalAt" >= {leaseUntil} AS "Value" FROM "Instances" instance
+                JOIN "FoundationRootBirths" birth ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
+                WHERE birth."Reference" = {reference}
                 """).SingleAsync(token), "The run finished before the dead owner's lease ran out.");
             // Applied once by the new owner: a higher epoch, one more history row, revision 2, and no timer row left.
             Assert.Equal("2,2,0,true", await runtime.Database.SqlQuery<string>($"""
