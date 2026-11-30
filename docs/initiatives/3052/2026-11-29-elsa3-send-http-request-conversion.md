@@ -330,12 +330,16 @@ for other content types (for example `text/csv`) Elsa 3's `FileHttpContentParser
 `HttpFile`, and an empty body gave `null`. Decision 3 covers the Object capture only, so String captures stay refused
 until the spec decides them. The Object mapping differs when:
 
-- the response is not JSON (Elsa 3 gave the text or an `HttpFile`, or faulted for XML; Elsa 4's conversion faults);
+- the response is not JSON (Elsa 3 gave the text or an `HttpFile`, or faulted for XML; Elsa 4's conversion faults when
+  the body is not valid JSON);
+- the body is JSON but served under a non-JSON content type, or with none (Elsa 3 picked its parser by content type
+  and gave the text or an `HttpFile`; Elsa 4's conversion parses the body whatever the content type, so it captures
+  the parsed value without a fault);
 - the body is empty (Elsa 3 gave `null`; Elsa 4 gives `""`, and the `Json` conversion of `""` faults).
 
 **Decided (see Decisions): convert.** The options were to keep the refusal (strict reading), or convert with the `Json` conversion plus a behaviour warning
-("the response must be JSON; an empty or non-JSON response faults the capture in Elsa 4 where Elsa 3 gave null, the
-text or a file"). Argument for converting: an Object capture whose readers use fields only worked in Elsa 3 for JSON
+("the response must be JSON; an empty response or a body that is not valid JSON faults the capture in Elsa 4 where
+Elsa 3 gave null, the text or a file, and a JSON body under a non-JSON content type is now parsed"). Argument for converting: an Object capture whose readers use fields only worked in Elsa 3 for JSON
 responses, so the fault replaces a downstream failure. Argument against: the converter cannot see the readers, and an
 Elsa 3 workflow that tolerated `null` for `204 No Content` now faults.
 
@@ -498,8 +502,10 @@ shown, so the recommendation is the decision.
 2. **Item 2b, object content as JSON:** object `Content` with a JSON content type, bound through the `JsonString`
    conversion, counts as faithful: the same JSON value, though escaping may differ.
 3. **Item 6a, `ParsedContent`:** converts to a `ResponseBody` capture with a `Json` conversion, plus a behaviour
-   warning. The warning says plainly that an empty or non-JSON response now faults the capture, where Elsa 3 returned
-   `null` (empty body), the text (text responses, and XML only for String captures) or a file (other content types).
+   warning. The warning says plainly that an empty response or a body that is not valid JSON now faults the capture,
+   where Elsa 3 returned `null` (empty body), the text (text responses, and XML only for String captures) or a file
+   (other content types); and that a JSON body served under a non-JSON content type is now parsed, where Elsa 3 gave
+   the text or a file.
 4. **Item 8, `Authorization`:** split. A script value is folded into `RequestHeaders` (option A). A literal token is
    refused, with guidance to move the credential to an http connection (option B). The current behaviour, which drops
    the value with only a warning and loses the credentials, goes away. Item 9's warning follows: it is raised only
