@@ -81,7 +81,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
-        if (durableInline is not null && mode == PersistenceMode.Balanced && (firstTurnEligible ?? IsBoundedFirstTurn)(published.Workflow))
+        if (durableInline is not null && mode == PersistenceMode.Balanced && (firstTurnEligible ?? IsEffectFreeFirstBurst)(published.Workflow))
         {
             // The outer envelope selects execution on the local owner. The stamped workflow itself remains Balanced.
             var outcome = await durableInline(operationId, spec, published.Workflow, cancellationToken);
@@ -117,13 +117,30 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             WorkflowExecutableReferenceRejectionReason.NoLiveReference);
     }
 
-    // A static proof that the first turn ends Finished at revision 1 with nothing sent: the one shape the shared commit takes.
-    private static bool IsBoundedFirstTurn(Workflow workflow) =>
-        workflow.Nodes.Count is > 0 and <= 32 && workflow.Nodes.Values.All(node =>
-            node.Type == typeof(Kernel.Native.Sequence) && node.Inputs.Count == 0 ||
-            node.Type == typeof(Kernel.Native.WriteLine) && node.Children.Count == 0 &&
-            node.Inputs is { Count: 1 } && node.Inputs.GetValueOrDefault("Text") is LiteralBinding { Value: JsonValue value } &&
-            value.TryGetValue<string>(out var text) && text.Length <= 4_096);
+    private const int FirstBurstNodes = 32;
+    private const int FirstBurstLiteralLength = 4_096;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> EffectFreeTypes = new();
+
+    /// <summary>
+    /// Whether the first burst may run on the local owner before the run is recorded. Every activity type declares
+    /// <see cref="Kernel.Native.EffectFreeAttribute"/> and every input is a short literal: the burst sends nothing,
+    /// evaluates no expression, and can run a second time on durable admission without a difference anyone outside can
+    /// observe. It normally ends Finished. One that does not (a literal of the wrong kind faults) is not committed on
+    /// the owner and durable admission records it. Loops and anything that waits, sends or calls out are not declared
+    /// and stay out.
+    /// </summary>
+    internal static bool IsEffectFreeFirstBurst(Workflow workflow) =>
+        workflow.Nodes.Count is > 0 and <= FirstBurstNodes && workflow.Nodes.Values.All(node =>
+            EffectFreeTypes.GetOrAdd(node.Type, static type => type.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false)) &&
+            node.Inputs.Values.All(IsShortLiteral));
+
+    private static bool IsShortLiteral(Binding binding) => binding is LiteralBinding { Value: var literal } && literal switch
+    {
+        null => true,
+        JsonValue value when value.TryGetValue<string>(out var text) => text.Length <= FirstBurstLiteralLength,
+        JsonValue value => value.ToJsonString().Length <= FirstBurstLiteralLength,
+        _ => false
+    };
 
     internal static WorkflowExecutionStartDispatchResult Result(string operationId, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, Admission admission, DateTimeOffset recordedAt, string? refusal = null,

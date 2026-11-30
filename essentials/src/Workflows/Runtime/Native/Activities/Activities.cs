@@ -4,6 +4,7 @@ namespace Kernel.Native;
 
 // ---- primitives ------------------------------------------------------------------------------------------------------
 
+[EffectFree]
 public sealed class WriteLine : Activity
 {
     /// <summary>The fallback writer for standalone and prototype models without configured console output.</summary>

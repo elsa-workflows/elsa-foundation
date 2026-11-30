@@ -332,7 +332,9 @@ internal sealed partial class ActorAdapter
                     outcome.Held.Count == 0 && outcome.Consumed.TrueForAll(item => !item.Durable))
                     return outcome;
 
-                if (!ended && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
+                // A start that must commit with its first turn is durable work: it never waits in memory. A turn of
+                // such a start that did not end is sealed, and the store refuses it, so durable admission takes it.
+                if (!ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
                     (_roots?.SupportsInlineStarts != true || _turn.CanKeepInlineMailbox()))
                 {
                     _turn.WaitInMemory();
