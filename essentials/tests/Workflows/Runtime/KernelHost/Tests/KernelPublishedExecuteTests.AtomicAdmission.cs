@@ -245,7 +245,8 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     private static async Task<WebApplication> BuildAtomicHostAsync(string foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
-        bool firstTurn = false, int owners = 1)
+        bool firstTurn = false, int owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
+        Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -280,6 +281,22 @@ public sealed partial class KernelPublishedExecuteTests
         kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);
+        if (eligible is not null || inlineRoute is not null)
+        {
+            // The feature's own dispatcher, with the test's gate and a wrapper around the route to the local owner.
+            var registered = builder.Services.Last(item => item.ServiceType == typeof(IWorkflowExecutionStartService));
+            builder.Services.Remove(registered);
+            builder.Services.AddScoped<IWorkflowExecutionStartService>(services =>
+            {
+                var shell = services.GetRequiredService<KernelShellRuntime>();
+                StartPublishedInlineRun route = shell.StartDurableInlinePublishedAsync;
+                var dispatcher = new KernelPublishedRunDispatcher(services.GetRequiredService<IServiceScopeFactory>(),
+                    services.GetRequiredService<KernelServing>(), Scope, shell.StartPublishedAsync, null, fencesPublicationAtAdmission: true,
+                    inlineRoute?.Invoke(route) ?? route, eligible);
+                return new WorkflowExecutionStartService(dispatcher, services.GetRequiredService<IWorkflowExecutableStore>(),
+                    services.GetRequiredService<IHttpContextAccessor>(), services.GetRequiredService<NormalizedPrincipalValidator>());
+            });
+        }
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();

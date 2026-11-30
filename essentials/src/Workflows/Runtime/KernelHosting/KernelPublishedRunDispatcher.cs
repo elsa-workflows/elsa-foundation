@@ -25,7 +25,7 @@ internal delegate ValueTask<InlineStartOutcome> StartPublishedInlineRun(string o
 /// <summary>Admits ordinary published Execute requests through the installed actor foundation.</summary>
 internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, KernelServing serving, PersistenceScope persistence,
     StartPublishedKernelRun start, StartPublishedInlineRun? inline = null, bool fencesPublicationAtAdmission = false,
-    StartPublishedInlineRun? durableInline = null) : IWorkflowStartDispatcher
+    StartPublishedInlineRun? durableInline = null, Func<Workflow, bool>? firstTurnEligible = null) : IWorkflowStartDispatcher
 {
     public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
         WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
@@ -81,12 +81,14 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
-        if (durableInline is not null && mode == PersistenceMode.Balanced && IsBoundedFirstTurn(published.Workflow))
+        if (durableInline is not null && mode == PersistenceMode.Balanced && (firstTurnEligible ?? IsBoundedFirstTurn)(published.Workflow))
         {
             // The outer envelope selects execution on the local owner. The stamped workflow itself remains Balanced.
-            // Unavailable means nothing ran, so durable admission can still take the start.
             var outcome = await durableInline(operationId, spec, published.Workflow, cancellationToken);
-            if (outcome.Disposition != InlineStartDisposition.Unavailable)
+            // Unavailable: nothing ran. Refused: nothing was recorded, although the burst may have run. An eligible
+            // burst has no external effect, so durable admission takes the same operation: it records the run, answers
+            // Duplicate from the receipt of an earlier attempt, or refuses for a reason of its own.
+            if (outcome.Disposition is not (InlineStartDisposition.Unavailable or InlineStartDisposition.Refused))
                 return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
         var receipt = await start(operationId, spec, cancellationToken);

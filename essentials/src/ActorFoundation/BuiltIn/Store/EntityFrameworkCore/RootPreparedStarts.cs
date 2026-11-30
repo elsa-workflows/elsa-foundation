@@ -63,6 +63,8 @@ internal static class RootPreparedStarts
 
     // Ordinary ingress cannot submit this reserved id or win a protected operation's receipt.
     internal static string OneWayOperation(string operation) => "~prepared-start/1:" + FoundationRootCreator.OperationDigest(operation);
+    // The receipt key of a one-way start: the same value for durable admission and for a first turn committed inline.
+    internal static string OneWayOperationDigest(string operation) => FoundationRootCreator.OperationDigest(OneWayOperation(operation));
     internal static string InlineOperation(string operation) => FoundationInlineRetry.Operation(operation);
     internal static bool IsInlineOperation(string operation) => FoundationInlineRetry.IsOperation(operation);
 

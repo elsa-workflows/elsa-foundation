@@ -121,7 +121,10 @@ public sealed partial class EfStore
             turn.Instance != binding.Actor || birth != (binding.Tenant, creator.InboxKey) ||
             receiptWindow <= TimeSpan.Zero)
             throw RootShape();
-        if (spec.RequiresInlineCommit && !IsAtomicTerminalInline(turn))
+        // A start that must commit with its first turn has one form: the shared commit of a terminal turn. Any other
+        // outcome, or a batch the shared commit does not take, refuses it here. Its caller then admits the same
+        // operation durably, so the run is recorded and its receipt stays in the durable route's key space.
+        if (spec.RequiresInlineCommit && !(atomic && IsAtomicTerminalInline(turn)))
             return null;
         var parked = turn.FoundationInlinePark is not null;
         var ended = !parked && row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted);
@@ -200,8 +203,10 @@ public sealed partial class EfStore
                 witness is null || !IsAtomicTerminalInline(turn) || !ReferenceEquals(scope, installed.Scope))
                 throw RootShape();
             var cutoff = RootPreparedStarts.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            // The receipt is keyed like durable admission's, not like the inline creator, so both routes see each
+            // other's starts of one operation.
             stage = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor, fence.Partition,
-                FoundationRootCreator.OperationDigest(creator.Id), fingerprint, cutoff, tracksFirstRevision ? row.Revision : null);
+                spec.InlineCommitOperation!, fingerprint, cutoff, tracksFirstRevision ? row.Revision : null);
             offer = RootPreparedStarts.Offer(stage, spec, installed.Key);
             return new(journal, MakeCheckpoint(stage, offer, physical) with { SharedStart = offer });
         }

@@ -19,7 +19,10 @@ public sealed record StartSpec(string Model, string Definition, string? Input = 
     CreationStart? Creation = null, long ParentCreation = 0, TimeSpan? ShortWait = null)
 {
     internal string? FoundationInlineTenant { get; init; }
-    internal bool RequiresInlineCommit { get; init; }
+    // Set for a durable start whose first turn commits inline: the receipt key of the same operation on durable
+    // admission, so a repeated operation is recognised whichever route its attempts take.
+    internal string? InlineCommitOperation { get; init; }
+    internal bool RequiresInlineCommit => InlineCommitOperation is not null;
 }
 
 public sealed record SendOptions(TimeSpan? Delay = null, StartSpec? Start = null, long? TargetCreation = null, long? DueAt = null);
