@@ -42,7 +42,9 @@ public sealed partial class EfStore
 
     // The commit's own transaction, opened and pinned before the batch was prepared, so the preparation reads and the
     // commit share one pinned transaction.
-    private sealed record PinnedCommit(DbTransaction Transaction, uint? Marker);
+    // Release ends the transaction if it is still open and gives its connection back. A commit that fails or does not
+    // land calls it before the failure is handled, because that handling reads the fence on another connection.
+    private sealed record PinnedCommit(DbTransaction Transaction, uint? Marker, Func<ValueTask> Release);
 
     private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null,
         PinnedCommit? pinned = null)

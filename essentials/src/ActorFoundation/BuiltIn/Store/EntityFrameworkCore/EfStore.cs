@@ -900,29 +900,21 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         return waits;
     }
 
-    private static async Task RollBackAsync(System.Data.Common.DbTransaction transaction)
-    {
-        // A transaction that has completed has no connection.
-        if (transaction.Connection is null) return;
-        try { await transaction.RollbackAsync(CancellationToken.None); }
-        catch (Exception error) when (error is System.Data.Common.DbException or InvalidOperationException or IOException) { }
-    }
-
     private async Task<Committed> CommitOnceAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, bool careful, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, PinnedCommit? pinned = null)
     {
         if (OwnedCommit && pinned is not null)
         {
-            // The caller's transaction outlives this call. Roll it back at once when the commit fails, so the handling
-            // of the failure does not run beside an aborted transaction that still holds its locks.
+            // The caller's transaction outlives this call. Release it at once when the commit fails, so the handling of
+            // the failure does not run beside an aborted transaction that still holds its locks and its connection.
             try
             {
                 var committed = await CommitOwnedAsync(batch, waits, sentAt, root, cancellationToken, pinned: pinned);
-                if (!committed.Landed) await RollBackAsync(pinned.Transaction);
+                if (!committed.Landed) await pinned.Release();
                 return committed;
             }
             catch
             {
-                await RollBackAsync(pinned.Transaction);
+                await pinned.Release();
                 throw;
             }
         }

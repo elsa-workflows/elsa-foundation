@@ -112,7 +112,10 @@ public sealed partial class EfStore
             !TimedJob && JobCompletion is null && Inputs.Length > 0 &&
             Array.TrueForAll(Inputs, input => input.InboxKey is { Scope: -1, Match: null } && input.Kind is not (Kinds.Job or Kinds.Cascade)) &&
             (Recalls is null or { Length: 0 }) && (SettledJobs is null or { Length: 0 }) && OperatorSuspension is null &&
-            !OperatorTermination && ChildEffects is null && (Values is null or { Count: 0 });
+            !OperatorTermination && (Values is null or { Count: 0 }) &&
+            // A store that takes children attaches their descriptor to every turn. One with no child work only carries the
+            // registry, which the update writes as the separate statement does.
+            ChildEffects is null or { Starts.Length: 0, Inputs.Length: 0, Notice: null, Cascade: null, PendingBirths: null };
 
         // Settle, consume and update in one statement, after the exact revision is locked. The steps and their
         // predicates are those of the separate statements below; here one round trip carries them. The sub-statements
@@ -159,6 +162,7 @@ public sealed partial class EfStore
                     UPDATE "Instances" SET "State" = {family + State}, "FoundationHeader" = {Header}, "StateVersion" = {StateVersion}, /*root-wire*/
                         "Status" = {(int)Status}, "Revision" = {JournalRevision}, "FoundationWriteRevision" = {JournalRevision},
                         "Suspended" = {Current.Suspended}, "Jobs" = {jobs}, "NextJobGeneration" = {nextJobGeneration},
+                        "Children" = CASE WHEN {ChildEffects is not null} THEN {ChildEffects?.Children} ELSE "Children" END,
                         "FoundationTerminalRevision" = CASE WHEN {ended} THEN {JournalRevision} ELSE NULL END,
                         "FoundationTerminalAt" = CASE WHEN {ended} THEN /*clock*/ ELSE NULL END
                     WHERE "Id" = {Current.Actor.Id} AND "Partition" = {home} AND "FoundationTenant" = {Tenant}
@@ -186,7 +190,8 @@ public sealed partial class EfStore
                 System.Runtime.CompilerServices.FormattableStringFactory.Create(format, [.. arguments]), Wire))
                 .AsNoTracking().ToListAsync(cancellationToken);
             if (rows.Count == 0) return null;
-            return MatchesSettledInputs(db, rows, Reference, Current.Actor, Inputs.Select(input => input.InboxKey).ToArray(), Inputs, Issue);
+            return MatchesSettledInputs(db, rows, Reference, Current.Actor, Inputs.Select(input => input.InboxKey).ToArray(), Inputs, Issue) &&
+                (ChildEffects is null || await ChildEffects.BindAsync(db, Tenant, cancellationToken));
         }
     }
 

@@ -503,6 +503,19 @@ public sealed partial class EfStore
         // The fence rows are locked by the first write, after the reads.
         KernelDb? scope = null;
         IDbContextTransaction? opened = null;
+        // Disposing an open transaction rolls it back. A failure of this cleanup must not replace the failure that led
+        // to it, and a broken connection has already ended the transaction.
+        async ValueTask ReleaseAsync()
+        {
+            var (transaction, context) = (opened, scope);
+            (opened, scope) = (null, null);
+            try
+            {
+                if (transaction is not null) await transaction.DisposeAsync();
+                if (context is not null) await context.DisposeAsync();
+            }
+            catch (Exception error) when (error is System.Data.Common.DbException or InvalidOperationException or IOException) { }
+        }
         try
         {
             PinnedCommit? pinned = null;
@@ -517,7 +530,7 @@ public sealed partial class EfStore
                         // Starts of a shared commit write their history in steps of their own.
                         pinned = new(opened.GetDbTransaction(), await PostgresRootAdmission.PinRootCommitNamespaceAsync(scope,
                             scope.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null && !SharesCommit(turn)),
-                            cancellationToken));
+                            cancellationToken), ReleaseAsync);
                     }
                 }
                 prepared = await PrepareWorkerBatchAsync(roots, batch, promotions, sentAt, cancellationToken, pinned is null ? null : scope);
@@ -527,8 +540,9 @@ public sealed partial class EfStore
             catch (Exception error) when (error is not (OperationCanceledException or NotSupportedException) &&
                 Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
             {
-                // Preparation reads inputs before either transactional fence mode has run.
-                if (opened is not null) await RollBackAsync(opened.GetDbTransaction());
+                // Preparation reads inputs before either transactional fence mode has run. The fence is read on another
+                // connection, so this one is given back first.
+                await ReleaseAsync();
                 if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
                 if (ReferenceEquals(error, failure)) throw;
                 throw failure;
@@ -547,8 +561,7 @@ public sealed partial class EfStore
         finally
         {
             // Committed by the commit that joined it, or rolled back here.
-            if (opened is not null) await opened.DisposeAsync();
-            if (scope is not null) await scope.DisposeAsync();
+            await ReleaseAsync();
         }
     }
 
@@ -601,6 +614,8 @@ public sealed partial class EfStore
             var step = current with { Turns = otherTurns };
             landed = await CommitAsync(step, checkpoints with { Commands = others }, sentAt, token, pinned);
             if (!landed.Landed) return landed;
+            // The steps of starts use other connections. Give this one back before they begin.
+            if (pinned is not null) await pinned.Release();
             Keep(step, landed);
             // The store wrote no journal row for a retention delete it refused, so the fence did not move for it.
             current = After(current, step.WithoutActorJournals(landed.RetentionRefusals));
