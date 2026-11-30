@@ -43,8 +43,15 @@ the offline acceptance test to discover and execute a CLR activity:
 python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant essentials
 ```
 
+When replaying the saved recipe directly with `nuplane-image`, set
+`RestoreEnablePackagePruning=false` for `plan` and `build`. The helper sets this
+for you so the lock retains the dependencies Nuplane resolves offline.
+
 This candidate reads its shell configuration from `/app/profile/shells.json`.
 Mount a complete shell file at that path to override the baked defaults.
+The candidate discovers CLR activities from the first-party .NET 10 Elsa
+assemblies in lean Essentials. For recipes that add external CLR activity
+packages, use the standalone profile build described below.
 To test the candidate in GitHub Actions, manually dispatch **Docker Images**
 with **image_builder_essentials** and the exact SHA of the selected ref. Both
 native runners use the same local helper and upload the recipe, lock and smoke
