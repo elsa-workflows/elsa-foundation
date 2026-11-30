@@ -23,6 +23,40 @@ The default recipe is `essentials` on Linux ARM64. Select the release compositio
 
 For a demo, pass `--output-root` with an existing directory outside the checkout. The helper preserves its source snapshot, local feed, and locks there. You can load `demo.env` and replay the Docker builds using those inputs.
 
+### Try Essentials with Nuplane Image Builder
+
+Run the same helper with `--image-builder` to assemble lean Essentials with
+`nuplane-image`. This path needs Docker with Buildx and Docker API 1.49 or newer
+for platform-specific image inspection. The helper packs the source snapshot,
+builds its Foundation base, and saves `recipe.json` and `recipe.lock.json`
+alongside the shell settings in the lab directory. The recipe uses the lab's
+local feed and base image.
+
+```sh
+python3 tools/docker-profiles/local-server-profile.py --image-builder
+```
+
+The helper prints a command to load `demo.env`. After running that command, use
+the offline acceptance test to discover and execute a CLR activity:
+
+```sh
+python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant essentials
+```
+
+When replaying the saved recipe directly with `nuplane-image`, set
+`RestoreEnablePackagePruning=false` for `plan` and `build`. The helper sets this
+for you so the lock retains the dependencies Nuplane resolves offline.
+
+This candidate reads its shell configuration from `/app/profile/shells.json`.
+Mount a complete shell file at that path to override the baked defaults.
+The candidate discovers CLR activities from the first-party .NET 10 Elsa
+assemblies in lean Essentials. For recipes that add external CLR activity
+packages, use the standalone profile build described below.
+To test the candidate in GitHub Actions, manually dispatch **Docker Images**
+with **image_builder_essentials** and the exact SHA of the selected ref. Both
+native runners use the same local helper and upload the recipe, lock and smoke
+evidence.
+
 ## Use a released profile
 
 Select a published profile and set `ELSA_VERSION` to its release tag suffix, such as `4.0.0-preview.1234.1`. The same release pairs `elsaworkflows/elsa-foundation-host:$ELSA_VERSION` with `elsaworkflows/elsa-foundation-host:builder-$ELSA_VERSION`. Each Elsa NuGet package has its own version, selected by the builder's release plan.

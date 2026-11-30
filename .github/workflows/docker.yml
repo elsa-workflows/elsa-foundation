@@ -13,7 +13,8 @@ name: Docker Images
 # That tag is a build number and names no package version. The Elsa assemblies in every image
 # carry the versions the Packages workflow computes for the same commit (the versions job below).
 # Images are built only after a merge into main (once the Packages workflow completes for it) and on
-# manual dispatch for a commit on main (#2751). Pull requests build no image; until #2751 a PR that
+# manual dispatch for a commit on main (#2751). A separate manual Essentials candidate builds from
+# the selected workflow ref and does not publish. Pull requests build no image; until #2751 a PR that
 # changed a Dockerfile or another image input built both images without pushing. The cost is known:
 # a change that breaks an image build (a Dockerfile, Directory.Build.props, Directory.Packages.props,
 # the analyzers under essentials/build/Analyzers) is caught only by the post-merge build. #2087 is the
@@ -68,10 +69,8 @@ on:
     inputs:
       commit:
         description: >-
-          Commit SHA on main to build. Uses the latest successful push or manual Packages run for that
-          commit and refuses if there is none. Also refuses if main has since moved past that
-          commit, because the builder can only build the branch's current tip (see the header
-          comment above).
+          Exact commit SHA at the selected ref. Standard builds require main and a successful Packages
+          run for that commit. The Image Builder Essentials candidate accepts any selected ref.
         required: true
         type: string
       build_profiles:
@@ -84,6 +83,11 @@ on:
         required: false
         type: boolean
         default: false
+      image_builder_essentials:
+        description: Verify an Essentials candidate with Nuplane Image Builder from this checkout.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -92,12 +96,13 @@ permissions:
 concurrency:
   # Isolate manual profile releases so a newer main build cannot cancel a partially published release.
   # These runs only publish release-specific tags. Ineligible events also have their own group.
-  group: docker-image-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || (github.event.workflow_run.event != 'push' && github.event.workflow_run.event != 'workflow_dispatch')) && format('ineligible-{0}', github.run_id) || (inputs.build_profiles || inputs.publish_profiles) && format('profiles-{0}', github.run_id) || github.ref }}
+  group: docker-image-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || (github.event.workflow_run.event != 'push' && github.event.workflow_run.event != 'workflow_dispatch')) && format('ineligible-{0}', github.run_id) || (inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_essentials) && format('profiles-{0}', github.run_id) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   admission:
     name: Admit source event
+    if: github.event_name != 'workflow_dispatch' || !inputs.image_builder_essentials
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -111,6 +116,60 @@ jobs:
           WORKFLOW_RUN_EVENT: ${{ github.event.workflow_run.event }}
           WORKFLOW_RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         run: python3 tools/contributor-checkpoints/workflow_guards.py docker-admission
+
+  image-builder-essentials:
+    name: Verify Image Builder Essentials (${{ matrix.arch }})
+    if: github.event_name == 'workflow_dispatch' && inputs.image_builder_essentials
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Check the requested build
+        env:
+          REQUESTED_COMMIT: ${{ inputs.commit }}
+          LEGACY_PROFILES: ${{ inputs.build_profiles || inputs.publish_profiles }}
+        run: |
+          if [[ "$REQUESTED_COMMIT" != "$GITHUB_SHA" || "$LEGACY_PROFILES" == true ]]; then
+            echo "::error::Select the workflow ref's exact commit and use Image Builder Essentials by itself."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: docker/setup-docker-action@v5
+        with:
+          version: v28.5.2
+      - name: Build and verify an offline Essentials image
+        env:
+          ELSA_IMAGE_BUILDER_TARGET: linux/${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/profile-build" "$RUNNER_TEMP/profile-evidence"
+          python3 tools/docker-profiles/local-server-profile.py --image-builder --platform "$ELSA_IMAGE_BUILDER_TARGET" \
+            --output-root "$RUNNER_TEMP/profile-build" 2>&1 | tee "$RUNNER_TEMP/profile-evidence/build.log"
+          # shellcheck source=/dev/null
+          source "$RUNNER_TEMP"/profile-build/elsa-docker-profiles.*/demo.env
+          cp "$ELSA_PROFILE_DIR"/{recipe.json,recipe.lock.json,shells.json} "$RUNNER_TEMP/profile-evidence/"
+          python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant essentials --timeout 300 \
+            --log "$RUNNER_TEMP/profile-evidence/container.log" 2>&1 | tee "$RUNNER_TEMP/profile-evidence/smoke.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: image-builder-essentials-${{ matrix.arch }}
+          path: ${{ runner.temp }}/profile-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
 
   versions:
     name: Compute package versions
