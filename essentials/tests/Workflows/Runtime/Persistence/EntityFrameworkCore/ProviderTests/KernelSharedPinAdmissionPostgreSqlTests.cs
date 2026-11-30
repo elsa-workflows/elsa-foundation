@@ -138,11 +138,22 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
             Assert.Contains(IsolationLevel.Serializable, began.Levels);
             await AssertLandedAsync(pinned: 4, written: 3);
 
+            // Pins of two executables cannot share one root lock. They take the leased path and refuse on the
+            // publication, without an exception.
+            var before = _writes;
+            Assert.False(await pins.PinLockedAndAdmitAsync(
+                [Pin("mixed"), new(tenant, tenant.Value, "mixed-composed", composed.Identity, "issuance-mixed-composed")],
+                Definition, SlotName, source.SourceReferenceId, Matches,
+                (transaction, token) => WriteAsync(transaction, "mixed", true, token), null, CancellationToken.None, CancellationToken.None));
+            Assert.Equal(before, _writes);
+            await AssertLandedAsync(pinned: 4, written: 3);
+
             // Material replaced under the same artifact id: the proof remembered for the old bytes does not admit them.
             var swapped = Artifact("swapped");
             await material.SaveAsync(swapped);
             var swappedSource = await PublishAsync(swapped, "activation-s");
             RuntimeKernelExecutablePin Swapped(WorkflowExecutable executable) => new(tenant, tenant.Value, "swapped", executable.Identity, "issuance-swapped");
+            // This call only primes the cached proof: the root validates under its share lock, then the caller refuses.
             Assert.False(await pins.PinLockedAndAdmitAsync([Swapped(swapped)], "definition-swapped", SlotName, swappedSource.SourceReferenceId,
                 (_, _) => true, (transaction, token) => WriteAsync(transaction, "swapped", false, token), null, CancellationToken.None, CancellationToken.None));
             var collecting = Assert.IsType<WorkflowExecutableDeletionGuard>(await material.TryBeginDeletionAsync(swapped.Identity.ArtifactId,
