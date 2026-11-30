@@ -1415,3 +1415,8 @@ static Elsa.Workflows.Publishing.Core.Services.ExecutableActivityTemplateBehavio
 Elsa.Workflows.Publishing.Core.Models.CompiledStructureFields
 const Elsa.Workflows.Publishing.Core.Models.CompiledStructureFields.IterationValues = "iterationValues" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.DefinitionUnsupported = "definition_unsupported" -> string!
+Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException
+Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException.ExecutableNodeId.get -> string!
+Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException.TargetDefinitionId.get -> string!
+Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException.WorkflowExecutableTargetNotPublishedException(string! executableNodeId, string! targetDefinitionId, string! message) -> void
+static Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException.Find(System.Exception? exception) -> Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableTargetNotPublishedException?
