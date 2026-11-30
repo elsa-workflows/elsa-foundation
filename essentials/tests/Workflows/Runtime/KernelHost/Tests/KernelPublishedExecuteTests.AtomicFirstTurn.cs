@@ -150,7 +150,10 @@ public sealed partial class KernelPublishedExecuteTests
             while (committed < 4 * owners || await CommittingOwnersAsync() < owners)
             {
                 Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(30), "Not every owner committed an inline start.");
-                var next = await StartAsync(eligible, HttpStatusCode.OK);
+                // While several owners still divide the partitions, a start can lose its owner mid-turn. That answer is
+                // "outcome unknown", and such a start is not counted here.
+                var next = await StartAsync(eligible, HttpStatusCode.OK, HttpStatusCode.GatewayTimeout);
+                if (next.PersistenceOutcome == "Unknown") continue;
                 Assert.Equal("Committed", next.PersistenceOutcome);
                 Assert.Equal("Finished", next.ActorStatus);
                 Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
@@ -191,17 +194,17 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Null(edge.BeforeSlotLock);
             Assert.Equal(births, await BirthsAsync());
 
-            // The owner that refused keeps serving.
+            // The owner that refused keeps serving: it has not given up its generation, which would answer "unknown".
             for (var index = 0; index < 2 * owners; index++)
                 Assert.Equal("Committed", (await StartAsync(eligible, HttpStatusCode.OK)).PersistenceOutcome);
 
-            async Task<WorkflowExecutionStartDispatchView> StartAsync(WorkflowExecutable executable, HttpStatusCode expected)
+            async Task<WorkflowExecutionStartDispatchView> StartAsync(WorkflowExecutable executable, params HttpStatusCode[] expected)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{executable.Identity.ArtifactId}/execute")
                     { Content = JsonContent.Create(new { }) };
                 request.Headers.Add("X-Fixture-Subject", "accepted");
                 using var response = await http.SendAsync(request, token);
-                Assert.True(response.StatusCode == expected, $"Execute returned {response.StatusCode}: {await response.Content.ReadAsStringAsync(token)}");
+                Assert.True(expected.Contains(response.StatusCode), $"Execute returned {response.StatusCode}: {await response.Content.ReadAsStringAsync(token)}");
                 return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             }
 
