@@ -14,7 +14,7 @@ import { bracketMatching, ensureSyntaxTree, HighlightStyle, foldGutter, indentOn
 import { tags } from "@lezer/highlight";
 import { Compartment, EditorState, Prec, Transaction } from "@codemirror/state";
 import { EditorView, type ViewUpdate, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, type KeyBinding } from "@codemirror/view";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useLayoutEffect } from "react";
 import { applyCodeMirrorDiagnostics } from "./codeMirrorDiagnostics";
 import { markCodeEditorReady } from "./markCodeEditorReady";
 import {
@@ -81,6 +81,10 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
   const viewRef = useRef<EditorView | undefined>(undefined);
   const entryRef = useRef<CodeMirrorSessionEntry | undefined>(undefined);
   const controllerRef = useRef<ReturnType<typeof createEditingController> | undefined>(undefined);
+  // The providers a mounted view was built with. The provider effect reacts only to a change from these.
+  const mountedProvidersRef = useRef<unknown[] | undefined>(undefined);
+  const providersRef = useRef<unknown[]>([]);
+  providersRef.current = [props.completionProvider, props.completions, props.hoverProvider, props.signatureProvider];
 
   const entry = resolveEntry(props);
   entry.runtime.props = props;
@@ -88,7 +92,9 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
   // These props describe the entry at this revision. A local edit after this render makes them older than the view.
   const renderedRevision = entry.revision;
 
-  useEffect(() => {
+  // Layout timing: the view mounts and takes focus in the same commit that removes a focused loading fallback, so no
+  // keystroke can land on the page in between (#5886).
+  useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const root = container.closest("[data-studio-code-editor]");
@@ -110,6 +116,8 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
       effects: entry.presentation.reconfigure(presentationExtensions(props.profile))
     });
     if (props.autoFocus) view.focus();
+    mountedProvidersRef.current = providersRef.current;
+    if (view.hasFocus) keepCaretInEditorView(view);
     const generation = authorizationGeneration;
     const controller = createEditingController(view, entry, generation);
     controllerRef.current = controller;
@@ -184,6 +192,11 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
     const view = viewRef.current;
     const runtime = entryRef.current?.runtime;
     if (!view || !runtime) return;
+    // A view just mounted with these providers: nothing to refresh, and closing here would drop a request the author
+    // started in the meantime.
+    const mounted = mountedProvidersRef.current, providers = providersRef.current;
+    if (mounted && mounted.length === providers.length && mounted.every((provider, index) => provider === providers[index])) return;
+    mountedProvidersRef.current = providers;
     const wasExplicit = runtime.explicitCompletion;
     const wasCompleting = closeCompletion(view);
     // Signature help is selection-driven. Re-dispatch the current selection when a delayed
