@@ -235,7 +235,7 @@ public sealed partial class EfStore
             {
                 // A count that did not match while every fence held, in an owned batch with bound keys: a key outside the
                 // fenced set is refused as definite, as the in-memory store refuses it; anything else is "not landed".
-                if (!result.FenceHeld || !marked) return new Committed(false, 0, []);     // disposing the transaction rolls it back
+                if (!result.FenceHeld || !marked) return new Committed(false, 0, []);     // disposing the transaction rolls it back, or the caller that pinned it does
                 await transaction.RollbackAsync(cancellationToken);
                 if (await OutsideAsync(db, batch, epochs.Keys, cancellationToken)) throw new OutsideFencedSet("a mark, consume or done names a message outside the batch's fenced partitions");
                 return new Committed(false, 0, []);
@@ -272,7 +272,7 @@ public sealed partial class EfStore
                 await RootEventAdmission.PublishAuthoredAsync(db, publications.Select(publication => publication.Event).ToArray(),
                     now, bindEventSource, cancellationToken);
         }
-        if (PastCommitStep(sentAt, batch)) return new Committed(false, 0, []);      // disposing the transaction rolls it back
+        if (PastCommitStep(sentAt, batch)) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, seqs)
         {

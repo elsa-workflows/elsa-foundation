@@ -508,14 +508,16 @@ public sealed partial class EfStore
             PinnedCommit? pinned = null;
             try
             {
-                if (OwnedCommit && PreparesByReading(roots, batch))
+                if (OwnedCommit && PreparesInCommit(roots, batch))
                 {
                     scope = create();
-                    if (scope.RequiresPinnedRootNamespace && (scope.UsesRootParkOpening || scope.UsesRootRetirement))
+                    if (scope.RequiresPinnedRootNamespace)
                     {
                         opened = await scope.Database.BeginTransactionAsync(cancellationToken);
+                        // Starts of a shared commit write their history in steps of their own.
                         pinned = new(opened.GetDbTransaction(), await PostgresRootAdmission.PinRootCommitNamespaceAsync(scope,
-                            scope.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null), cancellationToken));
+                            scope.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null && !SharesCommit(turn)),
+                            cancellationToken));
                     }
                 }
                 prepared = await PrepareWorkerBatchAsync(roots, batch, promotions, sentAt, cancellationToken, pinned is null ? null : scope);
@@ -561,6 +563,11 @@ public sealed partial class EfStore
         postgres && roots.Discover && roots.KeepsParkInputs && RootsFromCreatorWitnesses(roots, batch) is null &&
         batch.Turns.Any(turn => !SharesCommit(turn)) &&
         batch.Turns.All(turn => SharesCommit(turn) || IsOrdinaryFirstTurn(turn) || IsOrdinaryContinuation(turn));
+
+    // The same, and no turn starts a child. A child's birth is protected by a host callback between preparation and the
+    // commit, and no Foundation transaction may be open across that callback.
+    private bool PreparesInCommit(WorkerRoots roots, CommitBatch batch) =>
+        PreparesByReading(roots, batch) && batch.Turns.All(turn => turn.FoundationRootChildSends is null or { Count: 0 });
 
     // How many starts one shared commit takes. A larger group of one publication commits in several.
     private const int SharedCommitStarts = 16;

@@ -109,9 +109,10 @@ public sealed partial class EfStore
         // The common continuation: a running root that takes its own timers or sends and nothing else. No job, child,
         // value, recall, operator command or suspension is involved.
         private bool ConsumesOnlyOwnInputs => Issue is not null && Current is { Suspended: false, Actor.Creation: 1 } && !WithheldInputs &&
-            !TimedJob && JobCompletion is null && Inputs.Length > 0 && Array.TrueForAll(Inputs, input => input.InboxKey is { Scope: -1, Match: null }) &&
-            Recalls is null or { Length: 0 } && SettledJobs is null or { Length: 0 } && OperatorSuspension is null &&
-            !OperatorTermination && ChildEffects is null && Values is null or { Count: 0 };
+            !TimedJob && JobCompletion is null && Inputs.Length > 0 &&
+            Array.TrueForAll(Inputs, input => input.InboxKey is { Scope: -1, Match: null } && input.Kind is not (Kinds.Job or Kinds.Cascade)) &&
+            (Recalls is null or { Length: 0 }) && (SettledJobs is null or { Length: 0 }) && OperatorSuspension is null &&
+            !OperatorTermination && ChildEffects is null && (Values is null or { Count: 0 });
 
         // Settle, consume and update in one statement, after the exact revision is locked. The steps and their
         // predicates are those of the separate statements below; here one round trip carries them. The sub-statements
@@ -119,9 +120,11 @@ public sealed partial class EfStore
         // from the locked prefix, and the update counts what the delete returned. The statement
         // returns the settled rows only when the update applied, which needs every input consumed and, for a root that
         // ends, no other timer of this creation left. The envelopes are compared in the process afterwards; a
-        // difference fails the bind and the transaction rolls back. Null means the statement did not apply: the
-        // separate statements then decide. They find either a root with timers left to clear, which this statement
-        // did not touch, or inputs that are not the expected ones, and fail.
+        // difference fails the bind. The caller must then roll the transaction back, as for any bind that fails,
+        // because this statement has applied. Null means the statement did not apply: the separate statements then
+        // decide. They find either a root with timers left to clear, which this statement did not touch, or inputs
+        // that are not the expected ones, and fail. In the second case this statement may have deleted some of the
+        // rows already, which the failing bind rolls back as well.
         private async Task<bool?> BindOwnInputsAsync(KernelDb db, string family, int home, string? jobs, long? nextJobGeneration,
             bool ended, CancellationToken cancellationToken)
         {
@@ -150,6 +153,7 @@ public sealed partial class EfStore
                         AND s."Id" = d."Id" AND s."InboxScope" = d."InboxScope"
                         AND d."Target" = {Current.Actor.Id} AND d."Partition" = {home} AND NOT d."Done" AND d."EventMatch" IS NULL
                         AND d."KeepUntil" IS NULL AND NOT EXISTS (SELECT 1 FROM residual)
+                        AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {Current.Actor.Id}))
                     RETURNING d."Id"
                 ), updated AS (
                     UPDATE "Instances" SET "State" = {family + State}, "FoundationHeader" = {Header}, "StateVersion" = {StateVersion}, /*root-wire*/
