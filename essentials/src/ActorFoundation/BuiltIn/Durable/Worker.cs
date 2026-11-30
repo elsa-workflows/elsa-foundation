@@ -3944,6 +3944,13 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 _woken = true;
             }
         }
+        if (unit.FoundationRootChildSends is { Count: > 0 } childSends && childSends.Any(message => Holds(message.Target.Partition)))
+        {
+            // The store wrote these child starts, inputs and completion notices unseen; their recipients read them by poll.
+            // When a recipient is in this owner's set, read them at the next pass, and until then hand nothing over (F1).
+            _caughtUp = false;
+            _woken = true;
+        }
         if (unit.Slot is { CurrentRow.Status: InstanceStatus.Faulted } restored && unit.Row is { Status: InstanceStatus.Running } recovered &&
             unit.Consumed is [{ Message.Operator: { RootParkMark: not null } recover }])
         {
