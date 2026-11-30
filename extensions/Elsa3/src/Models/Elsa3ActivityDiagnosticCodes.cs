@@ -187,6 +187,12 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string HttpParsedContentJson = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON";
 
+    /// <summary>
+    /// SendHttpRequest Content computed by JavaScript with a text or XML content type: a string is sent as is; any other
+    /// value faults the step at run time, where Elsa 3 sent its .NET text or XML (spec 1250 FR-011a).
+    /// </summary>
+    public const string HttpContentTextOnly = "ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY";
+
     /// <summary>While.Condition is re-read only from persisted state.</summary>
     public const string WhilePersistedCondition = "ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION";
 

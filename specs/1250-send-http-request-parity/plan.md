@@ -75,21 +75,17 @@ untyped variable), and narrow two warnings.
 
 ### Part 2 — request body (FR-008 … FR-013)
 
-`HttpRequestContent` in `CheckFocusedContract`:
+`HttpRequestContent` in `CheckFocusedContract` (`CheckHttpRequestContent`). Elsa 3 stored every Content as `Object`, so the
+declared type is not read; the literal content type picks Elsa 3's writer by exact media type:
 
-- literal (empty included) → carry;
-- Liquid, or JavaScript declared `String` → carry;
-- Variable expression → carry when the declared type is `String`; otherwise refuse (FR-013 Variable line);
-- `Byte[]`/`Stream` declaration → refuse (binary line);
-- otherwise (JavaScript or Object declared non-text): read the literal `ContentType`:
-  - computed (non-literal) → refuse (computed line);
-  - its media type is form → form line; `application/octet-stream` → binary line; `text/plain`, `text/html`,
-    `text/richtext`, `application/xml`, `text/xml`, `application/soap+xml` → text/XML line (the exact lists of Elsa 3's
-    writers);
-  - anything else (JSON writer, also the fallback) → JavaScript: wrap as String
-    `(() => { const $elsa3Content = (() => { <body> })(); return $elsa3Content === undefined || $elsa3Content === null || typeof $elsa3Content === 'string' ? $elsa3Content : JSON.stringify($elsa3Content); })()`;
-    Object expression: literal String holding the compact JSON of its value (a JSON string value: its text, as Elsa 3's
-    JSON writer sent a string as is).
+- literal (empty included) and Liquid -> carry; a Variable of a String workflow variable -> carry, otherwise refuse;
+- computed content type -> refuse; form or `application/octet-stream` -> refuse with their guidance;
+- an `Object` expression -> literal String holding the authored text (blank: typed null, no body);
+- JavaScript for the JSON writer (also the fallback) -> String script: a string as is, null/undefined no body, else
+  `JSON.stringify`;
+- JavaScript for the text or XML writer (`text/plain`, `text/html`, `text/richtext`, `application/xml`, `text/xml`,
+  `application/soap+xml`) -> String script: a string as is, null/undefined no body, else `throw` naming node, content type
+  and kind; warning `ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY` (FR-011a).
 - The absent/blank/null `ContentType` rules stay as they are.
 
 ### Part 3 — response reading (FR-014 … FR-018)

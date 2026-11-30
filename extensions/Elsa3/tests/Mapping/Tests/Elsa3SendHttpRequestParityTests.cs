@@ -217,15 +217,30 @@ public sealed class Elsa3SendHttpRequestParityTests
     [Theory]
     [InlineData("application/x-www-form-urlencoded", "encodeURIComponent")]
     [InlineData("application/octet-stream", "sends text only")]
-    [InlineData("text/plain", "set ContentType to application/json")]
-    [InlineData("application/xml", "set ContentType to application/json")]
-    public async Task Script_content_another_writer_handled_is_refused_with_its_guidance(string contentType, string guidance)
+    public async Task Script_content_for_the_form_or_binary_writer_is_refused_with_its_guidance(string contentType, string guidance)
     {
         var result = await ConvertAsync(("content", Expression("JavaScript", "return { sku: 'ACME-1' };", "Object")), ("contentType", Literal(contentType)));
 
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
         Assert.Contains(guidance, error.Message + " " + error.Guidance);
+    }
+
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("application/xml")]
+    public async Task Script_content_for_the_text_or_XML_writer_sends_text_and_checks_the_rest_at_run_time(string contentType)
+    {
+        var result = await ConvertAsync(("content", Expression("JavaScript", "return 'Hello ' + 'Acme';", "Object")), ("contentType", Literal(contentType)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var source = Source(Input(Call(result), "Content"));
+        Assert.Contains("return 'Hello ' + 'Acme';", source);
+        Assert.Contains("typeof $elsa3Content === 'string') return $elsa3Content;", source);
+        Assert.Contains("throw new Error(", source);
+        Assert.Contains("with content type ", source);
+        Assert.Contains(contentType, source);
+        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpContentTextOnly);
     }
 
     [Fact]

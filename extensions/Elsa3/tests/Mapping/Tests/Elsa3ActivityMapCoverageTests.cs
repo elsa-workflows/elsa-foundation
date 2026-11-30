@@ -371,7 +371,9 @@ public sealed class Elsa3ActivityMapCoverageTests
             // value-flow lowering raises the third for a ParsedContent capture.
             Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection,
             Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
-            Elsa3ActivityDiagnosticCodes.HttpParsedContentJson
+            Elsa3ActivityDiagnosticCodes.HttpParsedContentJson,
+            // Spec 1250 FR-011a: the member pass raises it for JavaScript content with a text or XML content type.
+            Elsa3ActivityDiagnosticCodes.HttpContentTextOnly
         ];
 
         Assert.All(declared, code => Assert.Contains(code, codes));

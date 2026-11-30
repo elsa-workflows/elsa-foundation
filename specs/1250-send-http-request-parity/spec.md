@@ -52,10 +52,16 @@ What Elsa 3 (3.6.3, `SendHttpRequestBase.PrepareRequest`) does:
    `DisableAuthorizationHeaderValidation` is true. A blank value adds nothing.
 2. Each `RequestHeaders` entry is added with `Headers.Add(name, values)`. The value may be a string-array map, a string
    map or an object map (a script declared `Object`); a string value counts as one value.
-3. A body is sent when `ContentType` and `Content` are both non-null, including empty text. The content type picks the
-   writer: JSON (`application/json`, `text/json`, and any type no other writer claims) sends a string as is and
-   serializes any other value as JSON; text (`text/plain`, `text/html`, `text/richtext`) sends `ToString()`; XML
-   serializes with `XmlSerializer`; form builds form fields from the object; `application/octet-stream` sends bytes.
+3. A body is sent when `ContentType` and `Content` are both non-null, including empty text. `Content` is
+   `Input<object?>`, and Elsa 3 stores every input with its own declared type (`InputJsonConverter.Write` writes
+   `TypeName = Input<T>.Type`), so a Content's `typeName` is always `Object` and says nothing about the value; the
+   evaluated value is used as it is (an `Object` expression evaluates to its authored text for an `object` input). The
+   content type alone picks the writer, by exact (case-sensitive) media type (`SelectContentWriter`): JSON
+   (`application/json`, `text/json`, and any type no other writer claims) sends a string as is and serializes any other
+   value as JSON; text (`text/plain`, `text/html`, `text/richtext`) sends a string as is and anything else as
+   `ToString()`; XML (`application/xml`, `text/xml`, `application/soap+xml`) sends a string as is and anything else as
+   `XmlSerializer` output; form builds form fields from an object and faults on text; `application/octet-stream` sends
+   bytes.
 4. `ParsedContent` is the response body parsed by the response content type: JSON is parsed into an object for an
    `Object` capture (text for a `String` capture), XML and text stay text, other types become a file, an empty body is
    `null`.
@@ -102,14 +108,17 @@ compare the received body with Elsa 3's.
 
 **Acceptance Scenarios**:
 
-1. **Given** computed String content (a JavaScript declared `String`, or a Liquid template) that evaluates to empty text,
-   **When** converted and run, **Then** an empty body is sent with the authored content type, as Elsa 3 did.
-2. **Given** JavaScript content declared `Object` (or another non-text type) with a literal JSON content type, **When**
-   it returns an object, **Then** the converted request sends that object as JSON; **When** it returns a string,
-   **Then** it sends the string as is; **When** it returns null or nothing, **Then** no body is sent.
-3. **Given** object content with a form, XML, text or binary content type, or with a computed content type, **When**
-   converted, **Then** the conversion is refused with guidance specific to that case.
-4. **Given** literal empty content with a content type, **When** converted, **Then** it converts and sends an empty body.
+1. **Given** computed content that evaluates to empty text, **When** converted and run, **Then** an empty body is sent
+   with the authored content type, as Elsa 3 did.
+2. **Given** JavaScript content with a literal content type Elsa 3's JSON writer handled, **When** it returns an object,
+   **Then** the converted request sends that object as JSON; **When** it returns a string, **Then** it sends the string
+   as is; **When** it returns null or nothing, **Then** no body is sent.
+3. **Given** JavaScript content with a text or XML content type, **When** it returns a string, **Then** the string is
+   sent as is; **When** it returns any other value, **Then** the step faults at run time with a message naming the node,
+   the content type and the value's kind, and the conversion raises a warning saying so.
+4. **Given** computed content with a form or binary content type, or with a computed content type, **When** converted,
+   **Then** the conversion is refused with guidance specific to that case.
+5. **Given** literal empty content with a content type, **When** converted, **Then** it converts and sends an empty body.
 
 ---
 
@@ -170,8 +179,9 @@ actually differs.
   does this.
 - Object content returning a `Date`: Elsa 4 sends JavaScript's ISO text; Elsa 3 sent .NET's round-trip text. Same
   instant, possibly different digits. Accepted under decision 2 ("same JSON value").
-- Object content from a Variable expression: refused with guidance to read the variable in a JavaScript expression (the
-  converter cannot tell whether the variable holds text, which Elsa 3 sent as is, or an object).
+- Content from a Variable expression: carried when the variable is a String workflow variable; otherwise refused with
+  guidance to read the variable in a JavaScript expression (the converter cannot tell whether the variable holds text,
+  which Elsa 3 sent as is, or an object).
 - `ParsedContent` captured into a container (non-workflow) variable: unchanged (`OutputNotRepresentable`).
 
 ## Requirements
@@ -208,22 +218,25 @@ actually differs.
 - **FR-008** (Elsa 4): `SendHttpRequest` sends a body whenever `Content` is not null, empty text included, with the
   content type (default `text/plain`).
 - **FR-009** (converter): literal empty `Content` converts (it is no longer refused).
-- **FR-010** (converter): computed `Content` declared `String` (JavaScript, Variable of a String variable) and Liquid
-  content are carried unchanged, whatever the content type.
-- **FR-011** (converter): JavaScript `Content` declared any other non-binary type, with a literal `ContentType` that
-  Elsa 3's JSON writer handles (`application/json`, `text/json`, a `+json` type, or any media type no other Elsa 3 writer
-  claims), converts to a String JavaScript expression that returns the script's value unchanged when it is a string,
-  null or undefined, and its JSON text otherwise.
-- **FR-012** (converter): an `Object`-expression `Content` (static JSON) with such a content type converts to literal
-  text holding that JSON value.
-- **FR-013** (converter): object content that cannot convert is refused with one of these guidance lines:
-  - form (`application/x-www-form-urlencoded`): build the form body in the script, for example
-    `return 'sku=' + encodeURIComponent(sku) + '&qty=2';`, declare it String, and keep the content type;
-  - binary (`application/octet-stream`, or a `Byte[]`/`Stream` declaration): Elsa 4's Send HTTP Request sends text only;
-    redesign the step;
-  - text or XML: return the text the receiver expects from the script and declare it String;
-  - computed content type: set a literal content type, or return a string declared String;
-  - Variable expression: read the variable in a JavaScript expression.
+- **FR-010** (converter): Liquid content (always text) and a Variable reading a String workflow variable are carried
+  unchanged, whatever the content type. The declared `typeName` is not used: Elsa 3 always stored `Object`.
+- **FR-011** (converter): JavaScript `Content` with a literal `ContentType` that Elsa 3's JSON writer handles
+  (`application/json`, `text/json`, or any media type no other Elsa 3 writer claims, matched case-sensitively) converts
+  to a String JavaScript expression that returns the script's value unchanged when it is a string, null or undefined,
+  and its JSON text otherwise.
+- **FR-011a** (converter, coordinator decision 2026-11-30, option A): JavaScript `Content` with a text or XML content
+  type converts to a String JavaScript expression that returns a string unchanged and null or undefined as no body, and
+  throws for any other value with a message naming the node, the content type and the value's kind (never the value).
+  The conversion raises `ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY`. Exact for text; where Elsa 3 sent .NET text (a type
+  name, `True`, a culture-formatted number), Elsa 4 fails loudly, the run-time check spec 1248 uses.
+- **FR-012** (converter): an `Object`-expression `Content` with a JSON, text or XML content type converts to literal text
+  holding the authored text unchanged (Elsa 3 evaluated it to that text and sent it as is); a blank one sends no body.
+- **FR-013** (converter): computed content that cannot convert is refused with one of these guidance lines:
+  - form (`application/x-www-form-urlencoded`): rebuild the request after conversion, computing the form body as text,
+    for example `'sku=' + encodeURIComponent(sku) + '&qty=2'`, and keep the content type;
+  - binary (`application/octet-stream`): Elsa 4's Send HTTP Request sends text only; redesign the step;
+  - computed content type: set a literal content type;
+  - Variable expression of a non-String or unknown variable: read the variable in a JavaScript expression.
 
 **Part 3 — response reading and outcome warning**
 
@@ -264,8 +277,8 @@ actually differs.
   findings on Send HTTP Request nodes drop to zero except for Liquid/Variable maps combined with an authorization (FR-004).
 - **SC-002**: no converted Send HTTP Request loses an Elsa 3 `Authorization` value silently: every node with one either
   folds it or is refused.
-- **SC-003**: the "Content must be a known literal" refusals drop to the form, binary, text/XML-object, computed-type and
-  Variable-object cases of FR-013.
+- **SC-003**: the "Content must be a known literal" refusals drop to the form, binary, computed-type and Variable cases of
+  FR-013.
 - **SC-004**: `ParsedContent` refusals drop to captures into variables that are neither `Object`/untyped nor `String`.
 - **SC-005**: the two narrowed warnings appear only on nodes matching FR-007 and FR-018.
 - **SC-006**: an integration test shows, for each converted shape (headers with several values, folded authorization,

@@ -232,14 +232,19 @@ internal sealed partial class Elsa3ActivityNormalizer
             return Outside($"is a '{syntax}' expression, which the conversion cannot carry as request text",
                 "Compute Content in a JavaScript expression, or set it to literal text, before converting.");
 
-        if (writer != Elsa3ContentWriter.Json)
-            return Outside("is computed by JavaScript with a text or XML content type; Elsa 3 sent a string as is but wrote any other value as .NET text or XML, and the conversion cannot tell which the script returns",
-                "If the script returns JSON, set ContentType to application/json before converting; otherwise rebuild the request after conversion.");
-
         if (!Elsa3JavaScriptBodies.TryReturningBody(expression.GetString() ?? string.Empty, out var body, out var reason))
-            return Outside($"is a JavaScript expression that {reason}, so its value cannot be written as JSON text",
+            return Outside($"is a JavaScript expression that {reason}, so its value cannot be sent as Elsa 3 sent it",
                 "End the script with the value to send, or a return statement, before converting.");
-        return Elsa3TypedValues.CreateExpression("String", "JavaScript", JsonContentScript(body!));
+        if (writer == Elsa3ContentWriter.Json)
+            return Elsa3TypedValues.CreateExpression("String", "JavaScript", JsonContentScript(body!));
+
+        // Spec 1250 FR-011a: the text and XML writers sent a string as is and anything else as .NET text or XML, which
+        // Elsa 4 cannot reproduce; a string converts exactly, any other value faults the step at run time.
+        context.Warning(HttpContentTextOnly,
+            $"Input '{property}' is computed by JavaScript with a text or XML content type. A string is sent as it is and null sends no body, as in Elsa 3; any other value faults the step at run time, where Elsa 3 sent its .NET text or XML (such as an object's type name or True).",
+            "No action is needed when the script always returns text. Otherwise return the text the receiver expects.",
+            property);
+        return Elsa3TypedValues.CreateExpression("String", "JavaScript", TextContentScript(body!, NodeName(context), mediaTypeText.Trim()));
 
         JsonElement? Outside(string reason, string guidance)
         {
@@ -247,6 +252,23 @@ internal sealed partial class Elsa3ActivityNormalizer
             return null;
         }
     }
+
+    /// <summary>
+    /// Spec 1250 FR-011a: the content script for Elsa 3's text and XML writers: a string as is, null or undefined as no body,
+    /// any other value a run-time fault that names the node, the content type and the value's kind, never the value.
+    /// </summary>
+    internal static string TextContentScript(string body, string nodeName, string contentType)
+    {
+        // JavaScript string literals of the message's parts; the serializer escapes any quote or line break.
+        var prefix = JsonSerializer.Serialize($"Send HTTP Request '{nodeName}' with content type '{contentType}' computed Content that is ");
+        var suffix = JsonSerializer.Serialize(", not text. Elsa 3 sent such a value as its .NET text or XML; return the text to send.");
+        return "(() => {\n  const $elsa3Content = (() => {\n" + body + "\n  })();\n" +
+               "  if ($elsa3Content === undefined || $elsa3Content === null || typeof $elsa3Content === 'string') return $elsa3Content;\n" +
+               "  throw new Error(" + prefix + " + (Array.isArray($elsa3Content) ? 'an array' : 'of type ' + typeof $elsa3Content) + " + suffix + ");\n})()";
+    }
+
+    private static string NodeName(Elsa3RewriteContext context) =>
+        string.IsNullOrWhiteSpace(context.Activity.Name) ? context.Activity.Id : context.Activity.Name!;
 
     /// <summary>Elsa 3.6.3 parsed the content type and matched its media type exactly against each writer's list.</summary>
     private static Elsa3ContentWriter Writer(string mediaTypeText)

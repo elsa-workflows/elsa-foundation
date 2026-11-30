@@ -74,6 +74,37 @@ public sealed class SendHttpRequestParityRunTests
     }
 
     [Fact]
+    public async Task Script_text_content_with_a_text_type_is_sent_as_is()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain", "POST");
+        call["contentType"] = Literal("text/plain");
+        call["content"] = Script("Object", "return 'Hello ' + 'Acme';");
+
+        Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
+
+        var request = Assert.Single(receiver.Requests);
+        Assert.Equal("Hello Acme", request.Body);
+        Assert.StartsWith("text/plain", request.ContentType);
+    }
+
+    [Fact]
+    public async Task Script_object_content_with_a_text_type_faults_before_any_request()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain", "POST");
+        call["contentType"] = Literal("text/plain");
+        call["content"] = Script("Object", "return { sku: 'ACME-1' };");
+
+        var run = await host.RunAsync(await ImportPublish(host, Definition(Sequence(call))));
+
+        Assert.Contains("not text", run.Describe());
+        Assert.Empty(receiver.Requests);
+    }
+
+    [Fact]
     public async Task Computed_empty_String_content_sends_an_empty_body_with_its_content_type()
     {
         await using var receiver = await Receiver.Start();

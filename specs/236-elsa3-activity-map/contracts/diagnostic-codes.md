@@ -47,6 +47,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `AuthHeaderUnvalidated` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` | A folded SendHttpRequest.Authorization that Elsa 3 validated (DisableAuthorizationHeaderValidation not literal true), spec 1250 FR-007 |
 | `HttpAuthorizationUseConnection` | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` | A SendHttpRequest.Authorization computed at run time (JavaScript or a text variable) folded into RequestHeaders; move it to an http connection (spec 1250 FR-005) |
 | `HttpParsedContentJson` | `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON` | SendHttpRequest.ParsedContent captured as ResponseBody: an Object capture parses JSON (empty or non-JSON faults), a String capture gets empty text instead of null (spec 1250 FR-014, FR-015) |
+| `HttpContentTextOnly` | `ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY` | SendHttpRequest.Content computed by JavaScript with a text or XML content type: a string is sent as is, any other value faults the step at run time where Elsa 3 sent its .NET text or XML (spec 1250 FR-011a) |
 | `WhilePersistedCondition` | `ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION` | While.Condition |
 | `ForZeroStepFaults` | `ELS3-BEHAVIOUR-FOR-ZERO-STEP-FAULTS` | For.Step |
 | `BreakStopsAtParallel` | `ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL` | Break inside Parallel/Fork branches |
