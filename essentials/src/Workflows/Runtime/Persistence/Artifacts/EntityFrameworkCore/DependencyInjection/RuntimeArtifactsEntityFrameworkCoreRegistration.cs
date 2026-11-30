@@ -250,6 +250,7 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
 
         services.AddKeyedScoped<IWorkflowExecutableStore>(UncachedWorkflowExecutableStoreKey, (p, _) => p.GetRequiredService<EfWorkflowExecutableStore>());
         services.AddSingleton<WorkflowExecutableCache>();
+        services.AddSingleton<EfWorkflowExecutableStore.LockedRootMaterialProof>();
         services.AddSingleton<EfWorkflowExecutableCacheLoader>();
         services.AddScoped(p =>
         {
