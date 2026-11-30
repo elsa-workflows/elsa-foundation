@@ -47,7 +47,7 @@ refusal or a warning. The `201`/`409` connections were refused too, until the st
 | 2c | Object content with text, form, XML or binary content types | same | No for objects and dictionaries, form, XML and binary; JSON element or scalar content under text types, and unlisted media types, left to the spec | author | — |
 | 3 | Header map not literal, or a header with several values | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change (mirror of the response-headers fix) | runtime + converter | M |
 | 4 | `HttpHeaders`-declared literal map into Elsa 4 `RequestHeaders` | `VF-IMP-008` | Same fix as 3 | (with 3) | — |
-| 5 | Expected status list cleared or computed | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Static `Object` lists: yes (fixed). Cleared or computed lists: no | author | — |
+| 5 | Expected status list cleared or computed | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` (literal null: `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`) | Static `Object` lists: yes (fixed). Cleared or computed lists: no | author | — |
 | 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for nonempty JSON responses (decided: convert, with a warning) | converter | M |
 | 6b | `Result` captured | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | No; the author reads the other outputs | converter (guidance) | S |
 | 7 | Non-2xx without expected codes | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` (warning) | Warning is mostly noise; narrow it | converter | S |
