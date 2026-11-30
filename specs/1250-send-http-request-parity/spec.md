@@ -183,7 +183,13 @@ actually differs.
 - Content from a Variable expression: carried when the variable is a String workflow variable; otherwise refused with
   guidance to read the variable in a JavaScript expression (the converter cannot tell whether the variable holds text,
   which Elsa 3 sent as is, or an object).
-- `ParsedContent` captured into a container (non-workflow) variable: unchanged (`OutputNotRepresentable`).
+- `ParsedContent` captured into anything that is not a workflow variable (a container variable, a memory slot): refused
+  with `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` and guidance to capture it into an Object workflow variable (Elsa 4
+  parses it only when captured into a workflow variable).
+- Empty literal `Content` without a content type: Elsa 3 sent no body (`contentType != null && content != null`), so it
+  converts to no Content.
+- A header map from a Liquid template: refused (it renders text; Elsa 3 read a JSON map from that text, Elsa 4 reads a
+  map only). A JavaScript header map that returns JSON text is parsed, as Elsa 3 converted text to `HttpHeaders`.
 
 ## Requirements
 
@@ -194,10 +200,11 @@ actually differs.
 - **FR-001** (Elsa 4): `SendHttpRequest.RequestHeaders` takes a map from header name to one string or an array of
   strings, read as `WriteHttpResponse.Headers` is (#5803). Several values of one header are sent as the platform sends
   several values of one request header (comma-separated on one line), and headers are added without validation.
-- **FR-002** (converter): a literal or static `Object`-expression header map is carried with an array per header,
-  several values included. An empty literal binds nothing.
-- **FR-003** (converter): a JavaScript header map declared `HttpHeaders`, `Object` or a compatible dictionary is carried;
-  it publishes without `VF-IMP-008`.
+- **FR-002** (converter): a literal or static `Object`-expression header map is carried: one value stays one string,
+  several values an array. An empty literal binds nothing.
+- **FR-003** (converter): a JavaScript header map declared `HttpHeaders`, `Object` or a compatible dictionary is carried as
+  a script that parses a string result as JSON (Elsa 3 converted text to `HttpHeaders`); it publishes without
+  `VF-IMP-008`. A Liquid header map is refused with guidance to compute the headers in JavaScript.
 - **FR-004** (converter): a JavaScript `Authorization`, or a Variable `Authorization` reading a workflow variable typed
   `String` or untyped (`Object`), is folded into `RequestHeaders` as one JavaScript expression that
   evaluates the authored headers and the authorization script, and sets `Authorization` (replacing any entry of that

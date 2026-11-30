@@ -154,7 +154,10 @@ internal sealed partial class Elsa3ActivityNormalizer
                         "Set StatusCode to an explicit compatible positive status in the Elsa 3 workflow.");
                 return true;
             case Elsa3ValueContract.HttpRequestContent:
-                fitted = literal ? value : CheckHttpRequestContent(context, property, value);
+                // Spec 1250: Elsa 3 sent no body without a content type; empty text alone would now be sent, so it is null.
+                fitted = literal && text == string.Empty && !HasContentType(context)
+                    ? Elsa3TypedValues.CreateLiteral("String", (JsonNode?)null)
+                    : literal ? value : CheckHttpRequestContent(context, property, value);
                 return true;
             default:
                 return false;
@@ -172,6 +175,11 @@ internal sealed partial class Elsa3ActivityNormalizer
 
     /// <summary>Media types Elsa 3.6.3's XML writer handles (<c>XmlContentFactory</c>): a string as is, anything else <c>XmlSerializer</c> output.</summary>
     private static readonly string[] Elsa3XmlMediaTypes = ["application/xml", "text/xml", "application/soap+xml"];
+
+    private static bool HasContentType(Elsa3RewriteContext context) =>
+        context.Activity.AdditionalProperties.Any(p => StringComparer.OrdinalIgnoreCase.Equals(p.Key, "ContentType") &&
+            p.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) &&
+            !IsDefaultedInput(p.Value) && !IsLiteralNullInput(p.Value));
 
     /// <summary>The Elsa 3.6.3 writer a literal content type selects (<c>SendHttpRequestBase.SelectContentWriter</c>).</summary>
     private enum Elsa3ContentWriter { Json, Text, Xml, Form, Binary }

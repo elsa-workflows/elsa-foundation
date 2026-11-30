@@ -1066,12 +1066,14 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// </summary>
     private static JsonElement? CheckHttpHeaderMap(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
+        var request = StringComparer.OrdinalIgnoreCase.Equals(propertyName, "requestHeaders");
         // An Object expression is a static JSON map, read like a literal one.
         if (!Elsa3TypedValues.TryGetLiteral(value, out var literal) && !TryGetObjectExpression(value, out literal))
-            return value;
+            return request ? CheckRequestHeaderExpression(context, propertyName, value) : value;
         if (Elsa3TypedValues.IsEmptyLiteral(literal))
             return null;
-        if (TryMultiValueHeaders(literal, out var headers))
+        // Spec 1250: a request header with one value stays one string, which Elsa 4 reads as one value; several stay an array.
+        if (TryMultiValueHeaders(literal, out var headers, singleAsString: request))
             return Elsa3TypedValues.CreateExpression("Object", "Object", headers);
 
         context.Error(ValueOutsideContract,
@@ -1080,6 +1082,43 @@ internal sealed partial class Elsa3ActivityNormalizer(
             propertyName);
         return null;
     }
+
+    /// <summary>
+    /// Spec 1250 FR-003: Elsa 3 converted a request-header expression's value to <c>HttpHeaders</c>, and a string value
+    /// that held a JSON map was read as that map. Elsa 4 reads a map only, so a JavaScript map is carried as a script that
+    /// parses a string result, and a Liquid template (always text) is refused. Any other expression is carried.
+    /// </summary>
+    private static JsonElement? CheckRequestHeaderExpression(Elsa3RewriteContext context, string propertyName, JsonElement value)
+    {
+        if (!Elsa3TypedValues.TryGetExpression(value, out var syntax, out var expression))
+            return value;
+        if (string.Equals(syntax, "Liquid", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Error(ValueOutsideContract,
+                $"Input '{propertyName}' is a Liquid template, which renders text; Elsa 3 read a JSON map from that text, and Elsa 4 reads a header map only.",
+                "Compute the headers in a JavaScript expression that returns an object, such as return { 'X-Header': getVariable('Value') };, before converting.",
+                propertyName);
+            return null;
+        }
+
+        if (!string.Equals(syntax, "JavaScript", StringComparison.OrdinalIgnoreCase) || expression.ValueKind != JsonValueKind.String)
+            return value;
+        if (!Elsa3JavaScriptBodies.TryReturningBody(expression.GetString() ?? string.Empty, out var body, out var reason))
+        {
+            context.Error(ValueOutsideContract,
+                $"Input '{propertyName}' is a JavaScript expression that {reason}, so its header map cannot be read as Elsa 3 read it.",
+                "End the script with the header map, or a return statement, before converting.",
+                propertyName);
+            return null;
+        }
+
+        return Elsa3TypedValues.CreateExpression(Elsa3TypedValues.TypeAlias(value) ?? "HttpHeaders", "JavaScript", HeaderMapScript(body!));
+    }
+
+    /// <summary>A header-map script whose string result is parsed as JSON, as Elsa 3 converted text to <c>HttpHeaders</c>.</summary>
+    internal static string HeaderMapScript(string body) =>
+        "(() => {\n  const $elsa3HeaderMap = (() => {\n" + body + "\n  })();\n" +
+        "  return typeof $elsa3HeaderMap === 'string' ? JSON.parse($elsa3HeaderMap) : $elsa3HeaderMap;\n})()";
 
     internal static bool TryGetObjectExpression(JsonElement value, out string? json)
     {
@@ -1091,7 +1130,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         return true;
     }
 
-    private static bool TryMultiValueHeaders(string? literal, out string headers)
+    private static bool TryMultiValueHeaders(string? literal, out string headers, bool singleAsString = false)
     {
         headers = "{}";
         JsonNode? node;
@@ -1112,7 +1151,10 @@ internal sealed partial class Elsa3ActivityNormalizer(
             switch (header)
             {
                 case JsonValue scalar:
-                    multi[name] = new JsonArray(scalar.ToString());
+                    multi[name] = singleAsString ? JsonValue.Create(scalar.ToString()) : new JsonArray(scalar.ToString());
+                    break;
+                case JsonArray { Count: 1 } one when singleAsString && one[0] is JsonValue only:
+                    multi[name] = JsonValue.Create(only.ToString());
                     break;
                 case JsonArray array when array.All(item => item is JsonValue):
                     multi[name] = new JsonArray(array.Select(item => (JsonNode?)JsonValue.Create(item!.ToString())).ToArray());

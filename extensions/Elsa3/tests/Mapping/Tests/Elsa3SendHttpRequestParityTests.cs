@@ -28,7 +28,7 @@ public sealed class Elsa3SendHttpRequestParityTests
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         var headers = Input(Call(result), "RequestHeaders");
-        Assert.Equal("""{"Accept":["application/json","text/plain"],"X-Acme-Tenant":["north"]}""", Text(headers));
+        Assert.Equal("""{"Accept":["application/json","text/plain"],"X-Acme-Tenant":"north"}""", Text(headers));
     }
 
     [Theory]
@@ -39,8 +39,37 @@ public sealed class Elsa3SendHttpRequestParityTests
         var result = await ConvertAsync(("requestHeaders", Expression("JavaScript", "return { 'X-Acme-Tenant': 'north' };", declared)));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Contains("X-Acme-Tenant", Source(Input(Call(result), "RequestHeaders")));
+        var source = Source(Input(Call(result), "RequestHeaders"));
+        Assert.Contains("X-Acme-Tenant", source);
+        // Elsa 3 read a JSON map from a string result.
+        Assert.Contains("typeof $elsa3HeaderMap === 'string' ? JSON.parse($elsa3HeaderMap) : $elsa3HeaderMap", source);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == "VF-IMP-008");
+    }
+
+    [Fact]
+    public async Task A_Liquid_header_map_is_refused()
+    {
+        var result = await ConvertAsync(("requestHeaders", Expression("Liquid", "{\"X-Acme\":\"{{ Variables.A }}\"}", "HttpHeaders")));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+        Assert.Contains("JavaScript", error.Guidance);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Empty_literal_content_without_a_content_type_never_sends_an_empty_body(bool literalNullContentType)
+    {
+        // Elsa 3 sent no body without a content type: the conversion either sends none or refuses, never an empty body.
+        var result = literalNullContentType
+            ? await ConvertAsync(("content", Literal("")), ("contentType", JsonDocument.Parse("""{"typeName":"String","expression":{"type":"Literal","value":null}}""").RootElement.Clone()))
+            : await ConvertAsync(("content", Literal("")));
+
+        if (result.Succeeded)
+            Assert.Null(Call(result).Inputs.SingleOrDefault(input => input.ReferenceKey == "Content")?.Value.Value);
+        else
+            Assert.Contains(result.Diagnostics, d => d.IsError && d.Path!.EndsWith(".contentType", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -53,7 +82,7 @@ public sealed class Elsa3SendHttpRequestParityTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         var source = Source(Input(Call(result), "RequestHeaders"));
         Assert.Contains("'Bearer ' + 'acme-token'", source);
-        Assert.Contains("\"X-Acme-Tenant\":[\"north\"]", source);
+        Assert.Contains("\"X-Acme-Tenant\":\"north\"", source);
         Assert.Contains("$elsa3RequestHeaders['Authorization'] = String($elsa3Authorization)", source);
         Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection);
         // Elsa 3 validated the header (validation left on).
@@ -156,11 +185,11 @@ public sealed class Elsa3SendHttpRequestParityTests
     }
 
     [Fact]
-    public async Task A_liquid_header_map_beside_a_script_authorization_is_refused()
+    public async Task A_variable_header_map_beside_a_script_authorization_is_refused()
     {
-        var result = await ConvertAsync(
-            ("requestHeaders", Expression("Liquid", "{\"X-Acme\":\"{{ Variables.A }}\"}", "HttpHeaders")),
-            ("authorization", Expression("JavaScript", "return 'Bearer acme';")));
+        var variables = new[] { new Elsa3Variable { Id = "headers-id", Name = "AcmeHeaders", TypeName = "Object" } };
+        var headers = JsonSerializer.SerializeToElement(new { typeName = "HttpHeaders", expression = new { type = "Variable", value = new { id = "headers-id", name = "AcmeHeaders" } } });
+        var result = await ConvertAsync(variables, ("requestHeaders", headers), ("authorization", Expression("JavaScript", "return 'Bearer acme';")));
 
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);

@@ -167,16 +167,11 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
             return false;
         }
 
+        // The member pass already made a JavaScript map a script that parses a string result (Elsa 3 read JSON text).
         if (Elsa3TypedValues.TryGetExpression(headers, out var syntax, out var expression) &&
             string.Equals(syntax, "JavaScript", StringComparison.OrdinalIgnoreCase) && expression.ValueKind == JsonValueKind.String)
         {
-            if (!Elsa3JavaScriptBodies.TryReturningBody(expression.GetString() ?? string.Empty, out var body, out var bodyReason))
-            {
-                reason = $"is a JavaScript expression that {bodyReason}";
-                return false;
-            }
-
-            source = "(() => {\n" + body + "\n  })()";
+            source = expression.GetString()!;
             return true;
         }
 
