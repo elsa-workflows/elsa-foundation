@@ -37,7 +37,7 @@ internal static class ShippedDelayRecoveryChecks
 
     internal static async Task<int> RunAsync(bool postgres, bool inBatch, bool sequencedJournal = false)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
         var directory = postgres ? null : Directory.CreateTempSubdirectory("shipped-delay");
         try
@@ -227,7 +227,8 @@ internal static class ShippedDelayRecoveryChecks
                         "an earlier upper bound catches up with dense run-local sequences after ownership replacement");
                 }
             }
-            await CheckFinishedEndAsync();
+            // PostgreSQL runs this on its own owner below, where whole-set polls can be counted.
+            if (!postgres) await CheckFinishedEndAsync(null, null);
             await CheckTerminationAsync();
             Contract.ActorRef? oversizedActor = null;
             if (sequencedJournal)
@@ -273,18 +274,30 @@ internal static class ShippedDelayRecoveryChecks
                     await CheckProjectorRefusalAsync(oversizedActor!.Value);
                 }
             }
+            if (postgres && !sequencedJournal)
+            {
+                // A poll interval longer than the check: every whole-set poll in it comes from a wake or a forced re-read.
+                var polls = new WholeSetPolls();
+                var counted = new DbContextOptionsBuilder<KernelDb>(options.Options).AddInterceptors(polls).Options;
+                await using var quiet = await StartOwnerAsync("delay-quiet-poll", () => OpenWith(counted),
+                    loop with { PollInterval = TimeSpan.FromMinutes(5) });
+                await CheckFinishedEndAsync(polls, quiet);
+                await quiet.StopAsync(token);
+            }
             Check(failures.IsEmpty, "the retained provider owners stop cleanly");
             return 0;
 
-            async Task<RuntimeNode> StartOwnerAsync(string node)
+            async Task<RuntimeNode> StartOwnerAsync(string node, Func<KernelDb>? open = null, LoopOptions? with = null)
             {
+                open ??= Open;
+                with ??= loop;
                 var model = new NativeExecutionModel(serving.Registry, new() { SelfSends = serving.Capabilities.SelfSends });
                 var actor = new ParkProbe(new PublicActor([model]), timers);
                 void Faulted(Exception error) => failures.Enqueue(error.Message);
                 return postgres
-                    ? await PostgresPreviewHosting.StartAsync(Open, node, actor, failures.Enqueue, loop, token, Faulted,
-                        (IReplyTransport)PostgresPreviewHosting.CreateRequests(Open, node, PublicActor.ActorType), fenceInBatch: inBatch)
-                    : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, failures.Enqueue, loop, inBatch,
+                    ? await PostgresPreviewHosting.StartAsync(open, node, actor, failures.Enqueue, with, token, Faulted,
+                        (IReplyTransport)PostgresPreviewHosting.CreateRequests(open, node, PublicActor.ActorType), fenceInBatch: inBatch)
+                    : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, failures.Enqueue, with, inBatch,
                         token, Faulted, SqliteEmbeddedHosting.CreateRequests(path, node, PublicActor.ActorType,
                             qualificationFormat: qualification));
             }
@@ -461,17 +474,24 @@ internal static class ShippedDelayRecoveryChecks
             }
 
             // A Finished end forgets the root's other private timers without forcing a whole-set re-poll (#6350).
-            async Task CheckFinishedEndAsync()
+            async Task CheckFinishedEndAsync(WholeSetPolls? polls, RuntimeNode? owner)
             {
                 var race = await AdmitAsync(RaceDefinition, "finished-race");
+                if (owner is not null) await owner.WakeAsync(Kernel.Runtime.InstanceRef.In(0, race.Id), token);
                 var armed = await UntilAsync(async () => await cold.ReadFirstRootAsync(scope.Tenant, race.Id, token)
                     is { Status: InstanceStatus.Running } image &&
                     Json.Read<NativeState>(image.State!).Waits.Values.Count(wait => wait.Kind == "timer") == 2 ? image : null);
                 Check(await LiveTimersAsync(armed.Actor.Id) == 2, "both race branches arm a private timer");
+                var pollsBeforeEnd = polls?.Count ?? 0;
                 var finished = await UntilAsync(async () => await cold.ReadFirstRootAsync(scope.Tenant, race.Id, token)
                     is { Status: InstanceStatus.Finished } row ? row : null);
                 Check(await LiveTimersAsync(armed.Actor.Id) == 0,
                     "the Finished end leaves no live private timer for the losing branch");
+                if (polls is not null)
+                {
+                    await Task.Delay(300, token);
+                    Check(polls.Count == pollsBeforeEnd, "a plain Finished end with no poll in flight forces no whole-set re-poll");
+                }
                 await Task.Delay(RaceLose + 500, token);
                 Check(await cold.ReadFirstRootAsync(scope.Tenant, race.Id, token) is { Status: InstanceStatus.Finished } after &&
                     after.Revision == finished.Revision && await LiveTimersAsync(armed.Actor.Id) == 0 &&
@@ -479,6 +499,7 @@ internal static class ShippedDelayRecoveryChecks
                     "the timer forgotten at the Finished end is not redelivered after its due time");
 
                 var next = await AdmitAsync(AfterEndDefinition, "hand-over-after-end");
+                if (owner is not null) await owner.WakeAsync(Kernel.Runtime.InstanceRef.In(0, next.Id), token);
                 var wait = await WaitingAsync(next, AfterEndDelay);
                 Check(await db.Messages.AsNoTracking().Where(row => row.Target == wait.Actor && row.InboxScope == EfStore.RootSelfScope &&
                     row.Id == wait.PhysicalKey).Select(row => row.Seen).SingleAsync(token) == await EpochAsync(),
@@ -658,6 +679,21 @@ internal static class ShippedDelayRecoveryChecks
             }
         }
         finally { directory?.Delete(recursive: true); }
+    }
+
+    private sealed class WholeSetPolls : DbCommandInterceptor
+    {
+        private int _count;
+        internal int Count => Volatile.Read(ref _count);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            // The owner's poll page; with one partition every poll reads the whole owned set.
+            if (command.CommandText.Contains("""t.now AS "Now", m."Id",""", StringComparison.Ordinal))
+                Interlocked.Increment(ref _count);
+            return ValueTask.FromResult(result);
+        }
     }
 
     private sealed record DelayWait(string Actor, string PhysicalKey, string Key, long Due, long Sequence);
