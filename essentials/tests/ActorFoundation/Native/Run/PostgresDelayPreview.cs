@@ -150,6 +150,23 @@ internal static class PostgresDelayPreview
                 observedBeforeDue = true;
             }
         }
+        var refusedForgery = false;
+        if (owned && ready.Now >= restart.Due)
+        {
+            // A continuation whose expected envelope differs from the stored timer fails its bind. The bind's statement
+            // has by then consumed the row and written the checkpoint, so the failure must roll all of it back.
+            var timer = ready.Messages.Single(m => m.Message.Id == restart.Handle).Message;
+            var forged = await store.CommitRootTurnAsync(scope.Tenant, actor.Id, cold, [timer with { Payload = timer.Payload + " " }],
+                owner.Fences.Single(), Defaults.Lease, InstanceStatus.Finished, cold.State, cold.StateVersion, cold.TypeData, cold.Labels, "[\"end\"]", stop);
+            var kept = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
+            await using var check = Open();
+            var journalRows = await check.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "Journal" WHERE "Instance" = {cold.Actor.Id}""").SingleAsync(stop);
+            Check(!forged.Landed && journalRows == 1 && kept.Revision == cold.Revision && kept.Status == InstanceStatus.Running && kept.State == cold.State &&
+                kept.TerminalAt is null && await check.Messages.CountAsync(m => m.InboxScope == EfStore.RootSelfScope && m.Target == cold.Actor.Id, stop) == 1 &&
+                (await store.PollAsync(0, epoch, TimeSpan.Zero, 2, stop)).Messages.Any(m => m.Message == timer),
+                "a continuation with a forged timer envelope must leave the checkpoint and the timer row as they were");
+            refusedForgery = true;
+        }
         await DriveUntil(async () => (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))?.Status == InstanceStatus.Finished);
         var finished = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
         var result = Json.Read<NativeState>(finished.State!);
@@ -167,7 +184,7 @@ internal static class PostgresDelayPreview
             Check(suffix.Next is not null && (await api.TailAsync(scope, actor, suffix.Next, stop)).Items.Count == 0 &&
                 afterPass.Revision == finished.Revision && afterPass.State == finished.State && !await db.Messages.AnyAsync(m => m.InboxScope == EfStore.RootSelfScope && m.Target == cold.Actor.Id, stop) &&
                 (await api.TailAsync(scope, actor, cursor, stop)).Items.SequenceEqual(suffix.Items), "timer consumption and journal must remain stable");
-        Console.WriteLine($"finished {Environment.ProcessId} {actor.Id} epoch {epoch} due {restart.Due} applied {applications.Single().Now} checkpoint {finished.TerminalAt} timer 1 early-check {observedBeforeDue} already-due {ready.Now >= restart.Due}");
+        Console.WriteLine($"finished {Environment.ProcessId} {actor.Id} epoch {epoch} due {restart.Due} applied {applications.Single().Now} checkpoint {finished.TerminalAt} timer 1 early-check {observedBeforeDue} forged-refused {refusedForgery} already-due {ready.Now >= restart.Due}");
         return 0;
 
         async Task<Message> SendNoticeAsync(Contract.ActorRef target, long due)

@@ -786,7 +786,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             : CommitAsync(batch, null, sentAt, cancellationToken);
     }
 
-    private async ValueTask<Committed> CommitAsync(CommitBatch batch, QualifiedRootCheckpoint? root, long sentAt, CancellationToken cancellationToken)
+    private async ValueTask<Committed> CommitAsync(CommitBatch batch, QualifiedRootCheckpoint? root, long sentAt, CancellationToken cancellationToken,
+        PinnedCommit? pinned = null)
     {
         if (postgres && Engine is null && (batch.Seen.Concat(batch.Trial).Concat(batch.ClearJobTrials)
             .Concat(batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done).Concat(turn.Held ?? [])))
@@ -821,7 +822,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         // Both attempts use the original commit-step deadline, including any scoped preparation reads.
         while (true)
         {
-            try { return await CommitOnceAsync(batch, waits, careful, sentAt, root, cancellationToken); }
+            try { return await CommitOnceAsync(batch, waits, careful, sentAt, root, cancellationToken, pinned); }
             catch (RootPreflightFailure error)
             {
                 if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new Committed(false, 0, []);
@@ -899,8 +900,24 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         return waits;
     }
 
-    private async Task<Committed> CommitOnceAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, bool careful, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken)
+    private async Task<Committed> CommitOnceAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, bool careful, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, PinnedCommit? pinned = null)
     {
+        if (OwnedCommit && pinned is not null)
+        {
+            // The caller's transaction outlives this call. Release it at once when the commit fails, so the handling of
+            // the failure does not run beside an aborted transaction that still holds its locks and its connection.
+            try
+            {
+                var committed = await CommitOwnedAsync(batch, waits, sentAt, root, cancellationToken, pinned: pinned);
+                if (!committed.Landed) await pinned.Release();
+                return committed;
+            }
+            catch
+            {
+                await pinned.Release();
+                throw;
+            }
+        }
         if (OwnedCommit) return await CommitOwnedAsync(batch, waits, sentAt, root, cancellationToken);      // EfStore.Owned.cs
         await using var db = create();
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
