@@ -11,7 +11,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 
 /// <summary>
 /// One host that imported <c>reusable-calls-reusable</c>: <c>inner</c> v1 and v2, and <c>outer</c>, whose body calls
-/// <c>inner</c> v1 by exact version.
+/// <c>inner</c> v1 by exact version; and a generated caller of <c>outer</c> (<see cref="Elsa3ImportHost.CallerOf"/>).
 /// </summary>
 public sealed class ImportedDependenciesFixture : IAsyncLifetime
 {
@@ -21,7 +21,8 @@ public sealed class ImportedDependenciesFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         Host = await Elsa3ImportHost.StartAsync();
-        Import = await Host.ImportSelectionAsync("import-dependencies", ["reusable-calls-reusable"]);
+        // With a caller of outer: a reusable imports as an activity only, so a run needs a workflow that uses it (#6325).
+        Import = await Host.ImportSelectionAsync("import-dependencies", ["reusable-calls-reusable"], callerOf: "outer-v1");
     }
 
     public async Task DisposeAsync() => await Host.DisposeAsync();
@@ -74,14 +75,12 @@ public sealed class ImportPublishOrderTests(ImportedDependenciesFixture fixture)
         foreach (var state in states)
             await PublicationAsync(state.SourceVersionId);
 
-        // A caller of outer runs outer, whose body resolves inner v1 by the plan's id. A reusable imports as an activity
-        // only, so the run needs a workflow that uses it (#6325).
-        await using var host = await Elsa3ImportHost.StartAsync();
-        var (_, items, caller) = await host.ImportCalledAsync("import-dependencies-caller", "outer-v1", null, "reusable-calls-reusable");
-        var run = await host.RunAsync(caller);
+        // The caller of outer runs outer, whose body resolves inner v1 by the plan's id.
+        var caller = await Host.PublishWorkflowAsync(Elsa3ImportHost.CallerVersionId("outer-v1"));
+        var run = await Host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        var innerType = Elsa3ImportHost.Required(items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "inner-v1"), "activityTypeKey");
+        var innerType = Elsa3ImportHost.Required(fixture.Import.Item("inner-v1"), "activityTypeKey");
         Assert.Contains(run.Activities, state => state.Execution.ActivityType == innerType && state.Status == ActivityExecutionStatus.Completed);
     }
 

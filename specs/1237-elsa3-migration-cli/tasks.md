@@ -299,7 +299,7 @@
   shell, where T013's feature registers them. It reads the published workflow versions and
   reusable activity versions back from the design stores and writes them through the T006 and T007 writers: one file
   per workflow definition, the wrapper workflow of each reusable among them, and one activities file in dependency
-  order. A reusable's `exportedTo` is the activities file, and its `wrapperExportedTo` is the wrapper's file. Every
+  order. A reusable's `exportedTo` is the activities file, and its `wrapperExportedTo` is the wrapper's file (2026-11-29: no wrapper and no `wrapperExportedTo` any more, #6325). Every
   published reusable version goes into `activities.json`, older pinned ones included. Add a fixture case of a workflow
   that pins an older reusable version, and assert that the older version is in `activities.json`. The engine gives each loaded activity version
   `ActivityCatalogStableIds.VersionId(typeKey, version)`, not the stored import id, so the exporter rewrites every

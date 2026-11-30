@@ -589,15 +589,20 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>
     /// Uploads the named fixtures, analyzes them and applies <paramref name="sourceVersionIds"/> (every analyzed source
     /// version when none are named) under <paramref name="idempotencyKey"/>; <paramref name="beforeApply"/> runs between
-    /// the analysis and the apply.
+    /// the analysis and the apply. With <paramref name="callerOf"/>, the collection also holds the generated caller of that
+    /// reusable version (<see cref="CallerOf"/>).
     /// </summary>
     public async Task<ImportAttempt> ImportSelectionAsync(
         string idempotencyKey,
         string[] fixtureNames,
         string[]? sourceVersionIds = null,
-        Action<IReadOnlyList<JsonNode>>? beforeApply = null)
+        Action<IReadOnlyList<JsonNode>>? beforeApply = null,
+        string? callerOf = null)
     {
-        var handle = await UploadCollectionAsync(fixtureNames);
+        var collection = JsonNode.Parse(Collection(fixtureNames))!.AsArray();
+        if (callerOf is not null)
+            collection.Add(CallerOf(callerOf, collection));
+        var handle = await UploadCollectionJsonAsync(collection.ToJsonString());
         var (planId, items) = await AnalyzeAsync(handle);
         var selection = sourceVersionIds ?? items.Select(item => Required(item, "sourceVersionId")).ToArray();
         beforeApply?.Invoke(items);

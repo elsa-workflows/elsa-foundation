@@ -155,6 +155,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         }
     }
 
+    /// <summary>The versions a dispatch can start: every version that is not usable as an activity.</summary>
+    private static IEnumerable<Elsa3WorkflowDefinition> DispatchTargets(IEnumerable<Elsa3WorkflowDefinition> sources) =>
+        sources.Where(source => source.Options?.UsableAsActivity != true);
+
     private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
     /// <summary>Structure kinds that complete only with Done or Break, so a wrapping Sequence's Done is theirs.</summary>
@@ -209,8 +213,9 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         var convertedById = new Dictionary<string, Elsa3ConvertedDefinition>(StringComparer.Ordinal);
 
         // A dispatch pins the target's newest published version, and this import publishes the newest selected version of
-        // each workflow, so that is the one a literal input map must fit (#5808).
-        var dispatchTargetInputs = sourceById.Values
+        // each workflow, so that is the one a literal input map must fit (#5808). A reusable has no workflow to dispatch
+        // (#6325), so its versions are never a target.
+        var dispatchTargetInputs = DispatchTargets(sourceById.Values)
             .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
             .ToDictionary(
                 x => x.Key,
@@ -307,7 +312,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             .Concat(involved.Where(x => unorderedIds.Contains(x.SourceVersionId)).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal))
             .Concat(involved.Where(x => !x.IsReusable).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal));
 
-        var dispatchTargetInputs = sourceById.Values
+        var dispatchTargetInputs = DispatchTargets(sourceById.Values)
             .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
             .ToDictionary(
                 x => x.Key,

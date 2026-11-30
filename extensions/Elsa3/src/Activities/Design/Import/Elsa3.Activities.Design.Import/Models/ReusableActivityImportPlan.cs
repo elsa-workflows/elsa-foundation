@@ -355,9 +355,9 @@ public static class ReusableActivityImportDiagnosticCodes
     public const string DependencyNotPublished = "ELS3-REUSABLE-DEPENDENCY-NOT-PUBLISHED";
 
     /// <summary>
-    /// A Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows starts, by literal id, a workflow whose every
-    /// version in the collection is usable as an activity. Such a workflow imports as an activity only, so Elsa 4 has no
-    /// workflow to start; running an activity directly is #6325.
+    /// A Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows starts, by literal id, a workflow whose newest
+    /// version in the collection is usable as an activity. That version imports as an activity only, so Elsa 4 has no
+    /// workflow of it to start; running an activity directly is #6325.
     /// </summary>
     public const string DispatchTargetIsActivity = "ELS3-REUSABLE-DISPATCH-TARGET-IS-ACTIVITY";
 }

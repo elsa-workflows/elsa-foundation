@@ -28,6 +28,8 @@ public static class ReusableActivityImportCommitRules
                 throw new ArgumentException("Imported activity definition/version/authoring identities do not align.", nameof(mutation));
             if (string.IsNullOrWhiteSpace(activity.Version.SourceVersionId))
                 throw new ArgumentException("Imported activity versions must identify their Elsa 3 source version.", nameof(mutation));
+            if (!mutation.SourceVersionIds.Contains(activity.Version.SourceVersionId, StringComparer.Ordinal))
+                throw new ArgumentException("Imported activity source identity is not part of the selected source versions.", nameof(mutation));
             if (activity.AuthoringState.HeadVersionId is not null)
                 throw new ArgumentException("An imported activity definition gets its head from the publish phase, never from the commit.", nameof(mutation));
         }

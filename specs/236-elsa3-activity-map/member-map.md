@@ -256,9 +256,10 @@ Elsa 3 reads an output nothing set as null. Collection import keeps that for a b
 (a flowchart, sequence, parallel or loop): the body starts with one visible Set Output of null per declared output that
 accepts null, and a later Set Output replaces it. The native question of absent outputs is #6280.
 
-The direct-start wrapper (the reusable workflow's original identity) carries the graph activity's outputs into its
+~~The direct-start wrapper (the reusable workflow's original identity) carries the graph activity's outputs into its
 own workflow outputs: when the workflow declares outputs, the wrapper is a Sequence of the graph node and one
-`set-output` per output that copies the graph node's output.
+`set-output` per output that copies the graph node's output.~~ *(2026-11-29, Joey: no wrappers; running an activity
+directly is #6325. A reusable imports as its graph activity only.)*
 
 ## Complete and End in reusable workflows
 

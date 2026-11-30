@@ -40,15 +40,67 @@ public sealed class ReusableDispatchTargetRefusalTests
     }
 
     [Fact]
-    public async Task A_target_with_a_version_not_usable_as_an_activity_has_a_workflow_and_is_not_refused()
+    public async Task A_target_whose_newest_version_is_a_regular_workflow_is_not_refused()
     {
+        var older = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v1", 1, true, ReusableActivityImportFixtures.Leaf("body"));
+        var newer = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v2", 2, false, ReusableActivityImportFixtures.Leaf("body"));
+        var caller = ReusableActivityImportFixtures.Workflow("acme.orders", "acme.orders-v1", 1, false, Dispatch("start-enrich", "Elsa.DispatchWorkflow", Literal("acme.enrich")));
+
+        var plan = await analyzer.AnalyzeAsync(ReusableActivityImportFixtures.Collection(older, newer, caller));
+
+        Assert.DoesNotContain(plan.Diagnostics, diagnostic => diagnostic.Code == ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity);
+    }
+
+    [Fact]
+    public async Task A_target_whose_newest_version_is_usable_as_an_activity_is_refused_over_an_older_regular_version()
+    {
+        // Elsa 3 started the newest version; Elsa 4 would only have the older version's workflow, another body.
         var older = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v1", 1, false, ReusableActivityImportFixtures.Leaf("body"));
         var newer = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v2", 2, true, ReusableActivityImportFixtures.Leaf("body"));
         var caller = ReusableActivityImportFixtures.Workflow("acme.orders", "acme.orders-v1", 1, false, Dispatch("start-enrich", "Elsa.DispatchWorkflow", Literal("acme.enrich")));
 
         var plan = await analyzer.AnalyzeAsync(ReusableActivityImportFixtures.Collection(older, newer, caller));
 
-        Assert.DoesNotContain(plan.Diagnostics, diagnostic => diagnostic.Code == ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity);
+        Assert.Contains(plan.Diagnostics, diagnostic => diagnostic.Code == ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity);
+    }
+
+    [Fact]
+    public async Task A_dispatch_in_a_flowchart_is_refused_at_its_activities_path()
+    {
+        var target = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v1", 1, true, ReusableActivityImportFixtures.Leaf("body"));
+        var root = ReusableActivityImportFixtures.Leaf("root", "Elsa.Flowchart");
+        root.Activities = [ReusableActivityImportFixtures.Leaf("first"), Dispatch("start-enrich", "Elsa.ExecuteWorkflow", Literal("acme.enrich"))];
+        var caller = ReusableActivityImportFixtures.Workflow("acme.orders", "acme.orders-v1", 1, false, root);
+
+        var plan = await analyzer.AnalyzeAsync(ReusableActivityImportFixtures.Collection(target, caller));
+
+        var diagnostic = Assert.Single(plan.Items.Single(item => item.SourceVersionId == "acme.orders-v1").Diagnostics);
+        Assert.Equal(ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity, diagnostic.Code);
+        Assert.Equal("/root/activities/1", diagnostic.Path);
+    }
+
+    [Fact]
+    public async Task A_dispatch_in_a_slot_child_is_refused()
+    {
+        // Elsa 3 keeps a ForEach body (and an If branch) as a member of the activity, not in its activities list.
+        var target = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v1", 1, true, ReusableActivityImportFixtures.Leaf("body"));
+        var loop = ReusableActivityImportFixtures.Leaf("loop", "Elsa.ForEach");
+        loop.AdditionalProperties = new Dictionary<string, JsonElement>
+        {
+            ["body"] = JsonSerializer.SerializeToElement(new
+            {
+                id = "activity-nested", nodeId = "nested-dispatch", type = "Elsa.DispatchWorkflow", version = 1,
+                workflowDefinitionId = new { typeName = "String", expression = new { type = "Literal", value = "acme.enrich" } }
+            })
+        };
+        var caller = ReusableActivityImportFixtures.Workflow("acme.orders", "acme.orders-v1", 1, false, loop);
+
+        var plan = await analyzer.AnalyzeAsync(ReusableActivityImportFixtures.Collection(target, caller));
+
+        var diagnostic = Assert.Single(plan.Items.Single(item => item.SourceVersionId == "acme.orders-v1").Diagnostics);
+        Assert.Equal(ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity, diagnostic.Code);
+        Assert.Equal("nested-dispatch", diagnostic.Metadata["nodeId"]);
+        Assert.Equal("/root/body", diagnostic.Path);
     }
 
     [Fact]
@@ -62,11 +114,16 @@ public sealed class ReusableDispatchTargetRefusalTests
         Assert.All(plan.Items, item => Assert.Empty(item.Diagnostics));
     }
 
-    [Fact]
-    public async Task A_target_named_by_an_expression_is_left_to_the_conversion()
+    [Theory]
+    [InlineData("JavaScript")]
+    [InlineData(null)]
+    public async Task A_target_named_by_an_expression_is_left_to_the_conversion(string? syntax)
     {
+        // Only a typed Literal is a literal, as the converter reads it.
         var target = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v1", 1, true, ReusableActivityImportFixtures.Leaf("body"));
-        var expression = JsonSerializer.SerializeToElement(new { typeName = "String", expression = new { type = "JavaScript", value = "acme.enrich" } });
+        var expression = syntax is null
+            ? JsonSerializer.SerializeToElement(new { typeName = "String", expression = new { value = "acme.enrich" } })
+            : JsonSerializer.SerializeToElement(new { typeName = "String", expression = new { type = syntax, value = "acme.enrich" } });
         var caller = ReusableActivityImportFixtures.Workflow("acme.orders", "acme.orders-v1", 1, false, Dispatch("start-enrich", "Elsa.DispatchWorkflow", expression));
 
         var plan = await analyzer.AnalyzeAsync(ReusableActivityImportFixtures.Collection(target, caller));

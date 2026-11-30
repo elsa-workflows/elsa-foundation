@@ -202,7 +202,11 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
 
         var publishableIds = publishable.ToHashSet(StringComparer.Ordinal);
         var workflows = (result.Workflows ?? []).Where(workflow => publishableIds.Contains(workflow.SourceVersionId)).ToArray();
-        var outcomes = await services.GetRequiredService<ImportedWorkflowPublisher>().PublishWithOutcomesAsync(workflows, scope.Value, cancellationToken);
+        // A regular version older than an applied reusable version of the same definition is superseded by it: the
+        // definition is an activity now, so its older workflow must not become the live one (#6325).
+        var supersededByReusable = SupersededByReusable(plan, result.AppliedSourceVersionIds, workflows);
+        var outcomes = await services.GetRequiredService<ImportedWorkflowPublisher>().PublishWithOutcomesAsync(
+            workflows.Where(workflow => !supersededByReusable.ContainsKey(workflow.SourceVersionId)), scope.Value, cancellationToken);
         // A workflow whose publication fails stays imported, and the next start tries again (FR-012); it is reported as
         // a skip, so strict mode fails on it (FR-015).
         foreach (var sourceVersionId in outcomes.Where(entry => entry.Value.Status == WorkflowPublicationStatus.Failed).Select(entry => entry.Key))
@@ -213,7 +217,7 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
                 SourceVersionId: sourceVersionId));
         }
 
-        return Result(scope, plan.Items, skipped, applyDiagnostics, result.Publications ?? [], Publications(workflows, outcomes), result.Warnings ?? [],
+        return Result(scope, plan.Items, skipped, applyDiagnostics, result.Publications ?? [], Publications(workflows, outcomes, supersededByReusable), result.Warnings ?? [],
             blocked: blockedDiagnostics);
     }
 
@@ -346,7 +350,8 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
     /// </summary>
     private static IReadOnlyList<Elsa3WorkflowPublication> Publications(
         IReadOnlyList<ReusableActivityImportedWorkflowVersion> workflows,
-        IReadOnlyDictionary<string, WorkflowPublicationOutcome> outcomes)
+        IReadOnlyDictionary<string, WorkflowPublicationOutcome> outcomes,
+        IReadOnlyDictionary<string, string> supersededByReusable)
     {
         var newestByDefinition = workflows
             .Where(workflow => outcomes.ContainsKey(workflow.SourceVersionId))
@@ -354,8 +359,36 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         return workflows
             .Select(workflow => outcomes.TryGetValue(workflow.SourceVersionId, out var outcome)
                 ? new Elsa3WorkflowPublication(workflow, outcome.Status, null, outcome.Failure)
-                : new Elsa3WorkflowPublication(workflow, null, newestByDefinition[workflow.WorkflowDefinitionId], null))
+                : new Elsa3WorkflowPublication(workflow, null,
+                    supersededByReusable.GetValueOrDefault(workflow.SourceVersionId) ?? newestByDefinition[workflow.WorkflowDefinitionId], null))
             .ToArray();
+    }
+
+    /// <summary>
+    /// Each imported workflow version older than an applied reusable version of the same Elsa 3 definition, with the
+    /// newest such reusable version. A reusable imports as an activity only, so the definition has no newer workflow.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string> SupersededByReusable(
+        ReusableActivityImportPlan plan,
+        IReadOnlyList<string> appliedSourceVersionIds,
+        IReadOnlyList<ReusableActivityImportedWorkflowVersion> workflows)
+    {
+        var applied = appliedSourceVersionIds.ToHashSet(StringComparer.Ordinal);
+        var itemsById = plan.Items.ToDictionary(item => item.SourceVersionId, StringComparer.Ordinal);
+        var newestReusable = plan.Items
+            .Where(item => item.IsReusable && applied.Contains(item.SourceVersionId))
+            .GroupBy(item => item.SourceDefinitionId, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.MaxBy(item => item.SourceVersion)!, StringComparer.Ordinal);
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var workflow in workflows)
+        {
+            if (itemsById.TryGetValue(workflow.SourceVersionId, out var item) &&
+                newestReusable.TryGetValue(item.SourceDefinitionId, out var reusable) &&
+                reusable.SourceVersion > item.SourceVersion)
+                result[workflow.SourceVersionId] = reusable.SourceVersionId;
+        }
+
+        return result;
     }
 
     private static Elsa3ImportRunResult Result(
