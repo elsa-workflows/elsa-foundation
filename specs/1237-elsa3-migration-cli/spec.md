@@ -30,7 +30,8 @@ the run leaves behind are in the output folder: `report.json`, `report.html` and
 
 The report is the product. It is complete without an AI reading it. It is redacted, so it can be handed to an AI model
 provider: codes, JSON paths, type names, function names and definition identities, never a literal value or a script
-body from the user's definitions or settings.
+body from the user's definitions or settings. Publish findings are the exception: they carry Elsa 4's own message
+(FR-019, Q14).
 
 **Example.** An export holds 40 Elsa 3 definitions. Three use `Acme.Activities.SendInvoice`, a custom activity, and
 one calls `formatIban()`, a JavaScript global the user registered in Elsa 3. The engineer runs `inventory` from their
@@ -173,7 +174,8 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
 **Acceptance Scenarios**:
 
 1. **Given** any run, **When** `report.json` is written, **Then** it validates against the report schema of its
-   `schemaVersion`. No sentinel string from the definitions or the settings appears in it or in `report.html`.
+   `schemaVersion`. No sentinel string from the definitions or the settings appears in it or in `report.html`,
+   except in an Elsa 4 message a publish finding carries (Q14).
 2. **Given** `report.json`, **When** `report.html` is rendered, **Then** it shows the same data and nothing more, and
    opens offline.
 
@@ -378,10 +380,14 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
   setting value from the input. Diagnostic messages and guidance the converter emits for the report MUST meet this
   rule. A converter message that embeds such text is changed at the converter. For a code the converter does not own
   (an Elsa 4 publication or compilation code), the report carries the code, its path and a fixed text from the code
-  table, never the Elsa 4 message, which may quote script source. Identities are allowed: definition ids and names,
+  table, never the Elsa 4 message, which may quote script source. Exception (#6315, Q14): a publish finding carries
+  Elsa 4's own message, whatever it quotes, because that message is what says why publication failed: the message of
+  each publication diagnostic, and of a compilation refusal, which carries no diagnostics and usually no code (its
+  leading code becomes the finding's code, and a quoted node id its `nodeId`). Identities are allowed: definition ids and names,
   including the id of a referenced definition such as a dispatch target, type names, function names, setting keys,
   and member names: input, output, variable and property names, including a literal key that names a target member
-  or a dispatch target's input, because JSON paths carry them anyway. Redaction is the only mode.
+  or a dispatch target's input, because JSON paths carry them anyway. Redaction, with the publish-finding exception
+  above, is the only mode; `redacted: true` means exactly that.
 - **FR-020**: `report.json` MUST carry an integer `schemaVersion`, starting at 1, and conform to the schema this
   specification publishes. Removing a field, or changing its meaning, increments the version. Adding a field does not.
 - **FR-021**: `report.html` MUST be a single self-contained file that renders exactly the data in `report.json`, with
@@ -440,6 +446,7 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
 | Q10 | What about an engineer with their own Elsa 4 host? | No `--host` option: the migration host is the host. The engineer adds their features to it. |
 | Q11 | Who finds an Elsa 3 global that a registered prefixed host function carries as its member name that is referenced but not called? | The converter, with a diagnostic of its own that names the global at the reference's JSON path. The CLI only reports codes, so the finding reaches the report as a Must fix `patch-definition` finding with no component kind: a host function already provides the name, so nothing is left to build. |
 | Q13 | What do the CLI's own findings (unreadable input file, no published version) use as codes? | Codes of the tooling's own, `ELS3-MIGRATION-*`, in the same code table. An existing code such as `ELS3-MIGRATION-UNSUPPORTED-INPUT` is reused where it fits. |
+| Q14 | How does the report say why Elsa 4 refused to publish or compile a workflow (#6315)? | With Elsa 4's own message, unredacted (Joey, 2026-11-29): a fixed text cannot say why, and sensitive values exist at run time, not in what is published. Each publication diagnostic keeps its message; a compilation refusal, an exception message usually without a code, becomes a finding whose leading code (`VF-ACT-014: …`) is its code, or `ELS3-MIGRATION-COMPILE-REFUSED` without one, with the message as its text. A refusal that wraps per-reference findings (an activity data selection refusal) reports each of them instead: its rule as code, the node its Elsa 4 path starts with, and its message with that path. A refusal because a dispatched workflow is not published is a dependency, not a refusal: `ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED`, with `blockedBy` naming the target when it is in the run; a workflow that dispatches itself, a dispatch cycle and a target that did publish are reported by Elsa 4's message instead. |
 
 ## Success Criteria *(mandatory)*
 
@@ -457,7 +464,8 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
 - **SC-004 - Loadable output**: The migration host, with JSON workflow and activity reconciliation over a run's
   `migrated/`, loads every exported reusable and workflow, including a workflow that pins an older reusable version,
   and also when the run exported no reusable or no workflow.
-- **SC-005 - Redaction**: The sentinel test finds no sentinel in `report.json` or `report.html`.
+- **SC-005 - Redaction**: The sentinel test finds no sentinel in `report.json` or `report.html` outside the Elsa 4
+  message of a publish finding (Q14).
 - **SC-006 - Determinism**: Two runs over the same input produce byte-identical `report.json` and `migrated/`.
 - **SC-007 - Assess resolves**: With the fixture feature project, `assess` clears every finding that names one of the
   project's components, except that a value-only read of a function the project now provides becomes
