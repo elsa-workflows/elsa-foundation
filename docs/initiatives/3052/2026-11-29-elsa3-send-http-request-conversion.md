@@ -48,7 +48,7 @@ refusal or a warning. The `201`/`409` connections were refused too, until the st
 | 3 | Header map not literal, or a header with several values | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change (mirror of the response-headers fix) | runtime + converter | M |
 | 4 | `HttpHeaders`-declared literal map into Elsa 4 `RequestHeaders` | `VF-IMP-008` | Same fix as 3 | (with 3) | — |
 | 5 | Expected status list cleared or computed | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` (literal null: `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`) | Static `Object` lists: yes (fixed). Cleared or computed lists: no | author | — |
-| 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for nonempty JSON responses (decided: convert, with a warning) | converter | M |
+| 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for nonempty JSON responses (decided for Object captures: convert, with a warning) | converter | M |
 | 6b | `Result` captured | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | No; the author reads the other outputs | converter (guidance) | S |
 | 7 | Non-2xx without expected codes | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` (warning) | Warning is mostly noise; narrow it | converter | S |
 | 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is dropped with only a warning (decided: fold a script, refuse a literal token) | converter (the fold depends on item 3's converter narrowing; on its runtime change only for multi-value or `HttpHeaders`-declared headers) | M |
@@ -127,8 +127,8 @@ carries literal String content there today; the spec should refuse it). For
 `application/x-www-form-urlencoded` and `application/octet-stream` Elsa 3 faults on a string
 (`FormUrlEncodedHttpContentFactory` deserializes the serialized string into a dictionary; `BinaryContentFactory`
 throws `NotSupportedException`), while Elsa 4 sends it; those stay refused. The same gap applies today to literal
-String content under those two types, which the converter carries; the spec should refuse it there too. This differs from item 9 and from content headers in
-`RequestHeaders`, where only some values faulted in Elsa 3 and Elsa 4 is accepted with a warning or as is: here every
+String content under those two types, which the converter carries; the spec should refuse it there too. This differs from item 9, where only some values
+faulted in Elsa 3 and Elsa 4 is accepted with a warning: here every
 String body under these two types faulted, so the node never worked in Elsa 3, and refusing it blocks no working
 workflow while keeping Elsa 4 from sending a request Elsa 3 never sent. The converter
 also drops its refusal of a literal
@@ -458,8 +458,9 @@ token (a credential written into the definition should not be carried forward si
 no `Authorization` at all**.
 
 Elsa 3 validates with `AuthenticationHeaderValue.Parse`; an invalid value throws `FormatException`, which is not
-caught, so the activity faults. Elsa 4 sends whatever is given. The only behaviour difference is "Elsa 3 faulted,
-Elsa 4 sends": no working Elsa 3 workflow depends on it.
+caught, so the activity faults. Elsa 4 sends whatever is given. The main behaviour difference is "Elsa 3 faulted,
+Elsa 4 sends": no working Elsa 3 workflow depends on it. Besides it, valid values differ only by item 8's whitespace
+normalization.
 
 While item 8 drops the header, nothing is validated or sent, so the warning describes nothing. After an item 8 fold,
 the difference is real but only on values that faulted in Elsa 3.
@@ -476,7 +477,8 @@ validation was on; otherwise remove it.
   request with a body. Almost no receiver cares; a strict signature check over headers would. Fix in Elsa 4 runtime if
   wanted (set `ContentType` without charset, as Elsa 3 did): S.
 - **Content headers in `RequestHeaders`:** Elsa 3 faults (`Headers.Add("Content-Type", …)` is a misused header);
-  Elsa 4 drops it silently. No working Elsa 3 workflow does this.
+  Elsa 4 drops it silently and sends the request. Every such value faulted in Elsa 3, so, as in 2a, the spec should
+  refuse it: no working Elsa 3 workflow does this, and Elsa 4 would otherwise send a request Elsa 3 never sent.
 - **Retry:** Elsa 3 retries through its resilience strategy when configured; Elsa 4 has none on the activity.
   `EnableResiliency: true` is already refused. A node with a resilience strategy set on the Elsa 3 activity is out of
   scope here.
@@ -488,7 +490,7 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
 1. **Request headers and authorization** (items 3, 4, 8, 9). Elsa 4 runtime: `RequestHeaders` as a string-array map
    with the single-or-array converter. Converter: carry literal and `HttpHeaders`/`Object` script maps; fold a script
    `Authorization` into the headers and refuse a literal token, and refuse Liquid or Variable sources with the same
-   guidance; narrow the authorization warnings. Largest single reduction in findings
+   guidance; refuse a content header (such as `Content-Type`) in `RequestHeaders`; narrow the authorization warnings. Largest single reduction in findings
    (20 + 16, and the two authorization warnings except on nodes with a folded script value, where the warning is kept,
    or a literal token, which becomes a refusal).
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body; expression and whole-variable inputs honour an
@@ -512,8 +514,9 @@ shown, so the recommendation is the decision.
 2. **Item 2b, object content as JSON:** object `Content` with a JSON content type, bound through the `JsonString`
    conversion, counts as faithful: the same JSON value, though escaping may differ.
 3. **Item 6a, `ParsedContent`:** converts to a `ResponseBody` capture with a `Json` conversion, plus a behaviour
-   warning. The warning says plainly that an empty response or a body that is not valid JSON now faults the capture,
-   where Elsa 3 returned `null` (empty body), the text (text responses, and XML only for String captures) or a file
+   warning. The question was put for the Object-typed capture (the designer default); String captures are not covered
+   and stay refused until the spec decides them. The warning says plainly that an empty response or a body that is not valid JSON now faults the capture,
+   where Elsa 3 returned `null` (empty body), the text (text responses; XML faulted for an Object capture) or a file
    (other content types); and that a JSON body served under a non-JSON content type is now parsed, where Elsa 3 gave
    the text or a file.
 4. **Item 8, `Authorization`:** split. A script value is folded into `RequestHeaders` (option A). A literal token is
