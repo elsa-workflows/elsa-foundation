@@ -164,8 +164,9 @@ byte-level differences remain:
   `JsonBaseline` (`UnsafeRelaxedJsonEscaping`) keep these characters unescaped.
 - Date values: Elsa 3 writes a `DateTime` in round-trip form; Elsa 4 writes what the script value holds.
 
-**Elsa 4 preconditions:** of the whole-value sources, publication keeps an authored conversion only for an activity
-result (`RuntimeInputBindingCompiler.CompileActivityResultInput`). A whole-variable or workflow-request input refuses
+**Elsa 4 preconditions:** of the whole-value sources a converted `Content` can come from, publication keeps an authored
+conversion only for an activity result (`RuntimeInputBindingCompiler.CompileActivityResultInput`; a secret read keeps
+one too, but `Content` is not bound to a secret). A whole-variable or workflow-request input refuses
 any conversion other than plain Auto (`VariableSourceContractUnknown`, `WorkflowRequestSourceContractUnknown`). A
 JavaScript or Liquid input goes through `CompileExpressionInput`, which takes no conversion; and the lowerer keeps the
 declared Elsa 3 type (`Object`) for a single-valued String member, which publication refuses. So the mapping works
