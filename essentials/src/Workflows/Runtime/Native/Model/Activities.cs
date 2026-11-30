@@ -16,7 +16,7 @@ namespace Kernel.Native;
 // ---- composites ------------------------------------------------------------------------------------------------------
 
 /// <summary>Stateless: the next child follows from the position of the one that completed.</summary>
-[InterventionParent(1)]
+[InterventionParent(1), EffectFree]
 public sealed class Sequence : CompositeActivity, IInterventionParent
 {
     System.Text.Json.Nodes.JsonNode? IInterventionParent.PrepareRetry(Node definition, System.Text.Json.Nodes.JsonNode? state, RetryChild child)
@@ -364,7 +364,7 @@ public sealed record ParallelState
 }
 
 /// <summary>Fork and threshold join. It counts its branches in its own state, where Elsa 4 queried the activity-state store.</summary>
-[InterventionParent(1)]
+[InterventionParent(1), EffectFree]
 public sealed class Parallel : CompositeActivity, IInterventionParent
 {
     System.Text.Json.Nodes.JsonNode? IInterventionParent.PrepareRetry(Node definition, System.Text.Json.Nodes.JsonNode? state, RetryChild child)

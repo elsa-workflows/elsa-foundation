@@ -443,4 +443,119 @@ public sealed partial class KernelPublishedExecuteTests
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
+
+    [SkippableFact]
+    public async Task PostgreSql_atomic_first_turn_takes_a_parallel_and_never_waits_in_memory()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var token = deadline.Token;
+        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn_gate", token);
+        var shared = database.ConnectionString;
+        // The product gate decides, except that the test also sends a workflow with a Delay to the owner. The gate keeps
+        // every waiting shape out; this is how the test reaches the guard behind it.
+        var admittedByProductGate = new System.Collections.Concurrent.ConcurrentBag<string>();
+        await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, eligible: workflow =>
+        {
+            if (KernelPublishedRunDispatcher.IsEffectFreeFirstBurst(workflow))
+            {
+                admittedByProductGate.Add(workflow.Definition);
+                return true;
+            }
+            return workflow.Nodes.Values.Any(node => node.Type == typeof(Kernel.Native.Delay));
+        });
+        var parallel = ExecutableOf("gate-parallel", "gate-parallel", Node("fork", Types.Parallel,
+            structure: Structure("elsa.parallel.structure", new
+            {
+                branches = new[] { new { name = "left", activity = "l" }, new { name = "right", activity = "r" } }
+            }),
+            slots: [Slot("Parallel.Branch[left]", WriteLine("l", Literal("text", "left branch"))),
+                Slot("Parallel.Branch[right]", WriteLine("r", Literal("text", "right branch")))]));
+        var waiting = ExecutableOf("gate-waiting", "gate-waiting", Sequence("sequence",
+            Node("delay", Types.Delay, [Literal("Duration", "00:00:03", "TimeSpan")])));
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
+        await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
+        var stores = publication.ServiceProvider;
+        var runtime = stores.GetRequiredService<RuntimeDbContext>();
+        await runtime.Database.MigrateAsync(token);
+        var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
+        foreach (var executable in new[] { parallel, waiting })
+        {
+            await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
+            var id = executable.Identity;
+            var now = DateTimeOffset.UtcNow;
+            var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
+                id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
+            var result = await coordinator.ActivateAsync(new(executable, source, "default", "publish-" + id.DefinitionId,
+                WorkflowActivationSource.Publishing, 0), token);
+            Assert.True(result.Succeeded, result.Diagnostic);
+        }
+
+        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        await shell.StartAsync(token);
+        try
+        {
+            await app.StartAsync(token);
+            var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
+            using var http = new HttpClient { BaseAddress = new(address) };
+            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var reads = await shell.ReadAsync(token);
+
+            // A Parallel of WriteLines passes the product gate and its first burst commits on the owner: Finished at
+            // revision 1, written with its birth.
+            WorkflowExecutionStartDispatchView forked;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            while ((forked = await StartAsync(parallel)).PersistenceOutcome != "Committed")
+            {
+                Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20), "No owner took the Parallel inline.");
+                await Task.Delay(100, token);
+            }
+            Assert.Contains(admittedByProductGate, definition => definition == parallel.Identity.DefinitionId);
+            Assert.Equal("Finished", forked.ActorStatus);
+            Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
+                JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
+                WHERE birth."Reference" = {forked.WorkflowExecutionId} AND instance."Revision" = 1
+                """).SingleAsync(token));
+
+            // A start that reaches the owner and does not end is not kept in memory, although its 3 second wait is
+            // shorter than the owner's in-memory limit. Execute answers at once from durable admission, and the
+            // timer is a row in the store before it fires.
+            var asked = System.Diagnostics.Stopwatch.GetTimestamp();
+            var delayed = await StartAsync(waiting);
+            var answered = System.Diagnostics.Stopwatch.GetElapsedTime(asked);
+            Assert.DoesNotContain(admittedByProductGate, definition => definition == waiting.Identity.DefinitionId);
+            Assert.True(answered < TimeSpan.FromSeconds(2), $"Execute was held for {answered.TotalMilliseconds:F0} ms.");
+            Assert.Null(delayed.PersistenceOutcome);
+            var actor = new Contract.ActorRef(Assert.IsType<string>(delayed.WorkflowExecutionId));
+            int timers;
+            while ((timers = await runtime.Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM "Messages" message
+                JOIN "FoundationRootBirths" birth ON birth."Actor" = message."Target" AND birth."Partition" = message."Partition"
+                WHERE birth."Reference" = {actor.Id} AND message."Due" > 0
+                """).SingleAsync(token)) == 0)
+            {
+                Assert.NotEqual(Contract.ActorStatus.Finished, (await reads.GetAsync(bound, actor, token))?.Header.Status);
+                await Task.Delay(25, token);
+            }
+            Assert.Equal(1, timers);
+            while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })
+                await Task.Delay(50, token);
+            Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) >= TimeSpan.FromSeconds(3));
+
+            async Task<WorkflowExecutionStartDispatchView> StartAsync(WorkflowExecutable executable)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{executable.Identity.ArtifactId}/execute")
+                    { Content = JsonContent.Create(new { }) };
+                request.Headers.Add("X-Fixture-Subject", "accepted");
+                using var response = await http.SendAsync(request, token);
+                Assert.True(response.StatusCode == HttpStatusCode.OK, $"Execute returned {response.StatusCode}: {await response.Content.ReadAsStringAsync(token)}");
+                return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            }
+        }
+        finally { await shell.StopAsync(CancellationToken.None); }
+    }
 }

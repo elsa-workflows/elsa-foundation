@@ -9,6 +9,15 @@ namespace Kernel.Native;
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class InputAttribute : Attribute;
 
+/// <summary>
+/// The activity has no effect outside the workflow's own state other than console output, never waits, and completes in
+/// the burst that starts it, once its children have completed. A workflow made only of such activities with literal
+/// inputs ends in its first burst with nothing sent, and running that burst twice is harmless. A host may therefore run
+/// it before the run is recorded. Do not mark an activity that sends, publishes, calls out, schedules, loops or waits.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class EffectFreeAttribute : Attribute;
+
 /// <summary>Elsa 4's background placement: the leaf runs as a background job (the kernel's <c>StartJob</c>), not inside the turn.</summary>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class BackgroundAttribute : Attribute
