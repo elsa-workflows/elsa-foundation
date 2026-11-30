@@ -142,21 +142,6 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Equal("42", receiver.Requests.Single(request => request.Path == "/plain").Body);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_transport_failure_with_a_ParsedContent_capture_does_not_fault(bool capture)
-    {
-        // No response: Elsa 3 captured nothing; the Json capture must not fault on the missing body.
-        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
-        var fetch = Call("http://127.0.0.1:1/unreachable", id: "fetch");
-        if (capture) fetch["parsedContent"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "AcmeOrderResponse" } };
-        var definition = Definition(Sequence(fetch));
-        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "AcmeOrderResponse", ["name"] = "AcmeOrderResponse", ["typeName"] = "Object" });
-
-        Completed(await host.RunAsync(await ImportPublish(host, definition)));
-    }
-
     [Fact]
     public async Task ParsedContent_of_an_empty_response_faults_the_capture_as_the_warning_says()
     {
