@@ -326,7 +326,7 @@ actually differs.
 ## Out of scope
 
 - Status-code outcomes and status lists (#6306).
-- Form, XML and binary content, cleared or computed status lists, `Result`: these stay with the author, with the sharper
+- Form and binary content, cleared or computed status lists, `Result`: these stay with the author, with the sharper
   guidance above.
 - The `charset=utf-8` parameter Elsa 4 adds to the content type, and the extra content headers in `ResponseHeaders`.
 - Retry and resilience strategies.

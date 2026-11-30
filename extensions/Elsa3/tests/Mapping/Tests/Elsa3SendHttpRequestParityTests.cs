@@ -383,11 +383,17 @@ public sealed class Elsa3SendHttpRequestParityTests
         Assert.DoesNotContain(sequence.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle);
     }
 
-    [Fact]
-    public async Task The_single_outcome_warning_is_raised_for_a_request_connected_from_Done_in_a_flowchart()
+    [Theory]
+    [InlineData("Done")]
+    // A connection without a source port leaves from Done.
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task The_single_outcome_warning_is_raised_for_a_request_connected_from_Done_in_a_flowchart(string? port)
     {
         var chart = Flowchart("root", Activity("call", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri"))), Write("after"));
-        chart.Connections = [Connect("call", "Done", "after")];
+        var connection = Connect("call", "Done", "after");
+        connection.Source.Port = port!;
+        chart.Connections = [connection];
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
 

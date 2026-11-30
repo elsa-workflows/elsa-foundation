@@ -816,7 +816,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             connection?.Source is { } source &&
             (StringComparer.Ordinal.Equals(source.Activity, context.Activity.Id) ||
              StringComparer.Ordinal.Equals(source.Activity, Elsa3ConversionDiagnostics.NodeId(context.Activity))) &&
-            StringComparer.OrdinalIgnoreCase.Equals(source.Port, "Done"));
+            // A connection without a source port leaves from Done, as graph conversion reads it.
+            (string.IsNullOrWhiteSpace(source.Port) || StringComparer.OrdinalIgnoreCase.Equals(source.Port, "Done")));
 
     private static void ApplyLostOutput(
         Elsa3RewriteContext context,

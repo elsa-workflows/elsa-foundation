@@ -192,9 +192,9 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// The JSON, text and XML writers sent a string as is; the JSON writer serialized anything else
     /// (<c>content as string ?? JsonSerializer.Serialize(content)</c>). So a Liquid template (always text), a static Object
     /// value (its authored text, which Elsa 3 did not parse for an <c>object</c> input) and a String variable convert as they
-    /// are; a JavaScript value converts for the JSON writer as a script returning the same text. The form and binary
-    /// writers, JavaScript for the text and XML writers, a computed content type and a variable that may hold a non-string
-    /// are refused, each with its own guidance.
+    /// are; a JavaScript value converts for the JSON writer as a script returning the same text, and for the text and XML
+    /// writers as a script that sends a string and faults at run time on any other value. The form and binary writers, a
+    /// computed content type and a variable that may hold a non-string are refused, each with its own guidance.
     /// </summary>
     private static JsonElement? CheckHttpRequestContent(Elsa3RewriteContext context, string property, JsonElement value)
     {
