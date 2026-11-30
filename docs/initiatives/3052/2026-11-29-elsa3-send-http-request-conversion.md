@@ -51,7 +51,7 @@ refusal or a warning. The `201`/`409` connections were refused too, until the st
 | 6a | `ParsedContent` captured | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | Not provable; a JSON-conversion mapping is exact for nonempty JSON responses (decided for Object captures: convert, with a warning) | converter | M |
 | 6b | `Result` captured | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | No; the author reads the other outputs | converter (guidance) | S |
 | 7 | Non-2xx without expected codes | `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` (warning) | Warning is mostly noise; narrow it | converter | S |
-| 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is dropped with only a warning (decided: fold a script, refuse a literal token) | converter (the fold depends on item 3's converter narrowing; on its runtime change only for multi-value or `HttpHeaders`-declared headers) | M |
+| 8 | `Authorization` input | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` (warning) | Yes, by folding it into `RequestHeaders`; today it is dropped with only a warning (decided: fold a script, refuse a literal token) | converter (the fold depends on item 3's converter narrowing; on its runtime change whenever `RequestHeaders` is a script, and for literal headers with several values or declared `HttpHeaders`) | M |
 | 9 | `DisableAuthorizationHeaderValidation` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` (warning) | Narrow: raise only when a script `Authorization` is folded in and validation was on | converter | S |
 
 Sizes: S is up to a day including tests, M is two to four days, L is more than a week.
@@ -271,8 +271,8 @@ declaration, and possibly the empty default `{}`. On `RequestHeaders` this findi
 or variables. Whether all 16 are on `RequestHeaders` was not checked against the dry run.
 
 The declared Elsa 3 type (`string[]` values) does not match the Elsa 4 member (`string` values). With item 3's runtime change the member becomes a string-array map, the declaration
-fits (the lowerer already declares the member's own type for dictionary members whose Elsa 4 shape fits), and the
-finding goes away.
+fits (the lowerer's type check reads `HttpHeaders` as a dictionary of string arrays, which then matches the member),
+and the finding goes away.
 
 Without that change the guidance is: "Declare the script's type as `Object` and return one string per header, for
 example `return { 'X-Acme-Tenant': getTenant() };`." That converts today only if the normalizer also stops refusing
@@ -437,8 +437,9 @@ behaves as Elsa 3's header did. The connection still wins when bound. Fold `Auth
   This needs both sources to be JavaScript or literal. A Liquid or Variable `Authorization`, or a script
   `Authorization` whose `RequestHeaders` is Liquid or Variable, is refused with option B's guidance until a rule
   exists for it. It depends on item 3's
-  converter narrowing (accepting a script header map); it needs item 3's runtime change only when the headers have
-  several values or are declared `HttpHeaders`.
+  converter narrowing (accepting a script header map); it needs item 3's runtime change whenever `RequestHeaders` is a
+  script (Elsa 3 accepted arrays and non-string values from a script at run time, which the converter cannot see),
+  and for literal headers when they have several values or are declared `HttpHeaders`.
 
 Byte-level: `AuthenticationHeaderValue.Parse(...).ToString()` normalizes whitespace (`Bearer  abc` → `Bearer abc`);
 Elsa 4 sends the value as written. Receivers rarely distinguish these.
@@ -457,8 +458,8 @@ connections. Options:
 Recommendation: A for script values (the credential already came from somewhere else at run time), B for a literal
 token (a credential written into the definition should not be carried forward silently).
 
-**Size:** M for A (depends on item 3's converter narrowing, and on its runtime change for multi-value or
-`HttpHeaders`-declared headers), S for B.
+**Size:** M for A (depends on item 3's converter narrowing, and on its runtime change for script headers and for
+multi-value or `HttpHeaders`-declared literal headers), S for B.
 
 ## 9. `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED`
 
@@ -499,7 +500,8 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
 1. **Request headers and authorization** (items 3, 4, 8, 9). Elsa 4 runtime: `RequestHeaders` as a string-array map
    with the single-or-array converter. Converter: carry literal and `HttpHeaders`/`Object` script maps; fold a script
    `Authorization` into the headers and refuse a literal token, and refuse Liquid or Variable sources with the same
-   guidance; refuse a content header (such as `Content-Type`) in `RequestHeaders`; narrow the authorization warnings. Largest single reduction in findings
+   guidance; refuse a content header (such as `Content-Type`) in `RequestHeaders`; refuse a literal header map that also names
+   `Authorization` when a script `Authorization` is folded; narrow the authorization warnings. Largest single reduction in findings
    (20 + 16, and the two authorization warnings except on nodes with a folded script value, where the warning is kept,
    or a literal token, which becomes a refusal).
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body; expression and whole-variable inputs honour an
