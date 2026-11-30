@@ -58,14 +58,15 @@ public sealed partial class EfStore
     }
 
     private async Task<PreparedRoot?> PrepareRootTimedTurnAsync(WorkerRoot root, TurnCommit turn, InstanceRow row, string? state,
-        RootImage current, PartitionFence fence, Message[] wires, CancellationToken token)
+        RootImage current, PartitionFence fence, Message[] wires, KernelDb? pinnedScope, CancellationToken token)
     {
         if (turn.Done.Count != 0 || turn.FoundationRootOperator is not null ||
             row.Suspended || current.Suspended || turn.Consumed.Count is < 1 or > 2 ||
             turn.Consumed.Distinct().Count() != turn.Consumed.Count ||
             JobRegistry.Read(current.Jobs) is not [var job]) throw RootShape();
         var ids = turn.Consumed.Select(StoredJobId).ToArray();
-        await using var db = create();
+        await using var owned = pinnedScope is null ? create() : null;
+        var db = pinnedScope ?? owned!;
         var rows = await db.Messages.AsNoTracking().Where(message => message.Target == root.Actor && message.Partition == root.Partition &&
             message.InboxScope == RootTimedJobScope && !message.Done && ids.Contains(message.Id)).OrderBy(message => message.Seq).ToListAsync(token);
         var inputs = rows.Select(DecodeRootTimedRow).ToArray();
