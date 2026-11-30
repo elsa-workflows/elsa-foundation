@@ -1,7 +1,9 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -28,6 +30,7 @@ public sealed class ImportedApprovalFixture : IAsyncLifetime
 
     public Elsa3ImportHost Host { get; private set; } = null!;
     public ApplyResponse Apply { get; private set; } = null!;
+    public IReadOnlyList<JsonNode> Items { get; private set; } = [];
     public JsonNode Reusable { get; private set; } = null!;
     public JsonNode Rejecting { get; private set; } = null!;
 
@@ -40,9 +43,13 @@ public sealed class ImportedApprovalFixture : IAsyncLifetime
         var (apply, items) = await Host.ImportAsync(
             IdempotencyKey, "reusable-two-outcomes", "reusable-rejects", "caller-routes-outcome", "caller-routes-rejection");
         Apply = apply;
+        Items = items;
         Reusable = items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "approval-v1");
         Rejecting = items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "rejection-v1");
     }
+
+    public string WorkflowVersionId(string sourceVersionId) => Elsa3ImportHost.Required(
+        Items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == sourceVersionId), "workflowVersionId");
 
     /// <summary>Publishes an imported workflow version once; the scenarios that run it share the publication.</summary>
     public async Task<PublishedWorkflow> PublishAsync(string workflowVersionId)
@@ -77,7 +84,7 @@ public sealed class ImportedReusableRunsTests(ImportedApprovalFixture fixture) :
 
         var publication = await PublicationAsync();
         Assert.Equal(ActivityDefinitionVersionLifecycle.Active, publication.Lifecycle);
-        Assert.Equal("1.0.0", publication.Version);
+        Assert.Equal("1.1.0", publication.Version);
         var template = await Host.ReadAsync(services => services.GetRequiredService<IExecutableActivityTemplateReader>().FindAsync(publication.TemplateId).AsTask());
         Assert.NotNull(template);
         Assert.Equal(publication.TemplateHash, template.TemplateHash);
@@ -100,7 +107,7 @@ public sealed class ImportedReusableRunsTests(ImportedApprovalFixture fixture) :
     public async Task Caller_runs_the_published_activity_with_its_input()
     {
         // The caller binds a literal to the activity's declared approve input; this body does not read it.
-        var caller = await fixture.PublishAsync("caller-v1");
+        var caller = await fixture.PublishAsync(fixture.WorkflowVersionId("caller-v1"));
 
         var run = await Host.RunAsync(caller);
 
@@ -114,7 +121,7 @@ public sealed class ImportedReusableRunsTests(ImportedApprovalFixture fixture) :
     [InlineData("rejection-caller-v1", "on-rejected", "on-approved")]
     public async Task Flowchart_caller_follows_the_non_done_outcome(string callerVersionId, string taken, string notTaken)
     {
-        var caller = await fixture.PublishAsync(callerVersionId);
+        var caller = await fixture.PublishAsync(fixture.WorkflowVersionId(callerVersionId));
 
         var run = await Host.RunAsync(caller);
 
@@ -177,17 +184,113 @@ public sealed class ImportedReusableRunsTests(ImportedApprovalFixture fixture) :
 public sealed class ImportedReusableValueReadTests
 {
     [Fact]
+    public async Task Reimport_after_converter_revision_bump_publishes_and_runs_without_replacing_the_legacy_draft()
+    {
+        var fixtureNames = new[] { "reusable-reads-input", "caller-passes-input" };
+        await using var legacyHost = await Elsa3ImportHost.StartAsync(
+            withPublishSeam: true,
+            refuseAllPublications: true,
+            converterRevision: 0);
+        Assert.Equal(0, await legacyHost.ReadAsync(services =>
+            Task.FromResult(services.GetRequiredService<Elsa3.Activities.Design.Import.Contracts.IElsa3ConverterRevision>().Current)));
+
+        var legacy = await legacyHost.ImportSelectionAsync("legacy-input-import", fixtureNames);
+        Assert.Contains(PublicationEntry.Of(legacy.Apply.Body), entry => entry.SourceVersionId == "input-reader-v1" && entry.Status == ReusableActivityPublicationStatus.Refused);
+        var legacyVersionId = legacy.VersionId("input-reader-v1");
+        var legacyWrapperVersionId = Elsa3ImportHost.Required(legacy.Item("input-reader-v1"), "workflowVersionId");
+        var legacyCallerVersionId = Elsa3ImportHost.Required(legacy.Item("input-caller-v1"), "workflowVersionId");
+        var legacyDraftId = ReusableActivityImportIdentity.Create("activity-draft", "input-reader-v1");
+        var legacyDraft = await legacyHost.ReadAsync(services =>
+            services.GetRequiredService<IActivityDefinitionDraftStore>().FindAsync(legacyDraftId));
+        Assert.NotNull(legacyDraft);
+        var layout = await legacyHost.ReadAsync(services =>
+            services.GetRequiredService<IActivityDefinitionLayoutStore>().FindDraftLayoutAsync(legacyDraftId));
+        Assert.NotNull(layout);
+
+        var stalePayload = ReplaceInputReferenceWithLegacyDefinition(legacyDraft.State.Provider.Payload, "approve");
+        var staleState = legacyDraft.State with
+        {
+            Provider = legacyDraft.State.Provider with { Payload = stalePayload }
+        };
+        await legacyHost.ReadAsync(services => services.GetRequiredService<IReplaceActivityDraftCommand>().ExecuteAsync(
+            new(legacyDraft.Id, legacyDraft.Revision, staleState, layout.Records.ToArray(), legacyDraft.PresentationLabel)
+            {
+                ActivityPresentation = layout.ActivityPresentation.ToArray()
+            }));
+
+        var upgradedHost = await legacyHost.RestartAsync();
+        await using (upgradedHost)
+        {
+            var retried = await upgradedHost.ImportSelectionAsync("revised-input-import", fixtureNames);
+            Assert.Equal(HttpStatusCode.Created, retried.Apply.StatusCode);
+            var revisedActivity = retried.Item("input-reader-v1");
+            var revisedVersionId = Elsa3ImportHost.Required(revisedActivity, "activityDefinitionVersionId");
+            var revisedWrapperVersionId = Elsa3ImportHost.Required(revisedActivity, "workflowVersionId");
+            var revisedCallerVersionId = Elsa3ImportHost.Required(retried.Item("input-caller-v1"), "workflowVersionId");
+            Assert.NotEqual(legacyVersionId, revisedVersionId);
+            Assert.NotEqual(legacyWrapperVersionId, revisedWrapperVersionId);
+            Assert.NotEqual(legacyCallerVersionId, revisedCallerVersionId);
+            Assert.Contains(PublicationEntry.Of(retried.Apply.Body), entry =>
+                entry.SourceVersionId == "input-reader-v1" && entry.VersionId == revisedVersionId && entry.Status == ReusableActivityPublicationStatus.Published);
+
+            var preservedDraft = await upgradedHost.ReadAsync(services =>
+                services.GetRequiredService<IActivityDefinitionDraftStore>().FindAsync(legacyDraftId));
+            Assert.NotNull(preservedDraft);
+            Assert.Equal(legacyDraftId, preservedDraft.Id);
+            Assert.Equal(legacyDraft.SourceVersionId, preservedDraft.SourceVersionId);
+            Assert.Equal(stalePayload.GetRawText(), preservedDraft.State.Provider.Payload.GetRawText());
+
+            var caller = await upgradedHost.PublishWorkflowAsync(revisedCallerVersionId);
+            var run = await upgradedHost.RunAsync(caller, new JsonObject { ["approve"] = true });
+            Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+            Assert.Contains("on-rejected", run.ExecutedNodeIds);
+            Assert.DoesNotContain("on-approved", run.ExecutedNodeIds);
+        }
+    }
+
+    [Fact]
     public async Task A_body_reads_the_value_its_caller_passed_not_the_callers_own_input()
     {
         // The caller's own approve input is true, but it passes false to the activity.
         await using var host = await Elsa3ImportHost.StartAsync();
-        await host.ImportAsync("caller-passes-input", "reusable-reads-input", "caller-passes-input");
-        var caller = await host.PublishWorkflowAsync("input-caller-v1");
+        var (_, items) = await host.ImportAsync("caller-passes-input", "reusable-reads-input", "caller-passes-input");
+        var callerVersionId = Elsa3ImportHost.Required(
+            items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "input-caller-v1"), "workflowVersionId");
+        var caller = await host.PublishWorkflowAsync(callerVersionId);
 
         var run = await host.RunAsync(caller, new JsonObject { ["approve"] = true });
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         Assert.Contains("on-rejected", run.ExecutedNodeIds);
         Assert.DoesNotContain("on-approved", run.ExecutedNodeIds);
+    }
+
+    private static JsonElement ReplaceInputReferenceWithLegacyDefinition(JsonElement payload, string name)
+    {
+        var root = JsonNode.Parse(payload.GetRawText());
+        Assert.NotNull(root);
+        var replacements = ReplaceReferences(root, name);
+        Assert.Equal(1, replacements);
+        return JsonSerializer.SerializeToElement(root);
+    }
+
+    private static int ReplaceReferences(JsonNode? node, string name)
+    {
+        if (node is JsonObject obj)
+        {
+            if (string.Equals((string?)obj["referenceKey"], name, StringComparison.Ordinal))
+            {
+                obj.Remove("referenceKey");
+                obj["name"] = name;
+                obj["displayName"] = "Approve";
+                obj["type"] = "Boolean";
+                obj["description"] = "Caller-provided approval input";
+                return 1;
+            }
+
+            return obj.Sum(property => ReplaceReferences(property.Value, name));
+        }
+
+        return node is JsonArray array ? array.Sum(child => ReplaceReferences(child, name)) : 0;
     }
 }
