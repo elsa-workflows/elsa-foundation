@@ -29,10 +29,12 @@ A workflow is eligible when its first burst is statically known to end Finished 
 Outcomes of an eligible start:
 
 - Committed: the run is recorded and finished.
-- Not committed on the owner, with nothing recorded: Execute admits the same operation through durable admission, and that answer is returned. Causes: the publication was replaced or retracted before the commit locked it (durable admission then answers 409); the burst did not end in the one shape the commit takes, for example it faulted (durable admission runs it again and records the fault); the owner's commit batch also held turns the shared commit does not take, another definition or more than 16 turns; the operation was admitted before (durable admission answers with the first run); the start was older than 10 seconds at the commit; the owner's node lease had lapsed in the database while its fence still held.
+- Not committed on the owner, with nothing recorded: Execute admits the same operation through durable admission, and that answer is returned. Causes: the publication was replaced or retracted before the commit locked it (durable admission then answers 409); the burst did not end in the one shape the commit takes, for example it faulted (durable admission runs it again and records the fault); the owner's commit batch also held turns the shared commit does not take, another definition or more than 16 turns; the operation was admitted before (durable admission answers with the first run; Execute mints a new operation id per request today, so this needs a client idempotency key); the start was older than 10 seconds at the commit; the owner's node lease had lapsed in the database while its fence still held.
 - Unknown (504): the owner lost its lease or its fence, a storage failure hid the outcome, or the 10 second wait ended. The run may be recorded.
 
-Both routes keep one receipt per operation id, so a repeated operation is answered with the first run whichever route each attempt takes.
+Both routes keep one receipt per operation id, so a repeated operation is answered with the first run whichever route each attempt takes. A start that the owner refuses for an admission limit (node busy, rate limited) is not admitted durably: that refusal is the answer.
+
+Until the shared commit takes mixed batches, an eligible start that arrives while its owner also commits other turns runs twice: once on the owner without a record, once on durable admission. Under sustained mixed load that can be most eligible starts.
 
 The first burst runs before the run is recorded, and it runs a second time when durable admission takes the start over. That is why only bursts without external effects are eligible: a console line can be printed twice, or for a start that is then refused.
 

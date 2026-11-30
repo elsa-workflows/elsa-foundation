@@ -87,8 +87,10 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             var outcome = await durableInline(operationId, spec, published.Workflow, cancellationToken);
             // Unavailable: nothing ran. Refused: nothing was recorded, although the burst may have run. An eligible
             // burst has no external effect, so durable admission takes the same operation: it records the run, answers
-            // Duplicate from the receipt of an earlier attempt, or refuses for a reason of its own.
-            if (outcome.Disposition is not (InlineStartDisposition.Unavailable or InlineStartDisposition.Refused))
+            // Duplicate from the receipt of an earlier attempt, or refuses for a reason of its own. A refusal that
+            // names an admission limit stays the answer: the node is shedding load, and a second route would undo that.
+            if (outcome.Disposition is not (InlineStartDisposition.Unavailable or InlineStartDisposition.Refused) ||
+                outcome is { Disposition: InlineStartDisposition.Refused, RefusalReason: not null })
                 return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
         var receipt = await start(operationId, spec, cancellationToken);

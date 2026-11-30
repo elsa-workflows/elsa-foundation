@@ -330,7 +330,10 @@ public sealed partial class KernelPublishedExecuteTests
             repeat = true;
             var again = await StartAsync(terminal);
             repeat = false;
+            // The wrapper repeats only a start the owner committed. This one was committed: the owner took the previous one.
+            Assert.NotNull(firstOfRepeated);
             Assert.Equal(InlineStartDisposition.Refused, secondOfRepeated?.Disposition);
+            Assert.Null(secondOfRepeated?.RefusalReason);
             Assert.Equal(firstOfRepeated?.Id, again.WorkflowExecutionId);
             Assert.Equal(births + 1, await BirthsAsync());
             Assert.Equal("Committed", (await StartAsync(terminal)).PersistenceOutcome);
