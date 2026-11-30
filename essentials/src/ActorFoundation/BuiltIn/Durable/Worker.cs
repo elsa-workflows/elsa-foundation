@@ -1586,7 +1586,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
         var incoming = page.Messages.Select(row => row.Message.Target.Id)
             .Where(actor => !_slots.ContainsKey(actor)).Distinct(StringComparer.Ordinal).Take(limit + 1).ToArray();
         if (incoming.Length == 0 && !NeedsLoad) return null;
-        var targets = _slots.Where(s => NeedsActorLookup(s.Value)).Select(s => s.Key).Concat(incoming).Take(limit + 1).ToArray();
+        var targets = SlotsToLookUp().Select(s => s.Key).Concat(incoming).Take(limit + 1).ToArray();
         if (targets.Length == 0 || targets.Length > limit) return null;
         return targets.ToDictionary(actor => actor, actor => _slots.TryGetValue(actor, out var slot) ?
             new LookupCandidate(slot, slot.Row, slot.Loaded) : default, StringComparer.Ordinal);
@@ -2211,13 +2211,27 @@ public sealed class Worker : IScopeActivation, ITurnServices
     private bool NeedsActorLookup(Slot slot) => !slot.Loaded || slot.Row is null ||
         _store.HasActorAliases && slot.Unwritten || slot.PendingReferences > 0;
 
+    // The slots a lookup names. A root this owner is about to create has no row and no birth until its first commit.
+    // There is nothing to look up for it, and a root store refuses a lookup that names a birth it does not know, which
+    // would fail the lookup for every other actor in it. A store with actor aliases still compares such a name with the
+    // persisted ones.
+    private IEnumerable<KeyValuePair<string, Slot>> SlotsToLookUp()
+    {
+        HashSet<string>? unborn = null;
+        if (!_store.HasActorAliases)
+            lock (_turnSync)
+                if (_pendingInlineRoots.Count > 0) unborn = [.. _pendingInlineRoots.Keys];
+        return _slots.Where(s => NeedsActorLookup(s.Value) &&
+            !(unborn?.Contains(s.Key) == true && s.Value is { Loaded: true, Row: null, PendingReferences: 0 }));
+    }
+
     public async Task LoadAsync(CancellationToken cancellationToken = default) => await LoadAsync(null, cancellationToken);
 
     private async Task LoadAsync(PolledLookups? lookups, CancellationToken cancellationToken)
     {
         if (_loading || !Owns || !NeedsLoad) return;
         // Prefer live candidates whose address the database cannot supply, including an actor still waiting in memory.
-        var requested = _slots.Where(s => NeedsActorLookup(s.Value))
+        var requested = SlotsToLookUp()
             .OrderByDescending(s => LookupPriority(s.Value)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
         var targets = requested.Keys;
         var pending = _slots.Where(s => s.Value.PendingReferences > 0)
