@@ -119,19 +119,22 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
 
     private const int FirstBurstNodes = 32;
     private const int FirstBurstLiteralLength = 4_096;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> EffectFreeTypes = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> FirstBurstTypes = new();
 
     /// <summary>
     /// Whether the first burst may run on the local owner before the run is recorded. Every activity type declares
-    /// <see cref="Kernel.Native.EffectFreeAttribute"/> and every input is a short literal: the burst sends nothing,
-    /// evaluates no expression, and can run a second time on durable admission without a difference anyone outside can
-    /// observe. It normally ends Finished. One that does not (a literal of the wrong kind faults) is not committed on
-    /// the owner and durable admission records it. Loops and anything that waits, sends or calls out are not declared
-    /// and stay out.
+    /// <see cref="Kernel.Native.EffectFreeAttribute"/> or <see cref="Kernel.Native.TimerWaitAttribute"/> and every
+    /// input is a short literal: the burst evaluates no expression, its only effect outside the workflow's state is a
+    /// timer of its own, and it can run a second time on durable admission without a difference anyone outside can
+    /// observe. It ends Finished, or it waits on a timer that commits with it. A burst that ends otherwise (a literal of
+    /// the wrong kind faults, two branches each wait on a timer) is not committed on the owner and durable admission
+    /// records it. Loops and anything that sends, calls out or waits on something else are not declared and stay out.
     /// </summary>
     internal static bool IsEffectFreeFirstBurst(Workflow workflow) =>
         workflow.Nodes.Count is > 0 and <= FirstBurstNodes && workflow.Nodes.Values.All(node =>
-            EffectFreeTypes.GetOrAdd(node.Type, static type => type.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false)) &&
+            FirstBurstTypes.GetOrAdd(node.Type, static type =>
+                type.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) ||
+                type.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false)) &&
             node.Inputs.Values.All(IsShortLiteral));
 
     private static bool IsShortLiteral(Binding binding) => binding is LiteralBinding { Value: var literal } && literal switch

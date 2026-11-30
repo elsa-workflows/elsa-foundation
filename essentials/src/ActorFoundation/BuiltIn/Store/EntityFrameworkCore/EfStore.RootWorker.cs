@@ -519,7 +519,8 @@ public sealed partial class EfStore
             return committed.Landed && work.InlineRefusals is { Count: > 0 }
                 ? committed with { InlineRefusals = work.InlineRefusals } : committed;
         }
-        return await CommitWithSharedStartsAsync(work.Batch, work.Checkpoints, shared, work.InlineRefusals, sentAt, cancellationToken);
+        return await CommitWithSharedStartsAsync(work.Batch, work.Checkpoints, shared, work.InlineRefusals,
+            [.. batch.Turns.Select(turn => turn.Instance)], sentAt, cancellationToken);
     }
 
     // How many starts one shared commit takes. A larger group of one publication commits in several.
@@ -533,10 +534,15 @@ public sealed partial class EfStore
     // recovers from the store. A shared step that is refused refuses its own starts and nothing else. Every step is
     // checked against the lease budget counted from when the batch was sent, so a step that comes too late refuses its
     // starts and does not commit past the lease.
+    // A start that waits sends its timer, so a step of starts inserts messages too. The owner reads the insert
+    // sequences of a batch in the order it submitted the turns ("submitted"), which is not the order of the steps.
     private async ValueTask<Committed> CommitWithSharedStartsAsync(CommitBatch batch, RootCheckpoints checkpoints,
-        InlineRootCheckpoint[] shared, IReadOnlyDictionary<string, InlineRootResult>? prepared, long sentAt, CancellationToken token)
+        InlineRootCheckpoint[] shared, IReadOnlyDictionary<string, InlineRootResult>? prepared, string[] submitted,
+        long sentAt, CancellationToken token)
     {
         var starts = shared.Select(command => command.Stage.Actor).ToHashSet(StringComparer.Ordinal);
+        var sequences = batch.Turns.Any(turn => turn.Sent.Count > 0 && starts.Contains(turn.Instance))
+            ? new Dictionary<string, ArraySegment<long>>(StringComparer.Ordinal) : null;
         var refusals = prepared is null ? new Dictionary<string, InlineRootResult>(StringComparer.Ordinal)
             : new Dictionary<string, InlineRootResult>(prepared, StringComparer.Ordinal);
         var current = batch;
@@ -549,6 +555,7 @@ public sealed partial class EfStore
             var step = current with { Turns = otherTurns };
             landed = await CommitAsync(step, checkpoints with { Commands = others }, sentAt, token);
             if (!landed.Landed) return landed;
+            Keep(step, landed);
             // The store wrote no journal row for a retention delete it refused, so the fence did not move for it.
             current = After(current, step.WithoutActorJournals(landed.RetentionRefusals));
         }
@@ -582,6 +589,7 @@ public sealed partial class EfStore
                 foreach (var actor in actors) refusals[actor] = new(InlineRootDisposition.Refused);
                 continue;
             }
+            Keep(step, result);
             // A step of starts holds no retention delete, so it adds no retention refusals.
             landed = landed is null ? result : landed with { RetiredReplies = [.. landed.RetiredReplies, .. result.RetiredReplies] };
             current = After(current, step);
@@ -596,7 +604,25 @@ public sealed partial class EfStore
                 WorkerCheckpoints([], new(StringComparer.Ordinal), new(StringComparer.Ordinal)), sentAt, token);
             if (!landed.Landed) return landed;
         }
+        if (sequences is not null)
+            landed = landed with { Seqs = [.. submitted.SelectMany(actor => sequences.GetValueOrDefault(actor))] };
         return refusals.Count > 0 ? landed with { InlineRefusals = refusals } : landed;
+
+        // One sequence per message a turn sent, in the order the step wrote its turns.
+        void Keep(CommitBatch step, Committed result)
+        {
+            if (sequences is null) return;
+            var all = result.Seqs as long[] ?? [.. result.Seqs];
+            var at = 0;
+            foreach (var turn in step.Turns)
+            {
+                if (at + turn.Sent.Count > all.Length) break;
+                sequences[turn.Instance] = new(all, at, turn.Sent.Count);
+                at += turn.Sent.Count;
+            }
+            if (at != all.Length || step.Turns.Sum(turn => turn.Sent.Count) != all.Length)
+                throw new StoreException(Failure.Unknown, "a landed step returned other insert sequences than its turns sent");
+        }
 
         // The batch as the next step sees it: fences moved by the journal rows of the step that landed, and what a
         // batch writes once (the due-depth estimate) already written.
@@ -668,7 +694,7 @@ public sealed partial class EfStore
         // per turn. The shared commits follow the rest of the batch, one per publication, so these turns are prepared
         // last and in that order.
         var sharesCommits = _inlineStarts?.AtomicPrimary is not null;
-        bool Shares(TurnCommit turn) => sharesCommits && IsAtomicTerminalInline(turn) &&
+        bool Shares(TurnCommit turn) => sharesCommits && IsAtomicInline(turn) &&
             turn.RootCreator is InlineRootCreatorWitness { Creator.Start.RequiresInlineCommit: true };
         static (string, string) Publication(TurnCommit turn) =>
             turn.RootCreator is InlineRootCreatorWitness { Creator.Start: { } start } ? (start.Model, start.Definition) : default;

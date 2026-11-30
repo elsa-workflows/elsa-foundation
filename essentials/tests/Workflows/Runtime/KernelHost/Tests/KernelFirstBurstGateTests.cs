@@ -27,6 +27,10 @@ public sealed class KernelFirstBurstGateTests
         Assert.True(typeof(Sequence).IsDefined(typeof(EffectFreeAttribute), false));
         Assert.True(typeof(Kernel.Native.Parallel).IsDefined(typeof(EffectFreeAttribute), false));
         Assert.True(typeof(WriteLine).IsDefined(typeof(EffectFreeAttribute), false));
+        // A Delay waits, so it is not effect-free. It declares that its wait is a timer of the workflow itself.
+        Assert.True(typeof(Delay).IsDefined(typeof(TimerWaitAttribute), false));
+        foreach (var type in new[] { typeof(Event), typeof(Kernel.Native.Timer), typeof(Sequence), typeof(WriteLine), typeof(DispatchWorkflow) })
+            Assert.False(type.IsDefined(typeof(TimerWaitAttribute), false), type.Name);
         // Loops, waits, output, scripts and anything that sends or calls out stay on durable admission.
         foreach (var type in new[] { typeof(While), typeof(For), typeof(ForEach), typeof(Do), typeof(Delay), typeof(Event), typeof(Kernel.Native.Timer),
             typeof(PublishEvent), typeof(DispatchWorkflow), typeof(RunJavaScript), typeof(SendEmail), typeof(CallService), typeof(HttpEndpoint),
@@ -37,10 +41,20 @@ public sealed class KernelFirstBurstGateTests
     [Fact]
     public void An_undeclared_activity_type_anywhere_keeps_the_workflow_out()
     {
-        Assert.False(Admits(Wf.Sequence("root", Wf.WriteLine("one", "first"), Wf.Delay("wait", 100))));
-        Assert.False(Admits(Wf.Parallel("fork", null, Wf.WriteLine("left", "l"), Wf.Delay("right", 1))));
+        Assert.False(Admits(Wf.Sequence("root", Wf.WriteLine("one", "first"), Wf.Node<Event>("wait"))));
+        Assert.False(Admits(Wf.Parallel("fork", null, Wf.WriteLine("left", "l"), Wf.Node<Kernel.Native.Timer>("right"))));
         Assert.False(Admits(Wf.While("loop", true, Wf.WriteLine("body", "again"))));
         Assert.False(Admits(Wf.WriteLines("lines", Binding.Literal(new[] { "a", "b" }))));
+    }
+
+    [Fact]
+    public void A_delay_with_a_literal_duration_is_admitted()
+    {
+        Assert.True(Admits(Wf.Sequence("root", Wf.WriteLine("before", "b"), Wf.Delay("wait", 100), Wf.WriteLine("after", "a"))));
+        Assert.True(Admits(Wf.Delay("only", 1)));
+        // The gate does not count timers. A burst that arms two is refused by the owner and recorded by durable admission.
+        Assert.True(Admits(Wf.Parallel("fork", null, Wf.Delay("left", 100), Wf.Delay("right", 100))));
+        Assert.False(Admits(Wf.Sequence("root", Wf.Delay("wait", Binding.Expr("50 + 50")))));
     }
 
     [Fact]

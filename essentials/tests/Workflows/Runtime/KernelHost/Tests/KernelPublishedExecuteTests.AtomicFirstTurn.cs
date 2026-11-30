@@ -552,25 +552,21 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     [SkippableFact]
-    public async Task PostgreSql_atomic_first_turn_takes_a_parallel_and_never_waits_in_memory()
+    public async Task PostgreSql_atomic_first_turn_takes_a_parallel_and_commits_a_wait_with_its_timer()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
         await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn_gate", token);
         var shared = database.ConnectionString;
-        // The product gate decides, except that the test also sends a workflow with a Delay to the owner. The gate keeps
-        // every waiting shape out; this is how the test reaches the guard behind it.
+        // The product gate decides. The test records what it admits and what the owner answers.
         var admittedByProductGate = new System.Collections.Concurrent.ConcurrentBag<string>();
         var ownerOutcomes = new System.Collections.Concurrent.ConcurrentBag<(string Definition, InlineStartDisposition Disposition)>();
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, eligible: workflow =>
         {
-            if (KernelPublishedRunDispatcher.IsEffectFreeFirstBurst(workflow))
-            {
-                admittedByProductGate.Add(workflow.Definition);
-                return true;
-            }
-            return workflow.Nodes.Values.Any(node => node.Type == typeof(Kernel.Native.Delay));
+            var admitted = KernelPublishedRunDispatcher.IsEffectFreeFirstBurst(workflow);
+            if (admitted) admittedByProductGate.Add(workflow.Definition);
+            return admitted;
         }, inlineRoute: route => async (operation, spec, workflow, ct) =>
         {
             var outcome = await route(operation, spec, workflow, ct);
@@ -586,6 +582,14 @@ public sealed partial class KernelPublishedExecuteTests
                 Slot("Parallel.Branch[right]", WriteLine("r", Literal("text", "right branch")))]));
         var waiting = ExecutableOf("gate-waiting", "gate-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:03", "TimeSpan")])));
+        // Two branches that each arm a timer: the gate admits the shape, the shared commit takes one timer only.
+        var twice = ExecutableOf("gate-two-timers", "gate-two-timers", Node("fork", Types.Parallel,
+            structure: Structure("elsa.parallel.structure", new
+            {
+                branches = new[] { new { name = "left", activity = "l" }, new { name = "right", activity = "r" } }
+            }),
+            slots: [Slot("Parallel.Branch[left]", Node("l", Types.Delay, [Literal("Duration", "00:00:03", "TimeSpan")])),
+                Slot("Parallel.Branch[right]", Node("r", Types.Delay, [Literal("Duration", "00:00:03", "TimeSpan")]))]));
         await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
             Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
@@ -595,7 +599,7 @@ public sealed partial class KernelPublishedExecuteTests
         var runtime = stores.GetRequiredService<RuntimeDbContext>();
         await runtime.Database.MigrateAsync(token);
         var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
-        foreach (var executable in new[] { parallel, waiting })
+        foreach (var executable in new[] { parallel, waiting, twice })
         {
             await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
             var id = executable.Identity;
@@ -634,18 +638,51 @@ public sealed partial class KernelPublishedExecuteTests
                 WHERE birth."Reference" = {forked.WorkflowExecutionId} AND instance."Revision" = 1
                 """).SingleAsync(token));
 
-            // A start that reaches the owner and does not end is not kept in memory, although its 3 second wait is
-            // shorter than the owner's in-memory limit. Execute answers at once from durable admission, and the
-            // timer is a row in the store before it fires.
+            // A first burst that stops at one Delay commits on the owner. Execute answers before the 3 seconds are over,
+            // and at that moment the timer is a row: the transaction that wrote the birth also wrote the waiting
+            // checkpoint, the history row, a pin and the timer.
             var asked = System.Diagnostics.Stopwatch.GetTimestamp();
             var delayed = await StartAsync(waiting);
             var answered = System.Diagnostics.Stopwatch.GetElapsedTime(asked);
-            Assert.DoesNotContain(admittedByProductGate, definition => definition == waiting.Identity.DefinitionId);
-            // The owner ran the burst and refused it: it was not unavailable, and it did not hold the start.
-            Assert.Equal([InlineStartDisposition.Refused], ownerOutcomes.Where(item => item.Definition == waiting.Identity.DefinitionId).Select(item => item.Disposition));
+            Assert.Contains(admittedByProductGate, definition => definition == waiting.Identity.DefinitionId);
+            Assert.Equal([InlineStartDisposition.Committed], ownerOutcomes.Where(item => item.Definition == waiting.Identity.DefinitionId).Select(item => item.Disposition));
             Assert.True(answered < TimeSpan.FromSeconds(2.5), $"Execute was held for {answered.TotalMilliseconds:F0} ms.");
-            Assert.Null(delayed.PersistenceOutcome);
+            Assert.Equal("Committed", delayed.PersistenceOutcome);
+            Assert.Equal("Running", delayed.ActorStatus);
             var actor = new Contract.ActorRef(Assert.IsType<string>(delayed.WorkflowExecutionId));
+            Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
+                JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
+                JOIN "Messages" timer ON timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition" AND timer.xmin = birth.xmin
+                JOIN "Journal" history ON history."Instance" = birth."Actor" AND history."Partition" = birth."Partition" AND history.xmin = birth.xmin
+                WHERE birth."Reference" = {actor.Id} AND instance."Revision" = 1 AND instance."FoundationTerminalRevision" IS NULL
+                    AND timer."Due" > 0 AND timer."Sender" = birth."Actor" AND timer."Seen" > 0
+                    AND EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
+                """).SingleAsync(token));
+            Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(3), "The timer fired before the test read its row.");
+            while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })
+                await Task.Delay(50, token);
+            Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) >= TimeSpan.FromSeconds(3));
+            // The timer was applied once: one more history row, revision 2, and no timer row left.
+            Assert.Equal("2,2,0", await runtime.Database.SqlQuery<string>($"""
+                SELECT (SELECT count(*) FROM "Journal" history WHERE history."Instance" = birth."Actor" AND history."Partition" = birth."Partition")::text
+                    || ',' || (SELECT instance."Revision" FROM "Instances" instance WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition")::text
+                    || ',' || (SELECT count(*) FROM "Messages" timer WHERE timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition")::text AS "Value"
+                FROM "FoundationRootBirths" birth WHERE birth."Reference" = {actor.Id}
+                """).SingleAsync(token));
+
+            // A start whose burst does not end in a form the shared commit takes is not kept in memory, although its
+            // 3 second wait is shorter than the owner's in-memory limit. The owner refuses it, Execute answers at once
+            // from durable admission, and its timers are rows in the store before they fire.
+            asked = System.Diagnostics.Stopwatch.GetTimestamp();
+            var forkedWait = await StartAsync(twice);
+            answered = System.Diagnostics.Stopwatch.GetElapsedTime(asked);
+            Assert.Contains(admittedByProductGate, definition => definition == twice.Identity.DefinitionId);
+            // The owner ran the burst and refused it: it was not unavailable, and it did not hold the start.
+            Assert.Equal([InlineStartDisposition.Refused], ownerOutcomes.Where(item => item.Definition == twice.Identity.DefinitionId).Select(item => item.Disposition));
+            Assert.True(answered < TimeSpan.FromSeconds(2.5), $"Execute was held for {answered.TotalMilliseconds:F0} ms.");
+            Assert.Null(forkedWait.PersistenceOutcome);
+            actor = new Contract.ActorRef(Assert.IsType<string>(forkedWait.WorkflowExecutionId));
             int timers;
             while ((timers = await runtime.Database.SqlQuery<int>($"""
                 SELECT count(*)::integer AS "Value" FROM "Messages" message
@@ -653,13 +690,13 @@ public sealed partial class KernelPublishedExecuteTests
                 WHERE birth."Reference" = {actor.Id} AND message."Due" > 0
                 """).SingleAsync(token)) == 0)
             {
-                // The row exists from the first turn's commit until the timer fires, 3 seconds later. A test that sees the
-                // run finished without having seen the row cannot tell whether the timer was durable, so it fails.
+                // The rows exist from the first turn's commit until the timers fire, 3 seconds later. A test that sees the
+                // run finished without having seen them cannot tell whether the timers were durable, so it fails.
                 Assert.False((await reads.GetAsync(bound, actor, token))?.Header.Status == Contract.ActorStatus.Finished,
-                    "The run finished before the test saw its timer row.");
+                    "The run finished before the test saw its timer rows.");
                 await Task.Delay(25, token);
             }
-            Assert.True(timers >= 1);
+            Assert.Equal(2, timers);
             while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })
                 await Task.Delay(50, token);
             Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) >= TimeSpan.FromSeconds(3));
@@ -671,6 +708,198 @@ public sealed partial class KernelPublishedExecuteTests
                 request.Headers.Add("X-Fixture-Subject", "accepted");
                 using var response = await http.SendAsync(request, token);
                 Assert.True(response.StatusCode == HttpStatusCode.OK, $"Execute returned {response.StatusCode}: {await response.Content.ReadAsStringAsync(token)}");
+                return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            }
+        }
+        finally { await shell.StopAsync(CancellationToken.None); }
+    }
+
+    [SkippableFact]
+    public async Task PostgreSql_atomic_first_turn_wait_is_applied_once_after_its_owner_is_killed()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
+        var token = deadline.Token;
+        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn_crash", token);
+        var shared = database.ConnectionString;
+        var waiting = ExecutableOf("crash-waiting", "crash-waiting", Sequence("sequence",
+            Node("delay", Types.Delay, [Literal("Duration", "00:00:04", "TimeSpan")])));
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        var bound = EmbeddedTenant.Bind(Scope.Value);
+        string reference;
+        long epoch;
+
+        // The first host commits the waiting start and is killed before the timer fires: its loop stops, it gives
+        // nothing up, and its partitions run out by its lease.
+        await using (var first = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true))
+        {
+            var scopes = first.Services.GetRequiredService<IServiceScopeFactory>();
+            await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
+            var stores = publication.ServiceProvider;
+            var runtime = stores.GetRequiredService<RuntimeDbContext>();
+            await runtime.Database.MigrateAsync(token);
+            await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(waiting, token);
+            var id = waiting.Identity;
+            var now = DateTimeOffset.UtcNow;
+            var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
+                id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
+            var activated = await stores.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
+                new(waiting, source, "default", "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
+            Assert.True(activated.Succeeded, activated.Diagnostic);
+
+            var shell = first.Services.GetRequiredService<KernelShellRuntime>();
+            await shell.StartAsync(token);
+            await first.StartAsync(token);
+            var address = Assert.Single(first.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
+            using var http = new HttpClient { BaseAddress = new(address) };
+            WorkflowExecutionStartDispatchView receipt;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            while (true)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{id.ArtifactId}/execute")
+                    { Content = JsonContent.Create(new { }) };
+                request.Headers.Add("X-Fixture-Subject", "accepted");
+                using var response = await http.SendAsync(request, token);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                if (receipt.PersistenceOutcome == "Committed") break;
+                // Until the owner holds a partition the start goes to durable admission. Wait for that run and try again.
+                Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(30), "No owner took the waiting start inline.");
+                await Task.Delay(200, token);
+            }
+            Assert.Equal("Running", receipt.ActorStatus);
+            reference = Assert.IsType<string>(receipt.WorkflowExecutionId);
+            epoch = await runtime.Database.SqlQuery<long>($"""
+                SELECT partition."Epoch" AS "Value" FROM "Partitions" partition
+                JOIN "FoundationRootBirths" birth ON birth."Partition" = partition."Id" WHERE birth."Reference" = {reference}
+                """).SingleAsync(token);
+
+            using var kill = new CancellationTokenSource();
+            kill.Cancel();
+            try { await shell.StopAsync(kill.Token); }
+            catch (OperationCanceledException) { }
+            // Killed, not stood down: the partition still names the dead owner at the same epoch with a lease that has
+            // not run out, the run has not moved, and its timer row is in the store.
+            Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
+                JOIN "Partitions" partition ON partition."Id" = birth."Partition" AND partition."Epoch" = {epoch}
+                JOIN "Nodes" node ON node."Id" = partition."Owner"
+                JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance."Revision" = 1
+                JOIN "Messages" timer ON timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition" AND timer."Due" > 0
+                WHERE birth."Reference" = {reference}
+                    AND node."LeaseUntil" > floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint
+                """).SingleAsync(token));
+        }
+
+        // A second host takes the partition at a higher epoch once the lease has run out. By then the timer is overdue.
+        await using var second = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true);
+        var successor = second.Services.GetRequiredService<KernelShellRuntime>();
+        await successor.StartAsync(token);
+        try
+        {
+            var reads = await successor.ReadAsync(token);
+            while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
+                await Task.Delay(100, token);
+            await using var check = await second.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
+            var runtime = check.ServiceProvider.GetRequiredService<RuntimeDbContext>();
+            // Applied once by the new owner: a higher epoch, one more history row, revision 2, and no timer row left.
+            Assert.Equal("2,2,0,true", await runtime.Database.SqlQuery<string>($"""
+                SELECT (SELECT count(*) FROM "Journal" history WHERE history."Instance" = birth."Actor" AND history."Partition" = birth."Partition")::text
+                    || ',' || (SELECT instance."Revision" FROM "Instances" instance WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition")::text
+                    || ',' || (SELECT count(*) FROM "Messages" timer WHERE timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition")::text
+                    || ',' || (SELECT partition."Epoch" > {epoch} FROM "Partitions" partition WHERE partition."Id" = birth."Partition")::text AS "Value"
+                FROM "FoundationRootBirths" birth WHERE birth."Reference" = {reference}
+                """).SingleAsync(token));
+        }
+        finally { await successor.StopAsync(CancellationToken.None); }
+    }
+
+    [SkippableFact]
+    public async Task PostgreSql_atomic_first_turn_keeps_waiting_starts_on_the_owner_while_their_timers_fire()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        var token = deadline.Token;
+        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn_waits", token);
+        var shared = database.ConnectionString;
+        await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true);
+        var waiting = ExecutableOf("stream-waiting", "stream-waiting", Sequence("sequence",
+            WriteLine("before", Literal("text", "before")), Node("delay", Types.Delay, [Literal("Duration", "00:00:00.300", "TimeSpan")]),
+            WriteLine("after", Literal("text", "after"))));
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
+        await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
+        var stores = publication.ServiceProvider;
+        var runtime = stores.GetRequiredService<RuntimeDbContext>();
+        await runtime.Database.MigrateAsync(token);
+        await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(waiting, token);
+        var id = waiting.Identity;
+        var now = DateTimeOffset.UtcNow;
+        var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
+            id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
+        var activated = await stores.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
+            new(waiting, source, "default", "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
+        Assert.True(activated.Succeeded, activated.Diagnostic);
+
+        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        await shell.StartAsync(token);
+        try
+        {
+            await app.StartAsync(token);
+            var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
+            using var http = new HttpClient { BaseAddress = new(address) };
+            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var reads = await shell.ReadAsync(token);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            while ((await StartAsync()).PersistenceOutcome != "Committed")
+            {
+                Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20), "No owner took a waiting start inline.");
+                await Task.Delay(100, token);
+            }
+
+            // Waiting starts arrive every 10 ms for three seconds. After 300 ms the timers of earlier starts fire, so the
+            // owner's batches hold continuation turns next to new starts that each insert a timer row.
+            List<Task<WorkflowExecutionStartDispatchView>> sent = [];
+            for (var index = 0; index < 300; index++)
+            {
+                sent.Add(StartAsync());
+                await Task.Delay(10, token);
+            }
+            var receipts = await Task.WhenAll(sent);
+            Assert.All(receipts, receipt => Assert.Equal("Committed", receipt.PersistenceOutcome));
+            var references = receipts.Select(receipt => Assert.IsType<string>(receipt.WorkflowExecutionId)).ToArray();
+            var pending = references.ToHashSet(StringComparer.Ordinal);
+            while (pending.Count > 0)
+            {
+                foreach (var reference in pending.ToArray())
+                    if (await reads.GetAsync(bound, new(reference), token) is { Header.Status: Contract.ActorStatus.Finished })
+                        pending.Remove(reference);
+                await Task.Delay(50, token);
+            }
+            // Every timer was applied once: two history rows and revision 2 for each run, and no timer row left.
+            Assert.Equal($"{references.Length},{references.Length * 2},0", await runtime.Database.SqlQuery<string>($"""
+                SELECT (SELECT count(*) FROM "Instances" instance JOIN "FoundationRootBirths" birth
+                        ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
+                        WHERE birth."Reference" = ANY({references}) AND instance."Revision" = 2)::text
+                    || ',' || (SELECT count(*) FROM "Journal" history JOIN "FoundationRootBirths" birth
+                        ON birth."Actor" = history."Instance" AND birth."Partition" = history."Partition"
+                        WHERE birth."Reference" = ANY({references}))::text
+                    || ',' || (SELECT count(*) FROM "Messages" timer JOIN "FoundationRootBirths" birth
+                        ON birth."Actor" = timer."Target" AND birth."Partition" = timer."Partition"
+                        WHERE birth."Reference" = ANY({references}))::text AS "Value"
+                """).SingleAsync(token));
+
+            async Task<WorkflowExecutionStartDispatchView> StartAsync()
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{id.ArtifactId}/execute")
+                    { Content = JsonContent.Create(new { }) };
+                request.Headers.Add("X-Fixture-Subject", "accepted");
+                using var response = await http.SendAsync(request, token);
+                Assert.True(response.StatusCode == HttpStatusCode.OK, $"Execute returned {response.StatusCode}.");
                 return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             }
         }

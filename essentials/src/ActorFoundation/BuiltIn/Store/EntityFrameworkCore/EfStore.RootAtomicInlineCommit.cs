@@ -19,7 +19,7 @@ public sealed partial class EfStore
         if (physical.Marker != db.RootCommitMarker ||
             cohort.Any(item => item.SharedStart is null || item.Postgres != physical || item.LeaseRemaining?.Invoke() <= TimeSpan.Zero ||
                 item.Stage.Deadline <= issuedClock ||
-                item.JournalRevision != 1 || item.Output is not null || item.Park is not null || item.Job is not null ||
+                item.JournalRevision != 1 || item.First.Row.Status is not (InstanceStatus.Finished or InstanceStatus.Running) || item.Output is not null || item.Park is not null || item.Job is not null ||
                 item.Publications.Count != 0 || item.First.ChildEffects is { Starts.Length: > 0 } or { Inputs.Length: > 0 } or { Notice: not null } or { Cascade: not null } ||
                 RootPreparedStarts.Verify(source.Key, item.Scope, new(item.Stage.Reference), item.Issuance) != item.Stage))
             return false;
@@ -37,8 +37,8 @@ public sealed partial class EfStore
             """;
         const string checkpoint = """
             SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[], $6::bigint[],
-                $7::bigint[], $8::text[], $9::bytea[])
-            AS w(tenant, reference, actor, partition, deadline, epoch, position, header, wire)
+                $7::bigint[], $8::text[], $9::bytea[], $12::integer[])
+            AS w(tenant, reference, actor, partition, deadline, epoch, position, header, wire, status)
             """;
         const string currentOwner = """
             JOIN "Partitions" p ON p."Id" = w.partition AND p."Epoch" = w.epoch AND p."Position" >= w.position
@@ -78,10 +78,11 @@ public sealed partial class EfStore
             UPDATE "Instances" i SET "FoundationReference" = w.reference, "FoundationTenant" = w.tenant,
                 "FoundationHeader" = w.header, "FoundationStateWire" = w.wire,
                 "FoundationWriteRevision" = CASE WHEN $11 THEN 1 ELSE NULL END,
-                "FoundationTerminalRevision" = 1, "FoundationTerminalAt" = w.now,
+                "FoundationTerminalRevision" = CASE WHEN w.status = {{(int)InstanceStatus.Finished}} THEN 1 END,
+                "FoundationTerminalAt" = CASE WHEN w.status = {{(int)InstanceStatus.Finished}} THEN w.now END,
                 "State" = $10 || i."State"
             FROM eligible w JOIN "FoundationRootBirths" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
-            WHERE i."Id" = w.actor AND i."Partition" = w.partition AND i."Revision" = 1 AND i."Status" = {{(int)InstanceStatus.Finished}}
+            WHERE i."Id" = w.actor AND i."Partition" = w.partition AND i."Revision" = 1 AND i."Status" = w.status
                 AND i."FoundationReference" IS NULL AND NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = i."Id")
             """
         };
@@ -127,7 +128,9 @@ public sealed partial class EfStore
             Column(NpgsqlDbType.Text, item => item.First.Header),
             Column(NpgsqlDbType.Bytea, item => item.First.Wire),
             new NpgsqlParameter<string> { TypedValue = RootStatePrefix(db) },
-            new NpgsqlParameter<bool> { TypedValue = db.UsesRootInlinePromotion }
+            new NpgsqlParameter<bool> { TypedValue = db.UsesRootInlinePromotion },
+            // Finished, or Running for a start that waits on its timer. The mark of an ended root follows from it.
+            Column(NpgsqlDbType.Integer, item => (int)item.First.Row.Status)
         ]);
         batch.BatchCommands.Add(bind);
         if (db.UsesRootPlaybackDescendants)
