@@ -191,7 +191,8 @@ conversion, publish-time check, integration test that posts and compares the rec
 | `application/octet-stream` | `byte[]` or `Stream` as binary | none; Elsa 4 sends text only |
 | any media type no factory lists (for example `text/csv`, `application/vnd.acme`) | JSON, through the `JsonContentFactory` fallback, as in 2b | 2b's mapping is equally faithful; the spec decides whether to include these types |
 
-**No faithful mapping** for the first four rows. Guidance per case:
+**No faithful mapping** for the `ExpandoObject` or dictionary cases of the first row and for the form, XML and binary
+rows. JSON element and scalar content under text types is undecided (left to the spec). Guidance per case:
 
 - Form: an Elsa 4 step after conversion, because Elsa 3 faults on a string form body: "In the converted workflow, build
   the form body as text in a script, for example `'sku=' + encodeURIComponent(sku) + '&qty=2'`, and keep the content
@@ -484,7 +485,8 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
    or a literal token, which becomes a refusal).
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body; expression and whole-variable inputs honour an
    authored `JsonString` conversion, which passes a string value through unchanged. Converter: carry
-   String-typed computed content under a literal JSON, text or XML content type, refuse String content for form and binary types and under a computed content type, and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
+   String-typed computed content under a literal JSON (including unlisted media types, which Elsa 3 sent through its
+   JSON writer), text or XML content type, refuse String content for form and binary types and under a computed content type, and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
    for that binding (today the lowerer keeps the Elsa 3 `Object` declaration, which publication refuses); split the
    refusal guidance for form, binary and computed content types.
 3. **Response reading** (item 6, and item 7's narrowing). Capture `ResponseBody` with a `Json` conversion for an
