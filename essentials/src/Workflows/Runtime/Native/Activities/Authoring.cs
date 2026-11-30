@@ -20,6 +20,17 @@ public sealed class InputAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class EffectFreeAttribute : Attribute;
 
+/// <summary>
+/// The activity waits on a timer of the workflow itself and does nothing else: it suspends on a
+/// <c>TimerTrigger</c>, which becomes a message to the workflow with a due time, and completes when that message
+/// arrives. A first burst that reaches it ends there, and the timer is a row of the commit that records the burst. A
+/// host may therefore run such a burst before the run is recorded, as for <see cref="EffectFreeAttribute"/>, when it
+/// commits the burst with its timer before it answers. Do not mark an activity that waits on anything else (an event,
+/// a job, a child, a schedule that fires again) or that does more than wait.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class TimerWaitAttribute : Attribute;
+
 /// <summary>Elsa 4's background placement: the leaf runs as a background job (the kernel's <c>StartJob</c>), not inside the turn.</summary>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class BackgroundAttribute : Attribute

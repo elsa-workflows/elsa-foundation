@@ -121,15 +121,22 @@ public sealed partial class EfStore
             turn.Instance != binding.Actor || birth != (binding.Tenant, creator.InboxKey) ||
             receiptWindow <= TimeSpan.Zero)
             throw RootShape();
-        // A start that must commit with its first turn has one form: the shared commit of a terminal turn. Any other
-        // outcome, or a batch the shared commit does not take, refuses it here. Its caller then admits the same
+        // A start that must commit with its first turn has one form: the shared commit of a turn that ended, or of one
+        // that waits on a single timer of its own. Any other outcome refuses it here. Its caller then admits the same
         // operation durably, so the run is recorded and its receipt stays in the durable route's key space.
-        if (spec.RequiresInlineCommit && !(atomic && IsAtomicTerminalInline(turn)))
+        if (spec.RequiresInlineCommit && !(atomic && IsAtomicInline(turn)))
             return null;
         var parked = turn.FoundationInlinePark is not null;
         var ended = !parked && row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted);
         bool tracksFirstRevision;
         await using (var profile = create()) tracksFirstRevision = profile.UsesRootInlinePromotion;
+        // A waiting first turn sends its timer. Refuse it here, where durable admission still takes the start, when this
+        // store would not encode that timer: it does not track the first revision, it issues no timers, or the timer was
+        // not authored with a revision and an ordinal. Encoding such a send throws, and that fails the owner's batch.
+        if (spec.RequiresInlineCommit && turn.Sent is [var timer] && (!tracksFirstRevision ||
+            RootSelfIssuer?.Allows(timer.Due) != true || FoundationSelfSend.AuthoredRevision(timer) != 1 ||
+            RootTimedJobs && FoundationSelfSend.AuthoredOrdinal(timer) is null))
+            return null;
         if (!tracksFirstRevision &&
             (row.Revision != 1 || ended && !spec.RequiresInlineCommit || parked || turn.Sent.Count != 0 || turn.FoundationRootChildSends is not null))
             throw RootShape();
@@ -200,7 +207,7 @@ public sealed partial class EfStore
         if (atomic)
         {
             if (installed is not { AtomicPrimary: not null, Postgres: { } physical } ||
-                witness is null || !IsAtomicTerminalInline(turn) || !ReferenceEquals(scope, installed.Scope))
+                witness is null || !IsAtomicInline(turn) || !ReferenceEquals(scope, installed.Scope))
                 throw RootShape();
             var cutoff = RootPreparedStarts.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             // The receipt is keyed like durable admission's, not like the inline creator, so both routes see each
@@ -293,10 +300,16 @@ public sealed partial class EfStore
         }
     }
 
-    private static bool IsAtomicTerminalInline(TurnCommit turn) =>
-        turn is { Row: { Revision: 1, Status: InstanceStatus.Finished, Parent: null },
+    // The first turn the shared commit takes. It ended with nothing sent, or it waits on exactly one timer of its own:
+    // a message to itself with a due time, which commits as a row in the same transaction. No subscription, job, child,
+    // publication or output: those are effects beyond the rows of this commit.
+    private static bool IsAtomicInline(TurnCommit turn) =>
+        turn is { Row: { Revision: 1, Parent: null } row,
             FoundationInlinePark: null, FoundationInlineJob: null, FoundationRootPublications: null, FoundationTerminalOutput: null,
-            FoundationRootChildSends: null or { Count: 0 }, Sent.Count: 0, Subscribed.Count: 0 };
+            FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0 } &&
+        (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0
+            : row is { Status: InstanceStatus.Running, Jobs: null } &&
+              turn.Sent is [{ Due: not null } timer] && FoundationSelfSend.IsSelfInput(timer, row.Id, 1));
 
     private static bool MatchesInlineJob(InstanceRow row, InlineJobWinner captured, IReadOnlyList<Message> sends) =>
         row is { Status: InstanceStatus.Running, Creation: 1, Jobs: not null } && captured.Checkpoint is
