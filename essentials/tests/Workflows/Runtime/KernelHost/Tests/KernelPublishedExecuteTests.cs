@@ -432,6 +432,7 @@ public sealed partial class KernelPublishedExecuteTests
             await VerifyAsync(flow, flowchart, flowchart.Identity, "default", "flowchart-input");
             Assert.Equal(new[] { canonical.Identity.ArtifactId, flowchart.Identity.ArtifactId }.Order(StringComparer.Ordinal),
                 (await pins.ListPinnedExecutableArtifactIdsAsync(token)).Order(StringComparer.Ordinal));
+            await VerifyIdempotencyKeyAsync();
 
             var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
             Assert.True((await coordinator.DeactivateAsync(new(alias, "blue", WorkflowActivationSource.Publishing, 1), token)).Succeeded);
@@ -508,6 +509,48 @@ public sealed partial class KernelPublishedExecuteTests
                 }
             }
 
+            async Task VerifyIdempotencyKeyAsync()
+            {
+                const string key = "order-42:attempt";
+                var keyed = new { inputs = new { message = "keyed-input" }, idempotencyKey = key };
+                var runs = (await reads.ListAsync(bound, new(), cancellationToken: token)).Items.Count;
+                using var first = await ExecuteAsync(flowchart.Identity.ArtifactId, keyed);
+                var id = await VerifyAsync(first, flowchart, flowchart.Identity, "default", "keyed-input");
+
+                // A retry with the same key and request answers with the first run, not a second one.
+                using var retry = await ExecuteAsync(flowchart.Identity.ArtifactId, keyed);
+                Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+                var repeated = Assert.IsType<WorkflowExecutionStartDispatchView>(
+                    await retry.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Duplicate), repeated.CommandDispatchStatus);
+                Assert.Equal(id, repeated.WorkflowExecutionId);
+                Assert.Equal(id, repeated.AgentId);
+                Assert.Equal(flowchart.Identity.ArtifactId, repeated.ArtifactId);
+                Assert.Equal(flowchart.Identity.ArtifactHash, repeated.ArtifactHash);
+                Assert.Equal(WorkflowActivationSlotIdentity.Create(flowchart.Identity.DefinitionId, "default"), repeated.SlotId);
+                Assert.Null(repeated.Reason);
+
+                // The same key with different inputs is a conflict, never the first run.
+                using var changed = await ExecuteAsync(flowchart.Identity.ArtifactId,
+                    new { inputs = new { message = "other-input" }, idempotencyKey = key });
+                Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+                var conflict = Assert.IsType<WorkflowExecutionStartDispatchView>(
+                    await changed.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Rejected), conflict.CommandDispatchStatus);
+                Assert.Equal("IdempotencyKeyConflict", conflict.Reason);
+                Assert.NotEqual(id, conflict.WorkflowExecutionId);
+                // Every attempt with this key carries the same derived operation id.
+                Assert.Equal(repeated.EnvelopeId, conflict.EnvelopeId);
+                Assert.StartsWith("execute-key/1:", repeated.EnvelopeId, StringComparison.Ordinal);
+
+                foreach (var invalidKey in new[] { "", "has space", new string('k', 129), "naïve" })
+                {
+                    using var invalid = await ExecuteAsync(flowchart.Identity.ArtifactId, new { inputs = new { message = "x" }, idempotencyKey = invalidKey });
+                    Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+                }
+                Assert.Equal(runs + 1, (await reads.ListAsync(bound, new(), cancellationToken: token)).Items.Count);
+            }
+
             async Task VerifyInlineAsync()
             {
                 var scope = EmbeddedTenant.Bind(Scope.Value);
@@ -528,6 +571,20 @@ public sealed partial class KernelPublishedExecuteTests
                     Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
                 Assert.Equal(initial, await DurableRowCountAsync());
                 Assert.Equal(pinTail, await pinRead.ReadOpenTailAsync(Scope, token));
+
+                // An inline start keeps no durable receipt, so it refuses an idempotency key instead of ignoring it.
+                using (var keyed = await ExecuteAsync(pure.Identity.ArtifactId, new
+                {
+                    sourceReferenceId = WorkflowActivationReferenceIdentity.Create("publish-" + pure.Identity.DefinitionId),
+                    idempotencyKey = "inline-key"
+                }))
+                {
+                    Assert.Equal(HttpStatusCode.Conflict, keyed.StatusCode);
+                    var refusal = Assert.IsType<WorkflowExecutionStartDispatchView>(
+                        await keyed.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                    Assert.Equal("IdempotencyKeyRequiresDurableStart", refusal.Reason);
+                }
+                Assert.Equal(initial, await DurableRowCountAsync());
 
                 var rateReceipt = await InlineAsync(pure, HttpStatusCode.TooManyRequests, "Unavailable", RateLimitedSubject);
                 Assert.True(rateReceipt.Shed);
