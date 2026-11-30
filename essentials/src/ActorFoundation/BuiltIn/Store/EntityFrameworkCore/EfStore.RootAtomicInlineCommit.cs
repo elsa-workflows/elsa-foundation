@@ -13,8 +13,12 @@ public sealed partial class EfStore
         var source = db.SharedInlineCommitSource ??
             throw new StoreFormatException("The first-turn checkpoint has no pinned PostgreSQL source.");
         var physical = source.Physical;
+        // The start deadline was issued from this host's clock, so it is checked against this host's clock. Comparing it
+        // with the database clock would refuse every start when the two clocks are further apart than the budget.
+        var issuedClock = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (physical.Marker != db.RootCommitMarker ||
             cohort.Any(item => item.SharedStart is null || item.Postgres != physical || item.LeaseRemaining?.Invoke() <= TimeSpan.Zero ||
+                item.Stage.Deadline <= issuedClock ||
                 item.JournalRevision != 1 || item.Output is not null || item.Park is not null || item.Job is not null ||
                 item.Publications.Count != 0 || item.First.ChildEffects is { Starts.Length: > 0 } or { Inputs.Length: > 0 } or { Notice: not null } or { Cascade: not null } ||
                 RootPreparedStarts.Verify(source.Key, item.Scope, new(item.Stage.Reference), item.Issuance) != item.Stage))
@@ -39,7 +43,7 @@ public sealed partial class EfStore
         const string currentOwner = """
             JOIN "Partitions" p ON p."Id" = w.partition AND p."Epoch" = w.epoch AND p."Position" >= w.position
             JOIN "Nodes" n ON n."Id" = p."Owner"
-            WHERE n."LeaseUntil" > t.now AND w.deadline > t.now
+            WHERE n."LeaseUntil" > t.now
             """;
         const string clock = """SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS now""";
         var commands = new[]

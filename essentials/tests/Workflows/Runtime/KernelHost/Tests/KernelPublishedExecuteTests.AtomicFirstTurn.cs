@@ -127,9 +127,10 @@ public sealed partial class KernelPublishedExecuteTests
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             while (true)
             {
-                first = await StartAsync(eligible, HttpStatusCode.OK);
+                // A start can lose its owner while several owners still divide the partitions: "outcome unknown".
+                first = await StartAsync(eligible, HttpStatusCode.OK, HttpStatusCode.GatewayTimeout);
                 if (first.PersistenceOutcome == "Committed") break;
-                admittedDurably.Add(new(Assert.IsType<string>(first.WorkflowExecutionId)));
+                if (first.WorkflowExecutionId is { } fallback) admittedDurably.Add(new(fallback));
                 Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20), "No owner took an eligible start inline.");
                 await Task.Delay(100, token);
             }
@@ -146,8 +147,9 @@ public sealed partial class KernelPublishedExecuteTests
             // sequential, so each commit holds one start and the join finds exactly its rows. The loop runs until every
             // owner committed at least one start.
             var committed = 0;
+            var committingOwners = new HashSet<string>(StringComparer.Ordinal);
             started = System.Diagnostics.Stopwatch.GetTimestamp();
-            while (committed < 4 * owners || await CommittingOwnersAsync() < owners)
+            while (committed < 4 * owners || committingOwners.Count < owners)
             {
                 Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(30), "Not every owner committed an inline start.");
                 // While several owners still divide the partitions, a start can lose its owner mid-turn. That answer is
@@ -164,6 +166,14 @@ public sealed partial class KernelPublishedExecuteTests
                     JOIN "RuntimeKernelExecutablePins" pin ON pin.xmin = birth.xmin
                     WHERE birth."Reference" = {next.WorkflowExecutionId} AND instance."Revision" = 1
                     """).SingleAsync(token));
+                // The owner of the start's partition, read right after its commit was acknowledged. It counts as the
+                // committing owner only when the partition's epoch is still the one of that read at the end of the loop.
+                var holder = await runtime.Database.SqlQuery<string>($"""
+                    SELECT partition."Owner" || '@' || partition."Id" || '@' || partition."Epoch" AS "Value" FROM "FoundationRootBirths" birth
+                    JOIN "Partitions" partition ON partition."Id" = birth."Partition"
+                    WHERE birth."Reference" = {next.WorkflowExecutionId}
+                    """).SingleAsync(token);
+                if (await StillHeldAsync(holder)) committingOwners.Add(holder[..holder.IndexOf('@')]);
                 committed++;
             }
             Assert.Equal(0, await runtime.Database.SqlQueryRaw<int>(
@@ -194,9 +204,17 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Null(edge.BeforeSlotLock);
             Assert.Equal(births, await BirthsAsync());
 
-            // The owner that refused keeps serving: it has not given up its generation, which would answer "unknown".
-            for (var index = 0; index < 2 * owners; index++)
-                Assert.Equal("Committed", (await StartAsync(eligible, HttpStatusCode.OK)).PersistenceOutcome);
+            // The owner that refused keeps serving: it has not given up its generation. The next start on it commits.
+            // With several owners a start can still lose its owner to a partition move, so that answer is skipped, bounded.
+            var serving = 0;
+            for (var attempt = 0; serving < 2 * owners; attempt++)
+            {
+                Assert.True(attempt < 8 * owners, "The owners stopped committing after a refused start.");
+                var after = await StartAsync(eligible, HttpStatusCode.OK, HttpStatusCode.GatewayTimeout);
+                if (after.PersistenceOutcome == "Unknown" && owners > 1) continue;
+                Assert.Equal("Committed", after.PersistenceOutcome);
+                serving++;
+            }
 
             async Task<WorkflowExecutionStartDispatchView> StartAsync(WorkflowExecutable executable, params HttpStatusCode[] expected)
             {
@@ -211,12 +229,16 @@ public sealed partial class KernelPublishedExecuteTests
             Task<int> BirthsAsync() => runtime.Database.SqlQueryRaw<int>(
                 """SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" """).SingleAsync(token);
 
-            // Owners whose partition holds a first checkpoint that was written by its birth's transaction.
-            Task<int> CommittingOwnersAsync() => runtime.Database.SqlQueryRaw<int>("""
-                SELECT count(DISTINCT partition."Owner")::integer AS "Value" FROM "FoundationRootBirths" birth
-                JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
-                JOIN "Partitions" partition ON partition."Id" = birth."Partition"
-                """).SingleAsync(token);
+            async Task<bool> StillHeldAsync(string holder)
+            {
+                var parts = holder.Split('@');
+                var partition = int.Parse(parts[1]);
+                var epoch = long.Parse(parts[2]);
+                return await runtime.Database.SqlQuery<int>($"""
+                    SELECT count(*)::integer AS "Value" FROM "Partitions"
+                    WHERE "Id" = {partition} AND "Epoch" = {epoch} AND "Owner" = {parts[0]}
+                    """).SingleAsync(token) == 1;
+            }
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
