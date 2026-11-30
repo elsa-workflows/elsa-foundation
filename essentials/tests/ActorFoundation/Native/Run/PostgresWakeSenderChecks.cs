@@ -25,7 +25,16 @@ internal static class PostgresWakeSenderChecks
             { ApplicationName = "wake-sender-observer", Pooling = false }.ConnectionString);
         await observer.OpenAsync(token);
 
-        await UntilAsync(async () => await CountAsync("elsa-kernel-wake-listener") == 1, "the listener session is open");
+        // LISTEN takes effect when it commits and earlier notifications are not replayed: wait until it has run.
+        await UntilAsync(async () =>
+        {
+            await using var command = new NpgsqlCommand("""
+                SELECT count(*) FROM pg_catalog.pg_stat_activity
+                WHERE datname = current_database() AND application_name = 'elsa-kernel-wake-listener'
+                    AND state = 'idle' AND query = 'LISTEN elsa_kernel_wake'
+                """, observer);
+            return (long)(await command.ExecuteScalarAsync(token))! == 1;
+        }, "the listener session is listening");
         await SendAndReceiveAsync(1, "the first burst is delivered");
         var first = await SenderAsync();
         Require(first is not null, "the sender session stays open after its burst drains");
