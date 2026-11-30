@@ -22,7 +22,7 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var path = Path.Combine(folder.FullName, "held.db");
-            await InstallFoundationAsync(path, token);
+            await InstallFoundationAsync(path, HeldReplyKind, token);
             var scope = EmbeddedTenant.Bind(HeldReplyKind);
             var other = ContractScopes.Bind("other-tenant");
             var replies = SqliteEmbeddedHosting.CreateRequests(path, "held", HeldReplyKind);
@@ -36,7 +36,7 @@ internal static partial class SqliteHostLifetimeChecks
             await ExpectFoundationFailureAsync<ArgumentException>(() => SqliteEmbeddedHosting.StartFoundationAsync(path, "other",
                 actor, _ => { }, cancellationToken: token, requests: replies), "the owner refuses an edge bound to another node");
             var secondPath = Path.Combine(folder.FullName, "other.db");
-            await InstallFoundationAsync(secondPath, token);
+            await InstallFoundationAsync(secondPath, HeldReplyKind, token);
             await ExpectFoundationFailureAsync<ArgumentException>(() =>
                 SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(secondPath, HeldReplyKind, replies, token),
                 "ingress refuses an edge bound to another SQLite file");
