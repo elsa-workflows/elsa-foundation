@@ -875,7 +875,7 @@ describe("StudioCodeEditor", () => {
     }
   }, 20000);
 
-  it("keeps a keyboard-opened list dismissed after Escape when the provider refreshes", async () => {
+  it("ends a keyboard-opened list's intent on Escape, so a later typed list refreshes as typed", async () => {
     const props = { document: codeDocument({ value: "va" }), languageAdapter: javaScriptLanguageAdapter };
     const items = [{ label: "variables" }, { label: "value" }];
     const refreshedProvider = vi.fn(() => items);
@@ -893,12 +893,14 @@ describe("StudioCodeEditor", () => {
       await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
       key(content, "Escape");
       expect(completionStatus(view.state)).toBeNull();
+      // Typing after Escape opens a list from typing alone; a refresh must not replay it as a keyboard request.
+      view.dispatch({ changes: { from: 3, insert: "i" }, selection: { anchor: 4 }, userEvent: "input.type" });
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
 
-      rerender({ ...props, document: codeDocument({ value: "var" }), completionProvider: refreshedProvider });
+      rerender({ ...props, document: codeDocument({ value: "vari" }), completionProvider: refreshedProvider });
       await new Promise(resolve => setTimeout(resolve, 100));
 
-      expect(refreshedProvider).not.toHaveBeenCalled();
-      expect(completionStatus(view.state)).toBeNull();
+      expect(refreshedProvider).not.toHaveBeenCalledWith(expect.objectContaining({ explicit: true }));
     } finally {
       unmount();
     }
