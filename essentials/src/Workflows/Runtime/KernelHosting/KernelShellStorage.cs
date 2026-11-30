@@ -15,6 +15,12 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal abstract class KernelShellStorage
 {
+    /// <summary>Opt-in: a published start commits its executable pin and its birth in one PostgreSQL transaction.</summary>
+    internal bool AtomicPostgresAdmission { get; set; }
+    /// <summary>The kernel's connection string when it can share a transaction with the Runtime store, otherwise null.</summary>
+    internal virtual string? AtomicAdmissionConnectionString => null;
+    internal virtual IProtectedRootStarts BindAtomicPublishedStarts(BoundScope scope, KernelExecutableProtection protection) =>
+        throw new InvalidOperationException("Atomic admission requires the PostgreSQL kernel.");
     private enum Profile { Shipped, ManagedSchedules, PreparedStarts, InlineStarts, EventStarts, EventStartReceipts, EventStartScan, SharedActivation, DirectTestRuns, EphemeralTestRuns, PublicEventHost, AttachedTestRuns, HeldEphemeralHttp, RetainedHttpResponse, PreparedHttpWaits }
 
     public abstract bool TakesSelfSends { get; }
@@ -285,6 +291,7 @@ internal abstract class KernelShellStorage
         private readonly Profile _profile;
         private readonly BoundScope? _publisherScope;
         private readonly bool _actorUserTaskWaits, _upgradeActorStoreFormat;
+        private readonly string _connectionString;
 
         public Postgres(string node, string connectionString, Profile profile, BoundScope? publisherScope, bool actorUserTaskWaits, bool upgradeActorStoreFormat)
         {
@@ -293,6 +300,7 @@ internal abstract class KernelShellStorage
             _publisherScope = publisherScope;
             _actorUserTaskWaits = actorUserTaskWaits;
             _upgradeActorStoreFormat = upgradeActorStoreFormat;
+            _connectionString = connectionString;
             _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
             if (!TakesPreparedStarts) _requests = PostgresPreviewHosting.CreateRequests(OpenDatabase, node, WorkflowActor.ActorType);
         }
@@ -326,6 +334,9 @@ internal abstract class KernelShellStorage
         internal override IEventStartAdmissions BindEventStarts(BoundScope scope) => PostgresPreviewHosting.BindEventStarts(OpenDatabase, scope, Requests);
         public override bool TakesInlineStarts => PostgresPreviewHosting.TakesInlineStarts(OpenDatabase);
         public override IProtectedRootStarts BindPublishedStarts(BoundScope scope) => Requests.BindProtectedRootStarts(scope);
+        internal override string? AtomicAdmissionConnectionString => _connectionString;
+        internal override IProtectedRootStarts BindAtomicPublishedStarts(BoundScope scope, KernelExecutableProtection protection) =>
+            Requests.BindAtomicPublishedStarts(scope, protection.ProtectAndCommitAsync);
         internal override IPreparedRootStartHandoff BindPreparedStartQualification(BoundScope scope) =>
             PostgresPreviewHosting.BindPreparedRootStartQualification(OpenDatabase, Requests, scope);
         private PostgresDirectRequests Requests => _requests ??

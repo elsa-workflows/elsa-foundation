@@ -2400,7 +2400,8 @@ jobs:
           failed=()
           for run in "pg-shipped-format" "shipped-child-workflows postgres in-batch" "shipped-delay-recovery postgres checked" "shipped-delay-recovery postgres in-batch" \
               "pg-root-parked-operators owned checked shipped" "pg-root-parked-operators owned in-batch shipped" "pg-root-parked-operators ef checked shipped" \
-              "kernel-http-waits postgres checked shipped" "kernel-http-waits postgres in-batch shipped" "pg-http-event-owner-loss in-batch"; do
+              "kernel-http-waits postgres checked shipped" "kernel-http-waits postgres in-batch shipped" "pg-http-event-owner-loss in-batch" \
+              "pg-root-worker atomic-admission"; do
             db="shipped_$(tr -c 'a-z0-9' '_' <<<"$run")"
             echo "::group::$run"
             docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"

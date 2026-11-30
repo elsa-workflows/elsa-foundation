@@ -1,0 +1,94 @@
+using System.Data.Common;
+using System.Security.Cryptography;
+using Kernel.Foundation.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Contract = Kernel.Foundation.Contracts;
+using static Kernel.EntityFramework.RootAdmissionWire;
+
+namespace Kernel.EntityFramework;
+
+internal sealed partial class PostgresRootAdmission
+{
+    private PinnedRootSource? _atomicStartSource;
+
+    internal async Task<Contract.Admission?> AdmitAtomicRootStartAsync(string tenant, string operation, StartSpec spec,
+        Func<PendingRootStart, Func<DbTransaction, CancellationToken, ValueTask<bool>>, CancellationToken, CancellationToken, ValueTask<bool>> protectAndCommit,
+        CancellationToken token, CancellationToken caller)
+    {
+        RequireCreator(operation, spec);
+        var prepared = Volatile.Read(ref _atomicStartSource) ?? await ReadAtomicStartSourceAsync(token);
+        var issuer = prepared.Issuer ?? throw new StoreFormatException(RootIssuerMissing);
+        var storedOperation = RootPreparedStarts.OneWayOperation(operation);
+        var digest = FoundationRootCreator.OperationDigest(storedOperation);
+        var name = tenant + "_" + Guid.NewGuid().ToString("N");
+        var preferred = InstanceRef.Spread(name, issuer.Partitions);
+        using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
+        var actor = InstanceRef.In(attempt?.Place(preferred, issuer.Partitions) ?? preferred, name);
+        try { attempt?.Require(actor.Partition); }
+        catch (RootAdmissionRefused)
+        {
+            var duplicate = await ReadDuplicateAsync();
+            if (duplicate is null) throw;
+            return duplicate;
+        }
+        var reference = FoundationRootCreator.ReferenceFor(issuer.Key, tenant, new(actor.Id, 1));
+        var creator = FoundationRootCreator.Create(actor, storedOperation, digest, spec, null, null);
+        var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
+        var (header, payload) = EncodeCreator(creator);
+        if (!FitsEnvelope(header, payload, null))
+            return await ReadDuplicateAsync() ?? throw new MetadataLimitExceeded(nameof(spec), EfStore.RootContentBytes);
+        // Proof of retirement uses the same signed birth identity. The pin and birth become
+        // visible together, so cleanup never observes an orphan pin for an uncommitted preparation.
+        var stage = new PreparedRootStart(tenant, reference, actor.Id, actor.Partition, digest, fingerprint,
+            RootPreparedStarts.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        var offer = RootPreparedStarts.Offer(stage, spec, issuer.Key);
+        var window = (long)ReceiptWindow(deduplicationWindow, null).TotalMilliseconds;
+        string? winner = null;
+        var accepted = await protectAndCommit(offer, WriteCreatorAsync, token, caller);
+        if (accepted)
+        {
+            attempt?.Committed();
+            return new(Contract.AdmissionOutcome.Accepted, new(reference));
+        }
+        if (winner is not null) return new(Contract.AdmissionOutcome.Duplicate, new(winner));
+        if (await ReadDuplicateAsync() is { } duplicateAfterProtection) return duplicateAfterProtection;
+        throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
+
+        async Task<Contract.Admission?> ReadDuplicateAsync()
+        {
+            await using var db = create();
+            await using var read = await db.Database.BeginTransactionAsync(token);
+            var current = await PinRootNamespaceAsync(db, loadIssuer: false, token);
+            var existing = await ReadStartReceiptAsync(db, current, tenant, digest, liveOnly: true, token);
+            return existing is null ? null : new(Contract.AdmissionOutcome.Duplicate, new(existing));
+        }
+
+        async ValueTask<bool> WriteCreatorAsync(DbTransaction transaction, CancellationToken ct)
+        {
+            winner = null;
+            await using var db = create();
+            RequirePressureProfile(db);
+            db.Database.SetDbConnection(transaction.Connection ?? throw new InvalidOperationException("Missing shared PostgreSQL connection."));
+            await using var joined = await db.Database.UseTransactionAsync(transaction, ct);
+            var current = await PinRootNamespaceAsync(db, loadIssuer: true, ct);
+            if (current?.Issuer is not { } actual || current.Marker != prepared.Marker || current.Namespace != prepared.Namespace ||
+                actual.Partitions != issuer.Partitions || !CryptographicOperations.FixedTimeEquals(actual.Key, issuer.Key))
+                throw new StoreFormatException("The shared PostgreSQL connection did not resolve the selected root store.");
+            var write = await WriteStartAsync(db, current, tenant, digest, reference, window, claimFirst: false,
+                creator, fingerprint, fits: true, header, payload, null, ct);
+            if (write.Enqueued) return true;
+            if (write.Claimed) throw new StoreFormatException("The shared transaction must write its accepted creator.");
+            winner = await ReadStartReceiptAsync(db, current, tenant, digest, liveOnly: false, ct);
+            return false; // Rolling back also discards the unused pin.
+        }
+    }
+
+    private async Task<PinnedRootSource> ReadAtomicStartSourceAsync(CancellationToken token)
+    {
+        await using var db = create();
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        var source = await PinRootNamespaceAsync(db, loadIssuer: true, token)
+            ?? throw new StoreFormatException("Atomic published starts require the pinned PostgreSQL root store.");
+        return Interlocked.CompareExchange(ref _atomicStartSource, source, null) ?? source;
+    }
+}

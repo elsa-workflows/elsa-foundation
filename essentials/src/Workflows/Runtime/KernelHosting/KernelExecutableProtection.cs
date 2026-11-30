@@ -23,12 +23,18 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     private static readonly TimeSpan CleanupCadence = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan OperationBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan HeldRetryDelay = TimeSpan.FromMilliseconds(200);
+    private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, Func<bool>? CanCommit, CancellationToken Caller);
 
     internal async Task RequireAsync(CancellationToken token)
     {
         await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
         _ = runtime.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinScanStore>();
-        _ = await runtime.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinStore>().ReadOpenTailAsync(scope, token);
+        var store = runtime.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinStore>();
+        _ = await store.ReadOpenTailAsync(scope, token);
+        if (foundation.AtomicPostgresAdmission &&
+            (foundation.AtomicAdmissionConnectionString is not { } connection ||
+             store is not IAtomicPublishedExecutablePins atomic || !atomic.CanShareTransaction(connection)))
+            throw new InvalidOperationException("Atomic PostgreSQL admission requires the Runtime and Actor Foundation to use the same PostgreSQL connection string.");
     }
 
     internal async ValueTask<ChildBirthProtectionOutcome> ProtectAsync(IReadOnlyList<PendingChildBirth> births, CancellationToken token)
@@ -137,6 +143,37 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         }
     }
 
+    internal ValueTask<bool> ProtectAndCommitAsync(PendingRootStart start,
+        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token, CancellationToken caller) =>
+        ProtectAndCommitAsync([start], write, null, token, caller);
+
+    private async ValueTask<bool> ProtectAndCommitAsync(IReadOnlyList<PendingRootStart> starts,
+        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool>? canCommit, CancellationToken token, CancellationToken caller)
+    {
+        if (starts.Count == 0 || scope.Value != actors.Tenant ||
+            KernelExecutableSelection.Read(starts[0].Type, starts[0].TypeData) is not { Executable: { } exact, PublishedStart: not null } selected ||
+            starts.Any(start => start.Tenant != actors.Tenant || start.Type != starts[0].Type || start.TypeData != starts[0].TypeData))
+            return false;
+        var pins = starts.Select(start => new RuntimeKernelExecutablePin(scope, actors.Tenant, start.Actor.Id, exact, start.Issuance)).ToArray();
+        var shared = new SharedAdmission(write, canCommit, caller);
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            try { return await TryPinAsync(pins, token, selected, shared); }
+            catch (Exception error) when (error is WorkflowExecutableDependencyGraphException or InvalidDataException)
+            {
+                logger.LogWarning(error, "Atomic executable protection refused the selected identity for tenant {Tenant}.", actors.Tenant);
+                return false;
+            }
+            catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException ||
+                IsTransientHeldStorageFailure(error))
+            {
+                token.ThrowIfCancellationRequested();
+                await Task.Delay(HeldRetryDelay, clock, token);
+            }
+        }
+    }
+
     private static bool IsTransientHeldStorageFailure(Exception error)
     {
         // A Runtime store or a provider execution strategy can wrap the original failure. SQLite reports busy and locked by code.
@@ -168,7 +205,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     }
 
     private async ValueTask<bool> TryPinAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, CancellationToken token,
-        KernelExecutableSelection? selected = null)
+        KernelExecutableSelection? selected = null, SharedAdmission? shared = null)
     {
         using var bounded = Limit(token);
         await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
@@ -199,20 +236,34 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         // exact current rows before it makes the pin and its GC root visible.
         if (publication is not { SourceReferenceId.Length: > 0, SlotName.Length: > 0, ActivationId.Length: > 0, SlotRevision: > 0 } ||
             publication.SubjectId is not null && string.IsNullOrWhiteSpace(publication.SubjectId)) return false;
-        var source = await services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>()
-            .FindAsync(publication.SourceReferenceId, bounded.Token);
-        if (source is null || source.ArtifactId != selected.Workflow || source.DefinitionId != selected.Definition ||
-            source.Scope != WorkflowExecutableReferenceScope.Published || source.ActivationId != publication.ActivationId ||
-            source.SourceKind != publication.SourceKind || source.SourceId != publication.SourceId || source.SourceVersion != publication.SourceVersion ||
-            source.DefinitionVersionId != publication.DefinitionVersionId || source.ArtifactVersion != publication.ArtifactVersion ||
-            source.SlotId != publication.SlotId || (source.TenantId ?? PersistenceScope.DefaultValue) != actors.Tenant ||
-            source.PublicationScope is { } protectedScope && protectedScope != scope || !source.IsLive(clock.GetUtcNow()) ||
-            KernelSourceStamp.Digest(source) != publication.SourceDigest) return false;
-        var slot = await services.GetRequiredService<IWorkflowActivationAuthority>()
-            .FindAsync(selected.Definition, publication.SlotName, bounded.Token);
-        if (slot is null || slot.SlotId != publication.SlotId || slot.ActiveActivationId != publication.ActivationId ||
-            slot.Revision != publication.SlotRevision) return false;
+        var sources = services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>();
+        var slots = services.GetRequiredService<IWorkflowActivationAuthority>();
+        if (shared is { } atomic && ((IAtomicPublishedExecutablePins)store).HasPhysicalPublicationAuthority(slots, sources))
+            return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins,
+                new(selected.Definition, publication.SlotName, publication.SourceReferenceId,
+                    (slot, source) => MatchesSlot(slot) && MatchesSource(source)),
+                atomic.Write, atomic.CanCommit, bounded.Token, atomic.Caller);
+
+        var source = await sources.FindAsync(publication.SourceReferenceId, bounded.Token);
+        if (source is null || !MatchesSource(source)) return false;
+        var slot = await slots.FindAsync(selected.Definition, publication.SlotName, bounded.Token);
+        if (slot is null || !MatchesSlot(slot)) return false;
+        if (shared is { } observed)
+            return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins, slot, source,
+                observed.Write, observed.CanCommit, bounded.Token, observed.Caller);
         return await store.TryPinPublishedAsync(pins.Single(), slot, source, bounded.Token);
+
+        bool MatchesSource(WorkflowExecutableSourceReference source) =>
+            source.ArtifactId == selected.Workflow && source.DefinitionId == selected.Definition &&
+            source.Scope == WorkflowExecutableReferenceScope.Published && source.ActivationId == publication.ActivationId &&
+            source.SourceKind == publication.SourceKind && source.SourceId == publication.SourceId && source.SourceVersion == publication.SourceVersion &&
+            source.DefinitionVersionId == publication.DefinitionVersionId && source.ArtifactVersion == publication.ArtifactVersion &&
+            source.SlotId == publication.SlotId && (source.TenantId ?? PersistenceScope.DefaultValue) == actors.Tenant &&
+            (source.PublicationScope is null || source.PublicationScope == scope) && source.IsLive(clock.GetUtcNow()) &&
+            KernelSourceStamp.Digest(source) == publication.SourceDigest;
+
+        bool MatchesSlot(WorkflowActivationSlot slot) =>
+            slot.SlotId == publication.SlotId && slot.ActiveActivationId == publication.ActivationId && slot.Revision == publication.SlotRevision;
     }
 
     private async ValueTask<(WorkflowTestScopeRecord Current, WorkflowExecutableSourceReference Source)?> ReadTestRunAuthorityAsync(

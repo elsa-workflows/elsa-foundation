@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
@@ -64,6 +65,16 @@ public sealed class PostgresDirectRequests : IReplyTransport
             throw new InvalidOperationException("Configure PostgreSQL root start protection before binding one-way starts.");
         return new BoundProtectedRootStarts(actorType,
             (operation, spec, token, caller) => admission.AdmitProtectedRootStartAsync(scope.Tenant, operation, spec, protect, token, caller));
+    }
+
+    // The Runtime protection owns the transaction: it pins the executable and calls back to write the birth on it.
+    internal IProtectedRootStarts BindAtomicPublishedStarts(Contract.BoundScope scope,
+        Func<PendingRootStart, Func<DbTransaction, CancellationToken, ValueTask<bool>>, CancellationToken, CancellationToken, ValueTask<bool>> protect)
+    {
+        if (_startType is not { } actorType || _protectRootStart is null)
+            throw new InvalidOperationException("Atomic published starts require the protected PostgreSQL runtime.");
+        return new BoundProtectedRootStarts(actorType,
+            (operation, spec, token, caller) => admission.AdmitAtomicRootStartAsync(scope.Tenant, operation, spec, protect, token, caller));
     }
 
     internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
