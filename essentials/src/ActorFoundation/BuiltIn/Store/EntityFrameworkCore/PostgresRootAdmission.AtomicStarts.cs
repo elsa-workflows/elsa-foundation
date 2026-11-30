@@ -13,7 +13,7 @@ internal sealed partial class PostgresRootAdmission
 
     internal async Task<Contract.Admission?> AdmitAtomicRootStartAsync(string tenant, string operation, StartSpec spec,
         ProtectAndAdmitRootStartAsync protectAndCommit,
-        CancellationToken token, CancellationToken caller)
+        CancellationToken token, CancellationToken caller, Action<InstanceRef>? wake = null)
     {
         RequireCreator(operation, spec);
         var prepared = Volatile.Read(ref _atomicStartSource) ?? await ReadAtomicStartSourceAsync(token);
@@ -50,6 +50,8 @@ internal sealed partial class PostgresRootAdmission
         if (accepted)
         {
             attempt?.Committed();
+            // After the commit: the creator is a row another transaction wrote into the owner's inbox.
+            wake?.Invoke(actor);
             return new(Contract.AdmissionOutcome.Accepted, new(reference));
         }
         if (winner is not null) return new(Contract.AdmissionOutcome.Duplicate, new(winner));

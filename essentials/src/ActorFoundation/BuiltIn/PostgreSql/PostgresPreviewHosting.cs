@@ -473,6 +473,7 @@ public static partial class PostgresPreviewHosting
 
         int partitions;
         bool nativeJobs, selfSends, liveReplyRelay, publicEventMaintenance;
+        string? wakeConnection = null;
         int terminalOutputLimit;
         await using (var db = create())
         {
@@ -498,6 +499,7 @@ public static partial class PostgresPreviewHosting
             if (db.UsesRootScheduleControls) await RootScheduleControls.RequirePostgresDefinitionsAsync(db, cancellationToken);
             partitions = await PostgresRootAdmission.ReadInstalledPartitionCountAsync(db, cancellationToken);
             await PostgresRootAdmission.BindScheduleOwnerAsync(db, auxiliaryActor?.Type, cancellationToken);
+            if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
         }
 
         var pressure = requestEdge?.Pressure;
@@ -531,7 +533,10 @@ public static partial class PostgresPreviewHosting
         var relayStop = relay is null ? null : new CancellationTokenSource();
         Task? relaying = null;
         var relayStopping = 0;
-        var runtime = new RuntimeNode(node, watched, partitions, options, beside: RunBesideAsync,
+        // One-way starts are committed by the request edge of whichever node receives the request. That node tells the
+        // owner of the start's partition, on this node or another, through PostgreSQL notifications.
+        var wake = wakeConnection is null ? null : new PostgresWakeSignal(wakeConnection, partitions);
+        var runtime = new RuntimeNode(node, watched, partitions, options, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
         {
             AfterReleaseAsync = relay is null ? null : relay.FlushAsync
@@ -546,6 +551,7 @@ public static partial class PostgresPreviewHosting
                 await relay.ReadyAsync(cancellationToken);
             }
             await runtime.StartAsync(host, cancellationToken);
+            if (wake is not null) requestEdge!.AttachStartWake(wake);
             inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                 runtime.WakeLocal, requestEdge?.HeldEdge);
             return runtime;
@@ -553,6 +559,7 @@ public static partial class PostgresPreviewHosting
         catch
         {
             StopRelay();
+            if (wake is not null) requestEdge!.DetachStartWake(wake);
             await runtime.KillAsync();
             throw;
         }
@@ -562,11 +569,16 @@ public static partial class PostgresPreviewHosting
             try
             {
                 var watching = watchdog.RunAsync(stop);
-                if (publicEvents is null) await watching;
-                else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
-                    error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
+                var maintaining = publicEvents is null ? Task.CompletedTask
+                    : RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
+                        error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop);
+                await Task.WhenAll(watching, maintaining, wake?.RunAsync(stop) ?? Task.CompletedTask);
             }
-            finally { StopRelay(); }
+            finally
+            {
+                if (wake is not null) requestEdge!.DetachStartWake(wake);
+                StopRelay();
+            }
         }
 
         void StopRelay()

@@ -18,7 +18,11 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
 
     internal bool UsesDatabaseFactory(Func<KernelDb> factory) => create == factory;
 
-    internal sealed record Receipt(string Reference, bool Duplicate);
+    internal sealed record Receipt(string Reference, bool Duplicate)
+    {
+        // The actor whose creator message this admission committed. Its owner has not heard of that row.
+        internal InstanceRef? EnqueuedActor { get; init; }
+    }
     private sealed record Issuer(byte[] Key, int Partitions);
     private sealed record PinnedRootSource(uint Marker, uint Namespace, Issuer? Issuer, long? PreparedTable = null);
     private sealed record StartClaim(bool SourceReady, bool Claimed);

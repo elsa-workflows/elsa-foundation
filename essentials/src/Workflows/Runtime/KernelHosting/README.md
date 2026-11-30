@@ -10,6 +10,10 @@ Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `Cancelled
 
 The sweep reads one projected page at a time and sends an exact terminal selection. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
+## Starts on PostgreSQL reach their owner at once
+
+A published start that is admitted durably is a row the request edge writes into its owner's inbox. On PostgreSQL the node that received the request sends a notification with the start's partition as soon as the admission has committed, and the node that holds that partition reads its inbox at once. Each node keeps one session listening for these notifications and opens one for sending. The hint is best effort: a lost one costs the wait for the owner's periodic poll, at most one second, and nothing else. SQLite serves one process and needs none.
+
 ## Atomic PostgreSQL admission
 
 `AtomicPostgresAdmission` is off by default. When it is on, a published Execute start commits its executable pin, its start receipt, its actor birth and its creator message in one PostgreSQL transaction. Without it, the pin commits in its own transaction before the birth, and a cleanup pass releases the pin of a start that never became a birth.

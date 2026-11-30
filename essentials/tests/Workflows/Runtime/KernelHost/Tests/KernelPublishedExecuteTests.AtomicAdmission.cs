@@ -244,9 +244,95 @@ public sealed partial class KernelPublishedExecuteTests
         }
     }
 
+    // A durably admitted start is a row another transaction wrote into the owner's inbox. The owner must hear of it at
+    // once. Without a wake it finds the row at its next periodic poll, up to a second later.
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PostgreSql_durable_start_runs_without_waiting_for_the_owners_poll(bool atomicAdmission)
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var token = deadline.Token;
+        await using var database = await SharedPostgresDatabase.CreateAsync(atomicAdmission ? "durable_wake_atomic" : "durable_wake_leased", token);
+        var shared = database.ConnectionString;
+        await using var app = await BuildAtomicHostAsync(shared, shared, null, token, atomicAdmission: atomicAdmission);
+        var waiting = ExecutableOf("wake-waiting", "wake-waiting", Sequence("sequence",
+            Node("delay", Types.Delay, [Literal("Duration", "00:00:00.100", "TimeSpan")])));
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
+        await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
+        var stores = publication.ServiceProvider;
+        var runtime = stores.GetRequiredService<RuntimeDbContext>();
+        await runtime.Database.MigrateAsync(token);
+        await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(waiting, token);
+        var id = waiting.Identity;
+        var now = DateTimeOffset.UtcNow;
+        var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
+            id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
+        var activated = await stores.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
+            new(waiting, source, "default", "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
+        Assert.True(activated.Succeeded, activated.Diagnostic);
+
+        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        await shell.StartAsync(token);
+        try
+        {
+            await app.StartAsync(token);
+            var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
+            using var http = new HttpClient { BaseAddress = new(address) };
+            // Two runs to the end first: the owner holds its partitions and every path is warm.
+            for (var warm = 0; warm < 2; warm++) await RunAsync();
+
+            // Eight starts, 170 ms apart, so they fall on different moments of the owner's one second poll interval. On
+            // an idle store each first turn commits within 250 ms of the request, and each run ends within 250 ms of
+            // its 100 ms timer.
+            List<(TimeSpan FirstTurn, TimeSpan Finished)> runs = [];
+            for (var index = 0; index < 8; index++)
+            {
+                runs.Add(await RunAsync());
+                await Task.Delay(170, token);
+            }
+            var report = string.Join(", ", runs.Select(run => $"{run.FirstTurn.TotalMilliseconds:F0}/{run.Finished.TotalMilliseconds:F0}"));
+            Assert.True(runs.All(run => run.FirstTurn < TimeSpan.FromMilliseconds(250)), "First turn after (ms first turn/finished): " + report);
+            Assert.True(runs.All(run => run.Finished < TimeSpan.FromMilliseconds(100 + 250)), "Finished after (ms first turn/finished): " + report);
+
+            async Task<(TimeSpan FirstTurn, TimeSpan Finished)> RunAsync()
+            {
+                var asked = System.Diagnostics.Stopwatch.GetTimestamp();
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{id.ArtifactId}/execute")
+                    { Content = JsonContent.Create(new { }) };
+                request.Headers.Add("X-Fixture-Subject", "accepted");
+                using var response = await http.SendAsync(request, token);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                // Durable admission: the receipt carries no outcome of a turn.
+                Assert.Null(receipt.PersistenceOutcome);
+                var reference = Assert.IsType<string>(receipt.WorkflowExecutionId);
+                TimeSpan? firstTurn = null;
+                while (true)
+                {
+                    var revision = await runtime.Database.SqlQuery<long?>($"""
+                        SELECT (SELECT CASE WHEN instance."FoundationTerminalRevision" IS NULL THEN instance."Revision" ELSE -1 END
+                            FROM "Instances" instance JOIN "FoundationRootBirths" birth
+                                ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
+                            WHERE birth."Reference" = {reference}) AS "Value"
+                        """).SingleAsync(token);
+                    var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(asked);
+                    if (revision is not null) firstTurn ??= elapsed;
+                    if (revision == -1) return (firstTurn!.Value, elapsed);
+                    await Task.Delay(5, token);
+                }
+            }
+        }
+        finally { await shell.StopAsync(CancellationToken.None); }
+    }
+
     private static async Task<WebApplication> BuildAtomicHostAsync(string foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
         bool firstTurn = false, int owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
-        Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null)
+        Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool atomicAdmission = true)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -275,7 +361,7 @@ public sealed partial class KernelPublishedExecuteTests
         kernel.ConfigureServices(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
-            Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicPostgresAdmission = true,
+            Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicPostgresAdmission = atomicAdmission,
             AtomicPostgresFirstTurn = firstTurn, AtomicPostgresFirstTurnOwners = owners
         };
         kernelHosting.ConfigureServices(builder.Services);
