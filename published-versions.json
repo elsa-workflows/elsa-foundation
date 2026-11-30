@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "7ac37a20b998e57c26592bcc1d1cb232a0ea2272",
+  "last_publish_commit": "91725f629c8733af60504f03a098de3316e6590c",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -1349,8 +1349,8 @@
     },
     {
       "package_id": "Elsa3.Mapping",
-      "version": "4.0.42-preview",
-      "commit": "7ac37a20b998e57c26592bcc1d1cb232a0ea2272"
+      "version": "4.0.43-preview",
+      "commit": "91725f629c8733af60504f03a098de3316e6590c"
     },
     {
       "package_id": "Elsa3.Models",
