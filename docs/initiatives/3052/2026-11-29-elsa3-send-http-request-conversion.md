@@ -44,7 +44,7 @@ refusal or a warning. The `201`/`409` connections were refused too, until the st
 | 1 | Status-code connections | `ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED` | Yes (fixed) | converter | done |
 | 2a | Computed **String** content may be empty | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change | runtime + converter | S |
 | 2b | Computed **object** content with a JSON content type | same | Yes, with a JSON-string conversion; byte-level escaping may differ (decided: faithful). Needs Elsa 4 to honour the conversion on script and whole-variable inputs and to pass a string value through unchanged | runtime + converter | M |
-| 2c | Object content with text, form, XML or binary content types | same | No | author | — |
+| 2c | Object content with text, form, XML or binary content types | same | No for objects and dictionaries, form, XML and binary; JSON element or scalar content under text types, and unlisted media types, left to the spec | author | — |
 | 3 | Header map not literal, or a header with several values | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change (mirror of the response-headers fix) | runtime + converter | M |
 | 4 | `HttpHeaders`-declared script into Elsa 4 `RequestHeaders` | `VF-IMP-008` | Same fix as 3 | (with 3) | — |
 | 5 | Expected status list cleared or computed | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Static `Object` lists: yes (fixed). Cleared or computed lists: no | author | — |
