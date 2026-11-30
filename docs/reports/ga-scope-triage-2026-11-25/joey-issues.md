@@ -49,8 +49,9 @@ out of scope. After them and before the second pass, 14 were in scope, 13 done o
 | Out of scope | 26 |
 | **Total** | **58** |
 
-**State on 30 November.** Five of the in-scope issues have closed since: #5664, #5681, #5686, #5687 and #5697.
-The verdicts above are as of 25 November.
+**Dates.** The counts above are as of 30 November. The first-pass verdicts were set on 25 November. The second pass
+of 30 November revised 13 of them, using facts up to that day: #4805's PR merged on 26 November and #3023 closed on
+29 November. Five of the issues in scope on 25 November have closed since: #5664, #5681, #5686, #5687 and #5697.
 
 ### Owner decisions, 25 November 2026
 
