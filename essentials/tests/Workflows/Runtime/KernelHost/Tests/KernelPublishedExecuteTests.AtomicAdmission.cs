@@ -244,7 +244,8 @@ public sealed partial class KernelPublishedExecuteTests
         }
     }
 
-    private static async Task<WebApplication> BuildAtomicHostAsync(string foundation, string runtime, SlotLockEdge? edge, CancellationToken token)
+    private static async Task<WebApplication> BuildAtomicHostAsync(string foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
+        bool firstTurn = false, int owners = 1)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -273,7 +274,8 @@ public sealed partial class KernelPublishedExecuteTests
         kernel.ConfigureServices(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
-            Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicPostgresAdmission = true
+            Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicPostgresAdmission = true,
+            AtomicPostgresFirstTurn = firstTurn, AtomicPostgresFirstTurnOwners = owners
         };
         kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);

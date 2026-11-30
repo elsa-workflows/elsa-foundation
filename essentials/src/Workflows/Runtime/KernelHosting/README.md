@@ -20,6 +20,22 @@ The exact publication is checked inside that transaction: the activation slot ro
 
 When storage fails around COMMIT and the outcome cannot be read back within the start budget, Execute answers with an error. It does not answer "busy, retry", because the start may be recorded. Execute returns the same receipt as without the setting. Other start paths (HTTP routes, events, schedules, child workflows, test runs) are unchanged.
 
+## Atomic PostgreSQL first turn
+
+`AtomicPostgresFirstTurn` is off by default and needs `AtomicPostgresAdmission`. When it is on, Execute runs the first burst of an eligible published Balanced workflow on an owner in the receiving host and commits the result in one transaction: executable pin, start receipt, actor birth, first checkpoint and Full history. Execute answers after that COMMIT, and the receipt carries the committed status of the run.
+
+A workflow is eligible when its first burst is statically known to end Finished with nothing sent. Today that means at most 32 nodes, all of them `Sequence` or `WriteLine` with a literal text of at most 4,096 characters. Any other workflow takes durable admission as before, and so does an eligible one when no owner in this host holds a partition with room: nothing has run at that point.
+
+Outcomes of an eligible start:
+
+- Committed: the run is recorded and finished.
+- Refused (409): the burst ran and nothing is recorded. Causes: the publication was replaced or retracted before the commit locked it; the burst did not end in the one shape the commit takes (for example it faulted); the operation was admitted before; the start was older than 10 seconds at the commit; the owner's node lease had lapsed in the database while its fence still held. The owner keeps serving.
+- Unknown (504): the owner lost its lease or its fence, a storage failure hid the outcome, or the 10 second wait ended. The run may be recorded.
+
+The first burst runs before the run is recorded. That is why only bursts without external effects are eligible: a console line can be printed for a start that is then refused.
+
+`AtomicPostgresFirstTurnOwners` (1 to 4, default 1) runs that many independent owners in the host. Each is a node of its own, with its own name, lease, partitions and admission limits; eligible starts rotate over them, so a tenant's inline start rate is counted per owner.
+
 ## Ephemeral Execute qualification
 
 Private protocol 125 exercises Ephemeral published Execute through the installed owner. The stock package keeps Ephemeral Execute unavailable. The requester uses the exact published executable in the shell's bound tenant. If the run needs durable storage, the owner pins that published material and settles the first durable turn before returning its readable run ID.

@@ -19,6 +19,7 @@ public sealed record StartSpec(string Model, string Definition, string? Input = 
     CreationStart? Creation = null, long ParentCreation = 0, TimeSpan? ShortWait = null)
 {
     internal string? FoundationInlineTenant { get; init; }
+    internal bool RequiresInlineCommit { get; init; }
 }
 
 public sealed record SendOptions(TimeSpan? Delay = null, StartSpec? Start = null, long? TargetCreation = null, long? DueAt = null);

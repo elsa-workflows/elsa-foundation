@@ -24,7 +24,8 @@ internal delegate ValueTask<InlineStartOutcome> StartPublishedInlineRun(string o
 
 /// <summary>Admits ordinary published Execute requests through the installed actor foundation.</summary>
 internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, KernelServing serving, PersistenceScope persistence,
-    StartPublishedKernelRun start, StartPublishedInlineRun? inline = null, bool fencesPublicationAtAdmission = false) : IWorkflowStartDispatcher
+    StartPublishedKernelRun start, StartPublishedInlineRun? inline = null, bool fencesPublicationAtAdmission = false,
+    StartPublishedInlineRun? durableInline = null) : IWorkflowStartDispatcher
 {
     public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
         WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
@@ -80,6 +81,14 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
+        if (durableInline is not null && mode == PersistenceMode.Balanced && IsBoundedFirstTurn(published.Workflow))
+        {
+            // The outer envelope selects execution on the local owner. The stamped workflow itself remains Balanced.
+            // Unavailable means nothing ran, so durable admission can still take the start.
+            var outcome = await durableInline(operationId, spec, published.Workflow, cancellationToken);
+            if (outcome.Disposition != InlineStartDisposition.Unavailable)
+                return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
+        }
         var receipt = await start(operationId, spec, cancellationToken);
         return Result(operationId, executable.Identity, provenance, receipt, clock.GetUtcNow());
 
@@ -103,6 +112,14 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         WorkflowExecutableReferenceRejectedException Rejected() => new(request.ArtifactId, requiredScope,
             WorkflowExecutableReferenceRejectionReason.NoLiveReference);
     }
+
+    // A static proof that the first turn ends Finished at revision 1 with nothing sent: the one shape the shared commit takes.
+    private static bool IsBoundedFirstTurn(Workflow workflow) =>
+        workflow.Nodes.Count is > 0 and <= 32 && workflow.Nodes.Values.All(node =>
+            node.Type == typeof(Kernel.Native.Sequence) && node.Inputs.Count == 0 ||
+            node.Type == typeof(Kernel.Native.WriteLine) && node.Children.Count == 0 &&
+            node.Inputs is { Count: 1 } && node.Inputs.GetValueOrDefault("Text") is LiteralBinding { Value: JsonValue value } &&
+            value.TryGetValue<string>(out var text) && text.Length <= 4_096);
 
     internal static WorkflowExecutionStartDispatchResult Result(string operationId, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, Admission admission, DateTimeOffset recordedAt, string? refusal = null,

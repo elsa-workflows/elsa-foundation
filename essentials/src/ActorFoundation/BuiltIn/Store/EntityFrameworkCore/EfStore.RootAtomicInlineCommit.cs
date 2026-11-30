@@ -1,0 +1,147 @@
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace Kernel.EntityFramework;
+
+public sealed partial class EfStore
+{
+    private static async Task<bool> BindSharedTerminalInlineAsync(KernelDb db, InlineRootCheckpoint[] cohort, CancellationToken token)
+    {
+        if (db.Database.CurrentTransaction?.GetDbTransaction() is not NpgsqlTransaction { Connection: { } connection } transaction)
+            throw new StoreFormatException("The first-turn checkpoint requires a shared PostgreSQL transaction.");
+        var source = db.SharedInlineCommitSource ??
+            throw new StoreFormatException("The first-turn checkpoint has no pinned PostgreSQL source.");
+        var physical = source.Physical;
+        // The start deadline was issued from this host's clock, so it is checked against this host's clock. Comparing it
+        // with the database clock would refuse every start when the two clocks are further apart than the budget.
+        var issuedClock = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (physical.Marker != db.RootCommitMarker ||
+            cohort.Any(item => item.SharedStart is null || item.Postgres != physical || item.LeaseRemaining?.Invoke() <= TimeSpan.Zero ||
+                item.Stage.Deadline <= issuedClock ||
+                item.JournalRevision != 1 || item.Output is not null || item.Park is not null || item.Job is not null ||
+                item.Publications.Count != 0 || item.First.ChildEffects is { Starts.Length: > 0 } or { Inputs.Length: > 0 } or { Notice: not null } or { Cascade: not null } ||
+                RootPreparedStarts.Verify(source.Key, item.Scope, new(item.Stage.Reference), item.Issuance) != item.Stage))
+            return false;
+
+        // The ordinary owned writer has locked and advanced the exact fences and staged the instance rows.
+        // Each ordered effect receives only its own fields. History travels once, and state uses native bytea.
+        const string admission = """
+            SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::text[], $6::text[],
+                $7::bigint[], $8::bigint[], $9::bigint[], $10::bigint[])
+            AS w(tenant, reference, actor, partition, operation, fingerprint, deadline, receipt_window, epoch, position)
+            """;
+        const string journal = """
+            SELECT * FROM unnest($1::integer[], $2::bigint[], $3::text[], $4::text[], $5::text[])
+            AS w(partition, position, actor, reference, journal)
+            """;
+        const string checkpoint = """
+            SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[], $6::bigint[],
+                $7::bigint[], $8::text[], $9::bytea[])
+            AS w(tenant, reference, actor, partition, deadline, epoch, position, header, wire)
+            """;
+        const string currentOwner = """
+            JOIN "Partitions" p ON p."Id" = w.partition AND p."Epoch" = w.epoch AND p."Position" >= w.position
+            JOIN "Nodes" n ON n."Id" = p."Owner"
+            WHERE n."LeaseUntil" > t.now
+            """;
+        const string clock = """SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS now""";
+        var commands = new[]
+        {
+            $$"""
+            WITH wanted AS MATERIALIZED ({{admission}}), t AS MATERIALIZED ({{clock}}), accepted AS (
+                INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
+                SELECT w.tenant, w.operation, w.reference, t.now + w.receipt_window FROM t CROSS JOIN wanted w
+                {{currentOwner}}
+                AND pg_catalog.to_regclass('"KernelStoreVersions"')::oid::bigint = $11
+                AND pg_catalog.to_regclass('"FoundationPreparedRootStarts"')::oid::bigint = $12
+                ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = EXCLUDED."Reference", "Until" = EXCLUDED."Until"
+                    WHERE "FoundationRootReceipts"."Until" < (SELECT now FROM t)
+                RETURNING "Tenant", "Operation", "Reference"
+            )
+            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
+            SELECT w.tenant, w.reference, w.actor, w.partition, 1, 'root:' || w.actor, w.fingerprint
+            FROM wanted w JOIN accepted a ON a."Tenant" = w.tenant AND a."Operation" = w.operation AND a."Reference" = w.reference
+            """,
+            $$"""
+            WITH wanted AS MATERIALIZED ({{journal}})
+            INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
+            SELECT w.partition, w.position, w.actor, 1, w.journal FROM wanted w
+            JOIN "FoundationRootBirths" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
+            ORDER BY w.partition, w.position
+            """,
+            $$"""
+            WITH wanted AS MATERIALIZED ({{checkpoint}}), t AS MATERIALIZED ({{clock}}), eligible AS (
+                SELECT w.*, t.now FROM t CROSS JOIN wanted w
+                {{currentOwner}}
+            )
+            UPDATE "Instances" i SET "FoundationReference" = w.reference, "FoundationTenant" = w.tenant,
+                "FoundationHeader" = w.header, "FoundationStateWire" = w.wire,
+                "FoundationWriteRevision" = CASE WHEN $11 THEN 1 ELSE NULL END,
+                "FoundationTerminalRevision" = 1, "FoundationTerminalAt" = w.now,
+                "State" = $10 || i."State"
+            FROM eligible w JOIN "FoundationRootBirths" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
+            WHERE i."Id" = w.actor AND i."Partition" = w.partition AND i."Revision" = 1 AND i."Status" = {{(int)InstanceStatus.Finished}}
+                AND i."FoundationReference" IS NULL AND NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = i."Id")
+            """
+        };
+
+        await using var batch = new NpgsqlBatch(connection, transaction);
+        var admit = new NpgsqlBatchCommand(commands[0]);
+        admit.Parameters.AddRange((NpgsqlParameter[])[
+            Column(NpgsqlDbType.Text, item => item.Stage.Tenant),
+            Column(NpgsqlDbType.Text, item => item.Stage.Reference),
+            Column(NpgsqlDbType.Text, item => item.Stage.Actor),
+            Column(NpgsqlDbType.Integer, item => item.Stage.Partition),
+            Column(NpgsqlDbType.Text, item => item.Stage.Operation),
+            Column(NpgsqlDbType.Text, item => item.Stage.Fingerprint),
+            Column(NpgsqlDbType.Bigint, item => item.Stage.Deadline),
+            Column(NpgsqlDbType.Bigint, item => item.ReceiptWindow),
+            Column(NpgsqlDbType.Bigint, item => item.Epoch),
+            Column(NpgsqlDbType.Bigint, item => item.Position),
+            // Recheck relation identities at the write edge because schema renames can redirect name resolution.
+            new NpgsqlParameter<long> { TypedValue = physical.Marker },
+            new NpgsqlParameter<long> { TypedValue = physical.Table }
+        ]);
+        batch.BatchCommands.Add(admit);
+
+        var append = new NpgsqlBatchCommand(commands[1]);
+        append.Parameters.AddRange((NpgsqlParameter[])[
+            Column(NpgsqlDbType.Integer, item => item.Stage.Partition),
+            Column(NpgsqlDbType.Bigint, item => item.Position),
+            Column(NpgsqlDbType.Text, item => item.Stage.Actor),
+            Column(NpgsqlDbType.Text, item => item.Stage.Reference),
+            Column(NpgsqlDbType.Text, item => item.Journal)
+        ]);
+        batch.BatchCommands.Add(append);
+
+        var bind = new NpgsqlBatchCommand(commands[2]);
+        bind.Parameters.AddRange((NpgsqlParameter[])[
+            Column(NpgsqlDbType.Text, item => item.Stage.Tenant),
+            Column(NpgsqlDbType.Text, item => item.Stage.Reference),
+            Column(NpgsqlDbType.Text, item => item.Stage.Actor),
+            Column(NpgsqlDbType.Integer, item => item.Stage.Partition),
+            Column(NpgsqlDbType.Bigint, item => item.Stage.Deadline),
+            Column(NpgsqlDbType.Bigint, item => item.Epoch),
+            Column(NpgsqlDbType.Bigint, item => item.Position),
+            Column(NpgsqlDbType.Text, item => item.First.Header),
+            Column(NpgsqlDbType.Bytea, item => item.First.Wire),
+            new NpgsqlParameter<string> { TypedValue = RootStatePrefix(db) },
+            new NpgsqlParameter<bool> { TypedValue = db.UsesRootInlinePromotion }
+        ]);
+        batch.BatchCommands.Add(bind);
+        if (db.UsesRootPlaybackDescendants)
+        {
+            // The actor append is complete. Validate it while the Runtime side has yet to acquire
+            // the shared retention ordinal row, and restore the constraint's initial mode.
+            batch.BatchCommands.Add(new($"""SET CONSTRAINTS "{PlaybackScopeGuard}" IMMEDIATE"""));
+            batch.BatchCommands.Add(new($"""SET CONSTRAINTS "{PlaybackScopeGuard}" DEFERRED"""));
+        }
+        await batch.ExecuteNonQueryAsync(token);
+        return batch.BatchCommands.Cast<NpgsqlBatchCommand>().Take(commands.Length).All(command => command.RecordsAffected == cohort.Length) &&
+            cohort.All(item => item.LeaseRemaining?.Invoke() > TimeSpan.Zero);
+
+        NpgsqlParameter Column<T>(NpgsqlDbType type, Func<InlineRootCheckpoint, T> select) =>
+            new NpgsqlParameter<T[]> { NpgsqlDbType = NpgsqlDbType.Array | type, TypedValue = cohort.Select(select).ToArray() };
+    }
+}
