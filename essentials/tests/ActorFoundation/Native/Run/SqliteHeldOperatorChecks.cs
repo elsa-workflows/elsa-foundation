@@ -17,7 +17,7 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var file = Path.Combine(folder.FullName, "held-operators.db");
-            await InstallFoundationAsync(file, token);
+            await InstallFoundationAsync(file, RetirementKind, token);
             var scope = EmbeddedTenant.Bind("sqlite-held-operators");
             await CheckOperatorObservationBudgetAsync(token);
             var replies = SqliteEmbeddedHosting.CreateRequests(file, "held-operators", RetirementKind);
