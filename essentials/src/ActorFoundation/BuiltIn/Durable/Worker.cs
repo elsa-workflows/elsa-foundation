@@ -2216,8 +2216,16 @@ public sealed class Worker : IScopeActivation, ITurnServices
     private async Task LoadAsync(PolledLookups? lookups, CancellationToken cancellationToken)
     {
         if (_loading || !Owns || !NeedsLoad) return;
+        // A root this owner is about to create has no row and no birth until its first commit. There is nothing to look
+        // up for it, and a root store refuses a lookup that names a birth it does not know, which would fail the load
+        // for every other actor in it. A store with actor aliases still compares such a name with the persisted ones.
+        HashSet<string>? unborn = null;
+        if (!_store.HasActorAliases)
+            lock (_turnSync)
+                if (_pendingInlineRoots.Count > 0) unborn = [.. _pendingInlineRoots.Keys];
+        bool Unborn(string id, Slot slot) => unborn?.Contains(id) == true && slot is { Loaded: true, Row: null, PendingReferences: 0 };
         // Prefer live candidates whose address the database cannot supply, including an actor still waiting in memory.
-        var requested = _slots.Where(s => NeedsActorLookup(s.Value))
+        var requested = _slots.Where(s => NeedsActorLookup(s.Value) && !Unborn(s.Key, s.Value))
             .OrderByDescending(s => LookupPriority(s.Value)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
         var targets = requested.Keys;
         var pending = _slots.Where(s => s.Value.PendingReferences > 0)
