@@ -528,8 +528,11 @@ public sealed partial class EfStore
     // The batch commits in steps under the same fences. First everything that is not a shared start, in the ordinary
     // commit. Then the shared starts, one transaction per publication, because the Runtime protection locks one
     // publication per transaction. Each step moves the fences by its own journal rows, and the next step starts there.
-    // A step that does not land ends the batch: what landed before stays, and the owner recovers as after any commit
-    // whose outcome it does not know. A shared step whose protector answers false only refuses its own starts.
+    // Until a step has landed, a failure is the batch's failure and the owner may offer the batch again. After that the
+    // batch can no longer be offered again as a whole: a later step that fails leaves an unknown outcome, and the owner
+    // recovers from the store. A shared step that is refused refuses its own starts and nothing else. Every step is
+    // checked against the lease budget counted from when the batch was sent, so a step that comes too late refuses its
+    // starts and does not commit past the lease.
     private async ValueTask<Committed> CommitWithSharedStartsAsync(CommitBatch batch, RootCheckpoints checkpoints,
         InlineRootCheckpoint[] shared, IReadOnlyDictionary<string, InlineRootResult>? prepared, long sentAt, CancellationToken token)
     {
@@ -546,7 +549,8 @@ public sealed partial class EfStore
             var step = current with { Turns = otherTurns };
             landed = await CommitAsync(step, checkpoints with { Commands = others }, sentAt, token);
             if (!landed.Landed) return landed;
-            current = After(current, step);
+            // The store wrote no journal row for a retention delete it refused, so the fence did not move for it.
+            current = After(current, step.WithoutActorJournals(landed.RetentionRefusals));
         }
 
         foreach (var group in shared.GroupBy(command => (command.SharedStart!.Type, command.SharedStart.TypeData))
@@ -558,18 +562,26 @@ public sealed partial class EfStore
             var next = current.Fenced.ToDictionary(fence => fence.Partition, fence => fence.Position);
             var commands = group.Select(command => command with { Position = ++next[command.Stage.Partition] }).ToArray();
             var step = current with { Turns = [.. batch.Turns.Where(turn => actors.Contains(turn.Instance))] };
-            var (result, refused) = await CommitSharedInlineAsync(step,
-                checkpoints with { Commands = commands, Publications = [] }, sentAt, token);
-            if (refused)
+            Committed? result;
+            try
             {
-                // The protector answered false: nothing of these starts exists and the fences have not moved. The cause
-                // can lie with the starts (the publication no longer matches, an operation was admitted before, a start
-                // is too old) or with the owner (fence or lease lost). No reason is given, because the answer does not
-                // say which. Whether the owner is sound shows in the next step, or in the fence commit below.
+                result = await CommitSharedInlineAsync(step, checkpoints with { Commands = commands, Publications = [] }, sentAt, token);
+            }
+            catch (Exception error) when (landed is not null &&
+                error is not (OperationCanceledException or StoreException { Failure: Failure.Unknown }))
+            {
+                // An earlier step landed, so the owner must not read this failure as "the batch did not happen".
+                throw new StoreException(Failure.Unknown, "a step failed after an earlier step of its batch landed: " + error.Message, error);
+            }
+            if (result is null)
+            {
+                // Nothing of these starts exists and the fences have not moved. The cause can lie with the starts (the
+                // publication no longer matches, an operation was admitted before, a start is too old) or with the
+                // owner (fence or lease lost). No reason is given, because the answer does not say which. An owner
+                // that lost its fence or lease has every later step refused the same way, and its next commit fails.
                 foreach (var actor in actors) refusals[actor] = new(InlineRootDisposition.Refused);
                 continue;
             }
-            if (!result.Landed) return result;
             landed = landed is null ? result : landed with
             {
                 RetiredReplies = [.. landed.RetiredReplies, .. result.RetiredReplies],
@@ -603,8 +615,8 @@ public sealed partial class EfStore
         }
     }
 
-    // Refused is true when the protector answered false. By its contract nothing was committed then.
-    private async ValueTask<(Committed Result, bool Refused)> CommitSharedInlineAsync(CommitBatch batch, RootCheckpoints checkpoints,
+    // Null when the commit was refused: the protector answered false, and by its contract nothing was committed then.
+    private async ValueTask<Committed?> CommitSharedInlineAsync(CommitBatch batch, RootCheckpoints checkpoints,
         long sentAt, CancellationToken token)
     {
         if (!postgres || !OwnedCommit || _inlineStarts?.AtomicPrimary is not { } protect ||
@@ -627,7 +639,7 @@ public sealed partial class EfStore
                 staged = await CommitOwnedAsync(batch, waits, sentAt, checkpoints, ct, transaction);
                 return staged.Landed;
             }, () => !PastCommitStep(sentAt, batch) && starts.All(start => start.LeaseRemaining?.Invoke() > TimeSpan.Zero), token);
-            return accepted && staged.Landed ? (staged, false) : (new(false, 0, []), !accepted);
+            return accepted && staged.Landed ? staged : null;
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

@@ -355,7 +355,7 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     [SkippableFact]
-    public async Task PostgreSql_atomic_first_turn_commits_every_eligible_start_of_a_mixed_burst_in_one_transaction()
+    public async Task PostgreSql_atomic_first_turn_keeps_eligible_starts_on_the_owner_in_mixed_bursts()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
@@ -419,22 +419,45 @@ public sealed partial class KernelPublishedExecuteTests
 
             Assert.Equal(2, await runtime.Database.SqlQueryRaw<int>("""SELECT count(*)::integer AS "Value" FROM "Partitions" """).SingleAsync(token));
 
-            // Durable starts are admitted first. While the owner picks them up and runs their turns, waves of eligible
-            // starts of both definitions keep arriving, so its commit batches hold ordinary turns and two publications.
+            // Eligible starts of both definitions arrive at a steady pace, whether or not earlier ones were answered, so
+            // some are always queued on the owner when it begins its next batch. Meanwhile durable starts are admitted
+            // in rounds. The owner finds a round at its next poll: one batch marks their messages as seen and the next
+            // holds their turns, each together with the eligible starts queued by then. The test does not see the
+            // owner's batches. That they were mixed shows in what follows: an eligible start in such a batch answers
+            // Committed only when the owner commits it in its own step, under fences the ordinary step has moved.
             var births = await BirthsAsync();
-            var ordinary = await Task.WhenAll(Enumerable.Range(0, 24).Select(_ => StartAsync(durable)));
-            Assert.All(ordinary, receipt => Assert.Null(receipt.PersistenceOutcome));
-            var pending = ordinary.Select(receipt => Assert.IsType<string>(receipt.WorkflowExecutionId)).ToHashSet(StringComparer.Ordinal);
-            List<WorkflowExecutionStartDispatchView> eligible = [];
-            for (var wave = 0; wave < 6 || pending.Count > 0; wave++)
+            var streaming = true;
+            List<Task<WorkflowExecutionStartDispatchView>> sent = [];
+            var stream = Task.Run(async () =>
             {
-                Assert.True(wave < 200, "The durable starts did not finish.");
-                eligible.AddRange(await Task.WhenAll(Enumerable.Range(0, 10).Select(index => StartAsync(index % 2 == 0 ? left : right))));
-                foreach (var reference in pending.ToArray())
-                    if (await reads.GetAsync(bound, new(reference), token) is { Header.Status: Contract.ActorStatus.Finished })
-                        pending.Remove(reference);
+                for (var index = 0; Volatile.Read(ref streaming); index++)
+                {
+                    sent.Add(StartAsync(index % 2 == 0 ? left : right));
+                    await Task.Delay(10, token);
+                }
+            });
+            List<string> durableRuns = [];
+            try
+            {
+                for (var round = 0; round < 6; round++)
+                {
+                    var admitted = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => StartAsync(durable)));
+                    Assert.All(admitted, receipt => Assert.Null(receipt.PersistenceOutcome));
+                    var pending = admitted.Select(receipt => Assert.IsType<string>(receipt.WorkflowExecutionId)).ToHashSet(StringComparer.Ordinal);
+                    durableRuns.AddRange(pending);
+                    while (pending.Count > 0)
+                    {
+                        foreach (var reference in pending.ToArray())
+                            if (await reads.GetAsync(bound, new(reference), token) is { Header.Status: Contract.ActorStatus.Finished })
+                                pending.Remove(reference);
+                        await Task.Delay(20, token);
+                    }
+                }
             }
-            Assert.Equal(births + 24 + eligible.Count, await BirthsAsync());
+            finally { Volatile.Write(ref streaming, false); }
+            await stream;
+            var eligible = await Task.WhenAll(sent);
+            Assert.Equal(births + durableRuns.Count + eligible.Length, await BirthsAsync());
 
             // Every eligible start committed on the owner, whatever else its batch held.
             Assert.All(eligible, receipt => Assert.Equal("Committed", receipt.PersistenceOutcome));
@@ -447,15 +470,15 @@ public sealed partial class KernelPublishedExecuteTests
                 WHERE birth."Reference" = ANY({committed})
                     AND EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
                 """).SingleAsync(token));
-            // The batches were mixed. Witness: in some partition the journal row just before a shared start's row belongs
-            // to an ordinary run and was written by another transaction than the shared commit.
+            // The two kinds of work alternated on the owner: in some partition the journal row just before a shared
+            // start's row belongs to one of the durable runs and was written by another transaction.
             Assert.True(await runtime.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (
                     SELECT 1 FROM "Journal" shared JOIN "FoundationRootBirths" birth ON birth."Actor" = shared."Instance" AND birth."Partition" = shared."Partition"
                     JOIN "Journal" other ON other."Partition" = shared."Partition" AND other."Position" = shared."Position" - 1
                     WHERE birth."Reference" = ANY({committed}) AND other.xmin <> shared.xmin
-                        AND NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" first WHERE first."Actor" = other."Instance"
-                            AND first."Partition" = other."Partition" AND first."Reference" = ANY({committed}))) AS "Value"
+                        AND EXISTS (SELECT 1 FROM "FoundationRootBirths" first WHERE first."Actor" = other."Instance"
+                            AND first."Partition" = other."Partition" AND first."Reference" = ANY({durableRuns}))) AS "Value"
                 """).SingleAsync(token));
             // Shared commits held starts of one publication each: no transaction wrote births of both definitions.
             Assert.Equal(0, await runtime.Database.SqlQuery<int>($"""
@@ -466,9 +489,9 @@ public sealed partial class KernelPublishedExecuteTests
                     GROUP BY birth.xmin::text HAVING count(DISTINCT instance."Definition") > 1) mixed
                 """).SingleAsync(token));
 
-            // One publication is retracted while a burst of both is queued on the owner. Its shared commits are refused,
-            // and the starts of the other publication in the same batches still commit on the owner: a refused commit
-            // leaves the fences where they were, and the next one takes its journal positions from there.
+            // One publication is retracted while a burst of both is queued on the owner. Every start of the retracted
+            // one answers 409, and every start of the other one commits on the owner. At least the step that was
+            // locking the slot when the retraction ran is refused; how many more steps are refused depends on timing.
             births = await BirthsAsync();
             edge.BeforeSlotLock = async () =>
             {
@@ -492,6 +515,11 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal("Committed", receipt.PersistenceOutcome);
             }
             Assert.Equal(births + 20, await BirthsAsync());
+
+            // The owner still loads other work after refused starts: a durable start admitted now runs to its end.
+            var afterwards = Assert.IsType<string>((await StartAsync(durable)).WorkflowExecutionId);
+            while (await reads.GetAsync(bound, new(afterwards), token) is not { Header.Status: Contract.ActorStatus.Finished })
+                await Task.Delay(50, token);
 
             async Task<WorkflowExecutionStartDispatchView> StartAsync(WorkflowExecutable executable)
             {
