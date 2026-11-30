@@ -16,10 +16,11 @@ const string HostOwner = "Elsa.Foundation.Host";
 const string StudioCorsPolicy = "ElsaStudio";
 
 var builder = WebApplication.CreateBuilder(args);
+var imageProfile = ImageBuilderProfile.Open(builder.Environment.ContentRootPath);
 
 // Shell configuration is layered after appsettings, with environment variables and arguments taking precedence.
 builder.Configuration
-    .AddJsonFile("shells.json", optional: true, reloadOnChange: true)
+    .AddJsonFile(imageProfile?.ShellSettingsPath ?? "shells.json", optional: imageProfile is null, reloadOnChange: true)
     .AddJsonFile($"shells.{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true)
     .AddEnvironmentVariables()
     .AddCommandLine(args);
@@ -43,7 +44,7 @@ if (studioOrigins.Length > 0)
 // ---------------------------------------------------------------------------------------------------------
 // Nuplane — the package feed and runtime assembly loader that supplies feature assemblies to CShells.
 // ---------------------------------------------------------------------------------------------------------
-builder.AddFoundationNuplane();
+builder.AddFoundationNuplane(imageProfile?.Configure(builder.Configuration));
 
 // ---------------------------------------------------------------------------------------------------------
 // Cluster membership — selected once per host, on this container, never per shell (#2143).
