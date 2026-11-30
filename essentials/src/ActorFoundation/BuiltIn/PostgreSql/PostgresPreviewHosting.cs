@@ -535,7 +535,8 @@ public static partial class PostgresPreviewHosting
         var relayStopping = 0;
         // One-way starts are committed by the request edge of whichever node receives the request. That node tells the
         // owner of the start's partition, on this node or another, through PostgreSQL notifications.
-        var wake = wakeConnection is null ? null : new PostgresWakeSignal(wakeConnection, partitions);
+        var wake = wakeConnection is null ? null : new PostgresWakeSignal(wakeConnection, partitions,
+            error => Volatile.Read(ref reporter)?.RecordLoopError(error));
         var runtime = new RuntimeNode(node, watched, partitions, options, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
         {
@@ -550,8 +551,8 @@ public static partial class PostgresPreviewHosting
                 relaying = Task.Run(() => relay.RunAsync(relayStop!.Token), CancellationToken.None);
                 await relay.ReadyAsync(cancellationToken);
             }
-            await runtime.StartAsync(host, cancellationToken);
             if (wake is not null) requestEdge!.AttachStartWake(wake);
+            await runtime.StartAsync(host, cancellationToken);
             inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                 runtime.WakeLocal, requestEdge?.HeldEdge);
             return runtime;
@@ -566,19 +567,31 @@ public static partial class PostgresPreviewHosting
 
         async Task RunBesideAsync(CancellationToken stop)
         {
+            // Hints are best effort and never own durable work. A wake that fails is reported at once, and the node goes
+            // on with its periodic poll.
+            var waking = wake is null ? Task.CompletedTask : RunWakeAsync(wake, stop);
             try
             {
                 var watching = watchdog.RunAsync(stop);
-                var maintaining = publicEvents is null ? Task.CompletedTask
-                    : RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
-                        error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop);
-                await Task.WhenAll(watching, maintaining, wake?.RunAsync(stop) ?? Task.CompletedTask);
+                if (publicEvents is null) await watching;
+                else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
+                    error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
             }
             finally
             {
                 if (wake is not null) requestEdge!.DetachStartWake(wake);
                 StopRelay();
+                // A node that stops closes its wake sessions before the stop returns. A watchdog that ended on its own
+                // is not held up by them.
+                if (stop.IsCancellationRequested) await waking;
             }
+        }
+
+        async Task RunWakeAsync(PostgresWakeSignal signal, CancellationToken stop)
+        {
+            try { await signal.RunAsync(stop); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            catch (Exception error) { Volatile.Read(ref reporter)?.RecordLoopError(error); }
         }
 
         void StopRelay()

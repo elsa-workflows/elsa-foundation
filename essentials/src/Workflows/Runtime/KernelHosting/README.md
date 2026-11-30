@@ -10,9 +10,9 @@ Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `Cancelled
 
 The sweep reads one projected page at a time and sends an exact terminal selection. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
-## Starts on PostgreSQL reach their owner at once
+## Published starts on PostgreSQL reach their owner at once
 
-A published start that is admitted durably is a row the request edge writes into its owner's inbox. On PostgreSQL the node that received the request sends a notification with the start's partition as soon as the admission has committed, and the node that holds that partition reads its inbox at once. Each node keeps one session listening for these notifications and opens one for sending. The hint is best effort: a lost one costs the wait for the owner's periodic poll, at most one second, and nothing else. SQLite serves one process and needs none.
+A published start that is admitted durably is a row the request edge writes into its owner's inbox. On PostgreSQL the node that received the request sends a notification with the start's partition as soon as the admission has committed, and the node that holds that partition reads its inbox at once. Each node keeps one session listening for these notifications and opens another when it has a hint to send. Both sit outside the connection pool and need a direct session: a pooler in transaction mode does not pass notifications. The hint is best effort: a lost one costs the wait for the owner's periodic poll, one second by default, and nothing else. A node that cannot listen reports the failure as a loop error and keeps running on the poll. Event starts, held starts and messages to a running workflow send no hint yet. SQLite serves one process and needs none.
 
 ## Atomic PostgreSQL admission
 
