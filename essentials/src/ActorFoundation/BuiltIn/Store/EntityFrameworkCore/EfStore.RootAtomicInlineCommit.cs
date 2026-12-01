@@ -89,8 +89,8 @@ public sealed partial class EfStore
         };
 
         await using var batch = new NpgsqlBatch(connection, transaction);
-        // The three statements take their rows as arrays and seek by key. They run with generic plans. The transaction
-        // is the Runtime store's, so the setting it had is put back after them.
+        // The three statements take their rows as arrays and seek by key. They run with generic plans, which matters
+        // once they are prepared. The transaction is the Runtime store's, so the setting it had is put back after them.
         batch.BatchCommands.Add(new(
             "SELECT pg_catalog.set_config('elsa_kernel.plan_cache_mode', pg_catalog.current_setting('plan_cache_mode'), true)"));
         batch.BatchCommands.Add(new("SELECT " + PostgresRootAdmission.GenericPlans));
@@ -148,10 +148,10 @@ public sealed partial class EfStore
         }
         batch.BatchCommands.Add(new(
             "SELECT pg_catalog.set_config('plan_cache_mode', pg_catalog.current_setting('elsa_kernel.plan_cache_mode'), true)"));
-        // Prepared on this connection once, whatever the host's connection string says: the transaction is the Runtime
-        // store's, and its connection need not prepare statements on its own. The pin ran earlier in this transaction,
-        // so the statements are parsed under the pinned search path.
-        await batch.PrepareAsync(token);
+        // The batch is not prepared here. The connection prepares it when the host's connection string asks for
+        // prepared statements, as it does for every other statement. Preparing these three alone, on a connection that
+        // prepares nothing else, was measured as a loss: Npgsql then resets the session with seven statements where it
+        // sent one, on every return to the pool, and the pin's validation takes longer to plan than these three save.
         await batch.ExecuteNonQueryAsync(token);
         return batch.BatchCommands.Cast<NpgsqlBatchCommand>().Skip(2).Take(commands.Length).All(command => command.RecordsAffected == cohort.Length) &&
             cohort.All(item => item.LeaseRemaining?.Invoke() > TimeSpan.Zero);
