@@ -436,8 +436,8 @@ flight. The proof that the installed tables, indexes, foreign keys and triggers 
 first pinned transaction of a process, when the shipped host starts, at every heartbeat and take, by the first
 transaction after a migration or the root installer has incremented the format generation, after a SQLSTATE class 42
 error on a kernel command, and when a process finds its proof older than one second (one transaction proves again;
-past two seconds every transaction does). It is no longer taken in every transaction at READ COMMITTED; a transaction
-at a stricter isolation level still takes it. A trigger disabled, an index dropped, a function body replaced or a table
+past two seconds every transaction does). It is no longer taken in every transaction of the shipped profile at
+READ COMMITTED; a transaction at a stricter isolation level, or of a profile without the advisory format lock, still takes it. A trigger disabled, an index dropped, a function body replaced or a table
 other than the marker swapped by DDL outside the migrator is therefore found by the next proof or by the first error it
 causes: until then, at most two seconds on a host that sends no heartbeat, operations run against the altered
 definitions. The statement-level source guards, the row triggers and the Playback validator are unchanged. SQLite

@@ -389,7 +389,8 @@ Elsa 3 to Elsa 4 conversion (#3052) ships in 4.0 in full, ported onto the kernel
 On PostgreSQL the catalog proof of the pinned source runs in the first pinned transaction of a process, when the
 shipped host starts, at every heartbeat and take, on a changed marker table, schema or format generation, after a
 SQLSTATE class 42 error, and when a process's proof is older than one second. It no longer runs in every pinned
-READ COMMITTED transaction, and the per-transaction table locks go with it. The owner accepted that DDL done outside the
+READ COMMITTED transaction of the shipped profile (the transactions that hold the advisory format lock), and the
+per-transaction table locks go with it. The owner accepted that DDL done outside the
 migrator (a trigger disabled, an index dropped, a function body replaced, a source table other than the marker swapped)
 is detected within one heartbeat, where it was refused by the next transaction; as built, the bound is the next
 heartbeat, or at most two seconds on a host that sends none. Kept per transaction: the format triple and definitions

@@ -1032,6 +1032,13 @@ public sealed partial class KernelPublishedExecuteTests
                     AND query LIKE 'SELECT marker.oid, marker.relnamespace, (%'
                 """);
             Assert.InRange(proofs, 1, 10 + 4 * (long)Math.Ceiling(measuring.Elapsed.TotalSeconds));
+            // And whatever the time: fewer proofs than pinned transactions, each of which sends the pin statement.
+            var pins = await ScalarAsync<long>($"""
+                SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements
+                WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}')
+                    AND query LIKE 'SELECT pg_catalog.set_config(%pg_catalog.quote_ident(ns.nspname)%'
+                """);
+            Assert.True(pins >= 300 && proofs * 2 < pins, $"{proofs} proofs for {pins} pinned transactions");
 
             async Task RunAsync()
             {
