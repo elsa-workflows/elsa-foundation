@@ -48,7 +48,6 @@
     does not compile a feature into this host; every actual feature still arrives only through the Nuplane feed.
   -->
   <ItemGroup>
-    <ProjectReference Include="../../../essentials/src/Attention/Core/Elsa.Attention.Core.csproj" />
     <ProjectReference Include="../../../essentials/src/Caching/Core/Elsa.Caching.Core.csproj" />
     <ProjectReference Include="../../../essentials/src/Events/Core/Elsa.Events.Core.csproj" />
     <ProjectReference Include="../../../essentials/src/Expressions/Core/Elsa.Expressions.Core.csproj" />

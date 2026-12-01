@@ -26,4 +26,11 @@ internal sealed record ReusableActivityImportProblem(
     string Instance,
     string ErrorCode,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<Elsa3MigrationDiagnostic>? Diagnostics);
+    IReadOnlyList<Elsa3MigrationDiagnostic>? Diagnostics)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowDefinitionId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowDraftId { get; init; }
+}

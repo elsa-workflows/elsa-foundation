@@ -103,7 +103,7 @@ public sealed class Elsa3JsonReconciliationRestartTests : IDisposable
         var host = await Elsa3ImportHost.StartAsync(withHttp: true, reconcileFolder: _folder.FullName);
         try
         {
-            var v1 = await host.ReadAsync(services => WorkflowVersionIdAsync(services, "http-hello", "1.0.0"));
+            var v1 = await host.ReadAsync(services => WorkflowVersionIdAsync(services, "http-hello", "1.1.0"));
             await host.PublishWorkflowAsync(v1!);
 
             host = await host.RestartAsync(_folder.FullName);

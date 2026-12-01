@@ -128,7 +128,15 @@ internal static class SqliteShippedInstallChecks
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = OFF", token);
             await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
                 "SQLite refuses installation without a durable journal");
+            await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL", token);
+            await db.Database.ExecuteSqlRawAsync("PRAGMA synchronous = NORMAL", token);
+            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
+                "SQLite refuses installation when WAL commits are not synced at commit");
+            await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
+                "the warm SQLite operational check refuses synchronous NORMAL");
+            await db.Database.ExecuteSqlRawAsync("PRAGMA synchronous = FULL", token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = DELETE", token);
+            await CheckHostingPinsFullSynchronousAsync(folder.FullName, token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA ignore_check_constraints = ON", token);
             await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
                 "SQLite refuses installation with CHECK constraints disabled");
@@ -629,6 +637,27 @@ internal static class SqliteShippedInstallChecks
 
     private sealed record ActorProjection(InstanceStatus Status, long? EndedAt, long? TerminalRevision, string Header,
         string Type, string Labels, long? ParkAt, string? ParkFault, long? ParkRevision);
+
+    // A pooled connection keeps the level a previous user set. The hosting options set FULL again at every open.
+    private static async Task CheckHostingPinsFullSynchronousAsync(string folder, CancellationToken token)
+    {
+        var options = SqliteEmbeddedHosting.HostingOptions(new SqliteConnectionStringBuilder
+            { DataSource = Path.Combine(folder, "synchronous.db"), Pooling = true }.ToString());
+        await using (var lowered = new KernelDb(options))
+        {
+            await lowered.Database.OpenConnectionAsync(token);
+            await lowered.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL", token);
+            Require(await SynchronousAsync(lowered) == 1, "the fixture lowers the pooled connection to synchronous NORMAL");
+        }
+        await using var reopened = new KernelDb(options);
+        await reopened.Database.OpenConnectionAsync(token);
+        Require(await SynchronousAsync(reopened) == 2, "the SQLite hosting options pin synchronous FULL on a reused pooled connection");
+        await reopened.Database.CloseConnectionAsync();
+        SqliteConnection.ClearPool((SqliteConnection)reopened.Database.GetDbConnection());
+
+        Task<long> SynchronousAsync(KernelDb db) =>
+            db.Database.SqlQueryRaw<long>("""SELECT synchronous AS "Value" FROM pragma_synchronous""").SingleAsync(token);
+    }
 
     private static async Task RefusedAsync<T>(Func<Task> action, string witness, int sqliteCode = TriggerConstraint, string? sqliteMessage = null)
         where T : Exception

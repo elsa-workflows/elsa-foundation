@@ -49,6 +49,8 @@ public sealed class ReusableActivityImportOperationService(
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly ReusableActivityImportOptions _options = ValidateOptions(options.Value);
 
+    internal bool SupportsDraftImport => importer.SupportsDraftImport && store is IImportedActivityDraftReservations;
+
     /// <inheritdoc />
     public async ValueTask<ReusableActivityImportUploadResult> UploadAsync(
         Stream json,
@@ -278,7 +280,7 @@ public sealed class ReusableActivityImportOperationService(
         ArgumentNullException.ThrowIfNull(selectedSourceVersionIds);
         var selected = selectedSourceVersionIds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         var selectionFingerprint = SelectionFingerprint(collectionHandle, planId, selected, accessScope, publishImportedActivities);
-        if (publishImportedActivities.HasValue && (!importer.SupportsDraftImport || store is not IImportedActivityDraftReservations))
+        if (publishImportedActivities.HasValue && !SupportsDraftImport)
             throw new ReusableActivityDraftImportUnavailableException("The configured importer and store must support current drafts and reserved publication identities.");
         var prior = await store.FindReceiptAsync(idempotencyKey, accessScope, cancellationToken);
         if (prior is not null)

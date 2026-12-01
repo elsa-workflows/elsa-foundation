@@ -181,11 +181,12 @@ internal static class KernelHttpWaitChecks
             Task<Contract.ActorRef> later;
             try
             {
-                await race.EnteringMatch.Task.WaitAsync(token);
-                race.ObserveNextKeyLock();
+                // The publication's own session, paused before its match. The session that waits for it is the one
+                // that commits the new wait. Other keyed statements run meanwhile on other sessions (the pump's, for
+                // other keys), so the waiting session is known by whom it waits for, not by what it sent.
+                var publication = await race.EnteringMatch.Task.WaitAsync(token);
                 later = StartAsync("native", order);
-                var pid = await race.EnteringKeyLock.Task.WaitAsync(TimeSpan.FromSeconds(4), token);
-                while (!await race.IsBlockedAsync(pid, token)) await Task.Delay(15, token);
+                while (!await race.IsBlockingAsync(publication, token)) await Task.Delay(15, token);
                 Require(!later.IsCompleted, "the new wait cannot commit while a publication owns the key's transaction lock");
             }
             finally { race.ContinueMatch.TrySetResult(); }
@@ -226,11 +227,12 @@ internal static class KernelHttpWaitChecks
                 throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).AddInterceptors(race).Options;
             KernelDb Open() => shipped ? KernelDb.ForPostgresRootShipped(options, new(PublicWorkflow.ActorType, false)) :
                 KernelDb.ForPostgresRootLiveEventQualification(options);
-            race.IsBlockedAsync = async (pid, ct) =>
+            race.IsBlockingAsync = async (pid, ct) =>
             {
                 await using var db = Open();
                 return await db.Database.SqlQuery<bool>($"""
-                    SELECT cardinality(pg_catalog.pg_blocking_pids({pid})) > 0 AS "Value"
+                    SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity
+                        WHERE datname = pg_catalog.current_database() AND {pid} = ANY(pg_catalog.pg_blocking_pids(pid))) AS "Value"
                     """).SingleAsync(ct);
             };
             await using var database = Open();
@@ -309,29 +311,19 @@ internal static class KernelHttpWaitChecks
     private sealed class PostgresEventRace : DbCommandInterceptor
     {
         private int _pause;
-        private int _observe;
-        internal TaskCompletionSource EnteringMatch { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Completes with the backend process of the paused publication.
+        internal TaskCompletionSource<int> EnteringMatch { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource ContinueMatch { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource<int> EnteringKeyLock { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal Func<int, CancellationToken, Task<bool>> IsBlockedAsync { get; set; } = null!;
+        internal Func<int, CancellationToken, Task<bool>> IsBlockingAsync { get; set; } = null!;
 
         internal void PauseNextMatch() => Volatile.Write(ref _pause, 1);
-        internal void ObserveNextKeyLock() => Volatile.Write(ref _observe, 1);
-
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData data,
-            InterceptionResult<int> result, CancellationToken token = default)
-        {
-            if (command.CommandText.Contains("pg_advisory_xact_lock", StringComparison.Ordinal) && Interlocked.Exchange(ref _observe, 0) == 1)
-                EnteringKeyLock.TrySetResult(((Npgsql.NpgsqlConnection)command.Connection!).ProcessID);
-            return ValueTask.FromResult(result);
-        }
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData data,
             InterceptionResult<DbDataReader> result, CancellationToken token = default)
         {
             if (command.CommandText.Contains("matches AS MATERIALIZED", StringComparison.Ordinal) && Interlocked.Exchange(ref _pause, 0) == 1)
             {
-                EnteringMatch.TrySetResult();
+                EnteringMatch.TrySetResult(((Npgsql.NpgsqlConnection)command.Connection!).ProcessID);
                 await ContinueMatch.Task.WaitAsync(token);
             }
             return result;

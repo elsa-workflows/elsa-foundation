@@ -58,6 +58,7 @@ internal static class PostgresShippedFormatChecks
             Require(!db.UsesRootValueProtocol && !db.UsesRootJobPreview && !db.UsesRootTimedJobIssuance,
                 "the shipped format excludes values, untimed-only jobs and timed-job issuance");
         }
+        await CheckStartupWithActiveReadersAsync(connection, stop);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch);
         await store.CreateAsync(1);
         await store.InstallPreviewRootSchemaAsync(stop);
@@ -65,6 +66,8 @@ internal static class PostgresShippedFormatChecks
         Require(true, "the shipped schema and its workflow history install, and install again over themselves");
         await CheckGuardBodyParityAsync(Open, stop);
         await CheckDefinitionRevisionAsync(Open, store, stop);
+        await CheckFormatLockAsync(Open, stop);
+        await CheckProofCadenceAsync(Open, store, stop);
         await CheckNamespaceReplacementAsync(Open, connection, stop);
         await CheckStartNamespaceReplacementAsync(Open, connection, stop);
         await using (var db = Open())
@@ -341,6 +344,87 @@ internal static class PostgresShippedFormatChecks
         }
     }
 
+    private static async Task CheckStartupWithActiveReadersAsync(string connection, CancellationToken token)
+    {
+        // The suite starts with an empty database. Use a separate schema so the public installer can use
+        // its usual partition count and the remaining checks can still create their one-partition store.
+        var schema = "kernel_startup_fixture_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection);
+        await admin.OpenAsync(token);
+        await using var create = new NpgsqlCommand($"CREATE SCHEMA {schema}", admin);
+        await create.ExecuteNonQueryAsync(token);
+        try
+        {
+            var fixture = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema, Pooling = false };
+            var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(fixture.ConnectionString).Options;
+            const string actorType = WorkflowActor.WorkflowActor.ActorType;
+            await PostgresPreviewHosting.InstallShippedAsync(options, actorType, protectsStarts: false, token);
+            await using var context = PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false);
+            await using (var activity = await context.Database.BeginTransactionAsync(token))
+            {
+                await context.Database.ExecuteSqlRawAsync("""
+                    LOCK TABLE "FoundationActorList", "Instances" IN ACCESS SHARE MODE;
+                    LOCK TABLE "Partitions", "FoundationRootIssuer", "FoundationRootBirths", "Subscriptions",
+                        "FoundationEventStartSlots", "FoundationPublicEventPublications" IN ROW EXCLUSIVE MODE;
+                    """, token);
+                using var restart = CancellationTokenSource.CreateLinkedTokenSource(token);
+                restart.CancelAfter(TimeSpan.FromSeconds(10));
+                await PostgresPreviewHosting.InstallShippedAsync(options, actorType, protectsStarts: false, restart.Token);
+                Require(true, "same-version startup verifies the shipped store while active readers and writers hold its tables");
+            }
+            await PostgresPreviewHosting.InstallShippedAsync(options, token);
+            Require(!await context.Database.SqlQueryRaw<bool>("""
+                SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c
+                    JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace
+                    WHERE ns.nspname = pg_catalog.current_schema() AND c.relname LIKE 'kref_%') AS "Value"
+                """).SingleAsync(token), "startup leaves no verification tables after it returns");
+
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "FoundationPreparedWaitReceipts" RENAME TO "HiddenPreparedWaitReceipts"
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses a missing prepared-wait authority");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "HiddenPreparedWaitReceipts" RENAME TO "FoundationPreparedWaitReceipts";
+                ALTER INDEX "IX_FoundationRootInbox_Inspectable" RENAME TO "ShippedInspectable";
+                CREATE UNIQUE INDEX "IX_FoundationRootInbox_Inspectable" ON "Messages" ("Id");
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an incompatible Park inbox index");
+            await context.Database.ExecuteSqlRawAsync("""
+                DROP INDEX "IX_FoundationRootInbox_Inspectable";
+                ALTER INDEX "ShippedInspectable" RENAME TO "IX_FoundationRootInbox_Inspectable";
+                ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata;
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an inactive Park projection");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_park_metadata;
+                ALTER TABLE "Messages" DISABLE TRIGGER kernel_root_self_insert;
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an inactive private-inbox trigger");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "Messages" ENABLE TRIGGER kernel_root_self_insert;
+                ALTER TABLE "FoundationRootChildCascades" RENAME TO "HiddenChildCascades";
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup refuses an incomplete physical root source");
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "HiddenChildCascades" RENAME TO "FoundationRootChildCascades";
+                DELETE FROM "FoundationPublicEventHost";
+                """, token);
+            await RequireStartupRefusalAsync("same-version startup without configuration refuses a missing Event host singleton");
+
+            async Task RequireStartupRefusalAsync(string label)
+            {
+                try { await PostgresPreviewHosting.InstallShippedAsync(options, token); }
+                catch (StoreFormatException) { Require(true, label); return; }
+                throw new InvalidOperationException(label);
+            }
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand($"DROP SCHEMA {schema} CASCADE", admin);
+            await drop.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+    }
+
     private static async Task CheckQueuedCreatorRecoveryAsync(Func<KernelDb> open, EfStore store, bool inBatch, CancellationToken token)
     {
         var actor = new QueuedCreatorActor();
@@ -468,12 +552,10 @@ internal static class PostgresShippedFormatChecks
             await marker.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, expected.MessageProtocol), token);
         }
 
-        // An operation that waits for the shared marker must see the revision committed by the locker.
+        // An operation that waits for the format lock must see the revision committed by the locker.
         await using var advancing = open();
         await using var advance = await advancing.Database.BeginTransactionAsync(token);
-        await advancing.Database.ExecuteSqlInterpolatedAsync($"""
-            SELECT "Id" FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId} FOR UPDATE
-            """, token);
+        await EfStore.LockCompatibleStoreFormatAsync(advancing, token, exclusive: true);
         await advancing.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "KernelStoreVersions" SET "MessageProtocol" = {expected.MessageProtocol + 1}
             WHERE "Id" = {expected.Id}
@@ -485,12 +567,12 @@ internal static class PostgresShippedFormatChecks
                 WHERE datname = current_database() AND {blocker} = ANY(pg_blocking_pids(pid))) AS "Value"
             """).SingleAsync(token))
             await Task.Delay(20, token);
-        Require(!waiting.IsCompleted, "the operation waits for the shared PostgreSQL marker lock");
+        Require(!waiting.IsCompleted, "the operation waits for the PostgreSQL format lock");
         await advance.CommitAsync(token);
         try
         {
             await RefusesRevisionAsync(() => waiting);
-            Require(true, "the operation sees the new definitions revision after its marker lock wait");
+            Require(true, "the operation sees the new definitions revision after its format lock wait");
         }
         finally
         {
@@ -505,6 +587,222 @@ internal static class PostgresShippedFormatChecks
         }
     }
 
+    // A pinned operation at READ COMMITTED and a migration exclude each other through the advisory format lock. The
+    // operation holds no row lock, so a read takes no transaction id. A stricter isolation level keeps the row locks.
+    private static async Task CheckFormatLockAsync(Func<KernelDb> open, CancellationToken token)
+    {
+        await using var observer = open();
+        await using var working = open();
+        await using var migrating = open();
+        int generation;
+        await using (var migration = await migrating.Database.BeginTransactionAsync(token))
+        {
+            await using (var held = await EfStore.BeginPinnedRootOperationAsync(working, token))
+            {
+                generation = working.SampledFormatGeneration ?? throw new InvalidOperationException("The pinned operation read no format generation.");
+                Require(await working.Database.SqlQueryRaw<bool>(
+                        """SELECT pg_catalog.txid_current_if_assigned() IS NULL AS "Value" """).SingleAsync(token),
+                    "a pinned read takes no transaction id for its format lock");
+                var locking = EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
+                await BlockedByAsync(locking, migrating, working);
+                Require(!locking.IsCompleted, "a migration waits for a pinned operation in flight");
+                await held!.CommitAsync(token);
+                await locking;
+            }
+            await StoreFormatLock.IncrementGenerationAsync(migrating, token);
+            await using var next = open();
+            await using var waiting = await next.Database.BeginTransactionAsync(token);
+            var pinning = PostgresRootAdmission.PinRootNamespaceAsync(next, token);
+            await BlockedByAsync(pinning, next, migrating);
+            Require(!pinning.IsCompleted, "a pinned operation waits for a running migration");
+            await migration.CommitAsync(token);
+            await pinning;
+            Require(next.SampledFormatGeneration == generation + 1, "the operation that waited reads the generation the migration wrote");
+        }
+
+        await using (var migration = await migrating.Database.BeginTransactionAsync(token))
+        {
+            await EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
+            await using var strict = open();
+            await using var snapshot = await strict.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
+            var pinning = PostgresRootAdmission.PinRootNamespaceAsync(strict, token);
+            await BlockedByAsync(pinning, strict, migrating);
+            Require(!pinning.IsCompleted, "a REPEATABLE READ operation waits for a running migration on the marker rows");
+            await migration.RollbackAsync(token);
+            await pinning;
+            Require(await strict.Database.SqlQueryRaw<bool>(
+                    """SELECT pg_catalog.txid_current_if_assigned() IS NOT NULL AS "Value" """).SingleAsync(token),
+                "a REPEATABLE READ operation keeps the marker row locks");
+        }
+
+        // Returns when this waiter's session is blocked by that blocker's. A waiter that failed reports its own error.
+        async Task BlockedByAsync(Task waiter, KernelDb waiting, KernelDb blocker)
+        {
+            var (waitingPid, blockerPid) = (((NpgsqlConnection)waiting.Database.GetDbConnection()).ProcessID,
+                ((NpgsqlConnection)blocker.Database.GetDbConnection()).ProcessID);
+            while (!waiter.IsCompleted && !await observer.Database.SqlQuery<bool>(
+                $"""SELECT {blockerPid} = ANY(pg_catalog.pg_blocking_pids({waitingPid})) AS "Value" """).SingleAsync(token))
+                await Task.Delay(20, token);
+            if (waiter.IsFaulted) await waiter;
+        }
+    }
+
+    // The catalog proof is taken at host start, at each heartbeat, on a changed marker or generation, after a class 42
+    // error and when it has aged out. Between two proofs a pinned operation relies on what its process proved. So DDL
+    // behind the store's back is found by the next proof, where it used to be refused by the next transaction.
+    private static async Task CheckProofCadenceAsync(Func<KernelDb> open, EfStore store, CancellationToken token)
+    {
+        const string hide = """ALTER TABLE "FoundationRootChildCascades" RENAME TO "HiddenChildCascades" """;
+        const string restore = """ALTER TABLE "HiddenChildCascades" RENAME TO "FoundationRootChildCascades" """;
+        await using var outside = open();
+        var lease = TimeSpan.FromSeconds(15);
+        try { await CheckAsync(); }
+        finally { await outside.Database.ExecuteSqlRawAsync("""DELETE FROM "Nodes" WHERE "Id" = 'proof-cadence' """, token); }
+
+        async Task CheckAsync()
+        {
+        // A source table renamed away: the general form of the proof.
+        PostgresProvedSources.ForgetAll();
+        await PinAsync();
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            Require(true, "inside the proof interval a pinned operation relies on what its process proved");
+            await RefusedAsync(() => store.NodeHeartbeatAsync("proof-cadence", lease, lease, token).AsTask(),
+                "the next heartbeat refuses a source table renamed behind the store");
+            await RefusedAsync(() => PinAsync(), "after the refused heartbeat every pinned operation proves and is refused");
+        }
+        finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
+        await PinAsync();
+
+        // A trigger disabled: the journal form of the proof, which a commit relies on.
+        await store.NodeHeartbeatAsync("proof-cadence", lease, lease, token);
+        await outside.Database.ExecuteSqlRawAsync($"""ALTER TABLE "Journal" DISABLE TRIGGER kernel_project_root_sequenced_journal""", token);
+        try
+        {
+            await PinAsync(writesJournal: true);
+            Require(true, "inside the proof interval a commit's pin relies on the proved journal projection");
+            await RefusedAsync(() => store.NodeHeartbeatAsync("proof-cadence", lease, lease, token).AsTask(),
+                "the next heartbeat refuses a journal trigger disabled behind the store");
+            await RefusedAsync(() => PinAsync(writesJournal: true), "after it a commit's pin proves and is refused");
+        }
+        finally
+        {
+            await outside.Database.ExecuteSqlRawAsync(
+                """ALTER TABLE "Journal" ENABLE TRIGGER kernel_project_root_sequenced_journal""", token);
+        }
+        await PinAsync(writesJournal: true);
+
+        // No heartbeat: a proof that has aged out is taken again by the next pinned operation.
+        var age = PostgresProvedSources.MaxAge;
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            PostgresProvedSources.MaxAge = TimeSpan.FromMilliseconds(40);
+            await Task.Delay(120, token);
+            await RefusedAsync(() => PinAsync(), "a host without a heartbeat proves again when its proof has aged out");
+        }
+        finally
+        {
+            PostgresProvedSources.MaxAge = age;
+            await outside.Database.ExecuteSqlRawAsync(restore, token);
+        }
+        await PinAsync();
+
+        // Between once and twice the age one transaction is told to prove and the others go on; past twice the age
+        // every transaction is told to prove. The check holds the clock still, so the ages are exact.
+        var clock = PostgresProvedSources.Timestamp;
+        try
+        {
+            await using var asking = open();
+            PostgresProvedSources.MaxAge = TimeSpan.FromSeconds(2);
+            var proved = System.Diagnostics.Stopwatch.GetTimestamp();
+            PostgresProvedSources.Timestamp = () => proved;
+            // Forget first, so that this pin proves and its proof carries exactly that time.
+            PostgresProvedSources.ForgetAll();
+            await PinAsync();
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is not null, "a fresh proof is relied on");
+            PostgresProvedSources.Timestamp = () => proved + 3 * System.Diagnostics.Stopwatch.Frequency;
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is null && PostgresProvedSources.Trusted(asking, journal: false) is not null,
+                "of the transactions that find an aged proof, one proves again and the others go on meanwhile");
+            PostgresProvedSources.Timestamp = () => proved + 5 * System.Diagnostics.Stopwatch.Frequency;
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is null && PostgresProvedSources.Trusted(asking, journal: false) is null,
+                "past twice the age every transaction proves");
+        }
+        finally
+        {
+            PostgresProvedSources.Timestamp = clock;
+            PostgresProvedSources.MaxAge = age;
+        }
+        PostgresProvedSources.ForgetAll();
+        await PinAsync();
+
+        // A migration or an installer increments the generation: the next pinned operation proves in its transaction.
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            await using (var migrating = open())
+            await using (var migration = await migrating.Database.BeginTransactionAsync(token))
+            {
+                await EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
+                await StoreFormatLock.IncrementGenerationAsync(migrating, token);
+                await migration.CommitAsync(token);
+            }
+            await RefusedAsync(() => PinAsync(), "the next pinned operation after a new format generation proves before it goes on");
+        }
+        finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
+        await PinAsync();
+
+        // An operation without the advisory format lock can read a generation from before its lock wait, so it does
+        // not rely on a kept proof.
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            await RefusedAsync(() => PinAsync(isolation: System.Data.IsolationLevel.RepeatableRead),
+                "a REPEATABLE READ operation proves in its own transaction");
+        }
+        finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
+        // What it proves is for itself: its catalog reads are at a snapshot from before its table locks.
+        PostgresProvedSources.ForgetAll();
+        await PinAsync(isolation: System.Data.IsolationLevel.RepeatableRead);
+        await using (var asking = open())
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is null, "a proof taken at REPEATABLE READ is not kept for other operations");
+        await PinAsync();
+
+        // A class 42 error on a kernel command: the next pinned operation proves.
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            try { await outside.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "FoundationRootChildCascades" """, token); }
+            catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UndefinedTable) { }
+            await RefusedAsync(() => PinAsync(), "the next pinned operation after an undefined-table error proves and is refused");
+        }
+        finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
+        await PinAsync();
+        Require(true, "the restored source is proved and accepted again");
+        }
+
+        async Task PinAsync(bool writesJournal = false, System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
+        {
+            await using var db = open();
+            await using var transaction = await db.Database.BeginTransactionAsync(isolation, token);
+            await PostgresRootAdmission.PinRootNamespaceAsync(db, token, writesJournal);
+            await transaction.CommitAsync(token);
+        }
+
+        static async Task RefusedAsync(Func<Task> operation, string description)
+        {
+            try { await operation(); }
+            catch (StoreFormatException) { Require(true, description); return; }
+            throw new InvalidOperationException(description);
+        }
+    }
+
     private static async Task CheckNamespaceReplacementAsync(Func<KernelDb> open, string connection, CancellationToken token)
     {
         await using var observer = open();
@@ -513,12 +811,47 @@ internal static class PostgresShippedFormatChecks
         {
             var settings = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(new NpgsqlConnectionStringBuilder(connection)
                 { SearchPath = "pin_swap" }.ConnectionString).Options;
+
+            // A migration that waits for its lock while the schema is swapped holds the lock of the table that left. It
+            // must not go on against the table that took the name: that one's operations are not excluded by its lock.
+            await using (var working = PostgresPreviewHosting.CreateShippedContext(settings))
+            await using (var migrating = PostgresPreviewHosting.CreateShippedContext(settings))
+            await using (var migration = await migrating.Database.BeginTransactionAsync(token))
+            {
+                Task locking;
+                await using (var held = await EfStore.BeginPinnedRootOperationAsync(working, token))
+                {
+                    locking = EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
+                    var (waitingPid, blockerPid) = (((NpgsqlConnection)migrating.Database.GetDbConnection()).ProcessID,
+                        ((NpgsqlConnection)working.Database.GetDbConnection()).ProcessID);
+                    while (!locking.IsCompleted && !await observer.Database.SqlQuery<bool>(
+                        $"""SELECT {blockerPid} = ANY(pg_catalog.pg_blocking_pids({waitingPid})) AS "Value" """).SingleAsync(token))
+                        await Task.Delay(20, token);
+                    Require(!locking.IsCompleted, "the migration waits for the pinned operation of the store it resolved");
+                    await observer.Database.ExecuteSqlRawAsync(SwapNamespaceSql, token);
+                    await held!.CommitAsync(token);
+                }
+                try
+                {
+                    await locking;
+                    throw new InvalidOperationException("The migration went on against a marker table whose lock it does not hold.");
+                }
+                catch (StoreFormatException error) when (error.Message == "The kernel store version marker changed its physical table.")
+                {
+                    Require(true, "a migration refuses a marker table swapped in while it waited for its lock");
+                }
+            }
+            await observer.Database.ExecuteSqlRawAsync("""
+                ALTER SCHEMA pin_swap RENAME TO pin_replacement;
+                ALTER SCHEMA pin_departed RENAME TO pin_swap;
+                """, token);
+
             await using var passing = PostgresPreviewHosting.CreateShippedContext(settings);
             await using var advancing = open();
             await using var advance = await advancing.Database.BeginTransactionAsync(token);
-            await advancing.Database.ExecuteSqlInterpolatedAsync($"""
-                SELECT 1 FROM pin_swap."KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId} FOR UPDATE
-                """, token);
+            // The exclusive format lock of the store in pin_swap, as its migration takes it.
+            await advancing.Database.ExecuteSqlRawAsync("SELECT pg_catalog.set_config('search_path', 'pin_swap', true)", token);
+            await EfStore.LockCompatibleStoreFormatAsync(advancing, token, exclusive: true);
             await using var reader = await passing.Database.BeginTransactionAsync(token);
             var blocker = ((NpgsqlConnection)advancing.Database.GetDbConnection()).ProcessID;
             var waiting = PostgresRootAdmission.PinRootNamespaceAsync(passing, token);
@@ -538,6 +871,42 @@ internal static class PostgresShippedFormatChecks
             catch (StoreFormatException error) when (error.Message == "The kernel store version marker changed its physical table.")
             {
                 Require(true, "the pin refuses a same-name replacement schema with compatible marker values");
+            }
+
+            // A swap between two operations. The name now leads to other OIDs than the process proved, so the next
+            // operation proves what is there in its own transaction: a complete store is taken, an incomplete one refused.
+            // The refused pin above still holds the table locks of its batch.
+            await reader.RollbackAsync(token);
+            PostgresProvedSources.ForgetAll();
+            await PinAsync();
+            await PinAsync();
+            await observer.Database.ExecuteSqlRawAsync("""
+                ALTER SCHEMA pin_swap RENAME TO pin_replacement;
+                ALTER SCHEMA pin_departed RENAME TO pin_swap;
+                """, token);
+            await PinAsync();
+            Require(true, "a marker schema swapped between two operations is proved again by the next one");
+            await observer.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE pin_replacement."FoundationRootChildCascades" RENAME TO "HiddenChildCascades";
+                ALTER SCHEMA pin_swap RENAME TO pin_departed;
+                ALTER SCHEMA pin_replacement RENAME TO pin_swap;
+                """, token);
+            try
+            {
+                await PinAsync();
+                throw new InvalidOperationException("The pin trusted a swapped marker schema that is not a complete store.");
+            }
+            catch (StoreFormatException)
+            {
+                Require(true, "the next operation refuses a swapped marker schema that is not a complete store");
+            }
+
+            async Task PinAsync()
+            {
+                await using var db = PostgresPreviewHosting.CreateShippedContext(settings);
+                await using var transaction = await db.Database.BeginTransactionAsync(token);
+                await PostgresRootAdmission.PinRootNamespaceAsync(db, token);
+                await transaction.CommitAsync(token);
             }
         }
         finally

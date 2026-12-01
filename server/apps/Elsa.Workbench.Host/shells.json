@@ -75,6 +75,7 @@
           "Http": {},
           "HttpJavaScript": {},
           "JavaScriptActivities": {},
+          "ActivitiesScripting": {},
           "JavaScriptEndpoints": {},
           "JavaScriptExpressions": {
             "TypeDescriptors": [
@@ -163,6 +164,7 @@
           "Decisions": {},
           "DecisionsDesign": {},
           "DecisionsApi": {},
+          "ActorDecisionsWorkflows": {},
           "DecisionsEntityFrameworkCore": {},
           "ConnectionsApi": {},
           "ConnectionsDesign": {},
@@ -178,6 +180,12 @@
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
+          "Elsa3Mapping": {},
+          "Elsa3ImportJsonActivities": {},
+          "Elsa3ImportActivitiesPublishing": {},
+          "Elsa3ImportActivitiesEntityFrameworkCore": {
+            "ConnectionName": "Elsa"
+          },
           "StandaloneTriggersApi": {},
           "StandaloneHttpTriggerAuthoring": {},
           "StandaloneEventTriggerAuthoring": {},
@@ -190,7 +198,9 @@
           "KernelWorkflowDashboardQueries": {},
           "KernelActivitiesHttp": {},
           "WorkflowsRuntimeKernelRetainedApi": {},
+          "WorkflowsRuntimeKernelUserTasksApi": {},
           "WorkflowsRuntimeKernelHosting": {
+            "ActorUserTaskWaits": true,
             "Provider": "SQLite",
             "PreparedStandaloneStarts": true
           },
