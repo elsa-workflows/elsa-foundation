@@ -70,6 +70,11 @@ describe("Expression result parameter types", () => {
     expect(requestSources).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a nullable answer nullable when nothing is walked", async () => {
+    expect(await resolve(orderShape({ isNullable: true }), []).type).toBeUndefined();
+    expect(await resolve(object("Order", {}), ["note"], shape("String", { isNullable: true })).type).toBeUndefined();
+  });
+
   it("with member reads off, starts a required whole value's members from a non-null parent, as the server does", async () => {
     expect(await resolve(orderShape({ isNullable: true }), ["total"]).type).toEqual({ alias: "Double", collectionKind: "Single" });
   });
