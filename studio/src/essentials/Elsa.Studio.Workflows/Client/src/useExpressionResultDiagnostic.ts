@@ -70,9 +70,10 @@ export async function resolveParameterType(assessment: {
   const source = result.sources[0];
   let shape = source.shape;
   if (!matchesParameterOffer(parameterSource, walk.length ? [] : memberPath, source) || !shape) return;
-  // As the server reads a member path: a member below a protected value stays protected, a nullable or optional
-  // parent makes the member nullable or optional, and a member the shape does not list is inconclusive.
-  let isNullable = shape.isNullable;
+  // As the server reads a member path: a required value cannot be null on success, so its members start from a
+  // non-null parent; a member below a protected value stays protected; a nullable or optional parent makes the member
+  // nullable or optional; and a member the shape does not list is inconclusive.
+  let isNullable = walk.length && shape.presence === "required" ? false : shape.isNullable;
   let isOptional = shape.presence === "optional";
   for (const segment of walk) {
     if (shape.isSensitive || shape.isCredential) return;

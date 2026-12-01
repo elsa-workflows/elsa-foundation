@@ -70,8 +70,24 @@ describe("Expression result parameter types", () => {
     expect(requestSources).toHaveBeenCalledTimes(1);
   });
 
+  it("with member reads off, starts a required whole value's members from a non-null parent, as the server does", async () => {
+    expect(await resolve(orderShape({ isNullable: true }), ["total"]).type).toEqual({ alias: "Double", collectionKind: "Single" });
+  });
+
+  it("with member reads on, makes no second request when the server refuses the path for another reason", async () => {
+    const requestSources = vi.fn(async (): Promise<ActivityDataContextResult> => ({ state: "invalid", code: null, documentRevision: "doc", baseRevision: "base",
+      target: null, sources: [], hasMoreSources: false, memberReadsEnabled: true,
+      findings: [{ path: "consumer/inputs/text", type: "ActivityData/UnknownMember", message: "Unknown member." }] }));
+    const ownerValue = { language: "JavaScript", source: "args.order.missing", resultType: { alias: "String" }, parameters: { order }, options: {}, capabilityProfile: "default" };
+    const type = await resolveParameterType({ ownerValue, syntax: "JavaScript", target, requestSources, documentRevision: "doc", baseRevision: "base" },
+      "order", ["missing"], new AbortController().signal);
+    expect(type).toBeUndefined();
+    expect(requestSources).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["a protected parent", orderShape({ isSensitive: true }), ["total"]],
+    ["a credential parent", orderShape({ isCredential: true }), ["total"]],
     ["a credential member", orderShape({}, { isCredential: true }), ["total"]],
     ["a nullable member", orderShape({}, { isNullable: true }), ["total"]],
     ["an optional member", orderShape({}, { presence: "optional" }), ["total"]],
@@ -79,7 +95,8 @@ describe("Expression result parameter types", () => {
     ["a truncated member", orderShape({}, { state: "truncated" }), ["total"]],
     ["a member of a nullable parent", orderShape({}, {}, { isNullable: true }), ["customer", "name"]],
     ["a member of an optional parent", orderShape({}, {}, { presence: "optional" }), ["customer", "name"]],
-    ["a member of a nullable whole value", orderShape({ isNullable: true }), ["total"]]
+    ["a member of a nullable whole value of unknown presence", orderShape({ isNullable: true, presence: "unknown" }), ["total"]],
+    ["a member of an optional whole value", orderShape({ presence: "optional" }), ["total"]]
   ] as const)("with member reads off, is inconclusive for %s", async (_case, wholeShape, memberPath) => {
     expect(await resolve(wholeShape, memberPath).type).toBeUndefined();
   });
