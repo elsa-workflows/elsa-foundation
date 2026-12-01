@@ -55,7 +55,8 @@ A client that may retry a start, for example after a timeout or a `429`, sends a
 - **Different request.** A repeat with the same key that would start something else is refused with
   `409`, `commandDispatchStatus: "Rejected"` and `reason: "IdempotencyKeyConflict"`. The comparison
   covers the inputs, the selected publication and, when the token names a user (`UserId` claim), that
-  user. Clients without a user identity in one tenant share one key space, so give each client its
+  user. Inputs are compared exactly as sent, member order included, so send the same body on every
+  attempt. Clients without a user identity in one tenant share one key space, so give each client its
   own key prefix. A retry after the workflow was republished is also refused with `409`, either as
   this conflict or as a stale publication. Read the first run by listing instances when that happens.
 - **Retention.** A key is remembered for the Actor Foundation receipt window, one hour by default.
