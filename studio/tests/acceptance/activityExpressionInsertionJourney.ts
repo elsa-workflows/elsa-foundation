@@ -144,6 +144,14 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     await capture(page, info, "expression-escaped-member");
     await chooser().getByRole("button", { name: "Use this value", exact: true }).press("Enter");
   }, text);
+  // #4741: the compact line scrolls the whole insertion into view. Its end, Liquid's " }}" after the caret included,
+  // is not clipped by the scroller or left under the field's syntax and expand buttons.
+  await expect.poll(() => content().evaluate(element => {
+    const scroller = element.closest(".cm-scroller")!.getBoundingClientRect(), range = document.createRange();
+    range.selectNodeContents(element.querySelector(".cm-line:last-child")!);
+    const end = range.getBoundingClientRect().right;
+    return end > scroller.left && end <= scroller.right + 0.5;
+  }), { message: "The end of the inserted text is visible in the compact editor" }).toBe(true);
   if (wholeOnly) { await page.keyboard.insertText('["a.b"][""]'); text += '["a.b"][""]'; await settled(text); }
   expect((await value()).parameters.data3).toEqual({ kind: "Variable", declaringScopeNodeId: "workflow", variableKey: "escaped-payload" });
   expect(Object.keys((await value()).parameters)).toEqual(["data", "data2", "data3"]);
