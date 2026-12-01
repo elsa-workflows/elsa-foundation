@@ -20,8 +20,10 @@ public sealed partial class EfStore
         if (!db.SupportsRootWorkflowHistory)
             throw new StoreFormatException("This store profile does not carry workflow history.");
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        await RequireStoreVersionsAsync(db, token, FormatLock.Shared);
+        // The install changes definitions of an established store, so it excludes pinned operations as a migration does.
+        await RequireStoreVersionsAsync(db, token, db.Database.IsNpgsql() ? FormatLock.Exclusive : FormatLock.Shared);
         await InstallRootWorkflowHistoryUnderFormatFenceAsync(db, token);
+        if (db.Database.IsNpgsql()) await StoreFormatLock.IncrementGenerationAsync(db, token);
         await transaction.CommitAsync(token);
     }
 

@@ -132,8 +132,12 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     {
         if (!db.Database.IsNpgsql()) throw new InvalidOperationException("Root admission requires PostgreSQL.");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await EfStore.LockCompatibleStoreFormatAsync(db, cancellationToken, exclusiveFormat || db.UsesRootTerminalSelection);
+        var exclusive = exclusiveFormat || db.UsesRootTerminalSelection;
+        await EfStore.LockCompatibleStoreFormatAsync(db, cancellationToken, exclusive);
         await InstallUnderFormatFenceAsync(db, cancellationToken);
+        // The install may have changed definitions that running nodes proved. They read the new generation in their
+        // next operation.
+        if (exclusive) await StoreFormatLock.IncrementGenerationAsync(db, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
@@ -493,17 +497,24 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         var current = db.Database.CurrentTransaction!;
         try
         {
-            // Lock the shared marker first. A fresh statement then samples both markers, including a revision row
+            // Take the shared format lock first. A fresh statement then samples both markers, including a revision row
             // inserted by the transaction that held the lock. Batch the statements to keep one round trip.
             var separateLock = db.SeparateRootFormatLock;
-            var marker = new NpgsqlBatchCommand(StoreDefinitionsRevision.AddPostgresStampSql("""
-                SELECT v."StoreSchema", v."MessageProtocol", v."JournalCodec", /*definitions-stamp*/, v.tableoid
-                FROM "KernelStoreVersions" v WHERE v."Id" = $1
-                """ + (separateLock ? "" : " FOR SHARE OF v"), lockDefinitions: separateLock));
-            marker.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
             var transaction = (NpgsqlTransaction)current.GetDbTransaction();
+            // At READ COMMITTED the lock is the advisory one. A stricter level fixes its snapshot in the statement that
+            // would take it, so there the marker rows are locked as before.
+            var advisoryLock = separateLock &&
+                transaction.IsolationLevel is System.Data.IsolationLevel.ReadCommitted or System.Data.IsolationLevel.ReadUncommitted;
+            var marker = new NpgsqlBatchCommand(StoreDefinitionsRevision.AddPostgresStampSql($"""
+                SELECT v."StoreSchema", v."MessageProtocol", v."JournalCodec", /*definitions-stamp*/, v.tableoid,
+                    {StoreFormatLock.GenerationSql}
+                FROM "KernelStoreVersions" v WHERE v."Id" = $1
+                """ + (separateLock ? "" : " FOR SHARE OF v"), lockDefinitions: separateLock && !advisoryLock));
+            marker.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
             await using var batch = new NpgsqlBatch(transaction.Connection, transaction);
-            if (separateLock)
+            if (advisoryLock)
+                batch.BatchCommands.Add(new NpgsqlBatchCommand(StoreFormatLock.SharedSql));
+            else if (separateLock)
             {
                 var gate = new NpgsqlBatchCommand("""SELECT tableoid FROM "KernelStoreVersions" WHERE "Id" = $1 FOR SHARE""");
                 gate.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
@@ -530,6 +541,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
                 throw new StoreFormatException("The kernel store version marker changed its physical table.");
             EfStore.RequireSnapshotFormat(db, reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2),
                 reader.IsDBNull(3) ? null : reader.GetString(3));
+            db.SampledFormatGeneration = reader.GetInt32(5);
             if (!await reader.NextResultAsync(token))
                 throw new InvalidOperationException("The guarded root lookup did not return a result.");
             return await read(reader, sampledMarker, token);

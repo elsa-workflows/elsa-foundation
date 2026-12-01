@@ -455,6 +455,10 @@ public sealed partial class EfStore
         List<StoreVersionEntity> rows;
         try
         {
+            // The exclusive side takes the advisory lock before the rows. A pinned READ COMMITTED operation holds only
+            // the advisory lock, so this is what makes a migration wait for it and makes it wait for a migration.
+            if (formatLock == FormatLock.Exclusive && db.Database.IsNpgsql())
+                await db.Database.ExecuteSqlRawAsync(StoreFormatLock.ExclusiveSql, cancellationToken);
             var sql = FormatReadSql(db, formatLock, withDefinitions);
             rows = sql is null
                 ? await db.StoreVersions.AsNoTracking().Where(row => row.Id == StoreVersionEntity.MarkerId ||
@@ -496,6 +500,36 @@ public sealed partial class EfStore
             sqlite.Message.Contains("no such table: " + StoreVersionEntity.Table, StringComparison.Ordinal),
         _ => false
     };
+}
+
+// PostgreSQL only. A pinned operation at READ COMMITTED holds the shared form of one transaction-level advisory lock,
+// keyed from the marker table, from its first statement to its end. A migration and an installer that changes an
+// established store hold the exclusive form, and still lock the marker rows FOR UPDATE: an operation at REPEATABLE READ
+// or SERIALIZABLE keeps the shared row locks, because its snapshot is fixed by the statement that would take the
+// advisory lock, and so does a node of an earlier build. The row locks gave every pinned transaction a transaction id
+// and a WAL record; the advisory lock gives it neither.
+//
+// The key is the marker table's OID, so two stores in one database have two locks. The class is apart from the
+// installer's own advisory locks (48602345).
+internal static class StoreFormatLock
+{
+    internal const int GenerationMarkerId = 7;
+    private const string Key = """48602346, (marker.oid::bigint - 2147483648)::integer""";
+    private const string Marker = """pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')""";
+
+    // Returns the OID the lock was keyed from. The marker read that follows must come from that table.
+    internal const string SharedSql = "SELECT marker.oid, pg_catalog.pg_advisory_xact_lock_shared(" + Key + ") FROM " + Marker;
+    internal const string ExclusiveSql = "SELECT pg_catalog.pg_advisory_xact_lock(" + Key + ") FROM " + Marker;
+
+    // The generation counts the changes that a migration or an installer made to an established store. It has a row of
+    // its own: the three fields of row 2 are the definitions stamp, which every reader compares whole. No row means 0.
+    internal const string GenerationSql = """coalesce((SELECT g."StoreSchema" FROM "KernelStoreVersions" g WHERE g."Id" = 7), 0)""";
+
+    // The caller holds the exclusive lock.
+    internal static Task IncrementGenerationAsync(KernelDb db, CancellationToken token) => db.Database.ExecuteSqlRawAsync("""
+        INSERT INTO "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec") VALUES (7, 1, 0, 0)
+        ON CONFLICT ("Id") DO UPDATE SET "StoreSchema" = "KernelStoreVersions"."StoreSchema" + 1
+        """, token);
 }
 
 // Row 1 retains the shared protocol marker. Row 2 uses the three existing fields for engine, revision and reserved zero.

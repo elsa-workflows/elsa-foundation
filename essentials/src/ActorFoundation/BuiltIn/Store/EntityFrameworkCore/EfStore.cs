@@ -205,6 +205,8 @@ public class KernelDb : DbContext
         Has(RootCapabilities.HeldEphemeralHttpTestRuns);
     internal bool UsesRootInlinePromotion => Has(RootCapabilities.InlinePromotion);
     internal uint? RootCommitMarker { get; set; }
+    // The format generation that this context's latest pinned PostgreSQL operation read with the marker.
+    internal int? SampledFormatGeneration { get; set; }
     internal ((uint Marker, uint Namespace, long Table) Physical, byte[] Key)? SharedInlineCommitSource { get; set; }
     internal bool SeparateRootFormatLock =>
         RequiredFormat == StoreFormat.RootShipped || UsesRootDueBacklog || UsesRootTerminalOutput || UsesRootChildren;

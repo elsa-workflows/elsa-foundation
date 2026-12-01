@@ -45,6 +45,7 @@ public sealed partial class EfStore
                 .SetProperty(value => value.MessageProtocol, next.MessageProtocol).SetProperty(value => value.JournalCodec, next.JournalCodec),
                 cancellationToken);
         if (changed != 1) throw new StoreFormatException("The kernel store version marker changed during migration.");
+        if (db.Database.IsNpgsql()) await StoreFormatLock.IncrementGenerationAsync(db, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
