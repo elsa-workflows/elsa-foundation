@@ -338,14 +338,35 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(births + 1, await BirthsAsync());
             Assert.Equal("Committed", (await StartAsync(terminal)).PersistenceOutcome);
 
+            births = await BirthsAsync();
+            using var keyed = await SendAsync(terminal, new { idempotencyKey = "first-turn-key", inputs = new { value = "first" } });
+            Assert.Equal(HttpStatusCode.OK, keyed.StatusCode);
+            var keyedReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await keyed.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            Assert.Equal("Committed", keyedReceipt.PersistenceOutcome);
+            using var duplicate = await SendAsync(terminal, new { idempotencyKey = "first-turn-key", inputs = new { value = "first" } });
+            Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
+            var duplicateReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await duplicate.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Duplicate), duplicateReceipt.CommandDispatchStatus);
+            Assert.Equal(keyedReceipt.WorkflowExecutionId, duplicateReceipt.WorkflowExecutionId);
+            using var conflict = await SendAsync(terminal, new { idempotencyKey = "first-turn-key", inputs = new { value = "second" } });
+            Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+            var conflictReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await conflict.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            Assert.Equal("IdempotencyKeyConflict", conflictReceipt.Reason);
+            Assert.Equal(births + 1, await BirthsAsync());
+
             async Task<WorkflowExecutionStartDispatchView> StartAsync(WorkflowExecutable executable)
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{executable.Identity.ArtifactId}/execute")
-                    { Content = JsonContent.Create(new { }) };
-                request.Headers.Add("X-Fixture-Subject", "accepted");
-                using var response = await http.SendAsync(request, token);
+                using var response = await SendAsync(executable, new { });
                 Assert.True(response.StatusCode == HttpStatusCode.OK, $"Execute returned {response.StatusCode}: {await response.Content.ReadAsStringAsync(token)}");
                 return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            }
+
+            async Task<HttpResponseMessage> SendAsync(WorkflowExecutable executable, object body)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{executable.Identity.ArtifactId}/execute")
+                    { Content = JsonContent.Create(body) };
+                request.Headers.Add("X-Fixture-Subject", "accepted");
+                return await http.SendAsync(request, token);
             }
 
             Task<int> BirthsAsync() => runtime.Database.SqlQueryRaw<int>(
