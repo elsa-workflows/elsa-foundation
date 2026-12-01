@@ -274,4 +274,12 @@ test("768px tablet inspector is a sheet instead of a 260px canvas sliver", async
   // Focus returns to the selected activity rather than falling to the page.
   await expect(node).toBeFocused();
   await expect.poll(async () => Math.round((await canvas.boundingBox())!.width)).toBeGreaterThan(260);
+
+  // Above 768px the saved open inspector docks beside the canvas again, with no sheet.
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(page.locator(".wf-editor-body")).not.toHaveClass(/phone-layout/);
+  await expect(page.getByRole("button", { name: "Collapse inspector panel", exact: true })).toBeVisible();
+  await expect(back).toHaveCount(0);
+  await expect(canvas).toBeVisible();
+  await expect.poll(async () => (await inspector.boundingBox())!.x >= (await canvas.boundingBox())!.x + (await canvas.boundingBox())!.width - 1).toBe(true);
 });
