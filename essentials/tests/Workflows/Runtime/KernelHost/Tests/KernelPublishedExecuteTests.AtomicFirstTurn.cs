@@ -932,9 +932,9 @@ public sealed partial class KernelPublishedExecuteTests
     // shared_preload_libraries = 'pg_stat_statements' and pg_stat_statements.track_planning = on, after
     // CREATE EXTENSION pg_stat_statements in the database that KERNEL_EXECUTE_SHARED_POSTGRES names.
     //
-    // Without prepared statements in the host's connection string, the kernel still prepares the pin that opens each of
-    // its transactions and the three statements of the first turn's shared commit. With them, the owner's load, the
-    // continuation's lock and its combined bind are planned once per connection as well.
+    // Without prepared statements in the host's connection string, the kernel still prepares the three statements of the
+    // first turn's shared commit. With them, the validation of the pin that opens each kernel transaction, the owner's
+    // load, the continuation's lock and its combined bind are planned once per connection as well.
     [SkippableTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -992,17 +992,20 @@ public sealed partial class KernelPublishedExecuteTests
             await ScalarAsync<object?>($"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = '{shared.Database}'), 0)");
             for (var measured = 0; measured < 100; measured++) await RunAsync();
 
-            // The three statements of the first turn's shared commit and the validation of the pinned source, which
-            // the kernel prepares itself. With a host that prepares statements: the continuation's load, its lock and
+            // The three statements of the first turn's shared commit, which the kernel prepares itself. With a host
+            // that prepares statements: the validation of the pinned source, the continuation's load, its lock and
             // its combined bind as well.
             string[] hot =
             [
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::text[]%",
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::integer[]%",
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[]%",
-                "SELECT marker.oid, marker.relnamespace, (%",
                 .. hostPreparesStatements
-                    ? new[] { "SELECT b.\"Tenant\", b.\"Reference\", b.\"Actor\"%", "SELECT i.\"FoundationHeader\" AS \"Header\"%", "WITH settled AS MATERIALIZED%" }
+                    ? new[]
+                    {
+                        "SELECT marker.oid, marker.relnamespace, (%", "SELECT b.\"Tenant\", b.\"Reference\", b.\"Actor\"%",
+                        "SELECT i.\"FoundationHeader\" AS \"Header\"%", "WITH settled AS MATERIALIZED%"
+                    }
                     : []
             ];
             List<string> report = [];

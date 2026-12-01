@@ -14,18 +14,13 @@ The sweep reads one projected page at a time and sends an exact terminal selecti
 
 The kernel sends a small, fixed set of statements many times. PostgreSQL parses and plans a statement on every call unless it is prepared.
 
-Set `Max Auto Prepare` (256 is enough) on the PostgreSQL connection string given to Runtime and to the kernel. Npgsql then prepares each statement a connection sends repeatedly, and PostgreSQL plans it once per connection. Without the setting most statements are planned on every call.
+Set `Max Auto Prepare` (256 is enough) on the PostgreSQL connection string given to Runtime and to the kernel. Npgsql then prepares each statement a connection sends repeatedly, and PostgreSQL can keep its plan. Without the setting nearly every statement is planned on every call. The costliest is the validation in the pin that opens each kernel transaction; the kernel cannot prepare that one itself, because the pin's statements must be parsed one after the other.
 
-Two groups are prepared by the kernel itself, whatever the connection string says, because they cost the most to plan:
+The three statements of the one-transaction first turn are prepared by the kernel itself, whatever the connection string says. They run on the Runtime store's connection. So preparation cannot be switched off entirely. A connection pooler in transaction mode in front of PostgreSQL must support prepared statements (PgBouncer 1.21 or later with `max_prepared_statements`) or be bypassed. The kernel needs a direct session for other reasons too: advisory locks and notifications.
 
-- the pin that opens every kernel transaction (search path, table locks and a validation of the store's tables);
-- the three statements of the one-transaction first turn, which run on the Runtime store's connection.
+A prepared statement is still planned again on every call when PostgreSQL keeps preferring a plan made for the values it is given. That happens to statements that take their rows as array parameters. Two of them seek each row by key and have one good plan whatever the array holds: the three statements of the first turn, and the load of actors that the owner runs in a transaction of its own. Their transactions ask for generic plans (`plan_cache_mode = force_generic_plan`). For the first turn the setting is put back after the three statements, because the transaction belongs to the Runtime store. Other kernel statements keep PostgreSQL's own choice, because some depend on partial indexes that a generic plan cannot use.
 
-So preparation cannot be switched off entirely. A connection pooler in transaction mode in front of PostgreSQL must support prepared statements (PgBouncer 1.21 or later with `max_prepared_statements`) or be bypassed. The kernel needs a direct session for other reasons too: advisory locks and notifications.
-
-Two kinds of statements take their rows as array parameters and seek each row by key: the three statements of the first turn, and the owner's load of actors. For these PostgreSQL would otherwise plan again on every call even when prepared, because it costs a plan by the array it is given. Their transactions ask for generic plans (`plan_cache_mode = force_generic_plan`). For the first turn the setting is put back after the three statements, because the transaction belongs to the Runtime store. Other kernel statements keep PostgreSQL's own choice, because some depend on partial indexes that a generic plan cannot use.
-
-Not covered: the owner's poll, which also takes arrays and may still be planned on each call; and the owner's commit, which writes partition, position, epoch and revision numbers into its statement text, so its statements differ on each call and are never prepared. The commit's statements are cheap to plan.
+Not covered: the owner's poll, which also takes arrays and may still be planned on each call, and the load of actors that the poll does in its own transaction; and the owner's commit, which writes partition, position, epoch and revision numbers into its statement text, so its statements differ on each call and are never prepared. The commit's statements are cheap to plan.
 
 ## Published starts on PostgreSQL reach their owner at once
 

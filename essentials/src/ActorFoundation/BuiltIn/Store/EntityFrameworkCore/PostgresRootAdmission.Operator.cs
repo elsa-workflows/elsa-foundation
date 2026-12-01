@@ -428,9 +428,10 @@ internal sealed partial class PostgresRootAdmission
 
     // A statement that takes its rows as an array parameter and seeks each by key has one good plan, whatever the array
     // holds. PostgreSQL still costs a plan by the array it is given: a short array always beats the generic plan, so a
-    // prepared statement of this kind is planned again on every call. A transaction that sends only such statements
-    // asks for generic plans. The setting ends with the transaction. It is not for transactions in general: a generic
-    // plan cannot use a partial index whose predicate names a constant that the statement passes as a parameter.
+    // prepared statement of this kind is planned again on every call. A transaction whose work is such statements asks
+    // for generic plans. The setting ends with the transaction. It is not for transactions in general: a generic plan
+    // cannot use a partial index whose predicate names a constant that the statement passes as a parameter. A store
+    // without the Park sources pins another way and does not take the request.
     internal const string GenericPlans = "pg_catalog.set_config('plan_cache_mode', 'force_generic_plan', true)";
 
     private static async Task<PinnedRootSource?> PinRootNamespaceAsync(KernelDb db, bool loadIssuer, CancellationToken token,
@@ -669,7 +670,7 @@ internal sealed partial class PostgresRootAdmission
             if (reader.GetFieldValue<uint>(2) != marker)
                 throw new StoreFormatException("The kernel store version marker changed its physical table.");
             return new(marker, schema, ReadIssuer(reader), pinInlinePreparation ? reader.GetInt64(3) : null);
-        }, token, prepare: markRead is null);
+        }, token);
     }
 
     // A candidate read. A subsequent owner must recheck the command and checkpoint at its fence before applying it.

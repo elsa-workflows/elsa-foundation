@@ -91,10 +91,9 @@ public sealed partial class EfStore
         await using var batch = new NpgsqlBatch(connection, transaction);
         // The three statements take their rows as arrays and seek by key. They run with generic plans. The transaction
         // is the Runtime store's, so the setting it had is put back after them.
-        batch.BatchCommands.Add(new($"""
-            SELECT pg_catalog.set_config('elsa_kernel.plan_cache_mode', pg_catalog.current_setting('plan_cache_mode'), true),
-                {PostgresRootAdmission.GenericPlans}
-            """));
+        batch.BatchCommands.Add(new(
+            "SELECT pg_catalog.set_config('elsa_kernel.plan_cache_mode', pg_catalog.current_setting('plan_cache_mode'), true)"));
+        batch.BatchCommands.Add(new("SELECT " + PostgresRootAdmission.GenericPlans));
         var admit = new NpgsqlBatchCommand(commands[0]);
         admit.Parameters.AddRange((NpgsqlParameter[])[
             Column(NpgsqlDbType.Text, item => item.Stage.Tenant),
@@ -150,10 +149,11 @@ public sealed partial class EfStore
         batch.BatchCommands.Add(new(
             "SELECT pg_catalog.set_config('plan_cache_mode', pg_catalog.current_setting('elsa_kernel.plan_cache_mode'), true)"));
         // Prepared on this connection once, whatever the host's connection string says: the transaction is the Runtime
-        // store's, and its connection need not prepare statements on its own.
+        // store's, and its connection need not prepare statements on its own. The pin ran earlier in this transaction,
+        // so the statements are parsed under the pinned search path.
         await batch.PrepareAsync(token);
         await batch.ExecuteNonQueryAsync(token);
-        return batch.BatchCommands.Cast<NpgsqlBatchCommand>().Skip(1).Take(commands.Length).All(command => command.RecordsAffected == cohort.Length) &&
+        return batch.BatchCommands.Cast<NpgsqlBatchCommand>().Skip(2).Take(commands.Length).All(command => command.RecordsAffected == cohort.Length) &&
             cohort.All(item => item.LeaseRemaining?.Invoke() > TimeSpan.Zero);
 
         NpgsqlParameter Column<T>(NpgsqlDbType type, Func<InlineRootCheckpoint, T> select) =>

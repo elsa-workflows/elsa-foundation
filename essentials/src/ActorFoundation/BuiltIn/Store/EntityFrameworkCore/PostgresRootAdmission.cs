@@ -485,11 +485,10 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         ReadGuardedAdmissionAsync<TRow?>(db, [lookup], async (reader, _, ct) =>
             await reader.ReadAsync(ct) ? read(reader) : null, token);
 
-    // "prepare" is for a batch of fixed statements. The pin runs at the start of every kernel transaction and its
-    // validation is costly to plan, so it is prepared on each connection once, whether or not the connection string asks
-    // for prepared statements. A batch that carries a caller's own statements is left as it is.
+    // This batch is never prepared ahead of its execution. Its statements must be parsed one after the other, each after
+    // the one before it has run: the pin sets the search path that the following statements resolve their names under.
     private static async Task<TRow> ReadGuardedAdmissionAsync<TRow>(KernelDb db, IReadOnlyList<NpgsqlBatchCommand> operation,
-        Func<NpgsqlDataReader, uint, CancellationToken, Task<TRow>> read, CancellationToken token, bool prepare = false)
+        Func<NpgsqlDataReader, uint, CancellationToken, Task<TRow>> read, CancellationToken token)
     {
         var current = db.Database.CurrentTransaction!;
         try
@@ -514,7 +513,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             foreach (var command in operation) batch.BatchCommands.Add(command);
             if (db.Database.GetCommandTimeout() is { } timeout)
                 batch.Timeout = timeout;
-            if (prepare) await batch.PrepareAsync(token);
             await using var reader = await batch.ExecuteReaderAsync(token);
             uint? lockedMarker = null;
             if (separateLock)
