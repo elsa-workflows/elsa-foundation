@@ -926,8 +926,8 @@ public sealed partial class KernelPublishedExecuteTests
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
-    // A Worker keeps an actor in memory while it runs or waits. An actor that has ended leaves once its last commit has
-    // landed and nothing waits on it, so a host's memory follows the runs in flight, not the runs it has ever owned.
+    // A Worker keeps an actor in memory while it runs or waits, and a bounded number of the ones that ended last
+    // (WorkerOptions.MaxEndedInstances). So a host's memory follows the runs in flight, not the runs it has ever owned.
     // Measured configuration: one-transaction admission and first turn, four local owners, the three shapes of the mixed
     // load (sequential, fan-out, timer), started at a constant rate whether or not earlier starts were answered.
     [SkippableFact]
@@ -988,7 +988,7 @@ public sealed partial class KernelPublishedExecuteTests
             {
                 while (!sampling.IsCancellationRequested)
                 {
-                    most = Math.Max(most, shell.ResidentActors);
+                    Volatile.Write(ref most, Math.Max(Volatile.Read(ref most), shell.ResidentActors));
                     try { await Task.Delay(25, sampling.Token); } catch (OperationCanceledException) { }
                 }
             }, CancellationToken.None);
@@ -1025,24 +1025,31 @@ public sealed partial class KernelPublishedExecuteTests
                 }, CancellationToken.None);
             }
             await Task.WhenAll(answers);
-            var during = most;
 
             // Every run ends: the last timer runs are the latest to.
             Assert.True(unknown <= runs / 20, $"{unknown} of {runs} starts answered outcome unknown");
             foreach (var reference in references.Where((reference, index) => index % 3 == 2 && reference is not null).TakeLast(20))
-                while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
+            {
+                Contract.ActorView? view;
+                while ((view = await reads.GetAsync(bound, new(reference), token)) is not { Header.Status: not Contract.ActorStatus.Running })
                     await Task.Delay(20, token);
-            // The owners drop an ended actor at their next pass at the latest.
+                Assert.Equal(Contract.ActorStatus.Finished, view.Header.Status);
+            }
+            // Each owner keeps at most the ended ones of its bound once its next pass has run.
+            var kept = 4 * new Kernel.Durable.WorkerOptions().MaxEndedInstances;
             var settled = System.Diagnostics.Stopwatch.StartNew();
-            while (shell.ResidentActors > 8 && settled.Elapsed < TimeSpan.FromSeconds(10)) await Task.Delay(50, token);
+            while (shell.ResidentActors > kept && settled.Elapsed < TimeSpan.FromSeconds(10)) await Task.Delay(50, token);
             var after = shell.ResidentActors;
             await sampling.CancelAsync();
             await sampler;
+            var during = Volatile.Read(ref most);
 
-            // In flight at once: the requests not yet answered and the timer runs waiting their 50 ms, a few hundred at
-            // most. Without the release every run the owners had admitted stayed resident: thousands.
-            Assert.True(during <= 500, $"{during} actors resident at most during {runs} runs");
-            Assert.True(after <= 8, $"{after} actors still resident after {runs} runs ended (at most {during} during)");
+            // The owners took the starts: their memory was observed. In flight at once besides the ended ones kept: the
+            // requests not yet answered and the timer runs waiting their 50 ms, a few hundred at most. Without a bound
+            // every run the owners had admitted stayed resident.
+            Assert.True(during > 50, $"{during} actors resident at most: the owners' memory was not observed");
+            Assert.True(during <= kept + 500, $"{during} actors resident at most during {runs} runs (ended ones kept: {kept})");
+            Assert.True(after <= kept, $"{after} actors still resident after {runs} runs ended (at most {during} during)");
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
