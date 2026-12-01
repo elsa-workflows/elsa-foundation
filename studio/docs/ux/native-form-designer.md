@@ -9,7 +9,7 @@ The reusable task form editor is a visual form-definition tool, not a workflow r
 - The properties panel edits labels, response keys, field type, required/read-only state, help text, and field-specific validation. Applicable advanced controls are collapsed initially and titled Validation or Choices; field types without such controls have no empty disclosure.
 - Empty or duplicate keys, missing labels, invalid choice lists, reversed numeric bounds, invalid character limits, and more than 100 fields are explained and prevent publication.
 - Recipient preview uses the task form renderer shared with `BasicTaskForm`. Preview responses are temporary and never enter the immutable form publication payload.
-- The layout uses the documented `--studio-*` token contract, has accessible names for field actions, and stacks palette, canvas, and properties at narrow widths.
+- The layout uses the documented `--studio-*` token contract, has accessible names for field actions, and at narrow widths collapses the palette and properties into side rails that expand one at a time, without horizontal overflow.
 - Existing form permissions, immutable version creation, task pinning, server-side validation, and version-conflict recovery remain authoritative and unchanged.
 
 ## Where the tests live

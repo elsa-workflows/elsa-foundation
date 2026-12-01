@@ -6,14 +6,14 @@ The everyday surface shows the activity, its save/publication status, its author
 
 ## Acceptance
 
-- Resume the only active editable draft, including when published drafts occupy earlier pages. Multiple active drafts require a deliberate selection with readable labels.
+- Resume the only active editable draft when the first page of drafts lists them all. Multiple active drafts, or drafts that continue on a further page, require a deliberate selection with readable labels.
 - When no active draft exists, show the current published activity in the editor. Create a draft only after an authorized edit, and retain that first edit through autosave and reload.
 - Keep technical details and lifecycle management collapsed by default; preserve direct draft, version and upgrade links and provide a route back from management to the editor.
 - Explain read-only and unavailable states without choosing a different draft or overwriting server content. Retain save failures, conflicts, recovery and navigation protection.
 - Verify collection return, browser Back/Forward, keyboard disclosure controls, the graph and contract views, and light/dark layouts at desktop and phone widths.
 - Preserve a first edit when its clone request completes in a hidden workspace tab. Reopening a previously cloned draft after visiting another draft must load its current saved revision.
 
-Source-owned activities use a matching editor in read-only mode. When no editor matches the exact version's provider and schema, they retain their existing inspection surface.
+Source-owned activities open in the editor in read-only mode; a CLR activity shows its Overview. When Studio has no editor for the exact provider and schema, the editor says so and leaves the server data untouched.
 
 ## Where the tests live
 

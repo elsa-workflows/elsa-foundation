@@ -36,7 +36,7 @@ Set the collection properties when each child is stored inside an item of a coll
     SlotNameTemplate = "Parallel.Branch[{name}]")]
 ```
 
-For `Parallel.Branch[Review]`, the adapter reads `Review` as the item label and maps the pinned child to `branches[].activity`. `ItemIdProperty` and `ConditionProperty` declare an item identity or condition when authored editing needs them; executable reconstruction never fabricates those values. The shared collection editor can then handle ordinary collection items without a custom designer.
+For `Parallel.Branch[Review]`, the adapter reads `Review` as the item label and maps the pinned child to `branches[].activity`. `ItemIdProperty` gives each item a stable identity. With both `ItemIdProperty` and `ConditionProperty` set, the shared collection editor also offers a per-item condition and Move up/down. Executable reconstruction never fabricates either value. The shared collection editor can then handle ordinary collection items without a custom designer.
 
 ## How the declaration reaches Studio
 
@@ -48,7 +48,7 @@ Studio code and tests can build the same descriptors in TypeScript with `fixedSt
 
 ## Validation and executable behavior
 
-Studio validates the structure descriptors as one contract when it reads them. Incomplete collection metadata, repeated/missing placeholders, duplicate names or physical addresses, and templates that can match the same wire name invalidate the declaration rather than silently dropping individual slots. Keep templates disjoint and labels stable enough for the executable wire contract.
+Studio validates the structure descriptors as one contract when it reads them. Incomplete collection metadata, a collection slot without `single` cardinality, one property used by both a fixed and a collection slot, repeated/missing placeholders, duplicate names or physical addresses, and templates that can match the same wire name invalidate the declaration rather than silently dropping individual slots. Keep templates disjoint and labels stable enough for the executable wire contract.
 
 When adapting pinned executable data, child properties are initialized empty before wire slots are applied, so template defaults cannot add children or branches that were not in the executable. If a pinned slot is unmatched, ambiguous, or contains too many children for a `single` descriptor, or the live catalog has no valid declaration or a different structure kind, navigation uses an in-memory read-only projection of the exact wire slots and all their children. This projection is not serialized into the workflow or execution material. The Executable Inspector reports the affected wire slot and the reason the live catalog declaration could not be used.
 

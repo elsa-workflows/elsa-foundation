@@ -6,7 +6,7 @@
 - **Reference:** Workflow Definitions and the shared `StudioPageHeader` action area; [module UI guidance](../module-ui.md).
 - **States:** No Contribution (no control), manual default, immediate refresh, loading/disabled, automatic interval selected, hidden browser tab, inactive workspace tab, open mutation dialog, empty/populated lists, request failure/retry, access denied, backend/view change, narrow layout, light/dark modes.
 - **Coverage:** Shared-control timer and keyboard tests; workflow collection integration tests for retained state and pending refresh; browser checks for rendered placement, selectable intervals, focus return and narrow layouts.
-- **Excluded:** Editors, inspectors and unrelated collections do not opt in. Existing Run observation and Dashboard refresh orchestration are separate capabilities and are unchanged.
+- **Scope:** Each view opts in on its own, list or detail, when it can refresh its own data; views that cannot refresh omit the control. Refresh never reloads other views.
 
 ## Ownership
 
