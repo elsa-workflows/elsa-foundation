@@ -558,7 +558,9 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
         {
             // A later relation in the batch may be absent on an older store. Preserve the installed format diagnosis
-            // even when draining the failed batch precedes reading its marker result.
+            // even when draining the failed batch precedes reading its marker result. What the process proved about
+            // this source no longer holds either way: the next pinned transaction proves again.
+            PostgresProvedSources.Forget(db);
             await current.RollbackAsync(token);
             await EfStore.RequireStoreVersionsAsync(db, token);
             throw new StoreFormatException("The generated-root admission schema is unreadable.", error);
