@@ -411,12 +411,14 @@ function createEditingController(view: EditorView, entry: CodeMirrorSessionEntry
       const length = view.state.doc.length - (to - from) + edit.insert.length;
       const selection = edit.selection ?? { anchor: from + edit.insert.length, head: from + edit.insert.length };
       if (![selection.anchor, selection.head].every(position => Number.isInteger(position) && position >= 0 && position <= length)) return false;
-      // A compact editor is one scrolled line. Scroll the whole insertion into view, preferring its end, so
-      // a caret placed inside it (such as before a closing Liquid " }}") does not leave its tail clipped.
+      view.dispatch({ changes: { from, to, insert: edit.insert }, selection, scrollIntoView: true,
+        effects: setOwnerHistoryValue.of(payload), annotations: [isolateHistory.of("full"), Transaction.userEvent.of("input.insert.data")] });
+      // A compact editor is one scrolled line. When the caret lands inside the insertion, such as before a closing
+      // Liquid " }}", reveal the whole insertion, preferring its end, so its tail is not clipped. CodeMirror clips a
+      // scroll target to the document before its transaction, so an appended range needs a transaction of its own.
+      // It carries no change or selection, so it adds no history entry and no owner change.
       const end = from + edit.insert.length;
-      const scrollTarget = selection.head >= from && selection.head <= end ? EditorSelection.range(from, end) : EditorSelection.cursor(selection.head);
-      view.dispatch({ changes: { from, to, insert: edit.insert }, selection,
-        effects: [setOwnerHistoryValue.of(payload), EditorView.scrollIntoView(scrollTarget)], annotations: [isolateHistory.of("full"), Transaction.userEvent.of("input.insert.data")] });
+      if (selection.head >= from && selection.head < end) view.dispatch({ effects: EditorView.scrollIntoView(EditorSelection.range(from, end)) });
       capturedEdits.delete(edit.expected);
       view.focus();
       return true;
