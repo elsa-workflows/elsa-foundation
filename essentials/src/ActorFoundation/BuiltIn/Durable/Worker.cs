@@ -31,7 +31,8 @@ public sealed record WorkerOptions
     public int MaxInstances { get; init; } = 4096;
 
     /// <summary>
-    /// How many idle instances that have ended are kept in memory, per Worker, within <see cref="MaxInstances"/>. Above it
+    /// How many idle instances that have ended are kept in memory, per Worker, within <see cref="MaxInstances"/>. An
+    /// instance counts once its last commit has landed and nothing waits on it (no input, no caller). Above it
     /// the ones that ended longest ago are dropped. An ended instance's row is final, so keeping it only answers a message
     /// that comes shortly after the end (a late input, a duplicate start, a job or publication settling its last step)
     /// without a read. This bound is what keeps a host's memory flat whatever the number of runs.
@@ -309,8 +310,9 @@ public sealed class Worker : IScopeActivation, ITurnServices
     public long Evicted { get; private set; }
 
     /// <summary>
-    /// How many instances this Worker keeps in memory: running and waiting ones, and ended ones whose commit or callers
-    /// are still in flight. A diagnostic, read without the Worker's turn, so it can be one off while the Worker changes it.
+    /// How many instances this Worker keeps in memory: running and waiting ones, the ended ones it keeps
+    /// (<see cref="WorkerOptions.MaxEndedInstances"/>), and ended ones whose commit, callers or reload are still in flight.
+    /// A diagnostic, read without the Worker's turn, so it can be one off while the Worker changes it.
     /// </summary>
     public int Resident => _slots.Count;
     public int Idle => _slots.Values.Count(s => s.Loaded && !s.Busy && s.Inbox.Count == 0 && s.Replies.Count == 0);    // for tests
