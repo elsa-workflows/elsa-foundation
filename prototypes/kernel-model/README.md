@@ -466,7 +466,14 @@ The Embedded preview composes `IIngress` through `EfStore.OpenPreviewRootIngress
 A trusted host supplies a bound scope, the actor type and the receipt retention window. The provider accepts
 durable starts for that type and ordinary direct input to exact roots. Opening the adapter checks the
 installed schema. Each admission holds the shared store-format lock in its write transaction.
-A PostgreSQL batch first locks the marker and then reads the issuer or exact root in one round trip. The ordinary adapter refuses privileged controls. Held requests and event-based starts fall outside
+A PostgreSQL batch first takes that lock and then reads the issuer or exact root in one round trip.
+On the profiles that pin their source, the lock is a transaction-level advisory lock keyed from the marker table: a pinned
+operation at READ COMMITTED holds its shared form and no row lock, so a read takes no transaction id. A migration, `InstallPreviewRootSchemaAsync`
+and the workflow-history installer hold its exclusive form and still lock the marker rows `FOR UPDATE`,
+because an operation at REPEATABLE READ or SERIALIZABLE and a node of an earlier build keep the shared row locks. Each of them
+also increments the format generation, a row of its own in the marker table that every pinned operation reads.
+Run a migration with a build at least as new as every running node: an earlier build's migration takes the row locks only,
+so it and a READ COMMITTED operation of this build do not wait for each other. The ordinary adapter refuses privileged controls. Held requests and event-based starts fall outside
 this adapter's scope.
 
 For a format-refusal check, run the Native `pg-core-preview birth` phase in a fresh disposable database,

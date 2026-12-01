@@ -66,6 +66,7 @@ internal static class PostgresShippedFormatChecks
         Require(true, "the shipped schema and its workflow history install, and install again over themselves");
         await CheckGuardBodyParityAsync(Open, stop);
         await CheckDefinitionRevisionAsync(Open, store, stop);
+        await CheckFormatLockAsync(Open, stop);
         await CheckNamespaceReplacementAsync(Open, connection, stop);
         await CheckStartNamespaceReplacementAsync(Open, connection, stop);
         await using (var db = Open())
@@ -550,12 +551,10 @@ internal static class PostgresShippedFormatChecks
             await marker.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, expected.MessageProtocol), token);
         }
 
-        // An operation that waits for the shared marker must see the revision committed by the locker.
+        // An operation that waits for the format lock must see the revision committed by the locker.
         await using var advancing = open();
         await using var advance = await advancing.Database.BeginTransactionAsync(token);
-        await advancing.Database.ExecuteSqlInterpolatedAsync($"""
-            SELECT "Id" FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId} FOR UPDATE
-            """, token);
+        await EfStore.LockCompatibleStoreFormatAsync(advancing, token, exclusive: true);
         await advancing.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "KernelStoreVersions" SET "MessageProtocol" = {expected.MessageProtocol + 1}
             WHERE "Id" = {expected.Id}
@@ -567,12 +566,12 @@ internal static class PostgresShippedFormatChecks
                 WHERE datname = current_database() AND {blocker} = ANY(pg_blocking_pids(pid))) AS "Value"
             """).SingleAsync(token))
             await Task.Delay(20, token);
-        Require(!waiting.IsCompleted, "the operation waits for the shared PostgreSQL marker lock");
+        Require(!waiting.IsCompleted, "the operation waits for the PostgreSQL format lock");
         await advance.CommitAsync(token);
         try
         {
             await RefusesRevisionAsync(() => waiting);
-            Require(true, "the operation sees the new definitions revision after its marker lock wait");
+            Require(true, "the operation sees the new definitions revision after its format lock wait");
         }
         finally
         {
@@ -587,6 +586,66 @@ internal static class PostgresShippedFormatChecks
         }
     }
 
+    // A pinned operation at READ COMMITTED and a migration exclude each other through the advisory format lock. The
+    // operation holds no row lock, so a read takes no transaction id. A stricter isolation level keeps the row locks.
+    private static async Task CheckFormatLockAsync(Func<KernelDb> open, CancellationToken token)
+    {
+        await using var observer = open();
+        await using var working = open();
+        await using var migrating = open();
+        int generation;
+        await using (var migration = await migrating.Database.BeginTransactionAsync(token))
+        {
+            await using (var held = await EfStore.BeginPinnedRootOperationAsync(working, token))
+            {
+                generation = working.SampledFormatGeneration ?? throw new InvalidOperationException("The pinned operation read no format generation.");
+                Require(await working.Database.SqlQueryRaw<bool>(
+                        """SELECT pg_catalog.txid_current_if_assigned() IS NULL AS "Value" """).SingleAsync(token),
+                    "a pinned read takes no transaction id for its format lock");
+                var locking = EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
+                await BlockedByAsync(locking, migrating, working);
+                Require(!locking.IsCompleted, "a migration waits for a pinned operation in flight");
+                await held!.CommitAsync(token);
+                await locking;
+            }
+            await StoreFormatLock.IncrementGenerationAsync(migrating, token);
+            await using var next = open();
+            await using var waiting = await next.Database.BeginTransactionAsync(token);
+            var pinning = PostgresRootAdmission.PinRootNamespaceAsync(next, token);
+            await BlockedByAsync(pinning, next, migrating);
+            Require(!pinning.IsCompleted, "a pinned operation waits for a running migration");
+            await migration.CommitAsync(token);
+            await pinning;
+            Require(next.SampledFormatGeneration == generation + 1, "the operation that waited reads the generation the migration wrote");
+        }
+
+        await using (var migration = await migrating.Database.BeginTransactionAsync(token))
+        {
+            await EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
+            await using var strict = open();
+            await using var snapshot = await strict.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
+            var pinning = PostgresRootAdmission.PinRootNamespaceAsync(strict, token);
+            await BlockedByAsync(pinning, strict, migrating);
+            Require(!pinning.IsCompleted, "a REPEATABLE READ operation waits for a running migration on the marker rows");
+            await migration.RollbackAsync(token);
+            await pinning;
+            Require(await strict.Database.SqlQueryRaw<bool>(
+                    """SELECT pg_catalog.txid_current_if_assigned() IS NOT NULL AS "Value" """).SingleAsync(token),
+                "a REPEATABLE READ operation keeps the marker row locks");
+        }
+
+        // Returns when this waiter's session is blocked by that blocker's. A waiter that failed reports its own error.
+        async Task BlockedByAsync(Task waiter, KernelDb waiting, KernelDb blocker)
+        {
+            var (waitingPid, blockerPid) = (((NpgsqlConnection)waiting.Database.GetDbConnection()).ProcessID,
+                ((NpgsqlConnection)blocker.Database.GetDbConnection()).ProcessID);
+            while (!waiter.IsCompleted && !await observer.Database.SqlQuery<bool>(
+                $"""SELECT {blockerPid} = ANY(pg_catalog.pg_blocking_pids({waitingPid})) AS "Value" """).SingleAsync(token))
+                await Task.Delay(20, token);
+            if (waiter.IsFaulted) await waiter;
+        }
+    }
+
     private static async Task CheckNamespaceReplacementAsync(Func<KernelDb> open, string connection, CancellationToken token)
     {
         await using var observer = open();
@@ -595,12 +654,47 @@ internal static class PostgresShippedFormatChecks
         {
             var settings = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(new NpgsqlConnectionStringBuilder(connection)
                 { SearchPath = "pin_swap" }.ConnectionString).Options;
+
+            // A migration that waits for its lock while the schema is swapped holds the lock of the table that left. It
+            // must not go on against the table that took the name: that one's operations are not excluded by its lock.
+            await using (var working = PostgresPreviewHosting.CreateShippedContext(settings))
+            await using (var migrating = PostgresPreviewHosting.CreateShippedContext(settings))
+            await using (var migration = await migrating.Database.BeginTransactionAsync(token))
+            {
+                Task locking;
+                await using (var held = await EfStore.BeginPinnedRootOperationAsync(working, token))
+                {
+                    locking = EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
+                    var (waitingPid, blockerPid) = (((NpgsqlConnection)migrating.Database.GetDbConnection()).ProcessID,
+                        ((NpgsqlConnection)working.Database.GetDbConnection()).ProcessID);
+                    while (!locking.IsCompleted && !await observer.Database.SqlQuery<bool>(
+                        $"""SELECT {blockerPid} = ANY(pg_catalog.pg_blocking_pids({waitingPid})) AS "Value" """).SingleAsync(token))
+                        await Task.Delay(20, token);
+                    Require(!locking.IsCompleted, "the migration waits for the pinned operation of the store it resolved");
+                    await observer.Database.ExecuteSqlRawAsync(SwapNamespaceSql, token);
+                    await held!.CommitAsync(token);
+                }
+                try
+                {
+                    await locking;
+                    throw new InvalidOperationException("The migration went on against a marker table whose lock it does not hold.");
+                }
+                catch (StoreFormatException error) when (error.Message == "The kernel store version marker changed its physical table.")
+                {
+                    Require(true, "a migration refuses a marker table swapped in while it waited for its lock");
+                }
+            }
+            await observer.Database.ExecuteSqlRawAsync("""
+                ALTER SCHEMA pin_swap RENAME TO pin_replacement;
+                ALTER SCHEMA pin_departed RENAME TO pin_swap;
+                """, token);
+
             await using var passing = PostgresPreviewHosting.CreateShippedContext(settings);
             await using var advancing = open();
             await using var advance = await advancing.Database.BeginTransactionAsync(token);
-            await advancing.Database.ExecuteSqlInterpolatedAsync($"""
-                SELECT 1 FROM pin_swap."KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId} FOR UPDATE
-                """, token);
+            // The exclusive format lock of the store in pin_swap, as its migration takes it.
+            await advancing.Database.ExecuteSqlRawAsync("SELECT pg_catalog.set_config('search_path', 'pin_swap', true)", token);
+            await EfStore.LockCompatibleStoreFormatAsync(advancing, token, exclusive: true);
             await using var reader = await passing.Database.BeginTransactionAsync(token);
             var blocker = ((NpgsqlConnection)advancing.Database.GetDbConnection()).ProcessID;
             var waiting = PostgresRootAdmission.PinRootNamespaceAsync(passing, token);

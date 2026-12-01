@@ -455,6 +455,14 @@ public sealed partial class EfStore
         List<StoreVersionEntity> rows;
         try
         {
+            // The exclusive side takes the advisory lock before the rows. A pinned READ COMMITTED operation holds only
+            // the advisory lock, so this is what makes a migration wait for it and makes it wait for a migration.
+            if (formatLock == FormatLock.Exclusive && db.Database.IsNpgsql())
+            {
+                if (db.Database.CurrentTransaction is null)
+                    throw new InvalidOperationException("The exclusive store format lock is held by a transaction.");
+                await StoreFormatLock.TakeExclusiveAsync(db, cancellationToken);
+            }
             var sql = FormatReadSql(db, formatLock, withDefinitions);
             rows = sql is null
                 ? await db.StoreVersions.AsNoTracking().Where(row => row.Id == StoreVersionEntity.MarkerId ||
@@ -467,6 +475,9 @@ public sealed partial class EfStore
             throw new StoreFormatException("The kernel store version marker table is missing.", error);
         }
 
+        // The rows just locked must be those of the table whose advisory lock is held.
+        if (formatLock == FormatLock.Exclusive && db.Database.IsNpgsql())
+            await StoreFormatLock.RequireLockedMarkerAsync(db, cancellationToken);
         var stored = rows.SingleOrDefault(row => row.Id == StoreVersionEntity.MarkerId)
             ?? throw new StoreFormatException("The kernel store version marker is missing.");
         return (stored, rows.SingleOrDefault(row => row.Id == StoreDefinitionsRevision.MarkerId));
@@ -496,6 +507,70 @@ public sealed partial class EfStore
             sqlite.Message.Contains("no such table: " + StoreVersionEntity.Table, StringComparison.Ordinal),
         _ => false
     };
+}
+
+// PostgreSQL only. A pinned operation at READ COMMITTED holds the shared form of one transaction-level advisory lock,
+// keyed from the marker table, from its first statement to its end. A migration, the root installer of those profiles
+// and the workflow-history installer hold the exclusive form, and still lock the marker rows FOR UPDATE: an operation at REPEATABLE READ
+// or SERIALIZABLE keeps the shared row locks, because its snapshot is fixed by the statement that would take the
+// advisory lock, and so does a node of an earlier build. The row locks gave every pinned transaction a transaction id
+// and a WAL record; the advisory lock gives it neither.
+//
+// The key is the marker table's OID, so two stores in one database have two locks. The class is apart from the
+// installer's own advisory locks (48602345).
+internal static class StoreFormatLock
+{
+    internal const int GenerationMarkerId = 7;
+    private const string Key = """48602346, (marker.oid::bigint - 2147483648)::integer""";
+    private const string Marker = """pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')""";
+
+    // Returns the OID the lock was keyed from. The marker read that follows must come from that table.
+    internal const string SharedSql = "SELECT marker.oid, pg_catalog.pg_advisory_xact_lock_shared(" + Key + ") FROM " + Marker;
+    private const string ExclusiveSql = """SELECT marker.oid::bigint AS "Value" FROM pg_catalog.pg_class marker, """ +
+        "LATERAL (SELECT pg_catalog.pg_advisory_xact_lock(" + Key + ")) taken " +
+        """WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')""";
+    private const string Changed = "The kernel store version marker changed its physical table.";
+
+    // The lock is keyed from the table that the name led to when the statement ran. A schema renamed while the
+    // statement waited makes the name lead to another table, whose pinned operations this lock does not exclude. So the
+    // holder remembers the table, checks the rows it locks next, and checks every marker write by the table it reports.
+    internal static async Task TakeExclusiveAsync(KernelDb db, CancellationToken token) =>
+        db.ExclusiveFormatMarker = (await db.Database.SqlQueryRaw<long>(ExclusiveSql).ToListAsync(token)) is [var marker] ? marker : null;
+
+    internal static async Task RequireLockedMarkerAsync(KernelDb db, CancellationToken token)
+    {
+        var tables = await db.Database.SqlQueryRaw<long>(
+            """SELECT DISTINCT v.tableoid::bigint AS "Value" FROM "KernelStoreVersions" v""").ToListAsync(token);
+        // An empty marker table has no row to lock. The caller reports the missing marker.
+        if (tables is []) return;
+        if (tables is not [var table] || table != db.ExclusiveFormatMarker) throw new StoreFormatException(Changed);
+    }
+
+    private static void RequireLockedWrite(KernelDb db, List<long> written)
+    {
+        if (db.ExclusiveFormatMarker is not { } locked)
+            throw new InvalidOperationException("A marker write requires the exclusive store format lock.");
+        if (written is not [var table] || table != locked) throw new StoreFormatException(Changed);
+    }
+
+    internal static async Task WriteMarkerAsync(KernelDb db, StoreFormat next, CancellationToken token) =>
+        RequireLockedWrite(db, await db.Database.SqlQuery<long>($"""
+            UPDATE "KernelStoreVersions" SET "StoreSchema" = {next.StoreSchema}, "MessageProtocol" = {next.MessageProtocol},
+                "JournalCodec" = {next.JournalCodec}
+            WHERE "Id" = {StoreVersionEntity.MarkerId} RETURNING tableoid::bigint AS "Value"
+            """).ToListAsync(token));
+
+    // The generation counts the changes that a migration or an installer made to an established store. It has a row of
+    // its own: the three fields of row 2 are the definitions stamp, which every reader compares whole. No row means 0.
+    internal const string GenerationSql = """coalesce((SELECT g."StoreSchema" FROM "KernelStoreVersions" g WHERE g."Id" = 7), 0)""";
+
+    // The caller holds the exclusive lock, taken through this context.
+    internal static async Task IncrementGenerationAsync(KernelDb db, CancellationToken token) =>
+        RequireLockedWrite(db, await db.Database.SqlQueryRaw<long>("""
+            INSERT INTO "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec") VALUES (7, 1, 0, 0)
+            ON CONFLICT ("Id") DO UPDATE SET "StoreSchema" = "KernelStoreVersions"."StoreSchema" + 1
+            RETURNING tableoid::bigint AS "Value"
+            """).ToListAsync(token));
 }
 
 // Row 1 retains the shared protocol marker. Row 2 uses the three existing fields for engine, revision and reserved zero.
