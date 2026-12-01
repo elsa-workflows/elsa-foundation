@@ -372,6 +372,33 @@ A finite Park deadline makes expiry eligible. The first resolution to open in a 
 
 A job restarted at Open becomes eligible after recovery completes. The D-2(a) case follows its completion, reuse of the same job key at a higher generation, and recovery from a later Park. [Owner decisions on #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7091685100)
 
+## Owner decisions on the release 1 activities and labels (25 November)
+
+The four palette intrinsics besides Set Variable run on the kernel: Set Output, Set Correlation Id, Set Instance Name and Finish. A model sets its own labels through `ITurn.SetLabel`; the workflow actor gives a model two of the header's four, and keeps the state version in its type data only. Backwards compatibility is not a concern before GA. [Owner decisions on #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7153124235)
+
+## Owner decisions on definitions on the kernel (25 November)
+
+A kernel host replaces `IWorkflowActivationCoordinator` with a kernel coordinator that maps the compiled executable to a Native workflow and serves it. Designer expressions, JavaScript and Liquid, run as one host-evaluated binding kind through the portable expression evaluator. [Owner decisions on #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7153650829); [Designer definitions on the kernel](definitions-on-the-kernel.md)
+
+## Owner decisions on GA scope (25 November)
+
+Elsa 3 to Elsa 4 conversion (#3052) ships in 4.0 in full, ported onto the kernel; every converter defect is release 1 scope (#4919, #5664, #5681, #5686, #5697). Complete value capture (#5647) ships behind a host setting, up to the checkpoint cap, the size limit of one checkpointed state. Custom storage drivers (#5698) are refused at publish, and values by reference stays cut. K7's G1 to G5 are the 4.0 join behaviour, with no per-arrival mode, and the join initiative (#4193) continues after the release. [Owner decisions on #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7153943674); [plan, added scope](../program-goals/clean-slate-kernel.md#added-scope-owner-25-november-2026); [GA scope triage](../reports/ga-scope-triage-2026-11-25/joey-issues.md)
+
+## Owner decision on catalog validation cadence (1 December)
+
+On PostgreSQL the catalog proof of the pinned source runs in the first pinned transaction of a process, when the
+shipped host starts, at every heartbeat and take, on a changed marker table, schema or format generation, after a
+SQLSTATE class 42 error, and when a process's proof is older than one second. It no longer runs in every pinned
+READ COMMITTED transaction of the shipped profile (the transactions that hold the advisory format lock), and the
+per-transaction table locks go with it. The owner accepted that DDL done outside the
+migrator (a trigger disabled, an index dropped, a function body replaced, a source table other than the marker swapped)
+is detected within one heartbeat, where it was refused by the next transaction; as built, the bound is the next
+heartbeat, or at most two seconds on a host that sends none. Kept per transaction: the format triple and definitions
+revision, the marker table and schema identity, the `search_path` pin and the exclusion with a migration, at
+READ COMMITTED through a transaction-level advisory lock. Measured reason: the proof and its locks
+were 12 to 14 % of PostgreSQL CPU per mixed workflow on the dedicated VM. Plan and evidence:
+[#6350](https://github.com/elsa-workflows/elsa-foundation/issues/6350).
+
 ## Process
 
 | Date | Rule | Source |

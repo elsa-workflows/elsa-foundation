@@ -4,16 +4,17 @@ namespace Kernel.Native;
 
 // ---- primitives ------------------------------------------------------------------------------------------------------
 
+[EffectFree]
 public sealed class WriteLine : Activity
 {
-    /// <summary>Where the lines go. Null in measurements, so that the console is not what is measured.</summary>
+    /// <summary>The fallback writer for standalone and prototype models without configured console output.</summary>
     public static TextWriter? Out { get; set; }
 
     [Input] public string? Text { get; set; }
 
     protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
-        Out?.WriteLine(Text);
+        (context.ConsoleOutput ?? Out)?.WriteLine(Text);
         return new(Complete());
     }
 }
@@ -33,7 +34,8 @@ public sealed class WriteLines : Activity
         if (Lines is not JsonArray lines || lines.Any(line => line is not (null or JsonValue)))
             return new(Fault("writelines.lines.invalid", "WriteLines takes a list of strings, numbers or Booleans."));
         var text = lines.Select(line => line is null ? "" : line.GetValueKind() == System.Text.Json.JsonValueKind.String ? line.GetValue<string>() : line.ToJsonString()).ToList();
-        foreach (var line in text) WriteLine.Out?.WriteLine(line);
+        var output = context.ConsoleOutput ?? WriteLine.Out;
+        foreach (var line in text) output?.WriteLine(line);
         return new(Complete());
     }
 }
@@ -263,6 +265,7 @@ public sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
 public sealed record DelayState(long Milliseconds);
 
 /// <summary>Elsa 4 wrote a durable timer through a scheduler. Here the trigger becomes a message to self with a due time.</summary>
+[TimerWait]
 public sealed class Delay : StatefulActivity<Unit, DelayState, JsonNode?>
 {
     [Input] public long Milliseconds { get; set; }
@@ -280,9 +283,11 @@ public sealed record EventWaitState(string EventName);
 public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNode?>
 {
     [Input] public string EventName { get; set; } = "";
+    /// <summary>Whether a published event starts a run where one begins; false, it only waits (NativeStartTriggers).</summary>
+    [Input] public bool CanStartWorkflow { get; set; } = true;
 
     protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
-        new(context.TryGetTrigger(out var payload)
+        new(CanStartWorkflow && context.TryGetTrigger(out var payload)
             ? Complete(new EventResult(EventName, payload))
             : Suspend(new EventWaitState(EventName), new EventTrigger(EventName)));
 

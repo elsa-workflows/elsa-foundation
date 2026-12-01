@@ -225,6 +225,7 @@ internal static class PostgresRuntimeCluster
     {
         public TimeSpan? NodeLease => host.NodeLease;
         public ValueTask CheckScopesAsync(int count, CancellationToken token) => host.CheckScopesAsync(count, token);
+        public IScopeHostRun? AttachRuntime() => ((IScopeHost)host).AttachRuntime();
         public ValueTask<Cluster?> HeartbeatAsync(TimeSpan window, CancellationToken token) => host.HeartbeatAsync(window, token);
         public ValueTask<IReadOnlyCollection<int>> PassAsync(CancellationToken token) => host.PassAsync(token);
         public bool SupportsSetGain => ((IScopeSetGain)host).SupportsSetGain;
@@ -236,11 +237,12 @@ internal static class PostgresRuntimeCluster
             return active.Select(scope => new ObservedActivation(scope, forwarded)).ToArray();
         }
 
-        public async ValueTask ReleaseAsync(IReadOnlyList<IScopeActivation> scopes, CancellationToken token)
+        public async ValueTask<IReadOnlyList<int>> ReleaseAsync(IReadOnlyList<IScopeActivation> scopes, CancellationToken token)
         {
             var active = scopes.Cast<ObservedActivation>().Select(scope => scope.Inner).ToArray();
-            await ((IScopeSetRelease)host).ReleaseAsync(active, token);
+            var freed = await ((IScopeSetRelease)host).ReleaseAsync(active, token);
             releases.Enqueue(active.Select(scope => scope.Scope).Order().ToArray());
+            return freed;
         }
 
         public async ValueTask<IScopeActivation?> ActivateAsync(int scope, CancellationToken token)

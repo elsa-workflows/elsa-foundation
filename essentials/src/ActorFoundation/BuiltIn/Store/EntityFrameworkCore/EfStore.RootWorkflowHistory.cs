@@ -5,12 +5,12 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const int WorkflowHistoryVersion = 1;
+    private static int WorkflowHistoryVersion(KernelDb db) => db.UsesRootInlinePromotion ? 2 : 1;
 
     internal sealed record RootWorkflowHistoryItem(string Reference, InstanceStatus Status, string? Definition, long UpdatedAt);
     internal sealed record RootWorkflowHistoryPage(IReadOnlyList<RootWorkflowHistoryItem> Items, long AsOf);
     private sealed record RootWorkflowHistoryRow(string? Reference, int? Status, string? Header, long? UpdatedAt,
-        int? Version, bool TriggerEnabled, int? StoreSchema, int? MessageProtocol, int? JournalCodec, long AsOf);
+        int? Version, bool TriggerEnabled, int? StoreSchema, int? MessageProtocol, int? JournalCodec, string? DefinitionStamp, long AsOf);
 
     internal async Task InstallRootWorkflowHistoryAsync(CancellationToken token = default)
     {
@@ -20,39 +20,32 @@ public sealed partial class EfStore
         if (!db.SupportsRootWorkflowHistory)
             throw new StoreFormatException("This store profile does not carry workflow history.");
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        await RequireStoreVersionsAsync(db, token, FormatLock.Shared);
+        // The install changes definitions of an established store, so it excludes pinned operations as a migration does.
+        await RequireStoreVersionsAsync(db, token, db.Database.IsNpgsql() ? FormatLock.Exclusive : FormatLock.Shared);
+        await InstallRootWorkflowHistoryUnderFormatFenceAsync(db, token);
+        if (db.Database.IsNpgsql()) await StoreFormatLock.IncrementGenerationAsync(db, token);
+        await transaction.CommitAsync(token);
+    }
+
+    internal static async Task InstallRootWorkflowHistoryUnderFormatFenceAsync(KernelDb db, CancellationToken token)
+    {
         await RequirePreviewInstallSchemaAsync(db, token);
         await db.Database.ExecuteSqlRawAsync("""
             SELECT pg_advisory_xact_lock(48602345, 1);
             CREATE TABLE IF NOT EXISTS "FoundationWorkflowHistoryFormat" (
                 "Singleton" boolean PRIMARY KEY CHECK ("Singleton"), "Version" integer NOT NULL);
             """, token);
-        var versions = await db.Database.SqlQueryRaw<int>("""
-            SELECT "Version" AS "Value" FROM "FoundationWorkflowHistoryFormat" WHERE "Singleton"
-            """).ToListAsync(token);
-        var installed = versions.Count == 1;
-        if (installed) RequireHistoryVersion(versions[0]);
-        // History reads the actor's own list row, so it requires the projector of this profile and not the Park metadata.
-        var projection = ActorListProjection.Of(db);
-        var required = installed ? projection.WorkflowHistoryTriggers : projection.SourceTriggers;
-        if (!await db.Database.SqlQuery<bool>($"""
-            SELECT to_regclass('"FoundationActorList"') IS NOT NULL
-                AND (NOT {installed} OR to_regclass('"FoundationWorkflowHistory"') IS NOT NULL)
-                AND EXISTS (
-                    SELECT 1 FROM pg_catalog.pg_trigger source
-                    JOIN pg_catalog.pg_class relation ON relation.oid = source.tgrelid
-                    JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
-                        AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
-                    WHERE source.tgrelid = to_regclass('"Instances"')
-                        AND source.tgname::text = ANY({required}) AND source.tgenabled IN ('O', 'A')
-                    GROUP BY source.tgrelid HAVING count(*) = {required.Length}
-                ) AS "Value"
-            """).SingleAsync(token))
-            throw new StoreFormatException("The installed workflow history source or one of its projection triggers is incomplete.");
-        if (!installed)
+        var version = await ReadWorkflowHistoryVersionAsync(db, token);
+        var projectionVersion = WorkflowHistoryVersion(db);
+        if (version is { } installedVersion)
+            await VerifyRootWorkflowHistoryAsync(db, installedVersion, token);
+        else
+            await RequireRootWorkflowHistorySourceAsync(db, installed: false, token);
+        if (version is null)
         {
             // Hold the same root installation lock and publish the format, table and trigger together.
             // Legacy roots have no update time until a qualified checkpoint is observed.
+            var firstRevision = db.UsesRootInlinePromotion ? """birth."FirstRevision" """ : "1 ";
             await db.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE "FoundationWorkflowHistory" (
                     "Tenant" text COLLATE "C" NOT NULL, "Reference" text COLLATE "C" NOT NULL,
@@ -62,7 +55,7 @@ public sealed partial class EfStore
                     ON "FoundationWorkflowHistory" ("Tenant", "UpdatedAt" DESC, "Reference");
                 CREATE FUNCTION kernel_project_root_workflow_history_v1() RETURNS trigger LANGUAGE plpgsql AS $fn$
                 BEGIN
-                    PERFORM 1 FROM "FoundationWorkflowHistoryFormat" WHERE "Singleton" AND "Version" = 1 FOR SHARE;
+                    PERFORM 1 FROM "FoundationWorkflowHistoryFormat" WHERE "Singleton" AND "Version" = /*version*/ FOR SHARE;
                     IF NOT FOUND THEN
                         RAISE EXCEPTION 'Unsupported workflow history projection version' USING ERRCODE = '55000';
                     END IF;
@@ -73,7 +66,7 @@ public sealed partial class EfStore
                     FROM "FoundationRootBirths" birth
                     WHERE birth."Tenant" = NEW."FoundationTenant" AND birth."Reference" = NEW."FoundationReference"
                         AND birth."Actor" = NEW."Id" AND birth."Partition" = NEW."Partition" AND birth."Creation" = 1
-                        AND (OLD."FoundationReference" IS NULL AND NEW."Revision" = 1 OR
+                        AND (OLD."FoundationReference" IS NULL AND NEW."Revision" = /*first-revision*/OR
                             OLD."FoundationReference" = NEW."FoundationReference" AND NEW."Revision" = OLD."Revision" + 1
                             AND NEW."FoundationWriteRevision" = NEW."Revision")
                     ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Revision" = excluded."Revision", "UpdatedAt" = excluded."UpdatedAt"
@@ -90,20 +83,87 @@ public sealed partial class EfStore
                     OLD."FoundationReference" IS DISTINCT FROM NEW."FoundationReference" OR
                     OLD."Revision" IS DISTINCT FROM NEW."Revision"))
                 EXECUTE FUNCTION kernel_project_root_workflow_history_v1();
-                INSERT INTO "FoundationWorkflowHistoryFormat" ("Singleton", "Version") VALUES (true, 1);
-                """, token);
+                INSERT INTO "FoundationWorkflowHistoryFormat" ("Singleton", "Version") VALUES (true, /*version*/);
+                """.Replace("/*version*/", projectionVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                .Replace("/*first-revision*/", firstRevision, StringComparison.Ordinal), token);
+            if (db.UsesRootTerminalOutput)
+                await db.Database.ExecuteSqlRawAsync(PostgresRootTerminalOutputDefinition, token);
+            if (db.UsesRootSequencedJournal)
+                await db.Database.ExecuteSqlRawAsync(PostgresSequencedJournal, token);
+            if (db.UsesRootPlayback)
+                await db.Database.ExecuteSqlRawAsync(PostgresPlaybackDefinitions(db.UsesRootPlaybackDescendants), token);
         }
-        await transaction.CommitAsync(token);
+    }
+
+    internal static async Task<bool> VerifyInstalledShippedRootAsync(KernelDb db, CancellationToken token)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await LockCompatibleStoreFormatAsync(db, token);
+        if (!await db.Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('"FoundationWorkflowHistoryFormat"') IS NOT NULL AS "Value"
+            """).SingleAsync(token)) return false;
+
+        await RequirePreviewInstallSchemaAsync(db, token);
+        var version = await ReadWorkflowHistoryVersionAsync(db, token)
+            ?? throw new StoreFormatException("The shipped workflow history format marker is missing.");
+        await VerifyRootWorkflowHistoryAsync(db, version, token, verifyActorList: true);
+        await PostgresRootAdmission.VerifyInstalledShippedRootAsync(db, token);
+        // The catalog comparisons rendered transient definitions. Leave the installed store untouched.
+        await transaction.RollbackAsync(token);
+        await PostgresRootAdmission.RequirePublicEventHostAsync(db, db.PublicEventHost, token);
+        return true;
+    }
+
+    private static Task<int?> ReadWorkflowHistoryVersionAsync(KernelDb db, CancellationToken token) =>
+        db.Database.SqlQueryRaw<int?>("""
+            SELECT "Version" AS "Value" FROM "FoundationWorkflowHistoryFormat" WHERE "Singleton"
+            """).SingleOrDefaultAsync(token);
+
+    private static async Task VerifyRootWorkflowHistoryAsync(KernelDb db, int version, CancellationToken token, bool verifyActorList = false)
+    {
+        RequireHistoryVersion(version, WorkflowHistoryVersion(db));
+        await RequireRootWorkflowHistorySourceAsync(db, installed: true, token, verifyActorList);
+        if (db.UsesRootTerminalOutput) await RequirePostgresRootTerminalOutputSchemaAsync(db, token);
+        if (db.UsesRootSequencedJournal) await RequirePostgresSequencedJournalAsync(db, token);
+        if (db.UsesRootPlayback) await RequirePostgresPlaybackAsync(db, token);
+    }
+
+    private static async Task RequireRootWorkflowHistorySourceAsync(KernelDb db, bool installed, CancellationToken token,
+        bool verifyActorList = false)
+    {
+        // A replica also reads Park metadata through the actor list. History's own install only requires its projector.
+        var projection = ActorListProjection.Of(db);
+        var required = installed ? projection.WorkflowHistoryTriggers : projection.SourceTriggers;
+        if (verifyActorList) required = required.Union(projection.ListTriggers).ToArray();
+        if (!await db.Database.SqlQuery<bool>($"""
+            SELECT to_regclass('"FoundationActorList"') IS NOT NULL
+                AND (NOT {installed} OR to_regclass('"FoundationWorkflowHistory"') IS NOT NULL)
+                AND EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_trigger source
+                    JOIN pg_catalog.pg_class relation ON relation.oid = source.tgrelid
+                    JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
+                        AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
+                    WHERE source.tgrelid = to_regclass('"Instances"')
+                        AND source.tgname::text = ANY({required}) AND source.tgenabled IN ('O', 'A')
+                    GROUP BY source.tgrelid HAVING count(*) = {required.Length}
+                ) AS "Value"
+            """).SingleAsync(token))
+            throw new StoreFormatException("The installed workflow history source or one of its projection triggers is incomplete.");
     }
 
     internal async Task<RootWorkflowHistoryPage> ReadRootWorkflowHistoryAsync(string tenant, string type, string? definition,
         int? status, long? from, long? to, long? afterTime, string? afterRef, int limit, CancellationToken token)
     {
-        if (!postgres || Engine is not null) throw new NotSupportedException("Qualified workflow history requires PostgreSQL.");
+        if (Engine is not null) throw new NotSupportedException("Qualified workflow history requires the local store.");
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
         await using var db = create();
+        if (!postgres && db.UsesSqliteRootRuntime)
+            return await ReadSqliteRootWorkflowHistoryAsync(db, tenant, type, definition, status, from, to, afterTime, afterRef, limit, token);
+        if (!postgres) throw new NotSupportedException("Qualified workflow history requires PostgreSQL or a shipped SQLite root store.");
         if (!db.SupportsRootWorkflowHistory)
             throw new StoreFormatException("This store profile does not carry workflow history.");
         var expected = db.RequiredFormat;
+        var projectionVersion = WorkflowHistoryVersion(db);
         var projection = ActorListProjection.Of(db);
         var triggers = projection.WorkflowHistoryTriggers;
         // On a qualified list the reader binds the list, the marker and the history format to the history table's schema,
@@ -115,7 +175,7 @@ public sealed partial class EfStore
         List<RootWorkflowHistoryRow> rows;
         try
         {
-            rows = await db.Database.SqlQuery<RootWorkflowHistoryRow>($"""
+            rows = await db.Database.SqlQuery<RootWorkflowHistoryRow>(StoreDefinitionsRevision.AddPostgresStamp($"""
                 WITH kernel AS (
                     SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
                 ), format AS (
@@ -142,7 +202,7 @@ public sealed partial class EfStore
                     SELECT l."Reference", l."Status", l."Header", h."UpdatedAt"
                     FROM "FoundationWorkflowHistory" h JOIN "FoundationActorList" l USING ("Tenant", "Reference")
                     WHERE h."Tenant" = {tenant} AND (SELECT "TriggerEnabled" FROM readiness)
-                        AND EXISTS (SELECT 1 FROM format WHERE "Version" = {WorkflowHistoryVersion})
+                        AND EXISTS (SELECT 1 FROM format WHERE "Version" = {projectionVersion})
                         AND EXISTS (SELECT 1 FROM kernel WHERE "StoreSchema" = {expected.StoreSchema}
                             AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
                         AND l."Type" = {encodedType}::jsonb
@@ -155,23 +215,20 @@ public sealed partial class EfStore
                             h."UpdatedAt" = {afterTime} AND h."Reference" > {afterRef})
                     ORDER BY h."UpdatedAt" DESC, h."Reference" LIMIT {limit}
                 )
-                SELECT page.*, kernel.*, (SELECT "Version" FROM format) AS "Version",
+                SELECT page.*, kernel.*, /*definitions-stamp*/ AS "DefinitionStamp", (SELECT "Version" FROM format) AS "Version",
                     (SELECT "TriggerEnabled" FROM readiness) AS "TriggerEnabled",
                     floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
                 FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN kernel ON true
                 ORDER BY page."UpdatedAt" DESC, page."Reference" COLLATE "C"
-                """).ToListAsync(token);
+                """)).ToListAsync(token);
         }
         catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedFunction)
         {
             throw new StoreFormatException("The qualified workflow history projection is missing.", error);
         }
         var first = rows[0];
-        if (first.StoreSchema is not { } schema || first.MessageProtocol is not { } protocol || first.JournalCodec is not { } codec)
-            throw new StoreFormatException("The kernel store version marker is missing.");
-        var stored = new StoreFormat(schema, protocol, codec);
-        if (stored != expected) throw new StoreFormatException($"Unsupported kernel store versions. Stored {stored}. This build reads {expected}.");
-        RequireHistoryVersion(first.Version);
+        RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
+        RequireHistoryVersion(first.Version, projectionVersion);
         if (!first.TriggerEnabled) throw new StoreFormatException("The workflow history source or one of its projection triggers is missing or disabled.");
         var items = rows.Where(row => row.Reference is not null).Select(row =>
         {
@@ -181,9 +238,9 @@ public sealed partial class EfStore
         return new(items, first.AsOf);
     }
 
-    private static void RequireHistoryVersion(int? version)
+    private static void RequireHistoryVersion(int? version, int expected)
     {
-        if (version != WorkflowHistoryVersion)
-            throw new StoreFormatException($"Unsupported workflow history projection version. Stored {version?.ToString() ?? "missing"}. This build reads {WorkflowHistoryVersion}.");
+        if (version != expected)
+            throw new StoreFormatException($"Unsupported workflow history projection version. Stored {version?.ToString() ?? "missing"}. This build reads {expected}.");
     }
 }

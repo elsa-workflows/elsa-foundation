@@ -23,7 +23,7 @@ internal static class StructuredMigration
     {
         if (!state.Started || state.Mode is not (Modes.Balanced or Modes.Durable) ||
             (state.Frames.Count == 0 && state.Agenda.Count == 0) ||
-            state.Waits.Values.Any(wait => wait.Kind == "job" || !state.Frames.ContainsKey(wait.Frame)) ||
+            state.Waits.Values.Any(wait => wait.Kind is "job" or NativeUserTaskWaits.Kind || !state.Frames.ContainsKey(wait.Frame)) ||
             state.InterventionEnabled || state.CheckpointControl || state.Inboxes is { Count: > 0 })
             return StructuredMigrationFinding.UnsupportedCheckpoint;
 
@@ -134,6 +134,7 @@ internal static class StructuredMigration
 
     private static bool SameAuthoredNode(Node before, Node after) =>
         before.Slot == after.Slot && before.JobTimeout == after.JobTimeout &&
+        before.OutputAssignment == after.OutputAssignment &&
         SameEntries(before.Inputs, after.Inputs, SameBinding) &&
         SameEntries(before.Captures, after.Captures, StringComparer.Ordinal.Equals) &&
         before.Connections.SequenceEqual(after.Connections) &&
@@ -148,6 +149,9 @@ internal static class StructuredMigration
             (VariableBinding left, VariableBinding right) => left == right,
             (ResultBinding left, ResultBinding right) => left == right,
             (ExpressionBinding left, ExpressionBinding right) => left == right,
+            (InstanceBinding left, InstanceBinding right) => left == right,
+            (HostExpressionBinding left, HostExpressionBinding right) => JsonNode.DeepEquals(
+                NativeRecoveryMaterial.DescribeBinding(left), NativeRecoveryMaterial.DescribeBinding(right)),
             _ => false,
         };
 

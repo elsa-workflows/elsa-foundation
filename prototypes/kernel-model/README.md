@@ -307,6 +307,10 @@ the ticket, timer, checkpoint and waiting journal row.
 
 ### Workbench opt-in
 
+This section documents the retired mixed-preview host. Run its commands from the historical
+checkout with the matching Workbench and Native runner. See the
+[Workbench compatibility notes](../../docs/docker.md#workbench-mixed-preview-compatibility).
+
 Run from the repository root with Docker available:
 
 ```bash
@@ -345,6 +349,51 @@ job of its type per generated root. The timed host uses message protocol 18. The
 timed qualification keeps its own protocol 9. Provision a dedicated database for each format. Workbench
 checks the installed format before registering an owner. Run one Workbench process at a time against
 the preview database. Existing workflow and Studio endpoints still use their current runtime.
+
+Set `Elsa__CorePreview__Publications=true`, beside `Elsa__CorePreview__Enabled=true`, to run the default shell's
+publications on the kernel (K10). Before its node starts, the Workbench installs the shipped format in an empty database
+(`PostgresPreviewHosting.InstallShippedAsync`), completes a first install that was cut short, and refuses any other
+database, naming what it holds, with the advice to recreate it empty. The one switch composes both sides. It is the
+release profile: the preview database runs
+on the shipped format 25 (operators, Native jobs with timed settlement, held replies, Park opening and inspection, and
+workflow history), and `NativeJobs` and `TimedNativeJobs` stay off. A database created on an earlier preview format (2, 6
+or 18) is refused and recreated, not migrated. The host shares one `KernelServing` between the
+preview node, which runs the registry it serves into, and the default shell. The default shell enables the
+`WorkflowsRuntimeKernel` feature, which replaces its default activation coordinator and trigger extractor with the
+kernel's and leaves out the old core's HTTP route table; the Workbench logs once at startup that it composed the feature.
+Before the node runs a turn, the default shell serves every slot its publications left active. An instance started on a
+version no slot serves any more loads that version from the default shell's executable store at its next turn. Studio's
+toolbox in the default shell hides the activities the kernel does not run (`kernel-unsupported`). The HTTP edge, and
+the limits that stand, each with its own slice coming:
+
+- **Runs list.** Studio's Runs page lists the kernel's runs (`WorkflowsRuntimeKernelApi`, composed into the kernel
+  shell): those of the bound tenant (`Elsa:CorePreview:Tenant`, `default` when unset, the seeded administrator's), with
+  their status, workflow, start and end. Old-core runs, Studio's test runs among them, are not listed there. Preview
+  limit: each request reads all of the tenant's runs. Run details and the activity timeline still read the old core.
+- **HTTP edge.** A published workflow's HTTP endpoint is served on the kernel at `Elsa:CorePreview:HttpBasePath`
+  (default `/workflows/http`, the address Studio shows; the Workbench does not start when it differs from the default
+  shell's HTTP base path), within `Elsa:CorePreview:HttpTimeout` (default 30 s; past it the caller gets 504 and the
+  workflow runs on), in the tenant `Elsa:CorePreview:Tenant` (when unset, `Elsa:CorePreview:ReadsTenant`, else `default`; the
+  Embedded foundation binds one tenant per process, so two different values are refused). The route is matched before the body is read; a body over
+  `Elsa:CorePreview:HttpMaxRequestBodyBytes` (default 1 MiB) gets 413, a text body reaches the workflow as its string, a
+  body that is neither JSON nor text gets 415, an over-long query 414 and over-long headers 431. Only start routes are
+  served there, so a publish with an HTTP Endpoint that waits (anywhere but where the workflow begins, or with its
+  start-a-workflow option off) is refused (`definition_unsupported`). The old
+  core's standalone HTTP triggers still serve under the same base path, ahead of the edge. Studio's HTTP test run
+  (`/workflows/test-runs`) still runs on the old core (slice 8). `Elsa:CorePreview:HttpProbe` serves probes at
+  `{base}/core-preview/probe` and `{base}/core-preview/echo` for the Workbench check.
+- **No schedule actor, timers, child workflows or self-sends on format 25 yet.** The Workbench says so in its
+  `KernelHostCapabilities`, so a publish with a Timer or Cron, a Delay or a Dispatch Workflow is refused where it is
+  mapped (`definition_unsupported`), naming the node and what to change. Without self-sends the Native model does not
+  split a burst at the activity cap: it runs on to the next wait, bounded by the state and history size limits and by
+  10,000 activities (with a 30 s backstop that keeps a turn from holding its node), past which the workflow faults with `native.burst.limit` (`pg-held-callers` finishes a ForEach
+  over 1,200 items and faults a `While(true)` on format 25).
+- **A Faulted end commits on format 25** (profiles 9, 18 and 25): its held callers get the Faulted end, and a job issued
+  in the same turn is dropped. A timed job still registered at any end, a cancelled one included, is settled in the
+  terminal commit. On profiles 2, 6, 10 and 17 a Faulted end still stalls the node, as before.
+
+Run `PG_PREVIEW_PROFILE=publications bash tools/ci/actor-foundation/check-workbench-core-preview.sh Release` to check
+that a Workbench with publications on serves its default shell on the kernel.
 
 Set `Elsa__CorePreview__ReadsTenant` to the preview's Embedded tenant id to expose
 `GET /runtime/core-preview/workflows/instances`. Workbench requires both workflow runtime read
@@ -417,7 +466,27 @@ The Embedded preview composes `IIngress` through `EfStore.OpenPreviewRootIngress
 A trusted host supplies a bound scope, the actor type and the receipt retention window. The provider accepts
 durable starts for that type and ordinary direct input to exact roots. Opening the adapter checks the
 installed schema. Each admission holds the shared store-format lock in its write transaction.
-A PostgreSQL batch first locks the marker and then reads the issuer or exact root in one round trip. The ordinary adapter refuses privileged controls. Held requests and event-based starts fall outside
+A PostgreSQL batch first takes that lock and then reads the issuer or exact root in one round trip.
+On the profiles that pin their source, the lock is a transaction-level advisory lock keyed from the marker table: a pinned
+operation at READ COMMITTED holds its shared form and no row lock, so a read takes no transaction id. A migration, `InstallPreviewRootSchemaAsync`
+and the workflow-history installer hold its exclusive form and still lock the marker rows `FOR UPDATE`,
+because an operation at REPEATABLE READ or SERIALIZABLE and a node of an earlier build keep the shared row locks. Each of them
+also increments the format generation, a row of its own in the marker table that every pinned operation reads.
+Run a migration with a build at least as new as every running node: an earlier build's migration takes the row locks only,
+so it and a READ COMMITTED operation of this build do not wait for each other.
+
+A pinned operation no longer locks the source tables or proves their catalog definitions in its own transaction. Its
+process takes that proof (table locks, schedule lineage, sequenced journal, Playback, indexes, foreign keys, trigger
+bodies) in its first pinned transaction, when the shipped host starts, at every heartbeat and take, when the marker table,
+its schema or the format generation differs from what it proved, after a SQLSTATE class 42 error on a kernel command,
+and when its proof is older than one second (`PostgresProvedSources`): one transaction then proves again, and past two
+seconds every transaction does. The last case covers a host without a node lease. Only an operation that holds the
+advisory lock relies on the kept proof; one at REPEATABLE READ or SERIALIZABLE proves in its own transaction as before. Each pinned operation still reads the format
+triple and the definitions revision, pins `search_path` to the marker's schema and compares the marker table and schema
+OIDs with the proved ones. DDL done outside the migrator is therefore found by the next proof or by the first error it
+causes, where it was refused by the next transaction (owner decision of 1 December 2026,
+[decisions](../../docs/architecture/decisions.md)). The statement-level source guards, the status read's own checks, the
+row triggers and the Playback validator are as before. The ordinary adapter refuses privileged controls. Held requests and event-based starts fall outside
 this adapter's scope.
 
 For a format-refusal check, run the Native `pg-core-preview birth` phase in a fresh disposable database,
@@ -958,6 +1027,7 @@ $SIM --contract-jobs --seed 1 --flaw JobPoisonAsError
 $SIM --contract-jobs --seed 1 --tree-stall           # an uncooperative job keeps the trial gate held
 $SIM --job-trial-check                               # counted withdrawal, cancellation and lost-ack boundaries
 $SIM --lease-check                                   # deterministic late-ack, scheduler and takeover witness (LEASE.md)
+$SIM --host-job-drain-check                          # entered job cleanup, persistence, restart and shutdown cancellation
 dotnet run -c Release --project ../../essentials/tests/Workflows/Runtime/Native/Migration/Run -- --retention-pass-check
 $SIM --public-owner-check                            # FC-1 per-owner serialization and fenced takeover
 $SIM --public-owner-check --flaw IgnoreLeaseDeadline,CommitDespiteFence

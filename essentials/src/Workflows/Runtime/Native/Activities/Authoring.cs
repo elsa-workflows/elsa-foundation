@@ -9,6 +9,28 @@ namespace Kernel.Native;
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class InputAttribute : Attribute;
 
+/// <summary>
+/// The activity has no effect outside the workflow's own state other than console output, never waits, and completes in
+/// the burst that starts it, once its children have completed. A workflow made only of such activities with literal
+/// inputs ends in its first burst with nothing sent, and running that burst twice is harmless. A host may therefore run
+/// it before the run is recorded. Do not mark an activity that sends, publishes, calls out, schedules, loops or waits.
+/// This is narrower than <c>SideEffectProfile.ReplaySafe</c> on a designed activity, which also covers loops and
+/// branching and says nothing about waiting or about ending in one burst.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class EffectFreeAttribute : Attribute;
+
+/// <summary>
+/// The activity waits on a timer of the workflow itself and does nothing else: it suspends on a
+/// <c>TimerTrigger</c>, which becomes a message to the workflow with a due time, and completes when that message
+/// arrives. A first burst that reaches it ends there, and the timer is a row of the commit that records the burst. A
+/// host may therefore run such a burst before the run is recorded, as for <see cref="EffectFreeAttribute"/>, when it
+/// commits the burst with its timer before it answers. Do not mark an activity that waits on anything else (an event,
+/// a job, a child, a schedule that fires again) or that does more than wait.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class TimerWaitAttribute : Attribute;
+
 /// <summary>Elsa 4's background placement: the leaf runs as a background job (the kernel's <c>StartJob</c>), not inside the turn.</summary>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class BackgroundAttribute : Attribute
@@ -87,7 +109,10 @@ public abstract record Trigger;
 public sealed record EventTrigger(string Name) : Trigger;                                 // a subscription
 public sealed record TimerTrigger(long Milliseconds) : Trigger;                           // a message to self with a due time
 public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger;  // a child start and its child-finished
-public sealed record HttpTrigger(string Method, string Path, bool Resolved = false) : Trigger;                   // a subscription on the route
+public sealed record HttpTrigger(string Method, string Path, bool Resolved = false) : Trigger
+{
+    internal string? CanonicalTemplate { get; init; }
+}
 
 /// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
 public abstract record Effect;
@@ -146,8 +171,10 @@ public class ActivityContext
         => (Instance, FrameId, NodeId, Attempt, CancellationToken, OperationKey, RecoverySource, IterationPath, EffectKey) =
             (instance, frame, node, attempt, cancellationToken, operationKey ?? frame, recoverySource, iterationPath, effectKey);
 
+    internal string? JobTenant { get; init; }
     internal string OperationKey { get; }
     internal string? RecoverySource { get; }
+    internal TextWriter? ConsoleOutput { get; init; }
     public ActorRef Instance { get; }
     public string FrameId { get; }
     public string NodeId { get; }
@@ -174,6 +201,9 @@ public class ActivityContext
 
     /// <summary>The host's script engine, for <see cref="RunJavaScript"/>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
+
+    internal INativeDecisions? Decisions { get; init; }
+    internal NativeDecisionSource? ExactDecisionSource { get; init; }
 }
 
 /// <summary>
@@ -214,6 +244,15 @@ public sealed class NativeHttpOptions
 
     /// <summary>The credential headers for a Connection name, resolved when the job runs.</summary>
     public Func<string, CancellationToken, ValueTask<IReadOnlyDictionary<string, string>>>? Connection { get; init; }
+
+    /// <summary>Applies a bound Connection to the outgoing request in the current job's admitted tenant.</summary>
+    public Func<HttpRequestMessage, string, string?, string, CancellationToken, ValueTask<INativeHttpConnectionMask?>>? ApplyConnection { get; init; }
+}
+
+/// <summary>Masks credential material from the resulting durable activity data for one HTTP attempt.</summary>
+public interface INativeHttpConnectionMask : IDisposable
+{
+    string Mask(string value);
 }
 
 public sealed class StartContext<TTrigger> : ActivityContext

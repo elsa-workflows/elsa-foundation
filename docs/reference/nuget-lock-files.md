@@ -25,6 +25,9 @@ with its version and content hash, and every project its references reach. Two t
    dotnet restore Elsa.Server.slnx
    ```
 
+   For a Studio-only project with a committed lock file, restore its project directly or use
+   `dotnet restore studio/Elsa.Studio.slnx`.
+
    Not `--locked-mode`, which refuses to write, and not `-p:CustomBeforeDirectoryBuildProps` (see
    [Computed versions](#computed-versions)). NuGet rewrites every lock file the change reaches and leaves the others
    untouched.
@@ -58,8 +61,10 @@ with no lock file does not fail: NuGet writes one and carries on, unlocked. So
 `essentials/tests/Architecture/Tests/NuGetLockFileTests.cs` fails for any project in `Elsa.Server.slnx` without a committed
 lock file beside it, for two projects sharing a directory (and so one lock file), and for a committed lock file with no
 project beside it. The same rule covers prototype projects listed in `Elsa.Server.slnx`.
-Other prototype projects use their prototype's build and package configuration and may commit a lock file beside
-their `.csproj` for reproducible standalone restores. An orphan lock file under `prototypes/` still fails.
+Projects listed only in `studio/Elsa.Studio.slnx` may commit a lock file without joining the server solution.
+The guard still requires lock files for server solution projects. Other prototype projects use their prototype's build
+and package configuration and may commit a lock file beside their `.csproj` for reproducible standalone restores.
+An orphan lock file still fails.
 
 ### Reconciling framework package pruning
 
@@ -87,7 +92,7 @@ exclusion or the installed SDK's pruning catalog.
   implies it), or because the command carries `-p:RestoreLockedMode=true` itself: `dotnet run --project
   tools/maps/Elsa.Maps.Generator` and `dotnet build tools/versioning/Elsa.Versioning.Publisher`, the tool projects a
   workflow builds and runs with no separate restore step, restore themselves locked against their own committed lock
-  file this way. `WorkflowRestoreLockTests` (`Essentials/tests/Architecture`) scans every workflow for one of these
+  file this way. `WorkflowRestoreLockTests` (`essentials/tests/Architecture`) scans every workflow for one of these
   four markers on the same command and fails on a new step that restores unlocked.
 - Local restores are not locked, so the restore after a change is what updates the lock files.
 - **The one place CI does not restore locked**: Elsa.Workbench's Dockerfile restores its RID-specific ReadyToRun
@@ -140,5 +145,5 @@ first commit of the lock files.
   ([Pinning and integrity](../host-feeds/pinning-and-closures.md#pinning-and-integrity)).
 - **Repository-local .NET tools.** `dotnet tool restore` reads `.config/dotnet-tools.json`, which pins each tool's version
   and has no lock file.
-- **Projects outside `Elsa.Server.slnx`**, such as the repros under `docs/reports/repros/`. Restoring one writes a lock
-  file, which stays uncommitted, except under `prototypes/`, whose lock files are committed (see the guard above).
+- **Projects listed in neither solution**, such as the repros under `docs/reports/repros/`. A lock file generated
+  by restoring one stays uncommitted, except for standalone prototypes covered by the rule above.
