@@ -77,6 +77,12 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
             protect, DeduplicationWindow, token, _additionalScope, _allowAdditionalWriteFreeCompletion, AtomicPrimaryProtection);
     }
 
+    /// <summary>How many instances the attached owners keep in memory, together. A diagnostic; see <see cref="Worker.Resident"/>.</summary>
+    public int ResidentActors
+    {
+        get { lock (_gate) return _owners.Sum(owner => owner.Worker.Resident); }
+    }
+
     internal void Attach(EfStore store, Worker worker, Action<Kernel.Runtime.InstanceRef> wake, HeldRootRequests? replies = null)
     {
         lock (_gate)

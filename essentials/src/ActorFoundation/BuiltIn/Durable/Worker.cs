@@ -23,8 +23,21 @@ public sealed record WorkerOptions
     public IReadOnlyDictionary<string, int>? TenantTurnWeights { get; init; }
     internal BacklogOptions? Backlog { get; init; }
 
-    /// <summary>How many idle instances are kept in memory. Above it the least recently used are dropped, and loaded by key again when a message comes.</summary>
-    public int MaxInstances { get; init; } = int.MaxValue;
+    /// <summary>
+    /// How many idle instances are kept in memory, per Worker. Above it the least recently used are dropped, and loaded by
+    /// key again when a message comes. It saves a read of the row when a waiting instance gets its next message (a timer,
+    /// an event, a reply). 4,096 instances is a few tens of megabytes.
+    /// </summary>
+    public int MaxInstances { get; init; } = 4096;
+
+    /// <summary>
+    /// How many idle instances that have ended are kept in memory, per Worker, within <see cref="MaxInstances"/>. An
+    /// instance counts once its last commit has landed and nothing waits on it (no input, no caller). Above it
+    /// the ones that ended longest ago are dropped. An ended instance's row is final, so keeping it only answers a message
+    /// that comes shortly after the end (a late input, a duplicate start, a job or publication settling its last step)
+    /// without a read. This bound is what keeps a host's memory flat whatever the number of runs.
+    /// </summary>
+    public int MaxEndedInstances { get; init; } = 256;
 
     /// <summary>
     /// Decision 4: how long an Ephemeral instance may wait in memory, unwritten, for its own short timers and jobs, when
@@ -295,6 +308,13 @@ public sealed class Worker : IScopeActivation, ITurnServices
     }
     public bool Owns => _held.Count != 0;
     public long Evicted { get; private set; }
+
+    /// <summary>
+    /// How many instances this Worker keeps in memory: running and waiting ones, the ended ones it keeps
+    /// (<see cref="WorkerOptions.MaxEndedInstances"/>), and ended ones whose commit, callers or reload are still in flight.
+    /// A diagnostic, read without the Worker's turn, so it can be one off while the Worker changes it.
+    /// </summary>
+    public int Resident => _slots.Count;
     public int Idle => _slots.Values.Count(s => s.Loaded && !s.Busy && s.Inbox.Count == 0 && s.Replies.Count == 0);    // for tests
     internal int InboxCountOf(string instance) => _slots.TryGetValue(Canonical(instance), out var slot) ? slot.Inbox.Count : 0;    // for tests
 
@@ -4177,6 +4197,13 @@ public sealed class Worker : IScopeActivation, ITurnServices
     private bool Evictable(Slot slot) => slot.Loaded && (!slot.Busy || Has(Flaw.EvictBusy)) && slot.Inbox.Count == 0 && slot.Replies.Count == 0 && !slot.Unwritten && !slot.DetachedAuthoredTurn;
 
     /// <summary>
+    /// Ended: its committed row has a final status, or is a retired predecessor. Its row changes no more, so it is the first
+    /// to go: above <see cref="WorkerOptions.MaxEndedInstances"/> the ones that ended longest ago are dropped, whatever
+    /// room <see cref="WorkerOptions.MaxInstances"/> leaves.
+    /// </summary>
+    private static bool Ended(Slot slot) => slot.Row is { } row && (row.Retired || row.Status != InstanceStatus.Running);
+
+    /// <summary>
     /// Decision 6: a caller's reply address expires at its deadline (the route's timeout). The owner then forgets it, so
     /// it no longer keeps the instance in memory, and sends it nothing more; the caller has had its timeout.
     /// </summary>
@@ -4191,6 +4218,16 @@ public sealed class Worker : IScopeActivation, ITurnServices
     {
         Unpin();
         var idle = _slots.Where(s => Evictable(s.Value)).ToList();
+        var ended = idle.Where(s => Ended(s.Value)).ToList();
+        if (ended.Count > _options.MaxEndedInstances)
+        {
+            foreach (var (id, _) in ended.OrderBy(s => s.Value.Used).Take(ended.Count - _options.MaxEndedInstances).ToList())
+            {
+                RemoveSlot(id);
+                Evicted++;
+            }
+            idle = _slots.Where(s => Evictable(s.Value)).ToList();
+        }
         foreach (var (id, _) in idle.OrderBy(s => s.Value.Used).Take(idle.Count - _options.MaxInstances).ToList())
         {
             RemoveSlot(id);

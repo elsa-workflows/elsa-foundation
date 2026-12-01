@@ -254,6 +254,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     public ValueTask<IIngress> IngressAsync(CancellationToken token) => ValueTask.FromResult(Foundation.Ingress);
 
+    // The instances the local owners keep in memory, for the host tests. Only the owners of first-turn starts are counted.
+    internal int ResidentActors => Volatile.Read(ref _publishedInlineStarts)?.Requests.ResidentActors ?? 0;
+
     public ValueTask<Admission> StartPublishedAsync(string operationId, StartSpec start, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
