@@ -654,15 +654,47 @@ internal static class PostgresShippedFormatChecks
         {
             var settings = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(new NpgsqlConnectionStringBuilder(connection)
                 { SearchPath = "pin_swap" }.ConnectionString).Options;
+
+            // A migration that waits for its lock while the schema is swapped holds the lock of the table that left. It
+            // must not go on against the table that took the name: that one's operations are not excluded by its lock.
+            await using (var working = PostgresPreviewHosting.CreateShippedContext(settings))
+            await using (var migrating = PostgresPreviewHosting.CreateShippedContext(settings))
+            await using (var migration = await migrating.Database.BeginTransactionAsync(token))
+            {
+                Task locking;
+                await using (var held = await EfStore.BeginPinnedRootOperationAsync(working, token))
+                {
+                    locking = EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
+                    var (waitingPid, blockerPid) = (((NpgsqlConnection)migrating.Database.GetDbConnection()).ProcessID,
+                        ((NpgsqlConnection)working.Database.GetDbConnection()).ProcessID);
+                    while (!locking.IsCompleted && !await observer.Database.SqlQuery<bool>(
+                        $"""SELECT {blockerPid} = ANY(pg_catalog.pg_blocking_pids({waitingPid})) AS "Value" """).SingleAsync(token))
+                        await Task.Delay(20, token);
+                    Require(!locking.IsCompleted, "the migration waits for the pinned operation of the store it resolved");
+                    await observer.Database.ExecuteSqlRawAsync(SwapNamespaceSql, token);
+                    await held!.CommitAsync(token);
+                }
+                try
+                {
+                    await locking;
+                    throw new InvalidOperationException("The migration went on against a marker table whose lock it does not hold.");
+                }
+                catch (StoreFormatException error) when (error.Message == "The kernel store version marker changed its physical table.")
+                {
+                    Require(true, "a migration refuses a marker table swapped in while it waited for its lock");
+                }
+            }
+            await observer.Database.ExecuteSqlRawAsync("""
+                ALTER SCHEMA pin_swap RENAME TO pin_replacement;
+                ALTER SCHEMA pin_departed RENAME TO pin_swap;
+                """, token);
+
             await using var passing = PostgresPreviewHosting.CreateShippedContext(settings);
             await using var advancing = open();
             await using var advance = await advancing.Database.BeginTransactionAsync(token);
-            // The exclusive format lock of the store in pin_swap, as its migration would take it.
+            // The exclusive format lock of the store in pin_swap, as its migration takes it.
             await advancing.Database.ExecuteSqlRawAsync("SELECT pg_catalog.set_config('search_path', 'pin_swap', true)", token);
-            await advancing.Database.ExecuteSqlRawAsync(StoreFormatLock.ExclusiveSql, token);
-            await advancing.Database.ExecuteSqlInterpolatedAsync($"""
-                SELECT 1 FROM pin_swap."KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId} FOR UPDATE
-                """, token);
+            await EfStore.LockCompatibleStoreFormatAsync(advancing, token, exclusive: true);
             await using var reader = await passing.Database.BeginTransactionAsync(token);
             var blocker = ((NpgsqlConnection)advancing.Database.GetDbConnection()).ProcessID;
             var waiting = PostgresRootAdmission.PinRootNamespaceAsync(passing, token);

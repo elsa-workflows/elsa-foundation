@@ -40,12 +40,20 @@ public sealed partial class EfStore
         }
 
         if (migrateData is not null) await migrateData(db, cancellationToken);
-        var changed = await db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId)
-            .ExecuteUpdateAsync(row => row.SetProperty(value => value.StoreSchema, next.StoreSchema)
-                .SetProperty(value => value.MessageProtocol, next.MessageProtocol).SetProperty(value => value.JournalCodec, next.JournalCodec),
-                cancellationToken);
-        if (changed != 1) throw new StoreFormatException("The kernel store version marker changed during migration.");
-        if (db.Database.IsNpgsql()) await StoreFormatLock.IncrementGenerationAsync(db, cancellationToken);
+        if (db.Database.IsNpgsql())
+        {
+            // Both writes report the table they changed, which must be the one whose format lock is held.
+            await StoreFormatLock.WriteMarkerAsync(db, next, cancellationToken);
+            await StoreFormatLock.IncrementGenerationAsync(db, cancellationToken);
+        }
+        else
+        {
+            var changed = await db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId)
+                .ExecuteUpdateAsync(row => row.SetProperty(value => value.StoreSchema, next.StoreSchema)
+                    .SetProperty(value => value.MessageProtocol, next.MessageProtocol).SetProperty(value => value.JournalCodec, next.JournalCodec),
+                    cancellationToken);
+            if (changed != 1) throw new StoreFormatException("The kernel store version marker changed during migration.");
+        }
         await transaction.CommitAsync(cancellationToken);
         return true;
     }

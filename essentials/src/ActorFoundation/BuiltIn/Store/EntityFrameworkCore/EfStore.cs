@@ -207,6 +207,8 @@ public class KernelDb : DbContext
     internal uint? RootCommitMarker { get; set; }
     // The format generation that this context's latest pinned PostgreSQL operation read with the marker.
     internal int? SampledFormatGeneration { get; set; }
+    // The marker table whose exclusive PostgreSQL format lock this context took last, by OID.
+    internal long? ExclusiveFormatMarker { get; set; }
     internal ((uint Marker, uint Namespace, long Table) Physical, byte[] Key)? SharedInlineCommitSource { get; set; }
     internal bool SeparateRootFormatLock =>
         RequiredFormat == StoreFormat.RootShipped || UsesRootDueBacklog || UsesRootTerminalOutput || UsesRootChildren;
