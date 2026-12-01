@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using Kernel.Durable;
 using Kernel.EntityFramework;
@@ -16,6 +17,15 @@ public sealed record PendingRootStart(string Tenant, ActorRef Actor, string Type
 
 /// <summary>Protects the selected executable after preparation commits and before its root is admitted.</summary>
 public delegate ValueTask<bool> ProtectRootStartAsync(PendingRootStart start, CancellationToken cancellationToken);
+
+/// <summary>
+/// Protects the selected executable and admits its root on the protector's own PostgreSQL transaction. The protector
+/// calls <paramref name="admit"/> with that transaction after it holds its publication locks. A false result, from
+/// <paramref name="admit"/> or from the protector, means nothing was committed. <paramref name="budget"/> bounds the work
+/// before COMMIT, and COMMIT observes <paramref name="caller"/>. An exception means the outcome is not known.
+/// </summary>
+public delegate ValueTask<bool> ProtectAndAdmitRootStartAsync(PendingRootStart start,
+    Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, CancellationToken budget, CancellationToken caller);
 
 /// <summary>Admits a protected workflow root on an installed provider bound to one tenant and actor type.</summary>
 public interface IProtectedRootStarts

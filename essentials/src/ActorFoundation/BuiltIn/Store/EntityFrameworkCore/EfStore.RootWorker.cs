@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -444,6 +445,8 @@ public sealed partial class EfStore
                 db.UsesRootTimedJobSettlement != TimedJobSettlement || db.UsesRootTimedJobPreview != TimedJobPreview ||
                 db.UsesRootValueProtocol != ValueProfile)
                 return false;
+            if (Commands.Count > 0 && Commands.All(command => command is InlineRootCheckpoint { SharedStart: not null }))
+                return await BindSharedInlineAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
             foreach (var command in Commands)
                 if (!await command.BindCheckpointAsync(db, cancellationToken)) return false;
             return true;
@@ -495,39 +498,253 @@ public sealed partial class EfStore
         using var promotions = _inlineStarts is { } inline && batch.Turns.Any(turn => turn.RootCreator is InlineRootCreatorWitness)
             ? AdmissionPressure?.Begin(inline.Scope.Tenant, RootAdmissionKind.Start) : null;
         (CommitBatch Batch, RootCheckpoints Checkpoints, IReadOnlyDictionary<string, InlineRootResult>? InlineRefusals)? prepared;
+        // Ordinary preparation only reads. When every turn that needs it is ordinary, those reads run in the commit's
+        // own transaction: it is opened and pinned here, read from during preparation, and then written and committed.
+        // The fence rows are locked by the first write, after the reads.
+        KernelDb? scope = null;
+        IDbContextTransaction? opened = null;
+        // Disposing an open transaction rolls it back. A failure of this cleanup must not replace the failure that led
+        // to it, and a broken connection has already ended the transaction.
+        async ValueTask ReleaseAsync()
+        {
+            var (transaction, context) = (opened, scope);
+            (opened, scope) = (null, null);
+            try
+            {
+                if (transaction is not null) await transaction.DisposeAsync();
+                if (context is not null) await context.DisposeAsync();
+            }
+            catch (Exception error) when (error is System.Data.Common.DbException or InvalidOperationException or IOException) { }
+        }
         try
         {
-            prepared = await PrepareWorkerBatchAsync(roots, batch, promotions, sentAt, cancellationToken);
-            if (prepared is { } pending && !await ProtectPreparedChildBirthsAsync(pending.Checkpoints, cancellationToken))
-                return new(false, 0, []);
+            PinnedCommit? pinned = null;
+            try
+            {
+                if (OwnedCommit && PreparesInCommit(roots, batch))
+                {
+                    scope = create();
+                    if (scope.RequiresPinnedRootNamespace)
+                    {
+                        opened = await scope.Database.BeginTransactionAsync(cancellationToken);
+                        // Starts of a shared commit write their history in steps of their own.
+                        pinned = new(opened.GetDbTransaction(), await PostgresRootAdmission.PinRootCommitNamespaceAsync(scope,
+                            scope.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null && !SharesCommit(turn)),
+                            cancellationToken), ReleaseAsync);
+                    }
+                }
+                prepared = await PrepareWorkerBatchAsync(roots, batch, promotions, sentAt, cancellationToken, pinned is null ? null : scope);
+                if (prepared is { } pending && !await ProtectPreparedChildBirthsAsync(pending.Checkpoints, cancellationToken))
+                    return new(false, 0, []);
+            }
+            catch (Exception error) when (error is not (OperationCanceledException or NotSupportedException) &&
+                Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
+            {
+                // Preparation reads inputs before either transactional fence mode has run. The fence is read on another
+                // connection, so this one is given back first.
+                await ReleaseAsync();
+                if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
+                if (ReferenceEquals(error, failure)) throw;
+                throw failure;
+            }
+            if (prepared is not { } work) return new(false, 0, []);
+            var shared = work.Checkpoints.Commands.OfType<InlineRootCheckpoint>().Where(command => command.SharedStart is not null).ToArray();
+            if (shared.Length == 0)
+            {
+                var committed = await CommitAsync(work.Batch, work.Checkpoints, sentAt, cancellationToken, pinned);
+                return committed.Landed && work.InlineRefusals is { Count: > 0 }
+                    ? committed with { InlineRefusals = work.InlineRefusals } : committed;
+            }
+            return await CommitWithSharedStartsAsync(work.Batch, work.Checkpoints, shared, work.InlineRefusals,
+                [.. batch.Turns.Select(turn => turn.Instance)], sentAt, cancellationToken, pinned);
         }
-        catch (Exception error) when (error is not (OperationCanceledException or NotSupportedException) &&
-            Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
+        finally
         {
-            // Preparation reads inputs before either transactional fence mode has run.
-            if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
-            if (ReferenceEquals(error, failure)) throw;
-            throw failure;
+            // Committed by the commit that joined it, or rolled back here.
+            await ReleaseAsync();
         }
-        if (prepared is not { } work) return new(false, 0, []);
-        var committed = await CommitAsync(work.Batch, work.Checkpoints, sentAt, cancellationToken);
-        return committed.Landed && work.InlineRefusals is { Count: > 0 }
-            ? committed with { InlineRefusals = work.InlineRefusals } : committed;
+    }
+
+    // A start that must commit with its first turn rides a shared commit when its turn ended or waits on one timer of
+    // its own. That is decided per turn.
+    private bool SharesCommit(TurnCommit turn) => _inlineStarts?.AtomicPrimary is not null && IsAtomicInline(turn) &&
+        turn.RootCreator is InlineRootCreatorWitness { Creator.Start.RequiresInlineCommit: true };
+
+    // Whether the batch's preparation is reads of births, prior checkpoints and inbox rows and nothing else: every turn is
+    // an ordinary first turn or continuation, or a start of a shared commit, which reads nothing.
+    private bool PreparesByReading(WorkerRoots roots, CommitBatch batch) =>
+        postgres && roots.Discover && roots.KeepsParkInputs && RootsFromCreatorWitnesses(roots, batch) is null &&
+        batch.Turns.Any(turn => !SharesCommit(turn)) &&
+        batch.Turns.All(turn => SharesCommit(turn) || IsOrdinaryFirstTurn(turn) || IsOrdinaryContinuation(turn));
+
+    // The same, and no turn starts a child. A child's birth is protected by a host callback between preparation and the
+    // commit, and no Foundation transaction may be open across that callback.
+    private bool PreparesInCommit(WorkerRoots roots, CommitBatch batch) =>
+        PreparesByReading(roots, batch) && batch.Turns.All(turn => turn.FoundationRootChildSends is null or { Count: 0 });
+
+    // How many starts one shared commit takes. A larger group of one publication commits in several.
+    private const int SharedCommitStarts = 16;
+
+    // The batch commits in steps under the same fences. First everything that is not a shared start, in the ordinary
+    // commit. Then the shared starts, one transaction per publication, because the Runtime protection locks one
+    // publication per transaction. Each step moves the fences by its own journal rows, and the next step starts there.
+    // Until a step has landed, a failure is the batch's failure and the owner may offer the batch again. After that the
+    // batch can no longer be offered again as a whole: a later step that fails leaves an unknown outcome, and the owner
+    // recovers from the store. A shared step that is refused refuses its own starts and nothing else. Every step is
+    // checked against the lease budget counted from when the batch was sent, so a step that comes too late refuses its
+    // starts and does not commit past the lease.
+    // A start that waits sends its timer, so a step of starts inserts messages too. The owner reads the insert
+    // sequences of a batch in the order it submitted the turns ("submitted"), which is not the order of the steps.
+    private async ValueTask<Committed> CommitWithSharedStartsAsync(CommitBatch batch, RootCheckpoints checkpoints,
+        InlineRootCheckpoint[] shared, IReadOnlyDictionary<string, InlineRootResult>? prepared, string[] submitted,
+        long sentAt, CancellationToken token, PinnedCommit? pinned = null)
+    {
+        var starts = shared.Select(command => command.Stage.Actor).ToHashSet(StringComparer.Ordinal);
+        var sequences = batch.Turns.Any(turn => turn.Sent.Count > 0 && starts.Contains(turn.Instance))
+            ? new Dictionary<string, ArraySegment<long>>(StringComparer.Ordinal) : null;
+        var refusals = prepared is null ? new Dictionary<string, InlineRootResult>(StringComparer.Ordinal)
+            : new Dictionary<string, InlineRootResult>(prepared, StringComparer.Ordinal);
+        var current = batch;
+        Committed? landed = null;
+
+        var others = checkpoints.Commands.Where(command => command is not InlineRootCheckpoint { SharedStart: not null }).ToArray();
+        var otherTurns = batch.Turns.Where(turn => !starts.Contains(turn.Instance)).ToArray();
+        if (otherTurns.Length > 0 || others.Length > 0)
+        {
+            var step = current with { Turns = otherTurns };
+            landed = await CommitAsync(step, checkpoints with { Commands = others }, sentAt, token, pinned);
+            if (!landed.Landed) return landed;
+            // The steps of starts use other connections. Give this one back before they begin.
+            if (pinned is not null) await pinned.Release();
+            Keep(step, landed);
+            // The store wrote no journal row for a retention delete it refused, so the fence did not move for it.
+            current = After(current, step.WithoutActorJournals(landed.RetentionRefusals));
+        }
+
+        foreach (var group in shared.GroupBy(command => (command.SharedStart!.Type, command.SharedStart.TypeData))
+            .SelectMany(publication => publication.Chunk(SharedCommitStarts)))
+        {
+            var actors = group.Select(command => command.Stage.Actor).ToHashSet(StringComparer.Ordinal);
+            // A refused step before this one did not use its positions. Each start takes its journal position from
+            // where the fences stand now.
+            var next = current.Fenced.ToDictionary(fence => fence.Partition, fence => fence.Position);
+            var commands = group.Select(command => command with { Position = ++next[command.Stage.Partition] }).ToArray();
+            var step = current with { Turns = [.. batch.Turns.Where(turn => actors.Contains(turn.Instance))] };
+            Committed? result;
+            try
+            {
+                result = await CommitSharedInlineAsync(step, checkpoints with { Commands = commands, Publications = [] }, sentAt, token);
+            }
+            catch (Exception error) when (landed is not null &&
+                error is not (OperationCanceledException or StoreException { Failure: Failure.Unknown }))
+            {
+                // An earlier step landed, so the owner must not read this failure as "the batch did not happen".
+                throw new StoreException(Failure.Unknown, "a step failed after an earlier step of its batch landed: " + error.Message, error);
+            }
+            if (result is null)
+            {
+                // Nothing of these starts exists and the fences have not moved. The cause can lie with the starts (the
+                // publication no longer matches, an operation was admitted before, a start is too old) or with the
+                // owner (fence or lease lost). No reason is given, because the answer does not say which. An owner
+                // that lost its fence or lease has every later step refused the same way, and its next commit fails.
+                foreach (var actor in actors) refusals[actor] = new(InlineRootDisposition.Refused);
+                continue;
+            }
+            Keep(step, result);
+            // A step of starts holds no retention delete, so it adds no retention refusals.
+            landed = landed is null ? result : landed with { RetiredReplies = [.. landed.RetiredReplies, .. result.RetiredReplies] };
+            current = After(current, step);
+        }
+
+        if (landed is null)
+        {
+            // Every shared step was refused and nothing else was in the batch. Commit the fences without the starts, as
+            // for starts refused during preparation. That commit checks the fences itself: when it lands the owner is
+            // sound and the starts are refused, otherwise the owner gives up its generation.
+            landed = await CommitAsync(current with { Turns = [] },
+                WorkerCheckpoints([], new(StringComparer.Ordinal), new(StringComparer.Ordinal)), sentAt, token);
+            if (!landed.Landed) return landed;
+        }
+        if (sequences is not null)
+            landed = landed with { Seqs = [.. submitted.SelectMany(actor => sequences.GetValueOrDefault(actor))] };
+        return refusals.Count > 0 ? landed with { InlineRefusals = refusals } : landed;
+
+        // One sequence per message a turn sent, in the order the step wrote its turns.
+        void Keep(CommitBatch step, Committed result)
+        {
+            if (sequences is null) return;
+            var all = result.Seqs as long[] ?? [.. result.Seqs];
+            var at = 0;
+            foreach (var turn in step.Turns)
+            {
+                if (at + turn.Sent.Count > all.Length) break;
+                sequences[turn.Instance] = new(all, at, turn.Sent.Count);
+                at += turn.Sent.Count;
+            }
+            if (at != all.Length || step.Turns.Sum(turn => turn.Sent.Count) != all.Length)
+                throw new StoreException(Failure.Unknown, "a landed step returned other insert sequences than its turns sent");
+        }
+
+        // The batch as the next step sees it: fences moved by the journal rows of the step that landed, and what a
+        // batch writes once (the due-depth estimate) already written.
+        static CommitBatch After(CommitBatch batch, CommitBatch step)
+        {
+            if (batch.Fences is null)
+                return batch with { Position = batch.Position + step.PositionsIn(batch.Partition), DueBacklog = null };
+            var fences = batch.Fences.Select(fence => fence with { Position = fence.Position + step.PositionsIn(fence.Partition) }).ToArray();
+            var lowest = fences.MinBy(fence => fence.Partition)!;
+            return batch with { Fences = fences, Partition = lowest.Partition, Epoch = lowest.Epoch, Position = lowest.Position, DueBacklog = null };
+        }
+    }
+
+    // Null when the commit was refused: the protector answered false, and by its contract nothing was committed then.
+    private async ValueTask<Committed?> CommitSharedInlineAsync(CommitBatch batch, RootCheckpoints checkpoints,
+        long sentAt, CancellationToken token)
+    {
+        if (!postgres || !OwnedCommit || _inlineStarts?.AtomicPrimary is not { } protect ||
+            batch.Seen.Count != 0 || batch.Trial.Count != 0 || batch.Turns.Count != checkpoints.Commands.Count ||
+            checkpoints.Commands.Any(command => command is not InlineRootCheckpoint { SharedStart: not null }) ||
+            checkpoints.Publications.Count != 0)
+            throw RootShape();
+        StoreBatchRules.Validate(batch, deferUpdateAliases: true, deferInsertAliases: HasActorAliases, ownedSets: OwnedSetsAvailable,
+            supportsJobTrialClear: SupportsJobTrialClear, supportsDueBacklog: SupportsDueBacklog);
+        CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
+        CommitClockFacts.RejectUnsupported(batch);
+        var waits = Waits(batch);
+        var starts = checkpoints.Commands.Cast<InlineRootCheckpoint>().ToArray();
+        var offers = starts.Select(command => command.SharedStart!).ToArray();
+        Committed staged = new(false, 0, []);
+        try
+        {
+            var accepted = await protect(offers, async (transaction, ct) =>
+            {
+                staged = await CommitOwnedAsync(batch, waits, sentAt, checkpoints, ct, transaction);
+                return staged.Landed;
+            }, () => !PastCommitStep(sentAt, batch) && starts.All(start => start.LeaseRemaining?.Invoke() > TimeSpan.Zero), token);
+            return accepted && staged.Landed ? staged : null;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            throw Classify(error);
+        }
     }
 
     private async Task<(CommitBatch, RootCheckpoints, IReadOnlyDictionary<string, InlineRootResult>?)?> PrepareWorkerBatchAsync(
-        WorkerRoots roots, CommitBatch batch, RootAdmissionPressure.Attempt? promotions, long sentAt, CancellationToken cancellationToken)
+        WorkerRoots roots, CommitBatch batch, RootAdmissionPressure.Attempt? promotions, long sentAt, CancellationToken cancellationToken,
+        KernelDb? commitScope = null)
     {
         var byPartition = batch.Fenced.ToDictionary(f => f.Partition);
         PartitionFence FenceFor(WorkerRoot root) =>
             byPartition.TryGetValue(root.Partition, out var fence) ? fence : throw RootShape();
         var observed = RootsFromCreatorWitnesses(roots, batch);
-        // Ordinary preparation only reads. Reuse the validated physical source for the births,
-        // prior checkpoints and inbox rows. The subsequent commit still checks and locks its own source.
-        var sharePreparation = observed is null && postgres && roots.Discover && roots.KeepsParkInputs &&
-            batch.Turns.Count > 0 && batch.Turns.All(turn => IsOrdinaryFirstTurn(turn) || IsOrdinaryContinuation(turn));
-        await using var db = sharePreparation ? create() : null;
-        await using var pinned = db is not null ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
+        // Ordinary preparation only reads. One pinned source serves the births, prior checkpoints and inbox rows of the
+        // whole batch: the commit's own transaction when the caller opened it ("commitScope"), otherwise a read transaction
+        // that ends with the preparation. The commit checks and locks what it writes either way.
+        var sharePreparation = commitScope is null && observed is null && PreparesByReading(roots, batch);
+        await using var reading = sharePreparation ? create() : null;
+        await using var pinned = reading is not null ? await BeginPinnedRootOperationAsync(reading, cancellationToken) : null;
+        var db = commitScope ?? reading;
+        var shares = commitScope is not null || pinned is not null;
         roots = observed ?? await ResolveWorkerRootsAsync(roots, batch.Turns.Where(t => t.RootCreator is not InlineRootCreatorWitness)
             .Select(t => t.Instance), batch.Seen.Concat(batch.Trial), cancellationToken, db);
         var commands = PrepareWorkerMarks(roots, batch, byPartition);
@@ -537,7 +754,15 @@ public sealed partial class EfStore
         var positions = batch.Fenced.ToDictionary(fence => fence.Partition, fence => fence.Position);
         var deferred = new HashSet<string>(StringComparer.Ordinal);
         Dictionary<string, InlineRootResult>? inlineRefusals = null;
-        foreach (var submitted in batch.Turns)
+        // The shared commits follow the rest of the batch, one per publication, so their turns are prepared last and in
+        // that order.
+        bool Shares(TurnCommit turn) => SharesCommit(turn);
+        static (string, string) Publication(TurnCommit turn) =>
+            turn.RootCreator is InlineRootCreatorWitness { Creator.Start: { } start } ? (start.Model, start.Definition) : default;
+        var ordered = batch.Turns.Any(Shares)
+            ? [.. batch.Turns.Where(turn => !Shares(turn)), .. batch.Turns.Where(Shares).GroupBy(Publication).SelectMany(group => group)]
+            : batch.Turns;
+        foreach (var submitted in ordered)
         {
             var creator = observed is not null ? (PostgresCreatorWitness)submitted.RootCreator! : null;
             var turn = submitted.RootCreator is null ? submitted : submitted with { RootCreator = null };
@@ -562,7 +787,7 @@ public sealed partial class EfStore
                     return worker < commit ? worker : commit;
                 }
                 var promotion = await PrepareInlineCheckpointAsync(scope, inline.Creator, turn, fence,
-                    installed.ReceiptWindow, installed.Protect, installed, inline, Remaining, cancellationToken);
+                    installed.ReceiptWindow, installed.Protect, installed, inline, Remaining, cancellationToken, atomic: Shares(submitted));
                 if (promotion is null)
                 {
                     (inlineRefusals ??= new(StringComparer.Ordinal)).Add(turn.Instance, new(InlineRootDisposition.Refused));
@@ -586,7 +811,7 @@ public sealed partial class EfStore
                 RootEventWaits.CollectPublications(root, turn, authored, issuer, publications ??= []);
                 turn = turn with { FoundationRootPublications = null };
             }
-            var preparationScope = pinned is not null || IsOrdinaryFirstTurn(turn) ? db : null;
+            var preparationScope = shares || IsOrdinaryFirstTurn(turn) ? db : null;
             var prepared = await PrepareWorkerTurnAsync(root, turn, FenceFor(root), cancellationToken, preparationScope, creator);
             if (prepared is null) return null;
             var checkpoint = prepared.Checkpoint;

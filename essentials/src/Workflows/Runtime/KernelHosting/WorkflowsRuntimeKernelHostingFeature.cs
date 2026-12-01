@@ -66,6 +66,24 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
     [ManifestSetting(DisplayName = "PostgreSQL connection string", Description = "Connection string to a dedicated PostgreSQL kernel database.", Category = "Persistence", Secret = true)]
     public string? PostgresConnectionString { get; set; }
 
+    /// <summary>Opt-in. Requires Runtime and the kernel on the same PostgreSQL connection string; startup refuses otherwise.</summary>
+    [ManifestSetting(DisplayName = "Atomic PostgreSQL admission",
+        Description = "Commit executable protection and a published start together when Runtime and the kernel use the same PostgreSQL connection string.",
+        Category = "Persistence")]
+    public bool AtomicPostgresAdmission { get; set; }
+
+    /// <summary>Opt-in. Requires <see cref="AtomicPostgresAdmission"/>.</summary>
+    [ManifestSetting(DisplayName = "Atomic PostgreSQL first turn",
+        Description = "Run the first turn of an eligible published Balanced workflow on a local owner and commit it together with executable protection.",
+        Category = "Persistence")]
+    public bool AtomicPostgresFirstTurn { get; set; }
+
+    /// <summary>One to four. More than one requires <see cref="AtomicPostgresFirstTurn"/>.</summary>
+    [ManifestSetting(DisplayName = "Atomic first-turn local owners",
+        Description = "Run several independent PostgreSQL owners in this host for the atomic first turn.",
+        Category = "Performance", DefaultValue = "1")]
+    public int AtomicPostgresFirstTurnOwners { get; set; } = 1;
+
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's kernel ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
 
@@ -108,6 +126,15 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
         var storage = KernelShellStorage.CreateBuiltIn(Provider, SqlitePath, PostgresConnectionString, publisherScope,
             ActorUserTaskWaits, UpgradeActorStoreFormat);
+        if (AtomicPostgresAdmission && (storage.AtomicAdmissionConnectionString is null || !storage.TakesPreparedStarts))
+            throw new InvalidOperationException("Atomic PostgreSQL admission requires the PostgreSQL kernel with protected published starts.");
+        storage.AtomicPostgresAdmission = AtomicPostgresAdmission;
+        if (AtomicPostgresFirstTurn && !AtomicPostgresAdmission)
+            throw new InvalidOperationException("The atomic PostgreSQL first turn requires atomic PostgreSQL admission.");
+        storage.AtomicPostgresFirstTurn = AtomicPostgresFirstTurn;
+        if (AtomicPostgresFirstTurnOwners is < 1 or > 4 || AtomicPostgresFirstTurnOwners != 1 && !AtomicPostgresFirstTurn)
+            throw new InvalidOperationException("One to four local owners can be selected, and more than one only with the atomic PostgreSQL first turn.");
+        storage.AtomicPostgresFirstTurnOwners = AtomicPostgresFirstTurnOwners;
         PreparedStandaloneHttpFanOut = storage.TakesRetainedHttpResponse;
         PreparedStandaloneHttpResponses = storage.TakesRetainedHttpResponse;
         ConfigureServices(services, storage, protectChildExecutables: storage.TakesPreparedStarts);
@@ -211,7 +238,8 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
                 var runtime = sp.GetRequiredService<KernelShellRuntime>();
                 var dispatcher = new KernelPublishedRunDispatcher(sp.GetRequiredService<IServiceScopeFactory>(),
                     sp.GetRequiredService<KernelServing>(), persistenceScope, runtime.StartPublishedAsync,
-                    storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null);
+                    storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null, storage.AtomicPostgresAdmission,
+                    storage.AtomicPostgresFirstTurn ? runtime.StartDurableInlinePublishedAsync : null);
                 return new WorkflowExecutionStartService(dispatcher, tenant.Tenant, sp.GetService<IHttpContextAccessor>(),
                     sp.GetService<NormalizedPrincipalValidator>());
             }));

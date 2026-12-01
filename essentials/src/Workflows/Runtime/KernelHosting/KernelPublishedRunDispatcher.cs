@@ -24,7 +24,8 @@ internal delegate ValueTask<InlineStartOutcome> StartPublishedInlineRun(string o
 
 /// <summary>Admits ordinary published Execute requests through the installed actor foundation.</summary>
 internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, KernelServing serving, PersistenceScope persistence,
-    StartPublishedKernelRun start, StartPublishedInlineRun? inline = null) : IWorkflowStartDispatcher
+    StartPublishedKernelRun start, StartPublishedInlineRun? inline = null, bool fencesPublicationAtAdmission = false,
+    StartPublishedInlineRun? durableInline = null, Func<Workflow, bool>? firstTurnEligible = null) : IWorkflowStartDispatcher
 {
     public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
         WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
@@ -57,10 +58,15 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         foreach (var (name, value) in inputs) input.Add(name, JsonNode.Parse(value.GetRawText()));
         var mode = KernelPersistenceMode.Resolve(services, executable);
 
-        // Recheck after policy and input work, using the physical publication ledger as well as the served slot.
-        var selected = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
-        if (!WorkflowExecutableSourceReferenceComparer.SameSnapshot(source, selected) || await ReadServedAsync(selected) != published)
-            throw Rejected();
+        // Atomic admission rechecks the exact physical source and slot under its commit locks. Inline starts
+        // and separate-store admission retain the dispatcher recheck after policy and input work.
+        if (!fencesPublicationAtAdmission || mode == PersistenceMode.Ephemeral)
+        {
+            var selected = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
+            if (!WorkflowExecutableSourceReferenceComparer.SameSnapshot(source, selected) || await ReadServedAsync(selected) != published)
+                throw Rejected();
+        }
+        else if (serving.Find(published.SlotId) != published) throw Rejected();
 
         var subjectId = request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-kind") == "persisted-user"
             ? request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-id") : null;
@@ -77,6 +83,18 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
                 clock.GetUtcNow(), key is null ? "EphemeralPublishedStartUnavailable" : KernelStartIdempotency.RequiresDurableStartReason);
             var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
+        }
+        if (durableInline is not null && mode == PersistenceMode.Balanced && (firstTurnEligible ?? IsOwnerFirstBurst)(published.Workflow))
+        {
+            // The outer envelope selects execution on the local owner. The stamped workflow itself remains Balanced.
+            var outcome = await durableInline(operationId, spec, published.Workflow, cancellationToken);
+            // Unavailable: nothing ran. Refused: nothing was recorded, although the burst may have run. An eligible
+            // burst has no external effect, so durable admission takes the same operation: it records the run, answers
+            // Duplicate from the receipt of an earlier attempt, or refuses for a reason of its own. A refusal that
+            // names an admission limit stays the answer: the node is shedding load, and a second route would undo that.
+            if (outcome.Disposition is not (InlineStartDisposition.Unavailable or InlineStartDisposition.Refused) ||
+                outcome is { Disposition: InlineStartDisposition.Refused, RefusalReason: not null })
+                return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
         var receipt = await start(operationId, spec, cancellationToken);
         return Result(operationId, executable.Identity, provenance, receipt, clock.GetUtcNow(),
@@ -102,6 +120,34 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         WorkflowExecutableReferenceRejectedException Rejected() => new(request.ArtifactId, requiredScope,
             WorkflowExecutableReferenceRejectionReason.NoLiveReference);
     }
+
+    private const int FirstBurstNodes = 32;
+    private const int FirstBurstLiteralLength = 4_096;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> FirstBurstTypes = new();
+
+    /// <summary>
+    /// Whether the first burst may run on the local owner before the run is recorded. Every activity type declares
+    /// <see cref="Kernel.Native.EffectFreeAttribute"/> or <see cref="Kernel.Native.TimerWaitAttribute"/> and every
+    /// input is a short literal: the burst evaluates no expression, its only effect outside the workflow's state is a
+    /// timer of its own, and it can run a second time on durable admission without a difference anyone outside can
+    /// observe. It ends Finished, or it waits on a timer that commits with it. A burst that ends otherwise (a literal of
+    /// the wrong kind faults, two branches each wait on a timer) is not committed on the owner and durable admission
+    /// records it. Loops and anything that sends, calls out or waits on something else are not declared and stay out.
+    /// </summary>
+    internal static bool IsOwnerFirstBurst(Workflow workflow) =>
+        workflow.Nodes.Count is > 0 and <= FirstBurstNodes && workflow.Nodes.Values.All(node =>
+            FirstBurstTypes.GetOrAdd(node.Type, static type =>
+                type.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) ||
+                type.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false)) &&
+            node.Inputs.Values.All(IsShortLiteral));
+
+    private static bool IsShortLiteral(Binding binding) => binding is LiteralBinding { Value: var literal } && literal switch
+    {
+        null => true,
+        JsonValue value when value.TryGetValue<string>(out var text) => text.Length <= FirstBurstLiteralLength,
+        JsonValue value => value.ToJsonString().Length <= FirstBurstLiteralLength,
+        _ => false
+    };
 
     internal static WorkflowExecutionStartDispatchResult Result(string operationId, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, Admission admission, DateTimeOffset recordedAt, string? refusal = null,

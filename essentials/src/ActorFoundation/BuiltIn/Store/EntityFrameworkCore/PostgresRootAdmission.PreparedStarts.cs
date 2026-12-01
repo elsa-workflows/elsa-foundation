@@ -21,9 +21,11 @@ internal sealed partial class PostgresRootAdmission
         Message Creator, string Header, string? Payload);
 
     internal async Task<Contract.Admission?> AdmitProtectedRootStartAsync(string tenant, string operation, StartSpec spec,
-        ProtectRootStartAsync protectRootStart, CancellationToken token, CancellationToken caller)
+        ProtectRootStartAsync protectRootStart, CancellationToken token, CancellationToken caller, Action<InstanceRef>? wake = null)
     {
         var receipt = await AdmitProtectedRootAsync(tenant, operation, spec, null, null, protectRootStart, token, caller);
+        // After the commit: the creator is a row another transaction wrote into the owner's inbox.
+        if (receipt?.EnqueuedActor is { } enqueued) wake?.Invoke(enqueued);
         return receipt is null ? null : new(receipt.Duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted,
             new Contract.ActorRef(receipt.Reference));
     }
@@ -98,7 +100,7 @@ internal sealed partial class PostgresRootAdmission
         token.ThrowIfCancellationRequested();
         await transaction.CommitAsync(commitToken);
         attempt?.Committed();
-        return new(stage.Reference, false);
+        return new(stage.Reference, false) { EnqueuedActor = plan.Creator.Target };
 
         async Task<(Receipt? Duplicate, PreparedStartPlan? Plan)> PrepareAsync()
         {

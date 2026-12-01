@@ -146,10 +146,22 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             var recordCompletion = runtime.ServiceProvider.GetRequiredService<PersistenceModeOptions>().RecordCompletion;
             inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync,
                 testTenant ?? throw new InvalidOperationException("Inline Test Runs require the isolated tenant."),
-                status => !recordCompletion && status == ActorStatus.Finished);
+                status => !recordCompletion && status == ActorStatus.Finished)
+            {
+                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
+                CommitOwners = storage.AtomicPostgresFirstTurnOwners,
+                // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
+                DeduplicationWindow = storage.AtomicPostgresFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
+            };
         }
-        else if (storage.TakesInlineStarts)
-            inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync);
+        else if (storage.TakesInlineStarts || storage.AtomicPostgresFirstTurn)
+            inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync)
+            {
+                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
+                CommitOwners = storage.AtomicPostgresFirstTurnOwners,
+                // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
+                DeduplicationWindow = storage.AtomicPostgresFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
+            };
 
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
@@ -158,7 +170,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model]), logs, retention.Window, auxiliary,
             protectChildExecutables || inline is not null ? protection!.ProtectAsync : null, inline);
         await _owner.StartAsync(token);
-        if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.BindPublishedStarts(tenant));
+        if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.AtomicPostgresAdmission
+            ? storage.BindAtomicPublishedStarts(tenant, protection!) : storage.BindPublishedStarts(tenant));
         if (testTenant is not null) Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));
         if (inline is not null) Volatile.Write(ref _publishedInlineStarts, new(inline, model));
@@ -240,6 +253,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     }
 
     public ValueTask<IIngress> IngressAsync(CancellationToken token) => ValueTask.FromResult(Foundation.Ingress);
+
+    // The instances the local owners keep in memory, for the host tests. Only the owners of first-turn starts are counted.
+    internal int ResidentActors => Volatile.Read(ref _publishedInlineStarts)?.Requests.ResidentActors ?? 0;
 
     public ValueTask<Admission> StartPublishedAsync(string operationId, StartSpec start, CancellationToken token)
     {
@@ -369,6 +385,16 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         token.ThrowIfCancellationRequested();
         return Volatile.Read(ref _publishedInlineStarts) is { } inline
             ? inline.Requests.StartAsync(operationId, start, inline.Model.CaptureInlineMaterial(executable), token)
+            : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable));
+    }
+
+    // The first turn of a durable published start, run on a local owner and committed with its executable pin.
+    internal ValueTask<InlineStartOutcome> StartDurableInlinePublishedAsync(string operationId, StartSpec start, Workflow executable,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return Volatile.Read(ref _publishedInlineStarts) is { } inline
+            ? inline.Requests.StartCommittedAsync(operationId, start, inline.Model.CaptureInlineMaterial(executable), token)
             : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable));
     }
 

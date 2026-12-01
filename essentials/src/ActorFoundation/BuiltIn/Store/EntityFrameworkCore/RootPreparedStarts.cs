@@ -81,6 +81,8 @@ internal static class RootPreparedStarts
         return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
     }
 
+    // The receipt key of a one-way start: the same value for durable admission and for a first turn committed inline.
+    internal static string OneWayOperationDigest(string operation) => FoundationRootCreator.OperationDigest(OneWayOperation(operation));
     internal static string InlineOperation(string operation) => FoundationInlineRetry.Operation(operation);
     internal static bool IsInlineOperation(string operation) => FoundationInlineRetry.IsOperation(operation);
 
@@ -173,9 +175,9 @@ internal static class RootPreparedStarts
             """), bindSource)).SingleOrDefaultAsync(token);
 
     internal static async Task<bool> AdmitInlineBirthAsync(KernelDb db, PreparedRootStart stage, long now, long until,
-        CancellationToken token, Func<FormattableString, FormattableString>? bindSource)
+        CancellationToken token, Func<FormattableString, FormattableString>? bindSource, bool requiresPreparation = true)
     {
-        if (now >= stage.Deadline || !await ConsumeAsync(db, stage, token, bindSource)) return false;
+        if (now >= stage.Deadline || requiresPreparation && !await ConsumeAsync(db, stage, token, bindSource)) return false;
         if (!await ChangeAsync(db, $"""
             WITH source AS MATERIALIZED (/*prepared-start-source*/)
             INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")

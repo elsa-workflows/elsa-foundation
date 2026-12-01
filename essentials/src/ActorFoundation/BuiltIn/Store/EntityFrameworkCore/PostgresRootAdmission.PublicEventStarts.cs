@@ -110,7 +110,8 @@ internal sealed partial class PostgresRootAdmission
     {
         if (!db.UsesRootPublicEventHost) return;
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
+        // A host start: take the catalog proof whatever this process proved before.
+        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token, prove: true) ??
             throw new StoreFormatException("The public Event host requires the pinned PostgreSQL store.");
         await LockPublicEventStartTablesAsync(db, token);
         FormattableString Bind(FormattableString sql) => BindPublicEventStarts(db, sql, pin);

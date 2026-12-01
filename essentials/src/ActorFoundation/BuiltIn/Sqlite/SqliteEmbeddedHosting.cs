@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Data.Common;
 using System.Runtime.InteropServices;
 using System.Text;
 using Kernel.Durable;
@@ -8,6 +9,7 @@ using Kernel.Runtime;
 using Kernel.Runtime.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Win32.SafeHandles;
 using Contract = Kernel.Foundation.Contracts;
 
@@ -258,6 +260,33 @@ public static partial class SqliteEmbeddedHosting
             throw new InvalidOperationException("The SQLite kernel database could not enable WAL.");
     }
 
+    // Balanced persistence acknowledges a commit only once it survives power loss. Under WAL that takes
+    // synchronous = FULL, which syncs the WAL at every commit; NORMAL can lose the latest commits. The level is
+    // per connection and a pooled connection keeps whatever a previous user set, so pin it at every open.
+    internal static DbContextOptions<KernelDb> HostingOptions(string connectionString) =>
+        new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).AddInterceptors(FullSynchronousCommits.Instance).Options;
+
+    internal sealed class FullSynchronousCommits : DbConnectionInterceptor
+    {
+        internal static FullSynchronousCommits Instance { get; } = new();
+        private const string Pragma = "PRAGMA synchronous = FULL";
+
+        public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = Pragma;
+            command.ExecuteNonQuery();
+        }
+
+        public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = Pragma;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
+
     private static string ResolveFilePath(string databasePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
@@ -306,7 +335,7 @@ public static partial class SqliteEmbeddedHosting
                         DefaultTimeout = 2,
                         ForeignKeys = true
                     }.ToString();
-                    var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).Options;
+                    var options = HostingOptions(connectionString);
                     file = new(path, connectionString, options, AcquireLock(path + ".host-lock"), identity);
                     ActiveFiles.Add(path, file);
                 }

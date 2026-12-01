@@ -13,6 +13,11 @@ using Microsoft.EntityFrameworkCore;
 //   dotnet ../../essentials/tests/ActorFoundation/Native/Run/bin/Release/net10.0/Kernel.Native.Run.dll memory [runs]
 
 WriteLine.Out = null;
+// On PostgreSQL a process takes the catalog proof at host start, at each heartbeat, on a changed marker or generation,
+// after a class 42 error, and when the proof has aged out. The checks change definitions behind the store's back and
+// name the proof that has to find the change: a heartbeat, a host start, or ForgetAll() for "the next proof". Ageing
+// out is switched off here, so that none of them passes or fails by timing.
+PostgresProvedSources.MaxAge = TimeSpan.FromHours(1);
 if (args is ["workbench-shipped-flowcharts", var graphProvider and ("sqlite" or "postgres"), var graphWorkbench])
 {
     await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunShippedFlowchartsAsync(graphWorkbench, graphProvider == "postgres");
@@ -351,6 +356,7 @@ if (args is ["pg-root-timed-job-issuance", var timedFence and ("checked" or "in-
     return await PostgresRootTimedJobIssuance.RunAsync(timedFence, timedPhase);
 if (args is ["pg-root-timed-job-settlement", var settleFence and ("checked" or "in-batch"), var winner and ("complete" or "timeout" or "late-clock" or "unhandled-timeout")])
     return await PostgresRootTimedJobSettlement.RunAsync(settleFence == "in-batch", winner);
+if (args is ["pg-wake-sender"]) return await PostgresWakeSenderChecks.RunAsync();
 if (args is [var runtimeCluster and ("pg-runtime-cluster" or "pg-runtime-cluster-member"), .. var clusterOptions])
 {
     var wake = clusterOptions.LastOrDefault() == "wake";
@@ -447,6 +453,7 @@ if (args is ["pg-root-worker", "budget-birth", var budgetMode] && budgetMode is 
 if (args is ["pg-root-worker", "budget-restart", var budgetReference])
     return await PostgresRootWorkerChecks.RunAsync("budget-restart", budgetReference);
 if (args is ["pg-root-worker", "birth"]) return await PostgresRootWorkerChecks.RunAsync("birth", null);
+if (args is ["pg-root-worker", "atomic-admission"]) return await PostgresRootWorkerChecks.RunAtomicAdmissionAsync();
 if (args is ["pg-root-worker", var phase and ("restart" or "bounds"), var reference]) return await PostgresRootWorkerChecks.RunAsync(phase, reference);
 if (args is ["deadlines"]) return await Deadlines.RunAsync();
 if (args is ["smoke"]) return await Smoke.RunAsync();
@@ -517,7 +524,7 @@ Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-varian
     "shipped-foreach-budget <sqlite|postgres> <balanced|durable> <100|1000> | " +
     "workbench-shipped-history <sqlite|postgres> <executable> [playback|descendants] | workbench-shipped-flowcharts <sqlite|postgres> <executable> | " +
     "workbench-http-waits <sqlite|postgres> <executable> [stock|preview|gated] | " +
-    "memory [runs] | pg-runtime-cluster [partitions] [wake]");
+    "memory [runs] | pg-runtime-cluster [partitions] [wake] | pg-wake-sender");
 return 2;
 
 internal static class Cost

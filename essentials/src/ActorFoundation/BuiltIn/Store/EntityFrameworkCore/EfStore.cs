@@ -205,6 +205,11 @@ public class KernelDb : DbContext
         Has(RootCapabilities.HeldEphemeralHttpTestRuns);
     internal bool UsesRootInlinePromotion => Has(RootCapabilities.InlinePromotion);
     internal uint? RootCommitMarker { get; set; }
+    // The format generation that this context's latest pinned PostgreSQL operation read with the marker.
+    internal int? SampledFormatGeneration { get; set; }
+    // The marker table whose exclusive PostgreSQL format lock this context took last, by OID.
+    internal long? ExclusiveFormatMarker { get; set; }
+    internal ((uint Marker, uint Namespace, long Table) Physical, byte[] Key)? SharedInlineCommitSource { get; set; }
     internal bool SeparateRootFormatLock =>
         RequiredFormat == StoreFormat.RootShipped || UsesRootDueBacklog || UsesRootTerminalOutput || UsesRootChildren;
     internal bool UsesRootComposedParkRecovery =>
@@ -480,7 +485,7 @@ public class KernelDb : DbContext
             relational.GetType().Name is "SqlServerOptionsExtension" or "MySQLOptionsExtension")
             ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(relational.WithMaxBatchSize(1000));
         MySqlCommandBatchPreparer.Configure(optionsBuilder);
-        optionsBuilder.AddInterceptors(AliasUpdateGuard.Instance);
+        optionsBuilder.AddInterceptors(AliasUpdateGuard.Instance, PostgresProvedSources.Invalidator.Instance);
     }
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -785,7 +790,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             : CommitAsync(batch, null, sentAt, cancellationToken);
     }
 
-    private async ValueTask<Committed> CommitAsync(CommitBatch batch, QualifiedRootCheckpoint? root, long sentAt, CancellationToken cancellationToken)
+    private async ValueTask<Committed> CommitAsync(CommitBatch batch, QualifiedRootCheckpoint? root, long sentAt, CancellationToken cancellationToken,
+        PinnedCommit? pinned = null)
     {
         if (postgres && Engine is null && (batch.Seen.Concat(batch.Trial).Concat(batch.ClearJobTrials)
             .Concat(batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done).Concat(turn.Held ?? [])))
@@ -820,7 +826,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         // Both attempts use the original commit-step deadline, including any scoped preparation reads.
         while (true)
         {
-            try { return await CommitOnceAsync(batch, waits, careful, sentAt, root, cancellationToken); }
+            try { return await CommitOnceAsync(batch, waits, careful, sentAt, root, cancellationToken, pinned); }
             catch (RootPreflightFailure error)
             {
                 if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new Committed(false, 0, []);
@@ -898,8 +904,24 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         return waits;
     }
 
-    private async Task<Committed> CommitOnceAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, bool careful, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken)
+    private async Task<Committed> CommitOnceAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, bool careful, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, PinnedCommit? pinned = null)
     {
+        if (OwnedCommit && pinned is not null)
+        {
+            // The caller's transaction outlives this call. Release it at once when the commit fails, so the handling of
+            // the failure does not run beside an aborted transaction that still holds its locks and its connection.
+            try
+            {
+                var committed = await CommitOwnedAsync(batch, waits, sentAt, root, cancellationToken, pinned: pinned);
+                if (!committed.Landed) await pinned.Release();
+                return committed;
+            }
+            catch
+            {
+                await pinned.Release();
+                throw;
+            }
+        }
         if (OwnedCommit) return await CommitOwnedAsync(batch, waits, sentAt, root, cancellationToken);      // EfStore.Owned.cs
         await using var db = create();
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
@@ -1058,14 +1080,17 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         }
     }
 
-    private async Task<uint?> PinRootNamespaceForCommitAsync(KernelDb db, CommitBatch batch, CancellationToken cancellationToken)
+    private async Task<uint?> PinRootNamespaceForCommitAsync(KernelDb db, CommitBatch batch, CancellationToken cancellationToken,
+        bool sharedInline = false)
     {
         try
         {
-            var marker = await PostgresRootAdmission.PinRootCommitNamespaceAsync(db,
-                writesJournal: db.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null), cancellationToken);
-            db.RootCommitMarker = marker;
-            return marker;
+            var writesJournal = db.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null);
+            if (sharedInline)
+                db.SharedInlineCommitSource = await PostgresRootAdmission.PinSharedInlineCommitSourceAsync(db, writesJournal, cancellationToken);
+            db.RootCommitMarker = db.SharedInlineCommitSource?.Physical.Marker ??
+                await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal, cancellationToken);
+            return db.RootCommitMarker;
         }
         catch (Exception error) when (error is not OperationCanceledException &&
             Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)

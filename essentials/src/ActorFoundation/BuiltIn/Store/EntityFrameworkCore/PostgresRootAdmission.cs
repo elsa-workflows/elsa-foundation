@@ -18,9 +18,13 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
 
     internal bool UsesDatabaseFactory(Func<KernelDb> factory) => create == factory;
 
-    internal sealed record Receipt(string Reference, bool Duplicate);
+    internal sealed record Receipt(string Reference, bool Duplicate)
+    {
+        // The actor whose creator message this admission committed. Its owner has not heard of that row.
+        internal InstanceRef? EnqueuedActor { get; init; }
+    }
     private sealed record Issuer(byte[] Key, int Partitions);
-    private sealed record PinnedRootSource(uint Marker, uint Namespace, Issuer? Issuer);
+    private sealed record PinnedRootSource(uint Marker, uint Namespace, Issuer? Issuer, long? PreparedTable = null);
     private sealed record StartClaim(bool SourceReady, bool Claimed);
     private sealed record StartWrite(bool SourceReady, bool Claimed, bool Enqueued);
     private sealed record StartReceipt(bool SourceReady, string? Reference);
@@ -128,8 +132,12 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     {
         if (!db.Database.IsNpgsql()) throw new InvalidOperationException("Root admission requires PostgreSQL.");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await EfStore.LockCompatibleStoreFormatAsync(db, cancellationToken, exclusiveFormat || db.UsesRootTerminalSelection);
+        var exclusive = exclusiveFormat || db.UsesRootTerminalSelection;
+        await EfStore.LockCompatibleStoreFormatAsync(db, cancellationToken, exclusive);
         await InstallUnderFormatFenceAsync(db, cancellationToken);
+        // The install may have changed definitions that running nodes proved. They read the new generation in their
+        // next operation.
+        if (exclusive) await StoreFormatLock.IncrementGenerationAsync(db, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
@@ -481,23 +489,36 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         ReadGuardedAdmissionAsync<TRow?>(db, [lookup], async (reader, _, ct) =>
             await reader.ReadAsync(ct) ? read(reader) : null, token);
 
+    // The current transaction of a profile with a separate format lock, at READ COMMITTED.
+    internal static bool HoldsAdvisoryFormatLock(KernelDb db) => db.SeparateRootFormatLock &&
+        db.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel
+            is System.Data.IsolationLevel.ReadCommitted or System.Data.IsolationLevel.ReadUncommitted;
+
+    // This batch is never prepared ahead of its execution. Its statements must be parsed one after the other, each after
+    // the one before it has run: the pin sets the search path that the following statements resolve their names under.
     private static async Task<TRow> ReadGuardedAdmissionAsync<TRow>(KernelDb db, IReadOnlyList<NpgsqlBatchCommand> operation,
         Func<NpgsqlDataReader, uint, CancellationToken, Task<TRow>> read, CancellationToken token)
     {
         var current = db.Database.CurrentTransaction!;
         try
         {
-            // Lock the shared marker first. A fresh statement then samples both markers, including a revision row
+            // Take the shared format lock first. A fresh statement then samples both markers, including a revision row
             // inserted by the transaction that held the lock. Batch the statements to keep one round trip.
             var separateLock = db.SeparateRootFormatLock;
-            var marker = new NpgsqlBatchCommand(StoreDefinitionsRevision.AddPostgresStampSql("""
-                SELECT v."StoreSchema", v."MessageProtocol", v."JournalCodec", /*definitions-stamp*/, v.tableoid
-                FROM "KernelStoreVersions" v WHERE v."Id" = $1
-                """ + (separateLock ? "" : " FOR SHARE OF v"), lockDefinitions: separateLock));
-            marker.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
             var transaction = (NpgsqlTransaction)current.GetDbTransaction();
+            // At READ COMMITTED the lock is the advisory one. A stricter level fixes its snapshot in the statement that
+            // would take it, so there the marker rows are locked as before.
+            var advisoryLock = HoldsAdvisoryFormatLock(db);
+            var marker = new NpgsqlBatchCommand(StoreDefinitionsRevision.AddPostgresStampSql($"""
+                SELECT v."StoreSchema", v."MessageProtocol", v."JournalCodec", /*definitions-stamp*/, v.tableoid,
+                    {StoreFormatLock.GenerationSql}
+                FROM "KernelStoreVersions" v WHERE v."Id" = $1
+                """ + (separateLock ? "" : " FOR SHARE OF v"), lockDefinitions: separateLock && !advisoryLock));
+            marker.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
             await using var batch = new NpgsqlBatch(transaction.Connection, transaction);
-            if (separateLock)
+            if (advisoryLock)
+                batch.BatchCommands.Add(new NpgsqlBatchCommand(StoreFormatLock.SharedSql));
+            else if (separateLock)
             {
                 var gate = new NpgsqlBatchCommand("""SELECT tableoid FROM "KernelStoreVersions" WHERE "Id" = $1 FOR SHARE""");
                 gate.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
@@ -512,7 +533,12 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             if (separateLock)
             {
                 if (!await reader.ReadAsync(token))
+                {
+                    // The advisory lock statement returns no row when the marker table does not resolve. The marker
+                    // read after it then failed on the server: move to it, so the missing table is diagnosed below.
+                    if (advisoryLock) await reader.NextResultAsync(token);
                     throw new StoreFormatException("The kernel store version marker is missing.");
+                }
                 lockedMarker = reader.GetFieldValue<uint>(0);
                 if (!await reader.NextResultAsync(token))
                     throw new StoreFormatException("The kernel store version marker is missing.");
@@ -524,6 +550,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
                 throw new StoreFormatException("The kernel store version marker changed its physical table.");
             EfStore.RequireSnapshotFormat(db, reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2),
                 reader.IsDBNull(3) ? null : reader.GetString(3));
+            db.SampledFormatGeneration = reader.GetInt32(5);
             if (!await reader.NextResultAsync(token))
                 throw new InvalidOperationException("The guarded root lookup did not return a result.");
             return await read(reader, sampledMarker, token);
@@ -531,7 +558,9 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
         {
             // A later relation in the batch may be absent on an older store. Preserve the installed format diagnosis
-            // even when draining the failed batch precedes reading its marker result.
+            // even when draining the failed batch precedes reading its marker result. What the process proved about
+            // this source no longer holds either way: the next pinned transaction proves again.
+            PostgresProvedSources.Forget(db);
             await current.RollbackAsync(token);
             await EfStore.RequireStoreVersionsAsync(db, token);
             throw new StoreFormatException("The generated-root admission schema is unreadable.", error);
@@ -541,6 +570,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             error.SqlState.StartsWith("42", StringComparison.Ordinal) && error.SqlState != PostgresErrorCodes.InsufficientPrivilege)
         {
             // A shape error can surface while the batch is being read or drained, even on a cached plan.
+            PostgresProvedSources.Forget(db);
             await current.RollbackAsync(token);
             await EfStore.RequireStoreVersionsAsync(db, token);
             throw;

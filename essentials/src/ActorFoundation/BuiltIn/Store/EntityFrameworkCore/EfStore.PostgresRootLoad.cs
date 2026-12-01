@@ -38,7 +38,9 @@ public sealed partial class EfStore
     {
         var actors = ids.Distinct(StringComparer.Ordinal).ToArray();
         if (actors.Length == 0) return [];
-        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
+        // The load is this transaction's only statement. It takes the actors as an array and seeks each birth and
+        // checkpoint by key.
+        await using var pinned = await BeginPinnedRootOperationAsync(db, token, genericPlans: true);
         return await LoadPinnedPostgresWorkerRootsAsync(db, scope, actors, token);
     }
 
