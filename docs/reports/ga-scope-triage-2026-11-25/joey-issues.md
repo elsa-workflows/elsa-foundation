@@ -6,8 +6,8 @@ PRs were checked for their state. The source was read at `main` `1c930f7e4d`. No
 touched. After Sipke's answers, at his request, the in-scope issues went onto the
 [4.0 milestone](https://github.com/elsa-workflows/elsa-foundation/milestone/1), together with the three fixes merged on
 the initiative branch (#3809, #5666, #5683). After the second pass of 30 November, #4734, #4856, #4858 and #4805
-joined them. #4919 was already there. #3052 stays off it, because the milestone
-leaves umbrella issues out.
+joined them. On 1 December Sipke moved #4858 out of 4.0 and off the milestone. #4919 was already there. #3052 stays
+off it, because the milestone leaves umbrella issues out.
 
 ## What the verdicts rest on
 
@@ -38,18 +38,19 @@ leaves umbrella issues out.
 ## Summary
 
 Sipke answered the three owner questions on 25 November (see "Owner decisions" below). The counts include his
-answers and the second pass of 30 November. Before the answers, 6 issues were in scope, 9 waited on him and 30 were
-out of scope. After them and before the second pass, 14 were in scope, 13 done or obsolete and 31 out of scope.
+answers, the second pass of 30 November and his move of #4858 out of 4.0 on 1 December. Before the answers, 6 issues
+were in scope, 9 waited on him and 30 were out of scope. After them and before the second pass, 14 were in scope, 13
+done or obsolete and 31 out of scope. After the second pass, 17 were in scope and 26 out of scope.
 
 | Verdict | Count |
 |---|---|
-| In scope for GA | 17 |
+| In scope for GA | 16 |
 | Needs an owner call | 0 |
 | Already done, duplicate or obsolete | 15 |
-| Out of scope | 26 |
+| Out of scope | 27 |
 | **Total** | **58** |
 
-**Dates.** The counts above are as of 30 November. The first-pass verdicts were set on 25 November. The second pass
+**Dates.** The counts above are as of 1 December. The first-pass verdicts were set on 25 November. The second pass
 of 30 November revised 13 of them, using facts up to that day: #4805's PR merged on 26 November and #3023 closed on
 29 November. Five of the issues in scope on 25 November have closed since: #5664, #5681, #5686, #5687 and #5697.
 
@@ -75,7 +76,7 @@ under Q1 it still has to be ported onto the kernel to count for 4.0.
 | Issue | Verdict | Deciding fact |
 |---|---|---|
 | #4734 | In scope | Spec 1221 FR-014: retry, re-execute and accept named distinctly in the API and Studio |
-| #4858 | In scope | Spec 1229 FR-006: the payload read reaches write-record values |
+| #4858 | Out of scope (owner, 1 December) | Spec 1229 FR-006: the payload read reaches write-record values; the kernel has no `ModifyVariable` alteration in release 1 |
 | #4856 | In scope | Spec 1229 SC-004: history and journal first pages within the activity-list read time |
 | #3023 | Already done (initiative branch) | Closed 29 November; spec 1244, PR #6272 |
 | #4805 | Already done (initiative branch) | PR #5786 (spec 1241), merged 26 November |
@@ -145,7 +146,7 @@ Three questions decided all nine "Needs an owner call" verdicts.
 | [#4737](https://github.com/elsa-workflows/elsa-foundation/issues/4737) | Run the eight connector activities on a background worker, then mark the ones that pass (spec 1230 Q10) | Out of scope | Second pass, 30 November: spec 1230 Q10 keeps the eight connector activities unmarked until a background run, so the spec holds with them unmarked. First pass: Same as #4721. On the kernel, background work runs as K6 jobs. |
 | [#4831](https://github.com/elsa-workflows/elsa-foundation/issues/4831) | D-2 commit boundary for host functions declared effectful (with the declaration) | Out of scope | Targets the old core's checkpoint policy (`CoalescingRuntimeCheckpointPersistencePolicy`). The kernel has its own commit and effect-key rules (K6). |
 | [#4857](https://github.com/elsa-workflows/elsa-foundation/issues/4857) | BPMN joins: name every joined branch as a scheduling cause (spec 1229 FR-007) | Out of scope | BPMN is a release 1 non-goal (ADR 0099), and the provenance is old-core. |
-| [#4858](https://github.com/elsa-workflows/elsa-foundation/issues/4858) | ModifyVariable: show the operator's written value in the write history (spec 1229 FR-006) | In scope | Second pass, 30 November: spec 1229 FR-006 requires the payload read to reach write-record values, and an operator's ModifyVariable write shows as omitted. The proposed fix targets the old core, so it becomes a requirement for the kernel's write history. First pass: Old-core alteration and write history on the #3052 branch. |
+| [#4858](https://github.com/elsa-workflows/elsa-foundation/issues/4858) | ModifyVariable: show the operator's written value in the write history (spec 1229 FR-006) | Out of scope | Owner, 1 December: moved out of 4.0. ADR 0099 makes migration the kernel's only alteration in release 1, so there is no `ModifyVariable` write to show; it returns when the kernel gets that alteration. The rest of FR-006, the payload read reaching write-record values, goes with the kernel's variable-write history slice, alongside #4856 and #5647. Second pass, 30 November: spec 1229 FR-006 requires the payload read to reach write-record values, and an operator's ModifyVariable write shows as omitted. The proposed fix targets the old core, so it becomes a requirement for the kernel's write history. First pass: Old-core alteration and write history on the #3052 branch. |
 
 ## Persistence and execution values
 
