@@ -99,6 +99,16 @@ it("keeps a panned node clear of the minimap that the overflow will show", () =>
   expect(setViewport).toHaveBeenCalledWith({ x: -218, y: -151, zoom: 1 });
 });
 
+it("keeps an in-pane spot clear of the minimap its node would make show", () => {
+  // Zoom 0.5: the 590x400 pane spans 1180x800 canvas units and the graph (498x380) fits it, so no minimap.
+  renderProbe("flowchart", [node("first", { x: 48, y: 300 }), node("second", { x: 300, y: 560 })]);
+  attachInstance(590, 400, { x: 0, y: 0, zoom: 0.5 });
+  flushSync(() => current.onPaletteClick(activity));
+  // The next column (690, 560) is in view, but it widens the graph past the pane, and the minimap that
+  // then shows (canvas x 750..1150, y 470..770) would cover it. The first free spot clear of it wins.
+  expect(placeActivity).toHaveBeenCalledWith(activity, { x: 24, y: 104 });
+});
+
 it("keeps a palette node off the canvas's floating panels", () => {
   renderProbe("flowchart", [task, node("second", { x: 24, y: 292 })]);
   // The zoom controls float over the pane's bottom-left corner; React Flow renders them as a panel.

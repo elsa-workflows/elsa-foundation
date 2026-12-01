@@ -31,10 +31,10 @@ export interface PalettePlacementOptions {
   /** The canvas's floating panels (zoom controls, minimap) in canvas coordinates. */
   obstacles?: readonly PlacementRect[];
   /**
-   * Panels that appear once the graph overflows the pane, such as the designer minimap. A pan to a
-   * node outside the pane makes the graph overflow, so only the pan keeps clear of them.
+   * Panels that adding a node with this box would make appear, such as the designer minimap, which
+   * shows once the graph overflows the pane. A spot keeps clear of the panels its own node brings.
    */
-  upcoming?: readonly PlacementRect[];
+  upcoming?: (node: PlacementRect) => readonly PlacementRect[];
 }
 
 export interface PalettePlacement {
@@ -74,7 +74,7 @@ function contains(outer: PlacementRect, inner: PlacementRect) {
  * pan moves them with the pane. Besides the shortest pan, it tries moving just past each side of
  * each panel, so a node at the pane's edge can sit beside the minimap instead of under it.
  */
-function revealOffset(area: PlacementRect, visible: PlacementRect, obstacles: readonly PlacementRect[]): XYPosition | null {
+export function revealOffset(area: PlacementRect, visible: PlacementRect, obstacles: readonly PlacementRect[]): XYPosition | null {
   // A pan (px, py) keeps the area inside the pane while px and py stay within these ranges.
   const xs: [number, number] = [area.x + area.width - (visible.x + visible.width), area.x - visible.x];
   const ys: [number, number] = [area.y + area.height - (visible.y + visible.height), area.y - visible.y];
@@ -88,7 +88,9 @@ function revealOffset(area: PlacementRect, visible: PlacementRect, obstacles: re
       { x: nearest(xs), y: nearest([ys[0], Math.min(ys[1], area.y - (panel.y + panel.height))]) });
   }
   const inPane = (pan: XYPosition) => pan.x >= xs[0] && pan.x <= xs[1] && pan.y >= ys[0] && pan.y <= ys[1];
-  const clear = (pan: XYPosition) => !obstacles.some(panel => overlaps(area, { ...panel, x: panel.x + pan.x, y: panel.y + pan.y }));
+  // Half a canvas unit of tolerance: a pan that just touches a panel must not fail on rounding.
+  const clear = (pan: XYPosition) => !obstacles.some(panel =>
+    overlaps(area, { x: panel.x + pan.x + 0.5, y: panel.y + pan.y + 0.5, width: panel.width - 1, height: panel.height - 1 }));
   const moves = candidates.filter(pan => inPane(pan) && clear(pan));
   return moves.length ? moves.reduce((best, pan) => Math.abs(pan.x) + Math.abs(pan.y) < Math.abs(best.x) + Math.abs(best.y) ? pan : best) : null;
 }
@@ -101,12 +103,13 @@ function revealOffset(area: PlacementRect, visible: PlacementRect, obstacles: re
  * the pane. The new node is selected, so its toolbar shows; the toolbar keeps its screen size, so
  * below zoom 1 the new node's top reserve grows to match.
  */
-export function choosePalettePlacement(nodes: readonly PlacementRect[], { visible, zoom = 1, size, obstacles = [], upcoming = [] }: PalettePlacementOptions): PalettePlacement {
+export function choosePalettePlacement(nodes: readonly PlacementRect[], { visible, zoom = 1, size, obstacles = [], upcoming }: PalettePlacementOptions): PalettePlacement {
   const width = size?.width ?? defaultNodeWidth;
   const height = size?.height ?? estimatedNodeHeight;
   const top = placementReserve.top * Math.max(1, 1 / zoom);
   const occupied = nodes.map(node => reserved(node));
   const area = (position: XYPosition) => reserved({ ...position, width, height }, top);
+  const panelsFor = (position: XYPosition) => upcoming ? [...obstacles, ...upcoming({ ...position, width, height })] : obstacles;
   const clearOf = (candidate: PlacementRect, others: readonly PlacementRect[]) => !others.some(other => overlaps(candidate, other));
   const inView = (candidate: PlacementRect) => !visible || contains(visible, candidate);
 
@@ -120,7 +123,8 @@ export function choosePalettePlacement(nodes: readonly PlacementRect[], { visibl
     fallback = { x: Math.round(rightmost.x + rightmost.width + placementReserve.right + placementReserve.left), y: Math.round(rightmost.y) };
   }
   const fallbackArea = area(fallback);
-  if (inView(fallbackArea) && clearOf(fallbackArea, obstacles)) return { position: fallback, visible: true };
+  const fallbackPanels = panelsFor(fallback);
+  if (inView(fallbackArea) && clearOf(fallbackArea, fallbackPanels)) return { position: fallback, visible: true };
 
   if (!visible) return { position: fallback, visible: false };
   const left = visible.x + placementReserve.left;
@@ -130,9 +134,9 @@ export function choosePalettePlacement(nodes: readonly PlacementRect[], { visibl
     for (let x = left; x <= right; x += scanStep) {
       const candidate = { x: Math.round(x), y: Math.round(y) };
       const candidateArea = area(candidate);
-      if (clearOf(candidateArea, obstacles) && clearOf(candidateArea, occupied)) return { position: candidate, visible: true };
+      if (clearOf(candidateArea, occupied) && clearOf(candidateArea, panelsFor(candidate))) return { position: candidate, visible: true };
     }
   }
 
-  return { position: fallback, visible: false, pan: revealOffset(fallbackArea, visible, [...obstacles, ...upcoming]) ?? undefined };
+  return { position: fallback, visible: false, pan: revealOffset(fallbackArea, visible, fallbackPanels) ?? undefined };
 }

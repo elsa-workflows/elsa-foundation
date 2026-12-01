@@ -48,9 +48,9 @@ import type { WorkflowEdgeActions } from "../workflow-editor/contexts";
 import { decorateWorkflowCanvasElements } from "../workflow-editor/workflowAccessibility";
 
 import { emptyGraphElements, graphElementDragDataType, type GraphPaletteElement } from "./graphPaletteElements";
-import { choosePalettePlacement, estimatedNodeHeight, type PalettePlacement } from "./palettePlacement";
+import { choosePalettePlacement, estimatedNodeHeight, type PalettePlacement, type PlacementRect } from "./palettePlacement";
 import { defaultNodeWidth } from "./nodeWidth";
-import { graphMinimapSize, paneFitsGraphMinimap } from "./graphMinimap";
+import { graphMinimapSize, shouldShowGraphMinimap } from "./graphMinimap";
 
 /** React Flow's default margin around a Panel such as the MiniMap. */
 const reactFlowPanelMargin = 15;
@@ -647,16 +647,6 @@ export function useGraphCanvasInteractions({
       .map(panel => panel.getBoundingClientRect())
       .filter(rect => rect.width > 0 && rect.height > 0)
       .map(toFlowRect);
-    // The designer minimap appears in the bottom-right corner once the graph overflows the pane
-    // (GraphOverflowMiniMap), which a pan to a node outside the pane can cause.
-    const upcoming = measuredPane && paneFitsGraphMinimap(measuredPane) && !pane?.querySelector(".react-flow__minimap")
-      ? [toFlowRect({
-        left: measuredPane.right - reactFlowPanelMargin - graphMinimapSize.width,
-        top: measuredPane.bottom - reactFlowPanelMargin - graphMinimapSize.height,
-        right: measuredPane.right - reactFlowPanelMargin,
-        bottom: measuredPane.bottom - reactFlowPanelMargin
-      })]
-      : [];
     const rects = nodes.map(node => {
       const measured = reactFlowInstance.getInternalNode(node.id)?.measured;
       return {
@@ -666,6 +656,20 @@ export function useGraphCanvasInteractions({
         height: measured?.height ?? node.measured?.height ?? node.height ?? estimatedNodeHeight
       };
     });
+    // The designer minimap shows in the bottom-right corner once the graph overflows the pane
+    // (GraphOverflowMiniMap). While it is hidden, a spot whose node would make it show keeps clear of it.
+    const minimap = measuredPane && !pane?.querySelector(".react-flow__minimap")
+      ? toFlowRect({
+        left: measuredPane.right - reactFlowPanelMargin - graphMinimapSize.width,
+        top: measuredPane.bottom - reactFlowPanelMargin - graphMinimapSize.height,
+        right: measuredPane.right - reactFlowPanelMargin,
+        bottom: measuredPane.bottom - reactFlowPanelMargin
+      })
+      : null;
+    const upcoming = minimap && measuredPane ? (node: PlacementRect) => {
+      const graph = [...rects, node].map(rect => ({ position: { x: rect.x, y: rect.y }, width: rect.width, height: rect.height }));
+      return shouldShowGraphMinimap(graph, { width: measuredPane.width, height: measuredPane.height }) ? [minimap] : [];
+    } : undefined;
     return choosePalettePlacement(rects, { visible, zoom: reactFlowInstance.getZoom(), obstacles, upcoming });
   };
 

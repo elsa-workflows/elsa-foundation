@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choosePalettePlacement, estimatedNodeHeight, placementReserve, type PlacementRect } from "../graph-authoring/palettePlacement";
+import { choosePalettePlacement, estimatedNodeHeight, placementReserve, revealOffset, type PlacementRect } from "../graph-authoring/palettePlacement";
 import { defaultNodeWidth } from "../graph-authoring/nodeWidth";
 
 const reservedArea = (rect: PlacementRect): PlacementRect => ({
@@ -56,17 +56,24 @@ describe("choosePalettePlacement", () => {
     // to its right at y 250, which the shortest pan would leave under the bottom-right minimap.
     const stacked = [{ x: 48, y: 20, width: 246, height: 120 }, { x: 52, y: 250, width: 246, height: 120 }];
     const minimap = { x: 185, y: 235, width: 200, height: 150 };
-    const placement = choosePalettePlacement(stacked, { visible: { x: 0, y: 0, width: 400, height: 400 }, upcoming: [minimap] });
+    const placement = choosePalettePlacement(stacked, { visible: { x: 0, y: 0, width: 400, height: 400 }, upcoming: () => [minimap] });
     expect(placement.position).toEqual({ x: 442, y: 250 });
     // 408 brings its reserved right edge (808) to the pane edge; 151 lifts its reserved bottom (386) above the minimap.
     expect(placement.pan).toEqual({ x: 408, y: 151 });
   });
 
-  it("does not let a minimap that is not shown yet block a spot in the pane", () => {
+  it("keeps each spot clear of the panels its own node would bring", () => {
     const tall = { x: 0, y: 0, width: 590, height: 700 };
     const nodes = [task, { x: 24, y: 292, width: 246, height: 120 }];
     const minimap = { x: 375, y: 535, width: 200, height: 150 };
-    expect(choosePalettePlacement(nodes, { visible: tall, upcoming: [minimap] })).toEqual({ position: { x: 24, y: 508 }, visible: true });
+    // Only a node from y 500 down would make the minimap show: the free spots in the pane are all
+    // that low and reach it, so the node goes to the next column, where the minimap stays hidden.
+    const seen: PlacementRect[] = [];
+    const placement = choosePalettePlacement(nodes, { visible: tall, upcoming: node => { seen.push(node); return node.y >= 500 ? [minimap] : []; } });
+    expect(placement).toEqual({ position: { x: 438, y: 76 }, visible: false, pan: { x: 214, y: 0 } });
+    expect(seen).toContainEqual({ x: 24, y: 508, width: defaultNodeWidth, height: estimatedNodeHeight });
+    // Without that panel the first free spot in the pane wins.
+    expect(choosePalettePlacement(nodes, { visible: tall, upcoming: () => [] })).toEqual({ position: { x: 24, y: 508 }, visible: true });
   });
 
   it("keeps the screen-size toolbar inside the pane when zoomed out", () => {
@@ -108,5 +115,40 @@ describe("choosePalettePlacement", () => {
     const panned = { x: -300, y: 200, width: 590, height: 630 };
     const placement = choosePalettePlacement([], { visible: panned });
     expect(inside(panned, reservedArea(newNode(placement.position)))).toBe(true);
+  });
+});
+
+describe("revealOffset", () => {
+  // Panels keep their place on screen, so a pan (px, py) moves them to panel + pan in canvas units.
+  const pane = { x: 0, y: 0, width: 400, height: 400 };
+  const box = { width: 100, height: 100 };
+
+  it("takes the smallest of several pans that clear a panel", () => {
+    // The shortest pan (200, 0) leaves the node under a panel on the pane's right edge. Moving past its
+    // left side costs 250; moving below or above it costs 300.
+    const area = { x: 500, y: 100, ...box };
+    expect(revealOffset(area, pane, [{ x: 350, y: 100, width: 50, height: 100 }])).toEqual({ x: 250, y: 0 });
+  });
+
+  it("moves the node right of a panel on the pane's left edge", () => {
+    expect(revealOffset({ x: -300, y: 100, ...box }, pane, [{ x: 0, y: 0, width: 100, height: 400 }])).toEqual({ x: -400, y: 0 });
+  });
+
+  it("moves the node left of a panel on the pane's right edge", () => {
+    expect(revealOffset({ x: 500, y: 100, ...box }, pane, [{ x: 300, y: 0, width: 100, height: 400 }])).toEqual({ x: 300, y: 0 });
+  });
+
+  it("moves the node below a panel on the pane's top edge", () => {
+    expect(revealOffset({ x: 100, y: -300, ...box }, pane, [{ x: 0, y: 0, width: 400, height: 100 }])).toEqual({ x: 0, y: -400 });
+  });
+
+  it("accepts a node that just touches a panel despite rounding", () => {
+    // 0.1 + 0.2 is 0.30000000000000004, so the panel's right edge passes the node's left edge (0.3) by 4e-17.
+    expect(revealOffset({ x: 0.3, y: 0, ...box }, pane, [{ x: 0, y: 0, width: 0.1 + 0.2, height: 400 }])).toEqual({ x: 0, y: 0 });
+  });
+
+  it("gives up when the node is larger than the pane or no move clears the panels", () => {
+    expect(revealOffset({ x: 500, y: 100, width: 500, height: 100 }, pane, [])).toBeNull();
+    expect(revealOffset({ x: 500, y: 100, ...box }, pane, [pane])).toBeNull();
   });
 });
