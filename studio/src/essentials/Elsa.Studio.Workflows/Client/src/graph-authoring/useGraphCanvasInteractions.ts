@@ -48,6 +48,8 @@ import type { WorkflowEdgeActions } from "../workflow-editor/contexts";
 import { decorateWorkflowCanvasElements } from "../workflow-editor/workflowAccessibility";
 
 import { emptyGraphElements, graphElementDragDataType, type GraphPaletteElement } from "./graphPaletteElements";
+import { choosePalettePlacement, estimatedNodeHeight, placementReserve, type PalettePlacement, visiblePlacementPane } from "./palettePlacement";
+import { defaultNodeWidth } from "./nodeWidth";
 
 type PaletteDragItem = { kind: "activity"; activity: ActivityCatalogItem } | { kind: "element"; element: GraphPaletteElement };
 /** Selection and React Flow's own measurements; a resize sets attributes and so edits the canvas. */
@@ -623,11 +625,54 @@ export function useGraphCanvasInteractions({
     if (!suppressPaletteClickRef.current) placeElement(element);
   };
 
+  // A palette click names no point, so a flowchart picks a free spot clear of every node's badge,
+  // toolbar and outcome labels and of the floating zoom controls and minimap, inside the visible pane
+  // when one exists, and pans to it otherwise.
+  const choosePaletteNodePlacement = (): PalettePlacement | null => {
+    if (mode !== "flowchart" || !reactFlowInstance) return null;
+    const pane = canvasRef.current?.querySelector<HTMLElement>(".react-flow") ?? canvasRef.current;
+    const bounds = pane?.getBoundingClientRect();
+    const toFlowRect = (rect: DOMRect) => {
+      const start = reactFlowInstance.screenToFlowPosition({ x: rect.left, y: rect.top });
+      const end = reactFlowInstance.screenToFlowPosition({ x: rect.right, y: rect.bottom });
+      return { start, end, rect: { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y } };
+    };
+    let visible = null;
+    if (bounds && bounds.width > 0 && bounds.height > 0) {
+      const { start, end } = toFlowRect(bounds);
+      visible = visiblePlacementPane(start, end, reactFlowInstance.getZoom());
+    }
+    const obstacles = Array.from(pane?.querySelectorAll<HTMLElement>(".react-flow__panel") ?? [])
+      .map(panel => panel.getBoundingClientRect())
+      .filter(rect => rect.width > 0 && rect.height > 0)
+      .map(rect => toFlowRect(rect).rect);
+    const rects = nodes.map(node => {
+      const measured = reactFlowInstance.getInternalNode(node.id)?.measured;
+      return {
+        x: node.position.x,
+        y: node.position.y,
+        width: measured?.width ?? node.measured?.width ?? node.width ?? defaultNodeWidth,
+        height: measured?.height ?? node.measured?.height ?? node.height ?? estimatedNodeHeight
+      };
+    });
+    return choosePalettePlacement(rects, visible, undefined, obstacles);
+  };
+
   const onPaletteClick = (activity: ActivityCatalogItem) => {
     if (suppressPaletteClickRef.current) return;
     if (!canAddActivities || activity.available === false || (isOfferedActivity && !isOfferedActivity(activity))) return;
-    const added = placeActivity(activity);
-    if (added) queueCanvasNodeFocus(added.nodeId);
+    const placement = choosePaletteNodePlacement();
+    const added = placeActivity(activity, placement?.position);
+    if (!added) return;
+    if (placement && !placement.visible && reactFlowInstance) {
+      const { x, y } = placement.position;
+      const instance = reactFlowInstance;
+      window.requestAnimationFrame(() => void instance.setCenter(
+        x + (defaultNodeWidth + placementReserve.right - placementReserve.left) / 2,
+        y + (estimatedNodeHeight + placementReserve.bottom - placementReserve.top) / 2,
+        { zoom: instance.getZoom() }));
+    }
+    queueCanvasNodeFocus(added.nodeId);
   };
 
   const onCanvasDragOver = (event: React.DragEvent) => {
