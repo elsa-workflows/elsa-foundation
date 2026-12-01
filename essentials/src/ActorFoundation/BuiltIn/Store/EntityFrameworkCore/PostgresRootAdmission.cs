@@ -485,6 +485,8 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         ReadGuardedAdmissionAsync<TRow?>(db, [lookup], async (reader, _, ct) =>
             await reader.ReadAsync(ct) ? read(reader) : null, token);
 
+    // This batch is never prepared ahead of its execution. Its statements must be parsed one after the other, each after
+    // the one before it has run: the pin sets the search path that the following statements resolve their names under.
     private static async Task<TRow> ReadGuardedAdmissionAsync<TRow>(KernelDb db, IReadOnlyList<NpgsqlBatchCommand> operation,
         Func<NpgsqlDataReader, uint, CancellationToken, Task<TRow>> read, CancellationToken token)
     {

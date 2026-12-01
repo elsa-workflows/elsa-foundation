@@ -10,6 +10,18 @@ Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `Cancelled
 
 The sweep reads one projected page at a time and sends an exact terminal selection. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
+## Prepared statements on PostgreSQL
+
+The kernel sends a small, fixed set of statements many times. PostgreSQL parses and plans a statement on every call unless it is prepared.
+
+Set `Max Auto Prepare` (256 is enough) on the PostgreSQL connection string given to Runtime and to the kernel. Npgsql then prepares each statement a connection sends repeatedly, and PostgreSQL can keep its plan. Without the setting every statement is planned on every call; the costliest is the validation in the pin that opens each kernel transaction. The kernel does not prepare statements on its own. It cannot prepare the pin, whose statements must be parsed one after the other. Preparing a few other statements on a connection that prepares nothing else costs more than it saves, because Npgsql then resets the session with seven statements where it sent one, each time the connection returns to the pool.
+
+A connection pooler in transaction mode in front of PostgreSQL must support prepared statements (PgBouncer 1.21 or later with `max_prepared_statements`) or be bypassed. The kernel needs a direct session for other reasons too: advisory locks and notifications.
+
+A prepared statement is still planned again on every call when PostgreSQL keeps preferring a plan made for the values it is given. That happens to statements that take their rows as array parameters. Two groups of them seek each row by key and have one good plan whatever the array holds: the three statements of the one-transaction first turn, and the load of actors that the owner runs in a transaction of its own. Their transactions ask for generic plans (`plan_cache_mode = force_generic_plan`). For the first turn the setting is put back after the three statements, because the transaction belongs to the Runtime store. Other kernel statements keep PostgreSQL's own choice, because some depend on partial indexes that a generic plan cannot use.
+
+Not covered: the owner's poll, which also takes arrays and may still be planned on each call, and the load of actors that the poll does in its own transaction; and the owner's commit, which writes partition, position, epoch and revision numbers into its statement text, so its statements differ on each call and are never prepared. The commit's statements are cheap to plan.
+
 ## Published starts on PostgreSQL reach their owner at once
 
 A published start that is admitted durably is a row the request edge writes into its owner's inbox. On PostgreSQL the node that received the request sends a notification with the start's partition as soon as the admission has committed, and the node that holds that partition reads its inbox at once. Each node keeps one session listening for these notifications and opens another when it has a hint to send. Both sit outside the connection pool and need a direct session: a pooler in transaction mode does not pass notifications. The hint is best effort: a lost one costs the wait for the owner's periodic poll, one second by default, and nothing else. A node that cannot listen reports the failure as a loop error and keeps running on the poll. Event starts, held starts and messages to a running workflow send no hint yet. SQLite serves one process and needs none.

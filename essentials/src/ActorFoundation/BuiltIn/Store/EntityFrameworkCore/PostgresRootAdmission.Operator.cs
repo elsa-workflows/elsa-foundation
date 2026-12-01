@@ -343,8 +343,8 @@ internal sealed partial class PostgresRootAdmission
         IN ACCESS SHARE MODE
         """;
 
-    internal static Task PinRootNamespaceAsync(KernelDb db, CancellationToken token, bool writesJournal = false) =>
-        PinRootNamespaceAsync(db, false, token, writesJournal);
+    internal static Task PinRootNamespaceAsync(KernelDb db, CancellationToken token, bool writesJournal = false,
+        bool genericPlans = false) => PinRootNamespaceAsync(db, false, token, writesJournal, genericPlans);
 
     internal static async Task<uint?> PinRootCommitNamespaceAsync(KernelDb db, bool writesJournal, CancellationToken token) =>
         (await PinRootNamespaceAsync(db, loadIssuer: false, token, writesJournal))?.Marker;
@@ -426,14 +426,23 @@ internal sealed partial class PostgresRootAdmission
         (await PinRootNamespaceAsync(db, false, token, writesJournal: true))?.Marker
             ?? throw new StoreFormatException("Playback requires a qualified physical root source.");
 
+    // A statement that takes its rows as an array parameter and seeks each by key has one good plan, whatever the array
+    // holds. PostgreSQL still costs a plan by the array it is given: a short array always beats the generic plan, so a
+    // prepared statement of this kind is planned again on every call. A transaction whose work is such statements asks
+    // for generic plans. The setting ends with the transaction. It is not for transactions in general: a generic plan
+    // cannot use a partial index whose predicate names a constant that the statement passes as a parameter. A store
+    // without the Park sources pins another way and does not take the request.
+    internal const string GenericPlans = "pg_catalog.set_config('plan_cache_mode', 'force_generic_plan', true)";
+
     private static async Task<PinnedRootSource?> PinRootNamespaceAsync(KernelDb db, bool loadIssuer, CancellationToken token,
-        bool writesJournal = false)
+        bool writesJournal = false, bool genericPlans = false)
     {
         EfStore.RefuseSqliteShippedRuntime(db);
         try
         {
             if (db.UsesRootParkOpening)
-                return await PinRootParkSourcesAsync(db, loadIssuer, writesJournal && db.UsesRootSequencedJournal, token);
+                return await PinRootParkSourcesAsync(db, loadIssuer, writesJournal && db.UsesRootSequencedJournal, token,
+                    genericPlans: genericPlans);
             await PinRootSourceAsync(db, token);
             return null;
         }
@@ -546,7 +555,7 @@ internal sealed partial class PostgresRootAdmission
     }
 
     private static Task<PinnedRootSource> PinRootParkSourcesAsync(KernelDb db, bool loadIssuer, bool pinSequencedJournal,
-        CancellationToken token, MarkSourceRead? markRead = null, bool pinInlinePreparation = false)
+        CancellationToken token, MarkSourceRead? markRead = null, bool pinInlinePreparation = false, bool genericPlans = false)
     {
         // Every Park set that admits operator commands, Recover or a composed one, pins their receipts too.
         var receipts = db.UsesRootOperatorProtocol;
@@ -557,9 +566,9 @@ internal sealed partial class PostgresRootAdmission
         if (childLedger)
             lockTables = lockTables.Replace("IN ACCESS SHARE MODE", ", \"FoundationRootChildCascades\" IN ACCESS SHARE MODE", StringComparison.Ordinal);
 
-        var pin = new NpgsqlBatchCommand("""
+        var pin = new NpgsqlBatchCommand($"""
             SELECT pg_catalog.set_config('search_path', 'pg_catalog,' || pg_catalog.quote_ident(ns.nspname) || ',pg_temp', true),
-                c.oid, c.relnamespace
+                c.oid, c.relnamespace{(genericPlans ? ", " + GenericPlans : "")}
             FROM "KernelStoreVersions" v
             JOIN pg_catalog.pg_class c ON c.oid = v.tableoid
             JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace
