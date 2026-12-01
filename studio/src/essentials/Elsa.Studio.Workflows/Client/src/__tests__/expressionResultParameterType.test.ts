@@ -13,21 +13,30 @@ function shape(alias: string, overrides: Partial<ActivityDataShape> = {}): Activ
   };
 }
 
-function orderShape(overrides: Partial<ActivityDataShape> = {}, total: Partial<ActivityDataShape> = {}) {
-  return shape("Order", { kind: "object", members: [{ serializedName: "total", displayName: "Total", shape: shape("Double", total) }], ...overrides });
+function object(alias: string, members: Record<string, ActivityDataShape>, overrides: Partial<ActivityDataShape> = {}) {
+  return shape(alias, { kind: "object", members: Object.entries(members).map(([serializedName, member]) => ({ serializedName, displayName: serializedName, shape: member })), ...overrides });
 }
 
-// The server answers only the whole value: with member reads off it refuses a member path (#4754).
-function resolve(wholeShape: ActivityDataShape, memberPath: readonly string[]) {
-  const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, query?: ActivityDataSourceQuery): Promise<ActivityDataContextResult> =>
-    (query?.memberPath?.length ?? 0) > 0
-      ? { state: "invalid", code: null, documentRevision: "doc", baseRevision: "base", target: null, sources: [], hasMoreSources: false, memberReadsEnabled: false,
-        findings: [{ path: "consumer/inputs/text", type: "ActivityData/UnsupportedMemberBinding", message: "Member reads are off on this server." }] }
-      : { state: "supported", code: null, documentRevision: "doc", baseRevision: "base", memberReadsEnabled: false,
-        expressionParametersEnabled: true, expressionType: "JavaScript", hasMoreSources: false,
-        target: { displayName: "Text", target, type: { alias: "String", collectionKind: "Single" }, constraint: null },
-        sources: [{ id: "activity:producer:$result", displayName: "Order", binding: null, reasonCode: null, availability: null,
-          activityResultSource: null, parameterSource: order, parameterPath: [], type: wholeShape.type, shape: wholeShape }] });
+function orderShape(overrides: Partial<ActivityDataShape> = {}, total: Partial<ActivityDataShape> = {}, customer: Partial<ActivityDataShape> = {}) {
+  return object("Order", { customer: object("Customer", { name: shape("String") }, customer), total: shape("Double", total) }, overrides);
+}
+
+/** With `focused`, member reads are on and the server answers the member path; without it, the server refuses it (#4754). */
+function resolve(wholeShape: ActivityDataShape, memberPath: readonly string[], focused?: ActivityDataShape) {
+  const supported = (path: readonly string[], answer: ActivityDataShape): ActivityDataContextResult => ({
+    state: "supported", code: null, documentRevision: "doc", baseRevision: "base", memberReadsEnabled: !!focused,
+    expressionParametersEnabled: true, expressionType: "JavaScript", hasMoreSources: false,
+    target: { displayName: "Text", target, type: { alias: "String", collectionKind: "Single" }, constraint: null },
+    sources: [{ id: "activity:producer:$result", displayName: "Order", binding: null, reasonCode: null, availability: null,
+      activityResultSource: null, parameterSource: order, parameterPath: path, type: answer.type, shape: answer }]
+  });
+  const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, query?: ActivityDataSourceQuery): Promise<ActivityDataContextResult> => {
+    const path = query?.memberPath ?? [];
+    if (!path.length) return supported(path, wholeShape);
+    if (focused) return supported(path, focused);
+    return { state: "invalid", code: null, documentRevision: "doc", baseRevision: "base", target: null, sources: [], hasMoreSources: false, memberReadsEnabled: false,
+      findings: [{ path: "consumer/inputs/text", type: "ActivityData/UnsupportedMemberBinding", message: "Member reads are off on this server." }] };
+  });
   const ownerValue = {
     language: "JavaScript", source: `args.order${memberPath.map(segment => `.${segment}`).join("")}`, resultType: { alias: "String" },
     parameters: { order }, options: {}, capabilityProfile: "default"
@@ -36,26 +45,42 @@ function resolve(wholeShape: ActivityDataShape, memberPath: readonly string[]) {
   return { requestSources, type: resolveParameterType(assessment, "order", memberPath, new AbortController().signal) };
 }
 
+const query = (memberPath: readonly string[]) => ({ expressionType: "JavaScript", parameterSource: { ...order, isOptional: false }, memberPath, includeMemberShapes: true });
+
 describe("Expression result parameter types", () => {
-  it("reads a hand-written member's type from the whole value without asking for a member path", async () => {
-    const { requestSources, type } = resolve(orderShape(), ["total"]);
+  it("with member reads on, uses the server's answer for the member path", async () => {
+    const { requestSources, type } = resolve(object("Order", {}), ["total"], shape("Double"));
     expect(await type).toEqual({ alias: "Double", collectionKind: "Single" });
-    expect(requestSources).toHaveBeenCalledTimes(1);
-    expect(requestSources.mock.calls[0][3]).toEqual({ expressionType: "JavaScript", parameterSource: { ...order, isOptional: false }, memberPath: [], includeMemberShapes: true });
+    expect(requestSources.mock.calls.map(call => call[3])).toEqual([query(["total"])]);
   });
 
-  it("keeps the whole value's own type", async () => {
-    expect(await resolve(orderShape(), []).type).toEqual({ alias: "Order", collectionKind: "Single" });
+  it("with member reads off, reads a hand-written member's type from the whole value", async () => {
+    const { requestSources, type } = resolve(orderShape(), ["total"]);
+    expect(await type).toEqual({ alias: "Double", collectionKind: "Single" });
+    expect(requestSources.mock.calls.map(call => call[3])).toEqual([query(["total"]), query([])]);
+  });
+
+  it("with member reads off, walks a nested member", async () => {
+    expect(await resolve(orderShape(), ["customer", "name"]).type).toEqual({ alias: "String", collectionKind: "Single" });
+  });
+
+  it("keeps the whole value's own type with one request", async () => {
+    const { requestSources, type } = resolve(orderShape(), []);
+    expect(await type).toEqual({ alias: "Order", collectionKind: "Single" });
+    expect(requestSources).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ["a protected parent", orderShape({ isSensitive: true })],
-    ["a credential member", orderShape({}, { isCredential: true })],
-    ["a nullable member", orderShape({}, { isNullable: true })],
-    ["an optional member", orderShape({}, { presence: "optional" })],
-    ["a member the shape does not list", orderShape({ members: [] })],
-    ["a truncated member", orderShape({}, { state: "truncated" })]
-  ])("is inconclusive for %s", async (_case, wholeShape) => {
-    expect(await resolve(wholeShape, ["total"]).type).toBeUndefined();
+    ["a protected parent", orderShape({ isSensitive: true }), ["total"]],
+    ["a credential member", orderShape({}, { isCredential: true }), ["total"]],
+    ["a nullable member", orderShape({}, { isNullable: true }), ["total"]],
+    ["an optional member", orderShape({}, { presence: "optional" }), ["total"]],
+    ["a member the shape does not list", orderShape(), ["missing"]],
+    ["a truncated member", orderShape({}, { state: "truncated" }), ["total"]],
+    ["a member of a nullable parent", orderShape({}, {}, { isNullable: true }), ["customer", "name"]],
+    ["a member of an optional parent", orderShape({}, {}, { presence: "optional" }), ["customer", "name"]],
+    ["a member of a nullable whole value", orderShape({ isNullable: true }), ["total"]]
+  ] as const)("with member reads off, is inconclusive for %s", async (_case, wholeShape, memberPath) => {
+    expect(await resolve(wholeShape, memberPath).type).toBeUndefined();
   });
 });

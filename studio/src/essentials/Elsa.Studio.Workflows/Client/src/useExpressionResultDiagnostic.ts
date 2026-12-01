@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { authSessionEndedEvent, type StudioExpressionResultCheck, type StudioExpressionResultDiagnostic, type StudioExpressionResultType } from "@elsa-workflows/studio-sdk";
 import { readPortableExpressionDefinition } from "./activityProperties";
-import { matchesParameterOffer, readActivityDataParameterSource, type ActivityDataTarget } from "./api/activityDataSelection";
+import { matchesParameterOffer, readActivityDataParameterSource, type ActivityDataShape, type ActivityDataTarget } from "./api/activityDataSelection";
 import type { ActivityDataSelectionHost } from "./activityDataSelection";
 
 export function useExpressionResultDiagnostic(check: StudioExpressionResultCheck | undefined, source: string, syntax: string,
@@ -53,23 +53,36 @@ export async function resolveParameterType(assessment: {
   const parameterSource = readActivityDataParameterSource(definition.parameters[name]);
   if (!parameterSource || (parameterSource.kind === "ActivityResult" && parameterSource.isOptional) ||
       (parameterSource.kind === "WorkflowRequest" && parameterSource.path != null)) return;
-  // Ask for the whole value: with member reads off the server offers no member path (#4754), but the whole value's
-  // shape still describes its members, so a hand-written member access is read from that shape.
-  const result = await requestSources(target, signal, 0, { expressionType: syntax, parameterSource, memberPath: [], includeMemberShapes: true });
+  const query = { expressionType: syntax, parameterSource, includeMemberShapes: true };
+  let result = await requestSources(target, signal, 0, { ...query, memberPath });
+  let walk: readonly string[] = [];
+  // With member reads off the server refuses a member path (#4754). The whole value's shape still lists its members,
+  // so read the member from that shape instead.
+  if (memberPath.length > 0 && !signal.aborted && result.state === "invalid" &&
+      result.findings?.some(finding => finding.type === "ActivityData/UnsupportedMemberBinding")) {
+    result = await requestSources(target, signal, 0, { ...query, memberPath: [] });
+    walk = memberPath;
+  }
   if (signal.aborted || result.state !== "supported" || result.expressionType !== syntax || !result.expressionParametersEnabled ||
       result.documentRevision !== documentRevision || result.baseRevision !== baseRevision ||
       result.target?.target?.nodeId !== target.nodeId || result.target.target.inputKey !== target.inputKey ||
       result.target.isSensitive || result.target.isCredential || result.sources.length !== 1) return;
   const source = result.sources[0];
-  if (!matchesParameterOffer(parameterSource, [], source)) return;
   let shape = source.shape;
-  // As on the server, a member below a protected value stays protected. A member the shape does not list, because it
-  // is undeclared or beyond the shape's bounds, is inconclusive.
-  for (const segment of memberPath) {
-    if (!shape || shape.isSensitive || shape.isCredential) return;
-    shape = shape.members.find(member => member.serializedName === segment)?.shape;
+  if (!matchesParameterOffer(parameterSource, walk.length ? [] : memberPath, source) || !shape) return;
+  // As the server reads a member path: a member below a protected value stays protected, a nullable or optional
+  // parent makes the member nullable or optional, and a member the shape does not list is inconclusive.
+  let isNullable = shape.isNullable;
+  let isOptional = shape.presence === "optional";
+  for (const segment of walk) {
+    if (shape.isSensitive || shape.isCredential) return;
+    const member: ActivityDataShape | undefined = shape.members.find(candidate => candidate.serializedName === segment)?.shape;
+    if (!member) return;
+    shape = member;
+    isNullable = isNullable === true || shape.isNullable === true ? true : isNullable === false && shape.isNullable === false ? false : null;
+    isOptional ||= shape.presence === "optional";
   }
-  if (!shape || shape.isNullable !== false || shape.presence === "optional" || shape.isSensitive || shape.isCredential) return;
+  if (isNullable !== false || isOptional || shape.isSensitive || shape.isCredential) return;
   // A whole output can have a declared type without a provider that describes its serialized members.
   if (shape.state !== "known" && !(memberPath.length === 0 && shape.state === "unknown" && shape.reasonCode === "NoMetadataOwner")) return;
   if (!shape.type || typeof shape.type.collectionKind !== "string") return;
