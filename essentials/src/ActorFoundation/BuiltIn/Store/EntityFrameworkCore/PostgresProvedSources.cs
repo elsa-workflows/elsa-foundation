@@ -17,6 +17,11 @@ namespace Kernel.EntityFramework;
 // SQLSTATE class 42 error on a kernel command; and by a transaction that finds the proof older than MaxAge, which covers
 // a host without a node lease. A proof that fails is forgotten, so every later transaction proves and is refused.
 //
+// Only a transaction that holds the advisory format lock relies on a kept proof (READ COMMITTED on a profile with a
+// separate format lock). Its marker read has a snapshot taken after the lock wait, so the generation it compares is the
+// one an installer or a migration committed. Any other pinned transaction locks the marker rows in the statement that
+// reads them, can read a generation from before its wait, and therefore proves every time, as before.
+//
 // What this gives up, by owner decision (1 December 2026): a trigger disabled, an index dropped, a function body
 // replaced or a source table other than the marker swapped by DDL outside the migrator is found by the next proof or by
 // the first error it causes, where it was refused by the next transaction. A migration and the installers hold the
@@ -35,6 +40,11 @@ internal static class PostgresProvedSources
     }
 
     private static readonly ConcurrentDictionary<(string Source, StoreFormat Format, RootCapabilities Capabilities), Proof> Proofs = new();
+    // Counts every Forget. A proof that was being taken while something was forgotten is not recorded: its facts may be
+    // from before the change that the other transaction ran into.
+    private static long _forgotten;
+
+    internal static long Forgotten => Interlocked.Read(ref _forgotten);
 
     // The default heartbeat cadence. A host that sends heartbeats proves at each of them as well.
     internal static TimeSpan MaxAge { get; set; } = TimeSpan.FromSeconds(1);
@@ -56,9 +66,10 @@ internal static class PostgresProvedSources
         return Interlocked.CompareExchange(ref proof.Refreshing, 1, 0) == 0 ? null : proof;
     }
 
-    internal static void Record(KernelDb db, uint marker, uint schema, int generation, bool journal)
+    // "forgottenBefore" is Forgotten as read before the proof was sent.
+    internal static void Record(KernelDb db, uint marker, uint schema, int generation, bool journal, long forgottenBefore)
     {
-        if (Key(db) is not { } key) return;
+        if (Key(db) is not { } key || forgottenBefore != Forgotten) return;
         var now = Stopwatch.GetTimestamp();
         Proofs.AddOrUpdate(key, _ => new(marker, schema, generation, now, journal ? now : 0), (_, old) =>
             new(marker, schema, generation, now, journal ? now
@@ -67,21 +78,30 @@ internal static class PostgresProvedSources
 
     internal static void Forget(KernelDb db)
     {
+        Interlocked.Increment(ref _forgotten);
         if (Key(db) is { } key) Proofs.TryRemove(key, out _);
     }
 
     // Every profile of that data source.
     internal static void Forget(string? source)
     {
+        Interlocked.Increment(ref _forgotten);
         if (string.IsNullOrEmpty(source)) return;
         foreach (var key in Proofs.Keys)
             if (string.Equals(key.Source, source, StringComparison.Ordinal)) Proofs.TryRemove(key, out _);
     }
 
-    internal static void ForgetAll() => Proofs.Clear();
+    internal static void ForgetAll()
+    {
+        Interlocked.Increment(ref _forgotten);
+        Proofs.Clear();
+    }
 
+    // SQLSTATE class 42 (undefined or duplicate object, syntax, wrong object type) apart from a missing privilege, and
+    // a schema that does not exist.
     internal static bool ShapeError(Exception? error) =>
-        error is PostgresException { SqlState: ['4', '2', ..] and not PostgresErrorCodes.InsufficientPrivilege };
+        error is PostgresException { SqlState: ['4', '2', ..] and not PostgresErrorCodes.InsufficientPrivilege }
+            or PostgresException { SqlState: PostgresErrorCodes.InvalidSchemaName };
 
     // An undefined table, column or function, or another class 42 error, on a command that EF sends for a kernel context.
     internal sealed class Invalidator : DbCommandInterceptor

@@ -656,7 +656,11 @@ internal static class PostgresShippedFormatChecks
         const string restore = """ALTER TABLE "HiddenChildCascades" RENAME TO "FoundationRootChildCascades" """;
         await using var outside = open();
         var lease = TimeSpan.FromSeconds(15);
+        try { await CheckAsync(); }
+        finally { await outside.Database.ExecuteSqlRawAsync("""DELETE FROM "Nodes" WHERE "Id" = 'proof-cadence' """, token); }
 
+        async Task CheckAsync()
+        {
         // A source table renamed away: the general form of the proof.
         PostgresProvedSources.ForgetAll();
         await PinAsync();
@@ -685,10 +689,8 @@ internal static class PostgresShippedFormatChecks
         }
         finally
         {
-            await outside.Database.ExecuteSqlRawAsync($"""
-                ALTER TABLE "Journal" ENABLE TRIGGER kernel_project_root_sequenced_journal;
-                DELETE FROM "Nodes" WHERE "Id" = 'proof-cadence';
-                """, token);
+            await outside.Database.ExecuteSqlRawAsync(
+                """ALTER TABLE "Journal" ENABLE TRIGGER kernel_project_root_sequenced_journal""", token);
         }
         await PinAsync(writesJournal: true);
 
@@ -709,6 +711,23 @@ internal static class PostgresShippedFormatChecks
         }
         await PinAsync();
 
+        // Between once and twice the age one transaction is told to prove and the others go on; past twice the age
+        // every transaction is told to prove.
+        try
+        {
+            await using var asking = open();
+            PostgresProvedSources.MaxAge = TimeSpan.FromSeconds(2);
+            await PinAsync();
+            await Task.Delay(2500, token);
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is null && PostgresProvedSources.Trusted(asking, journal: false) is not null,
+                "of the transactions that find an aged proof, one proves again and the others go on meanwhile");
+            await Task.Delay(2000, token);
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is null && PostgresProvedSources.Trusted(asking, journal: false) is null,
+                "past twice the age every transaction proves");
+        }
+        finally { PostgresProvedSources.MaxAge = age; }
+        await PinAsync();
+
         // A migration or an installer increments the generation: the next pinned operation proves in its transaction.
         await outside.Database.ExecuteSqlRawAsync(hide, token);
         try
@@ -726,6 +745,18 @@ internal static class PostgresShippedFormatChecks
         finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
         await PinAsync();
 
+        // An operation without the advisory format lock can read a generation from before its lock wait, so it does
+        // not rely on a kept proof.
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            await RefusedAsync(() => PinAsync(isolation: System.Data.IsolationLevel.RepeatableRead),
+                "a REPEATABLE READ operation proves in its own transaction");
+        }
+        finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
+        await PinAsync();
+
         // A class 42 error on a kernel command: the next pinned operation proves.
         await outside.Database.ExecuteSqlRawAsync(hide, token);
         try
@@ -738,11 +769,12 @@ internal static class PostgresShippedFormatChecks
         finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
         await PinAsync();
         Require(true, "the restored source is proved and accepted again");
+        }
 
-        async Task PinAsync(bool writesJournal = false)
+        async Task PinAsync(bool writesJournal = false, System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
         {
             await using var db = open();
-            await using var transaction = await db.Database.BeginTransactionAsync(token);
+            await using var transaction = await db.Database.BeginTransactionAsync(isolation, token);
             await PostgresRootAdmission.PinRootNamespaceAsync(db, token, writesJournal);
             await transaction.CommitAsync(token);
         }

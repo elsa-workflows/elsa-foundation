@@ -988,7 +988,9 @@ public sealed partial class KernelPublishedExecuteTests
             // also the case that showed the cost: a batch of one start carries arrays of one element.
             for (var warm = 0; warm < 60; warm++) await RunAsync();
             await ScalarAsync<object?>($"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = '{shared.Database}'), 0)");
+            var measuring = System.Diagnostics.Stopwatch.StartNew();
             for (var measured = 0; measured < 100; measured++) await RunAsync();
+            measuring.Stop();
 
             // The three statements of the first turn's shared commit, the continuation's load, its lock and its
             // combined bind.
@@ -1021,14 +1023,15 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.True(reused, string.Join("; ", report));
 
             // The catalog proof of the pinned source and its table locks are not sent by every pinned transaction: the
-            // process proves at each heartbeat and when its proof is older than a second. Each run has several pinned
-            // transactions, so one proof per transaction would be several hundred calls here.
+            // process proves at each heartbeat and when its proof is older than a second, so the count follows the time
+            // the runs took, a few a second. Each run has several pinned transactions, so one proof per transaction
+            // would be several hundred calls here, whatever the time.
             var proofs = await ScalarAsync<long>($"""
                 SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements
                 WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}')
                     AND query LIKE 'SELECT marker.oid, marker.relnamespace, (%'
                 """);
-            Assert.InRange(proofs, 1, 100);
+            Assert.InRange(proofs, 1, 10 + 4 * (long)Math.Ceiling(measuring.Elapsed.TotalSeconds));
 
             async Task RunAsync()
             {

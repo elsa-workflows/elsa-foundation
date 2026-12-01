@@ -372,7 +372,7 @@ internal sealed partial class PostgresRootAdmission
     {
         // Pin the physical source. A migration holds the exclusive format lock before this check, which also
         // binds its subsequent node lease read to the shard's actual namespace.
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: true, token, writesJournal: true)
+        var pin = await PinRootNamespaceAsync(db, loadIssuer: true, token, writesJournal: true, prove: true)
             ?? throw new StoreFormatException("The task upgrade requires the selected PostgreSQL root source.");
         await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", token);
         var bind = await PinAuthoredEventSourceAsync(db, pin.Marker, token);
@@ -563,7 +563,8 @@ internal sealed partial class PostgresRootAdmission
     {
         // The table locks and the catalog proof are sent only by a transaction that has to prove. Any other one compares
         // what it reads with what this process proved (PostgresProvedSources).
-        var trusted = prove ? null : PostgresProvedSources.Trusted(db, pinSequencedJournal);
+        var trusted = prove || !HoldsAdvisoryFormatLock(db) ? null : PostgresProvedSources.Trusted(db, pinSequencedJournal);
+        var forgotten = PostgresProvedSources.Forgotten;
         // Every Park set that admits operator commands, Recover or a composed one, pins their receipts too.
         var receipts = db.UsesRootOperatorProtocol;
         var childLedger = db.UsesRootChildren;
@@ -649,6 +650,7 @@ internal sealed partial class PostgresRootAdmission
                 // process proved is not about this source. Prove it in this transaction, before any write. The batch
                 // above sent only reads and locks, and what it read is handed on only when the proof holds.
                 PostgresProvedSources.Forget(db);
+                forgotten = PostgresProvedSources.Forgotten;
                 var transaction = (NpgsqlTransaction)db.Database.CurrentTransaction!.GetDbTransaction();
                 await using var batch = new NpgsqlBatch(transaction.Connection, transaction);
                 foreach (var command in proof) batch.BatchCommands.Add(command);
@@ -656,7 +658,7 @@ internal sealed partial class PostgresRootAdmission
                 await using var reader = await batch.ExecuteReaderAsync(token);
                 await RequireProofAsync(reader, source.Marker, source.Namespace, first: true, token);
             }
-            PostgresProvedSources.Record(db, source.Marker, source.Namespace, generation, pinSequencedJournal);
+            PostgresProvedSources.Record(db, source.Marker, source.Namespace, generation, pinSequencedJournal, forgotten);
             return source;
         }
         catch (Exception error) when (error is StoreFormatException || PostgresProvedSources.ShapeError(error))

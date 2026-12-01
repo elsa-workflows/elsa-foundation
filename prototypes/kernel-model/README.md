@@ -477,9 +477,11 @@ so it and a READ COMMITTED operation of this build do not wait for each other.
 
 A pinned operation no longer locks the source tables or proves their catalog definitions in its own transaction. Its
 process takes that proof (table locks, schedule lineage, sequenced journal, Playback, indexes, foreign keys, trigger
-bodies) at host start, at every heartbeat and take, when the marker table, its schema or the format generation differs
-from what it proved, after a SQLSTATE class 42 error on a kernel command, and when its proof is older than one second
-(`PostgresProvedSources`). The last case covers a host without a node lease. Each pinned operation still reads the format
+bodies) in its first pinned transaction, when the shipped host starts, at every heartbeat and take, when the marker table,
+its schema or the format generation differs from what it proved, after a SQLSTATE class 42 error on a kernel command,
+and when its proof is older than one second (`PostgresProvedSources`): one transaction then proves again, and past two
+seconds every transaction does. The last case covers a host without a node lease. Only an operation that holds the
+advisory lock relies on the kept proof; one at REPEATABLE READ or SERIALIZABLE proves in its own transaction as before. Each pinned operation still reads the format
 triple and the definitions revision, pins `search_path` to the marker's schema and compares the marker table and schema
 OIDs with the proved ones. DDL done outside the migrator is therefore found by the next proof or by the first error it
 causes, where it was refused by the next transaction (owner decision of 1 December 2026,

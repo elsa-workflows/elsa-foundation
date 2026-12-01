@@ -386,13 +386,15 @@ Elsa 3 to Elsa 4 conversion (#3052) ships in 4.0 in full, ported onto the kernel
 
 ## Owner decision on catalog validation cadence (1 December)
 
-On PostgreSQL the catalog proof of the pinned source runs at host start, at every heartbeat and take, on a changed
-marker table, schema or format generation, after a SQLSTATE class 42 error, and when a host's proof is older than one
-second. It no longer runs in every pinned transaction, and the per-transaction table locks go with it. The owner accepted
-that DDL done outside the migrator (a trigger disabled, an index dropped, a function body replaced, a source table other
-than the marker swapped) is detected within one heartbeat, where it was refused by the next transaction. Kept per
-transaction: the format triple and definitions revision, the marker table and schema identity, the `search_path` pin and
-the exclusion with a migration, now through a transaction-level advisory lock. Measured reason: the proof and its locks
+On PostgreSQL the catalog proof of the pinned source runs in the first pinned transaction of a process, when the
+shipped host starts, at every heartbeat and take, on a changed marker table, schema or format generation, after a
+SQLSTATE class 42 error, and when a process's proof is older than one second. It no longer runs in every pinned
+READ COMMITTED transaction, and the per-transaction table locks go with it. The owner accepted that DDL done outside the
+migrator (a trigger disabled, an index dropped, a function body replaced, a source table other than the marker swapped)
+is detected within one heartbeat, where it was refused by the next transaction; as built, the bound is the next
+heartbeat, or at most two seconds on a host that sends none. Kept per transaction: the format triple and definitions
+revision, the marker table and schema identity, the `search_path` pin and the exclusion with a migration, at
+READ COMMITTED through a transaction-level advisory lock. Measured reason: the proof and its locks
 were 12 to 14 % of PostgreSQL CPU per mixed workflow on the dedicated VM. Plan and evidence:
 [#6350](https://github.com/elsa-workflows/elsa-foundation/issues/6350).
 

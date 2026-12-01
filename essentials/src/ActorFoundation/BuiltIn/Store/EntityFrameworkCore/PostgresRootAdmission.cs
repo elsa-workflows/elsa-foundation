@@ -489,6 +489,11 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         ReadGuardedAdmissionAsync<TRow?>(db, [lookup], async (reader, _, ct) =>
             await reader.ReadAsync(ct) ? read(reader) : null, token);
 
+    // The current transaction of a profile with a separate format lock, at READ COMMITTED.
+    internal static bool HoldsAdvisoryFormatLock(KernelDb db) => db.SeparateRootFormatLock &&
+        db.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel
+            is System.Data.IsolationLevel.ReadCommitted or System.Data.IsolationLevel.ReadUncommitted;
+
     // This batch is never prepared ahead of its execution. Its statements must be parsed one after the other, each after
     // the one before it has run: the pin sets the search path that the following statements resolve their names under.
     private static async Task<TRow> ReadGuardedAdmissionAsync<TRow>(KernelDb db, IReadOnlyList<NpgsqlBatchCommand> operation,
@@ -503,8 +508,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             var transaction = (NpgsqlTransaction)current.GetDbTransaction();
             // At READ COMMITTED the lock is the advisory one. A stricter level fixes its snapshot in the statement that
             // would take it, so there the marker rows are locked as before.
-            var advisoryLock = separateLock &&
-                transaction.IsolationLevel is System.Data.IsolationLevel.ReadCommitted or System.Data.IsolationLevel.ReadUncommitted;
+            var advisoryLock = HoldsAdvisoryFormatLock(db);
             var marker = new NpgsqlBatchCommand(StoreDefinitionsRevision.AddPostgresStampSql($"""
                 SELECT v."StoreSchema", v."MessageProtocol", v."JournalCodec", /*definitions-stamp*/, v.tableoid,
                     {StoreFormatLock.GenerationSql}
