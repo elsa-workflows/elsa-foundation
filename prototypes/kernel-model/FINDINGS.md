@@ -5,7 +5,7 @@ Commit hashes cited below are in the prototype's history, kept at the tag `proto
 **Names.** Sections 1 to 23 use the names the code had when they were written: an instance's *step* (`IStep`,
 `StepAsync`, `Step.cs`, a step commit) is a **turn** (`ITurn`, `TurnAsync`), and off-step work, a *run* (`IRun`,
 `Run`, `CancelRun`, `RunFinished`, `kernel.run`, the `runs` column), is a **background job** (`IJob`, `StartJob`,
-`CancelJob`, `JobFinished`, `kernel.job`, `jobs`). `src/Kernel` is now three projects: `src/Kernel.Runtime`,
+`CancelJob`, `JobFinished`, `kernel.job`, `jobs`). `src/Kernel` is now three projects: `../../essentials/src/ActorFoundation/BuiltIn/Runtime`,
 `src/Kernel.Durable` and `src/Kernel.Workflows`. The flaws `VolatileRunTicket` and `StepNewerState` are
 `VolatileJobTicket` and `TurnNewerState`. Section 24 has the mapping.
 
@@ -775,7 +775,8 @@ Branch `agent/claude/kernel-model-merged`: round 3 (`0f09246d32`) as the base, t
   same partition is not handed over in memory), F-N11 (two places say "ephemeral").
 - The owner's defaults of 12 November (run): events are not kept for a wait unless it asks (`Subscribe(..., keep:
   true)`; the simulation's waiter asks, so invariant 13 is checked as before; F-N9 is gone); lease 10 s
-  (`Defaults.Lease`); 64 partitions on server stores and 1 on SQLite (`CreateAsync()`); a response released after the
+  (`Defaults.Lease`); 64 partitions on server stores and 1 on SQLite (`CreateAsync()`; since K1 slice 7, 1,024 virtual
+  partitions on every store, PARTITIONS.md); a response released after the
   commit of the step that wrote it, opt-out per route. The simulation and stress tests keep their short leases.
 
 ### The gates
@@ -841,7 +842,7 @@ names; the mapping is here.
 
 | Before (`src/Kernel`) | Now |
 |---|---|
-| `Balancer.cs`: the fair share, `Defaults` | Layer 1, `src/Kernel.Runtime/PartitionRuntime.cs`: `PartitionRuntime` (activations, deactivations, `BalanceAsync`, `PassAsync`, wake hints), `Defaults` |
+| `Balancer.cs`: the fair share, `Defaults` | Layer 1, `../../essentials/src/ActorFoundation/BuiltIn/Runtime/PartitionRuntime.cs`: `PartitionRuntime` (activations, deactivations, `BalanceAsync`, `PassAsync`, wake hints), `Defaults` |
 | — | Layer 1, `Seam.cs`: `IActorRuntime`, `IScopeHost`, `IScopeActivation`, `IWakeSignal` and `InProcessWakeSignal`, `IMembership` and `Cluster` |
 | `Contracts.cs`: `InstanceRef`, `Flaw` | Layer 1, `Addresses.cs` |
 | `Contracts.cs`: messages, kinds, `StartSpec`, `InstanceStatus`, `History`, `IJob`, `Json` | Layer 2, `src/Kernel.Durable/Messages.cs` |
@@ -1509,7 +1510,7 @@ items of the same round.)
 
 ### The engine: extracted, and the same as main's
 
-`models/Graph` is main's Elsa 4 Flowchart engine (`Essentials/src/Activities/Flowchart` at `a3eb06e851`) lifted out
+`models/Graph` is main's Elsa 4 Flowchart engine (`essentials/src/Activities/Flowchart` at `a3eb06e851`) lifted out
 of the runtime: execution paths with iteration keys, scopes (root, loop iteration, first-wins race), arrivals at joins,
 the gateway policies, dead paths, the dead-path join as the default and the reachability join beside it, pruning
 (#382). No reference to the kernel, to Elsa or to any package. The first commit of its PR is the verbatim copy; the
@@ -1626,7 +1627,7 @@ suite, and an Orleans adapter that passes it, including runs that force two acti
 |---|---|---|
 | The pass renews an idle lease | `src/Kernel.Durable/Worker.cs` (`RunAsync`) | A pass beats when no commit renewed the lease for a third of it, and says when to call again for that (R1) |
 | Where a job's body runs | `WorkerOptions.JobScheduler` | Null (inline, as before) or a scheduler, so that a host on a scheduler of its own is not held up by a job (R14) |
-| The built-in runtime on a clock | `runtime/Kernel.Runtime.Hosting` (`RuntimeNode`) | One loop per node around `PartitionRuntime`, on a scheduler of its own that runs one task at a time: balancing rounds, passes when due, hints, the poll interval; a stop that drains, a kill that gives nothing up |
+| The built-in runtime on a clock | `../../essentials/src/ActorFoundation/BuiltIn/Hosting` (`RuntimeNode`) | One loop per node around `PartitionRuntime`, on a scheduler of its own that runs one task at a time: balancing rounds, passes when due, hints, the poll interval; a stop that drains, a kill that gives nothing up |
 | The runtime conformance suite | `conformance/Kernel.Runtime.Conformance`, `.Run` | Ten semantic cases, a mutation (the fence broken) and a stress test, against any `IRuntimeProvider`; the store suite's workload moved to `Workload.cs` for it |
 | The Orleans adapter | `runtime/Kernel.Runtime.Orleans` | `PartitionGrain` (one per partition), `OrleansActorRuntime` (the silo's `IActorRuntime`), `PartitionKeeper`, `AddKernelRuntime` |
 | The Orleans provider | `runtime/Kernel.Runtime.Orleans.Conformance` | The suite on Orleans' in-process test cluster; a side of a split is a cluster of its own |
@@ -1638,7 +1639,8 @@ in-memory transport: no socket was open during a run, and nothing ran in a cloud
 ### How the suite works
 
 The suite builds layer 2 itself and meets the runtime only at the seam. For each node the runtime starts, it asks the
-suite for that node's layer 2 by name: a worker per partition over one fresh store, behind a `Watcher` that wraps the
+suite for that node's layer 2 by name: a worker per partition over one fresh store (since K1 slice 5a, one worker for
+the node's owned set, `DurableHost.ForNode`), behind a `Watcher` that wraps the
 node's `IScopeHost` and every activation it returns. Every commit that lands is recorded, and invariant 1 is checked
 on them from outside the store, as in the store suite. The watcher fails a case when a runtime:
 
@@ -1732,6 +1734,7 @@ not refused, and the store's count check is what stopped it.
   time; Orleans runs a silo's grains in parallel. The suite gives every worker its own gate under both runtimes, so F11
   does not hold there: a crash during a trial may count against a message in another partition's trial. The stress
   tests set the attempts high enough that nothing is parked. A lock in `TrialGate` is a small layer 2 change (leak L8).
+  Superseded by K1 D1 and D2: the gate is now the node worker's on both runtimes (`Worker.cs` 180), so F11 holds there.
 - **R7. A split costs takes.** Every partition grain on the side that does not hold the fence asks again every
   `RetryEvery`, and each ask is a take: a store round trip on the holder's partition row, declined. In one Orleans
   stress run (four partitions, `RetryEvery` 150 ms, 20 s of load and its settling) 355 activations were asked for
@@ -1838,7 +1841,7 @@ failed before the wake calculation changed. Existing Admission.Run callers now s
 ## 28. Round 5 A: virtual partitions, the two fence granularities. Run
 
 The owner's experiment of 15 November, measured and modelled: 1,024 and 4,096 virtual partitions, ranges owned by
-nodes, the fence per virtual partition or per owned range. The code is `src/Kernel.Runtime/VirtualPartitions.cs`
+nodes, the fence per virtual partition or per owned range. The code is `../../essentials/src/ActorFoundation/BuiltIn/Runtime/VirtualPartitions.cs`
 (addressing and placement, witnessed by `sim --placement-check`) and `experiments/VirtualPartitions` (the two variants
 as EF stores, the measurement harness, the ownership simulation and its mutations); no default changed and the kernel's
 gates ran unchanged on 64 partitions. The results, the findings F-A1 to F-A7, the recommendation and the owner's
@@ -1848,8 +1851,8 @@ as built costs *k* + 2 round trips against 3, a commit-SQL shape for round 5 B; 
 position row per virtual partition, needs an epoch counter, split, merge and carve, and stales a whole range at a
 split. The recommendation was the fence per virtual partition, conditional on a one-statement multi-row checked fence.
 **Decided by the owner on 16 November 2026: (i) the fence per virtual partition, the multi-row checked fence in round
-5 B's scope, and 1,024 virtual partitions** (the provisional 4,096 constant stays in code until the Worker refactor,
-which will use 1,024).
+5 B's scope, and 1,024 virtual partitions** (the provisional 4,096 constant stayed in code until the Worker refactor;
+K1 slice 7 set it to 1,024, and section 30 has K1).
 
 ## 29. Round 5 B: the owned commit, hand-written commit SQL on four engines. Run
 
@@ -1918,3 +1921,28 @@ What this round found, beyond COMMIT-SQL.md:
   modes on every engine: every cell but one fails (PostgreSQL 1,712 to 2,211 violations, MySQL 1,745 to 2,255, SQLite 33 to 2,133, SQL Server 1,154 to 2,281; the one run of SQL Server with the checked fence broken held, 449 fenced and 255 definite errors without a violated property in 40 s). One run per cell; COMMIT-SQL.md has the table. The tooling branch `agent/claude/4229-r5b-7` adds the option and these runs.
 
 Not done, unverified: COMMIT-SQL.md's last section.
+
+## 30. K1: range ownership in the integrated Worker. Run
+
+The Worker refactor of PARTITIONS.md's owner decisions, in slices 0 to 8 (#4809 to #4820 and #4821): a node's
+one worker owns a set of the 1,024 virtual partitions, each with its own fence row, epoch, position and journal; a
+flush lands whole or not at all under a k-row fence locked in ascending id; the balancer moves the fewest partitions,
+so sets may be scattered; Seen and Trial marks, suspects and child ids are per partition epoch. The record of each
+slice, the decisive witness, the mutations (the pin at 48) and the measured costs for scattered and contiguous sets
+are in [PARTITIONS.md](PARTITIONS.md) ("K1 slice 0" to "K1 costs").
+
+- **F-K1. The runtime moves partitions one row at a time.** Layer 1 activates one scope per virtual partition, so the
+  per-node host turns a join, a takeover through the runtime and a start-up into one-row takes and give-ups: about 800
+  round trips for a join at 1,024 on PostgreSQL, where the store's set take is 2. Correct, and under a second locally
+  at 4,096; a batched gain is the recorded option.
+- **F-K2. The idle beat is WAL.** 161 MB an hour on an idle four-node PostgreSQL cluster at 1,024, nearly all of it the
+  partition rows, 41 % of that lock records. Measured for D3; a node-level beat is not built.
+- **F-K3. Each Orleans grain's tick can cost a set poll.** 107 to 117 set polls a second per idle silo at 1,024, against one for
+  the built-in loop, on a quiet machine. The silo-level poll needs a seam decision.
+- **F-K4. A test's own bookkeeping can be the slow part.** The runtime suite's crash case took minutes at 4,096: it read
+  its holders in time cubic in the count, before the kill. Read once, in one pass, the case takes 14 s at every count
+  and its takeover 6.2 to 7.5 s, the lease (built-in runtime).
+- **F-K5. A wrapper that leaves a set operation to the interface's default changes its cost.** The suites' store
+  wrappers sent a set poll as one poll per partition, each a scan of the in-memory inbox, so a burst over 4,096
+  partitions took 21.0 s. Forwarded as one call, it takes 0.92 s. `FaultyStore` then has one chance to inject a fault
+  per set poll, where it had one per partition, so set polls see fewer injected faults.
