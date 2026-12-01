@@ -925,4 +925,109 @@ public sealed partial class KernelPublishedExecuteTests
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
+
+    // A statement that PostgreSQL plans on every call spends more on planning than on running. The kernel's hot
+    // statements must be planned once per connection: prepared, and with a plan that does not depend on the values.
+    // The test needs a server that counts plans: pg_stat_statements with track_planning on, with the extension created
+    // in the database the connection string names. It is skipped anywhere else.
+    [SkippableFact]
+    public async Task PostgreSql_hot_kernel_statements_are_planned_once_per_connection()
+    {
+        var maintenance = Environment.GetEnvironmentVariable(SharedDatabase);
+        Skip.If(string.IsNullOrWhiteSpace(maintenance), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        var token = deadline.Token;
+        await using var statistics = new Npgsql.NpgsqlConnection(maintenance);
+        await statistics.OpenAsync(token);
+        Skip.IfNot(await ScalarAsync<bool>("""
+            SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
+                AND coalesce(current_setting('pg_stat_statements.track_planning', true), 'off') = 'on'
+            """), "Requires pg_stat_statements with pg_stat_statements.track_planning = on in the maintenance database.");
+
+        await using var database = await SharedPostgresDatabase.CreateAsync("plan_reuse", token);
+        // The host's connection string asks for no statement preparation. The kernel must arrange its own.
+        var shared = new Npgsql.NpgsqlConnectionStringBuilder(database.ConnectionString) { MaxAutoPrepare = 0 };
+        shared.Remove("Max Auto Prepare");
+        shared.Remove("Auto Prepare Min Usages");
+        await using var app = await BuildAtomicHostAsync(shared.ConnectionString, shared.ConnectionString, null, token, firstTurn: true);
+        var waiting = ExecutableOf("plan-waiting", "plan-waiting", Sequence("sequence",
+            WriteLine("before", Literal("text", "before")), Node("delay", Types.Delay, [Literal("Duration", "00:00:00.050", "TimeSpan")]),
+            WriteLine("after", Literal("text", "after"))));
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared.ConnectionString).Options,
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
+        await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
+        var stores = publication.ServiceProvider;
+        await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+        await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(waiting, token);
+        var id = waiting.Identity;
+        var now = DateTimeOffset.UtcNow;
+        var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
+            id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
+        var activated = await stores.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
+            new(waiting, source, "default", "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
+        Assert.True(activated.Succeeded, activated.Diagnostic);
+
+        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        await shell.StartAsync(token);
+        try
+        {
+            await app.StartAsync(token);
+            var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
+            using var http = new HttpClient { BaseAddress = new(address) };
+            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var reads = await shell.ReadAsync(token);
+
+            // Warm up, one run at a time, so every pooled connection has prepared what it sends. One run at a time is
+            // also the case that showed the cost: a batch of one start carries arrays of one element.
+            for (var warm = 0; warm < 60; warm++) await RunAsync();
+            await ScalarAsync<object?>($"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = '{shared.Database}'), 0)");
+            for (var measured = 0; measured < 100; measured++) await RunAsync();
+
+            // The first turn's shared commit (three statements), the continuation's load, its lock and its combined
+            // bind, and the validation of the pinned source that opens every kernel transaction.
+            string[] hot =
+            [
+                "WITH wanted AS MATERIALIZED%", "SELECT b.\"Tenant\", b.\"Reference\", b.\"Actor\"%", "SELECT i.\"FoundationHeader\" AS \"Header\"%",
+                "WITH settled AS MATERIALIZED%", "SELECT marker.oid, marker.relnamespace, (%"
+            ];
+            List<string> report = [];
+            var reused = true;
+            foreach (var pattern in hot)
+            {
+                var counts = await ScalarAsync<string>($"""
+                    SELECT coalesce(sum(calls), 0)::text || ' calls, ' || coalesce(sum(plans), 0)::text || ' plans' FROM pg_stat_statements
+                    WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}') AND query LIKE '{pattern}'
+                    """);
+                report.Add($"{pattern[..Math.Min(34, pattern.Length)]}: {counts}");
+                var parts = counts.Split(' ');
+                var (calls, plans) = (long.Parse(parts[0]), long.Parse(parts[2]));
+                // Every run sends each of them at least once. A handful of plans is the pool's connections taking their turn.
+                reused &= calls >= 100 && plans * 5 <= calls;
+            }
+            Assert.True(reused, string.Join("; ", report));
+
+            async Task RunAsync()
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{id.ArtifactId}/execute")
+                    { Content = JsonContent.Create(new { }) };
+                request.Headers.Add("X-Fixture-Subject", "accepted");
+                using var response = await http.SendAsync(request, token);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                var reference = Assert.IsType<string>(receipt.WorkflowExecutionId);
+                while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
+                    await Task.Delay(10, token);
+            }
+        }
+        finally { await shell.StopAsync(CancellationToken.None); }
+
+        async Task<T> ScalarAsync<T>(string sql)
+        {
+            await using var command = statistics.CreateCommand();
+            command.CommandText = sql;
+            return (T)(await command.ExecuteScalarAsync(token))!;
+        }
+    }
 }

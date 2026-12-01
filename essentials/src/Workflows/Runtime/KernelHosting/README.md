@@ -10,6 +10,18 @@ Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `Cancelled
 
 The sweep reads one projected page at a time and sends an exact terminal selection. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
+## PostgreSQL plans the kernel's statements once per connection
+
+The kernel sends a small, fixed set of statements many times. Three things keep PostgreSQL from planning them on every call:
+
+- The kernel's own connections keep up to 256 statements prepared. This is Npgsql's `Max Auto Prepare`, which the kernel sets to 256 unless the connection string sets it. A string that sets it to 0 turns preparation off, and every statement is then parsed and planned on each call.
+- Every kernel transaction asks for generic plans (`plan_cache_mode = force_generic_plan`, for that transaction only). The kernel's statements take their row sets as array parameters and seek by key. PostgreSQL would otherwise cost a plan by the array it is given and plan the statement again on every call.
+- The statements of the one-transaction first turn run on the Runtime store's connection. The kernel prepares them itself, whatever that connection string says.
+
+What a host should configure: set `Max Auto Prepare` (256 is enough) on the PostgreSQL connection string it gives to Runtime and to the kernel. The Runtime store's own statements are prepared only then. With the same string for both, they also share one connection pool; when the kernel has to add the setting, its string differs from Runtime's and it uses a pool of its own. A connection pooler in transaction mode in front of PostgreSQL must support prepared statements (PgBouncer 1.21 or later with `max_prepared_statements`) or be bypassed.
+
+Not covered: the owner's commit writes partition, position, epoch and revision numbers into its statement text. Those statements differ on each call, so they are never prepared and are planned each time. They are cheap to plan.
+
 ## Published starts on PostgreSQL reach their owner at once
 
 A published start that is admitted durably is a row the request edge writes into its owner's inbox. On PostgreSQL the node that received the request sends a notification with the start's partition as soon as the admission has committed, and the node that holds that partition reads its inbox at once. Each node keeps one session listening for these notifications and opens another when it has a hint to send. Both sit outside the connection pool and need a direct session: a pooler in transaction mode does not pass notifications. The hint is best effort: a lost one costs the wait for the owner's periodic poll, one second by default, and nothing else. A node that cannot listen reports the failure as a loop error and keeps running on the poll. Event starts, held starts and messages to a running workflow send no hint yet. SQLite serves one process and needs none.

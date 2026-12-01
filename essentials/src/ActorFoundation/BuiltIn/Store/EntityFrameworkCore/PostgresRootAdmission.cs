@@ -485,8 +485,10 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         ReadGuardedAdmissionAsync<TRow?>(db, [lookup], async (reader, _, ct) =>
             await reader.ReadAsync(ct) ? read(reader) : null, token);
 
+    // "prepare" is for a batch of fixed statements that runs on a connection the kernel did not open, which may not
+    // prepare statements on its own.
     private static async Task<TRow> ReadGuardedAdmissionAsync<TRow>(KernelDb db, IReadOnlyList<NpgsqlBatchCommand> operation,
-        Func<NpgsqlDataReader, uint, CancellationToken, Task<TRow>> read, CancellationToken token)
+        Func<NpgsqlDataReader, uint, CancellationToken, Task<TRow>> read, CancellationToken token, bool prepare = false)
     {
         var current = db.Database.CurrentTransaction!;
         try
@@ -511,6 +513,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             foreach (var command in operation) batch.BatchCommands.Add(command);
             if (db.Database.GetCommandTimeout() is { } timeout)
                 batch.Timeout = timeout;
+            if (prepare) await batch.PrepareAsync(token);
             await using var reader = await batch.ExecuteReaderAsync(token);
             uint? lockedMarker = null;
             if (separateLock)

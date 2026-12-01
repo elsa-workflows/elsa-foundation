@@ -426,6 +426,13 @@ internal sealed partial class PostgresRootAdmission
         (await PinRootNamespaceAsync(db, false, token, writesJournal: true))?.Marker
             ?? throw new StoreFormatException("Playback requires a qualified physical root source.");
 
+    // Every pinned kernel transaction plans its prepared statements once per connection. The kernel's statements take
+    // their row sets as array parameters. PostgreSQL costs a plan for such a parameter by the array it is given, so a
+    // short array always beats the generic plan, and PostgreSQL then plans the statement again on every call. The
+    // statements seek by key whatever the array holds, so the generic plan is the same plan. The setting ends with
+    // the transaction.
+    private const string GenericPlans = "pg_catalog.set_config('plan_cache_mode', 'force_generic_plan', true)";
+
     private static async Task<PinnedRootSource?> PinRootNamespaceAsync(KernelDb db, bool loadIssuer, CancellationToken token,
         bool writesJournal = false)
     {
@@ -456,7 +463,8 @@ internal sealed partial class PostgresRootAdmission
         var source = await ReadGuardedAdmissionAsync(db, namespaceQuery, static reader => reader.GetString(0), token)
             ?? throw new StoreFormatException("The kernel store version marker schema is unreadable.");
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            SELECT pg_catalog.set_config('search_path', 'pg_catalog,' || pg_catalog.quote_ident({source}) || ',pg_temp', true)
+            SELECT pg_catalog.set_config('search_path', 'pg_catalog,' || pg_catalog.quote_ident({source}) || ',pg_temp', true),
+                pg_catalog.set_config('plan_cache_mode', 'force_generic_plan', true)
             """, token);
         await db.Database.ExecuteSqlRawAsync("""
             LOCK TABLE "FoundationRootIssuer", "FoundationRootBirths", "Instances", "FoundationOperatorReceipts", "Messages"
@@ -557,9 +565,9 @@ internal sealed partial class PostgresRootAdmission
         if (childLedger)
             lockTables = lockTables.Replace("IN ACCESS SHARE MODE", ", \"FoundationRootChildCascades\" IN ACCESS SHARE MODE", StringComparison.Ordinal);
 
-        var pin = new NpgsqlBatchCommand("""
+        var pin = new NpgsqlBatchCommand($"""
             SELECT pg_catalog.set_config('search_path', 'pg_catalog,' || pg_catalog.quote_ident(ns.nspname) || ',pg_temp', true),
-                c.oid, c.relnamespace
+                c.oid, c.relnamespace, {GenericPlans}
             FROM "KernelStoreVersions" v
             JOIN pg_catalog.pg_class c ON c.oid = v.tableoid
             JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace
@@ -661,7 +669,7 @@ internal sealed partial class PostgresRootAdmission
             if (reader.GetFieldValue<uint>(2) != marker)
                 throw new StoreFormatException("The kernel store version marker changed its physical table.");
             return new(marker, schema, ReadIssuer(reader), pinInlinePreparation ? reader.GetInt64(3) : null);
-        }, token);
+        }, token, prepare: pinInlinePreparation && markRead is null);
     }
 
     // A candidate read. A subsequent owner must recheck the command and checkpoint at its fence before applying it.

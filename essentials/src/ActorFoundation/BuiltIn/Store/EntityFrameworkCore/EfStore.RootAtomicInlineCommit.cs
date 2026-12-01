@@ -141,6 +141,9 @@ public sealed partial class EfStore
             batch.BatchCommands.Add(new($"""SET CONSTRAINTS "{PlaybackScopeGuard}" IMMEDIATE"""));
             batch.BatchCommands.Add(new($"""SET CONSTRAINTS "{PlaybackScopeGuard}" DEFERRED"""));
         }
+        // Prepared on this connection once, whatever the host's connection string says: the transaction is the Runtime
+        // store's, and its connection need not prepare statements on its own. The pin has made the plans generic.
+        await batch.PrepareAsync(token);
         await batch.ExecuteNonQueryAsync(token);
         return batch.BatchCommands.Cast<NpgsqlBatchCommand>().Take(commands.Length).All(command => command.RecordsAffected == cohort.Length) &&
             cohort.All(item => item.LeaseRemaining?.Invoke() > TimeSpan.Zero);
