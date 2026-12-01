@@ -13,6 +13,11 @@ using Microsoft.EntityFrameworkCore;
 //   dotnet ../../essentials/tests/ActorFoundation/Native/Run/bin/Release/net10.0/Kernel.Native.Run.dll memory [runs]
 
 WriteLine.Out = null;
+// On PostgreSQL a process takes the catalog proof at host start, at each heartbeat, on a changed marker or generation,
+// after a class 42 error, and when the proof has aged out. The checks change definitions behind the store's back and
+// name the proof that has to find the change: a heartbeat, a host start, or ForgetAll() for "the next proof". Ageing
+// out is switched off here, so that none of them passes or fails by timing.
+PostgresProvedSources.MaxAge = TimeSpan.FromHours(1);
 if (args is ["workbench-shipped-flowcharts", var graphProvider and ("sqlite" or "postgres"), var graphWorkbench])
 {
     await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunShippedFlowchartsAsync(graphWorkbench, graphProvider == "postgres");

@@ -473,7 +473,20 @@ and the workflow-history installer hold its exclusive form and still lock the ma
 because an operation at REPEATABLE READ or SERIALIZABLE and a node of an earlier build keep the shared row locks. Each of them
 also increments the format generation, a row of its own in the marker table that every pinned operation reads.
 Run a migration with a build at least as new as every running node: an earlier build's migration takes the row locks only,
-so it and a READ COMMITTED operation of this build do not wait for each other. The ordinary adapter refuses privileged controls. Held requests and event-based starts fall outside
+so it and a READ COMMITTED operation of this build do not wait for each other.
+
+A pinned operation no longer locks the source tables or proves their catalog definitions in its own transaction. Its
+process takes that proof (table locks, schedule lineage, sequenced journal, Playback, indexes, foreign keys, trigger
+bodies) in its first pinned transaction, when the shipped host starts, at every heartbeat and take, when the marker table,
+its schema or the format generation differs from what it proved, after a SQLSTATE class 42 error on a kernel command,
+and when its proof is older than one second (`PostgresProvedSources`): one transaction then proves again, and past two
+seconds every transaction does. The last case covers a host without a node lease. Only an operation that holds the
+advisory lock relies on the kept proof; one at REPEATABLE READ or SERIALIZABLE proves in its own transaction as before. Each pinned operation still reads the format
+triple and the definitions revision, pins `search_path` to the marker's schema and compares the marker table and schema
+OIDs with the proved ones. DDL done outside the migrator is therefore found by the next proof or by the first error it
+causes, where it was refused by the next transaction (owner decision of 1 December 2026,
+[decisions](../../docs/architecture/decisions.md)). The statement-level source guards, the status read's own checks, the
+row triggers and the Playback validator are as before. The ordinary adapter refuses privileged controls. Held requests and event-based starts fall outside
 this adapter's scope.
 
 For a format-refusal check, run the Native `pg-core-preview birth` phase in a fresh disposable database,

@@ -485,7 +485,7 @@ public class KernelDb : DbContext
             relational.GetType().Name is "SqlServerOptionsExtension" or "MySQLOptionsExtension")
             ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(relational.WithMaxBatchSize(1000));
         MySqlCommandBatchPreparer.Configure(optionsBuilder);
-        optionsBuilder.AddInterceptors(AliasUpdateGuard.Instance);
+        optionsBuilder.AddInterceptors(AliasUpdateGuard.Instance, PostgresProvedSources.Invalidator.Instance);
     }
 
     protected override void OnModelCreating(ModelBuilder model)

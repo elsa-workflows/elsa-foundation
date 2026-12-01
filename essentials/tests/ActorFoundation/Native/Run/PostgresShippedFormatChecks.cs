@@ -67,6 +67,7 @@ internal static class PostgresShippedFormatChecks
         await CheckGuardBodyParityAsync(Open, stop);
         await CheckDefinitionRevisionAsync(Open, store, stop);
         await CheckFormatLockAsync(Open, stop);
+        await CheckProofCadenceAsync(Open, store, stop);
         await CheckNamespaceReplacementAsync(Open, connection, stop);
         await CheckStartNamespaceReplacementAsync(Open, connection, stop);
         await using (var db = Open())
@@ -646,6 +647,162 @@ internal static class PostgresShippedFormatChecks
         }
     }
 
+    // The catalog proof is taken at host start, at each heartbeat, on a changed marker or generation, after a class 42
+    // error and when it has aged out. Between two proofs a pinned operation relies on what its process proved. So DDL
+    // behind the store's back is found by the next proof, where it used to be refused by the next transaction.
+    private static async Task CheckProofCadenceAsync(Func<KernelDb> open, EfStore store, CancellationToken token)
+    {
+        const string hide = """ALTER TABLE "FoundationRootChildCascades" RENAME TO "HiddenChildCascades" """;
+        const string restore = """ALTER TABLE "HiddenChildCascades" RENAME TO "FoundationRootChildCascades" """;
+        await using var outside = open();
+        var lease = TimeSpan.FromSeconds(15);
+        try { await CheckAsync(); }
+        finally { await outside.Database.ExecuteSqlRawAsync("""DELETE FROM "Nodes" WHERE "Id" = 'proof-cadence' """, token); }
+
+        async Task CheckAsync()
+        {
+        // A source table renamed away: the general form of the proof.
+        PostgresProvedSources.ForgetAll();
+        await PinAsync();
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            Require(true, "inside the proof interval a pinned operation relies on what its process proved");
+            await RefusedAsync(() => store.NodeHeartbeatAsync("proof-cadence", lease, lease, token).AsTask(),
+                "the next heartbeat refuses a source table renamed behind the store");
+            await RefusedAsync(() => PinAsync(), "after the refused heartbeat every pinned operation proves and is refused");
+        }
+        finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
+        await PinAsync();
+
+        // A trigger disabled: the journal form of the proof, which a commit relies on.
+        await store.NodeHeartbeatAsync("proof-cadence", lease, lease, token);
+        await outside.Database.ExecuteSqlRawAsync($"""ALTER TABLE "Journal" DISABLE TRIGGER kernel_project_root_sequenced_journal""", token);
+        try
+        {
+            await PinAsync(writesJournal: true);
+            Require(true, "inside the proof interval a commit's pin relies on the proved journal projection");
+            await RefusedAsync(() => store.NodeHeartbeatAsync("proof-cadence", lease, lease, token).AsTask(),
+                "the next heartbeat refuses a journal trigger disabled behind the store");
+            await RefusedAsync(() => PinAsync(writesJournal: true), "after it a commit's pin proves and is refused");
+        }
+        finally
+        {
+            await outside.Database.ExecuteSqlRawAsync(
+                """ALTER TABLE "Journal" ENABLE TRIGGER kernel_project_root_sequenced_journal""", token);
+        }
+        await PinAsync(writesJournal: true);
+
+        // No heartbeat: a proof that has aged out is taken again by the next pinned operation.
+        var age = PostgresProvedSources.MaxAge;
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            PostgresProvedSources.MaxAge = TimeSpan.FromMilliseconds(40);
+            await Task.Delay(120, token);
+            await RefusedAsync(() => PinAsync(), "a host without a heartbeat proves again when its proof has aged out");
+        }
+        finally
+        {
+            PostgresProvedSources.MaxAge = age;
+            await outside.Database.ExecuteSqlRawAsync(restore, token);
+        }
+        await PinAsync();
+
+        // Between once and twice the age one transaction is told to prove and the others go on; past twice the age
+        // every transaction is told to prove. The check holds the clock still, so the ages are exact.
+        var clock = PostgresProvedSources.Timestamp;
+        try
+        {
+            await using var asking = open();
+            PostgresProvedSources.MaxAge = TimeSpan.FromSeconds(2);
+            var proved = System.Diagnostics.Stopwatch.GetTimestamp();
+            PostgresProvedSources.Timestamp = () => proved;
+            // Forget first, so that this pin proves and its proof carries exactly that time.
+            PostgresProvedSources.ForgetAll();
+            await PinAsync();
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is not null, "a fresh proof is relied on");
+            PostgresProvedSources.Timestamp = () => proved + 3 * System.Diagnostics.Stopwatch.Frequency;
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is null && PostgresProvedSources.Trusted(asking, journal: false) is not null,
+                "of the transactions that find an aged proof, one proves again and the others go on meanwhile");
+            PostgresProvedSources.Timestamp = () => proved + 5 * System.Diagnostics.Stopwatch.Frequency;
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is null && PostgresProvedSources.Trusted(asking, journal: false) is null,
+                "past twice the age every transaction proves");
+        }
+        finally
+        {
+            PostgresProvedSources.Timestamp = clock;
+            PostgresProvedSources.MaxAge = age;
+        }
+        PostgresProvedSources.ForgetAll();
+        await PinAsync();
+
+        // A migration or an installer increments the generation: the next pinned operation proves in its transaction.
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            await using (var migrating = open())
+            await using (var migration = await migrating.Database.BeginTransactionAsync(token))
+            {
+                await EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
+                await StoreFormatLock.IncrementGenerationAsync(migrating, token);
+                await migration.CommitAsync(token);
+            }
+            await RefusedAsync(() => PinAsync(), "the next pinned operation after a new format generation proves before it goes on");
+        }
+        finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
+        await PinAsync();
+
+        // An operation without the advisory format lock can read a generation from before its lock wait, so it does
+        // not rely on a kept proof.
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            await RefusedAsync(() => PinAsync(isolation: System.Data.IsolationLevel.RepeatableRead),
+                "a REPEATABLE READ operation proves in its own transaction");
+        }
+        finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
+        // What it proves is for itself: its catalog reads are at a snapshot from before its table locks.
+        PostgresProvedSources.ForgetAll();
+        await PinAsync(isolation: System.Data.IsolationLevel.RepeatableRead);
+        await using (var asking = open())
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is null, "a proof taken at REPEATABLE READ is not kept for other operations");
+        await PinAsync();
+
+        // A class 42 error on a kernel command: the next pinned operation proves.
+        await outside.Database.ExecuteSqlRawAsync(hide, token);
+        try
+        {
+            await PinAsync();
+            try { await outside.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "FoundationRootChildCascades" """, token); }
+            catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UndefinedTable) { }
+            await RefusedAsync(() => PinAsync(), "the next pinned operation after an undefined-table error proves and is refused");
+        }
+        finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
+        await PinAsync();
+        Require(true, "the restored source is proved and accepted again");
+        }
+
+        async Task PinAsync(bool writesJournal = false, System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
+        {
+            await using var db = open();
+            await using var transaction = await db.Database.BeginTransactionAsync(isolation, token);
+            await PostgresRootAdmission.PinRootNamespaceAsync(db, token, writesJournal);
+            await transaction.CommitAsync(token);
+        }
+
+        static async Task RefusedAsync(Func<Task> operation, string description)
+        {
+            try { await operation(); }
+            catch (StoreFormatException) { Require(true, description); return; }
+            throw new InvalidOperationException(description);
+        }
+    }
+
     private static async Task CheckNamespaceReplacementAsync(Func<KernelDb> open, string connection, CancellationToken token)
     {
         await using var observer = open();
@@ -714,6 +871,42 @@ internal static class PostgresShippedFormatChecks
             catch (StoreFormatException error) when (error.Message == "The kernel store version marker changed its physical table.")
             {
                 Require(true, "the pin refuses a same-name replacement schema with compatible marker values");
+            }
+
+            // A swap between two operations. The name now leads to other OIDs than the process proved, so the next
+            // operation proves what is there in its own transaction: a complete store is taken, an incomplete one refused.
+            // The refused pin above still holds the table locks of its batch.
+            await reader.RollbackAsync(token);
+            PostgresProvedSources.ForgetAll();
+            await PinAsync();
+            await PinAsync();
+            await observer.Database.ExecuteSqlRawAsync("""
+                ALTER SCHEMA pin_swap RENAME TO pin_replacement;
+                ALTER SCHEMA pin_departed RENAME TO pin_swap;
+                """, token);
+            await PinAsync();
+            Require(true, "a marker schema swapped between two operations is proved again by the next one");
+            await observer.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE pin_replacement."FoundationRootChildCascades" RENAME TO "HiddenChildCascades";
+                ALTER SCHEMA pin_swap RENAME TO pin_departed;
+                ALTER SCHEMA pin_replacement RENAME TO pin_swap;
+                """, token);
+            try
+            {
+                await PinAsync();
+                throw new InvalidOperationException("The pin trusted a swapped marker schema that is not a complete store.");
+            }
+            catch (StoreFormatException)
+            {
+                Require(true, "the next operation refuses a swapped marker schema that is not a complete store");
+            }
+
+            async Task PinAsync()
+            {
+                await using var db = PostgresPreviewHosting.CreateShippedContext(settings);
+                await using var transaction = await db.Database.BeginTransactionAsync(token);
+                await PostgresRootAdmission.PinRootNamespaceAsync(db, token);
+                await transaction.CommitAsync(token);
             }
         }
         finally

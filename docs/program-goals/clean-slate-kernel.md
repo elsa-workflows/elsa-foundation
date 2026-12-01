@@ -428,6 +428,21 @@ is the only guard for an owner that already holds partitions: it does not re-che
 a missed stop visible, every node's heartbeat row carries the family versions it reads, and the migration that raises
 a family version refuses while any live node row reports it cannot read the new one.
 
+**What the PostgreSQL store checks beyond the rule** (owner, 1 December). Every pinned operation reads the family
+versions and the definitions revision in its own transaction, holds a shared format lock that a migration takes
+exclusively, and compares the marker table and its schema with what its process proved. So a store whose format or
+definitions changed is refused before any write of the next transaction, and a migration never overlaps an operation in
+flight. The proof that the installed tables, indexes, foreign keys and triggers are the shipped ones is taken by the
+first pinned transaction of a process, when the shipped host starts, at every heartbeat and take, by the first
+transaction after a migration or the root installer has incremented the format generation, after a SQLSTATE class 42
+error on a kernel command, and when a process finds its proof older than one second (one transaction proves again;
+past two seconds every transaction does). It is no longer taken in every transaction of the shipped profile at
+READ COMMITTED; a transaction at a stricter isolation level, or of a profile without the advisory format lock, still takes it. A trigger disabled, an index dropped, a function body replaced or a table
+other than the marker swapped by DDL outside the migrator is therefore found by the next proof or by the first error it
+causes: until then, at most two seconds on a host that sends no heartbeat, operations run against the altered
+definitions. The statement-level source guards, the row triggers and the Playback validator are unchanged. SQLite
+already validates once per schema version.
+
 **The rollback floor** (accepted by the owner, 17 November) is the oldest kernel version that reads all of the store's
 current family versions. Each release's notes state it. A version below the floor refuses; going below it needs a database restored from
 before the upgrade. Before release no user data exists, so developers regenerate their databases instead (K13).
