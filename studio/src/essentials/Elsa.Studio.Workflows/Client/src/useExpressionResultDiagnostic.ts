@@ -42,7 +42,7 @@ export function useExpressionResultDiagnostic(check: StudioExpressionResultCheck
   return checked && checked.assessment === assessment ? checked.diagnostic : undefined;
 }
 
-async function resolveParameterType(assessment: {
+export async function resolveParameterType(assessment: {
   ownerValue: unknown; syntax: string; target: ActivityDataTarget;
   requestSources?: ActivityDataSelectionHost["requestSources"]; documentRevision?: string; baseRevision?: string;
 }, name: string, memberPath: readonly string[], signal: AbortSignal): Promise<StudioExpressionResultType | undefined> {
@@ -53,15 +53,23 @@ async function resolveParameterType(assessment: {
   const parameterSource = readActivityDataParameterSource(definition.parameters[name]);
   if (!parameterSource || (parameterSource.kind === "ActivityResult" && parameterSource.isOptional) ||
       (parameterSource.kind === "WorkflowRequest" && parameterSource.path != null)) return;
-  const result = await requestSources(target, signal, 0, { expressionType: syntax, parameterSource, memberPath, includeMemberShapes: true });
+  // Ask for the whole value: with member reads off the server offers no member path (#4754), but the whole value's
+  // shape still describes its members, so a hand-written member access is read from that shape.
+  const result = await requestSources(target, signal, 0, { expressionType: syntax, parameterSource, memberPath: [], includeMemberShapes: true });
   if (signal.aborted || result.state !== "supported" || result.expressionType !== syntax || !result.expressionParametersEnabled ||
       result.documentRevision !== documentRevision || result.baseRevision !== baseRevision ||
       result.target?.target?.nodeId !== target.nodeId || result.target.target.inputKey !== target.inputKey ||
       result.target.isSensitive || result.target.isCredential || result.sources.length !== 1) return;
   const source = result.sources[0];
-  const shape = source.shape;
-  if (!matchesParameterOffer(parameterSource, memberPath, source) || !shape ||
-      shape.isNullable !== false || shape.presence === "optional" || shape.isSensitive || shape.isCredential) return;
+  if (!matchesParameterOffer(parameterSource, [], source)) return;
+  let shape = source.shape;
+  // As on the server, a member below a protected value stays protected. A member the shape does not list, because it
+  // is undeclared or beyond the shape's bounds, is inconclusive.
+  for (const segment of memberPath) {
+    if (!shape || shape.isSensitive || shape.isCredential) return;
+    shape = shape.members.find(member => member.serializedName === segment)?.shape;
+  }
+  if (!shape || shape.isNullable !== false || shape.presence === "optional" || shape.isSensitive || shape.isCredential) return;
   // A whole output can have a declared type without a provider that describes its serialized members.
   if (shape.state !== "known" && !(memberPath.length === 0 && shape.state === "unknown" && shape.reasonCode === "NoMetadataOwner")) return;
   if (!shape.type || typeof shape.type.collectionKind !== "string") return;

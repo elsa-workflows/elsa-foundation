@@ -81,6 +81,36 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
         Assert.Equal(parameter, offer.ParameterSource); Assert.Empty(offer.ParameterPath!.Value);
     }
 
+    /// <summary>
+    /// With member reads off, the whole value's shape still describes its members. Studio's expression result check
+    /// reads the type of a hand-written member access from it.
+    /// </summary>
+    [Fact]
+    public async Task With_member_reads_off_the_whole_parameter_value_still_describes_its_members()
+    {
+        using var provider = Provider(services => services.AddSingleton<IActivitySerializedShapeSource>(new TestShapeSource()));
+        var parameter = new ActivityResultExpressionParameterBinding("producer", "$result");
+        var whole = await Analyzer(provider).AnalyzeAsync(Document(Placed("sequence")), new("consumer", "CustomerId"),
+            new() { ExpressionType = "JavaScript", ParameterSource = parameter });
+        Assert.False(whole.MemberReadsEnabled); Assert.Empty(whole.Findings);
+        var offer = Assert.Single(whole.Sources);
+        Assert.Equal(parameter, offer.ParameterSource); Assert.Empty(offer.ParameterPath!.Value);
+        Assert.Equal(new[] { "a.b", "" }, offer.Shape.Members.Select(member => member.SerializedName));
+    }
+
+    /// <summary>A parameter kind with no whole read is InvalidSource with or without a member path, in either setting.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_literal_parameter_at_a_member_path_is_an_invalid_source_in_either_setting(bool memberReads)
+    {
+        using var provider = memberReads ? Provider(MemberReadsOn) : Provider();
+        var result = await Analyzer(provider).AnalyzeAsync(Document(Placed("sequence")), new("consumer", "CustomerId"), new()
+        { ExpressionType = "JavaScript", ParameterSource = new LiteralExpressionParameterBinding(JsonSerializer.SerializeToElement(1)), MemberPath = ["customerId"] });
+        Assert.Equal("ActivityData/InvalidSource", Assert.Single(result.Findings).Type);
+        Assert.Empty(result.Sources);
+    }
+
     [Theory]
     [InlineData("request")]
     [InlineData("variable")]
