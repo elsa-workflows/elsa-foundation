@@ -237,7 +237,8 @@ for (const width of [360, 390]) for (const layout of ["classic", "floating"]) fo
 
     await back.click();
     await expect(canvas).toBeVisible();
-    await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeVisible();
+    // Nothing is selected yet, so focus returns to the control that reopens the inspector.
+    await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeFocused();
     await expect.poll(clearOfRails).toMatchObject({ paletteClear: true, inspectorClear: true, nodesReachable: true });
     await nodes.first().click();
     await expect(nodes.first()).toHaveAttribute(composition === "flowchart" ? "class" : "aria-pressed", composition === "flowchart" ? /selected/ : "true");
@@ -256,7 +257,10 @@ test("768px tablet inspector is a sheet instead of a 260px canvas sliver", async
   await page.goto("/?mode=activity-duplicate-editor&host=workflow&composition=flowchart&theme=light");
   const canvas = page.locator(".wf-canvas-shell");
   const inspector = page.locator(".wf-inspector");
-  await expect(page.locator(".wf-canvas .react-flow__node").first()).toBeVisible();
+  const node = page.locator(".wf-canvas .react-flow__node").first();
+  await expect(node).toBeVisible();
+  await node.click();
+  await expect(node).toHaveClass(/selected/);
   await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
   const back = page.getByRole("button", { name: "Back to canvas", exact: true });
   await expect(back).toBeVisible();
@@ -267,5 +271,7 @@ test("768px tablet inspector is a sheet instead of a 260px canvas sliver", async
   await page.screenshot({ path: testInfo.outputPath("tablet-inspector-sheet.png") });
   await back.click();
   await expect(canvas).toBeVisible();
+  // Focus returns to the selected activity rather than falling to the page.
+  await expect(node).toBeFocused();
   await expect.poll(async () => Math.round((await canvas.boundingBox())!.width)).toBeGreaterThan(260);
 });
