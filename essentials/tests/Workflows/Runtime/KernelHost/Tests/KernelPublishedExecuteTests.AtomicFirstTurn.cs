@@ -926,29 +926,36 @@ public sealed partial class KernelPublishedExecuteTests
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
-    // A statement that PostgreSQL plans on every call spends more on planning than on running. The kernel's hot
-    // statements must be planned once per connection: prepared, and with a plan that does not depend on the values.
-    // The test needs a server that counts plans: pg_stat_statements with track_planning on, with the extension created
-    // in the database the connection string names. It is skipped anywhere else.
-    [SkippableFact]
-    public async Task PostgreSql_hot_kernel_statements_are_planned_once_per_connection()
+    // A statement that PostgreSQL plans on every call can spend more on planning than on running. This diagnostic counts
+    // plans against calls for the kernel's hot statements. It needs a server that counts plans and is skipped anywhere
+    // else, which includes hosted CI: run it by hand against a PostgreSQL started with
+    // shared_preload_libraries = 'pg_stat_statements' and pg_stat_statements.track_planning = on, after
+    // CREATE EXTENSION pg_stat_statements in the database that KERNEL_EXECUTE_SHARED_POSTGRES names.
+    //
+    // Without prepared statements in the host's connection string, the kernel still prepares the pin that opens each of
+    // its transactions and the three statements of the first turn's shared commit. With them, the owner's load, the
+    // continuation's lock and its combined bind are planned once per connection as well.
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PostgreSql_hot_kernel_statements_are_planned_once_per_connection(bool hostPreparesStatements)
     {
         var maintenance = Environment.GetEnvironmentVariable(SharedDatabase);
         Skip.If(string.IsNullOrWhiteSpace(maintenance), SharedDatabaseRequired);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(180));
         var token = deadline.Token;
         await using var statistics = new Npgsql.NpgsqlConnection(maintenance);
         await statistics.OpenAsync(token);
         Skip.IfNot(await ScalarAsync<bool>("""
             SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
                 AND coalesce(current_setting('pg_stat_statements.track_planning', true), 'off') = 'on'
-            """), "Requires pg_stat_statements with pg_stat_statements.track_planning = on in the maintenance database.");
+            """), "Requires a PostgreSQL started with shared_preload_libraries = 'pg_stat_statements' and " +
+            "pg_stat_statements.track_planning = on, and CREATE EXTENSION pg_stat_statements in the database that " +
+            SharedDatabase + " names.");
 
         await using var database = await SharedPostgresDatabase.CreateAsync("plan_reuse", token);
-        // The host's connection string asks for no statement preparation. The kernel must arrange its own.
-        var shared = new Npgsql.NpgsqlConnectionStringBuilder(database.ConnectionString) { MaxAutoPrepare = 0 };
-        shared.Remove("Max Auto Prepare");
-        shared.Remove("Auto Prepare Min Usages");
+        var shared = new Npgsql.NpgsqlConnectionStringBuilder(database.ConnectionString)
+            { MaxAutoPrepare = hostPreparesStatements ? 256 : 0, AutoPrepareMinUsages = 3 };
         await using var app = await BuildAtomicHostAsync(shared.ConnectionString, shared.ConnectionString, null, token, firstTurn: true);
         var waiting = ExecutableOf("plan-waiting", "plan-waiting", Sequence("sequence",
             WriteLine("before", Literal("text", "before")), Node("delay", Types.Delay, [Literal("Duration", "00:00:00.050", "TimeSpan")]),
@@ -985,12 +992,18 @@ public sealed partial class KernelPublishedExecuteTests
             await ScalarAsync<object?>($"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = '{shared.Database}'), 0)");
             for (var measured = 0; measured < 100; measured++) await RunAsync();
 
-            // The first turn's shared commit (three statements), the continuation's load, its lock and its combined
-            // bind, and the validation of the pinned source that opens every kernel transaction.
+            // The three statements of the first turn's shared commit and the validation of the pinned source, which
+            // the kernel prepares itself. With a host that prepares statements: the continuation's load, its lock and
+            // its combined bind as well.
             string[] hot =
             [
-                "WITH wanted AS MATERIALIZED%", "SELECT b.\"Tenant\", b.\"Reference\", b.\"Actor\"%", "SELECT i.\"FoundationHeader\" AS \"Header\"%",
-                "WITH settled AS MATERIALIZED%", "SELECT marker.oid, marker.relnamespace, (%"
+                "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::text[]%",
+                "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::integer[]%",
+                "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[]%",
+                "SELECT marker.oid, marker.relnamespace, (%",
+                .. hostPreparesStatements
+                    ? new[] { "SELECT b.\"Tenant\", b.\"Reference\", b.\"Actor\"%", "SELECT i.\"FoundationHeader\" AS \"Header\"%", "WITH settled AS MATERIALIZED%" }
+                    : []
             ];
             List<string> report = [];
             var reused = true;
@@ -1000,10 +1013,11 @@ public sealed partial class KernelPublishedExecuteTests
                     SELECT coalesce(sum(calls), 0)::text || ' calls, ' || coalesce(sum(plans), 0)::text || ' plans' FROM pg_stat_statements
                     WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}') AND query LIKE '{pattern}'
                     """);
-                report.Add($"{pattern[..Math.Min(34, pattern.Length)]}: {counts}");
+                report.Add($"{pattern[^Math.Min(46, pattern.Length)..]}: {counts}");
                 var parts = counts.Split(' ');
                 var (calls, plans) = (long.Parse(parts[0]), long.Parse(parts[2]));
-                // Every run sends each of them at least once. A handful of plans is the pool's connections taking their turn.
+                // Each run sends each of them once or more; no calls means the statement's text has changed and the
+                // pattern is stale. A handful of plans is the pool's connections taking their turn.
                 reused &= calls >= 100 && plans * 5 <= calls;
             }
             Assert.True(reused, string.Join("; ", report));

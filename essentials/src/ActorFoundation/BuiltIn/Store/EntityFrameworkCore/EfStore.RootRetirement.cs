@@ -8,7 +8,8 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     // Keep the marker lock and the pinned PostgreSQL namespace for the whole operation.
-    internal static async ValueTask<IDbContextTransaction?> BeginPinnedRootOperationAsync(KernelDb db, CancellationToken token)
+    internal static async ValueTask<IDbContextTransaction?> BeginPinnedRootOperationAsync(KernelDb db, CancellationToken token,
+        bool genericPlans = false)
     {
         if (db.Database.IsSqlite())
         {
@@ -19,7 +20,7 @@ public sealed partial class EfStore
         var transaction = await db.Database.BeginTransactionAsync(token);
         try
         {
-            await PostgresRootAdmission.PinRootNamespaceAsync(db, token);
+            await PostgresRootAdmission.PinRootNamespaceAsync(db, token, genericPlans: genericPlans);
             return transaction;
         }
         catch

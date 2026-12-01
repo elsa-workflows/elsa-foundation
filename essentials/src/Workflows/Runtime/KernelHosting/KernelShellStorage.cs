@@ -308,18 +308,8 @@ internal abstract class KernelShellStorage
             _actorUserTaskWaits = actorUserTaskWaits;
             _upgradeActorStoreFormat = upgradeActorStoreFormat;
             _connectionString = connectionString;
-            _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(WithPreparedStatements(connectionString)).Options;
+            _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
             if (!TakesPreparedStarts) _requests = PostgresPreviewHosting.CreateRequests(OpenDatabase, node, WorkflowActor.ActorType);
-        }
-
-        // The kernel sends a small, fixed set of statements many times. Unless the host chose a value, the kernel's own
-        // connections keep up to 256 of them prepared, so PostgreSQL parses and plans each once per connection.
-        private static string WithPreparedStatements(string connectionString)
-        {
-            var settings = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
-            // Keys holds what the string sets. ContainsKey answers for every keyword Npgsql knows.
-            if (!settings.Keys.Cast<string>().Contains("Max Auto Prepare", StringComparer.OrdinalIgnoreCase)) settings.MaxAutoPrepare = 256;
-            return settings.ConnectionString;
         }
 
         public override bool TakesSelfSends => PostgresPreviewHosting.TakesSelfSends(OpenDatabase);

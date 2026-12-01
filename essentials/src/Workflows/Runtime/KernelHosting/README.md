@@ -10,17 +10,22 @@ Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `Cancelled
 
 The sweep reads one projected page at a time and sends an exact terminal selection. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
-## PostgreSQL plans the kernel's statements once per connection
+## Prepared statements on PostgreSQL
 
-The kernel sends a small, fixed set of statements many times. Three things keep PostgreSQL from planning them on every call:
+The kernel sends a small, fixed set of statements many times. PostgreSQL parses and plans a statement on every call unless it is prepared.
 
-- The kernel's own connections keep up to 256 statements prepared. This is Npgsql's `Max Auto Prepare`, which the kernel sets to 256 unless the connection string sets it. A string that sets it to 0 turns preparation off, and every statement is then parsed and planned on each call.
-- Every kernel transaction asks for generic plans (`plan_cache_mode = force_generic_plan`, for that transaction only). The kernel's statements take their row sets as array parameters and seek by key. PostgreSQL would otherwise cost a plan by the array it is given and plan the statement again on every call.
-- The statements of the one-transaction first turn run on the Runtime store's connection. The kernel prepares them itself, whatever that connection string says.
+Set `Max Auto Prepare` (256 is enough) on the PostgreSQL connection string given to Runtime and to the kernel. Npgsql then prepares each statement a connection sends repeatedly, and PostgreSQL plans it once per connection. Without the setting most statements are planned on every call.
 
-What a host should configure: set `Max Auto Prepare` (256 is enough) on the PostgreSQL connection string it gives to Runtime and to the kernel. The Runtime store's own statements are prepared only then. With the same string for both, they also share one connection pool; when the kernel has to add the setting, its string differs from Runtime's and it uses a pool of its own. A connection pooler in transaction mode in front of PostgreSQL must support prepared statements (PgBouncer 1.21 or later with `max_prepared_statements`) or be bypassed.
+Two groups are prepared by the kernel itself, whatever the connection string says, because they cost the most to plan:
 
-Not covered: the owner's commit writes partition, position, epoch and revision numbers into its statement text. Those statements differ on each call, so they are never prepared and are planned each time. They are cheap to plan.
+- the pin that opens every kernel transaction (search path, table locks and a validation of the store's tables);
+- the three statements of the one-transaction first turn, which run on the Runtime store's connection.
+
+So preparation cannot be switched off entirely. A connection pooler in transaction mode in front of PostgreSQL must support prepared statements (PgBouncer 1.21 or later with `max_prepared_statements`) or be bypassed. The kernel needs a direct session for other reasons too: advisory locks and notifications.
+
+Two kinds of statements take their rows as array parameters and seek each row by key: the three statements of the first turn, and the owner's load of actors. For these PostgreSQL would otherwise plan again on every call even when prepared, because it costs a plan by the array it is given. Their transactions ask for generic plans (`plan_cache_mode = force_generic_plan`). For the first turn the setting is put back after the three statements, because the transaction belongs to the Runtime store. Other kernel statements keep PostgreSQL's own choice, because some depend on partial indexes that a generic plan cannot use.
+
+Not covered: the owner's poll, which also takes arrays and may still be planned on each call; and the owner's commit, which writes partition, position, epoch and revision numbers into its statement text, so its statements differ on each call and are never prepared. The commit's statements are cheap to plan.
 
 ## Published starts on PostgreSQL reach their owner at once
 

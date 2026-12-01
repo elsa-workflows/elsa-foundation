@@ -485,8 +485,9 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         ReadGuardedAdmissionAsync<TRow?>(db, [lookup], async (reader, _, ct) =>
             await reader.ReadAsync(ct) ? read(reader) : null, token);
 
-    // "prepare" is for a batch of fixed statements that runs on a connection the kernel did not open, which may not
-    // prepare statements on its own.
+    // "prepare" is for a batch of fixed statements. The pin runs at the start of every kernel transaction and its
+    // validation is costly to plan, so it is prepared on each connection once, whether or not the connection string asks
+    // for prepared statements. A batch that carries a caller's own statements is left as it is.
     private static async Task<TRow> ReadGuardedAdmissionAsync<TRow>(KernelDb db, IReadOnlyList<NpgsqlBatchCommand> operation,
         Func<NpgsqlDataReader, uint, CancellationToken, Task<TRow>> read, CancellationToken token, bool prepare = false)
     {
