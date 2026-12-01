@@ -361,12 +361,14 @@ internal static class RootScheduleInventoryChecks
                 CREATE INDEX "IX_FoundationScheduleLineage_Cohort"
                     ON "FoundationScheduleLineage" ("Reference", "Retired");
                 """, token);
+            // PostgreSQL takes the catalog proof again at the next heartbeat, not in every transaction. This is that proof.
+            PostgresProvedSources.ForgetAll();
             try
             {
                 await RetiredAsync(nextOccurrence, nextActor.Id);
                 throw new InvalidOperationException("Cohort retirement accepted an incompatible live-member index.");
             }
-            catch (StoreFormatException) { Console.WriteLine("ok cohort retirement refuses an incompatible live-member index"); }
+            catch (StoreFormatException) { Console.WriteLine("ok after the next catalog proof cohort retirement refuses an incompatible live-member index"); }
             finally
             {
                 await db.Database.ExecuteSqlRawAsync("""DROP INDEX "IX_FoundationScheduleLineage_Cohort" """, token);

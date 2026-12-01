@@ -428,6 +428,18 @@ is the only guard for an owner that already holds partitions: it does not re-che
 a missed stop visible, every node's heartbeat row carries the family versions it reads, and the migration that raises
 a family version refuses while any live node row reports it cannot read the new one.
 
+**What the PostgreSQL store checks beyond the rule** (owner, 1 December). Every pinned operation reads the family
+versions and the definitions revision in its own transaction, holds a shared format lock that a migration takes
+exclusively, and compares the marker table and its schema with what its process proved. So a store whose format or
+definitions changed is refused before any write of the next transaction, and a migration never overlaps an operation in
+flight. The proof that the installed tables, indexes, foreign keys and triggers are the shipped ones is taken at host
+start, at every heartbeat and take, after a migration or an installer has run, after an error that names a missing
+table, column or function, and by any host whose last proof is older than one second. It is no longer taken in every
+transaction. A trigger disabled, an index dropped, a function body replaced or a table swapped by DDL outside the
+migrator is therefore found by the next proof or by the first error it causes: for up to that interval, operations run
+against the altered definitions. The statement-level source guards, the row triggers and the Playback validator are
+unchanged. SQLite already validates once per schema version.
+
 **The rollback floor** (accepted by the owner, 17 November) is the oldest kernel version that reads all of the store's
 current family versions. Each release's notes state it. A version below the floor refuses; going below it needs a database restored from
 before the upgrade. Before release no user data exists, so developers regenerate their databases instead (K13).

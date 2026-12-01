@@ -152,7 +152,13 @@ public sealed partial class EfStore
         // prepared statements, as it does for every other statement. Preparing these three alone, on a connection that
         // prepares nothing else, was measured as a loss: Npgsql then resets the session with seven statements where it
         // sent one, on every return to the pool, and the pin's validation takes longer to plan than these three save.
-        await batch.ExecuteNonQueryAsync(token);
+        try { await batch.ExecuteNonQueryAsync(token); }
+        catch (Exception error) when (PostgresProvedSources.ShapeError(error))
+        {
+            // A missing table, column or function: the next pinned transaction takes the catalog proof again.
+            PostgresProvedSources.Forget(db);
+            throw;
+        }
         return batch.BatchCommands.Cast<NpgsqlBatchCommand>().Skip(2).Take(commands.Length).All(command => command.RecordsAffected == cohort.Length) &&
             cohort.All(item => item.LeaseRemaining?.Invoke() > TimeSpan.Zero);
 

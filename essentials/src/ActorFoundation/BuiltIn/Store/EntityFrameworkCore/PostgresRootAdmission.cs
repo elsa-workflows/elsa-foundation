@@ -564,6 +564,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             error.SqlState.StartsWith("42", StringComparison.Ordinal) && error.SqlState != PostgresErrorCodes.InsufficientPrivilege)
         {
             // A shape error can surface while the batch is being read or drained, even on a cached plan.
+            PostgresProvedSources.Forget(db);
             await current.RollbackAsync(token);
             await EfStore.RequireStoreVersionsAsync(db, token);
             throw;

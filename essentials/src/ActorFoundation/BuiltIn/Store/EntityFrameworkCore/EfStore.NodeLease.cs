@@ -137,7 +137,7 @@ public sealed partial class EfStore
 
     private static Task RequireNodeStoreFormatAsync(KernelDb db, CancellationToken token) =>
         db.UsesSqliteRootRuntime ? RequireSqliteWorkerFormatAsync(db, token)
-        : db.RequiresPinnedRootNamespace ? PostgresRootAdmission.PinRootNamespaceAsync(db, token)
+        : db.RequiresPinnedRootNamespace ? PostgresRootAdmission.PinRootNamespaceAsync(db, token, prove: true)
         : RequireStoreVersionsAsync(db, token, FormatLock.Shared);
 
     /// <summary>The node record's write: <c>SeenAt</c> at database time, <c>LeaseUntil</c> at that time plus the lease. Returns the time.</summary>

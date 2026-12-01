@@ -445,6 +445,9 @@ internal static class ShippedDelayRecoveryChecks
                     Check(await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "journal-without-projector", Oversized,
                         cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
                         "the fixture admits an input while the existing owner is running and both journal triggers are disabled");
+                    // On PostgreSQL the owner's commit relies on the catalog proof of its process until the next one
+                    // (a heartbeat, or the proof ageing out). This is that next proof.
+                    PostgresProvedSources.ForgetAll();
                     while (!refusedUnsequencedWrite)
                     {
                         await live.WokenAsync(null, token);
@@ -453,7 +456,7 @@ internal static class ShippedDelayRecoveryChecks
                     }
                     var rejectedTail = await reads.TailAsync(scope, actor, cancellationToken: token);
                     Check(rejectedTail.JournalHeadRevision == prior.JournalHeadRevision && rejectedTail.Items.SequenceEqual(prior.Items),
-                        "the owned transaction pin refuses an actual journal commit with both triggers disabled and preserves its checkpoint");
+                        "after the next catalog proof the owned transaction pin refuses an actual journal commit with both triggers disabled and preserves its checkpoint");
                 }
                 finally
                 {

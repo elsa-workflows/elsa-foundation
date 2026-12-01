@@ -1,0 +1,104 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
+using System.Diagnostics;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
+
+namespace Kernel.EntityFramework;
+
+// The catalog proof of a pinned PostgreSQL source (table locks, lineage, sequenced journal, Playback, indexes, foreign
+// keys, trigger bodies) proves facts that change only through DDL. A process takes it once and keeps the result here,
+// per data source and store profile. A pinned transaction then reads the marker, its table and schema OIDs and the
+// format generation, and compares them with the proved values.
+//
+// The proof is taken again: by the first pinned transaction of a process; by every node heartbeat and take; by a
+// transaction whose marker OID, schema OID or generation differs from the proved values; by the next transaction after a
+// SQLSTATE class 42 error on a kernel command; and by a transaction that finds the proof older than MaxAge, which covers
+// a host without a node lease. A proof that fails is forgotten, so every later transaction proves and is refused.
+//
+// What this gives up, by owner decision (1 December 2026): a trigger disabled, an index dropped, a function body
+// replaced or a source table other than the marker swapped by DDL outside the migrator is found by the next proof or by
+// the first error it causes, where it was refused by the next transaction. A migration and the installers hold the
+// exclusive format lock and increment the generation, so their changes are found by the next transaction.
+internal static class PostgresProvedSources
+{
+    internal sealed class Proof(uint marker, uint schema, int generation, long generalAt, long journalAt)
+    {
+        internal uint Marker => marker;
+        internal uint Schema => schema;
+        internal int Generation => generation;
+        // Stopwatch timestamps; 0 when that form has not been proved.
+        internal long GeneralAt => generalAt;
+        internal long JournalAt => journalAt;
+        internal int Refreshing;
+    }
+
+    private static readonly ConcurrentDictionary<(string Source, StoreFormat Format, RootCapabilities Capabilities), Proof> Proofs = new();
+
+    // The default heartbeat cadence. A host that sends heartbeats proves at each of them as well.
+    internal static TimeSpan MaxAge { get; set; } = TimeSpan.FromSeconds(1);
+
+    private static (string Source, StoreFormat Format, RootCapabilities Capabilities)? Key(KernelDb db) =>
+        db.Database.GetConnectionString() is { Length: > 0 } source ? (source, db.RequiredFormat, db.Capabilities) : null;
+
+    // The proof this transaction may rely on, or null when it has to prove. The journal form includes the general one.
+    internal static Proof? Trusted(KernelDb db, bool journal)
+    {
+        if (Key(db) is not { } key || !Proofs.TryGetValue(key, out var proof)) return null;
+        var at = journal ? proof.JournalAt : proof.GeneralAt;
+        if (at == 0) return null;
+        var age = Stopwatch.GetElapsedTime(at);
+        if (age <= MaxAge) return proof;
+        // Aged out. One transaction proves again and the others go on meanwhile; when that one has not succeeded by
+        // twice the age, every transaction proves.
+        if (age > MaxAge + MaxAge) return null;
+        return Interlocked.CompareExchange(ref proof.Refreshing, 1, 0) == 0 ? null : proof;
+    }
+
+    internal static void Record(KernelDb db, uint marker, uint schema, int generation, bool journal)
+    {
+        if (Key(db) is not { } key) return;
+        var now = Stopwatch.GetTimestamp();
+        Proofs.AddOrUpdate(key, _ => new(marker, schema, generation, now, journal ? now : 0), (_, old) =>
+            new(marker, schema, generation, now, journal ? now
+                : old.Marker == marker && old.Schema == schema && old.Generation == generation ? old.JournalAt : 0));
+    }
+
+    internal static void Forget(KernelDb db)
+    {
+        if (Key(db) is { } key) Proofs.TryRemove(key, out _);
+    }
+
+    // Every profile of that data source.
+    internal static void Forget(string? source)
+    {
+        if (string.IsNullOrEmpty(source)) return;
+        foreach (var key in Proofs.Keys)
+            if (string.Equals(key.Source, source, StringComparison.Ordinal)) Proofs.TryRemove(key, out _);
+    }
+
+    internal static void ForgetAll() => Proofs.Clear();
+
+    internal static bool ShapeError(Exception? error) =>
+        error is PostgresException { SqlState: ['4', '2', ..] and not PostgresErrorCodes.InsufficientPrivilege };
+
+    // An undefined table, column or function, or another class 42 error, on a command that EF sends for a kernel context.
+    internal sealed class Invalidator : DbCommandInterceptor
+    {
+        internal static readonly Invalidator Instance = new();
+
+        public override void CommandFailed(DbCommand command, CommandErrorEventData eventData) => Observe(eventData);
+
+        public override Task CommandFailedAsync(DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
+        {
+            Observe(eventData);
+            return Task.CompletedTask;
+        }
+
+        private static void Observe(CommandErrorEventData data)
+        {
+            if (ShapeError(data.Exception) && data.Context is KernelDb db) Forget(db.Database.GetConnectionString());
+        }
+    }
+}
