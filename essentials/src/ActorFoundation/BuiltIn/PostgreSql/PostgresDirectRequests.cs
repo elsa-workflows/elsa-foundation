@@ -66,7 +66,8 @@ public sealed class PostgresDirectRequests : IReplyTransport
             throw new InvalidOperationException("Configure PostgreSQL root start protection before binding one-way starts.");
         return new BoundProtectedRootStarts(actorType,
             (operation, spec, token, caller) => admission.AdmitProtectedRootStartAsync(scope.Tenant, operation, spec, protect, token, caller,
-                WakeStartedActor));
+                WakeStartedActor),
+            (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
     }
 
     /// <summary>
@@ -81,7 +82,8 @@ public sealed class PostgresDirectRequests : IReplyTransport
             throw new InvalidOperationException("Atomic published starts require the protected PostgreSQL runtime.");
         return new BoundProtectedRootStarts(actorType,
             (operation, spec, token, caller) => admission.AdmitAtomicRootStartAsync(scope.Tenant, operation, spec, protect, token, caller,
-                WakeStartedActor));
+                WakeStartedActor),
+            (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
     }
 
     // A one-way start commits its creator message from this edge, outside the owner's own commits. The owner would

@@ -78,7 +78,8 @@ public static partial class SqliteEmbeddedHosting
 
         internal IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope, ProtectRootStartAsync protect) =>
             new BoundProtectedRootStarts(actorType,
-                (operation, spec, token, _) => admission.StartProtectedOneWayAsync(scope, operation, spec, protect, token));
+                (operation, spec, token, _) => admission.StartProtectedOneWayAsync(scope, operation, spec, protect, token),
+                (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
 
         internal Task<EventRegistrationResult> ApplyEventStartsAsync(Contract.BoundScope scope, string slot, long revision,
             IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>
@@ -340,6 +341,12 @@ public static partial class SqliteEmbeddedHosting
             {
                 using var file = AcquireFile(path);
                 return await ForFile(file).ReadOperatorStatusAsync(tenant, reference, token);
+            }
+
+            internal async Task<string?> ReadRootBirthFingerprintAsync(string tenant, string reference, CancellationToken token)
+            {
+                using var file = AcquireFile(path);
+                return await ForFile(file).ReadRootBirthFingerprintAsync(tenant, reference, token);
             }
 
             private SqliteRootAdmission ForFile(FileLease file) =>
