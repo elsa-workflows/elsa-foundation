@@ -15,10 +15,9 @@ The everyday surface shows the activity, its save/publication status, its author
 
 Source-owned activities use a matching editor in read-only mode. When no editor matches the exact version's provider and schema, they retain their existing inspection surface.
 
-## Local verification
+## Where the tests live
 
-The focused unit suites cover entry resolution, permissions, first-edit cloning and retry, workspace reactivation, current-revision reload, management navigation, and block commands. Browser coverage includes progressive disclosure, keyboard navigation, collection history, existing authoring and publication journeys, and light/dark responsive layouts.
+- Unit tests: the `activityDefinition*.test.ts(x)` suites in `studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/`.
+- Browser fixtures: `studio/tests/browser/activity-definitions.spec.ts` and `studio/tests/browser/activity-definition-graph-authoring.spec.ts`.
 
-A task-specific composed preview uses the built Workflows module with existing Workbench and Studio host binaries and disposable stores. Its desktop-light and phone-dark journeys create an activity, return to its collection, reopen its editor, publish it, edit the published contract, and reload the saved change through real APIs. Opening the published document performs no draft creation; the first edit creates exactly one draft.
-
-Local rendered evidence and independent visual review support this implementation. Formal UX acceptance remains incomplete until evidence is produced from a clean committed revision as required by [Studio UX acceptance](../../../docs/contributing/studio-ux-acceptance.md).
+These are supporting evidence. Composed-host acceptance follows [Studio UX acceptance](../../../docs/contributing/studio-ux-acceptance.md), and its evidence belongs on the pull request that changes the experience.
