@@ -13,7 +13,7 @@ The everyday surface shows the activity, its save/publication status, its author
 - Verify collection return, browser Back/Forward, keyboard disclosure controls, the graph and contract views, and light/dark layouts at desktop and phone widths.
 - Preserve a first edit when its clone request completes in a hidden workspace tab. Reopening a previously cloned draft after visiting another draft must load its current saved revision.
 
-Source-owned activities open in the editor in read-only mode; a CLR activity shows its Overview. When Studio has no editor for the exact provider and schema, the editor says so and leaves the server data untouched.
+A source-owned activity whose recommended version is active opens in the editor in read-only mode; a CLR activity shows its Overview. When Studio cannot show the implementation, because the provider payload was not disclosed or Studio has no editor for the exact provider and schema, the editor says so and leaves the server data untouched.
 
 ## Where the tests live
 
