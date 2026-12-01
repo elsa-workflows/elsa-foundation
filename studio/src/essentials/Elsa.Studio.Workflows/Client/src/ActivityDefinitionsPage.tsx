@@ -63,6 +63,7 @@ type ActivityCollectionHistoryContext = {
 };
 
 type ActivityHistoryMetadata = { collection?: ActivityCollectionHistoryContext };
+type CollectionTool = { id: string; label: string; path: string };
 const activityHistoryStateKey = "elsaActivityDefinitions";
 const activityRuntimeScopeId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 let activityHistoryEntrySequence = 0;
@@ -76,6 +77,7 @@ if (typeof window !== "undefined") {
 
 export function ActivityDefinitionsPage({
   agentWorkspace = false,
+  collectionTools = [],
   context,
   activityEditors = () => [],
   graphExtensions = () => ({ properties: [], expressions: [], panels: [] }),
@@ -84,6 +86,7 @@ export function ActivityDefinitionsPage({
   navigateToStudioPath: navigateToStudioPathNow = defaultStudioPathNavigation
 }: {
   agentWorkspace?: boolean;
+  collectionTools?: readonly CollectionTool[];
   context: StudioEndpointContext;
   activityEditors?: () => StudioActivityDefinitionImplementationEditorContribution[];
   graphExtensions?: () => {
@@ -222,7 +225,7 @@ export function ActivityDefinitionsPage({
   }
 
   // Popstate changes the revision; persisting this entry's metadata must not remount an open form.
-  return <ActivityDefinitionCollection key={historyRevision} context={context} baseUrl={context.baseUrl} authorityRevision={authorizationRevision} authorizationInvalidating={authorizationInvalidating} activityEditors={activityEditors()} onHistoryContextChange={updateRouteCollectionContext} onImport={() => navigateToStudioPath("/workflows/activity-definitions/import-elsa3")} onPlanUpgrade={() => navigateToStudioPath("/workflows/activity-definitions/upgrades")} onOpen={(definitionId, section, publicationReview) => navigate({ definitionId, section: section ?? null, draftId: null, versionId: null, publicationReview })} onCreated={(definitionId, draftId) => navigate({ definitionId, section: "editor", draftId, versionId: null })} />;
+  return <ActivityDefinitionCollection key={historyRevision} context={context} baseUrl={context.baseUrl} authorityRevision={authorizationRevision} authorizationInvalidating={authorizationInvalidating} activityEditors={activityEditors()} onHistoryContextChange={updateRouteCollectionContext} tools={collectionTools} onNavigateToTool={navigateToStudioPath} onOpen={(definitionId, section, publicationReview) => navigate({ definitionId, section: section ?? null, draftId: null, versionId: null, publicationReview })} onCreated={(definitionId, draftId) => navigate({ definitionId, section: "editor", draftId, versionId: null })} />;
 }
 
 function defaultStudioPathNavigation(path: string) {
@@ -249,7 +252,7 @@ function writeRouteState(route: RouteState, mode: "push" | "replace", collection
   window.history[mode === "push" ? "pushState" : "replaceState"]({ ...state, [activityHistoryStateKey]: metadata }, "", qualifyStudioBackendPath(`${window.location.pathname === "/agents/definitions" ? "/agents/definitions" : "/workflows/activity-definitions"}${query ? `?${query}` : ""}`));
 }
 
-function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, authorizationInvalidating, activityEditors, onHistoryContextChange, onImport, onPlanUpgrade, onOpen, onCreated }: { context: StudioEndpointContext; baseUrl: string; authorityRevision: number; authorizationInvalidating: boolean; activityEditors: StudioActivityDefinitionImplementationEditorContribution[]; onHistoryContextChange(context: ActivityCollectionHistoryContext): void; onImport(): void; onPlanUpgrade(): void; onOpen(definitionId: string, section?: string | null, publicationReview?: boolean): void; onCreated(definitionId: string, draftId: string): void }) {
+function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, authorizationInvalidating, activityEditors, onHistoryContextChange, tools, onNavigateToTool, onOpen, onCreated }: { context: StudioEndpointContext; baseUrl: string; authorityRevision: number; authorizationInvalidating: boolean; activityEditors: StudioActivityDefinitionImplementationEditorContribution[]; onHistoryContextChange(context: ActivityCollectionHistoryContext): void; tools: readonly CollectionTool[]; onNavigateToTool(path: string): void; onOpen(definitionId: string, section?: string | null, publicationReview?: boolean): void; onCreated(definitionId: string, draftId: string): void }) {
   const queryClient = useQueryClient();
   const capabilitiesQuery = useActivityAuthoringCapabilities(context);
   const providers = capabilitiesQuery.data?.providers ?? [];
@@ -482,7 +485,16 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
 
   return (
     <main className="studio-page ad-page ad-designed-collection" aria-labelledby="activity-definitions-title">
-      <StudioPageHeader title="Activity definitions" titleId="activity-definitions-title" description={archivedOnly ? "Archived definitions are hidden from new authoring and activity selection until restored." : "Design reusable activities here. Drafts stay editable, while published versions remain in history."} refresh={{ id: "activity-definitions", label: "Refresh activity definitions", onRefresh: refresh, refreshing: refreshPending, keepButtonStable: true, autoRefresh: true }} actions={<div className="studio-page-actions">{!archivedOnly ? <StudioButton variant="primary" size="md" onClick={() => setCreateOpen(true)}>New activity definition</StudioButton> : null}<details className="ad-collection-disclosure ad-tools-disclosure"><summary>Tools</summary><div className="ad-disclosure-panel"><StudioButton type="button" onClick={onImport}>Import from Elsa 3</StudioButton><StudioButton type="button" onClick={onPlanUpgrade}>Plan broad upgrade</StudioButton></div></details></div>} />
+      <StudioPageHeader title="Activity definitions" titleId="activity-definitions-title" description={archivedOnly ? "Archived definitions are hidden from new authoring and activity selection until restored." : "Design reusable activities here. Drafts stay editable, while published versions remain in history."} refresh={{ id: "activity-definitions", label: "Refresh activity definitions", onRefresh: refresh, refreshing: refreshPending, keepButtonStable: true, autoRefresh: true }} actions={<div className="studio-page-actions">
+        {!archivedOnly ? <StudioButton variant="primary" size="md" onClick={() => setCreateOpen(true)}>New activity definition</StudioButton> : null}
+        <details className="ad-collection-disclosure ad-tools-disclosure">
+          <summary>Tools</summary>
+          <div className="ad-disclosure-panel">
+            {tools.map(tool => <StudioButton key={tool.id} type="button" onClick={() => onNavigateToTool(tool.path)}>{tool.label}</StudioButton>)}
+            <StudioButton type="button" onClick={() => onNavigateToTool("/workflows/activity-definitions/upgrades")}>Plan broad upgrade</StudioButton>
+          </div>
+        </details>
+      </div>} />
 
       <section className="studio-collection-toolbar ad-collection-filters" aria-label="Activity Definition filters">
         <StudioSearchInput aria-label="Search" value={searchInput} onChange={event => setSearchInput(event.target.value)} placeholder="Name, type key, or category" />

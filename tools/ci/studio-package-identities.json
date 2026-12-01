@@ -63,6 +63,7 @@
     { "id": "Elsa.Studio.Decisions", "project": "extensions/Decisions/studio/Elsa.Studio.Decisions/Elsa.Studio.Decisions.csproj", "introduced_after_consolidation": true },
     { "id": "Elsa.Studio.Diagnostics.OpenTelemetry", "project": "extensions/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Elsa.Studio.Diagnostics.OpenTelemetry.csproj" },
     { "id": "Elsa.Studio.Diagnostics.StructuredLogs", "project": "extensions/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Elsa.Studio.Diagnostics.StructuredLogs.csproj" },
+    { "id": "Elsa.Studio.Elsa3Import", "project": "extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Elsa.Studio.Elsa3Import.csproj", "introduced_after_consolidation": true },
     { "id": "Elsa.Studio.ExpressionEditors.JavaScript", "project": "extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Elsa.Studio.ExpressionEditors.JavaScript.csproj" },
     { "id": "Elsa.Studio.ExpressionEditors.Liquid", "project": "extensions/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Elsa.Studio.ExpressionEditors.Liquid.csproj" },
     { "id": "Elsa.Studio.Etl", "project": "extensions/Etl/studio/Elsa.Studio.Etl/Elsa.Studio.Etl.csproj", "introduced_after_consolidation": true },

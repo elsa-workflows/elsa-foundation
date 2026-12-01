@@ -1635,13 +1635,15 @@ internal static class PostgresRootParkedOperatorChecks
             Check(true, "the shipped Park and operator profiles do not use the parked-operator paths and keep their Park revision columns");
         }
 
-        // The Park pin covers the operator receipts: a receipts view in the marker schema fails the pin before admission.
+        // The catalog proof covers the operator receipts: a receipts view in the marker schema fails it before admission.
+        // The proof is taken again at the next heartbeat, not in every transaction; ForgetAll stands for that proof.
         async Task ReceiptsPinned()
         {
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "FoundationOperatorReceipts" RENAME TO fixture_receipts;
                 CREATE VIEW "FoundationOperatorReceipts" AS SELECT * FROM fixture_receipts;
                 """, stop);
+            PostgresProvedSources.ForgetAll();
             try
             {
                 await main.Admission.AdmitRootOperatorAsync(tenant.Tenant, late.Id, "pinned", Contract.Kinds.Terminate, null, null, stop, main.Selections[late]);
@@ -1651,7 +1653,7 @@ internal static class PostgresRootParkedOperatorChecks
                 ? "The PostgreSQL schedule lineage source or its definitions are incomplete."
                 : "Park requires the source tables in the marker schema."))
             {
-                Check(true, "the Park pin refuses a Terminate whose receipts relation is not a marker-schema table");
+                Check(true, "after the next catalog proof the Park pin refuses a Terminate whose receipts relation is not a marker-schema table");
             }
             finally
             {

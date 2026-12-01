@@ -165,6 +165,9 @@ public sealed record ImportedReusableActivityVersion(
     /// <summary>The import's tenant, stamped by the importer before the commit.</summary>
     public string? TenantId { get; set; }
 
+    /// <summary>Source-authored positions for retained graph nodes; separate from the published graph manifest.</summary>
+    public IReadOnlyList<Elsa3ConvertedNodePosition> Layout { get; init; } = [];
+
     /// <summary>The draft the publish phase publishes this version from; deterministic, so a resumed apply finds it.</summary>
     public string DraftId => ReusableActivityImportIdentity.ActivityDraft(SourceVersionId, ConverterRevision);
 }
@@ -173,7 +176,10 @@ public sealed record ImportedWorkflow(
     string SourceDefinitionId,
     string SourceVersionId,
     WorkflowDefinition Definition,
-    WorkflowDefinitionVersion Version);
+    WorkflowDefinitionVersion Version)
+{
+    public IReadOnlyList<DesignMetadataRecord> Layout { get; init; } = [];
+}
 
 public sealed record ReusableActivityImportCommitResult(
     bool NoOp,
@@ -317,8 +323,18 @@ public sealed class ReusableActivityImportIdempotencyConflictException(string id
 
 public sealed class ReusableActivityDraftImportUnavailableException(string message) : NotSupportedException(message);
 
-public sealed class ReusableActivityImportCollisionException(string message, Exception? innerException = null)
+public class ReusableActivityImportCollisionException(string message, Exception? innerException = null)
     : InvalidOperationException(message, innerException);
+
+public sealed class ReusableActivityWorkflowDraftConflictException(
+    string workflowDefinitionId,
+    string workflowDraftId,
+    string message)
+    : ReusableActivityImportCollisionException(message)
+{
+    public string WorkflowDefinitionId { get; } = workflowDefinitionId;
+    public string WorkflowDraftId { get; } = workflowDraftId;
+}
 
 public sealed class ReusableActivityImportPersistenceException(string operation, string identity, Exception innerException)
     : InvalidOperationException($"Elsa 3 import persistence operation '{operation}' failed for '{identity}'.", innerException)

@@ -185,6 +185,47 @@ internal static class RootScheduleInventoryChecks
         }
     }
 
+    // The lineage proof binds the lineage table to the marker's schema. A complete lineage and birth table pair that
+    // the search path resolves in another schema is refused, even when its own definitions are shaped correctly.
+    private static async Task RequireForeignSchemaLineageRefusalAsync(Func<KernelDb> open, CancellationToken token)
+    {
+        await using var foreign = open();
+        await foreign.Database.OpenConnectionAsync(token);
+        var searchPath = await foreign.Database.SqlQueryRaw<string>(
+            """SELECT pg_catalog.current_setting('search_path') AS "Value" """).SingleAsync(token);
+        try
+        {
+            await foreign.Database.ExecuteSqlRawAsync($"""
+                CREATE SCHEMA lineage_foreign;
+                CREATE TABLE lineage_foreign."FoundationRootBirths" (LIKE "FoundationRootBirths" INCLUDING ALL);
+                SET search_path = lineage_foreign, {searchPath};
+                CREATE TABLE "FoundationScheduleLineage" ({RootScheduleLineage.Columns(sqlite: false)}) USING heap;
+                CREATE INDEX "{RootScheduleLineage.CohortIndex}" ON "FoundationScheduleLineage" {RootScheduleLineage.IndexedColumns};
+                """, token);
+            Require(await foreign.Database.SqlQueryRaw<bool>("""
+                SELECT (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid = pg_catalog.to_regclass('"FoundationScheduleLineage"'))
+                        = 'lineage_foreign'::regnamespace
+                    AND (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid = pg_catalog.to_regclass('"FoundationRootBirths"'))
+                        = 'lineage_foreign'::regnamespace
+                    AND (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid = pg_catalog.to_regclass('"KernelStoreVersions"'))
+                        <> 'lineage_foreign'::regnamespace AS "Value"
+                """).SingleAsync(token), "the foreign-schema fixture resolves lineage and marker in different schemas");
+            try
+            {
+                await RootScheduleLineage.RequirePostgresDefinitionsAsync(foreign, token);
+                throw new InvalidOperationException("The lineage proof accepted a lineage table outside the marker schema.");
+            }
+            catch (StoreFormatException error) when (error.Message.Contains("PostgreSQL schedule lineage", StringComparison.Ordinal))
+            {
+                Console.WriteLine("ok the lineage proof refuses a lineage table outside the marker schema");
+            }
+        }
+        finally
+        {
+            await foreign.Database.ExecuteSqlRawAsync($"SET search_path = {searchPath}; DROP SCHEMA IF EXISTS lineage_foreign CASCADE;", token);
+        }
+    }
+
     private static async Task VerifyOccurrencesAsync(KernelDb db, Func<KernelDb> open, bool postgres, bool fenceInBatch,
         PostgresRootAdmission pg, SqliteRootAdmission sqlite, ScheduleRootKey timer, string reference, CancellationToken token)
     {
@@ -320,12 +361,14 @@ internal static class RootScheduleInventoryChecks
                 CREATE INDEX "IX_FoundationScheduleLineage_Cohort"
                     ON "FoundationScheduleLineage" ("Reference", "Retired");
                 """, token);
+            // PostgreSQL takes the catalog proof again at the next heartbeat, not in every transaction. This is that proof.
+            PostgresProvedSources.ForgetAll();
             try
             {
                 await RetiredAsync(nextOccurrence, nextActor.Id);
                 throw new InvalidOperationException("Cohort retirement accepted an incompatible live-member index.");
             }
-            catch (StoreFormatException) { Console.WriteLine("ok cohort retirement refuses an incompatible live-member index"); }
+            catch (StoreFormatException) { Console.WriteLine("ok after the next catalog proof cohort retirement refuses an incompatible live-member index"); }
             finally
             {
                 await db.Database.ExecuteSqlRawAsync("""DROP INDEX "IX_FoundationScheduleLineage_Cohort" """, token);
@@ -376,6 +419,8 @@ internal static class RootScheduleInventoryChecks
                     DROP FUNCTION rewrite_live_lineage();
                     """, token);
             }
+
+            await RequireForeignSchemaLineageRefusalAsync(open, token);
 
             await db.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE schedule_lineage_child () INHERITS ("FoundationScheduleLineage");

@@ -8,7 +8,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace Elsa3.Activities.Design.Import.Endpoints.Collections.Upload;
 
-[Post("migration/elsa3/reusable-activities/collections")]
+[Post(ReusableActivityImportApi.CollectionsRoute)]
 [RequirePermission(Elsa3ImportPermissions.Manage)]
 public sealed class Endpoint(IReusableActivityImportOperationService service) : ApiEndpointWithoutRequest<ReusableActivityImportUploadResult>
 {

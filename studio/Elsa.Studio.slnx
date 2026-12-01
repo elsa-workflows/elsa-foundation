@@ -31,6 +31,7 @@
     <Project Path="../extensions/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Elsa.Studio.Diagnostics.OpenTelemetry.csproj" />
     <Project Path="../extensions/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Elsa.Studio.Diagnostics.StructuredLogs.csproj" />
     <Project Path="../extensions/Decisions/studio/Elsa.Studio.Decisions/Elsa.Studio.Decisions.csproj" />
+    <Project Path="../extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Elsa.Studio.Elsa3Import.csproj" />
     <Project Path="../extensions/Etl/studio/Elsa.Studio.Etl/Elsa.Studio.Etl.csproj" />
     <Project Path="../extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Elsa.Studio.ExpressionEditors.JavaScript.csproj" />
     <Project Path="../extensions/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Elsa.Studio.ExpressionEditors.Liquid.csproj" />

@@ -18,7 +18,7 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var file = Path.Combine(directory.FullName, "history.db");
-            await InstallFoundationAsync(file, token);
+            await InstallFoundationAsync(file, ActorReadsKind, token);
             var tenant = EmbeddedTenant.Bind(ActorReadsKind);
             var other = ContractScopes.Bind("history-other");
             var definitions = new SqliteAdmissionDefinitions();

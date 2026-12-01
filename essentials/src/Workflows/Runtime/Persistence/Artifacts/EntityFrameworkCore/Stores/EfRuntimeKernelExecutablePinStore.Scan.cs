@@ -1,18 +1,24 @@
 using System.Data;
+using System.Text.Json;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfRuntimeOperationalStoreSupport;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 internal sealed partial class EfRuntimeKernelExecutablePinStore
 {
-    private async Task AssignOrdinalsAsync(PersistenceScope scope, RuntimeKernelExecutablePinEntity[] pins, CancellationToken token)
+    private async Task AssignOrdinalsAsync(PersistenceScope scope, RuntimeKernelExecutablePinEntity[] pins, CancellationToken token, bool lockAllocation)
     {
-        var state = await ScanState(scope).SingleOrDefaultAsync(token);
+        var state = lockAllocation
+            ? await PostgresAdmissionRowLock.ReadAsync<RuntimeKernelExecutablePinScanEntity>(context, Hash(scope.Value), token,
+                keyProperty: nameof(RuntimeKernelExecutablePinScanEntity.ScopeKeyHash), forUpdate: true)
+            : await ScanState(scope).SingleOrDefaultAsync(token);
         if (state is null)
         {
             state = NewState(scope);
@@ -24,6 +30,69 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
         // commits the allocated positive ordinals and pins, so opening a pass cannot miss a late insert.
         foreach (var pin in pins)
             pin.InsertionOrdinal = state.LastOrdinal = checked(state.LastOrdinal + 1);
+    }
+
+    // Shared admission already holds its Foundation and publication authority. Extend the retention
+    // tail and publish its pins together near the commit boundary.
+    private async Task<int?> TryInsertSharedPinsAsync(PersistenceScope scope, RuntimeKernelExecutablePinEntity[] pins, CancellationToken token)
+    {
+        var version = pins[0].SchemaVersion;
+        if (version != RuntimeKernelExecutablePinEfModule.Chain.CurrentVersion) return null;
+
+        var quote = context.GetService<ISqlGenerationHelper>();
+        var scan = context.Model.FindEntityType(typeof(RuntimeKernelExecutablePinScanEntity))!;
+        var pin = context.Model.FindEntityType(typeof(RuntimeKernelExecutablePinEntity))!;
+        var scanTable = quote.DelimitIdentifier(scan.GetTableName()!, scan.GetSchema());
+        var pinTable = quote.DelimitIdentifier(pin.GetTableName()!, pin.GetSchema());
+        var payload = JsonSerializer.Serialize(pins.Select(row => new
+        {
+            id = row.Id, fingerprint = row.Fingerprint, artifact = row.ArtifactId, content = row.ContentJson
+        }));
+        await using var command = context.Database.GetDbConnection().CreateCommand();
+        command.Transaction = context.Database.CurrentTransaction!.GetDbTransaction();
+        if (context.Database.GetCommandTimeout() is { } timeout)
+            command.CommandTimeout = timeout;
+        command.CommandText = $$"""
+            WITH allocation AS (
+                UPDATE {{scanTable}} SET "LastOrdinal" = "LastOrdinal" + @count
+                WHERE "ScopeKeyHash" = @scope_hash AND "ScopeKey" = @scope_key AND "SchemaVersion" = @version
+                    AND "LastOrdinal" BETWEEN 0 AND @last_safe
+                RETURNING "LastOrdinal"
+            ), inserted AS (
+                INSERT INTO {{pinTable}} ("Id", "ScopeKey", "ScopeKeyHash", "Fingerprint", "ArtifactId", "ContentJson",
+                    "SchemaVersion", "Revision", "InsertionOrdinal", "ReleasedAtUtcTicks")
+                SELECT item.value->>'id', @scope_key, @scope_hash, item.value->>'fingerprint', item.value->>'artifact', item.value->>'content',
+                    @version, 1, allocation."LastOrdinal" - @count + item.ordinal, NULL
+                FROM allocation
+                CROSS JOIN jsonb_array_elements(CAST(@payload AS jsonb)) WITH ORDINALITY item(value, ordinal)
+                ORDER BY item.ordinal
+                RETURNING 1
+            )
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM allocation) THEN (SELECT count(*)::integer FROM inserted) END AS "Value"
+            """;
+        Add("count", pins.Length);
+        Add("scope_hash", Hash(scope.Value));
+        Add("scope_key", Encode(scope.Value));
+        Add("version", version);
+        Add("last_safe", long.MaxValue - pins.Length);
+        Add("payload", payload);
+
+        // An absent or different-version counter has no writes from the statement. The tracked writer initializes
+        // it or applies the normal version and corruption checks. After an allocation every pin has to land.
+        return await command.ExecuteScalarAsync(token) switch
+        {
+            int count => count,
+            DBNull => null,
+            _ => throw new InvalidOperationException("The shared executable pin statement did not report its row count.")
+        };
+
+        void Add(string name, object value)
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            parameter.Value = value;
+            command.Parameters.Add(parameter);
+        }
     }
 
     public async ValueTask<IRuntimeKernelExecutablePinScanPage?> ReadScanPageAsync(PersistenceScope scope, int limit,

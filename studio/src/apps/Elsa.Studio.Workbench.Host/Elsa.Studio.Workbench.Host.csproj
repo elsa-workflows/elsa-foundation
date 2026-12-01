@@ -57,6 +57,7 @@
     <ProjectReference Include="..\..\..\..\extensions\ExtensionBuilder\studio\Elsa.Studio.ExtensionBuilder\Elsa.Studio.ExtensionBuilder.csproj"/>
     <ProjectReference Include="..\..\..\..\extensions\FeatureManagement\studio\Elsa.Studio.FeatureManagement\Elsa.Studio.FeatureManagement.csproj"/>
     <ProjectReference Include="../../../../extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Elsa.Studio.Identity.ExternalAuthentication.csproj" />
+    <ProjectReference Include="../../../../extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Elsa.Studio.Elsa3Import.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Secrets\studio\Elsa.Studio.Secrets\Elsa.Studio.Secrets.csproj"/>
     <ProjectReference Include="..\..\..\..\extensions\Agent\studio\Elsa.Studio.Agent\Elsa.Studio.Agent.csproj"/>
     <ProjectReference Include="..\..\..\..\extensions\Connections\studio\Elsa.Studio.Connections\Elsa.Studio.Connections.csproj"/>

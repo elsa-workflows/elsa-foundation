@@ -12,6 +12,7 @@ using Elsa.Cluster.Readability;
 using Elsa.Foundation.DataProtection.EntityFrameworkCore;
 using Elsa.ExtensionBuilder.Api.Extensions;
 using Elsa.Foundation.Hosting;
+using Elsa.Modularity.Core.Contracts;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.Schema.SchemaFinalization;
 using Elsa.Workbench;
@@ -248,10 +249,15 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         // The allowlist and the other things this compared are only worth anything if the comparison saw the services it exists for.
         Assert.Contains(typeof(IReconciliationTriggerIngress), compared.Select(service => service.Type));
         Assert.Contains(typeof(IEfSchemaFleet), compared.Select(service => service.Type));
-        // The Foundation.Host's record of the shells it could not activate, and the Attention contributor that lists them from inside
-        // whichever shell is active, are the host's own instances there (#2202).
+        // The host owns the activation tracker; a shell can read it even when Attention is absent.
         if (host == "Elsa.Foundation.Host")
-            Assert.All([typeof(ShellActivationTracker), typeof(IAttentionContributor)], type => Assert.Contains(type, compared.Select(service => service.Type)));
+        {
+            Assert.Contains(typeof(ShellActivationTracker), compared.Select(service => service.Type));
+            Assert.Contains(typeof(IShellActivationDiagnostics), compared.Select(service => service.Type));
+            Assert.Same(root.GetRequiredService<ShellActivationTracker>(), root.GetRequiredService<IShellActivationDiagnostics>());
+            Assert.Empty(root.GetServices<IAttentionContributor>());
+            Assert.Empty(shell.ServiceProvider.GetServices<IAttentionContributor>());
+        }
         if (durableMembership)
             Assert.Contains(typeof(EfDataProtectionKeyRepository), compared.Select(service => service.Type));
         // The Extension Builder's singletons are internal to its assembly, so they are named here: the comparison must have seen

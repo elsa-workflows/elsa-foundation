@@ -56,7 +56,7 @@ public sealed class ImportPublishOrderTests(ImportedDependenciesFixture fixture)
         Assert.True(order.IndexOf("inner-v1") < order.IndexOf("inner-v2"), string.Join(", ", order));
         var v1 = await PublicationAsync("inner-v1");
         var v2 = await PublicationAsync("inner-v2");
-        Assert.Equal(("1.0.0", "2.0.0"), (v1.Version, v2.Version));
+        Assert.Equal(("1.1.0", "2.1.0"), (v1.Version, v2.Version));
         Assert.True(v1.PublishedAt <= v2.PublishedAt, $"v1 {v1.PublishedAt:O}, v2 {v2.PublishedAt:O}");
 
         var definitionId = Elsa3ImportHost.Required(fixture.Import.Item("inner-v1"), "activityDefinitionId");
@@ -195,7 +195,7 @@ public sealed class ImportPublishOrderTests(ImportedDependenciesFixture fixture)
             var published = await host.PostAsync($"{path}/publish", new JsonObject
             {
                 ["idempotencyKey"] = "publish-first", ["expectedDraftRevision"] = 1,
-                ["version"] = "2.0.0", ["reviewToken"] = (string?)review["reviewToken"]
+                ["version"] = "2.1.0", ["reviewToken"] = (string?)review["reviewToken"]
             });
             Assert.Equal((string?)source["activityDefinitionVersionId"], (string?)published["outcome"]!["definitionVersionId"]);
         }
@@ -205,7 +205,7 @@ public sealed class ImportPublishOrderTests(ImportedDependenciesFixture fixture)
         }
         using var refused = await addingEarlierDraft;
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        Assert.Contains("already has a published head (2.0.0)", await refused.Content.ReadAsStringAsync());
+        Assert.Contains("already has a published head (2.1.0)", await refused.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await host.GetImportStatusAsync("add-v1")).StatusCode);
     }
 

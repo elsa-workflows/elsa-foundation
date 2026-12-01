@@ -67,6 +67,7 @@ Features ship in:
 |---|---|---|
 | `StudioApi` | `Elsa.Studio.Api` | `IWebShellFeature` |
 | `DecisionsStudio` | `Elsa.Studio.Decisions` | `IShellFeature` |
+| `Elsa3ImportStudio` | `Elsa.Studio.Elsa3Import` | `IShellFeature` (enabled by default in Studio Workbench; optional for other hosts) |
 | `ConsoleStream` | `Elsa.Studio.ConsoleStream` | `IWebShellFeature` |
 | `DashboardStudio` | `Elsa.Studio.Dashboard` | `IShellFeature` |
 | `AttentionStudio` | `Elsa.Studio.Attention` | `IShellFeature` |
@@ -75,6 +76,16 @@ Features ship in:
 | `ExtensionBuilderStudio` | `Elsa.Studio.ExtensionBuilder` | `IWebShellFeature` (opt-in, not in the default `shells.json`) |
 
 The Workbench host discovers in-box features only in the assemblies listed in `StudioFeatureAssemblies` (in `Elsa.Studio.Workbench.Host`), plus installed Nuplane packages. CShells stops scanning host assemblies once that list is registered, so every new in-box feature needs its assembly added there, opt-in features such as `ExtensionBuilderStudio` included. Otherwise CShells skips the feature with a startup warning when `shells.json` enables it, and Feature Management cannot enable it. `WeatherForecastSample` is the exception: the host does not reference it, and it activates once its package (`artifacts/packages/Elsa.Studio.Samples.WeatherForecast.*.nupkg`) is installed into the `packages` feed. Until then, the startup warning for it is expected.
+
+### Import from Elsa 3
+
+Studio Workbench enables the separately packaged `Elsa3ImportStudio` feature by default. For another Studio host,
+include the feature in its shell configuration, or enable **Import from Elsa 3** in Studio Feature Management after
+the host has loaded the module assembly. The module uses the selected backend's `elsa.api.elsa3-import` v1
+capability; the Library entry, Activity Definitions → Tools action, and import route are available only when that
+backend advertises both `import-collections` and `apply-drafts`. The existing
+`/workflows/activity-definitions/import-elsa3` bookmark is unchanged. The backend importer is configured separately;
+see the [migration readiness checklist](../docs/reference/elsa3-migration-readiness.md#before-the-first-import-operators).
 
 ### Opting into Extension Builder
 

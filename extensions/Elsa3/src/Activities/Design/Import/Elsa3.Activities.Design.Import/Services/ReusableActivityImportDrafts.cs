@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa3.Activities.Design.Import.Models;
@@ -6,12 +7,13 @@ namespace Elsa3.Activities.Design.Import.Services;
 
 /// <summary>
 /// The Design-owned draft an imported reusable version is published from (spec 246 R-4): the graph manifest as the
-/// provider payload and the converted contract, at revision 1 with an empty layout. Ids derive from the Elsa 3 source
+/// provider payload, the converted contract, and source-authored node positions at revision 1. Ids derive from the Elsa 3 source
 /// version and the converter revision, so the commit and a resumed publish phase build the same draft, and a later
 /// converter revision gets its own.
 /// </summary>
 public static class ReusableActivityImportDrafts
 {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     /// <summary>The graph activity provider's key; the import writes its schema-2 manifest.</summary>
     public const string GraphProviderKey = "elsa.activity-graph";
 
@@ -37,14 +39,18 @@ public static class ReusableActivityImportDrafts
         LastModifiedAt = version.CreatedAt
     };
 
-    /// <summary>Elsa 3 exports carry no designer layout the graph activity can use, so the draft has none.</summary>
+    /// <summary>Preserves the converted nodes' positions as graph-activity layout metadata.</summary>
     public static ActivityDefinitionDraftLayout Layout(ImportedReusableActivityVersion version) => new()
     {
         Id = ReusableActivityImportIdentity.ActivityDraftLayout(version.SourceVersionId, version.ConverterRevision),
         TenantId = version.TenantId,
         DraftId = version.DraftId,
         Revision = 1,
-        Records = [],
+        Records = version.Layout
+            .Select(position => new ActivityLayoutRecord(
+                position.NodeId,
+                JsonSerializer.SerializeToElement(new { position.X, position.Y }, Json)))
+            .ToArray(),
         CreatedAt = version.CreatedAt,
         LastModifiedAt = version.CreatedAt
     };
