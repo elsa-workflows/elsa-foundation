@@ -51,6 +51,24 @@ describe("choosePalettePlacement", () => {
     expect(choosePalettePlacement([task], { visible: { x: 0, y: 0, width: 300, height: 260 } }).pan).toBeUndefined();
   });
 
+  it("pans a little further so the new node sits above the minimap", () => {
+    // Two stacked nodes fill a 400x400 pane; the second reaches furthest right, so the new node goes
+    // to its right at y 250, which the shortest pan would leave under the bottom-right minimap.
+    const stacked = [{ x: 48, y: 20, width: 246, height: 120 }, { x: 52, y: 250, width: 246, height: 120 }];
+    const minimap = { x: 185, y: 235, width: 200, height: 150 };
+    const placement = choosePalettePlacement(stacked, { visible: { x: 0, y: 0, width: 400, height: 400 }, upcoming: [minimap] });
+    expect(placement.position).toEqual({ x: 442, y: 250 });
+    // 408 brings its reserved right edge (808) to the pane edge; 151 lifts its reserved bottom (386) above the minimap.
+    expect(placement.pan).toEqual({ x: 408, y: 151 });
+  });
+
+  it("does not let a minimap that is not shown yet block a spot in the pane", () => {
+    const tall = { x: 0, y: 0, width: 590, height: 700 };
+    const nodes = [task, { x: 24, y: 292, width: 246, height: 120 }];
+    const minimap = { x: 375, y: 535, width: 200, height: 150 };
+    expect(choosePalettePlacement(nodes, { visible: tall, upcoming: [minimap] })).toEqual({ position: { x: 24, y: 508 }, visible: true });
+  });
+
   it("keeps the screen-size toolbar inside the pane when zoomed out", () => {
     // A 590x630 screen pane at zoom 0.5 spans 1180x1260 canvas units.
     const zoom = 0.5;

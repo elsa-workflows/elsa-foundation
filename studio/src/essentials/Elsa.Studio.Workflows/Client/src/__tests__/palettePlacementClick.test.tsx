@@ -89,6 +89,16 @@ it("centres the new node when the pane is narrower than the node and its labels"
   expect(setViewport).not.toHaveBeenCalled();
 });
 
+it("keeps a panned node clear of the minimap that the overflow will show", () => {
+  // A 590px pane can show the designer minimap; it is not shown yet, so the hook predicts its corner.
+  renderProbe("flowchart", [node("first", { x: 48, y: 20 }), node("second", { x: 52, y: 250 })]);
+  const { setViewport } = attachInstance(590, 400);
+  flushSync(() => current.onPaletteClick(activity));
+  expect(placeActivity).toHaveBeenCalledWith(activity, { x: 442, y: 250 });
+  // The shortest pan (218, 0) would leave the node under the minimap (canvas y 235..385); 151 more lifts it clear.
+  expect(setViewport).toHaveBeenCalledWith({ x: -218, y: -151, zoom: 1 });
+});
+
 it("keeps a palette node off the canvas's floating panels", () => {
   renderProbe("flowchart", [task, node("second", { x: 24, y: 292 })]);
   // The zoom controls float over the pane's bottom-left corner; React Flow renders them as a panel.

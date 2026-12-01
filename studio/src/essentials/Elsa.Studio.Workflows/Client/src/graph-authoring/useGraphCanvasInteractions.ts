@@ -50,6 +50,10 @@ import { decorateWorkflowCanvasElements } from "../workflow-editor/workflowAcces
 import { emptyGraphElements, graphElementDragDataType, type GraphPaletteElement } from "./graphPaletteElements";
 import { choosePalettePlacement, estimatedNodeHeight, type PalettePlacement } from "./palettePlacement";
 import { defaultNodeWidth } from "./nodeWidth";
+import { graphMinimapSize, paneFitsGraphMinimap } from "./graphMinimap";
+
+/** React Flow's default margin around a Panel such as the MiniMap. */
+const reactFlowPanelMargin = 15;
 
 type PaletteDragItem = { kind: "activity"; activity: ActivityCatalogItem } | { kind: "element"; element: GraphPaletteElement };
 /** Selection and React Flow's own measurements; a resize sets attributes and so edits the canvas. */
@@ -631,17 +635,28 @@ export function useGraphCanvasInteractions({
   const choosePaletteNodePlacement = (): PalettePlacement | null => {
     if (mode !== "flowchart" || !reactFlowInstance) return null;
     const pane = canvasRef.current?.querySelector<HTMLElement>(".react-flow") ?? canvasRef.current;
-    const toFlowRect = (rect: DOMRect) => {
+    const toFlowRect = (rect: { left: number; top: number; right: number; bottom: number }) => {
       const start = reactFlowInstance.screenToFlowPosition({ x: rect.left, y: rect.top });
       const end = reactFlowInstance.screenToFlowPosition({ x: rect.right, y: rect.bottom });
       return { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y };
     };
     const bounds = pane?.getBoundingClientRect();
-    const visible = bounds && bounds.width > 0 && bounds.height > 0 ? toFlowRect(bounds) : null;
+    const measuredPane = bounds && bounds.width > 0 && bounds.height > 0 ? bounds : null;
+    const visible = measuredPane ? toFlowRect(measuredPane) : null;
     const obstacles = Array.from(pane?.querySelectorAll<HTMLElement>(".react-flow__panel") ?? [])
       .map(panel => panel.getBoundingClientRect())
       .filter(rect => rect.width > 0 && rect.height > 0)
       .map(toFlowRect);
+    // The designer minimap appears in the bottom-right corner once the graph overflows the pane
+    // (GraphOverflowMiniMap), which a pan to a node outside the pane can cause.
+    const upcoming = measuredPane && paneFitsGraphMinimap(measuredPane) && !pane?.querySelector(".react-flow__minimap")
+      ? [toFlowRect({
+        left: measuredPane.right - reactFlowPanelMargin - graphMinimapSize.width,
+        top: measuredPane.bottom - reactFlowPanelMargin - graphMinimapSize.height,
+        right: measuredPane.right - reactFlowPanelMargin,
+        bottom: measuredPane.bottom - reactFlowPanelMargin
+      })]
+      : [];
     const rects = nodes.map(node => {
       const measured = reactFlowInstance.getInternalNode(node.id)?.measured;
       return {
@@ -651,7 +666,7 @@ export function useGraphCanvasInteractions({
         height: measured?.height ?? node.measured?.height ?? node.height ?? estimatedNodeHeight
       };
     });
-    return choosePalettePlacement(rects, { visible, zoom: reactFlowInstance.getZoom(), obstacles });
+    return choosePalettePlacement(rects, { visible, zoom: reactFlowInstance.getZoom(), obstacles, upcoming });
   };
 
   const onPaletteClick = (activity: ActivityCatalogItem) => {
