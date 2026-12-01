@@ -199,7 +199,7 @@ function WorkbenchPanelHeader({
 function focusCanvasSelection(workbench: HTMLElement | null) {
   if (!workbench) return;
   const selected = workbench.querySelector<HTMLElement>(
-    ".wf-canvas-shell :is(.react-flow__node.selected, .wf-sequence-step[aria-pressed='true'])"
+    ".wf-canvas-shell :is(.react-flow__node.selected, .wf-sequence-step[aria-pressed='true'], .wf-compensation-activity[aria-pressed='true'])"
   );
   (selected ?? workbench.querySelector<HTMLElement>(".wf-inspector .wf-panel-actions button"))?.focus();
 }

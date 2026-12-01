@@ -68,14 +68,17 @@ export function resolveStudioAdaptiveSidePanelLayout({
     ? Math.max(0, containerWidth - canvasMinimumWidth - 10 * resizeHandleCount)
     : Number.POSITIVE_INFINITY;
   const effectiveMaximizedSidePanel = !palettePresent && maximizedSidePanel === "palette" ? null : maximizedSidePanel;
-  const wantsPalette = palettePresent && !paletteCollapsed && effectiveMaximizedSidePanel !== "inspector";
-  const wantsInspector = !inspectorCollapsed && effectiveMaximizedSidePanel !== "palette";
-  const canFitBothPanels = !palettePresent || !measured || initialPanelSpace >= studioMinPaletteWidth + studioMinInspectorWidth;
-  const autoCollapsePalette = measured && wantsPalette && wantsInspector && !canFitBothPanels;
   // A phone or 768px-tablet workbench starts on the canvas: its inspector opens only when explicitly
   // requested for this session, whatever the saved preferences say, and then covers the canvas as a
   // sheet (#4695). At 768px both expanded panels otherwise leave a 260px canvas sliver.
   const inspectorOnRequest = measured && containerWidth <= studioPhoneWorkbenchMaximumWidth && !effectiveMaximizedSidePanel;
+  const wantsPalette = palettePresent && !paletteCollapsed && effectiveMaximizedSidePanel !== "inspector";
+  // A phone request counts as wanting the inspector, so a palette that no longer fits beside it becomes
+  // a rail even when the inspector is saved as collapsed.
+  const wantsInspector = (!inspectorCollapsed || (inspectorOnRequest && responsiveExpandedSide === "inspector"))
+    && effectiveMaximizedSidePanel !== "palette";
+  const canFitBothPanels = !palettePresent || !measured || initialPanelSpace >= studioMinPaletteWidth + studioMinInspectorWidth;
+  const autoCollapsePalette = measured && wantsPalette && wantsInspector && !canFitBothPanels;
   const phoneLayout = inspectorOnRequest && (autoCollapsePalette || (!palettePresent && wantsInspector));
   const forcePaletteOpen = autoCollapsePalette && responsiveExpandedSide === "palette";
   const effectivePaletteCollapsed = !wantsPalette || (autoCollapsePalette && !forcePaletteOpen);
@@ -239,7 +242,7 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
       setResponsiveExpandedSide(adaptiveLayout.inspectorCollapsed ? "inspector" : null);
       return;
     }
-    if (adaptiveLayout.autoCollapsePalette && !paletteCollapsed && !inspectorCollapsed) {
+    if (adaptiveLayout.autoCollapsePalette) {
       const sideIsAutoCollapsed = side === "palette" ? adaptiveLayout.paletteCollapsed : adaptiveLayout.inspectorCollapsed;
       if (sideIsAutoCollapsed) setResponsiveExpandedSide(side);
       else if (side === "palette" || containerWidth <= studioPhoneWorkbenchMaximumWidth) setResponsiveExpandedSide(null);
@@ -254,7 +257,7 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
     setMaximizedSidePanel(current => current === side ? null : current);
     if (side === "palette") setPaletteCollapsed(current => !current);
     else setInspectorCollapsed(current => !current);
-  }, [adaptiveLayout.autoCollapsePalette, adaptiveLayout.inspectorCollapsed, adaptiveLayout.paletteCollapsed, palettePresent, containerWidth, inspectorCollapsed, maximizedSidePanel, paletteCollapsed]);
+  }, [adaptiveLayout.autoCollapsePalette, adaptiveLayout.inspectorCollapsed, adaptiveLayout.paletteCollapsed, palettePresent, containerWidth, maximizedSidePanel]);
 
   const toggleSidePanelMaximized = useCallback((side: StudioSidePanel) => {
     setResponsiveExpandedSide(side);

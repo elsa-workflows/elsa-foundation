@@ -137,14 +137,15 @@ describe("theme layouts in the designer", () => {
   });
 
   it.each([
-    ["the selected activity", true],
-    ["the inspector's expand control without a selection", false]
-  ] as const)("returns focus to %s when a phone inspector sheet closes", async (_, selected) => {
+    ["the selected activity", "wf-sequence-step", true],
+    ["the selected compensation step", "wf-compensation-activity", true],
+    ["the inspector's expand control without a selection", "wf-sequence-step", false]
+  ] as const)("returns focus to %s when a phone inspector sheet closes", async (_, stepClassName, selected) => {
     flushSync(() => root.render(
       <GraphAuthoringWorkbench
         resourceKind="workflow-definition"
         layout={sidePanelLayout({ phoneWidth: true, inspectorSheet: true })}
-        canvas={<section className="wf-canvas-shell"><button type="button" className="wf-sequence-step" aria-pressed={selected}>Write Line</button></section>}
+        canvas={<section className="wf-canvas-shell"><button type="button" className={stepClassName} aria-pressed={selected}>Write Line</button></section>}
         inspector={{ ariaLabel: "Inspector panel", tabLabel: "Inspector tabs", tabs: [{ id: "inspector", title: "Inspector", order: 0, icon: null, render: () => null }], activeTabId: "inspector", onSelect: () => {} }}
       />
     ));
@@ -153,7 +154,7 @@ describe("theme layouts in the designer", () => {
     await new Promise(resolve => requestAnimationFrame(resolve));
 
     expect(document.activeElement).toBe(selected
-      ? container.querySelector(".wf-sequence-step")
+      ? container.querySelector(`.${stepClassName}`)
       : container.querySelector(".wf-inspector .wf-panel-actions button"));
   });
 });
