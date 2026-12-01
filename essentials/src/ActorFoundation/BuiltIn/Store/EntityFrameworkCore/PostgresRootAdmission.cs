@@ -529,7 +529,12 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             if (separateLock)
             {
                 if (!await reader.ReadAsync(token))
+                {
+                    // The advisory lock statement returns no row when the marker table does not resolve. The marker
+                    // read after it then failed on the server: move to it, so the missing table is diagnosed below.
+                    if (advisoryLock) await reader.NextResultAsync(token);
                     throw new StoreFormatException("The kernel store version marker is missing.");
+                }
                 lockedMarker = reader.GetFieldValue<uint>(0);
                 if (!await reader.NextResultAsync(token))
                     throw new StoreFormatException("The kernel store version marker is missing.");

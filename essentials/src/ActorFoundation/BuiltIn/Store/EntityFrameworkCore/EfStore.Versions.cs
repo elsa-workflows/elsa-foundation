@@ -458,7 +458,11 @@ public sealed partial class EfStore
             // The exclusive side takes the advisory lock before the rows. A pinned READ COMMITTED operation holds only
             // the advisory lock, so this is what makes a migration wait for it and makes it wait for a migration.
             if (formatLock == FormatLock.Exclusive && db.Database.IsNpgsql())
+            {
+                if (db.Database.CurrentTransaction is null)
+                    throw new InvalidOperationException("The exclusive store format lock is held by a transaction.");
                 await db.Database.ExecuteSqlRawAsync(StoreFormatLock.ExclusiveSql, cancellationToken);
+            }
             var sql = FormatReadSql(db, formatLock, withDefinitions);
             rows = sql is null
                 ? await db.StoreVersions.AsNoTracking().Where(row => row.Id == StoreVersionEntity.MarkerId ||
@@ -503,8 +507,8 @@ public sealed partial class EfStore
 }
 
 // PostgreSQL only. A pinned operation at READ COMMITTED holds the shared form of one transaction-level advisory lock,
-// keyed from the marker table, from its first statement to its end. A migration and an installer that changes an
-// established store hold the exclusive form, and still lock the marker rows FOR UPDATE: an operation at REPEATABLE READ
+// keyed from the marker table, from its first statement to its end. A migration, the root installer of those profiles
+// and the workflow-history installer hold the exclusive form, and still lock the marker rows FOR UPDATE: an operation at REPEATABLE READ
 // or SERIALIZABLE keeps the shared row locks, because its snapshot is fixed by the statement that would take the
 // advisory lock, and so does a node of an earlier build. The row locks gave every pinned transaction a transaction id
 // and a WAL record; the advisory lock gives it neither.

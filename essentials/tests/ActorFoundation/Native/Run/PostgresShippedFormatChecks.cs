@@ -603,7 +603,7 @@ internal static class PostgresShippedFormatChecks
                         """SELECT pg_catalog.txid_current_if_assigned() IS NULL AS "Value" """).SingleAsync(token),
                     "a pinned read takes no transaction id for its format lock");
                 var locking = EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
-                await BlockedByAsync(locking, working);
+                await BlockedByAsync(locking, migrating, working);
                 Require(!locking.IsCompleted, "a migration waits for a pinned operation in flight");
                 await held!.CommitAsync(token);
                 await locking;
@@ -612,7 +612,7 @@ internal static class PostgresShippedFormatChecks
             await using var next = open();
             await using var waiting = await next.Database.BeginTransactionAsync(token);
             var pinning = PostgresRootAdmission.PinRootNamespaceAsync(next, token);
-            await BlockedByAsync(pinning, migrating);
+            await BlockedByAsync(pinning, next, migrating);
             Require(!pinning.IsCompleted, "a pinned operation waits for a running migration");
             await migration.CommitAsync(token);
             await pinning;
@@ -625,7 +625,7 @@ internal static class PostgresShippedFormatChecks
             await using var strict = open();
             await using var snapshot = await strict.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
             var pinning = PostgresRootAdmission.PinRootNamespaceAsync(strict, token);
-            await BlockedByAsync(pinning, migrating);
+            await BlockedByAsync(pinning, strict, migrating);
             Require(!pinning.IsCompleted, "a REPEATABLE READ operation waits for a running migration on the marker rows");
             await migration.RollbackAsync(token);
             await pinning;
@@ -634,14 +634,15 @@ internal static class PostgresShippedFormatChecks
                 "a REPEATABLE READ operation keeps the marker row locks");
         }
 
-        async Task BlockedByAsync(Task waiter, KernelDb blocker)
+        // Returns when this waiter's session is blocked by that blocker's. A waiter that failed reports its own error.
+        async Task BlockedByAsync(Task waiter, KernelDb waiting, KernelDb blocker)
         {
-            var pid = ((NpgsqlConnection)blocker.Database.GetDbConnection()).ProcessID;
-            while (!waiter.IsCompleted && !await observer.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-                    WHERE datname = current_database() AND {pid} = ANY(pg_blocking_pids(pid))) AS "Value"
-                """).SingleAsync(token))
+            var (waitingPid, blockerPid) = (((NpgsqlConnection)waiting.Database.GetDbConnection()).ProcessID,
+                ((NpgsqlConnection)blocker.Database.GetDbConnection()).ProcessID);
+            while (!waiter.IsCompleted && !await observer.Database.SqlQuery<bool>(
+                $"""SELECT {blockerPid} = ANY(pg_catalog.pg_blocking_pids({waitingPid})) AS "Value" """).SingleAsync(token))
                 await Task.Delay(20, token);
+            if (waiter.IsFaulted) await waiter;
         }
     }
 
