@@ -1,7 +1,7 @@
 import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import type { Node, ReactFlowInstance, XYPosition } from "@xyflow/react";
+import type { Node, ReactFlowInstance, Viewport, XYPosition } from "@xyflow/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useGraphCanvasInteractions, type GraphCanvasMode } from "../graph-authoring/useGraphCanvasInteractions";
 import { placementReserve } from "../graph-authoring/palettePlacement";
@@ -13,7 +13,10 @@ let root: Root, container: HTMLDivElement;
 let current: ReturnType<typeof useGraphCanvasInteractions>;
 const placeActivity = vi.fn((_activity: ActivityCatalogItem, _position?: XYPosition) => ({ nodeId: "added" }) as ActivityNode);
 const activity = { activityVersionId: "task@1", displayName: "Task" } as unknown as ActivityCatalogItem;
-const task: Node<WorkflowNodeData> = { id: "task", position: { x: 48, y: 76 }, width: 246, height: 120, data: { label: "task", sourcePorts: [], childSlots: [] } as unknown as WorkflowNodeData };
+const node = (id: string, position: XYPosition): Node<WorkflowNodeData> => ({ id, position, data: { label: id, sourcePorts: [], childSlots: [] } as unknown as WorkflowNodeData });
+const task = node("task", { x: 48, y: 76 });
+// React Flow's measurements: a User Task with three outcome rows is taller than the 112px estimate.
+const measured = { width: 246, height: 120 };
 
 function Probe({ mode, nodes }: { mode: GraphCanvasMode; nodes: Node<WorkflowNodeData>[] }) {
   current = useGraphCanvasInteractions({ nodes, setNodes: () => {}, edges: [], setEdges: () => {}, mode, scopeKey: "root", canAddActivities: true,
@@ -21,13 +24,21 @@ function Probe({ mode, nodes }: { mode: GraphCanvasMode; nodes: Node<WorkflowNod
   return <div ref={current.canvasRef} />;
 }
 
-/** A pane of the given screen size at zoom 1 whose flow origin is its top-left corner. */
-function attachInstance(width: number, height: number) {
+/** A pane of the given screen size at its viewport; screen and canvas coordinates differ by the viewport. */
+function attachInstance(width: number, height: number, viewport: Viewport = { x: 0, y: 0, zoom: 1 }) {
   const setCenter = vi.fn(() => Promise.resolve(true));
+  const setViewport = vi.fn(() => Promise.resolve(true));
   vi.spyOn(container.firstElementChild!, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: width, bottom: height, width, height, x: 0, y: 0, toJSON: () => ({}) });
-  const instance = { screenToFlowPosition: (point: XYPosition) => point, getZoom: () => 1, getInternalNode: () => undefined, setCenter } as unknown as ReactFlowInstance<Node<WorkflowNodeData>, WorkflowEdge>;
+  const instance = {
+    screenToFlowPosition: (point: XYPosition) => ({ x: (point.x - viewport.x) / viewport.zoom, y: (point.y - viewport.y) / viewport.zoom }),
+    getZoom: () => viewport.zoom,
+    getViewport: () => viewport,
+    getInternalNode: () => ({ measured }),
+    setCenter,
+    setViewport
+  } as unknown as ReactFlowInstance<Node<WorkflowNodeData>, WorkflowEdge>;
   flushSync(() => current.setReactFlowInstance(instance));
-  return setCenter;
+  return { setCenter, setViewport };
 }
 
 function renderProbe(mode: GraphCanvasMode, nodes: Node<WorkflowNodeData>[]) {
@@ -43,23 +54,43 @@ afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.restor
 
 it("places a flowchart palette click in the next free column inside the pane", () => {
   renderProbe("flowchart", [task]);
-  const setCenter = attachInstance(1400, 600);
+  const { setCenter, setViewport } = attachInstance(1400, 600);
   flushSync(() => current.onPaletteClick(activity));
   expect(placeActivity).toHaveBeenCalledWith(activity, { x: 48 + 246 + placementReserve.right + placementReserve.left, y: 76 });
   expect(setCenter).not.toHaveBeenCalled();
+  expect(setViewport).not.toHaveBeenCalled();
 });
 
-it("pans to a palette node that only fits outside a full pane", () => {
+it("pans a full pane just far enough to show the new node", () => {
   renderProbe("flowchart", [task]);
-  const setCenter = attachInstance(400, 260);
+  const { setCenter, setViewport } = attachInstance(400, 260);
   flushSync(() => current.onPaletteClick(activity));
-  const position = placeActivity.mock.calls[0][1]!;
-  expect(position.x).toBeGreaterThan(400);
-  expect(setCenter).toHaveBeenCalledTimes(1);
+  expect(placeActivity).toHaveBeenCalledWith(activity, { x: 438, y: 76 });
+  // The new node's reserved right edge (438 + 246 + 120 = 804) moves to the pane's right edge (400).
+  expect(setViewport).toHaveBeenCalledWith({ x: -404, y: 0, zoom: 1 });
+  expect(setCenter).not.toHaveBeenCalled();
+});
+
+it("pans in canvas units at the current zoom and viewport", () => {
+  renderProbe("flowchart", [task]);
+  // Zoom 0.5 with the canvas origin 100px right and 50px down: the pane spans canvas x -200..600, y -100..420.
+  const { setViewport } = attachInstance(400, 260, { x: 100, y: 50, zoom: 0.5 });
+  flushSync(() => current.onPaletteClick(activity));
+  expect(placeActivity).toHaveBeenCalledWith(activity, { x: 438, y: 76 });
+  // 804 - 600 = 204 canvas units, 102 screen pixels.
+  expect(setViewport).toHaveBeenCalledWith({ x: -2, y: 50, zoom: 0.5 });
+});
+
+it("centres the new node when the pane is narrower than the node and its labels", () => {
+  renderProbe("flowchart", [task]);
+  const { setCenter, setViewport } = attachInstance(300, 260);
+  flushSync(() => current.onPaletteClick(activity));
+  expect(setCenter).toHaveBeenCalledWith(438 + 246 / 2, 76 + 112 / 2, { zoom: 1 });
+  expect(setViewport).not.toHaveBeenCalled();
 });
 
 it("keeps a palette node off the canvas's floating panels", () => {
-  renderProbe("flowchart", [task, { ...task, id: "second", position: { x: 24, y: 292 } }]);
+  renderProbe("flowchart", [task, node("second", { x: 24, y: 292 })]);
   // The zoom controls float over the pane's bottom-left corner; React Flow renders them as a panel.
   const controls = document.createElement("div");
   controls.className = "react-flow__panel";
@@ -67,7 +98,7 @@ it("keeps a palette node off the canvas's floating panels", () => {
   vi.spyOn(controls, "getBoundingClientRect").mockReturnValue({ left: 15, top: 580, right: 41, bottom: 684, width: 26, height: 104, x: 15, y: 580, toJSON: () => ({}) });
   attachInstance(590, 700);
   flushSync(() => current.onPaletteClick(activity));
-  // Without the panel this spot is (24, 508); the node's reserved left edge now clears the controls.
+  // The measured 120px nodes leave the row at 508 free; the controls push it from x 24 to 72.
   expect(placeActivity).toHaveBeenCalledWith(activity, { x: 72, y: 508 });
 });
 

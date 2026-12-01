@@ -48,7 +48,7 @@ import type { WorkflowEdgeActions } from "../workflow-editor/contexts";
 import { decorateWorkflowCanvasElements } from "../workflow-editor/workflowAccessibility";
 
 import { emptyGraphElements, graphElementDragDataType, type GraphPaletteElement } from "./graphPaletteElements";
-import { choosePalettePlacement, estimatedNodeHeight, placementReserve, type PalettePlacement, visiblePlacementPane } from "./palettePlacement";
+import { choosePalettePlacement, estimatedNodeHeight, type PalettePlacement } from "./palettePlacement";
 import { defaultNodeWidth } from "./nodeWidth";
 
 type PaletteDragItem = { kind: "activity"; activity: ActivityCatalogItem } | { kind: "element"; element: GraphPaletteElement };
@@ -631,21 +631,17 @@ export function useGraphCanvasInteractions({
   const choosePaletteNodePlacement = (): PalettePlacement | null => {
     if (mode !== "flowchart" || !reactFlowInstance) return null;
     const pane = canvasRef.current?.querySelector<HTMLElement>(".react-flow") ?? canvasRef.current;
-    const bounds = pane?.getBoundingClientRect();
     const toFlowRect = (rect: DOMRect) => {
       const start = reactFlowInstance.screenToFlowPosition({ x: rect.left, y: rect.top });
       const end = reactFlowInstance.screenToFlowPosition({ x: rect.right, y: rect.bottom });
-      return { start, end, rect: { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y } };
+      return { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y };
     };
-    let visible = null;
-    if (bounds && bounds.width > 0 && bounds.height > 0) {
-      const { start, end } = toFlowRect(bounds);
-      visible = visiblePlacementPane(start, end, reactFlowInstance.getZoom());
-    }
+    const bounds = pane?.getBoundingClientRect();
+    const visible = bounds && bounds.width > 0 && bounds.height > 0 ? toFlowRect(bounds) : null;
     const obstacles = Array.from(pane?.querySelectorAll<HTMLElement>(".react-flow__panel") ?? [])
       .map(panel => panel.getBoundingClientRect())
       .filter(rect => rect.width > 0 && rect.height > 0)
-      .map(rect => toFlowRect(rect).rect);
+      .map(toFlowRect);
     const rects = nodes.map(node => {
       const measured = reactFlowInstance.getInternalNode(node.id)?.measured;
       return {
@@ -655,7 +651,7 @@ export function useGraphCanvasInteractions({
         height: measured?.height ?? node.measured?.height ?? node.height ?? estimatedNodeHeight
       };
     });
-    return choosePalettePlacement(rects, visible, undefined, obstacles);
+    return choosePalettePlacement(rects, { visible, zoom: reactFlowInstance.getZoom(), obstacles });
   };
 
   const onPaletteClick = (activity: ActivityCatalogItem) => {
@@ -665,12 +661,16 @@ export function useGraphCanvasInteractions({
     const added = placeActivity(activity, placement?.position);
     if (!added) return;
     if (placement && !placement.visible && reactFlowInstance) {
-      const { x, y } = placement.position;
+      // Pan just far enough to show the new node, keeping the nodes the user was working on in view;
+      // when that is not possible, centre the node itself.
+      const { position, pan } = placement;
       const instance = reactFlowInstance;
-      window.requestAnimationFrame(() => void instance.setCenter(
-        x + (defaultNodeWidth + placementReserve.right - placementReserve.left) / 2,
-        y + (estimatedNodeHeight + placementReserve.bottom - placementReserve.top) / 2,
-        { zoom: instance.getZoom() }));
+      window.requestAnimationFrame(() => {
+        const viewport = instance.getViewport();
+        void (pan
+          ? instance.setViewport({ x: viewport.x - pan.x * viewport.zoom, y: viewport.y - pan.y * viewport.zoom, zoom: viewport.zoom })
+          : instance.setCenter(position.x + defaultNodeWidth / 2, position.y + estimatedNodeHeight / 2, { zoom: viewport.zoom }));
+      });
     }
     queueCanvasNodeFocus(added.nodeId);
   };
