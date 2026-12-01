@@ -37,10 +37,13 @@ internal sealed class BoundProtectedRootStarts(string actorType,
             var start = new StartSpec(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History);
             var admission = await admit(operationId, start, budget.Token, cancellationToken);
             // An operation id names one start. A repeat that would start something else must not be told it is the first.
-            if (admission is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } first } &&
-                !StringComparer.Ordinal.Equals(await readBirthFingerprint(first.Id, budget.Token),
-                    RootPreparedStarts.OneWayFingerprint(operationId, start)))
-                return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict);
+            if (admission is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } first })
+            {
+                var fingerprint = await readBirthFingerprint(first.Id, budget.Token);
+                if (!StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.OneWayFingerprint(operationId, start)) &&
+                    !StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.CommittedInlineFingerprint(operationId, start)))
+                    return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict);
+            }
             if (admission is not null) return admission;
             cancellationToken.ThrowIfCancellationRequested();
             return Unavailable();
@@ -78,6 +81,15 @@ internal static class RootPreparedStarts
     {
         var digest = FoundationRootCreator.OperationDigest(OneWayOperation(operation));
         var creator = FoundationRootCreator.Create(new InstanceRef("0/fingerprint"), OneWayOperation(operation), digest, spec, null, null);
+        return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
+    }
+
+    internal static string CommittedInlineFingerprint(string operation, StartSpec spec)
+    {
+        var inlineOperation = InlineOperation(operation);
+        var inline = spec with { Ephemeral = true, InlineCommitOperation = OneWayOperationDigest(operation) };
+        var creator = FoundationRootCreator.Create(new InstanceRef("0/fingerprint"), inlineOperation,
+            FoundationRootCreator.OperationDigest(inlineOperation), inline, null, null);
         return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
     }
 
