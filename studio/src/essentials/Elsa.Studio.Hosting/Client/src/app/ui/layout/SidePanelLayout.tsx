@@ -232,8 +232,10 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
   const toggleSidePanelCollapsed = useCallback((side: StudioSidePanel) => {
     const phoneWidth = containerWidth > 0 && containerWidth <= studioPhoneWorkbenchMaximumWidth;
     const effectiveMaximized = !palettePresent && maximizedSidePanel === "palette" ? null : maximizedSidePanel;
-    if (side === "inspector" && phoneWidth && !effectiveMaximized) {
-      // Phone sessions open and close the inspector without touching the saved desktop preference.
+    if (side === "inspector" && phoneWidth && effectiveMaximized !== "palette") {
+      // Phone sessions open and close the inspector without touching the saved collapse preference.
+      // Collapsing a maximized phone inspector returns to the canvas and ends the maximize, as Restore does.
+      if (effectiveMaximized === "inspector") setMaximizedSidePanel(null);
       setResponsiveExpandedSide(adaptiveLayout.inspectorCollapsed ? "inspector" : null);
       return;
     }
@@ -327,8 +329,8 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
     if (!collapsed) setMaximizedSidePanel(current => current === "palette" ? null : current);
   }, []);
   /**
-   * Leaves a phone-width inspector sheet (or a maximized phone inspector) for the canvas. Only the
-   * session's phone state changes: the saved collapse preference stays as the desktop left it.
+   * Leaves a phone-width inspector sheet (or a maximized phone inspector) for the canvas. The saved
+   * collapse preference stays as the desktop left it; a maximized inspector is restored, as Restore does.
    */
   const showCanvas = useCallback(() => {
     setMaximizedSidePanel(current => current === "inspector" ? null : current);

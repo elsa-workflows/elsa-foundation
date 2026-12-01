@@ -241,6 +241,11 @@ for (const width of [360, 390]) for (const layout of ["classic", "floating"]) fo
     await expect.poll(clearOfRails).toMatchObject({ paletteClear: true, inspectorClear: true, nodesReachable: true });
     await nodes.first().click();
     await expect(nodes.first()).toHaveAttribute(composition === "flowchart" ? "class" : "aria-pressed", composition === "flowchart" ? /selected/ : "true");
+    if (composition !== "flowchart") return;
+    // The selected node's toolbar must take clicks beside the collapsed rails, not only the node body.
+    const nodeCount = await nodes.count();
+    await page.getByRole("toolbar", { name: /^Actions for / }).getByRole("button", { name: /^Duplicate / }).click();
+    await expect(nodes).toHaveCount(nodeCount + 1);
   });
 }
 

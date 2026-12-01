@@ -8,7 +8,7 @@ import {
   workflowPaletteCollapsedStorageKey,
   workflowPaletteWidthStorageKey
 } from "../workflow-editor/constants";
-import { resolveAdaptiveSidePanelLayout, resolvePhonePanelPresentation, useSidePanelLayout } from "../workflow-editor/useSidePanelLayout";
+import { resolveAdaptiveSidePanelLayout, useSidePanelLayout } from "../workflow-editor/useSidePanelLayout";
 
 type Layout = ReturnType<typeof useSidePanelLayout>;
 
@@ -255,18 +255,6 @@ describe("adaptive workflow side-panel layout", () => {
     expect(layout.inspectorExpanded).toBe(true);
   });
 
-  it.each([
-    [360, true, null, { phoneWidth: true, inspectorSheet: true }],
-    [600, true, null, { phoneWidth: true, inspectorSheet: true }],
-    [768, true, null, { phoneWidth: true, inspectorSheet: true }],
-    [360, false, null, { phoneWidth: true, inspectorSheet: false }],
-    [360, true, "inspector", { phoneWidth: true, inspectorSheet: false }],
-    [769, true, null, { phoneWidth: false, inspectorSheet: false }],
-    [0, true, null, { phoneWidth: false, inspectorSheet: false }]
-  ] as const)("presents a %spx workbench with the inspector expanded=%s and %s maximized as a phone sheet only when narrow", (containerWidth, inspectorExpanded, maximizedSidePanel, expected) => {
-    expect(resolvePhonePanelPresentation({ containerWidth, inspectorExpanded, maximizedSidePanel })).toEqual(expected);
-  });
-
   it.each([true, false])("gives a phone inspector the whole workbench as a sheet and returns to the canvas (palette present: %s)", async palettePresent => {
     renderLayout(palettePresent);
     await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
@@ -305,6 +293,28 @@ describe("adaptive workflow side-panel layout", () => {
     expect(classes()).toEqual(expect.arrayContaining(["phone-layout", "inspector-sheet"]));
     flushSync(() => layout.showCanvas());
     expect(layout.inspectorSheet).toBe(false);
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
+
+    flushSync(() => resize?.(769));
+    expect(classes()).not.toContain("phone-layout");
+    expect(layout.phoneWidth).toBe(false);
+    expect(layout.inspectorExpanded).toBe(true);
+    expect(layout.inspectorSheet).toBe(false);
+  });
+
+  it("collapses a maximized phone inspector to the canvas without saving it as collapsed", async () => {
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(360));
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    flushSync(() => layout.toggleSidePanelMaximized("inspector"));
+    expect(layout.maximizedSidePanel).toBe("inspector");
+
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect(layout.maximizedSidePanel).toBeNull();
+    expect(layout.inspectorExpanded).toBe(false);
+    expect(layout.inspectorSheet).toBe(false);
+    expect(classes()).toContain("inspector-collapsed");
     expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
   });
 
