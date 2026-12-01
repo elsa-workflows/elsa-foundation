@@ -712,20 +712,29 @@ internal static class PostgresShippedFormatChecks
         await PinAsync();
 
         // Between once and twice the age one transaction is told to prove and the others go on; past twice the age
-        // every transaction is told to prove.
+        // every transaction is told to prove. The check holds the clock still, so the ages are exact.
+        var clock = PostgresProvedSources.Timestamp;
         try
         {
             await using var asking = open();
             PostgresProvedSources.MaxAge = TimeSpan.FromSeconds(2);
+            var proved = System.Diagnostics.Stopwatch.GetTimestamp();
+            PostgresProvedSources.Timestamp = () => proved;
             await PinAsync();
-            await Task.Delay(2500, token);
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is not null, "a fresh proof is relied on");
+            PostgresProvedSources.Timestamp = () => proved + 3 * System.Diagnostics.Stopwatch.Frequency;
             Require(PostgresProvedSources.Trusted(asking, journal: false) is null && PostgresProvedSources.Trusted(asking, journal: false) is not null,
                 "of the transactions that find an aged proof, one proves again and the others go on meanwhile");
-            await Task.Delay(2000, token);
+            PostgresProvedSources.Timestamp = () => proved + 5 * System.Diagnostics.Stopwatch.Frequency;
             Require(PostgresProvedSources.Trusted(asking, journal: false) is null && PostgresProvedSources.Trusted(asking, journal: false) is null,
                 "past twice the age every transaction proves");
         }
-        finally { PostgresProvedSources.MaxAge = age; }
+        finally
+        {
+            PostgresProvedSources.Timestamp = clock;
+            PostgresProvedSources.MaxAge = age;
+        }
+        PostgresProvedSources.ForgetAll();
         await PinAsync();
 
         // A migration or an installer increments the generation: the next pinned operation proves in its transaction.
@@ -755,6 +764,11 @@ internal static class PostgresShippedFormatChecks
                 "a REPEATABLE READ operation proves in its own transaction");
         }
         finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
+        // What it proves is for itself: its catalog reads are at a snapshot from before its table locks.
+        PostgresProvedSources.ForgetAll();
+        await PinAsync(isolation: System.Data.IsolationLevel.RepeatableRead);
+        await using (var asking = open())
+            Require(PostgresProvedSources.Trusted(asking, journal: false) is null, "a proof taken at REPEATABLE READ is not kept for other operations");
         await PinAsync();
 
         // A class 42 error on a kernel command: the next pinned operation proves.

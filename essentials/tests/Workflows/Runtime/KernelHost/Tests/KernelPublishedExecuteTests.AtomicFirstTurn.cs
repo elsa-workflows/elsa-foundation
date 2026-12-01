@@ -990,7 +990,6 @@ public sealed partial class KernelPublishedExecuteTests
             await ScalarAsync<object?>($"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = '{shared.Database}'), 0)");
             var measuring = System.Diagnostics.Stopwatch.StartNew();
             for (var measured = 0; measured < 100; measured++) await RunAsync();
-            measuring.Stop();
 
             // The three statements of the first turn's shared commit, the continuation's load, its lock and its
             // combined bind.
@@ -1031,6 +1030,7 @@ public sealed partial class KernelPublishedExecuteTests
                 WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}')
                     AND query LIKE 'SELECT marker.oid, marker.relnamespace, (%'
                 """);
+            // The host goes on proving while the statistics are read, so the time runs up to here.
             Assert.InRange(proofs, 1, 10 + 4 * (long)Math.Ceiling(measuring.Elapsed.TotalSeconds));
             // And whatever the time: fewer proofs than pinned transactions, each of which sends the pin statement.
             var pins = await ScalarAsync<long>($"""

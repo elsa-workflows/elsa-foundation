@@ -563,7 +563,8 @@ internal sealed partial class PostgresRootAdmission
     {
         // The table locks and the catalog proof are sent only by a transaction that has to prove. Any other one compares
         // what it reads with what this process proved (PostgresProvedSources).
-        var trusted = prove || !HoldsAdvisoryFormatLock(db) ? null : PostgresProvedSources.Trusted(db, pinSequencedJournal);
+        var keeps = HoldsAdvisoryFormatLock(db);
+        var trusted = prove || !keeps ? null : PostgresProvedSources.Trusted(db, pinSequencedJournal);
         var forgotten = PostgresProvedSources.Forgotten;
         // Every Park set that admits operator commands, Recover or a composed one, pins their receipts too.
         var receipts = db.UsesRootOperatorProtocol;
@@ -658,7 +659,7 @@ internal sealed partial class PostgresRootAdmission
                 await using var reader = await batch.ExecuteReaderAsync(token);
                 await RequireProofAsync(reader, source.Marker, source.Namespace, first: true, token);
             }
-            PostgresProvedSources.Record(db, source.Marker, source.Namespace, generation, pinSequencedJournal, forgotten);
+            if (keeps) PostgresProvedSources.Record(db, source.Marker, source.Namespace, generation, pinSequencedJournal, forgotten);
             return source;
         }
         catch (Exception error) when (error is StoreFormatException || PostgresProvedSources.ShapeError(error))
