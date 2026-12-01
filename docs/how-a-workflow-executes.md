@@ -50,13 +50,13 @@ A client that may retry a start, for example after a timeout or a `429`, sends a
 - **Scope.** The server derives the start's operation id from the tenant, the artifact in the route
   and the key. The same key on another artifact or in another tenant is a different start. Every
   caller in one tenant shares the key space of an artifact, users included, so use keys no other
-  caller can choose, such as a UUID or a prefix of the client's own.
+  caller can guess, such as a UUID or a prefix of the client's own.
 - **Retry.** A repeat with the same key and the same request answers `200` with
   `commandDispatchStatus: "Duplicate"` and the first run's `workflowExecutionId`. The `envelopeId`
   is the derived operation id and is the same on every attempt.
 - **Different request.** A repeat with the same key that would start something else is refused with
   `409`, `commandDispatchStatus: "Rejected"` and `reason: "IdempotencyKeyConflict"`. Its
-  `workflowExecutionId` is the derived operation id, not a run. The comparison covers the inputs, the
+  `workflowExecutionId` is the derived operation id and names no run. The comparison covers the inputs, the
   selected publication and, when the token names a user (`UserId` claim), that user: a key another
   user already used answers this conflict. Inputs are compared exactly as sent, member order
   included, so send the same body on every attempt. A retry after the workflow was republished is
@@ -66,10 +66,10 @@ A client that may retry a start, for example after a timeout or a `429`, sends a
   After that window, the same key starts a new run.
 - **While the first attempt is in flight.** The attempts race for one receipt, and exactly one of
   them admits the run; every other attempt answers `Duplicate` with that run. An attempt can also
-  end without an answer about the run: `429` with `Retry-After` when admission is busy or its budget
-  runs out, `409` with `reason` `NodeBusy` or `InboxFull` when a node sheds a start it would run
-  first on its own owner, or `504` when the outcome is unknown. Retry each of these with the same
-  key.
+  end without an answer about the run: `429` with `Retry-After` when admission sheds it or its budget
+  runs out; `409` with `reason` `NodeBusy` or `InboxFull` and no `Retry-After` when a node sheds a
+  start it would run first on its own owner; or a `5xx`, such as `504`, when the outcome is unknown.
+  Retry each of these with the same key.
 - **Ephemeral workflows.** An inline start of an Ephemeral workflow keeps no durable receipt, so a
   key cannot be honoured there. Such a request is refused with `409` and
   `reason: "IdempotencyKeyRequiresDurableStart"`. Send Ephemeral starts without a key.

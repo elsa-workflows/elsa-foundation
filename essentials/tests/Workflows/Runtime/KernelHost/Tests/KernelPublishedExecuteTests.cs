@@ -543,6 +543,7 @@ public sealed partial class KernelPublishedExecuteTests
                 var envelope = KernelStartIdempotency.OperationId(Scope.Value, flowchart.Identity.ArtifactId, key);
                 Assert.Equal(envelope, repeated.EnvelopeId);
                 Assert.Equal(envelope, conflict.EnvelopeId);
+                Assert.Equal(envelope, conflict.WorkflowExecutionId);
 
                 foreach (var invalidKey in new[] { "", "has space", new string('k', 129), "naïve" })
                 {

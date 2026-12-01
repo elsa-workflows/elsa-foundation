@@ -40,7 +40,8 @@ internal sealed class BoundProtectedRootStarts(string actorType,
             if (admission is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } first })
             {
                 var fingerprint = await readBirthFingerprint(first.Id, budget.Token);
-                if (!StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.OneWayFingerprint(operationId, start)) &&
+                if (fingerprint is null ||
+                    !StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.OneWayFingerprint(operationId, start)) &&
                     !StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.CommittedInlineFingerprint(operationId, spec)))
                     return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict);
             }
