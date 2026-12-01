@@ -128,6 +128,7 @@ interface WorkflowEditorToolbarProps {
 export function WorkflowEditorToolbar(props: WorkflowEditorToolbarProps) {
   return (
     <WorkflowEditorToolbarFrame
+      className="wf-workflow-toolbar"
       identity={
         <><StudioShellBreadcrumbs
           items={[{ href: props.templateMode ? "/workflows/templates" : "/workflows/definitions", label: props.templateMode ? "Templates" : "Definitions" }]}
