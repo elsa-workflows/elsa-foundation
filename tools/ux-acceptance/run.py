@@ -639,12 +639,12 @@ def expression_insertion_expectations(syntax, composition):
     types the same member access by hand, so the final expression and its runtime result match normal."""
     if composition == 'default-off':
         return [[], [], []], ['args.data', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
-                              'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.data3']
+                              'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload']
     paths = [['customerId'], [], ['a.b', '']]
     sources = ['args.data["customerId"]', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
-               'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.data3["a.b"][""]'] if syntax == 'JavaScript' else [
+               'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload["a.b"][""]'] if syntax == 'JavaScript' else [
                '{{ data["customerId"] }}', '{{ data["customerId"] | upcase }}-{{ data2 }}',
-               '{{ data["customerId"] | upcase }}-{{ data2 }}-{{ data3["a.b"][""] }}']
+               '{{ data["customerId"] | upcase }}-{{ data2 }}-{{ escapedPayload["a.b"][""] }}']
     return paths, sources
 
 
@@ -668,7 +668,7 @@ def validate_expression_data(native, proof, title, composition):
     if len(insertions) != 3 or len({item.get('definitionId') for item in insertions}) != 1:
         raise ValueError('Expression insertion inventory incomplete')
     for index, item in enumerate(insertions):
-        alias = ['data', 'data2', 'data3'][index]
+        alias = ['data', 'data2', 'escapedPayload'][index]
         before, after = item.get('before', {}), item.get('after', {})
         definition = after.get('value', {})
         if item.get('alias') != alias or item.get('path') != paths[index] or expression_parameter(item.get('parameter')) != expected_parameters[index] or \

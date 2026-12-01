@@ -25,18 +25,18 @@ def expression_fixture(syntax='JavaScript', composition='normal'):
     whole_only = composition == 'default-off'
     # Default-off inserts whole values only; the journey types the member access by hand after each insertion.
     sources = ['args.data', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
-               'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.data3'] if whole_only else \
+               'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload'] if whole_only else \
         ['args.data["customerId"]', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
-         'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.data3["a.b"][""]'] if syntax == 'JavaScript' else [
+         'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload["a.b"][""]'] if syntax == 'JavaScript' else [
         '{{ data["customerId"] }}', '{{ data["customerId"] | upcase }}-{{ data2 }}',
-        '{{ data["customerId"] | upcase }}-{{ data2 }}-{{ data3["a.b"][""] }}']
+        '{{ data["customerId"] | upcase }}-{{ data2 }}-{{ escapedPayload["a.b"][""] }}']
     paths = [[], [], []] if whole_only else [['customerId'], [], ['a.b', '']]
     before_sources = ['', sources[1].removesuffix('args.data2' if syntax == 'JavaScript' else '{{ data2 }}'),
-                      sources[2].removesuffix('args.data3' if whole_only else 'args.data3["a.b"][""]' if syntax == 'JavaScript' else '{{ data3["a.b"][""] }}')]
+                      sources[2].removesuffix('args.escapedPayload' if whole_only else 'args.escapedPayload["a.b"][""]' if syntax == 'JavaScript' else '{{ escapedPayload["a.b"][""] }}')]
     carrier = {'language': syntax, 'source': '', 'resultType': {'alias': 'String', 'collectionKind': 'Single'},
                'parameters': {}, 'options': {}, 'capabilityProfile': 'binding-pure-v1'}
     insertions, contexts = [], []
-    for index, (alias, path) in enumerate(zip(['data', 'data2', 'data3'], paths)):
+    for index, (alias, path) in enumerate(zip(['data', 'data2', 'escapedPayload'], paths)):
         before = {'expressionType': syntax, 'value': {**copy.deepcopy(carrier), 'source': before_sources[index]}} if index else {'expressionType': syntax, 'value': ''}
         carrier['parameters'][alias] = parameters[index]; carrier['source'] = sources[index]
         after = {'expressionType': syntax, 'value': copy.deepcopy(carrier)}
@@ -1160,8 +1160,8 @@ class ExpressionProofTests(unittest.TestCase):
                 if change == 'requested-path': admission['request']['query']['memberPath'] = ['a', 'b', '']
                 if change == 'snapshot': admission['response']['snapshotHash'] = 'b' * 64
                 if change == 'before': admission['request']['snapshot']['rootActivity']['structure']['payload']['activities'][0]['inputs'][0]['value'] = {'expressionType': 'Literal', 'value': 'not-before'}
-                if change == 'stored-parameter': item['after']['value']['parameters']['data3']['kind'] = 'VariableMember'
-                if change == 'source': item['after']['value']['source'] = 'args.data3.a.b'
+                if change == 'stored-parameter': item['after']['value']['parameters']['escapedPayload']['kind'] = 'VariableMember'
+                if change == 'source': item['after']['value']['source'] = 'args.escapedPayload.a.b'
                 if change == 'capability': admission['response']['analysis']['expressionParametersEnabled'] = False
                 if change == 'raw-options': proof['insertions'][0]['after']['value']['options'] = {'ambient': True}
                 if change == 'metadata-loss': item['before']['value']['metadata'] = {'manual': 'keep'}
