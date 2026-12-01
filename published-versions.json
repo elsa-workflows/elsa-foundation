@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "d3d5614323c3dcf71cfbe2ddabc7da6960209964",
+  "last_publish_commit": "958c20466fbc1e479a4a93bc2e99b740cf8f6ee5",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -164,8 +164,8 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.PostgreSql",
-      "version": "4.0.31-preview",
-      "commit": "7b8bea31501aa87f8b02854b8ad48c56fe26db2b"
+      "version": "4.0.32-preview",
+      "commit": "958c20466fbc1e479a4a93bc2e99b740cf8f6ee5"
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Runtime",
@@ -174,13 +174,13 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Sqlite",
-      "version": "4.0.23-preview",
-      "commit": "6b007014f41b29129d81e89e469c1cbac900bf13"
+      "version": "4.0.24-preview",
+      "commit": "958c20466fbc1e479a4a93bc2e99b740cf8f6ee5"
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore",
-      "version": "4.0.82-preview",
-      "commit": "497ae38e399578f647a32b56e7a13bca24e2a649"
+      "version": "4.0.83-preview",
+      "commit": "958c20466fbc1e479a4a93bc2e99b740cf8f6ee5"
     },
     {
       "package_id": "Elsa.ActorFoundation.Contracts",
@@ -1189,8 +1189,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Api.Http",
-      "version": "4.0.1-preview",
-      "commit": "d6d8b9527e2343d0909d7bceb2ada75f889f099b"
+      "version": "4.0.2-preview",
+      "commit": "958c20466fbc1e479a4a93bc2e99b740cf8f6ee5"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Api.StandaloneTriggers",
@@ -1249,8 +1249,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHosting",
-      "version": "4.0.22-preview",
-      "commit": "497ae38e399578f647a32b56e7a13bca24e2a649"
+      "version": "4.0.23-preview",
+      "commit": "958c20466fbc1e479a4a93bc2e99b740cf8f6ee5"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Activities",
