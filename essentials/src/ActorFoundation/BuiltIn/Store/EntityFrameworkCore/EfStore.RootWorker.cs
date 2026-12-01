@@ -604,6 +604,15 @@ public sealed partial class EfStore
             ? new Dictionary<string, ArraySegment<long>>(StringComparer.Ordinal) : null;
         var refusals = prepared is null ? new Dictionary<string, InlineRootResult>(StringComparer.Ordinal)
             : new Dictionary<string, InlineRootResult>(prepared, StringComparer.Ordinal);
+        // Two attempts of one operation can reach one batch, for example a keyed Execute retried while its first attempt
+        // runs. One receipt admits one of them. The others are refused here, without a reason, so durable admission
+        // answers them from that receipt: in one statement the second receipt row would fail the whole batch.
+        var operations = new HashSet<(string, string)>();
+        if (shared.Where(command => !operations.Add((command.Stage.Tenant, command.Stage.Operation))).ToArray() is { Length: > 0 } repeats)
+        {
+            foreach (var command in repeats) refusals[command.Stage.Actor] = new(InlineRootDisposition.Refused);
+            shared = [.. shared.Except(repeats)];
+        }
         var current = batch;
         Committed? landed = null;
 

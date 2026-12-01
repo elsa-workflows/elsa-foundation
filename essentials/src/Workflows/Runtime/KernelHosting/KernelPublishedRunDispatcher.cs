@@ -98,7 +98,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         }
         var receipt = await start(operationId, spec, cancellationToken);
         return Result(operationId, executable.Identity, provenance, receipt, clock.GetUtcNow(),
-            receipt.Reason == RefusalReason.Conflict ? KernelStartIdempotency.ConflictReason : null);
+            key is not null && receipt.Reason == RefusalReason.Conflict ? KernelStartIdempotency.ConflictReason : null);
 
         async ValueTask<KernelServedSlot> ReadServedAsync(WorkflowExecutableSourceReference reference)
         {

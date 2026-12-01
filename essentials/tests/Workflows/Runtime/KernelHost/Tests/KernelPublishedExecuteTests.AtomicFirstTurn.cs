@@ -255,9 +255,17 @@ public sealed partial class KernelPublishedExecuteTests
         var repeat = false;
         Contract.ActorRef? firstOfRepeated = null;
         InlineStartOutcome? secondOfRepeated = null;
+        // Or offer one operation several times at once, as concurrent attempts of one keyed Execute reach the owner.
+        var copies = 0;
+        InlineStartOutcome[]? together = null;
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, eligible: _ => true,
             inlineRoute: route => async (operation, spec, workflow, ct) =>
             {
+                if (copies > 0)
+                {
+                    together = await Task.WhenAll(Enumerable.Range(0, copies).Select(_ => route(operation, spec, workflow, ct).AsTask()));
+                    return together.FirstOrDefault(copy => copy.Disposition == InlineStartDisposition.Committed, together[0]);
+                }
                 var outcome = await route(operation, spec, workflow, ct);
                 if (!repeat || outcome.Disposition != InlineStartDisposition.Committed) return outcome;
                 firstOfRepeated = outcome.Actor;
@@ -338,6 +346,23 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(births + 1, await BirthsAsync());
             Assert.Equal("Committed", (await StartAsync(terminal)).PersistenceOutcome);
 
+            // One operation offered four times at once. One copy commits; the others are refused without a reason, and
+            // durable admission answers them from its receipt. Two receipts of one operation in one shared statement
+            // would fail the owner's whole batch.
+            births = await BirthsAsync();
+            copies = 4;
+            var raced = await StartAsync(terminal);
+            copies = 0;
+            Assert.NotNull(together);
+            var won = Assert.Single(together, copy => copy.Disposition == InlineStartDisposition.Committed);
+            Assert.All(together.Where(copy => copy.Disposition != InlineStartDisposition.Committed), copy =>
+            {
+                Assert.Equal(InlineStartDisposition.Refused, copy.Disposition);
+                Assert.Null(copy.RefusalReason);
+            });
+            Assert.Equal(won.Actor?.Id, raced.WorkflowExecutionId);
+            Assert.Equal(births + 1, await BirthsAsync());
+
             births = await BirthsAsync();
             using var keyed = await SendAsync(terminal, new { idempotencyKey = "first-turn-key", inputs = new { value = "first" } });
             Assert.Equal(HttpStatusCode.OK, keyed.StatusCode);
@@ -352,6 +377,18 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
             var conflictReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await conflict.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             Assert.Equal("IdempotencyKeyConflict", conflictReceipt.Reason);
+            Assert.Equal(births + 1, await BirthsAsync());
+
+            // Concurrent attempts with one key over HTTP: one run, and every answer names it.
+            births = await BirthsAsync();
+            var racing = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+            {
+                using var response = await SendAsync(terminal, new { idempotencyKey = "first-turn-race", inputs = new { value = "race" } });
+                Assert.True(response.StatusCode == HttpStatusCode.OK, $"Execute returned {response.StatusCode}: {await response.Content.ReadAsStringAsync(token)}");
+                return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            }));
+            Assert.Single(racing.Select(receipt => receipt.WorkflowExecutionId).Distinct());
+            Assert.Single(racing, receipt => receipt.CommandDispatchStatus == nameof(WorkflowExecutionCommandDispatchStatus.Accepted));
             Assert.Equal(births + 1, await BirthsAsync());
 
             async Task<WorkflowExecutionStartDispatchView> StartAsync(WorkflowExecutable executable)
