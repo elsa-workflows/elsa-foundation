@@ -720,6 +720,8 @@ internal static class PostgresShippedFormatChecks
             PostgresProvedSources.MaxAge = TimeSpan.FromSeconds(2);
             var proved = System.Diagnostics.Stopwatch.GetTimestamp();
             PostgresProvedSources.Timestamp = () => proved;
+            // Forget first, so that this pin proves and its proof carries exactly that time.
+            PostgresProvedSources.ForgetAll();
             await PinAsync();
             Require(PostgresProvedSources.Trusted(asking, journal: false) is not null, "a fresh proof is relied on");
             PostgresProvedSources.Timestamp = () => proved + 3 * System.Diagnostics.Stopwatch.Frequency;

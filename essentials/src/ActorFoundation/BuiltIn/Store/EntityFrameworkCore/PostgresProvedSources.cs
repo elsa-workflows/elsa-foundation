@@ -79,7 +79,7 @@ internal static class PostgresProvedSources
         if (Key(db) is not { } key) return;
         lock (Publication)
         {
-            if (forgottenBefore != _forgotten) return;
+            if (forgottenBefore != Interlocked.Read(ref _forgotten)) return;
             var now = Timestamp();
             Proofs.AddOrUpdate(key, _ => new(marker, schema, generation, now, journal ? now : 0), (_, old) =>
                 new(marker, schema, generation, now, journal ? now
@@ -92,7 +92,7 @@ internal static class PostgresProvedSources
         var key = Key(db);
         lock (Publication)
         {
-            _forgotten++;
+            Interlocked.Increment(ref _forgotten);
             if (key is { } known) Proofs.TryRemove(known, out _);
         }
     }
@@ -102,7 +102,7 @@ internal static class PostgresProvedSources
     {
         lock (Publication)
         {
-            _forgotten++;
+            Interlocked.Increment(ref _forgotten);
             if (string.IsNullOrEmpty(source)) return;
             foreach (var key in Proofs.Keys)
                 if (string.Equals(key.Source, source, StringComparison.Ordinal)) Proofs.TryRemove(key, out _);
@@ -113,7 +113,7 @@ internal static class PostgresProvedSources
     {
         lock (Publication)
         {
-            _forgotten++;
+            Interlocked.Increment(ref _forgotten);
             Proofs.Clear();
         }
     }
