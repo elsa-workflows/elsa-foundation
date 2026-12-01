@@ -91,7 +91,7 @@ describe("open telemetry module", () => {
     register(api.api);
 
     expect(api.api.navigation.items).toMatchObject([
-      { id: "open-telemetry", label: "OpenTelemetry", path: "/diagnostics/open-telemetry", parentId: "diagnostics", order: 880 }
+      { id: "open-telemetry", label: "OpenTelemetry", requiresPermission: "diagnostics/opentelemetry:read", path: "/diagnostics/open-telemetry", parentId: "diagnostics", order: 880 }
     ]);
     expect(api.api.routes.items).toMatchObject([
       { id: "open-telemetry", label: "OpenTelemetry", path: "/diagnostics/open-telemetry" }

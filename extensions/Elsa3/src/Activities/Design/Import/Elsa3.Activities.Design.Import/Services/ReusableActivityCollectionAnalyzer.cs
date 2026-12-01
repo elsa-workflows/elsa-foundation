@@ -201,7 +201,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 rewrites.OrderBy(x => x.NodeId, StringComparer.Ordinal).ThenBy(x => x.TargetSourceVersionId, StringComparer.Ordinal).ToArray(),
                 directStarts.OrderBy(x => x.NodeId, StringComparer.Ordinal).ToArray(),
                 OrderDiagnostics(itemDiagnostics),
-                _converterRevision);
+                _converterRevision) { SourceName = source.Name };
             items.Add(item);
             diagnostics.AddRange(item.Diagnostics);
         }
@@ -471,8 +471,8 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 activity.CustomProperties?.CanStartWorkflow.ToString() ?? string.Empty,
                 activity.CustomProperties?.RunAsynchronously.ToString() ?? string.Empty,
                 activity.Metadata?.DisplayText ?? string.Empty,
-                activity.Metadata?.Designer.Position.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
-                activity.Metadata?.Designer.Position.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                activity.Metadata?.Designer.Position?.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                activity.Metadata?.Designer.Position?.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
                 activity.Metadata?.Designer.Size.Width.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
                 activity.Metadata?.Designer.Size.Height.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty
             ]);

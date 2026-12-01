@@ -1,0 +1,14 @@
+# Optional Workbench import composition. Use with docker-compose.images.yml.
+# Keep the normal Studio sign-in and default Actor Foundation configuration.
+services:
+  elsa-workbench:
+    environment:
+      CShells__Shells__default__Features__Elsa3Mapping: "true"
+      CShells__Shells__default__Features__Elsa3ImportJsonActivities: "true"
+      CShells__Shells__default__Features__Elsa3ImportActivitiesPublishing: "true"
+      CShells__Shells__default__Features__Elsa3ImportActivitiesEntityFrameworkCore__ConnectionName: Elsa
+
+  elsa-studio:
+    image: elsaworkflows/elsa-studio-workbench:latest
+    environment:
+      Studio__BackendServerBaseUrl: "http://elsa-workbench:8080"

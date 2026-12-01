@@ -9,23 +9,38 @@ namespace Kernel.Runtime.Conformance;
 /// </summary>
 public sealed class NodeStore(IKernelStore inner) : IKernelStore
 {
+    public Func<long>? FoundationClock => inner.FoundationClock;
     public bool SupportsCommitWindow => inner.SupportsCommitWindow;
+    public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;
     public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
     public bool PhysicalRetirementAvailable => inner.PhysicalRetirementAvailable;
     public bool CommitClockAvailable => inner.CommitClockAvailable;
+    public bool OwnedSetsAvailable => !WithoutOwnedSets && inner.OwnedSetsAvailable;   // the set take and release go through this wrapper's own calls; the set poll is one call
+    public bool WithoutOwnedSets { get; init; }     // N2b: a fixed host, one Worker per scope, as on a store without owned sets
+    public ValueTask<int?> PartitionCountAsync(CancellationToken cancellationToken = default) => inner.PartitionCountAsync(cancellationToken);
     private readonly object _lock = new();
     private TaskCompletionSource? _stall;
     private long _until;                    // when the stall ends, on Environment.TickCount64
     private TimeSpan _nextCommit;
     private int _commitPartition, _inFlight, _refused, _commits, _heldRefused;
+    private long _heldAt;
+    private long _calls, _polls, _turnCommits, _turnPartitions;
     private readonly TaskCompletionSource<string> _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public int Stalls { get; private set; }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, long> _releases = new();
+    private int _setReleases, _setTakes, _singleTakes;
+    public int SetTakes => Volatile.Read(ref _setTakes);
+    public int SingleTakes => Volatile.Read(ref _singleTakes);
 
     /// <summary>When the node last began to give the partition up (Environment.TickCount64), if it ever did.</summary>
     public long? ReleaseBegan(int partition) => _releases.TryGetValue(partition, out var at) ? at : null;
+
+    internal (int Partition, Task Completion)? HoldScalarPoll { get; set; }
+    internal Action? OnSetRelease { get; set; }
+
+    public int SetReleases => Volatile.Read(ref _setReleases);
 
     /// <summary>The node's commits answered "not landed".</summary>
     public int Refused => Volatile.Read(ref _refused);
@@ -36,11 +51,27 @@ public sealed class NodeStore(IKernelStore inner) : IKernelStore
     /// <summary>Commits held by <see cref="StallNextCommit"/> that the store then answered "not landed": a stale writer the fence refused.</summary>
     public int HeldRefused => Volatile.Read(ref _heldRefused);
 
+    /// <summary>For the cost run: every call of the node, its partition polls (a set poll is one per partition here), its commits with turns, and the partitions those turns spanned in all.</summary>
+    public (long Calls, long Polls, long TurnCommits, long TurnPartitions) Counts =>
+        (Interlocked.Read(ref _calls), Interlocked.Read(ref _polls), Interlocked.Read(ref _turnCommits), Interlocked.Read(ref _turnPartitions));
+
+    /// <summary>The partitions with a turn in the commit held by <see cref="StallNextCommit"/>.</summary>
+    public IReadOnlyList<int> HeldPartitions { get; private set; } = [];
+
     /// <summary>No call of the node is under way, stalled or not.</summary>
     public bool Idle => Volatile.Read(ref _inFlight) == 0;
 
     /// <summary>What the commit held by <see cref="StallNextCommit"/> got back once it executed: "refused", "landed", or what it threw.</summary>
     public Task<string> Held => _held.Task;
+
+    /// <summary>When the held commit's store call returned (Environment.TickCount64), recorded before <see cref="Held"/> completes.</summary>
+    public long HeldAt => Volatile.Read(ref _heldAt);
+
+    private void Hold(string outcome)
+    {
+        Volatile.Write(ref _heldAt, Environment.TickCount64);
+        _held.TrySetResult(outcome);
+    }
 
     /// <summary>Every call from now on waits until <paramref name="duration"/> from now (or until <see cref="Resume"/>), or longer if a stall under way lasts longer.</summary>
     public void Stall(TimeSpan duration)
@@ -98,11 +129,13 @@ public sealed class NodeStore(IKernelStore inner) : IKernelStore
         var held = false;
         lock (_lock)
         {
-            if (commit is { Turns.Count: > 0 } && commit.Partition == _commitPartition && _nextCommit != TimeSpan.Zero)
+            // A batch with a turn in the partition: under an owned set (K1 D1) one batch spans the node's partitions.
+            if (commit is { Turns.Count: > 0 } && commit.Turns.Any(t => commit.PartitionOf(t) == _commitPartition) && _nextCommit != TimeSpan.Zero)
             {
                 Begin(_nextCommit);
                 _nextCommit = TimeSpan.Zero;
                 held = true;
+                HeldPartitions = [.. commit.Turns.Select(commit.PartitionOf).Distinct().Order()];
             }
             wait = _stall?.Task;
         }
@@ -113,6 +146,7 @@ public sealed class NodeStore(IKernelStore inner) : IKernelStore
     private async ValueTask<T> Call<T>(Func<ValueTask<T>> call)
     {
         Interlocked.Increment(ref _inFlight);
+        Interlocked.Increment(ref _calls);
         try
         {
             await Gate();
@@ -126,6 +160,12 @@ public sealed class NodeStore(IKernelStore inner) : IKernelStore
     public async ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref _inFlight);
+        Interlocked.Increment(ref _calls);
+        if (batch.Turns.Count > 0)
+        {
+            Interlocked.Increment(ref _turnCommits);
+            Interlocked.Add(ref _turnPartitions, batch.Turns.Select(batch.PartitionOf).Distinct().Count());
+        }
         try
         {
             var held = await Gate(batch);
@@ -134,24 +174,76 @@ public sealed class NodeStore(IKernelStore inner) : IKernelStore
             try { result = await inner.CommitAsync(batch, cancellationToken); }
             catch (Exception e)
             {
-                if (held) _held.TrySetResult($"threw {e.GetType().Name}: {e.Message}");
+                if (held) Hold($"threw {e.GetType().Name}: {e.Message}");
                 throw;
             }
             if (!result.Landed) Interlocked.Increment(ref _refused);
             if (held && !result.Landed) Interlocked.Increment(ref _heldRefused);
-            if (held) _held.TrySetResult(result.Landed ? "landed" : "refused");
+            if (held) Hold(result.Landed ? "landed" : "refused");
             return result;
         }
         finally { Interlocked.Decrement(ref _inFlight); }
     }
 
-    public ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken cancellationToken = default) => Call(() => inner.TakeAsync(partition, node, lease, cancellationToken));
+    public ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _singleTakes);
+        return Call(() => inner.TakeAsync(partition, node, lease, cancellationToken));
+    }
+    public ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _setTakes);
+        return Call(() => inner.TakeAsync(partitions, node, lease, cancellationToken));
+    }
+    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default) => Call(async () =>
+    {
+        var taken = await inner.RetakeAsync(partition, node, epoch, lease, cancellationToken);
+        if (taken is not null) _retaken[partition] = taken.Epoch;
+        return taken;
+    });
+
+    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) => Call(async () =>
+    {
+        var taken = await inner.RetakeAsync(partition, node, epoch, lease, countDeaths, cancellationToken);
+        if (taken is not null) _retaken[partition] = taken.Epoch;
+        return taken;
+    });
+    public ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken cancellationToken = default) => Call(() => inner.NodeHeartbeatAsync(node, lease, window, cancellationToken));
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, long> _retaken = new();
+
+    /// <summary>The epoch at which the node last took the partition back by a guarded retake (after a reset), if it ever did.</summary>
+    public long? Retaken(int partition) => _retaken.TryGetValue(partition, out var epoch) ? epoch : null;
     public ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default)
     {
         _releases[partition] = Environment.TickCount64;
         return Call(() => inner.ReleaseAsync(partition, epoch, cancellationToken));
     }
-    public ValueTask<Polled> PollAsync(int partition, long epoch, TimeSpan horizon, int limit, CancellationToken cancellationToken = default) => Call(() => inner.PollAsync(partition, epoch, horizon, limit, cancellationToken));
+    public ValueTask ReleaseAsync(IReadOnlyCollection<PartitionFence> owned, CancellationToken cancellationToken = default)
+    {
+        OnSetRelease?.Invoke();
+        Interlocked.Increment(ref _setReleases);
+        var at = Environment.TickCount64;
+        foreach (var fence in owned) _releases[fence.Partition] = at;
+        return Call(() => inner.ReleaseAsync(owned, cancellationToken));
+    }
+    public ValueTask<Polled> PollAsync(int partition, long epoch, TimeSpan horizon, int limit, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _polls);
+        if (HoldScalarPoll is { } hold && hold.Partition == partition)
+            return Call<Polled>(async () =>
+            {
+                await hold.Completion.WaitAsync(cancellationToken);
+                return await inner.PollAsync(partition, epoch, horizon, limit, cancellationToken);
+            });
+        return Call(() => inner.PollAsync(partition, epoch, horizon, limit, cancellationToken));
+    }
+    /// <summary>A set poll is one call, as on a SQL store; it still counts one poll per partition, for the cost run's column.</summary>
+    public ValueTask<Polled> PollAsync(IReadOnlyCollection<PartitionFence> owned, TimeSpan horizon, int limit, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Add(ref _polls, owned.Count);
+        return Call(() => inner.PollAsync(owned, horizon, limit, cancellationToken));
+    }
     public ValueTask<bool> AddAsync(Message message, CancellationToken cancellationToken = default) => Call(() => inner.AddAsync(message, cancellationToken));
     public ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken cancellationToken = default) => Call(() => inner.AddEventAsync(delivery, cancellationToken));
     public ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default) => Call(() => inner.LoadAsync(ids, cancellationToken));
