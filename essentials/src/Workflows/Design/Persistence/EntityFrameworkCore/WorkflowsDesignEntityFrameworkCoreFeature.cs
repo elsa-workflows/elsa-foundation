@@ -33,6 +33,9 @@ public class WorkflowsDesignEntityFrameworkCoreFeature : IShellFeature
         Description = "Reuse DbContext instances from a pool instead of constructing one per scope. Safe for every first-party module context, which carries nothing but its options.",
         Category = "Persistence")]
     public bool Pooling { get; set; }
-    public virtual void ConfigureServices(IServiceCollection services) => services.AddWorkflowsDesignEntityFrameworkCore(new WorkflowsDesignEntityFrameworkCoreOptions { Provider = Provider, ConnectionString = ConnectionString, ConnectionName = ConnectionName, Schema = Schema, Pooling = Pooling })
+    [ManifestSetting(DisplayName = "Workflow templates", Description = "Enable the workflow template catalog in this shell.", Category = "Design")]
+    public bool WorkflowTemplatesEnabled { get; set; } = true;
+
+    public virtual void ConfigureServices(IServiceCollection services) => services.AddWorkflowsDesignEntityFrameworkCore(new WorkflowsDesignEntityFrameworkCoreOptions { Provider = Provider, ConnectionString = ConnectionString, ConnectionName = ConnectionName, Schema = Schema, Pooling = Pooling, WorkflowTemplatesEnabled = WorkflowTemplatesEnabled })
         .AddEfModuleMigrations<WorkflowsDesignDbContext>(Provider);
 }

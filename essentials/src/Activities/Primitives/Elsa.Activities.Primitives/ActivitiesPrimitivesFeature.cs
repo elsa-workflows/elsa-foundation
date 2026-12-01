@@ -28,6 +28,9 @@ namespace Elsa.Activities.Primitives;
 )]
 public class ActivitiesPrimitivesFeature : IShellFeature
 {
+    private static readonly RuntimeHistorySourceSupport PublicationHistory = RuntimeHistorySourceSupport.ForSourceOwner(
+        PublishStimulusConstants.PublishStimulusIntentKind, [RuntimeHistorySourceFactKind.StimulusPublicationCommitted]);
+
     public void ConfigureServices(IServiceCollection services)
     {
         // The CLR activator binds each activity's scope to the partition of the scope it activates in.
@@ -43,22 +46,17 @@ public class ActivitiesPrimitivesFeature : IShellFeature
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunTriggerDriver, EventTestRunDriver>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunWaitDriver, EventTestRunWaitDriver>());
 
-        // The PublishEvent durable-first send surface. The invocation-keyed staging buffer mirrors the
-        // DispatchWorkflow stager's layering (registered as both the activity-facing stager and the engine-facing
-        // accessor the invoke handler drains); the post-commit handler routes the staged stimulus in StartAndResume
-        // mode. Registered additively per the AddRuntimePostCommitIntentHandler pattern (a distinct intent kind).
+        // Preserve the named Event wire and producer identity. Actor Hosting owns live delivery.
         services.TryAddSingleton<PublishStimulusStagingBuffer>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStimulusDeliveryIntentAdapter, PublishStimulusIntentAdapter>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IRuntimeCheckpointCommitEnricher, PublishStimulusSchemaGuard>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRuntimeCheckpointCommitEnricher, PublishStimulusHistoryEnricher>());
+        if (!services.Any(descriptor => ReferenceEquals(descriptor.ImplementationInstance, PublicationHistory)))
+            services.AddSingleton(PublicationHistory);
         services.TryAddSingleton<IPublishStimulusStager>(
             serviceProvider => serviceProvider.GetRequiredService<PublishStimulusStagingBuffer>());
         services.TryAddSingleton<IPublishStimulusStagingAccessor>(
             serviceProvider => serviceProvider.GetRequiredService<PublishStimulusStagingBuffer>());
-        services.AddRuntimePostCommitIntentHandler<PublishStimulusExecutor>(
-            PublishStimulusConstants.PublishStimulusIntentKind,
-            new RuntimePostCommitRetryPolicy(maxAttempts: 4, delay: TimeSpan.FromSeconds(1)),
-            requiresDurableSource: true, stimulusDeliveryProtocolVersion: StimulusDeliverySnapshot.CurrentVersion,
-            subscriptionDeliveryProtocolVersion: RuntimeSubscriptionDelivery.CurrentVersion);
         if (!services.Any(item => item.ServiceType == typeof(WorkflowEventSourceRegistration)))
         {
             if (services.Any(item => item.ServiceType == typeof(StandaloneTriggerSourceDescriptor) && item.IsKeyedService &&
