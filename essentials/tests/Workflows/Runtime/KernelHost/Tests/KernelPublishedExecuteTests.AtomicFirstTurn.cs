@@ -926,6 +926,127 @@ public sealed partial class KernelPublishedExecuteTests
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
+    // A Worker keeps an actor in memory while it runs or waits. An actor that has ended leaves once its last commit has
+    // landed and nothing waits on it, so a host's memory follows the runs in flight, not the runs it has ever owned.
+    // Measured configuration: one-transaction admission and first turn, four local owners, the three shapes of the mixed
+    // load (sequential, fan-out, timer), started at a constant rate whether or not earlier starts were answered.
+    [SkippableFact]
+    public async Task PostgreSql_atomic_first_turn_owners_release_ended_actors()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
+        var token = deadline.Token;
+        await using var database = await SharedPostgresDatabase.CreateAsync("release_ended", token);
+        var shared = database.ConnectionString;
+        await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, owners: 4);
+        var sequential = ExecutableOf("soak-sequential", "soak-sequential", Sequence("sequence",
+            WriteLine("first", Literal("text", "first line")), WriteLine("second", Literal("text", "second line"))));
+        var fanOut = ExecutableOf("soak-fan-out", "soak-fan-out", Node("fork", Types.Parallel,
+            structure: Structure("elsa.parallel.structure", new
+            {
+                branches = new[] { new { name = "left", activity = "l" }, new { name = "right", activity = "r" } }
+            }),
+            slots: [Slot("Parallel.Branch[left]", WriteLine("l", Literal("text", "left branch"))),
+                Slot("Parallel.Branch[right]", WriteLine("r", Literal("text", "right branch")))]));
+        var timer = ExecutableOf("soak-timer", "soak-timer", Sequence("sequence",
+            WriteLine("before", Literal("text", "before")), Node("delay", Types.Delay, [Literal("Duration", "00:00:00.050", "TimeSpan")]),
+            WriteLine("after", Literal("text", "after"))));
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
+        await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
+        var stores = publication.ServiceProvider;
+        await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+        var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
+        foreach (var executable in new[] { sequential, fanOut, timer })
+        {
+            await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
+            var id = executable.Identity;
+            var now = DateTimeOffset.UtcNow;
+            var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
+                id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
+            var result = await coordinator.ActivateAsync(new(executable, source, "default", "publish-" + id.DefinitionId,
+                WorkflowActivationSource.Publishing, 0), token);
+            Assert.True(result.Succeeded, result.Diagnostic);
+        }
+
+        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        await shell.StartAsync(token);
+        try
+        {
+            await app.StartAsync(token);
+            var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
+            using var http = new HttpClient { BaseAddress = new(address) };
+            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var reads = await shell.ReadAsync(token);
+
+            // Sample what the owners keep in memory while the starts run.
+            var most = 0;
+            using var sampling = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var sampler = Task.Run(async () =>
+            {
+                while (!sampling.IsCancellationRequested)
+                {
+                    most = Math.Max(most, shell.ResidentActors);
+                    try { await Task.Delay(25, sampling.Token); } catch (OperationCanceledException) { }
+                }
+            }, CancellationToken.None);
+
+            const int runs = 3000;
+            var executables = new[] { sequential, fanOut, timer };
+            var references = new string[runs];
+            var answers = new Task[runs];
+            var interval = TimeSpan.FromMilliseconds(8);
+            var unknown = 0;
+            var pace = System.Diagnostics.Stopwatch.StartNew();
+            for (var index = 0; index < runs; index++)
+            {
+                var due = interval * index;
+                if (pace.Elapsed < due) await Task.Delay(due - pace.Elapsed, token);
+                var at = index;
+                answers[index] = Task.Run(async () =>
+                {
+                    var artifact = executables[at % executables.Length].Identity.ArtifactId;
+                    using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{artifact}/execute")
+                        { Content = JsonContent.Create(new { }) };
+                    request.Headers.Add("X-Fixture-Subject", "accepted");
+                    using var response = await http.SendAsync(request, token);
+                    // While the four owners divide the partitions, a start can lose its owner: outcome unknown.
+                    if (response.StatusCode == HttpStatusCode.GatewayTimeout)
+                    {
+                        Interlocked.Increment(ref unknown);
+                        return;
+                    }
+                    Assert.True(response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Accepted, $"start {at}: {response.StatusCode}");
+                    var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(
+                        await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                    references[at] = Assert.IsType<string>(receipt.WorkflowExecutionId);
+                }, CancellationToken.None);
+            }
+            await Task.WhenAll(answers);
+            var during = most;
+
+            // Every run ends: the last timer runs are the latest to.
+            Assert.True(unknown <= runs / 20, $"{unknown} of {runs} starts answered outcome unknown");
+            foreach (var reference in references.Where((reference, index) => index % 3 == 2 && reference is not null).TakeLast(20))
+                while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
+                    await Task.Delay(20, token);
+            // The owners drop an ended actor at their next pass at the latest.
+            var settled = System.Diagnostics.Stopwatch.StartNew();
+            while (shell.ResidentActors > 8 && settled.Elapsed < TimeSpan.FromSeconds(10)) await Task.Delay(50, token);
+            var after = shell.ResidentActors;
+            await sampling.CancelAsync();
+            await sampler;
+
+            // In flight at once: the requests not yet answered and the timer runs waiting their 50 ms, a few hundred at
+            // most. Without the release every run the owners had admitted stayed resident: thousands.
+            Assert.True(during <= 500, $"{during} actors resident at most during {runs} runs");
+            Assert.True(after <= 8, $"{after} actors still resident after {runs} runs ended (at most {during} during)");
+        }
+        finally { await shell.StopAsync(CancellationToken.None); }
+    }
+
     // A statement that PostgreSQL plans on every call can spend more on planning than on running. This diagnostic counts
     // plans against calls for the kernel's hot statements. It needs a server that counts plans and is skipped anywhere
     // else, which includes hosted CI: run it by hand against a PostgreSQL started with

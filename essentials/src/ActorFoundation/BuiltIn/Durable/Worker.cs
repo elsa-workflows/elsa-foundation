@@ -23,8 +23,14 @@ public sealed record WorkerOptions
     public IReadOnlyDictionary<string, int>? TenantTurnWeights { get; init; }
     internal BacklogOptions? Backlog { get; init; }
 
-    /// <summary>How many idle instances are kept in memory. Above it the least recently used are dropped, and loaded by key again when a message comes.</summary>
-    public int MaxInstances { get; init; } = int.MaxValue;
+    /// <summary>
+    /// How many idle instances that have not ended are kept in memory. Above it the least recently used are dropped, and
+    /// loaded by key again when a message comes. An instance that has ended is not kept at all: it leaves memory once its
+    /// last commit has landed and nothing waits on it. The bound is per Worker. It saves a read of the row when a waiting
+    /// instance gets its next message (a timer, an event, a reply), and it is what keeps a host's memory flat whatever
+    /// the number of runs. 4,096 instances is a few tens of megabytes.
+    /// </summary>
+    public int MaxInstances { get; init; } = 4096;
 
     /// <summary>
     /// Decision 4: how long an Ephemeral instance may wait in memory, unwritten, for its own short timers and jobs, when
@@ -295,6 +301,12 @@ public sealed class Worker : IScopeActivation, ITurnServices
     }
     public bool Owns => _held.Count != 0;
     public long Evicted { get; private set; }
+
+    /// <summary>
+    /// How many instances this Worker keeps in memory: running and waiting ones, and ended ones whose commit or callers
+    /// are still in flight. A diagnostic, read without the Worker's turn, so it can be one off while the Worker changes it.
+    /// </summary>
+    public int Resident => _slots.Count;
     public int Idle => _slots.Values.Count(s => s.Loaded && !s.Busy && s.Inbox.Count == 0 && s.Replies.Count == 0);    // for tests
     internal int InboxCountOf(string instance) => _slots.TryGetValue(Canonical(instance), out var slot) ? slot.Inbox.Count : 0;    // for tests
 
@@ -4177,6 +4189,14 @@ public sealed class Worker : IScopeActivation, ITurnServices
     private bool Evictable(Slot slot) => slot.Loaded && (!slot.Busy || Has(Flaw.EvictBusy)) && slot.Inbox.Count == 0 && slot.Replies.Count == 0 && !slot.Unwritten && !slot.DetachedAuthoredTurn;
 
     /// <summary>
+    /// Ended: its committed row has a final status, or is a retired predecessor. Memory holds nothing for it that the store
+    /// does not: a later message, a duplicate start or a late reply finds the row, the receipt or nothing in the store,
+    /// exactly as after an eviction. So an evictable ended instance is dropped at once and does not count toward
+    /// <see cref="WorkerOptions.MaxInstances"/>.
+    /// </summary>
+    private static bool Ended(Slot slot) => slot.Row is { } row && (row.Retired || row.Status != InstanceStatus.Running);
+
+    /// <summary>
     /// Decision 6: a caller's reply address expires at its deadline (the route's timeout). The owner then forgets it, so
     /// it no longer keeps the instance in memory, and sends it nothing more; the caller has had its timeout.
     /// </summary>
@@ -4191,6 +4211,13 @@ public sealed class Worker : IScopeActivation, ITurnServices
     {
         Unpin();
         var idle = _slots.Where(s => Evictable(s.Value)).ToList();
+        var ended = idle.Where(s => Ended(s.Value)).ToList();
+        foreach (var (id, _) in ended)
+        {
+            RemoveSlot(id);
+            Evicted++;
+        }
+        if (ended.Count > 0) idle = idle.Where(s => !Ended(s.Value)).ToList();
         foreach (var (id, _) in idle.OrderBy(s => s.Value.Used).Take(idle.Count - _options.MaxInstances).ToList())
         {
             RemoveSlot(id);
