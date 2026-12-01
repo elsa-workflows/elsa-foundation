@@ -115,9 +115,13 @@ Claude's reading of these decisions, which the owner can correct:
 - K10's mapping rules refuse container-scoped variables, the Merge, Reduce, Return and Control intrinsics, and
   binding conversions other than identity and numeric widening. Converted Elsa 3 workflows may need some of these, so
   the kernel port of #3052 settles which ones the mapper must support.
-- The triage's second pass of 30 November puts three #3052 follow-ups in scope as targets for the kernel port, because
-  each closes an unmet requirement of an initiative spec: #4734, #4856 and #4858
-  ([second pass](../reports/ga-scope-triage-2026-11-25/joey-issues.md#owner-decisions-25-november-2026)).
+- Two #3052 follow-ups are in scope as targets for the kernel port, because each closes an unmet requirement of an
+  initiative spec: #4734 and #4856
+  ([second pass](../reports/ga-scope-triage-2026-11-25/joey-issues.md#owner-decisions-25-november-2026), 30 November).
+  The second pass also put #4858 in scope. On 1 December the owner moved it out of 4.0: ADR 0099 makes migration
+  release 1's only alteration, so #4858's `ModifyVariable` case has nothing to attach to on the kernel. The part of
+  spec 1229 FR-006 that applies on the kernel, the payload read reaching write-record values, goes with #4856 in the
+  kernel's variable-write history slice.
 - The K7 case for early-release joins also covers a `Break` with a suspended sibling, the kernel form of the old core's
   defect #2752.
 
