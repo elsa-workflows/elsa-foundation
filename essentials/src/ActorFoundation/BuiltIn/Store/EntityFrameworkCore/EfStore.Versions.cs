@@ -541,6 +541,8 @@ internal static class StoreFormatLock
     {
         var tables = await db.Database.SqlQueryRaw<long>(
             """SELECT DISTINCT v.tableoid::bigint AS "Value" FROM "KernelStoreVersions" v""").ToListAsync(token);
+        // An empty marker table has no row to lock. The caller reports the missing marker.
+        if (tables is []) return;
         if (tables is not [var table] || table != db.ExclusiveFormatMarker) throw new StoreFormatException(Changed);
     }
 
