@@ -108,7 +108,7 @@ public sealed partial class EfStore
         if (root is RootPublicationCheckpoint eventCheckpoint)
             await eventCheckpoint.PrepareAsync(db, marker, cancellationToken);
         var commands = new List<OwnedCommand>();
-        var c = new OwnedCommand(dialect) { HasFence = checkedMarkTime is null };
+        var c = new OwnedCommand(dialect, db.Model) { HasFence = checkedMarkTime is null };
         if (formatFunction is not null) c.Statement(SqliteOwnedFormat.Check(formatFunction), Expect.Skip);
         var window = batch.Window;
         // The fence is the first write (E9: the partition rows are locked first, k of them in ascending partition id).
@@ -120,10 +120,15 @@ public sealed partial class EfStore
         // (InboxKey does not name its partition, so the statements carry the bound and their counts check it).
         var owned = batch.Fences is not null;
         var (epochs, next) = (fences.ToDictionary(f => f.Id, f => f.Epoch), fences.ToDictionary(f => f.Id, f => f.Position));
-        var bound = owned ? $""" AND "Partition" IN ({string.Join(", ", epochs.Keys.Order())})""" : "";
-        var markEpoch = epochs.Count == 1 ? Lit(batch.Epoch) : $"""CASE "Partition" {string.Join(" ", epochs.Select(e => $"WHEN {e.Key} THEN {Lit(e.Value)}"))} END""";
+        // A mark, consume or done in an owned set is bound to the fenced partitions; a mark takes its partition's epoch. Both
+        // are parameters the statements of one command share.
+        string Bound() => owned ? c.Shared("bound", () =>
+            $""" AND "Partition" IN ({string.Join(", ", epochs.Keys.Order().Select(p => c.P<MessageEntity>("Partition", p)))})""") : "";
+        string MarkEpoch() => c.Shared("epoch", () => epochs.Count == 1 ? c.P<MessageEntity>("Seen", batch.Epoch)
+            : $"""CASE "Partition" {string.Join(" ", epochs.Select(e => $"WHEN {c.P<MessageEntity>("Partition", e.Key)} THEN {c.P<MessageEntity>("Seen", e.Value)}"))} END""");
+        var shared = (owned ? epochs.Count : 0) + 2 * epochs.Count;
         int Home(string instance) => owned ? StoreBatchRules.AddressPartition(instance) ?? batch.Partition : batch.Partition;
-        if (!FenceInBatch && c.HasFence) { commands.Add(c); c = new OwnedCommand(dialect); }
+        if (!FenceInBatch && c.HasFence) { commands.Add(c); c = new OwnedCommand(dialect, db.Model); }
 
         var exact = Engine is SqlServerEngine or MySqlEngine;      // keys carry IssuedWire
         var instances = db.Model.FindEntityType(typeof(InstanceEntity))!;
@@ -131,31 +136,32 @@ public sealed partial class EfStore
         var journal = db.Model.FindEntityType(typeof(JournalEntity))!;
         var subscriptions = db.Model.FindEntityType(typeof(SubscriptionEntity))!;
         var rows = new RowGroups(dialect, exact);
-        string Lit(long value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        string Bool(bool value) => value ? dialect.True : dialect.False;
 
         // Every row goes to its group (RowGroups: the order and the multi-row statements). A command is flushed when the
         // batch is gathered, or when the engine's parameter limit is reached first: the rows' parameters are the command's.
+        // The parameters a command's marks share (the bound and the epochs) are counted once per command, with its first row.
         void Room(int parameters)
         {
-            if (c.Parameters.Count + parameters <= dialect.ParameterLimit || c.Parameters.Count == 0) return;
+            if (c.Parameters.Count + parameters + shared <= dialect.ParameterLimit || c.Parameters.Count == 0) return;
             rows.Flush(c);
             commands.Add(c);
-            c = new OwnedCommand(dialect);
+            c = new OwnedCommand(dialect, db.Model);
         }
-        string Text(IEntityType type, string column, string? value) => value is null ? "NULL" : c.P(type.FindProperty(column)!, value);
+        string Value(IEntityType type, string column, object? value) => c.P(type.FindProperty(column)!, value);
         // The key of a message row as MailKey spells it for this engine; EventMatch and Done are the tokens EF checked. A key
         // with a match is a statement of its own; the others are gathered by action into one statement over a key list.
         var marked = false;
-        void Keyed(RowGroups.Kind kind, string action, InboxKey id, bool inSet = true)
+        // The action is built after Room, so the parameters it names belong to the command its rows are written to.
+        void Keyed(RowGroups.Kind kind, Func<string> statement, InboxKey id, bool inSet = true)
         {
-            Room(exact ? 3 : 2);
+            Room(exact ? 4 : 3);
             var key = MailKey(id);
-            var where = inSet ? bound : "";
+            var where = inSet ? Bound() : "";
+            var action = statement();
             marked |= where.Length > 0;
             string[] k = exact
-                ? [c.P(messages.FindProperty("Id")!, key.Id), Lit(key.InboxScope), c.P(messages.FindProperty("IssuedWire")!, key.IssuedWire)]
-                : [c.P(messages.FindProperty("Id")!, key.Id), Lit(key.InboxScope)];
+                ? [c.P(messages.FindProperty("Id")!, key.Id), Value(messages, "InboxScope", key.InboxScope), c.P(messages.FindProperty("IssuedWire")!, key.IssuedWire)]
+                : [c.P(messages.FindProperty("Id")!, key.Id), Value(messages, "InboxScope", key.InboxScope)];
             if (key.EventMatch is null) rows.Row(kind, action, k, where);
             else rows.Checked(kind, $"""{action} WHERE "Id" = {k[0]} AND "InboxScope" = {k[1]}{(exact ? $" AND \"IssuedWire\" = {k[2]}" : "")} AND "EventMatch" = {c.P(messages.FindProperty("EventMatch")!, key.EventMatch)} AND "Done" = {dialect.False}{where}""");
         }
@@ -166,39 +172,40 @@ public sealed partial class EfStore
             var home = batch.PartitionOf(turn);
             if (turn.Delete && turn.Row is not { Retired: true })
             {
-                Room(1);
-                rows.Checked(RowGroups.Kind.InstanceDelete, $"""DELETE FROM "Instances" WHERE "Id" = {c.P(instances.FindProperty("Id")!, turn.Instance)} AND "Revision" = {Lit(turn.Expected!.Value)}""");
+                Room(2);
+                rows.Checked(RowGroups.Kind.InstanceDelete, $"""DELETE FROM "Instances" WHERE "Id" = {c.P(instances.FindProperty("Id")!, turn.Instance)} AND "Revision" = {Value(instances, "Revision", turn.Expected!.Value)}""");
             }
             if (turn.Row is { } row)
             {
-                Room(12);
+                Room(20);
                 var alias = turn.Instance != row.Id ? turn.Instance : null;     // a provider-equal spelling: both must name the stored row (AliasUpdateGuard)
                 var id = c.P(instances.FindProperty("Id")!, row.Id);
                 var state = c.P(instances.FindProperty("State")!, StoredState.Encode(row));
                 var (model, definition) = (c.P(instances.FindProperty("Model")!, row.Model), c.P(instances.FindProperty("Definition")!, row.Definition));
-                var (jobs, handles, parent, fault, children) = (Text(instances, "Jobs", row.Jobs), Text(instances, "CustomHandles", row.CustomHandles), Text(instances, "Parent", row.Parent), Text(instances, "Fault", row.Fault), Text(instances, "Children", row.Children));
-                var nextJobGeneration = row.NextJobGeneration is { } gen ? Lit(gen) : "NULL";
+                var (jobs, handles, parent, fault, children) = (Value(instances, "Jobs", row.Jobs), Value(instances, "CustomHandles", row.CustomHandles), Value(instances, "Parent", row.Parent), Value(instances, "Fault", row.Fault), Value(instances, "Children", row.Children));
+                var (partition, status, revision, history) = (Value(instances, "Partition", home), Value(instances, "Status", row.Status), Value(instances, "Revision", row.Revision), Value(instances, "History", row.History));
+                var (suspended, stateVersion, nextJobGeneration) = (Value(instances, "Suspended", row.Suspended), Value(instances, "StateVersion", row.StateVersion), Value(instances, "NextJobGeneration", row.NextJobGeneration));
                 if (turn.Expected is not { } expected)
                 {
-                    rows.Row(RowGroups.Kind.InstanceInsert, RowGroups.Instances, [id, Lit(home), model, definition, Lit((int)row.Status), state, jobs, handles, Lit(row.Revision), parent, fault, Lit((int)row.History), Bool(row.Suspended), children, Lit(row.StateVersion), Bool(false), nextJobGeneration]);
+                    rows.Row(RowGroups.Kind.InstanceInsert, RowGroups.Instances, [id, partition, model, definition, status, state, jobs, handles, revision, parent, fault, history, suspended, children, stateVersion, dialect.False, nextJobGeneration]);
                     if (alias is not null) rows.AliasCheck(id, c.P(instances.FindProperty("Id")!, alias));
                 }
                 else
                 {
                     var actor = alias is null ? "" : $" AND \"Id\" = {c.P(instances.FindProperty("Id")!, alias)}";
-                    rows.Checked(RowGroups.Kind.InstanceUpdate, $"""UPDATE "Instances" SET "Partition" = {Lit(home)}, "Model" = {model}, "Definition" = {definition}, "Status" = {Lit((int)row.Status)}, "State" = {state}, "Jobs" = {jobs}, "CustomHandles" = {handles}, "Revision" = {Lit(row.Revision)}, "Parent" = {parent}, "Fault" = {fault}, "History" = {Lit((int)row.History)}, "Suspended" = {Bool(row.Suspended)}, "Children" = {children}, "StateVersion" = {Lit(row.StateVersion)}, "Retired" = {Bool(row.Retired)}, "NextJobGeneration" = {nextJobGeneration} WHERE "Id" = {id}{actor} AND "Revision" = {Lit(expected)}""");
+                    rows.Checked(RowGroups.Kind.InstanceUpdate, $"""UPDATE "Instances" SET "Partition" = {partition}, "Model" = {model}, "Definition" = {definition}, "Status" = {status}, "State" = {state}, "Jobs" = {jobs}, "CustomHandles" = {handles}, "Revision" = {revision}, "Parent" = {parent}, "Fault" = {fault}, "History" = {history}, "Suspended" = {suspended}, "Children" = {children}, "StateVersion" = {stateVersion}, "Retired" = {Value(instances, "Retired", row.Retired)}, "NextJobGeneration" = {nextJobGeneration} WHERE "Id" = {id}{actor} AND "Revision" = {Value(instances, "Revision", expected)}""");
                 }
             }
-            foreach (var key in turn.Consumed) Keyed(RowGroups.Kind.MessageConsume, """DELETE FROM "Messages" """, key);
-            foreach (var key in turn.Done) Keyed(RowGroups.Kind.MessageDone, $"""UPDATE "Messages" SET "Done" = {dialect.True}""", key);
-            foreach (var key in turn.Held ?? []) Keyed(RowGroups.Kind.MessageHeld, """UPDATE "Messages" SET "Trial" = 0""", key, inSet: false);      // its turn ran: no longer on trial
+            foreach (var key in turn.Consumed) Keyed(RowGroups.Kind.MessageConsume, () => """DELETE FROM "Messages" """, key);
+            foreach (var key in turn.Done) Keyed(RowGroups.Kind.MessageDone, () => $"""UPDATE "Messages" SET "Done" = {dialect.True}""", key);
+            foreach (var key in turn.Held ?? []) Keyed(RowGroups.Kind.MessageHeld, () => """UPDATE "Messages" SET "Trial" = 0""", key, inSet: false);      // its turn ran: no longer on trial
             foreach (var message in turn.Sent)
             {
-                Room(9);
+                Room(16);
                 var m = ToEntity(message, batch.HandOver && epochs.TryGetValue(message.Target.Partition, out var mine) ? mine : 0, 0);
                 // seq: identity on the server engines; on SQLite the store assigns max + i inside the statement (SqliteCommitDialect.Seq).
-                rows.Row(RowGroups.Kind.MessageInsert, RowGroups.Messages, [Lit(m.InboxScope), c.P(messages.FindProperty("Id")!, m.Id), Lit(m.Partition), c.P(messages.FindProperty("Target")!, m.Target), c.P(messages.FindProperty("Kind")!, m.Kind), Text(messages, "Payload", m.Payload), Text(messages, "Sender", m.Sender), Text(messages, "Start", m.Start),
-                    Lit(m.Due), Lit(m.Seen), "0", "0", m.KeepUntil is { } keep ? Lit(keep) : "NULL", dialect.False, Text(messages, "ReplyTo", m.ReplyTo), Lit(m.JobGeneration), m.EventMatch is null ? "NULL" : c.P(messages.FindProperty("EventMatch")!, m.EventMatch),
+                rows.Row(RowGroups.Kind.MessageInsert, RowGroups.Messages, [Value(messages, "InboxScope", m.InboxScope), c.P(messages.FindProperty("Id")!, m.Id), Value(messages, "Partition", m.Partition), c.P(messages.FindProperty("Target")!, m.Target), c.P(messages.FindProperty("Kind")!, m.Kind), Value(messages, "Payload", m.Payload), Value(messages, "Sender", m.Sender), Value(messages, "Start", m.Start),
+                    Value(messages, "Due", m.Due), Value(messages, "Seen", m.Seen), "0", "0", Value(messages, "KeepUntil", m.KeepUntil), dialect.False, Value(messages, "ReplyTo", m.ReplyTo), Value(messages, "JobGeneration", m.JobGeneration), Value(messages, "EventMatch", m.EventMatch),
                     .. exact ? [c.P(messages.FindProperty("IssuedWire")!, m.IssuedWire)] : Array.Empty<string>(), .. dialect.Seq(++sent) is { } seq ? [seq] : Array.Empty<string>()]);
             }
             if (turn.Journal is not null)
@@ -206,24 +213,24 @@ public sealed partial class EfStore
                 var position = ++next[home];
                 if (root?.WritesJournal(turn.Instance) != true)
                 {
-                    Room(2);
-                    rows.Row(RowGroups.Kind.JournalInsert, RowGroups.Journal, [Lit(home), Lit(position), c.P(journal.FindProperty("Instance")!, turn.Instance), Lit(turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0), c.P(journal.FindProperty("Entries")!, turn.Journal)]);
+                    Room(5);
+                    rows.Row(RowGroups.Kind.JournalInsert, RowGroups.Journal, [Value(journal, "Partition", home), Value(journal, "Position", position), c.P(journal.FindProperty("Instance")!, turn.Instance), Value(journal, "Revision", turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0), c.P(journal.FindProperty("Entries")!, turn.Journal)]);
                 }
             }
             // Merge with round 3: the set-based deletes of a terminate and a delete, written last (E1, E9: nothing before the fence held).
             if (turn.Unsubscribe) { Room(1); rows.Free(RowGroups.Kind.UnsubscribeAll, $"""DELETE FROM "Subscriptions" WHERE "Instance" = {c.P(subscriptions.FindProperty("Instance")!, turn.Instance)}"""); }
-            if (turn.Delete) { Room(1); rows.Free(RowGroups.Kind.JournalDelete, $"""DELETE FROM "Journal" WHERE "Partition" = {Lit(home)} AND "Instance" = {c.P(journal.FindProperty("Instance")!, turn.Instance)} AND "Revision" > 0"""); }
+            if (turn.Delete) { Room(2); rows.Free(RowGroups.Kind.JournalDelete, $"""DELETE FROM "Journal" WHERE "Partition" = {Value(journal, "Partition", home)} AND "Instance" = {c.P(journal.FindProperty("Instance")!, turn.Instance)} AND "Revision" > 0"""); }
         }
         // FINDINGS 25.2 (M6): a wait that is there stays one wait; removing one that is not there changes nothing. Written once each, however often named.
         foreach (var ((key, instance, wait), there) in waits)
         {
-            Room(3);
+            Room(4);
             var (k, i, w) = (c.P(subscriptions.FindProperty("Key")!, key), c.P(subscriptions.FindProperty("Instance")!, instance), c.P(subscriptions.FindProperty("Wait")!, wait));
-            var partition = Home(instance);
-            rows.Free(RowGroups.Kind.Wait, there ? dialect.SubscribeIfAbsent(k, i, w, partition) : $"""DELETE FROM "Subscriptions" WHERE "Key" = {k} AND "Instance" = {i} AND "Wait" = {w} AND "Partition" = {Lit(partition)}""");
+            var partition = Value(subscriptions, "Partition", Home(instance));
+            rows.Free(RowGroups.Kind.Wait, there ? dialect.SubscribeIfAbsent(k, i, w, partition) : $"""DELETE FROM "Subscriptions" WHERE "Key" = {k} AND "Instance" = {i} AND "Wait" = {w} AND "Partition" = {partition}""");
         }
-        foreach (var key in batch.Seen) Keyed(RowGroups.Kind.MessageSeen, $"""UPDATE "Messages" SET "Seen" = {markEpoch}""", key);
-        foreach (var key in batch.Trial) Keyed(RowGroups.Kind.MessageTrial, $"""UPDATE "Messages" SET "Seen" = {markEpoch}, "Trial" = {markEpoch}""", key);
+        foreach (var key in batch.Seen) Keyed(RowGroups.Kind.MessageSeen, () => $"""UPDATE "Messages" SET "Seen" = {MarkEpoch()}""", key);
+        foreach (var key in batch.Trial) Keyed(RowGroups.Kind.MessageTrial, () => $"""UPDATE "Messages" SET "Seen" = {MarkEpoch()}, "Trial" = {MarkEpoch()}""", key);
         rows.Flush(c);
         if (c.Text.Length > 0) commands.Add(c);
 
@@ -294,7 +301,7 @@ public sealed partial class EfStore
         await using var db = create();
         await using var transaction = await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken));
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
-        var c = new OwnedCommand(dialect) { HasFence = true };
+        var c = new OwnedCommand(dialect, db.Model) { HasFence = true };
         dialect.Fence(c, rows.OrderBy(r => r.Id).ToArray(), null, Unfenced, FenceIgnoresCount);
         var result = await RunAsync(db, dialect, c, cancellationToken);
         if (!result.Landed) return null;
@@ -343,9 +350,10 @@ public sealed partial class EfStore
     private async Task<Ran> RunAsync(KernelDb db, CommitDialect dialect, OwnedCommand command, CancellationToken cancellationToken,
         SqliteOwnedFormat? sqliteFormat = null)
     {
-        var builder = db.GetService<IRelationalCommandBuilderFactory>().Create().Append(dialect.Prelude).Append(command.Text.ToString());
+        var (text, parameters) = command.Render(dialect.Prelude);
+        var builder = db.GetService<IRelationalCommandBuilderFactory>().Create().Append(text);
         var values = new Dictionary<string, object?>();
-        foreach (var (name, value, mapping) in command.Parameters)
+        foreach (var (name, value, mapping) in parameters)
         {
             builder.AddParameter(name, name, mapping, value is null);
             values[name] = value;
@@ -394,11 +402,12 @@ public sealed partial class EfStore
 
     private sealed class SqliteOwnedFormat : IDisposable
     {
-        // Microsoft.Data.Sqlite keeps a registration entry even after removing a function. Reuse one private name per connection.
-        private static readonly ConditionalWeakTable<SqliteConnection, string> Names = new();
+        // Microsoft.Data.Sqlite keeps a registration entry even after removing a function, so one name is reused on every
+        // connection. It is random once per process: a caller's own function on a borrowed connection cannot have it, and
+        // the commit's text, which names it, stays the same from one commit to the next.
+        private static readonly string ProcessName = $"kernel_require_owned_format_{Guid.NewGuid():N}";
 
-        internal static string NameFor(SqliteConnection connection) =>
-            Names.GetValue(connection, static _ => $"kernel_require_owned_format_{Guid.NewGuid():N}");
+        internal static string NameFor(SqliteConnection connection) => ProcessName;
 
         internal static string Check(string function) => $"""
             SELECT {function}(COUNT(*), MIN("StoreSchema"), MIN("MessageProtocol"), MIN("JournalCodec"))
