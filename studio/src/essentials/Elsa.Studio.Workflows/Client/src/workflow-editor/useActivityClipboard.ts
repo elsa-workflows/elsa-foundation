@@ -33,7 +33,10 @@ let copyOriginInMemory: CopyOrigin | null = null;
 
 function rememberCopyOrigin(origin: CopyOrigin) {
   copyOriginInMemory = origin;
-  try { sessionStorage.setItem(copyOriginKey, JSON.stringify(origin)); } catch { /* Storage is optional; memory still covers this page. */ }
+  try { sessionStorage.setItem(copyOriginKey, JSON.stringify(origin)); } catch {
+    // Storage is optional; memory still covers this page. Drop an older origin so a reload cannot report it.
+    try { sessionStorage.removeItem(copyOriginKey); } catch { /* Storage is unavailable. */ }
+  }
 }
 
 function readCopyOrigin(): CopyOrigin | null {
@@ -49,8 +52,8 @@ function readCopyOrigin(): CopyOrigin | null {
 
 function refusedPasteStatus(count: number) {
   return count === 1
-    ? "The copied activity came from another workflow, so it can't be pasted here yet."
-    : "The copied activities came from another workflow, so they can't be pasted here yet.";
+    ? "Can't paste an activity from another workflow yet."
+    : "Can't paste activities from another workflow yet.";
 }
 
 export function useActivityClipboard({

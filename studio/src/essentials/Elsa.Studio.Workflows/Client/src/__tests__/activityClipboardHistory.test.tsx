@@ -68,7 +68,7 @@ describe("actual resource-local clipboard and history", () => {
     expect(clipboard.paste()).toBe(false);
     expect(doc.state.draft).toEqual(before);
     expect(editCount).toBe(0);
-    expect(status).toBe("The copied activities came from another workflow, so they can't be pasted here yet.");
+    expect(status).toBe("Can't paste activities from another workflow yet.");
   });
 
   it("explains a refused paste after the editor reopens on another workflow", () => {
@@ -79,7 +79,7 @@ describe("actual resource-local clipboard and history", () => {
     expect(clipboard.paste()).toBe(false);
     expect(doc.state.draft).toEqual(before);
     expect(editCount).toBe(0);
-    expect(status).toBe("The copied activities came from another workflow, so they can't be pasted here yet.");
+    expect(status).toBe("Can't paste activities from another workflow yet.");
   });
 
   it("explains a refused paste after a full page load in the same tab", async () => {
@@ -87,14 +87,14 @@ describe("actual resource-local clipboard and history", () => {
     await freshClipboardModule(); remount(); load(initial("definition-d"));
     expect(clipboard.paste()).toBe(false);
     expect(editCount).toBe(0);
-    expect(status).toBe("The copied activities came from another workflow, so they can't be pasted here yet.");
+    expect(status).toBe("Can't paste activities from another workflow yet.");
   });
 
   it("uses the singular form for one copied activity", () => {
     flushSync(() => clipboard.duplicate(["producer"]));
     remount(); load(initial("definition-e"));
     expect(clipboard.paste()).toBe(false);
-    expect(status).toBe("The copied activity came from another workflow, so it can't be pasted here yet.");
+    expect(status).toBe("Can't paste an activity from another workflow yet.");
   });
 
   it("says nothing on paste when nothing was copied", () => {
@@ -118,8 +118,22 @@ describe("actual resource-local clipboard and history", () => {
     expect(status).toBe("");
   });
 
-  it("ignores an unreadable stored origin after a full page load", async () => {
-    sessionStorage.setItem("elsa.studio.activityClipboard.copyOrigin", "{not json");
+  it("ignores an unreadable or malformed stored origin after a full page load", async () => {
+    for (const stored of ["{not json", JSON.stringify({ definitionId: "definition-a" }),
+      JSON.stringify({ resourceKind: "workflow", definitionId: "definition-a", count: "2" })]) {
+      sessionStorage.setItem("elsa.studio.activityClipboard.copyOrigin", stored);
+      await freshClipboardModule(); remount(); load(initial("definition-b"));
+      expect(clipboard.paste()).toBe(false);
+      expect(status, stored).toBe("");
+    }
+  });
+
+  it("does not report an older copy after a reload when storing the latest copy failed", async () => {
+    expect(clipboard.copy()).toBe(true);
+    remount(); load(initial("definition-b"));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    try { expect(clipboard.copy()).toBe(true); } finally { write.mockRestore(); }
+    status = "";
     await freshClipboardModule(); remount(); load(initial("definition-b"));
     expect(clipboard.paste()).toBe(false);
     expect(status).toBe("");

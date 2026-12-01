@@ -42,7 +42,7 @@ export function WorkflowEditorSaveStatus({ status, saving, success, attention }:
   attention?: boolean;
 }) {
   const pending = saving || /^(Autosaving|Saving|Preparing|Starting|Exporting|Promoting|Publishing)/.test(status);
-  const needsAttention = attention ?? /offline|conflict|failed|failure|error|unavailable/i.test(status);
+  const needsAttention = attention ?? /offline|conflict|failed|failure|error|unavailable|can't|cannot|could not|couldn't/i.test(status);
   const isSuccess = success ?? (!pending && !needsAttention);
 
   return (
