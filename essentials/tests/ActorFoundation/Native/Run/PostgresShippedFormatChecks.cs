@@ -676,22 +676,7 @@ internal static class PostgresShippedFormatChecks
         finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
         await PinAsync();
 
-        // A trigger disabled: the journal form of the proof, which a commit relies on.
-        await store.NodeHeartbeatAsync("proof-cadence", lease, lease, token);
-        await outside.Database.ExecuteSqlRawAsync($"""ALTER TABLE "Journal" DISABLE TRIGGER kernel_project_root_sequenced_journal""", token);
-        try
-        {
-            await PinAsync(writesJournal: true);
-            Require(true, "inside the proof interval a commit's pin relies on the proved journal projection");
-            await RefusedAsync(() => store.NodeHeartbeatAsync("proof-cadence", lease, lease, token).AsTask(),
-                "the next heartbeat refuses a journal trigger disabled behind the store");
-            await RefusedAsync(() => PinAsync(writesJournal: true), "after it a commit's pin proves and is refused");
-        }
-        finally
-        {
-            await outside.Database.ExecuteSqlRawAsync(
-                """ALTER TABLE "Journal" ENABLE TRIGGER kernel_project_root_sequenced_journal""", token);
-        }
+        // Since #6350 no trigger projects the sequenced journal (its writer writes the ranges), so there is none to disable.
         await PinAsync(writesJournal: true);
 
         // No heartbeat: a proof that has aged out is taken again by the next pinned operation.

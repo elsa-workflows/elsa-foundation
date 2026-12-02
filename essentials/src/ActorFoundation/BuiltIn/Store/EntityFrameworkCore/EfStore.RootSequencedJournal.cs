@@ -26,80 +26,65 @@ public sealed partial class EfStore
         "RecordedAt" {integer} NOT NULL,
         PRIMARY KEY ("Partition", "Actor", "LastSequence"),
         UNIQUE ("Partition", "Position"),
+        UNIQUE ("Partition", "Actor", "Revision"),
         FOREIGN KEY ("Partition", "Position") REFERENCES "Journal" ("Partition", "Position") ON DELETE CASCADE
         """;
 
     private const string SequencedJournalName = "FoundationSequencedJournal";
-    private const string SequencedJournalTrigger = "kernel_project_root_sequenced_journal";
-    private const string SequencedJournalGuard = "kernel_require_root_sequenced_journal";
 
-    private static string SequencedJournalInsert(string count, string clock) => $"""
-        INSERT INTO "{SequencedJournalName}" (
-            "Partition", "Position", "Actor", "Revision", "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
-        SELECT NEW."Partition", NEW."Position", NEW."Instance", NEW."Revision",
-            coalesce(prior."LastSequence", 0) + 1,
-            coalesce(prior."LastSequence", 0) + ({count}),
-            octet_length(NEW."Entries"), {clock}
-        FROM (SELECT 1) sentinel LEFT JOIN (SELECT "LastSequence", "Revision" FROM "{SequencedJournalName}"
-            WHERE "Partition" = NEW."Partition" AND "Actor" = NEW."Instance"
-            ORDER BY "LastSequence" DESC LIMIT 1) prior ON true
-        WHERE prior."Revision" IS NULL OR prior."Revision" < NEW."Revision";
-        """;
-
-    private const string QualifiedSequencedJournal = """
-        NEW."Revision" > 0 AND EXISTS (SELECT 1 FROM "FoundationRootBirths" b
-            WHERE b."Actor" = NEW."Instance" AND b."Partition" = NEW."Partition" AND b."Creation" = 1)
-        """;
-
+    // The writer that appends a qualified journal row writes its range in the same transaction (#6350, owner decision of
+    // 2 December): one statement over the rows it has just appended, with the entry count it counted in the host. A
+    // qualified row is a positive revision of an actor born as a root; each takes the actor's next sequences. The journal
+    // revision guard (kernel_require_root_journal_revision) keeps an actor's revisions increasing.
     private static readonly string PostgresSequencedJournal = $"""
         CREATE TABLE "{SequencedJournalName}" ({SequencedJournalColumns("bigint", """text COLLATE "C" """)});
-        CREATE FUNCTION {SequencedJournalTrigger}() RETURNS trigger LANGUAGE plpgsql AS $fn$
-        BEGIN
-            IF {QualifiedSequencedJournal} THEN
-                {SequencedJournalInsert("""
-                    CASE WHEN json_typeof(NEW."Entries"::json) = 'array'
-                        THEN greatest(json_array_length(NEW."Entries"::json), 1) ELSE 1 END
-                    """, PostgresJournalClock)}
-                IF NOT FOUND THEN
-                    RAISE EXCEPTION 'Sequenced journal requires increasing revisions' USING ERRCODE = '23514';
-                END IF;
-            END IF;
-            RETURN NULL;
-        END
-        $fn$;
-        CREATE TRIGGER {SequencedJournalTrigger} AFTER INSERT ON "Journal"
-        FOR EACH ROW EXECUTE FUNCTION {SequencedJournalTrigger}();
-        CREATE FUNCTION {SequencedJournalGuard}() RETURNS trigger LANGUAGE plpgsql AS $fn$
-        BEGIN
-            IF {QualifiedSequencedJournal} AND NOT EXISTS (
-                SELECT 1 FROM "{SequencedJournalName}" s
-                WHERE s."Partition" = NEW."Partition" AND s."Position" = NEW."Position"
-                    AND s."Actor" = NEW."Instance" AND s."Revision" = NEW."Revision")
-            THEN RAISE EXCEPTION 'A qualified journal row requires its sequence range'
-                USING ERRCODE = '23514', CONSTRAINT = '{SequencedJournalGuard}'; END IF;
-            RETURN NULL;
-        END
-        $fn$;
-        -- PostgreSQL runs equally timed triggers in name order. Assert the preceding projector's
-        -- exact row in the same fenced write even if the projector is disabled after startup.
-        CREATE TRIGGER {SequencedJournalGuard} AFTER INSERT ON "Journal"
-        FOR EACH ROW EXECUTE FUNCTION {SequencedJournalGuard}();
         """;
 
     private static IEnumerable<SqliteDefinition> SqliteSequencedJournalDefinitions()
     {
         yield return Table(SequencedJournalName, SequencedJournalColumns("INTEGER", "TEXT COLLATE BINARY"));
-        yield return new("trigger", SequencedJournalTrigger, "Journal", $"""
-            CREATE TRIGGER {SequencedJournalTrigger} AFTER INSERT ON "Journal"
-            WHEN {QualifiedSequencedJournal}
-            BEGIN
-                {SequencedJournalInsert("""
-                    CASE WHEN json_type(NEW."Entries") = 'array'
-                        THEN max(json_array_length(NEW."Entries"), 1) ELSE 1 END
-                    """, SqliteCommitDialect.MillisecondClock)}
-                SELECT RAISE(ABORT, 'Sequenced journal requires increasing revisions') WHERE changes() <> 1;
-            END
-            """);
+    }
+
+    /// <summary>
+    /// The ranges of the journal rows a writer has just appended: <paramref name="rows"/> is a derived table <c>r</c> with
+    /// columns <c>"vPartition"</c>, <c>"vPosition"</c> and <c>"vCount"</c>, the entry count the host counted
+    /// (<see cref="SequencedJournalEntryCount"/>). Rows that do not qualify are skipped.
+    /// </summary>
+    internal static string SequencedJournalRanges(string rows, bool sqlite) => $"""
+        INSERT INTO "{SequencedJournalName}" (
+            "Partition", "Position", "Actor", "Revision", "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
+        SELECT a."Partition", a."Position", a."Instance", a."Revision", a."Last" + 1, a."Last" + a."Count", a."Bytes",
+            {(sqlite ? SqliteCommitDialect.MillisecondClock : PostgresJournalClock)}
+        FROM (
+            SELECT j."Partition", j."Position", j."Instance", j."Revision", r."vCount" AS "Count", octet_length(j."Entries") AS "Bytes",
+                coalesce((SELECT s."LastSequence" FROM "{SequencedJournalName}" s
+                    WHERE s."Partition" = j."Partition" AND s."Actor" = j."Instance"
+                    ORDER BY s."LastSequence" DESC LIMIT 1), 0) AS "Last"
+            FROM {rows} JOIN "Journal" j ON j."Partition" = r."vPartition" AND j."Position" = r."vPosition"
+            WHERE j."Revision" > 0 AND EXISTS (SELECT 1 FROM "FoundationRootBirths" b
+                WHERE b."Actor" = j."Instance" AND b."Partition" = j."Partition" AND b."Creation" = 1)
+        ) a
+        """;
+
+    /// <summary>The entries a journal row holds in the sequenced journal: a JSON array's length, at least one; one for any other value.</summary>
+    internal static long SequencedJournalEntryCount(string entries)
+    {
+        var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(entries));
+        if (!reader.Read()) throw new StoreFormatException("A journal row holds no JSON value.");
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            reader.Skip();
+            if (reader.Read()) throw new StoreFormatException("A journal row holds more than one JSON value.");
+            return 1;
+        }
+        var count = 0L;
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+        {
+            count++;
+            reader.Skip();
+        }
+        if (reader.TokenType != JsonTokenType.EndArray || reader.Read()) throw new StoreFormatException("A journal row holds invalid JSON.");
+        return Math.Max(count, 1);
     }
 
     internal static string PostgresSequencedJournalReady(string physicalMarker) => $"""
@@ -108,13 +93,7 @@ public sealed partial class EfStore
                 AND (SELECT count(*) FROM (VALUES ('"Journal"'), ('"FoundationSequencedJournal"'),
                     ('"Instances"'), ('"FoundationRootBirths"')) named(relation)
                     JOIN pg_catalog.pg_class source ON source.oid = pg_catalog.to_regclass(named.relation)
-                        AND source.relnamespace = selected.relnamespace AND source.relkind = 'r') = 4
-                AND (SELECT count(*) FROM pg_catalog.pg_trigger stamp
-                    JOIN pg_catalog.pg_proc implementation ON implementation.oid = stamp.tgfoid
-                    WHERE stamp.tgrelid = pg_catalog.to_regclass('"Journal"')
-                        AND stamp.tgname IN ('{SequencedJournalTrigger}', '{SequencedJournalGuard}')
-                        AND stamp.tgenabled IN ('O', 'A') AND stamp.tgtype = 5 AND NOT stamp.tgisinternal
-                        AND implementation.proname = stamp.tgname AND implementation.pronamespace = selected.relnamespace) = 2)
+                        AND source.relnamespace = selected.relnamespace AND source.relkind = 'r') = 4)
         """;
 
     internal static async Task RequirePostgresSequencedJournalAsync(KernelDb db, CancellationToken token)
