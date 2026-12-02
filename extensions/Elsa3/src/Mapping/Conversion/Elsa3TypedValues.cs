@@ -203,7 +203,7 @@ internal static class Elsa3TypedValues
     /// <summary>
     /// An unset literal (<see cref="IsUnsetLiteral"/>) without its memory reference. With a declared type it becomes a
     /// literal holding null, which is what Elsa 3 ran. Without one Elsa 3 read no input at all, so the value stays
-    /// value-less and the member converts as an unbound one.
+    /// value-less and converts as that shape does with no reference.
     /// </summary>
     public static JsonElement AsUnset(JsonElement value)
     {

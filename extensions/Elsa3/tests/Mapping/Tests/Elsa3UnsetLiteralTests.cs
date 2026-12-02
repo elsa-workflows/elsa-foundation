@@ -89,7 +89,19 @@ public sealed class Elsa3UnsetLiteralTests
     }
 
     [Fact]
-    public async Task Without_a_declared_type_the_member_stays_unbound_as_Elsa_3_read_no_input()
+    public async Task A_literal_holding_null_beside_its_own_slot_is_not_a_dangling_reference()
+    {
+        var withSlot = await ConvertAsync(Typed("""{ "type": "Literal", "value": null }""", """{ "id": "subject:input-2" }"""));
+        var holdsNull = await ConvertAsync(LiteralNull);
+
+        Assert.True(withSlot.Succeeded, Describe(withSlot.Diagnostics));
+        Assert.Equal(
+            JsonSerializer.Serialize(Subject(holdsNull).Inputs, Elsa.Serialization.Core.JsonBaseline.Options),
+            JsonSerializer.Serialize(Subject(withSlot).Inputs, Elsa.Serialization.Core.JsonBaseline.Options));
+    }
+
+    [Fact]
+    public async Task Without_a_declared_type_it_converts_as_it_does_with_no_reference()
     {
         JsonElement Typeless(string rest) => JsonDocument.Parse($$"""{ "expression": { "type": "Literal" }{{rest}} }""").RootElement.Clone();
 
