@@ -329,6 +329,22 @@ describe("actual resource-local clipboard and history", () => {
     } finally { probe.channel.close(); }
   });
 
+  it("reopens its channel when the page comes back from the back/forward cache", async () => {
+    const shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      probe.channel.postMessage({ type: "claim", id: shared, claim: "while-cached" });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(probe.received, "a cached page does not answer").not.toContainEqual(expect.objectContaining({ type: "taken" }));
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+      // Restored, it claims its ID again and answers a claim on it.
+      await vi.waitFor(() => expect(probe.received).toContainEqual(expect.objectContaining({ type: "claim", id: shared })));
+      probe.channel.postMessage({ type: "claim", id: shared, claim: "after-restore" });
+      await vi.waitFor(() => expect(probe.received).toContainEqual({ type: "taken", id: shared, claim: "after-restore" }));
+    } finally { probe.channel.close(); }
+  });
+
   it("keeps its tab ID across a reload", async () => {
     expect(clipboard.copy()).toBe(true); status = "";
     await reloadThisTab(); remount(); load(initial());

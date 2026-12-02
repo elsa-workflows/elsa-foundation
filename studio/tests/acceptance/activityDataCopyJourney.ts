@@ -131,7 +131,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     // Extend the selection only once the first pick has rendered: a modifier key read against the earlier selection
     // (after Undo and Redo, the duplicated consumer) extends that one instead.
     if (sequencePairs) await node("producer").press("Enter"); else await node("producer").click();
-    await expect(selected).toHaveCount(1); await isSelected("producer");
+    await isSelected("producer"); await expect(selected).toHaveCount(1);
     if (sequencePairs) await node("consumer").press("ControlOrMeta+Enter"); else await node("consumer").click({ modifiers: ["ControlOrMeta"] });
     await expect(selected).toHaveCount(2); await isSelected("producer"); await isSelected("consumer");
   }
