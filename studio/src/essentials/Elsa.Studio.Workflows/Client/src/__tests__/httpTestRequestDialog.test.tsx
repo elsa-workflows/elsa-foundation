@@ -86,6 +86,21 @@ describe("HTTP test request dialog", () => {
     expect(getExecutableInputSources).toHaveBeenCalledWith(context, "artifact-1", "reference-1");
   });
 
+  it("prepares an enabled standalone trigger without sending and links its accepted delivery", async () => {
+    requestResponse.mockResolvedValue(new Response(JSON.stringify({ deliveryId: "delivery-1", admission: "Accepted" }), { status: 202 }));
+    const container = await renderDialog(undefined, { standalone: { route: "kick", method: "GET", mount: "/workflows/http", mode: "AsyncFanOut", readDeliveries: true } });
+    await waitFor(() => expect(container.querySelector("input[aria-label='Endpoint path']")).not.toBeNull());
+    expect(container.querySelector<HTMLInputElement>("input[aria-label='Endpoint path']")!.readOnly).toBe(true);
+    expect(requestResponse).not.toHaveBeenCalled();
+    await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
+    await waitFor(() => expect(container.textContent).toContain("Delivery accepted."));
+    expect(requestResponse).toHaveBeenCalledTimes(1);
+    expect(requestResponse.mock.calls[0][0]).toBe("/workflows/http/kick");
+    expect(requestResponse.mock.calls[0][1]?.method).toBe("GET");
+    expect(container.querySelector('a[href*="/workflows/triggers/deliveries/delivery-1"]')).not.toBeNull();
+    expect(getExecutable).not.toHaveBeenCalled();
+  });
+
   it("offers every published method and sends the selected method", async () => {
     advertiseWorkflowHttpBasePath();
     vi.mocked(getExecutable).mockResolvedValue(publishedExecutable());
@@ -620,6 +635,7 @@ async function renderDialog(onClose = () => undefined, extras: {
   onPublishDraft?(): void;
   onOpenPublishedVersion?(): void;
   publicationUnavailableReason?: string;
+  standalone?: React.ComponentProps<typeof HttpTestRequestDialog>["standalone"];
 } = {}) {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -635,6 +651,7 @@ async function renderDialog(onClose = () => undefined, extras: {
       onPublishDraft={extras.onPublishDraft}
       onOpenPublishedVersion={extras.onOpenPublishedVersion}
       publicationUnavailableReason={extras.publicationUnavailableReason}
+      standalone={extras.standalone}
     />
   ));
   return document.body;

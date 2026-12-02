@@ -10,6 +10,10 @@ using Elsa.Activities.Http.Services;
 using Elsa.Activities.Http.StandaloneTriggers;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities.Extensions;
+using Elsa.Api.Capabilities.Authorization;
+using Elsa.Foundation.Identity.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Elsa.Http.Core;
 using Elsa.Http.Core.Contracts;
 using Elsa.Http.Core.Models;
@@ -37,12 +41,15 @@ namespace Elsa.Activities.Http;
     Description = "HTTP activity support, isolated Test Runs and standalone ingress for Actor Foundation shells.",
     DependsOn = new object[] { "Http", "WorkflowsRuntimeStandaloneHttp" }
 )]
-public sealed class KernelActivitiesHttpFeature : IShellFeature, IMiddlewareShellFeature, IPostConfigureShellServices
+public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareShellFeature, IPostConfigureShellServices
 {
     public const string FeatureName = "KernelActivitiesHttp";
 
     [ManifestSetting(DisplayName = "Base path", Description = "Base HTTP path used by workflow endpoints.", Category = "Routing")]
     public string BasePath { get; set; } = new HttpEndpointOptions().BasePath;
+
+    [ManifestSetting(DisplayName = "Public HTTP base URL", Description = "Externally callable workflow HTTP mount, including gateway or shell path.", Category = "Routing")]
+    public string? PublicBaseUrl { get; set; }
 
     [ManifestSetting(DisplayName = "Synchronous request timeout", Description = "Maximum duration of synchronous HTTP requests.", Category = "Routing", UIHint = "duration")]
     public TimeSpan SyncRequestTimeout { get; set; } = new HttpEndpointOptions().SyncRequestTimeout;
@@ -56,8 +63,10 @@ public sealed class KernelActivitiesHttpFeature : IShellFeature, IMiddlewareShel
 
         var basePath = BasePath;
         var syncRequestTimeout = SyncRequestTimeout;
+        var publicBaseUrl = PublicBaseUrl;
         services.AddHttpContextAccessor();
         services.Configure<HttpEndpointOptions>(options => options.BasePath = basePath);
+        services.Configure<HttpEndpointOptions>(options => options.PublicBaseUrl = publicBaseUrl);
         services.Configure<HttpEndpointOptions>(options => options.SyncRequestTimeout = syncRequestTimeout);
         services.Configure<HttpRoutePublicationOptions>(options => options.BasePath = basePath);
         services.TryAddSingleton(provider =>
@@ -122,6 +131,11 @@ public sealed class KernelActivitiesHttpFeature : IShellFeature, IMiddlewareShel
 
         bool Has<T>() => services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(T));
     }
+
+    public void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment) =>
+        endpoints.MapGet("/_elsa/workflow-http-address", (IOptions<HttpEndpointOptions> options) =>
+            Results.Ok(new { publicBaseUrl = HttpWorkflowEndpointsCapabilitySource.GetPublicBaseUrl(options.Value.PublicBaseUrl) }))
+            .RequirePermission(ApiCapabilitiesPermissions.Read);
 
     public void UseMiddleware(IApplicationBuilder app, IHostEnvironment? environment)
     {

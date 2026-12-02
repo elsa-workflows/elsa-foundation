@@ -23,15 +23,32 @@ internal sealed class HttpWorkflowEndpointsCapabilitySource(
             return ValueTask.FromResult<IReadOnlyCollection<ApiCapabilityDeclaration>>([]);
         }
 
+        var links = new List<ApiCapabilityLink>();
+        if (href is not null)
+        {
+            links.Add(new("workflow-http-base", href));
+            if (GetPublicBaseUrl(options.Value.PublicBaseUrl) is not null)
+                links.Add(new("workflow-http-address", "_elsa/workflow-http-address"));
+        }
+
         IReadOnlyCollection<ApiCapabilityDeclaration> declarations = href is null
             ? []
             : [new(
                 CapabilityId,
                 1,
-                [new ApiCapabilityLink("workflow-http-base", href)],
+                links,
                 KernelActivitiesHttpFeature.FeatureName)];
 
         return ValueTask.FromResult(declarations);
+    }
+
+    internal static string? GetPublicBaseUrl(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var url) ||
+            url.Scheme is not ("http" or "https") || string.IsNullOrWhiteSpace(url.Host) ||
+            url.UserInfo.Length != 0 || url.Query.Length != 0 || url.Fragment.Length != 0)
+            return null;
+        return url.AbsoluteUri.TrimEnd('/');
     }
 
     private static bool TryGetRelativeBasePath(string? basePath, out string? href)

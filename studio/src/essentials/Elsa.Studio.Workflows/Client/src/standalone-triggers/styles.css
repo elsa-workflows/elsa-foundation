@@ -223,26 +223,12 @@
 .wf-trigger-picker-card[data-accent="pink"] { --wf-trigger-accent: var(--studio-nav-icon-pink); }
 
 /* Trigger Details & Delivery Details surface cards */
-.wf-trigger-detail-meta {
+.wf-trigger-detail-status {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--studio-space-3, 12px);
-  padding: var(--studio-space-3, 12px) var(--studio-space-4, 16px);
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-md);
-  background: var(--studio-surface-muted);
-  margin-block-end: var(--studio-space-4, 16px);
-}
-.wf-trigger-detail-meta .studio-copyable-identifier {
-  margin-inline-start: auto;
-}
-.wf-trigger-detail-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--studio-space-4, 16px);
-  margin-block: var(--studio-space-4, 16px);
-  align-items: start;
+  flex-wrap: wrap;
+  gap: var(--studio-space-2, 8px);
+  margin-block-start: var(--studio-space-2, 8px);
 }
 .wf-trigger-card {
   display: grid;
@@ -995,17 +981,9 @@
 }
 
 /* Responsive breakpoints */
-@media (width <= 960px) {
-  .wf-trigger-detail-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 @media (width <= 640px) {
   .wf-trigger-type-cards {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .wf-trigger-detail-meta .studio-copyable-identifier {
-    margin-inline-start: 0;
   }
   .wf-trigger-picker-card {
     flex-wrap: wrap;

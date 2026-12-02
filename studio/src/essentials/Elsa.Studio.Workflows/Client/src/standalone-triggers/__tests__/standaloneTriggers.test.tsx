@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createContributionRegistry, StudioHttpError, studioSlots, type ElsaStudioModuleApi, type StudioEndpointContext, type StudioTriggerConfigurationEditorContribution, type StudioTriggerTypePresentationContribution } from "@elsa-workflows/studio-sdk";
 import { triggerClient, type TriggerClient } from "../api";
+import { resolveStandaloneHttpAddress, StandaloneHttpEntryPoint } from "../HttpEntryPoint";
 import { ChangeReview } from "../ChangeReview";
 import { ConfigurationForm } from "../ConfigurationForm";
 import { DeliveriesSection, DeliveryDetails, RecipientEvidence } from "../Deliveries";
@@ -53,6 +54,25 @@ const preview: ChangePreview = { previewId: "preview-1", expiresAt: "2099-01-01T
 function apiStub(context?: StudioEndpointContext) { return { backend: context ?? { baseUrl: "https://backend.example/shell/", http: { getJson: vi.fn(), requestJson: vi.fn() } }, runtime: {}, notifications: { notify: vi.fn() }, dialogs: { confirm: vi.fn(async () => true) } } as unknown as ElsaStudioModuleApi; }
 
 describe("standalone trigger API and literal handling", () => {
+  it("displays the advertised public mount while keeping the selected backend separate", async () => {
+    discovery.document.capabilities.push({ id: "elsa.http.workflow-endpoints", contractVersion: "1", links: [
+      { rel: "workflow-http-base", href: "workflows/http" }, { rel: "workflow-http-address", href: "_elsa/workflow-http-address" }
+    ] });
+    const http = { getJson: vi.fn(async () => ({ publicBaseUrl: "https://public.example/hooks" })), requestResponse: vi.fn() };
+    const context = { baseUrl: "https://backend.example/tenant/", http } as unknown as StudioEndpointContext;
+    expect(await resolveStandaloneHttpAddress(context, "kick")).toEqual({
+      mount: "/tenant/workflows/http", connectedUrl: "https://backend.example/tenant/workflows/http/kick", publicUrl: "https://public.example/hooks/kick"
+    });
+    const resource = { ...trigger(), configuration: { method: "GET", path: "kick" },
+      http: { mode: "AsyncFanOut" as const, proposedEndpoint: "kick", reservedEndpoint: "kick", reservationState: "Reserved" as const } };
+    const { container, render } = mount(<StandaloneHttpEntryPoint context={context} trigger={resource} />);
+    await vi.waitFor(() => expect(container.textContent).toContain("https://public.example/hooks/kick"));
+    expect(button(container, "Try it").disabled).toBe(true);
+    render(<StandaloneHttpEntryPoint context={context} trigger={{ ...resource, desiredState: "Enabled", effectiveState: "Enabled" }} />);
+    expect(button(container, "Try it").disabled).toBe(false);
+    expect(http.requestResponse).not.toHaveBeenCalled();
+  });
+
   it("uses advertised relation paths through the selected transport", async () => {
     const context = { baseUrl: "https://backend.example/tenant/elsa/", http: { getJson: vi.fn(async () => actor) } } as unknown as StudioEndpointContext;
     await triggerClient(context).actor();

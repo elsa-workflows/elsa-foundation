@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = {'desktop-light', 'desktop-dark', 'narrow-light', 'narrow-dark', 'narrow-390-light', 'narrow-390-dark'}
 TOUCH_PROJECTS = {f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')}
 CAPTURES = {
+    'standalone HTTP trigger endpoint and delivery': ['reference', 'trigger-paused', 'trigger-get-overview', 'trigger-get-request', 'trigger-get-response', 'trigger-delivery', 'trigger-post-overview', 'trigger-post-request', 'trigger-post-response', 'trigger-configuration'],
     'executable activity bindings fit the inspector': ['reference', 'executable-activity-empty', 'executable-activity-inputs', 'executable-activity-expanded', 'executable-activity-identity'],
     'native child and compensation history navigation': ['reference', 'child-dispatch', 'child-journal', 'child-consumed-bookmark', 'child-settlement', 'child-cause', 'compensation-confirmed', 'compensation-recovery', 'compensation-journal'],
     'durable timer history and bookmark resumption': ['reference', 'timer-waiting-journal', 'timer-active-bookmark', 'timer-dispatched', 'timer-cause', 'timer-consumed-bookmark'],
@@ -1063,6 +1064,11 @@ def run(output, journey=None, studio_root=None, composition='normal'):
 
             def configure_owned_host(item, seed=None):
                 write_overlay(backend_project, item['backend'], item['studioUrl'], item['removedFeatures'], seed)
+                if 'standalone HTTP trigger endpoint and delivery' in selected:
+                    shell_file = item['backend'] / 'shells.json'
+                    shell_config = json.loads(shell_file.read_text())
+                    shell_config['CShells']['Shells']['default']['Features']['KernelActivitiesHttp']['PublicBaseUrl'] = 'https://workflows.example.invalid/hooks'
+                    shell_file.write_text(json.dumps(shell_config))
                 # Activity-data modes belong only to the combined host. Never re-add Design to an API subset.
                 if item['name'] == 'combined':
                     backend_shells = json.loads((item['backend'] / 'shells.json').read_text(encoding='utf-8-sig'))

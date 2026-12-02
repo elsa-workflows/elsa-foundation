@@ -47,7 +47,8 @@ export function HttpTestRequestDialog({
   onClose,
   onPublishDraft,
   onOpenPublishedVersion,
-  publicationUnavailableReason
+  publicationUnavailableReason,
+  standalone
 }: {
   context: StudioEndpointContext;
   open: boolean;
@@ -57,6 +58,7 @@ export function HttpTestRequestDialog({
   onPublishDraft?(): void;
   onOpenPublishedVersion?(): void;
   publicationUnavailableReason?: string;
+  standalone?: { route: string; method: string; mount: string; mode: "WorkflowResponse" | "AsyncFanOut"; readDeliveries: boolean };
 }) {
   const formId = useId();
   const activeRequest = useRef<AbortController | null>(null);
@@ -68,6 +70,7 @@ export function HttpTestRequestDialog({
   const [workflowHttpBasePath, setWorkflowHttpBasePath] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [method, setMethod] = useState("");
+  const [query, setQuery] = useState("");
   const [requestBody, setRequestBody] = useState(exampleJson);
   const [contentType, setContentType] = useState("application/json");
   const [requestHeaders, setRequestHeaders] = useState<HttpTestRequestHeader[]>([]);
@@ -97,6 +100,17 @@ export function HttpTestRequestDialog({
     setRequestError("");
     setResult(null);
     setRequestHeaders([]);
+    setQuery("");
+    if (standalone) {
+      setLoading(false);
+      setWorkflowHttpBasePath(standalone.mount);
+      setEndpoint({ authoredActivityId: "", routeTemplate: standalone.route, supportedMethods: [standalone.method], responseMode: standalone.mode === "AsyncFanOut" ? "async" : "sync" });
+      setPath(standalone.route);
+      setMethod(standalone.method);
+      setRequestBody("");
+      setContentType("application/json");
+      return () => { active = false; };
+    }
     if (!artifactId) {
       setLoadError("Publish this workflow before testing its HTTP endpoint.");
       setLoadFailure("publish-required");
@@ -141,7 +155,7 @@ export function HttpTestRequestDialog({
     })();
 
     return () => { active = false; };
-  }, [artifactId, authoredActivityId, context, open]);
+  }, [artifactId, authoredActivityId, context, open, standalone]);
 
   useEffect(() => () => {
     activeRequest.current?.abort();
@@ -161,7 +175,9 @@ export function HttpTestRequestDialog({
     let requestPath: string;
     let headers: Headers;
     try {
-      requestPath = resolveHttpTestEndpointPath(context.baseUrl, path, workflowHttpBasePath);
+      const route = standalone ? standalone.route : path;
+      const requestRoute = standalone && query.trim() ? `${route}?${new URLSearchParams(query).toString()}` : route;
+      requestPath = resolveHttpTestEndpointPath(context.baseUrl, requestRoute, workflowHttpBasePath);
       headers = makeHttpTestRequestHeaders(requestHeaders, carriesBody ? contentType : null, context.headers);
     } catch (error) {
       setRequestError(error instanceof Error ? error.message : "Enter a valid path on the configured backend.");
@@ -199,7 +215,14 @@ export function HttpTestRequestDialog({
       }
       const body = await response.text();
       if (activeRequest.current !== controller) return;
-      const responseMetadata = response.status === 202 ? readHttpEndpointResponseMetadata(body) : null;
+      const responseMetadata = !standalone && response.status === 202 ? readHttpEndpointResponseMetadata(body) : null;
+      let deliveryId: string | undefined;
+      if (standalone?.mode === "AsyncFanOut" && standalone.readDeliveries && response.status === 202) {
+        try {
+          const receipt = JSON.parse(body);
+          if (typeof receipt.deliveryId === "string" && receipt.deliveryId && ["Accepted", "PartiallyAccepted"].includes(receipt.admission)) deliveryId = receipt.deliveryId;
+        } catch { /* The raw response remains visible. */ }
+      }
       setResult({
         status: response.status,
         statusText: response.statusText,
@@ -207,10 +230,12 @@ export function HttpTestRequestDialog({
         headers: [...response.headers.entries()],
         body,
         responseReason: responseMetadata?.reason,
+        deliveryId,
+        standalone: Boolean(standalone),
         workflowExecutionId: response.headers.get("x-elsa-workflow-instance-id")?.trim()
           || (responseMetadata ? readHttpEndpointExecutionId(body) : null),
         acceptedMessage: response.status === 202
-          ? describeHttpEndpointAcceptedResponse(responseMetadata)
+          ? standalone?.mode === "AsyncFanOut" ? "Delivery accepted. Subscriber workflows may still be running." : describeHttpEndpointAcceptedResponse(responseMetadata)
           : null
       });
     } catch (error) {
@@ -235,8 +260,8 @@ export function HttpTestRequestDialog({
   const currentRequestPath = path.trim();
 
   return (
-    <StudioDialog open title="Send an HTTP test request" closeLabel="Close test request" className="wf-http-test-dialog"
-      description="Uses the published endpoint’s methods and settings. Publish draft changes before testing them." onClose={close}
+    <StudioDialog open title={standalone ? "Try HTTP trigger" : "Send an HTTP test request"} closeLabel="Close test request" className="wf-http-test-dialog"
+      description={standalone ? "This sends a live request to the enabled trigger and can start workflows. Review the request before sending." : "Uses the published endpoint’s methods and settings. Publish draft changes before testing them."} onClose={close}
       onEscapeKeyDown={event => {
         if (event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"], .cm-content')) event.preventDefault();
       }}
@@ -278,6 +303,7 @@ export function HttpTestRequestDialog({
                     aria-label="Endpoint path"
                     aria-describedby="http-test-path-hint"
                     value={path}
+                    readOnly={Boolean(standalone)}
                     disabled={isSending}
                     autoCapitalize="off"
                     autoCorrect="off"
@@ -288,7 +314,8 @@ export function HttpTestRequestDialog({
                 </div>
               </div>
             </div>
-            <p id="http-test-path-hint" className="wf-http-test-hint">Edit the endpoint path. The HTTP mount is fixed by the server.</p>
+            <p id="http-test-path-hint" className="wf-http-test-hint">{standalone ? "The configured trigger route and method are fixed." : "Edit the endpoint path. The HTTP mount is fixed by the server."}</p>
+            {standalone ? <StudioField label="Query parameters" description="Optional query string in name=value format."><input value={query} disabled={isSending} onChange={event => setQuery(event.target.value)} placeholder="name=value" /></StudioField> : null}
 
             <HttpRequestHeadersEditor rows={requestHeaders} disabled={isSending} onChange={setRequestHeaders} />
 
