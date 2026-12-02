@@ -102,6 +102,7 @@ public sealed partial class EfStore
                     AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "Subscriptions"
                         WHERE "Instance" = {Current.Actor.Id}))
                 """, Wire), cancellationToken);
+            if (updated == 1) await WriteRootListAsync(db, Current.Actor.Id, Header, cancellationToken);
             return updated == 1 && (ChildEffects is null || await ChildEffects.BindAsync(db, Tenant, cancellationToken)) &&
                 (Values is not { Count: > 0 } values ||
                 await WriteRootValuesAsync(db, Current.Actor, values, cancellationToken));
@@ -190,6 +191,7 @@ public sealed partial class EfStore
                 System.Runtime.CompilerServices.FormattableStringFactory.Create(format, [.. arguments]), Wire))
                 .AsNoTracking().ToListAsync(cancellationToken);
             if (rows.Count == 0) return null;
+            await WriteRootListAsync(db, Current.Actor.Id, Header, cancellationToken);
             return MatchesSettledInputs(db, rows, Reference, Current.Actor, Inputs.Select(input => input.InboxKey).ToArray(), Inputs, Issue) &&
                 (ChildEffects is null || await ChildEffects.BindAsync(db, Tenant, cancellationToken));
         }

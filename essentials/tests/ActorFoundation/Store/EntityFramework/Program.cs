@@ -112,6 +112,10 @@ switch (args)
         return await CommitTextChecks.RunAsync(new EfProvider("sqlite", null, options), options);
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "commit-texts", .. var options]:
         return await CommitTextChecks.RunAsync(new EfProvider(engine, connection, options), options);
+    case ["sqlite", "commit-bench", .. var options]:
+        return await CommitBench.RunAsync(new EfProvider("sqlite", null, options), options);
+    case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "commit-bench", .. var options]:
+        return await CommitBench.RunAsync(new EfProvider(engine, connection, options), options);
     case ["sqlite", .. var rest]:
         return await Cli.RunAsync(new EfProvider("sqlite", null, rest), rest.Where(a => !flags.Contains(a)).ToArray());
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, .. var rest]:
@@ -135,7 +139,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
 
     private bool CaseEquivalentTopic => engine is "mysql" or "sqlserver";
     private bool Pg => engine == "postgres";
-    private string Engine => engine;
+    internal string Engine => engine;
 
     internal async Task CheckFullReleaseSetAsync()
     {
@@ -295,6 +299,8 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         Unfenced = unfenced,
         DefiniteBeatsFence = flags.Contains("--m5"),
         FenceIgnoresCount = flags.Contains("--fence-ignores-count"),
+        // KERNEL_VALUES_ROWS: row sets up to this many rows as VALUES lists (commit-bench measures the engine's default).
+        ValuesRows = Environment.GetEnvironmentVariable("KERNEL_VALUES_ROWS") is { Length: > 0 } valuesRows ? int.Parse(valuesRows, System.Globalization.CultureInfo.InvariantCulture) : null,
         CommitSql = Commit,
         Engine = Dialect(),
     };

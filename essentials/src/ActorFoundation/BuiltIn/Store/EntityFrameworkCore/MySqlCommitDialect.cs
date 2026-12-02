@@ -1,9 +1,12 @@
+using Microsoft.EntityFrameworkCore;
 namespace Kernel.EntityFramework;
 
 /// <summary>
 /// MySQL 8 (Connector/NET): one command of many statements is one round trip; every statement is followed by a SELECT
 /// that reports its matched rows (ROW_COUNT with CLIENT_FOUND_ROWS, Connector/NET's default), so the client reads one
-/// result set per statement (Connector/NET's reader steps over the statements that return none). No RETURNING: a sent message is one insert and a SELECT LAST_INSERT_ID(). Backticks.
+/// result set per statement (Connector/NET's reader steps over the statements that return none). No RETURNING: the sent
+/// messages' seqs are read back by key after their insert. Backticks. A row set is read with JSON_TABLE, and joined
+/// first (STRAIGHT_JOIN), so each of its rows is sought by key.
 /// </summary>
 internal sealed class MySqlCommitDialect : CommitDialect
 {
@@ -11,8 +14,33 @@ internal sealed class MySqlCommitDialect : CommitDialect
     public override string Quote(string sql) => sql.Replace('"', '`');
     public override string True => "1";
     public override string False => "0";
-    /// <summary>LAST_INSERT_ID() names one insert's first id, so a message is an insert of its own.</summary>
-    public override int MessageRowsPerStatement => 1;
+
+    /// <summary>
+    /// JSON_TABLE: each column typed as the model column, bytes from hexadecimal. A JSON_TABLE text column has an implicit
+    /// collation, which a key column of another collation refuses to compare with (1267); JSON_UNQUOTE(JSON_QUOTE(...))
+    /// makes it coercible, as a parameter was, so it compares under the stored column's collation and still seeks its key.
+    /// </summary>
+    protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
+        "SELECT j.\"ord\"" + string.Concat(columns.Select(column => Bytes(column)
+            ? $", UNHEX(j.\"v{column.Name}\") AS \"v{column.Name}\""
+            : Text(column) ? $", JSON_UNQUOTE(JSON_QUOTE(j.\"v{column.Name}\")) AS \"v{column.Name}\"" : $", j.\"v{column.Name}\""))
+        + $" FROM JSON_TABLE({json}, '$[*]' COLUMNS (\"ord\" INT PATH '$[0]'" + string.Concat(columns.Select((column, i) =>
+            $", \"v{column.Name}\" {(Bytes(column) || Text(column) ? "LONGTEXT" : column.Column.GetColumnType())} PATH '$[{i + 1}]'")) + ")) AS j";
+
+    /// <summary>VALUES ROW(...) rows; text made coercible as in <see cref="SetSelect"/>, so a key compares under its column's collation.</summary>
+    protected override string ValuesSelect(IReadOnlyList<string> rows, IReadOnlyList<SetColumn> columns) =>
+        "SELECT v.\"ord\"" + string.Concat(columns.Select(column => Text(column)
+            ? $", JSON_UNQUOTE(JSON_QUOTE(v.\"v{column.Name}\")) AS \"v{column.Name}\"" : $", v.\"v{column.Name}\""))
+        + $" FROM (VALUES {string.Join(", ", rows.Select(row => "ROW(" + row + ")"))}) AS v(\"ord\"{string.Concat(columns.Select(column => $", \"v{column.Name}\""))}) WHERE v.\"ord\" IS NOT NULL";
+
+    // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it (Engines.cs).
+    public override string SubscribeRows(string rows) =>
+        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES {rows} ON DUPLICATE KEY UPDATE "Key" = "Subscriptions"."Key" """;
+
+    public override string TupleList(IEnumerable<string> tuples) => "(" + string.Join(", ", tuples) + ")";
+
+    /// <summary>A batch that subscribes and unsubscribes writes one statement per wait in batch order (CommitDialect.Waits).</summary>
+    public override WaitOrder Waits => WaitOrder.InOrderWhenMixed;
 
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
     {
@@ -25,42 +53,55 @@ internal sealed class MySqlCommitDialect : CommitDialect
         }
         else
         {
-            // k rows: locked in ascending Id order first, then one UPDATE over a derived table.
+            // k rows: locked in ascending Id order first, then one UPDATE joined with the row set.
             LockRows(c, rows);
-            var f = string.Join(" UNION ALL ", rows.Select(r => $"SELECT {Id(c, r.Id)} AS id, {Epoch(c, r.Epoch)} AS epoch, {Position(c, r.Position)} AS pos, {Position(c, r.NewPosition)} AS np"));
-            c.Statement($"""UPDATE "Partitions" p JOIN ({f}) AS f ON p."Id" = f.id SET p."Position" = f.np WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.epoch AND p.\"Position\" = f.pos")}""");
+            c.Statement($"""UPDATE {FenceSet(c, "f", rows, false)} STRAIGHT_JOIN "Partitions" AS p ON p."Id" = f."vId" SET p."Position" = f."vNp" WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""");
         }
         c.Statement($"""SELECT ROW_COUNT() AS "Matched", {Now} AS "Now" """, Expect.Fence, rows.Count);
     }
 
     public override void Checked(OwnedCommand c, string dml, int count) { c.Statement(dml); c.Statement("SELECT ROW_COUNT()", Expect.Count, count); }
     public override void Free(OwnedCommand c, string dml) { c.Statement(dml); c.Statement("SELECT 0", Expect.Skip); }
-    public override void InsertMessages(OwnedCommand c, string insert, int count) { c.Statement(insert); c.Statement("SELECT LAST_INSERT_ID(), ROW_COUNT()", Expect.Seq, count); }
-    public override void KeyedMessages(OwnedCommand c, string action, IReadOnlyList<string[]> keys, bool exact, string where = "") =>
-        Checked(c, $"""{action} WHERE "Done" = 0 AND "EventMatch" IS NULL AND {KeyColumns(exact)} IN ({KeyList(keys)}){where}""", keys.Count);
-    /// <summary>InnoDB reads an IN list over the primary key as sorted ranges: the rows are locked in ascending Id.</summary>
+
+    public override string UpdateJoin(string table, IReadOnlyList<(string Column, string Value)> set, string source, string on) =>
+        $"""UPDATE {source} STRAIGHT_JOIN "{table}" AS t ON {on} SET {Assignments(set, "t.")}""";
+
+    public override string DeleteJoin(string table, string source, string on) => $"""DELETE t FROM {source} STRAIGHT_JOIN "{table}" AS t ON {on}""";
+
+    /// <summary>
+    /// INSERT ... SELECT ... ORDER BY (or a VALUES list) inserts the rows in send order, each taking the next AUTO_INCREMENT value, so seq
+    /// order is send order (with innodb_autoinc_lock_mode 2 the values of one statement need not be consecutive, so
+    /// LAST_INSERT_ID cannot name them). The seqs are read back through a set of the messages' keys only.
+    /// </summary>
+    public override void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count)
+    {
+        c.Statement($"""INSERT INTO "Messages" ({columns}) {rows}""");
+        c.Statement($"""SELECT t."Seq" FROM {keys()} STRAIGHT_JOIN "Messages" AS t ON {key} ORDER BY t."Seq" """, Expect.Seq, count);
+    }
+
+    /// <summary>InnoDB seeks the rows in the row set's order (STRAIGHT_JOIN): the rows are locked in ascending Id.</summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
-        c.Statement($"""SELECT COUNT(*) FROM "Partitions" WHERE "Id" IN ({Ids(c, ids)}) FOR UPDATE""", Expect.Count, ids.Count);
-    /// <summary>The row the database holds under the alias must be equal to both spellings: a count of 1, else not landed.</summary>
-    public override void AliasCheck(OwnedCommand c, string rowId, string actor) =>
-        c.Statement($"""SELECT COUNT(*) FROM "Instances" WHERE "Id" = {rowId} AND "Id" = {actor}""", Expect.Count, 1);
+        c.Statement($"""SELECT COUNT(*) FROM {IdSet(c, "l", ids)} STRAIGHT_JOIN "Partitions" AS p ON p."Id" = l."vId" FOR UPDATE OF p""", Expect.Count, ids.Count);
+
+    /// <summary>Each row the database holds under an alias must be equal to both spellings: a count of n, else not landed.</summary>
+    public override void AliasCheck(OwnedCommand c, string source, int count) =>
+        c.Statement($"""SELECT COUNT(*) FROM {source} STRAIGHT_JOIN "Instances" AS t ON t."Id" = s."vRow" AND t."Id" = s."vActor" """, Expect.Count, count);
+
     // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it (Engines.cs).
-    public override string SubscribeIfAbsent(string key, string instance, string wait, string partition) =>
-        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ({key}, {instance}, {wait}, {partition}) ON DUPLICATE KEY UPDATE "Key" = "Key" """;
+    public override string SubscribeIfAbsent(string source) =>
+        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT s."vKey", s."vInstance", s."vWait", s."vPartition" FROM {source} ON DUPLICATE KEY UPDATE "Key" = "Subscriptions"."Key" """;
 
     public override async Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken)
     {
         var values = new List<long>();
+        if (kind == Expect.Seq)
+        {
+            while (await reader.ReadAsync(cancellationToken)) values.Add(Convert.ToInt64(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture));
+            return (values.Count, values);
+        }
         if (!await reader.ReadAsync(cancellationToken)) return (0, values);
         var first = Convert.ToInt64(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture);
-        switch (kind)
-        {
-            case Expect.Fence: values.Add(Convert.ToInt64(reader.GetValue(1), System.Globalization.CultureInfo.InvariantCulture)); return (first, values);
-            case Expect.Seq:
-                var rows = Convert.ToInt64(reader.GetValue(1), System.Globalization.CultureInfo.InvariantCulture);
-                for (var i = 0; i < rows; i++) values.Add(first + i);
-                return (rows, values);
-            default: return (first, values);
-        }
+        if (kind == Expect.Fence) values.Add(Convert.ToInt64(reader.GetValue(1), System.Globalization.CultureInfo.InvariantCulture));
+        return (first, values);
     }
 }

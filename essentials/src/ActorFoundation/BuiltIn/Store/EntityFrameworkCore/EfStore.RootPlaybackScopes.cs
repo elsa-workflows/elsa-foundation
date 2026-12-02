@@ -5,7 +5,6 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     private const string PlaybackScopesName = "FoundationJournalPlaybackScopes";
-    internal const string PlaybackScopeGuard = "kernel_require_root_playback_scope";
     private const string PlaybackScopeActivity = "kernel_playback_scope_activity";
     private const string PlaybackScopeKey = "kernel_playback_scope_key";
     private const string PlaybackScopeRank = "kernel_playback_scope_rank";
@@ -41,14 +40,9 @@ public sealed partial class EfStore
         yield return Index(PlaybackUnknownScopeIndex, PlaybackScopesName, PlaybackUnknownScopeColumns);
     }
 
-    // Each first observation commits its immutable path using only earlier observations of the same
-    // actor. An unresolved or overlong path records an unknown self row. A later parent arrival cannot
-    // make an older frozen window appear complete.
-    private static string PlaybackScopeInsert(string expected) => $"""
-        INSERT INTO "{PlaybackScopesName}" ("Partition", "Actor", "Scope", "Activity", "Ordinal", "Sequence", "Known")
-        {expected}
-        """;
-
+    // Each first observation's immutable path, using only earlier observations of the same actor (the audit's oracle, as
+    // above). An unresolved or overlong path records an unknown self row. A later parent arrival cannot make an older
+    // frozen window appear complete.
     private static string PlaybackScopeRows(string initialParent, string ancestorParent) => $"""
         WITH RECURSIVE ancestry ("Activity", "Sequence", "Scope", "AncestorSequence", "Parent", "Depth") AS (
             SELECT p."Activity", p."Sequence", p."Activity", p."Sequence", {initialParent}, 0
@@ -79,24 +73,15 @@ public sealed partial class EfStore
         """(p."Observation"::json->>'Parent') COLLATE "C" """,
         """(parent."Observation"::json->>'Parent') COLLATE "C" """);
 
-    private static string PostgresPlaybackScopeInsert => PlaybackScopeInsert(PostgresPlaybackScopeRows);
-
-    private static readonly string SqlitePlaybackScopeInsert = PlaybackScopeInsert(PlaybackScopeRows(
+    private static readonly string SqlitePlaybackScopeRows = PlaybackScopeRows(
         """json_extract(p."Observation", '$.Parent') COLLATE BINARY""",
-        """json_extract(parent."Observation", '$.Parent') COLLATE BINARY"""));
+        """json_extract(parent."Observation", '$.Parent') COLLATE BINARY""");
 
     private static string PostgresPlaybackScopeReady => $"""
         AND EXISTS (SELECT 1 FROM pg_catalog.pg_class scopes
                 WHERE scopes.oid = pg_catalog.to_regclass('"{PlaybackScopesName}"')
                     AND scopes.relnamespace = format.relnamespace AND scopes.relkind = 'r'
                     AND {PostgresPlaybackScopeLayout})
-        AND stamp.tgqual IS NULL AND stamp.tgnargs = 0 AND implementation.proconfig IS NULL AND NOT implementation.prosecdef
-        AND {PostgresPlaybackValidationReady}
-        AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(implementation.prosrc, 'UTF8')), 'hex') =
-            '{PostgresPlaybackScopeProjectorDigest.Value}'
-        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger legacy
-            WHERE legacy.tgrelid = stamp.tgrelid AND legacy.tgname = '{PlaybackTrigger}'
-                AND legacy.tgenabled IN ('O', 'A'))
         """;
 
     private const string ExactPlaybackObservation = """

@@ -10,12 +10,13 @@ public sealed partial class EfStore
     internal static Task InstallRootParkReadModelAsync(KernelDb db, CancellationToken token)
     {
         var clearing = db.UsesRootParkedOperators;
-        return db.Database.ExecuteSqlRawAsync("""
+        var sql = ("""
             ALTER TABLE "FoundationActorList" ADD COLUMN IF NOT EXISTS "ParkAt" bigint,
                 ADD COLUMN IF NOT EXISTS "ParkFault" text /*park-revision-column*/ /*park-resolution-column*/;
             CREATE INDEX IF NOT EXISTS "IX_FoundationActorList_Parked" ON "FoundationActorList" ("Tenant", "Reference")
                 WHERE "ParkAt" IS NOT NULL;
             CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_Inspectable" ON "Messages" /*inspectable*/;
+            /*projector*/
             CREATE OR REPLACE FUNCTION kernel_project_root_park_metadata() RETURNS trigger LANGUAGE plpgsql AS $fn$
             DECLARE changed bigint;
             BEGIN
@@ -36,6 +37,7 @@ public sealed partial class EfStore
                 ON "Instances" FOR EACH ROW WHEN (NEW."FoundationReference" IS NOT NULL AND
                     (OLD."FoundationParkAt" IS DISTINCT FROM NEW."FoundationParkAt" /*park-resolution-changed*/) /*park-retired*/)
                 EXECUTE FUNCTION kernel_project_root_park_metadata();
+            /*end-projector*/
 
             UPDATE "FoundationActorList" p SET "ParkAt" = i."FoundationParkAt",
                 "ParkFault" = CASE WHEN i."FoundationParkAt" IS NULL THEN NULL ELSE i."Fault" END /*park-revision-backfill*/ /*park-resolution-backfill*/
@@ -63,7 +65,13 @@ public sealed partial class EfStore
                 : "", StringComparison.Ordinal)
             .Replace("/*park-resolution-backfill*/", clearing ? $""", "ParkResolution" = {ParkResolutionSql("i")} """ : "", StringComparison.Ordinal)
             .Replace("/*park-resolution-old*/", clearing ? """, p."ParkResolution" """ : "", StringComparison.Ordinal)
-            .Replace("/*park-resolution-new*/", clearing ? ", " + ParkResolutionSql("i") : "", StringComparison.Ordinal), token);
+            .Replace("/*park-resolution-new*/", clearing ? ", " + ParkResolutionSql("i") : "", StringComparison.Ordinal)
+            );
+        // Where the writer keeps the list (EfStore.RootListWriter.cs), it projects the Park metadata too: no trigger.
+        if (WritesRootList(db))
+            sql = System.Text.RegularExpressions.Regex.Replace(sql, @"/\*projector\*/.*?/\*end-projector\*/", "",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+        return db.Database.ExecuteSqlRawAsync(sql, token);
     }
 
     private static string ParkResolutionSql(string row) => $"""

@@ -21,10 +21,8 @@ internal static partial class WorkbenchPostgresPreview
         var postgres = sqlite is null;
         var descendants = qualification is not "playback";
         var options = PlaybackOptions(connection, sqlite);
-        var replacement = postgres && descendants ? new PlaybackCommitReplacement() : null;
-        var validationFailure = replacement is null ? null : new PlaybackValidationFailure();
-        var ownerOptions = replacement is null ? options : new DbContextOptionsBuilder<KernelDb>(options)
-            .AddInterceptors(replacement, validationFailure!).Options;
+        // Since #6350 the writer writes the Playback rows: there is no projector to replace or deferred validation to fail.
+        var ownerOptions = options;
         var definitions = new SqliteAdmissionDefinitions();
         KernelDb Open() => OpenPlayback(ownerOptions, postgres, definitions, qualification);
         var reads = new EfStore(Open, postgres);
@@ -44,8 +42,6 @@ internal static partial class WorkbenchPostgresPreview
             Require(rankedPage is { Availability: ActorPlaybackAvailability.Available, SelectedPosition: 2 } &&
                 rankedPage.Items.Any(item => item.Position == 2) && observer.Checked == 3,
                 "the actual bounded scoped queries seek a nonzero frozen rank in a retained published run");
-            if (postgres)
-                await RefusePostgresPlaybackDriftAsync(Open, run, ranked, token);
         }
         if (postgres)
             await RefusePlaybackNamespaceReplacementAsync(options, run, qualification, token);
@@ -81,8 +77,6 @@ internal static partial class WorkbenchPostgresPreview
         Require(initial is { Availability: ActorPlaybackAvailability.Available, Count: 1 } &&
             prefix is { Availability: ActorPlaybackAvailability.Available, Count: 1 },
             "unmarked diagnostic strings leave Playback membership unchanged");
-        if (replacement is not null)
-            prefix = await VerifyAtomicProjectionAsync(prefix, replacement, validationFailure!);
         var clean = prefix;
         if (descendants)
         {
@@ -155,115 +149,7 @@ internal static partial class WorkbenchPostgresPreview
             }
         }
 
-        async Task<ActorPlaybackPage> VerifyAtomicProjectionAsync(ActorPlaybackPage before, PlaybackCommitReplacement drift,
-            PlaybackValidationFailure failure)
-        {
-            await using var observer = OpenPlayback(options, postgres: true, definitions, qualification);
-            var installed = await ReadPlaybackProjectorAsync(observer, token);
-            const string completeMembership = """WHERE v."Known" = 1 OR a."Depth" = 0""";
-            var selfOnly = installed.Replace(completeMembership, """WHERE a."Depth" = 0""", StringComparison.Ordinal);
-            Require(selfOnly != installed, "the partial projector keeps base observations and self membership while omitting ancestors");
-            await observer.Database.ExecuteSqlRawAsync("""
-                CREATE SCHEMA playback_projection_shadow;
-                CREATE TABLE playback_projection_shadow."FoundationJournalPlaybackScopes"
-                    AS TABLE public."FoundationJournalPlaybackScopes";
-                """, token);
-            try
-            {
-                before = await VerifyRaceAsync("partial-playback-append", "f2", selfOnly, before);
-                return await VerifyRaceAsync("shadow-playback-append", "f3", """
-                    ALTER FUNCTION public.kernel_project_root_playback_scopes()
-                        SET search_path TO pg_catalog, playback_projection_shadow, public, pg_temp;
-                    """, before);
-            }
-            finally
-            {
-                await observer.Database.ExecuteSqlRawAsync("DROP SCHEMA playback_projection_shadow CASCADE", token);
-            }
-
-            async Task<ActorPlaybackPage> VerifyRaceAsync(string input, string frame, string changed, ActorPlaybackPage current)
-            {
-                var baseline = await ReadPhysicalAsync();
-                try
-                {
-                    var rejected = failure.ExpectRejection();
-                    // Change the function only after the real owner's journal pin, on a separate connection.
-                    drift.Arm(ct => observer.Database.ExecuteSqlRawAsync(changed, ct));
-                    var body = JsonSerializer.Serialize(new[] { new { NativeStructure = 1, Kind = 2, At = 1000, Frame = frame, Node = frame, Parent = "f1" } });
-                    var delivery = await ingress.SendAsync(scope, new Target.Ref(exact), input, "record", body, cancellationToken: token);
-                    Require(delivery.Outcome == AdmissionOutcome.Accepted, $"the owner admits the {input} input");
-                    await rejected.WaitAsync(token);
-                    Require(await ReadPhysicalAsync() == baseline, $"the {input} rolls back the exact fence, checkpoint, journal and index rows");
-                }
-                finally
-                {
-                    await observer.Database.ExecuteSqlRawAsync("ALTER FUNCTION public.kernel_project_root_playback_scopes() RESET ALL", token);
-                    await observer.Database.ExecuteSqlRawAsync(installed, token);
-                }
-
-                var recovered = await ObserveAfterAsync(current.LatestSequence);
-                var committed = await ReadPhysicalAsync();
-                Require(recovered.Count == current.Count + 1 && committed.Ranges == baseline.Ranges + 1 &&
-                    committed.Observations == baseline.Observations + 1 && committed.Memberships == baseline.Memberships + 2 &&
-                    committed.Revision == baseline.Revision + 1,
-                    $"the real owner retries {input} and commits the exact child and ancestor membership once");
-                return recovered;
-            }
-
-            Task<PlaybackWriteState> ReadPhysicalAsync() => observer.Database.SqlQuery<PlaybackWriteState>($"""
-                SELECT p."Position", state."Revision",
-                    (SELECT COUNT(*) FROM "FoundationSequencedJournal" range_row
-                        WHERE range_row."Partition" = birth."Partition" AND range_row."Actor" = birth."Actor") AS "Ranges",
-                    (SELECT COUNT(*) FROM "FoundationJournalPlayback" observation
-                        WHERE observation."Partition" = birth."Partition" AND observation."Actor" = birth."Actor") AS "Observations",
-                    (SELECT COUNT(*) FROM "FoundationJournalPlaybackScopes" member
-                        WHERE member."Partition" = birth."Partition" AND member."Actor" = birth."Actor") AS "Memberships"
-                FROM "FoundationRootBirths" birth
-                JOIN "Instances" state ON state."Partition" = birth."Partition" AND state."Id" = birth."Actor"
-                JOIN "Partitions" p ON p."Id" = birth."Partition"
-                WHERE birth."Tenant" = {scope.Tenant} AND birth."Reference" = {exact.Id} AND birth."Creation" = 1
-                """).SingleAsync(token);
-        }
-
         static void Escalate(string message) => throw new InvalidOperationException(message);
-    }
-
-    private sealed record PlaybackWriteState(long Position, long Revision, long Ranges, long Observations, long Memberships);
-
-    private sealed class PlaybackCommitReplacement : DbCommandInterceptor
-    {
-        private Func<CancellationToken, Task>? replace;
-
-        internal void Arm(Func<CancellationToken, Task> operation) => Volatile.Write(ref replace, operation);
-
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
-            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            if (command.CommandText.Contains(RowGroups.Journal, StringComparison.Ordinal) &&
-                Interlocked.Exchange(ref replace, null) is { } mutate)
-                await mutate(cancellationToken);
-            return result;
-        }
-    }
-
-    private sealed class PlaybackValidationFailure : DbTransactionInterceptor
-    {
-        private TaskCompletionSource? rejected;
-
-        internal Task ExpectRejection()
-        {
-            var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Interlocked.Exchange(ref rejected, signal);
-            return signal.Task;
-        }
-
-        public override Task TransactionFailedAsync(DbTransaction transaction, TransactionErrorEventData eventData,
-            CancellationToken cancellationToken = default)
-        {
-            if (eventData.Exception is PostgresException { SqlState: "23514", ConstraintName: EfStore.PlaybackScopeGuard })
-                Interlocked.Exchange(ref rejected, null)?.TrySetResult();
-            return Task.CompletedTask;
-        }
     }
 
     private sealed class PlaybackScopePlanObserver(bool postgres) : DbCommandInterceptor
@@ -317,160 +203,6 @@ internal static partial class WorkbenchPostgresPreview
             }
             Checked++;
             return result;
-        }
-    }
-
-    private const string ReplacePlaybackProjector = """
-        CREATE OR REPLACE FUNCTION public.kernel_project_root_playback_scopes() RETURNS trigger LANGUAGE plpgsql AS $fn$
-        BEGIN
-            RETURN NULL;
-        END
-        $fn$;
-        """;
-
-    private static Task<string> ReadPlaybackProjectorAsync(KernelDb db, CancellationToken token) => db.Database.SqlQueryRaw<string>("""
-        SELECT pg_catalog.pg_get_functiondef('public.kernel_project_root_playback_scopes()'::regprocedure) AS "Value"
-        """).SingleAsync(token);
-
-    private static async Task RefusePostgresPlaybackDriftAsync(Func<KernelDb> open, string run, ActorPlaybackQuery query, CancellationToken token)
-    {
-        await using var observer = open();
-        await observer.Database.ExecuteSqlRawAsync("""
-            DROP TRIGGER kernel_project_root_playback_scopes ON "FoundationSequencedJournal";
-            CREATE FUNCTION kernel_project_root_playback() RETURNS trigger LANGUAGE plpgsql AS $fn$
-            BEGIN
-                RETURN NULL;
-            END
-            $fn$;
-            CREATE TRIGGER kernel_project_root_playback AFTER INSERT ON "FoundationSequencedJournal"
-                FOR EACH ROW EXECUTE FUNCTION kernel_project_root_playback();
-            """, token);
-        try
-        {
-            await RefuseAsync("legacy projector");
-        }
-        finally
-        {
-            await observer.Database.ExecuteSqlRawAsync("""
-                DROP TRIGGER kernel_project_root_playback ON "FoundationSequencedJournal";
-                DROP FUNCTION kernel_project_root_playback();
-                CREATE TRIGGER kernel_project_root_playback_scopes AFTER INSERT ON "FoundationSequencedJournal"
-                    FOR EACH ROW EXECUTE FUNCTION kernel_project_root_playback_scopes();
-                """, token);
-        }
-
-        var installed = await ReadPlaybackProjectorAsync(observer, token);
-        var bound = await ReadProjectorBindingAsync();
-        await observer.Database.ExecuteSqlRawAsync(ReplacePlaybackProjector, token);
-        try
-        {
-            Require(await ReadProjectorBindingAsync() == bound, "replacing the projector body preserves the installed trigger and function identities");
-            await RefuseAsync("replacement body under the selected name");
-        }
-        finally
-        {
-            await observer.Database.ExecuteSqlRawAsync(installed, token);
-        }
-
-        await observer.Database.ExecuteSqlRawAsync("""
-            CREATE OR REPLACE TRIGGER kernel_project_root_playback_scopes AFTER INSERT ON "FoundationSequencedJournal"
-                FOR EACH ROW WHEN (false) EXECUTE FUNCTION kernel_project_root_playback_scopes();
-            """, token);
-        try
-        {
-            await RefuseAsync("unexpected projector trigger predicate");
-        }
-        finally
-        {
-            await observer.Database.ExecuteSqlRawAsync("""
-                CREATE OR REPLACE TRIGGER kernel_project_root_playback_scopes AFTER INSERT ON "FoundationSequencedJournal"
-                    FOR EACH ROW EXECUTE FUNCTION kernel_project_root_playback_scopes();
-                """, token);
-        }
-
-        await observer.Database.ExecuteSqlRawAsync("""
-            ALTER FUNCTION public.kernel_project_root_playback_scopes() SET search_path TO pg_catalog;
-            """, token);
-        try
-        {
-            await RefuseAsync("unexpected projector search path override");
-        }
-        finally
-        {
-            await observer.Database.ExecuteSqlRawAsync("""
-                ALTER FUNCTION public.kernel_project_root_playback_scopes() RESET ALL;
-                """, token);
-        }
-
-        await observer.Database.ExecuteSqlRawAsync("""
-            DROP INDEX kernel_playback_scope_unknown;
-            CREATE INDEX kernel_playback_scope_unknown ON "FoundationJournalPlaybackScopes"
-                ("Partition", "Actor" COLLATE pg_catalog."default", "Sequence") WHERE "Known" = 0;
-            """, token);
-        try
-        {
-            await RefuseAsync("same-name scope index with the wrong Actor collation");
-        }
-        finally
-        {
-            await observer.Database.ExecuteSqlRawAsync("""
-                DROP INDEX kernel_playback_scope_unknown;
-                CREATE INDEX kernel_playback_scope_unknown ON "FoundationJournalPlaybackScopes"
-                    ("Partition", "Actor", "Sequence") WHERE "Known" = 0;
-                """, token);
-        }
-
-        await observer.Database.ExecuteSqlRawAsync("""
-            ALTER TABLE "FoundationSequencedJournal"
-                DROP CONSTRAINT "FoundationSequencedJournal_Partition_Position_fkey";
-            """, token);
-        try
-        {
-            await RefuseAsync("missing cascade from raw Journal to sequenced history");
-        }
-        finally
-        {
-            await observer.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "FoundationSequencedJournal"
-                    ADD CONSTRAINT "FoundationSequencedJournal_Partition_Position_fkey"
-                    FOREIGN KEY ("Partition", "Position") REFERENCES "Journal" ("Partition", "Position") ON DELETE CASCADE;
-                """, token);
-        }
-
-        Task<string> ReadProjectorBindingAsync() => observer.Database.SqlQueryRaw<string>("""
-            SELECT binding.oid::text || '/' || binding.tgfoid::text AS "Value"
-            FROM pg_catalog.pg_trigger binding
-            WHERE binding.tgrelid = 'public."FoundationSequencedJournal"'::regclass
-                AND binding.tgname = 'kernel_project_root_playback_scopes'
-            """).SingleAsync(token);
-
-        async Task RefuseAsync(string drift)
-        {
-            var reads = new EfStore(open, postgres: true);
-            try
-            {
-                await reads.ReadRootPlaybackAsync("default", run, query, token);
-                throw new InvalidOperationException($"A frozen descendant window accepted the {drift}.");
-            }
-            catch (StoreFormatException)
-            {
-                Require(true, $"frozen descendant Playback rejects the {drift} with its marker and scope rows intact");
-            }
-
-            const string node = "playback-projector-drift";
-            var actor = new PlaybackObservationProbe();
-            var requests = PostgresPreviewHosting.CreateRequests(open, node, actor.Type);
-            await using var owner = new PostgresPreviewHostedService(open, node, actor,
-                message => throw new InvalidOperationException(message), requests: requests);
-            try
-            {
-                await owner.StartAsync(token);
-                throw new InvalidOperationException($"The owner allowed the {drift}.");
-            }
-            catch (StoreFormatException error) when (error.Message == "The installed playback projection is incomplete.")
-            {
-                Require(true, $"the direct PostgreSQL owner rejects the {drift} before starting a node");
-            }
         }
     }
 

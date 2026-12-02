@@ -261,9 +261,10 @@ internal static partial class SqliteHostLifetimeChecks
         await using var db = OpenFoundationDb(path);
         var definitionsToRestore = await db.Database.SqlQueryRaw<string>("""
             SELECT sql AS "Value" FROM main.sqlite_schema
-            WHERE name IN ('kernel_project_root_actor_list', 'kernel_require_root_actor_list')
+            WHERE name IN ('kernel_physical_retirement', 'kernel_job_generation')
             """).ToListAsync(token);
-        Require(definitionsToRestore.Count == 2, "the actor-list projector and its guard are installed");
+        // Since #6350 the writer projects the list, so the drift drops two other installed Instances triggers.
+        Require(definitionsToRestore.Count == 2, "the physical retirement and job generation guards are installed");
 
         drift.Armed = true;
         try
@@ -303,7 +304,7 @@ internal static partial class SqliteHostLifetimeChecks
             if (!Armed) return result;
             Armed = false;
             await using var drop = connection.CreateCommand();
-            drop.CommandText = "DROP TRIGGER kernel_project_root_actor_list; DROP TRIGGER kernel_require_root_actor_list;";
+            drop.CommandText = "DROP TRIGGER kernel_physical_retirement; DROP TRIGGER kernel_job_generation;";
             await drop.ExecuteNonQueryAsync(cancellationToken);
             Changed = true;
             return result;

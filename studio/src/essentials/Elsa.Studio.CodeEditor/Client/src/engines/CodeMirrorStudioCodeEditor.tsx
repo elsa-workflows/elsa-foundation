@@ -101,7 +101,7 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
     const mountedAuthorizationGeneration = authorizationGeneration;
 
     const view = claimCompactView(entry, props.profile, container)
-      ?? new EditorView({ state: entry.state, parent: container });
+      ?? new EditorView({ state: entry.state, parent: container, dispatchTransactions: dispatchRevealingInsertions });
     const handoff = props.fallbackSelection;
     const fallback = handoff?.current;
     if (handoff) handoff.current = null;
@@ -251,6 +251,25 @@ function keepCaretInEditorView(view: EditorView) {
 }
 
 const caretInViewMeasure = {};
+
+/**
+ * A data insertion, or the Redo of one, can leave the caret inside the inserted text, such as before a closing Liquid " }}".
+ * CodeMirror then reveals only the caret, which can leave the end of the insertion clipped in a one-line or narrow
+ * editor. Reveal the whole inserted range, preferring its end, in an update of its own: CodeMirror clips a scroll target
+ * to the document before its transaction, so an appended range cannot be revealed by the transaction that inserts it.
+ * That update carries no change or selection, so it adds no history step and no owner change. A Redo replays a data
+ * insertion when it restores an owner value; Redo of typing keeps CodeMirror's caret scroll.
+ */
+function dispatchRevealingInsertions(transactions: readonly Transaction[], view: EditorView) {
+  view.update(transactions);
+  const last = transactions[transactions.length - 1];
+  if (!last?.docChanged || !(last.isUserEvent("input.insert.data") ||
+      last.isUserEvent("redo") && last.effects.some(effect => effect.is(setOwnerHistoryValue)))) return;
+  const head = view.state.selection.main.head;
+  let inserted: { from: number; to: number } | undefined;
+  last.changes.iterChangedRanges((_fromA, _toA, from, to) => { if (head >= from && head < to) inserted = { from, to }; });
+  if (inserted) view.update([view.state.update({ effects: EditorView.scrollIntoView(EditorSelection.range(inserted.from, inserted.to)) })]);
+}
 
 function claimCompactView(entry: CodeMirrorSessionEntry, profile: StudioCodeEditorEngineProps["profile"], container: HTMLElement) {
   if (profile !== "compact" || !parkedCompactView) return undefined;
@@ -413,12 +432,7 @@ function createEditingController(view: EditorView, entry: CodeMirrorSessionEntry
       if (![selection.anchor, selection.head].every(position => Number.isInteger(position) && position >= 0 && position <= length)) return false;
       view.dispatch({ changes: { from, to, insert: edit.insert }, selection, scrollIntoView: true,
         effects: setOwnerHistoryValue.of(payload), annotations: [isolateHistory.of("full"), Transaction.userEvent.of("input.insert.data")] });
-      // A compact editor is one scrolled line. When the caret lands inside the insertion, such as before a closing
-      // Liquid " }}", reveal the whole insertion, preferring its end, so its tail is not clipped. CodeMirror clips a
-      // scroll target to the document before its transaction, so an appended range needs a transaction of its own.
-      // It carries no change or selection, so it adds no history entry and no owner change.
-      const end = from + edit.insert.length;
-      if (selection.head >= from && selection.head < end) view.dispatch({ effects: EditorView.scrollIntoView(EditorSelection.range(from, end)) });
+      // dispatchRevealingInsertions reveals the whole insertion when the caret lands inside it.
       capturedEdits.delete(edit.expected);
       view.focus();
       return true;

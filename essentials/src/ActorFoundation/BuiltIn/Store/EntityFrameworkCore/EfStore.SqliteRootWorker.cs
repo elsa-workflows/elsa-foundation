@@ -9,10 +9,11 @@ public sealed partial class EfStore
 {
     private void RequireQualifiedRootWriter()
     {
-        if (Engine is null && postgres) return;
         using var db = create();
-        if (Engine is not null || !db.UsesSqliteRootRuntime || !OwnedCommit)
-            throw new NotSupportedException("Qualified checkpoints require PostgreSQL or the owned SQLite root writer.");
+        // A profile whose journal ranges its writer writes has no projection on the EF SaveChanges path.
+        if (Engine is null && postgres && (OwnedCommit || !db.UsesRootSequencedJournal)) return;
+        if (Engine is not null || !(db.UsesSqliteRootRuntime || postgres) || !OwnedCommit)
+            throw new NotSupportedException("Qualified checkpoints require PostgreSQL or the owned SQLite root writer, and the owned writer where it writes the sequenced journal.");
     }
 
     internal WorkerRoots BindSqliteWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
@@ -173,8 +174,9 @@ public sealed partial class EfStore
                 AND "Status" = {(int)checkpoint.Row.Status} AND "FoundationReference" IS NULL
                 AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {pending.Target}))
             """;
-        return await db.Database.ExecuteSqlInterpolatedAsync(UseSqliteRootClock(update), token) == 1 &&
-            (!parked || await VerifyRootParkProjectionAsync(db, checkpoint.Tenant, checkpoint.Reference, revision, checkpoint.Row.Fault!, token)) &&
+        if (await db.Database.ExecuteSqlInterpolatedAsync(UseSqliteRootClock(update), token) != 1) return false;
+        await WriteRootListAsync(db, pending.Target, checkpoint.Header, token);
+        return (!parked || await VerifyRootParkProjectionAsync(db, checkpoint.Tenant, checkpoint.Reference, revision, checkpoint.Row.Fault!, token)) &&
             (checkpoint.ChildEffects is null || await checkpoint.ChildEffects.BindAsync(db, checkpoint.Tenant, token));
     }
 
@@ -265,8 +267,9 @@ public sealed partial class EfStore
                 AND "FoundationTenant" = {turn.Tenant} AND "FoundationReference" = {turn.Reference}
                 AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {actor.Id}))
             """;
-        return await db.Database.ExecuteSqlInterpolatedAsync(UseSqliteRootClock(update), token) == 1 &&
-            (turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, token));
+        if (await db.Database.ExecuteSqlInterpolatedAsync(UseSqliteRootClock(update), token) != 1) return false;
+        await WriteRootListAsync(db, actor.Id, turn.Header, token);
+        return turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, token);
     }
 
     private static async Task<bool> SettleSqliteRootInputsAsync(KernelDb db, string reference, CreationAddress actor,

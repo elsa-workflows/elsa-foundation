@@ -53,6 +53,7 @@ public sealed partial class EfStore
                     PRIMARY KEY ("Tenant", "Reference"));
                 CREATE INDEX "IX_FoundationWorkflowHistory_Chronology"
                     ON "FoundationWorkflowHistory" ("Tenant", "UpdatedAt" DESC, "Reference");
+                /*projector*/
                 CREATE FUNCTION kernel_project_root_workflow_history_v1() RETURNS trigger LANGUAGE plpgsql AS $fn$
                 BEGIN
                     PERFORM 1 FROM "FoundationWorkflowHistoryFormat" WHERE "Singleton" AND "Version" = /*version*/ FOR SHARE;
@@ -83,9 +84,13 @@ public sealed partial class EfStore
                     OLD."FoundationReference" IS DISTINCT FROM NEW."FoundationReference" OR
                     OLD."Revision" IS DISTINCT FROM NEW."Revision"))
                 EXECUTE FUNCTION kernel_project_root_workflow_history_v1();
+                /*end-projector*/
                 INSERT INTO "FoundationWorkflowHistoryFormat" ("Singleton", "Version") VALUES (true, /*version*/);
                 """.Replace("/*version*/", projectionVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-                .Replace("/*first-revision*/", firstRevision, StringComparison.Ordinal), token);
+                .Replace("/*first-revision*/", firstRevision, StringComparison.Ordinal)
+                // Where the writer keeps the history (EfStore.RootListWriter.cs), no trigger projects it.
+                .Pipe(sql => WritesRootList(db) ? System.Text.RegularExpressions.Regex.Replace(sql, @"/\*projector\*/.*?/\*end-projector\*/", "",
+                    System.Text.RegularExpressions.RegexOptions.Singleline) : sql), token);
             if (db.UsesRootTerminalOutput)
                 await db.Database.ExecuteSqlRawAsync(PostgresRootTerminalOutputDefinition, token);
             if (db.UsesRootSequencedJournal)

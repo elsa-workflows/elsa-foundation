@@ -473,7 +473,9 @@ public sealed partial class EfStore
         yield return new("trigger", "kernel_physical_retirement", "Instances", PhysicalRetirement.SqliteRootGuard(db));
         yield return new("trigger", "kernel_job_generation", "Instances", "CREATE TRIGGER " + SqliteGenerationClause);
         foreach (var guard in SqliteFirstRootGuards(db)) yield return guard;
-        foreach (var projector in SqliteRootProjectors()) yield return projector;
+        // Where the writer keeps the list and history (EfStore.RootListWriter.cs), no trigger on Instances projects them.
+        if (!WritesRootList(db))
+            foreach (var projector in SqliteRootProjectors()) yield return projector;
         if (db.UsesAuthoredStandaloneEvents)
         {
             yield return Table(RootAuthoredStandaloneEvents.Host,

@@ -120,6 +120,7 @@ public sealed partial class EfStore
                 SELECT consumed.* FROM consumed JOIN bound ON bound."Id" = consumed."Target"
                 """, Wire)).AsNoTracking().ToListAsync(cancellationToken);
             if (candidates.Count != 1) return false;
+            await WriteRootListAsync(db, Creator.Target.Id, Header, cancellationToken);
             return MatchesCreator(PostgresRootAdmission.DecodeCreator(candidates[0], db.UsesRootChildren)) &&
                 (ChildEffects is null || await ChildEffects.BindAsync(db, Tenant, cancellationToken));
         }

@@ -131,9 +131,10 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(await throughLink.GetAsync(scope, actor, token) is { Header.Fault: ContinuationFault },
                     "an existing read edge remains bound to its original file when its symlink is retargeted");
             }
-            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER kernel_project_root_actor_list", token);
+            // Since #6350 the writer keeps the list; a changed list definition is still refused.
+            await db.Database.ExecuteSqlRawAsync("DROP INDEX \"IX_FoundationActorList_Parked\"", token);
             await ExpectFoundationFailureAsync<StoreFormatException>(() => reads.GetAsync(scope, actor, token).AsTask(),
-                "the point read refuses changed actor projection definitions");
+                "the point read refuses changed actor list definitions");
             await ExpectFoundationFailureAsync<StoreFormatException>(() => reads.InboxAsync(scope, actor, cancellationToken: token).AsTask(),
                 "the inbox read refuses changed store definitions");
             return 0;
