@@ -197,6 +197,11 @@ internal static class SqliteShippedInstallChecks
             UPDATE "Instances" SET "FoundationParkClearing" = 'operation' WHERE "Id" = 'direct'
             """, token), "the Park clearing columns require the paired count and a parked root", CheckConstraint);
 
+        // Both roots are listed before they retire, so the retirement below must remove their rows (the writer's delete).
+        await ProjectRootsAsync();
+        Require(await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS "Value" FROM "FoundationActorList" WHERE "Reference" IN ('atomic', 'parked')
+            """).SingleAsync(token) == 2, "the running and parked roots are listed before they retire");
         foreach (var id in new[] { "atomic", "parked" })
         {
             await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -342,6 +347,7 @@ internal static class SqliteShippedInstallChecks
             """, token);
         Require(await ReadProjectionAsync("projected") is { Status: InstanceStatus.Faulted, ParkAt: 200, ParkFault: "opened", ParkRevision: 2 },
             "the actor list projects Park metadata alongside the changed checkpoint status");
+        await ProjectRootsAsync();
         Require(!await db.Database.SqlQueryRaw<bool>("""
             SELECT EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Reference" IN ('atomic', 'parked')) AS "Value"
             """).SingleAsync(token), "retirement removes the running and parked actor projections");
@@ -491,19 +497,26 @@ internal static class SqliteShippedInstallChecks
             SELECT EXISTS (SELECT 1 FROM "FoundationRootPendingOutcomes") AS "Value"
             """).SingleAsync(token), "successful outcome commits leave no pending rows");
 
-        await using (var write = await db.Database.BeginTransactionAsync(token))
+        // Since #6350 no trigger projects the list, so a checkpoint no longer requires one; the writer projects it.
+
+        async Task<ActorProjection> ReadProjectionAsync(string reference)
         {
-            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER kernel_project_root_actor_list", token);
-            await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
-                UPDATE "Instances" SET "Revision" = 2, "FoundationWriteRevision" = 2 WHERE "Id" = 'other'
-                """, token), "a qualified checkpoint requires the actor projection trigger");
-            await write.RollbackAsync(token);
+            await ProjectRootsAsync();
+            return await db.Database.SqlQuery<ActorProjection>($"""
+                SELECT "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels", "ParkAt", "ParkFault", "ParkRevision"
+                FROM "FoundationActorList" WHERE "Tenant" = 'tenant' AND "Reference" = {reference}
+                """).SingleAsync(token);
         }
 
-        Task<ActorProjection> ReadProjectionAsync(string reference) => db.Database.SqlQuery<ActorProjection>($"""
-            SELECT "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels", "ParkAt", "ParkFault", "ParkRevision"
-            FROM "FoundationActorList" WHERE "Tenant" = 'tenant' AND "Reference" = {reference}
-            """).SingleAsync(token);
+        // Since #6350 the writer projects each root's list and history rows after its checkpoint statement; these fixtures
+        // write checkpoints with raw statements, so the projection runs here, from the rows, before each read.
+        async Task ProjectRootsAsync()
+        {
+            foreach (var id in await db.Database.SqlQueryRaw<string>("""
+                SELECT "Id" AS "Value" FROM "Instances" WHERE "FoundationReference" IS NOT NULL
+                """).ToListAsync(token))
+                await EfStore.WriteRootListAsync(db, id, null, token);
+        }
 
         Task<int> EndParkAsync(string id, long revision, InstanceStatus status) => db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "Instances" SET "Status" = {(int)status}, "Revision" = {revision}, "FoundationWriteRevision" = {revision},
