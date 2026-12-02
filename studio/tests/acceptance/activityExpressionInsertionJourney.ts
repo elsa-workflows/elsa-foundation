@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created, type State } from "./activityDataJourneySupport";
 
 type Parameter = { kind: string; [key: string]: unknown };
@@ -39,6 +39,22 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   const button = () => page.getByRole("button", { name: "Insert data", exact: true });
   const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const content = () => page.locator(".cm-content");
+  // Where the end of an editor's last line sits in its scroller: whether the line overflows it, and whether the end shows.
+  const lineEnd = (editor: Locator) => editor.evaluate(element => {
+    const scroller = element.closest(".cm-scroller")!, box = scroller.getBoundingClientRect(), range = document.createRange();
+    range.selectNodeContents(element.querySelector(".cm-line:last-child")!);
+    const end = range.getBoundingClientRect().right;
+    return { overflows: scroller.scrollWidth > scroller.clientWidth, endVisible: end > box.left && end <= box.right + 0.5 };
+  });
+  // #6387: opened from the compact editor, the chooser sits above or below its source line and never covers it.
+  async function chooserClearOfSourceLine() {
+    await expect.poll(async () => {
+      // The popover box is the dialog panel's parent; the panel itself scrolls inside it and can be taller.
+      const line = await page.locator(".studio-code-editor-compact:has(.wf-expression-insert-data) .cm-editor").boundingBox(),
+        panel = await chooser().locator("xpath=..").boundingBox();
+      return !!line && !!panel && (panel.y + panel.height <= line.y + 0.5 || panel.y >= line.y + line.height - 0.5);
+    }, { message: "Choose data leaves the compact source line visible" }).toBe(true);
+  }
   const value = async () => (await s.stored(created))?.value as Definition;
   const source = async () => { const stored = (await s.stored(created))?.value; return typeof stored === "string" ? stored : (stored as Definition).source; };
   async function settled(expected: string) {
@@ -48,6 +64,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   async function openChooser() {
     await button().press("Enter");
     await expect(chooser().getByRole("option").first()).toBeFocused();
+    if (await button().evaluate(element => !!element.closest(".studio-code-editor-compact"))) await chooserClearOfSourceLine();
   }
   async function noMemberNavigation() {
     await expect(chooser().getByRole("option").first()).toBeVisible();
@@ -114,11 +131,17 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   }, text);
   expect((await value()).parameters.data2).toEqual({ kind: "WorkflowRequest", memberKey: "suffix", path: null });
   const suffixAfter = await s.stored(created);
-  await expect(expanded.locator(".cm-content")).toBeFocused(); await content().press("ControlOrMeta+z");
+  await expect(expanded.locator(".cm-content")).toBeFocused();
+  // Moving the caret, as an author does, records it in history, so Redo restores it inside the insertion (before Liquid's " }}").
+  await content().press("ArrowLeft"); await content().press("ArrowRight"); await content().press("ControlOrMeta+z");
   await expect.poll(() => s.stored(created)).toEqual(suffixBefore);
   await expect(content()).toHaveText((suffixBefore!.value as Definition).source);
   await content().press(mac ? "Meta+Shift+z" : "Control+y");
   await expect.poll(() => s.stored(created)).toEqual(suffixAfter); await expect(content()).toHaveText(text);
+  // #6386: Redo restores the caret inside the insertion and still reveals the insertion's end. At narrow widths the line
+  // overflows the expanded editor, so there the check depends on the scroll.
+  await expect.poll(() => lineEnd(expanded.locator(".cm-content")), { message: "The end of the redone insertion is visible in the expanded editor" })
+    .toMatchObject(page.viewportSize()!.width < 768 ? { overflows: true, endVisible: true } : { endVisible: true });
   await capture(page, info, "expression-expanded");
   await expanded.getByRole("button", { name: "Close Text editor", exact: true }).click();
   await expect(expanded).toHaveCount(0); await expect(page.getByRole("button", { name: "Open expanded Text editor", exact: true })).toBeFocused();
@@ -131,7 +154,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     if (wholeOnly) {
       // Default-off has no member view to capture: this state is the whole variable offered with no way into "a.b".
       await noMemberNavigation(); await expect(payload).toBeVisible();
-      await capture(page, info, "expression-escaped-member");
+      await chooserClearOfSourceLine(); await capture(page, info, "expression-escaped-member");
       await payload.press("Enter"); return;
     }
     await payload.press("Enter");
@@ -142,18 +165,14 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     await expect(empty).toBeEnabled(); await empty.press("Enter");
     await expect(chooser().getByRole("navigation", { name: "Member path", exact: true })).toContainText('""');
     await expect(chooser().getByRole("button", { name: "Use this value", exact: true })).toBeEnabled();
-    await capture(page, info, "expression-escaped-member");
+    await chooserClearOfSourceLine(); await capture(page, info, "expression-escaped-member");
     await chooser().getByRole("button", { name: "Use this value", exact: true }).press("Enter");
   }, text);
-  // #4741: the compact line scrolls the whole insertion into view. Its end, Liquid's " }}" after the caret included,
-  // is not clipped by the scroller or left under the field's syntax and expand buttons.
-  // The line must overflow the field, so the check depends on the scroll and not on a line that fits.
-  await expect.poll(() => content().evaluate(element => {
-    const scroller = element.closest(".cm-scroller")!, box = scroller.getBoundingClientRect(), range = document.createRange();
-    range.selectNodeContents(element.querySelector(".cm-line:last-child")!);
-    const end = range.getBoundingClientRect().right;
-    return { overflows: scroller.scrollWidth > scroller.clientWidth, endVisible: end > box.left && end <= box.right + 0.5 };
-  }), { message: "The end of the inserted text is visible in the overflowing compact editor" }).toEqual({ overflows: true, endVisible: true });
+  // #4741: the compact line reveals the end of the insertion, Liquid's " }}" after the caret included. It is not clipped
+  // by the scroller or left under the field's syntax and expand buttons. The line must overflow the field, so the check
+  // depends on the scroll and not on a line that fits.
+  await expect.poll(() => lineEnd(content()), { message: "The end of the inserted text is visible in the overflowing compact editor" })
+    .toEqual({ overflows: true, endVisible: true });
   if (wholeOnly) { await page.keyboard.insertText('["a.b"][""]'); text += '["a.b"][""]'; await settled(text); }
   expect((await value()).parameters.escapedPayload).toEqual({ kind: "Variable", declaringScopeNodeId: "workflow", variableKey: "escaped-payload" });
   expect(Object.keys((await value()).parameters)).toEqual(["data", "data2", "escapedPayload"]);
