@@ -20,7 +20,8 @@ function initial(definitionId = "definition-a"): WorkflowDraft {
 let doc: WorkflowDocumentApi, history: ReturnType<typeof useDraftHistory>, clipboard: ReturnType<typeof useActivityClipboard>;
 let root: Root, container: HTMLDivElement, editCount: number, status: string;
 let disable: (value: boolean) => void;
-// The copy origin is page-level state, so every test gets a fresh hook module; a fresh import also stands in for a full page load.
+// The copy origin is page-level state, so every test gets a fresh hook module; a fresh import also stands in for a full
+// page load or another tab of the same browser, which shares localStorage.
 let useClipboard: typeof useActivityClipboard;
 async function freshClipboardModule() { vi.resetModules(); useClipboard = (await import("../workflow-editor/useActivityClipboard")).useActivityClipboard; }
 function remount() { flushSync(() => root.unmount()); root = createRoot(container); flushSync(() => root.render(<Probe />)); }
@@ -37,7 +38,7 @@ function nodes() { return doc.state.draft!.state.rootActivity!.structure!.payloa
 function load(draft: WorkflowDraft) { flushSync(() => { history.resetHistory(draft); doc.loadDraft(draft); }); }
 beforeEach(async () => {
   await freshClipboardModule();
-  editCount = 0; status = ""; sessionStorage.clear(); container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+  editCount = 0; status = ""; localStorage.clear(); container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   flushSync(() => root.render(<Probe />)); load(initial());
 });
 afterEach(() => { flushSync(() => root.unmount()); container.remove(); });
@@ -82,9 +83,23 @@ describe("actual resource-local clipboard and history", () => {
     expect(status).toBe("Can't paste activities from another workflow yet.");
   });
 
-  it("explains a refused paste after a full page load in the same tab", async () => {
+  it("explains a refused paste after a full page load, or in a tab opened after the copy", async () => {
     expect(clipboard.copy()).toBe(true);
     await freshClipboardModule(); remount(); load(initial("definition-d"));
+    expect(clipboard.paste()).toBe(false);
+    expect(editCount).toBe(0);
+    expect(status).toBe("Can't paste activities from another workflow yet.");
+  });
+
+  it("reports a newer copy made in another tab over this tab's own older copy", async () => {
+    remount(); load(initial("definition-b"));
+    expect(clipboard.copy()).toBe(true);
+    const thisTab = useClipboard;
+    // Another tab of the same browser copies later, in another workflow.
+    await freshClipboardModule(); remount(); load(initial("definition-a"));
+    expect(clipboard.copy()).toBe(true);
+    // Back in this tab, the editor reopens on its own workflow, where its snapshot is gone.
+    useClipboard = thisTab; remount(); load(initial("definition-b")); status = "";
     expect(clipboard.paste()).toBe(false);
     expect(editCount).toBe(0);
     expect(status).toBe("Can't paste activities from another workflow yet.");
@@ -121,7 +136,7 @@ describe("actual resource-local clipboard and history", () => {
   it("ignores an unreadable or malformed stored origin after a full page load", async () => {
     for (const stored of ["{not json", JSON.stringify({ definitionId: "definition-a" }),
       JSON.stringify({ resourceKind: "workflow", definitionId: "definition-a", count: "2" })]) {
-      sessionStorage.setItem("elsa.studio.activityClipboard.copyOrigin", stored);
+      localStorage.setItem("elsa.studio.activityClipboard.copyOrigin", stored);
       await freshClipboardModule(); remount(); load(initial("definition-b"));
       expect(clipboard.paste()).toBe(false);
       expect(status, stored).toBe("");

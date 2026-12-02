@@ -411,6 +411,27 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         }
         await page.setViewportSize(viewport);
       }
+      // A tab opened after the copy explains the same refusal: the tabs of one browser share where the last copy came
+      // from (#6382). The new tab shares this page's sign-in and storage, and starts with an empty session.
+      const otherTab = await page.context().newPage();
+      try {
+        await otherTab.setViewportSize(viewport);
+        await otherTab.goto(page.url());
+        const otherConsumer = otherTab.locator('.wf-sequence-step[data-id="consumer"],.wf-canvas .react-flow__node[data-id="consumer"]').first();
+        await expect(otherConsumer).toBeAttached();
+        if (viewport.width <= 600) for (const name of ["Collapse inspector panel", "Collapse activities panel"]) {
+          const collapse = otherTab.getByRole("button", { name, exact: true });
+          if (await collapse.isVisible()) await collapse.click();
+        }
+        await otherConsumer.press("ControlOrMeta+v");
+        const otherRefusal = otherTab.locator(".wf-editor-save-status[role=status]");
+        await expect(otherRefusal).toHaveText("Can't paste an activity from another workflow yet.");
+        await expect(otherRefusal).toHaveAttribute("data-attention", "true");
+        expect((await s.saved(destination)).state).toEqual(before);
+        await capture(otherTab, info, "foreign-resource-refusal-new-tab");
+      } finally {
+        await otherTab.close();
+      }
     } else {
       await expect(page.locator(".wf-data-reference-problem")).toContainText("Replace it or clear it");
       const snapshot = () => JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),

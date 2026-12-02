@@ -25,29 +25,30 @@ interface ActivityClipboardParams {
 }
 
 // Studio mounts a fresh editor for each workflow, so the snapshot itself never leaves the resource it was copied
-// from. Only where the last copy came from outlives the editor (in this tab, across navigation and reloads), so a
-// paste elsewhere can say why nothing happened. Cross-resource transfer is deferred to spec tasks T034/T035.
+// from. Only where the last copy came from outlives the editor, shared by every tab of this browser (across navigation,
+// reloads and tabs opened later), so a paste elsewhere can say why nothing happened. A record counts until a newer copy
+// replaces it: its message stays true however old it is, and an expiry would bring the silent paste back. Cross-resource
+// transfer is deferred to spec tasks T034/T035.
 interface CopyOrigin { resourceKind: ActivityReferenceResourceKind; definitionId: string; count: number }
 const copyOriginKey = "elsa.studio.activityClipboard.copyOrigin";
 let copyOriginInMemory: CopyOrigin | null = null;
 
 function rememberCopyOrigin(origin: CopyOrigin) {
   copyOriginInMemory = origin;
-  try { sessionStorage.setItem(copyOriginKey, JSON.stringify(origin)); } catch {
-    // Storage is optional; memory still covers this page. Drop an older origin so a reload cannot report it.
-    try { sessionStorage.removeItem(copyOriginKey); } catch { /* Storage is unavailable. */ }
+  try { localStorage.setItem(copyOriginKey, JSON.stringify(origin)); } catch {
+    // Storage is optional; memory still covers this page. Drop an older record so no tab can report it.
+    try { localStorage.removeItem(copyOriginKey); } catch { /* Storage is unavailable. */ }
   }
 }
 
 function readCopyOrigin(): CopyOrigin | null {
-  // Memory is the latest copy on this page; storage only matters after a full page load.
-  if (copyOriginInMemory) return copyOriginInMemory;
+  // The shared record is the latest copy in any tab; memory covers this page when storage is unavailable.
   try {
-    const stored = JSON.parse(sessionStorage.getItem(copyOriginKey) ?? "null") as Partial<CopyOrigin> | null;
+    const stored = JSON.parse(localStorage.getItem(copyOriginKey) ?? "null") as Partial<CopyOrigin> | null;
     if (stored && typeof stored.definitionId === "string" && typeof stored.resourceKind === "string" && typeof stored.count === "number")
       return stored as CopyOrigin;
   } catch { /* Storage is unavailable or unreadable. */ }
-  return null;
+  return copyOriginInMemory;
 }
 
 function refusedPasteStatus(count: number) {
