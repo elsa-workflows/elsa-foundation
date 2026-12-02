@@ -140,6 +140,26 @@ public sealed class BlockedDependentFindingsTests
             component => component.GetProperty("name").GetString() == Name("acme-refused"));
     }
 
+    [Fact]
+    public async Task A_built_in_Delay_converts_and_publishes()
+    {
+        // #6308: the CLI composes the module that provides Delay, so it never fails on catalog availability.
+        using var host = new TestHostFolder();
+        var delay = """
+            {
+              "id": "Wait", "nodeId": "Workflow1:Wait", "name": "Wait", "type": "Elsa.Delay", "version": 1,
+              "timeSpan": { "typeName": "TimeSpan", "expression": { "type": "Literal", "value": "00:00:01" } }
+            }
+            """;
+        var export = Export(host, ("waiter.json", Definition("acme-waiter", reusable: false, [delay])));
+
+        using var report = await InventoryAsync(host, export);
+
+        var waiter = Definitions(report.RootElement)["acme-waiter"];
+        Assert.DoesNotContain(Findings(waiter), finding => finding.Code == "ELS3-ACTIVITY-VERSION-UNAVAILABLE");
+        Assert.True(waiter.GetProperty("published").GetBoolean(), waiter.GetRawText());
+    }
+
     private static void AssertEachFindingOnce(JsonElement root, params (string Component, string DefinitionId)[] expected)
     {
         var components = root.GetProperty("components").EnumerateArray()
