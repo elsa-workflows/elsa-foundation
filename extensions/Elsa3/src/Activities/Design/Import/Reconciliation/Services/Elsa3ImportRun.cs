@@ -213,7 +213,7 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         // A start never takes back a slot: a superseded version the slot still serves stays published, and is reported as
         // such, with a warning to retire it if it should no longer run. Once retired, it is reported superseded.
         var logger = services.GetService<ILogger<Elsa3ImportRun>>();
-        foreach (var kept in await KeptLiveAsync(publisher, workflows, supersededByReusable, logger, cancellationToken))
+        foreach (var kept in await KeptLiveAsync(publisher, NewestReusableByDefinition(plan), workflows, supersededByReusable, logger, cancellationToken))
         {
             supersededByReusable.Remove(kept.SourceVersionId);
             outcomes[kept.SourceVersionId] = new(WorkflowPublicationStatus.AlreadyPublished);
@@ -388,11 +388,7 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
     {
         var itemsById = plan.Items.GroupBy(item => item.SourceVersionId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var newestReusable = plan.Items
-            .GroupBy(item => item.SourceDefinitionId, StringComparer.Ordinal)
-            .Select(group => group.OrderByDescending(item => item.SourceVersion).ThenByDescending(item => item.SourceVersionId, StringComparer.Ordinal).First())
-            .Where(item => item.IsReusable)
-            .ToDictionary(item => item.SourceDefinitionId, StringComparer.Ordinal);
+        var newestReusable = NewestReusableByDefinition(plan);
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var workflow in workflows)
         {
@@ -405,39 +401,58 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         return result;
     }
 
-    /// <summary>Per definition, the superseded version its slot serves now, if any.</summary>
+    /// <summary>Each Elsa 3 definition whose newest plan version is usable as an activity, with that version.</summary>
+    private static Dictionary<string, ReusableActivityImportItem> NewestReusableByDefinition(ReusableActivityImportPlan plan) =>
+        plan.Items
+            .GroupBy(item => item.SourceDefinitionId, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(item => item.SourceVersion).ThenByDescending(item => item.SourceVersionId, StringComparer.Ordinal).First())
+            .Where(item => item.IsReusable)
+            .ToDictionary(item => item.SourceDefinitionId, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Per definition whose newest plan version is usable as an activity, the superseded version of this start its slot
+    /// serves now, if any. When the slot serves a version this start did not import (an earlier converter revision, a
+    /// version left out this start, or an operator's own), it warns here, since no version of this start stands for it.
+    /// Only the slot the default publication policy names is read; a side-by-side or explicit slot is not checked.
+    /// </summary>
     private static async Task<IReadOnlyList<ReusableActivityImportedWorkflowVersion>> KeptLiveAsync(
         ImportedWorkflowPublisher publisher,
+        IReadOnlyDictionary<string, ReusableActivityImportItem> newestReusable,
         IReadOnlyList<ReusableActivityImportedWorkflowVersion> workflows,
         IReadOnlyDictionary<string, string> superseded,
         ILogger? logger,
         CancellationToken cancellationToken)
     {
         var kept = new List<ReusableActivityImportedWorkflowVersion>();
-        foreach (var definition in workflows.Where(workflow => superseded.ContainsKey(workflow.SourceVersionId))
-                     .GroupBy(workflow => workflow.WorkflowDefinitionId, StringComparer.Ordinal))
+        foreach (var (definitionId, reusable) in newestReusable.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
-            foreach (var version in definition.OrderByDescending(workflow => Elsa.Primitives.Versioning.SemVer.ToSortKey(workflow.Version), StringComparer.Ordinal))
+            var definition = workflows.Where(workflow => StringComparer.Ordinal.Equals(workflow.WorkflowDefinitionId, definitionId)).ToArray();
+            string? served;
+            try
             {
-                bool served;
-                try
-                {
-                    served = await publisher.IsServedAsync(version, cancellationToken);
-                }
-                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-                {
-                    // A transient read failure must not fail the start; the next start checks again.
-                    logger?.LogWarning(exception,
-                        "Could not read whether the slot of Elsa 3 workflow '{DefinitionId}' still serves version {Version}; this start reports it superseded and the next start checks again.",
-                        version.WorkflowDefinitionId, version.Version);
-                    continue;
-                }
-
-                if (!served)
-                    continue;
-                kept.Add(version);
-                break;
+                // The version only resolves the slot's publication policy; the Elsa 4 workflow id is the Elsa 3 definition id.
+                served = await publisher.ServedVersionIdAsync(definitionId, reusable.SourceVersionId, cancellationToken);
             }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // A transient read failure must not fail the start; the next start checks again.
+                logger?.LogWarning(exception,
+                    "Could not read what the slot of Elsa 3 workflow '{DefinitionId}' serves; this start reports its versions superseded and the next start checks again.",
+                    definitionId);
+                continue;
+            }
+
+            if (served is null)
+                continue;
+            var match = definition.FirstOrDefault(workflow => StringComparer.Ordinal.Equals(workflow.WorkflowVersionId, served));
+            if (match is not null && !superseded.ContainsKey(match.SourceVersionId))
+                continue; // A version this start published as the definition's live workflow.
+            if (match is not null)
+                kept.Add(match);
+            else
+                logger?.LogWarning(
+                    "Elsa 3 workflow '{DefinitionId}' is usable as an activity in its newest version, but its slot still serves workflow version '{ServedVersionId}', which is not among the workflow versions this start imported or published: a start never takes back a slot. Retire that publication if it should no longer run.",
+                    definitionId, served);
         }
 
         return kept;

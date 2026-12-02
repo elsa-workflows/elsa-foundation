@@ -89,6 +89,34 @@ public sealed class ReusableSupersedesWorkflowTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_served_version_this_start_did_not_import_still_gets_the_warning()
+    {
+        // Start 1 publishes v1. The folder then holds only v2, usable as an activity (removing a file removes nothing),
+        // so this start imports no workflow version of script-done, yet its slot still serves v1.
+        WriteVersions(includeReusableV2: false);
+        var host = await Elsa3ImportHost.StartAsync(reconcileFolder: _folder.FullName);
+        try
+        {
+            var v2 = JsonNode.Parse(Elsa3ImportHost.Collection("script-done"))!.AsArray().Single()!.DeepClone();
+            v2["id"] = "script-done-v2";
+            v2["version"] = 2;
+            v2["options"] = new JsonObject { ["usableAsActivity"] = true };
+            File.WriteAllText(Path.Join(_folder.FullName, "script-done.json"), new JsonArray(v2).ToJsonString());
+            host = await host.RestartAsync(_folder.FullName);
+
+            Assert.NotNull(await host.ActivePublicationAsync("script-done"));
+            Assert.Contains(host.Warnings.Entries, entry =>
+                entry.StartsWith("Warning", StringComparison.Ordinal) &&
+                entry.Contains("serves workflow version 'script-done-v1'", StringComparison.Ordinal) &&
+                entry.Contains("a start never takes back a slot", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await host.DisposeAsync();
+        }
+    }
+
     /// <summary>Writes script-done v1, a regular workflow, and with <paramref name="includeReusableV2"/> a v2 usable as an activity.</summary>
     private void WriteVersions(bool includeReusableV2)
     {

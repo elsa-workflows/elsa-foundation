@@ -161,20 +161,20 @@ internal sealed class ImportedWorkflowPublisher(
     }
 
     /// <summary>
-    /// Whether the version's target slot serves it now (an earlier start, or an operator, published it and nothing has
-    /// replaced or retired it). A start never takes back a slot, so such a version stays live even when a newer source
-    /// version supersedes it; a retired one is not live.
+    /// The workflow version id the definition's target slot serves now, whichever import or operator published it;
+    /// <c>null</c> when the slot serves nothing (never published, or retired). A start never takes back a slot, so a
+    /// served version stays live even when a newer source version supersedes it. <paramref name="versionId"/> only
+    /// resolves the slot's publication policy.
     /// </summary>
-    public async Task<bool> IsServedAsync(ReusableActivityImportedWorkflowVersion version, CancellationToken cancellationToken)
+    public async Task<string?> ServedVersionIdAsync(string definitionId, string versionId, CancellationToken cancellationToken)
     {
-        var slot = await FindTargetSlotAsync(version.WorkflowDefinitionId, version.WorkflowVersionId, cancellationToken);
+        var slot = await FindTargetSlotAsync(definitionId, versionId, cancellationToken);
         if (slot?.ActiveActivationId is not { } active)
-            return false;
+            return null;
         var records = await recordStore.ListBySlotAsync(slot.SlotId, cancellationToken);
-        return records.Any(record =>
-            StringComparer.Ordinal.Equals(record.WorkflowDefinitionVersionId, version.WorkflowVersionId) &&
+        return records.FirstOrDefault(record =>
             StringComparer.Ordinal.Equals(record.PublicationId, active) &&
-            record.Status != PublicationStatus.Failed);
+            record.Status != PublicationStatus.Failed)?.WorkflowDefinitionVersionId;
     }
 
     private async Task<bool> PublishedByAnotherNodeAsync(ReusableActivityImportedWorkflowVersion version, CancellationToken cancellationToken)
