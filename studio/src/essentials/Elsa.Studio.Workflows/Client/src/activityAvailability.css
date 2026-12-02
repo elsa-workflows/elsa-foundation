@@ -153,6 +153,8 @@
 .availability-mode button {
   display: flex;
   align-items: flex-start;
+  /* Content starts at the card's edge, so stacked cards line up. */
+  justify-content: flex-start;
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--wf-border);
@@ -274,7 +276,8 @@
 }
 
 .availability-search {
-  flex: 1 1 140px;
+  /* Wide enough for a typed name beside the clear button; at phone width it takes its own line. */
+  flex: 1 1 200px;
   max-width: 260px;
   min-width: 0;
 }
@@ -401,8 +404,9 @@
   box-shadow: inset 2px 0 0 var(--wf-accent);
 }
 
-.availability-activity-row.disabled {
-  opacity: 0.72;
+/* A locked row dims its icon only: its name, type key and the reason it is unavailable stay fully legible. */
+.availability-activity-row.disabled .wf-activity-icon {
+  opacity: 0.6;
 }
 
 /* The icon + text block is the click target that opens the details inspector. */
@@ -641,14 +645,21 @@
   }
 }
 
+/* Stacked: the page scrolls, the list keeps its own scroll at a usable height, and details follow it whole. A small
+   scroll box inside the scrolling page cut rows and details short (#6407). */
 @media (max-width: 960px) {
+  .availability-section-grow {
+    flex: 0 0 auto;
+  }
+
   .availability-activity-browser {
+    flex: 0 0 auto;
     flex-direction: column;
-    overflow-y: auto;
   }
 
   .availability-activity-list {
-    flex: 1 0 220px;
+    flex: 0 0 auto;
+    max-height: min(65dvh, 560px);
   }
 
   .availability-details {
