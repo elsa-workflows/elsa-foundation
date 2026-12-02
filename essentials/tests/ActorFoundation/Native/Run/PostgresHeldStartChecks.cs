@@ -103,6 +103,9 @@ internal static class PostgresHeldStartChecks
             }
             Require(await starts.StartAsync(operation, spec, stop) is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } replay } &&
                     replay == oneWayOffer.Actor && offers.Count == 1, "one-way duplicate returns its exact durable receipt without repinning");
+            Require(await starts.StartAsync(operation, spec with { TypeData = spec.TypeData + "-changed" }, stop) is
+                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict, Actor: null } && offers.Count == 1,
+                "a one-way repeat that would start something else is a conflict, never the first birth");
             behavior = 1;
             Require(await starts.StartAsync("one-way-denied", spec, stop) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch, Actor: null } &&

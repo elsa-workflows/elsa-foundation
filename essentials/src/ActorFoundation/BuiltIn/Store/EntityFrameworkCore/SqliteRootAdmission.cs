@@ -216,6 +216,11 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             return birth is null ? null : await EfStore.ReadRetainedRootResponseAsync(db, birth, key, ct);
         }, token, readOnly: true);
 
+    internal Task<string?> ReadRootBirthFingerprintAsync(string tenant, string reference, CancellationToken token) =>
+        InAdmissionTransactionAsync((db, ct) => db.Database.SqlQuery<string>($"""
+            SELECT "Fingerprint" AS "Value" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
+            """).SingleOrDefaultAsync(ct), token, readOnly: true);
+
     internal Task<bool> HasAcceptedPreparedStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
         CancellationToken token) =>
         InAdmissionTransactionAsync(async (db, ct) =>
