@@ -82,6 +82,40 @@ public sealed class MigrationCompositionTests
     }
 
     [Fact]
+    public async Task Every_catalog_activity_the_built_in_map_targets_has_a_version_in_the_composed_catalog()
+    {
+        // #6308: a built-in Elsa 3 activity must never fail on catalog availability, since the user cannot add a module.
+        using var host = new TestHostFolder();
+
+        var (composition, refusal) = await MigrationComposition.ComposeAsync(MigrationCommand.Inventory, host.Wiring, CancellationToken.None);
+
+        Assert.Null(refusal);
+        await using (composition!)
+        {
+            await using var scope = composition.Shell.BeginScope();
+            var map = scope.ServiceProvider.GetRequiredService<Elsa3.Mapping.ActivityMap.IElsa3ActivityMap>();
+            var catalog = scope.ServiceProvider.GetRequiredService<Elsa.Activities.Design.Core.Contracts.IActivityDefinitionLookup>();
+            var missing = new List<string>();
+            foreach (var typeKey in map.Entries.Select(entry => entry.Target).OfType<Elsa3.Mapping.ActivityMap.Elsa3ActivityTarget.CatalogActivity>()
+                         .Select(target => target.ActivityTypeKey).Distinct(StringComparer.Ordinal))
+            {
+                try
+                {
+                    var definition = await catalog.GetDefinition(typeKey);
+                    if (!(await catalog.ListVersions(definition.Id)).Any())
+                        missing.Add(typeKey);
+                }
+                catch (Exception)
+                {
+                    missing.Add(typeKey);
+                }
+            }
+
+            Assert.True(missing.Count == 0, "No catalog version for: " + string.Join(", ", missing));
+        }
+    }
+
+    [Fact]
     public async Task Inventory_ignores_the_local_sources_that_assess_applies()
     {
         using var host = new TestHostFolder();

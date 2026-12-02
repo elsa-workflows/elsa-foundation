@@ -226,7 +226,7 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string HttpResponseJsonVariant = "ELS3-BEHAVIOUR-HTTP-RESPONSE-JSON-VARIANT";
 
-    /// <summary>A connection Elsa 3 never follows (leaving Complete, End or Break, or a FlowFork port outside its branches) is removed.</summary>
+    /// <summary>A connection Elsa 3 never follows (leaving Complete, End or Break, a FlowFork port outside its branches, or a port that differs only in letter case from an Elsa 3 outcome the activity map names or a FlowSwitch case label) is removed.</summary>
     public const string DeadConnectionRemoved = "ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED";
 
     /// <summary>

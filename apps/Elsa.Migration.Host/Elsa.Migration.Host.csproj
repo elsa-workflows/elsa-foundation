@@ -30,6 +30,7 @@
   <ItemGroup>
     <!-- Activities -->
     <ProjectReference Include="../../essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="../../essentials/src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj" />
     <ProjectReference Include="../../essentials/src/Activities/Design/Api/Elsa.Activities.Design.Api.csproj" />
     <ProjectReference Include="../../essentials/src/Activities/Design/Persistence/EntityFrameworkCore/Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../essentials/src/Activities/Design/Reconciliation/Clr/Elsa.Activities.Design.Reconciliation.Clr.csproj" />
