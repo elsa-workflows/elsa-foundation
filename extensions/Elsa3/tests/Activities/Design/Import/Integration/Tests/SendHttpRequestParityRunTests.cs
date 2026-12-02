@@ -104,14 +104,16 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Empty(receiver.Requests);
     }
 
-    [Fact]
-    public async Task Computed_empty_String_content_sends_an_empty_body_with_its_content_type()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Empty_content_sends_an_empty_body_with_its_content_type(bool literal)
     {
         await using var receiver = await Receiver.Start();
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var call = Call(receiver.Url + "/plain", "POST");
         call["contentType"] = Literal("application/json");
-        call["content"] = Script("String", "return '';");
+        call["content"] = literal ? Literal("") : Script("String", "return '';");
 
         Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
 

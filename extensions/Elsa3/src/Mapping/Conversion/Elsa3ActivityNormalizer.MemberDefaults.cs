@@ -154,10 +154,9 @@ internal sealed partial class Elsa3ActivityNormalizer
                         "Set StatusCode to an explicit compatible positive status in the Elsa 3 workflow.");
                 return true;
             case Elsa3ValueContract.HttpRequestContent:
-                // Spec 1250: Elsa 3 sent no body without a content type; empty text alone would now be sent, so it is null.
-                fitted = literal && text == string.Empty && !HasContentType(context)
-                    ? Elsa3TypedValues.CreateLiteral("String", (JsonNode?)null)
-                    : literal ? value : CheckHttpRequestContent(context, property, value);
+                // Literal content (empty included) is carried; without a content type the ContentType rule refuses it,
+                // because Elsa 3 sent no body there and Elsa 4 would send the bound Content.
+                fitted = literal ? value : CheckHttpRequestContent(context, property, value);
                 return true;
             default:
                 return false;
@@ -176,13 +175,8 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// <summary>Media types Elsa 3.6.3's XML writer handles (<c>XmlContentFactory</c>): a string as is, anything else <c>XmlSerializer</c> output.</summary>
     private static readonly string[] Elsa3XmlMediaTypes = ["application/xml", "text/xml", "application/soap+xml"];
 
-    private static bool HasContentType(Elsa3RewriteContext context) =>
-        context.Activity.AdditionalProperties.Any(p => StringComparer.OrdinalIgnoreCase.Equals(p.Key, "ContentType") &&
-            p.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) &&
-            !IsDefaultedInput(p.Value) && !IsLiteralNullInput(p.Value));
-
     /// <summary>The Elsa 3.6.3 writer a literal content type selects (<c>SendHttpRequestBase.SelectContentWriter</c>).</summary>
-    private enum Elsa3ContentWriter { Json, Text, Xml, Form, Binary }
+    private enum Elsa3ContentWriter { Json, Text, Xml, Form }
 
     /// <summary>
     /// Spec 1250 FR-009 … FR-013: computed Send HTTP Request content. Elsa 3 sent a body whenever Content was not null
@@ -193,8 +187,8 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// (<c>content as string ?? JsonSerializer.Serialize(content)</c>). So a Liquid template (always text), a static Object
     /// value (its authored text, which Elsa 3 did not parse for an <c>object</c> input) and a String variable convert as they
     /// are; a JavaScript value converts for the JSON writer as a script returning the same text, and for the text and XML
-    /// writers as a script that sends a string and faults at run time on any other value. The form and binary writers, a
-    /// computed content type and a variable that may hold a non-string are refused, each with its own guidance.
+    /// writers as a script that sends a string and faults at run time on any other value. The form writer, a computed
+    /// content type and a variable that may hold a non-string are refused, each with its own guidance.
     /// </summary>
     private static JsonElement? CheckHttpRequestContent(Elsa3RewriteContext context, string property, JsonElement value)
     {
@@ -227,9 +221,6 @@ internal sealed partial class Elsa3ActivityNormalizer
         if (writer == Elsa3ContentWriter.Form)
             return Outside("is computed with a form content type; Elsa 3 built form fields from an object and faulted on text, and Elsa 4 sends text as it is",
                 "Rebuild the request after conversion: compute the form body as text, for example 'sku=' + encodeURIComponent(sku) + '&qty=2', and keep the content type.");
-        if (writer == Elsa3ContentWriter.Binary)
-            return Outside("is computed with content type application/octet-stream, which Elsa 3 sent as bytes; Elsa 4's Send HTTP Request sends text only",
-                "Redesign the step, for example upload the content through a connector, before converting.");
 
         if (TryGetObjectExpression(value, out var text))
             return string.IsNullOrWhiteSpace(text)
@@ -278,14 +269,16 @@ internal sealed partial class Elsa3ActivityNormalizer
     private static string NodeName(Elsa3RewriteContext context) =>
         string.IsNullOrWhiteSpace(context.Activity.Name) ? context.Activity.Id : context.Activity.Name!;
 
-    /// <summary>Elsa 3.6.3 parsed the content type and matched its media type exactly against each writer's list.</summary>
+    /// <summary>
+    /// Elsa 3.6.3 parsed the content type and matched its media type exactly against each registered writer's list. Its
+    /// host registers the text, JSON, XML and form writers only (<c>HttpFeature.cs</c> lines 187-190): the binary writer is
+    /// never registered, so <c>application/octet-stream</c>, like any unlisted type, went through the JSON fallback.
+    /// </summary>
     private static Elsa3ContentWriter Writer(string mediaTypeText)
     {
         var mediaType = mediaTypeText.Split(';', 2)[0].Trim();
         if (mediaType == "application/x-www-form-urlencoded")
             return Elsa3ContentWriter.Form;
-        if (mediaType == "application/octet-stream")
-            return Elsa3ContentWriter.Binary;
         if (Elsa3TextMediaTypes.Contains(mediaType, StringComparer.Ordinal))
             return Elsa3ContentWriter.Text;
         return Elsa3XmlMediaTypes.Contains(mediaType, StringComparer.Ordinal) ? Elsa3ContentWriter.Xml : Elsa3ContentWriter.Json;

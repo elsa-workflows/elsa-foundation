@@ -42,7 +42,7 @@ public sealed class Elsa3SendHttpRequestParityTests
         var source = Source(Input(Call(result), "RequestHeaders"));
         Assert.Contains("X-Acme-Tenant", source);
         // Elsa 3 read a JSON map from a string result.
-        Assert.Contains("typeof $elsa3HeaderMap === 'string' ? JSON.parse($elsa3HeaderMap) : $elsa3HeaderMap", source);
+        Assert.Contains("JSON.parse($elsa3HeaderMap)", source);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == "VF-IMP-008");
     }
 
@@ -59,17 +59,22 @@ public sealed class Elsa3SendHttpRequestParityTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Empty_literal_content_without_a_content_type_never_sends_an_empty_body(bool literalNullContentType)
+    public async Task Empty_literal_content_without_a_content_type_is_refused_at_the_content_type(bool literalNullContentType)
     {
-        // Elsa 3 sent no body without a content type: the conversion either sends none or refuses, never an empty body.
+        // Elsa 3 sent no body without a content type; Elsa 4 would send the empty body, so the conversion refuses.
         var result = literalNullContentType
             ? await ConvertAsync(("content", Literal("")), ("contentType", JsonDocument.Parse("""{"typeName":"String","expression":{"type":"Literal","value":null}}""").RootElement.Clone()))
             : await ConvertAsync(("content", Literal("")));
 
-        if (result.Succeeded)
-            Assert.Null(Call(result).Inputs.SingleOrDefault(input => input.ReferenceKey == "Content")?.Value.Value);
-        else
-            Assert.Contains(result.Diagnostics, d => d.IsError && d.Path!.EndsWith(".contentType", StringComparison.Ordinal));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, d => d.IsError && d.Path!.EndsWith(".contentType", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_blank_header_script_result_is_no_headers()
+    {
+        // Elsa 3 converted a blank string to null: no headers. JSON.parse('') would fault.
+        Assert.Contains("$elsa3HeaderMap.trim() === '' ? {} : JSON.parse($elsa3HeaderMap)", Elsa3ActivityNormalizer.HeaderMapScript("return '';"));
     }
 
     [Fact]
@@ -242,6 +247,8 @@ public sealed class Elsa3SendHttpRequestParityTests
     [InlineData("application/vnd.acme")]
     // Elsa 3 matched writers by exact media type, so a differently cased text type fell back to the JSON writer.
     [InlineData("Text/Plain")]
+    // Elsa 3.6.3 never registers its binary writer, so octet-stream went through the JSON fallback too.
+    [InlineData("application/octet-stream")]
     public async Task Object_script_content_with_a_JSON_writer_type_is_sent_as_JSON_text(string contentType)
     {
         var result = await ConvertAsync(("content", Expression("JavaScript", "return { sku: 'ACME-1', qty: 2 };", "Object")), ("contentType", Literal(contentType)));
@@ -267,8 +274,7 @@ public sealed class Elsa3SendHttpRequestParityTests
 
     [Theory]
     [InlineData("application/x-www-form-urlencoded", "encodeURIComponent")]
-    [InlineData("application/octet-stream", "sends text only")]
-    public async Task Script_content_for_the_form_or_binary_writer_is_refused_with_its_guidance(string contentType, string guidance)
+    public async Task Script_content_for_the_form_writer_is_refused_with_its_guidance(string contentType, string guidance)
     {
         var result = await ConvertAsync(("content", Expression("JavaScript", "return { sku: 'ACME-1' };", "Object")), ("contentType", Literal(contentType)));
 

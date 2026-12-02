@@ -20,7 +20,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `VersionUnavailable` | `ELS3-ACTIVITY-VERSION-UNAVAILABLE` | the target key has no valid-SemVer version in the catalog | FR-008 |
 | `StructureUnreadable` | `ELS3-ACTIVITY-STRUCTURE-UNREADABLE` | the target version is in the catalog, but its structure facet cannot be read (added in review) | FR-008 |
 | `UnknownMember` | `ELS3-ACTIVITY-UNKNOWN-MEMBER` | a property neither in the map nor a declared Elsa 4 member | FR-010 |
-| `MemberSemanticsChanged` | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | captured `SendHttpRequest.ParsedContent` into a workflow variable neither Object nor String (spec 1250) | FR-004 |
+| `MemberSemanticsChanged` | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | captured `SendHttpRequest.ParsedContent` into a workflow variable neither Object nor String, or into anything that is not a workflow variable (spec 1250) | FR-004 |
 | `HttpAuthorizationLiteral` | `ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL` | SendHttpRequest.Authorization holds a literal credential, not carried forward (spec 1250 FR-006) | FR-004 |
 | `ValueOutsideContract` | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | R5 value does not provably fit (non-literal where literal-only, non-string, non-JSON, literal credential) | FR-004 |
 | `OutputNotRepresentable` | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | R4 output captured and no exact projection exists | FR-004 |

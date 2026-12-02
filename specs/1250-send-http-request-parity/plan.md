@@ -36,11 +36,13 @@ untyped variable), and narrow two warnings.
 ### Part 1 — headers and authorization (FR-002 … FR-007)
 
 - The `RequestHeaders` rule switches from `SingleHeaderValue` to the response-header contract, renamed
-  `HttpHeaderMap` (shared by `WriteHttpResponse.Headers` and `SendHttpRequest.RequestHeaders`): literal or static
-  `Object` maps become an `Object` expression with an array per header; an empty literal binds nothing; other
-  expressions are carried. Value-flow lowering already declares the member's own type for a script declared
+  `HttpHeaderMap` (shared by `WriteHttpResponse.Headers` and `SendHttpRequest.RequestHeaders`). For request headers:
+  a literal or static `Object` map becomes an `Object` expression in which one value stays one string and several values
+  an array; an empty literal binds nothing; a JavaScript map becomes a script that parses a string result as JSON (a
+  blank string: no headers), as Elsa 3 converted text to `HttpHeaders`; a Liquid map is refused; other expressions
+  (a Variable) are carried. Value-flow lowering already declares the member's own type for a script declared
   `HttpHeaders`/`Object` on a dictionary member whose Elsa 4 shape fits (#5790), so `VF-IMP-008` disappears once the
-  member is a string-array map. `SingleHeaderValue` and `TrySingleValueHeaders` are deleted if unused.
+  member is a string-array map. `SingleHeaderValue` and `TrySingleValueHeaders` are deleted.
 - `Authorization` and `DisableAuthorizationHeaderValidation` become structure members read by a new node rewrite,
   `Elsa3HttpRequestAuthorizationRewrite` (it runs after the member rules, because it needs the converted
   `RequestHeaders`):
@@ -79,7 +81,8 @@ untyped variable), and narrow two warnings.
 declared type is not read; the literal content type picks Elsa 3's writer by exact media type:
 
 - literal (empty included) and Liquid -> carry; a Variable of a String workflow variable -> carry, otherwise refuse;
-- computed content type -> refuse; form or `application/octet-stream` -> refuse with their guidance;
+- computed content type -> refuse; form -> refuse with its guidance (`application/octet-stream` is the JSON fallback:
+  Elsa 3.6.3 never registers its binary writer);
 - an `Object` expression -> literal String holding the authored text (blank: typed null, no body);
 - JavaScript for the JSON writer (also the fallback) -> String script: a string as is, null/undefined no body, else
   `JSON.stringify`;
@@ -95,8 +98,8 @@ declared type is not read; the literal content type picks Elsa 3's writer by exa
   `JsonElement`, `JsonNode`, `ExpandoObject`) → re-key to `ResponseBody`, tag the typed value with
   `"elsa4Conversion": "Json"` and raise new warning `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON`; `String` → re-key, same
   code with the text wording; other → refuse `MemberSemanticsChanged` with the FR-016 guidance. A capture into anything
-  else (container variable, memory slot) is re-keyed and left to value-flow lowering, as any capture. Lowering keeps
-  the tag, because `CreateArgument` keeps the typed value's other properties.
+  that is not a workflow variable (container variable, memory slot) is refused with `MemberSemanticsChanged` too.
+  Lowering keeps the tag, because `CreateArgument` keeps the typed value's other properties.
 - `Elsa3ActivityToState.TryGetArgument`: when the typed value carries `elsa4Conversion`, set
   `ArgumentState.Conversion = new AuthoredValueConversionRequest(AuthoredValueConversionMode.Json)`.
 - `Result`: `Lost("Result")` gets `LostGuidance` with the FR-017 text.
@@ -105,7 +108,8 @@ declared type is not read; the literal content type picks Elsa 3's writer by exa
 
 ### Codes and docs (FR-019)
 
-New: `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON` (Patch), `ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL` (Patch). Reworded:
+New: `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON` (Patch), `ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY` (Patch),
+`ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL` (Patch). Reworded:
 `HttpAuthorizationUseConnection`. Registered in `Elsa3MigrationCodeTable`, the diagnostic-code coverage test, the spec
 236 diagnostic-code contract, and the Mapping README rows for SendHttpRequest.
 

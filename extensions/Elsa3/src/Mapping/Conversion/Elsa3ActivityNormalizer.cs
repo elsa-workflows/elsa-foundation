@@ -1116,10 +1116,13 @@ internal sealed partial class Elsa3ActivityNormalizer(
         return Elsa3TypedValues.CreateExpression(Elsa3TypedValues.TypeAlias(value) ?? "HttpHeaders", "JavaScript", HeaderMapScript(body!));
     }
 
-    /// <summary>A header-map script whose string result is parsed as JSON, as Elsa 3 converted text to <c>HttpHeaders</c>.</summary>
+    /// <summary>
+    /// A header-map script whose string result is parsed as JSON, as Elsa 3 converted text to <c>HttpHeaders</c>; a blank
+    /// string is no headers, as Elsa 3 converted it to null.
+    /// </summary>
     internal static string HeaderMapScript(string body) =>
         "(() => {\n  const $elsa3HeaderMap = (() => {\n" + body + "\n  })();\n" +
-        "  return typeof $elsa3HeaderMap === 'string' ? JSON.parse($elsa3HeaderMap) : $elsa3HeaderMap;\n})()";
+        "  return typeof $elsa3HeaderMap === 'string' ? ($elsa3HeaderMap.trim() === '' ? {} : JSON.parse($elsa3HeaderMap)) : $elsa3HeaderMap;\n})()";
 
     internal static bool TryGetObjectExpression(JsonElement value, out string? json)
     {

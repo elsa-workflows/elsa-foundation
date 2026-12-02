@@ -211,7 +211,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
             Narrow("RequestHeaders", "RequestHeaders", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 faults on null request headers.") },
             Removed("EnableResiliency", "false"),
             CarryOutput("StatusCode", "StatusCode"),
-            // Spec 1250 FR-014 … FR-016: value-flow lowering decides by the capturing variable's type.
+            // Spec 1250 FR-014 … FR-016: the member pass decides by the capturing workflow variable's type.
             ParsedContentCapture("ParsedContent", "ResponseBody"),
             CarryOutput("ResponseHeaders", "ResponseHeaders"),
             Lost("Result") with
