@@ -38,13 +38,7 @@ html:not([data-theme-material]) .wf-activity-icon[data-tone] {
   box-shadow: var(--studio-shadow-sm);
 }
 
-.wf-node-context-action,
-.wf-node-outcomes-popover {
-  pointer-events: auto;
-}
-
-.wf-node-context-toolbar-host.is-connecting .wf-node-context-action,
-.wf-node-context-toolbar-host.is-connecting .wf-node-outcomes-popover {
+.wf-node-context-toolbar-host.is-connecting .wf-node-context-action {
   pointer-events: none;
 }
 
@@ -53,6 +47,7 @@ html:not([data-theme-material]) .wf-activity-icon[data-tone] {
 }
 
 .wf-node-context-action {
+  pointer-events: auto;
   display: inline-grid;
   width: 28px;
   height: 28px;

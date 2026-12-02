@@ -114,49 +114,38 @@ test("top-facing outcome labels remain clear of selected-node tools at different
   }
 });
 
-async function placeTargetUnderToolbar(page: Page, selectedId: string, targetId: string) {
-  await node(page, selectedId).click();
-  const toolbar = page.locator(".wf-node-context-toolbar");
-  await expect(toolbar).toBeVisible();
-  const toolbarBox = (await toolbar.boundingBox())!;
-  const targetBox = (await target(page, targetId).boundingBox())!;
-  await drag(page, node(page, targetId).locator(".wf-node-content"),
-    toolbarBox.x + toolbarBox.width / 2 - (targetBox.x + targetBox.width / 2),
-    toolbarBox.y + toolbarBox.height / 2 - (targetBox.y + targetBox.height / 2));
-  await node(page, selectedId).click();
-  await expect(toolbar).toBeVisible();
+async function center(locator: Locator) {
+  const box = (await locator.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 test("connection drag next to a node action toolbar reaches the covered handle", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 950 });
   await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical&theme=classic");
   await side(source(page), "bottom");
-  await placeTargetUnderToolbar(page, "write-two", "write-three");
-  const toolbar = page.locator(".wf-node-context-toolbar");
-  const host = page.locator(".wf-node-context-toolbar-host");
+  await node(page, "write-two").click();
+  const duplicate = page.getByRole("toolbar", { name: "Actions for Write Line" }).getByRole("button", { name: "Duplicate Write Line" });
+  await expect(duplicate).toBeVisible();
   const covered = target(page, "write-three");
-  await expect(toolbar).toHaveCSS("pointer-events", "none");
-  await expect(host).toHaveCSS("pointer-events", "none");
-  await expect(toolbar.getByRole("button").first()).toHaveCSS("pointer-events", "auto");
+  const button = await center(duplicate);
+  const handle = await center(covered);
+  await drag(page, node(page, "write-three").locator(".wf-node-content"), button.x - handle.x, button.y - handle.y);
+  await node(page, "write-two").click();
+  await expect(duplicate).toBeVisible();
+  const drop = await center(covered);
+  expect(await duplicate.evaluate((el, point) => el.contains(document.elementFromPoint(point.x, point.y)), drop)).toBe(true);
 
-  const start = (await source(page).boundingBox())!;
-  const coveredBox = (await covered.boundingBox())!;
-  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  const start = await center(source(page));
+  await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(coveredBox.x + coveredBox.width / 2, coveredBox.y + coveredBox.height / 2, { steps: 16 });
-  await expect(host).toHaveClass(/is-connecting/);
-  await expect(toolbar.getByRole("button").first()).toHaveCSS("pointer-events", "none");
-  expect(await page.evaluate(({ x, y }) => {
-    const el = document.elementFromPoint(x, y);
-    return { toolbar: Boolean(el?.closest(".wf-node-context-toolbar, .wf-node-context-action")), handle: Boolean(el?.closest(".react-flow__handle")) };
-  }, { x: coveredBox.x + coveredBox.width / 2, y: coveredBox.y + coveredBox.height / 2 })).toEqual({ toolbar: false, handle: true });
+  await page.mouse.move(drop.x, drop.y, { steps: 16 });
+  await expect.poll(() => covered.evaluate((el, point) => el.contains(document.elementFromPoint(point.x, point.y)), drop)).toBe(true);
   await page.mouse.up();
   await expect(page.locator(".react-flow__edge")).toHaveCount(2);
 
   await node(page, "write-two").click();
-  await expect(toolbar.getByRole("button").first()).toHaveCSS("pointer-events", "auto");
   const nodeCount = await page.locator(".react-flow__node").count();
-  await toolbar.getByRole("button", { name: /Duplicate Write Line/ }).click();
+  await duplicate.click();
   await expect(page.locator(".react-flow__node")).toHaveCount(nodeCount + 1);
 });
 
