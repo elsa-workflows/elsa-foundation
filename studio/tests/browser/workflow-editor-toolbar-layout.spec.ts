@@ -32,7 +32,9 @@ async function expectToolbarFits(page: Page, info: TestInfo, width: number, stat
   const identity = await box(toolbar.locator(".wf-editor-identity"));
   expect(identity.width, `the title keeps room at ${width}px`).toBeGreaterThanOrEqual(Math.min(140, width / 3));
 
-  await info.attach(`${name}-${width}.png`, { body: await toolbar.screenshot(), contentType: "image/png" });
+  const capture = info.outputPath(`${name}-${width}.png`);
+  await toolbar.screenshot({ path: capture });
+  await info.attach(`${name}-${width}.png`, { path: capture, contentType: "image/png" });
 }
 
 async function canvasShortcut(page: Page, key: "d" | "v") {
