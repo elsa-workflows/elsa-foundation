@@ -29,6 +29,7 @@ internal static class Elsa3FlowchartGraphBuilder
     private const string MatchPlaceholder = "{match}";
     // Same spelling as Elsa3BuiltInActivityMap.ValueOutcomesPlaceholder: every outcome a node derives from its value input.
     private const string ValueOutcomesPlaceholder = "{valueOutcomes}";
+    private const string FlowSwitchType = "Elsa.FlowSwitch";
     private static readonly HashSet<string> TerminalTypes = new(StringComparer.Ordinal) { "Elsa.Complete", "Elsa.End", "Elsa.Break" };
 
     /// <summary>Whether <paramref name="node"/> converts to the Elsa 4 Flowchart.</summary>
@@ -58,12 +59,14 @@ internal static class Elsa3FlowchartGraphBuilder
         {
             var edges = CollectEdges();
             ChainFollowers(edges);
+            // Elsa 3 picks the start among children no connection leads into, dead connections included (#6307).
+            var inbound = new HashSet<Elsa3Activity>(edges.Select(edge => edge.Target), ReferenceEqualityComparer.Instance);
             edges = DropDeadEdges(edges);
             MapPorts(edges);
             if (_failed)
                 return;
 
-            var start = StartCandidate(edges);
+            var start = StartCandidate(inbound);
             var forward = RemoveLoops(edges, start);
             CheckJoins(forward);
             if (_failed)
@@ -324,6 +327,12 @@ internal static class Elsa3FlowchartGraphBuilder
                     continue;
                 }
 
+                if (CaseVariantOutcome(resolved, sourcePlan, edge.Port) is { } outcome)
+                {
+                    DropCaseVariant(edge, outcome, edges);
+                    continue;
+                }
+
                 if (resolved.Entry is not null && resolved.Outcomes.Dynamic is { UnmatchedOutcome: not null } valueOutcomes &&
                     DynamicItems(sourcePlan, valueOutcomes.SourceInputKey) is { } items)
                 {
@@ -349,6 +358,51 @@ internal static class Elsa3FlowchartGraphBuilder
                     $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which its Elsa 4 activity does not emit (it emits {Describe(EmittedOutcomes(sourcePlan))}).",
                     "Connect from an outcome the activity has. When its outcomes come from an input (status codes, possible outcomes), list them literally.");
             }
+        }
+
+        /// <summary>
+        /// The outcome <paramref name="port"/> differs from only in case (a <c>default</c> connection on a Switch that
+        /// completes with <c>Default</c>), or null. Elsa 3's Flowchart follows a connection only when its port equals an
+        /// outcome ordinally, in both its counter- and token-based modes, and reads ports unchanged (elsa-core 3.6.3), so
+        /// such a connection never ran (#6307).
+        /// </summary>
+        /// <remarks>
+        /// Only for a built-in map entry, whose Elsa 3 outcomes are known: a replacement's or alias's outcomes are Elsa 4
+        /// names, as is an outcome only the Elsa 4 activity has. And only when the outcomes are all known: an activity whose input names outcomes without a catch-all
+        /// (RunJavaScript's possible outcomes) may complete with any name at run time, so the port may have fired.
+        /// </remarks>
+        private static string? CaseVariantOutcome(Elsa3ResolvedActivity resolved, Elsa3NodePlan node, string port)
+        {
+            if (resolved.Entry is not { } entry || resolved.Outcomes.Dynamic is { UnmatchedOutcome: null } || EmittedOutcomes(node) is null)
+                return null;
+
+            // Only names Elsa 3 completed with are candidates, so the warning never points at an Elsa 4 port (If's True,
+            // Switch's Break): the map rules' Elsa 3 outcomes, and a FlowSwitch's case labels (3.6.3 FlowSwitch completes
+            // with the matching labels, else Default). A structural Switch completed with Done, whatever its cases.
+            var labels = StringComparer.Ordinal.Equals(entry.Elsa3TypeName, FlowSwitchType) ? SwitchMatches(node) : [];
+            return entry.Outcomes.Select(rule => rule.Elsa3Outcome).Concat(labels)
+                .FirstOrDefault(outcome => StringComparer.OrdinalIgnoreCase.Equals(outcome, port));
+        }
+
+        /// <summary>
+        /// Removes a connection Elsa 3 never followed because its port differs from an outcome only in case, with a
+        /// warning. Into a WaitAll join, or one whose mode an expression decides, it is refused instead: dropping it would let the join run where Elsa 3 kept it
+        /// waiting on that connection, as for a bulk dispatch's never-emitted route.
+        /// </summary>
+        private void DropCaseVariant(Edge edge, string outcome, List<Edge> edges)
+        {
+            if (Construct(edge.Target) == Elsa3GraphConstructKind.Join && ReadJoinMode(plan.Find(edge.Target)!) is JoinMode.WaitAll or null)
+            {
+                EdgeError(GraphOutcomeUnmapped, edge,
+                    $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which Elsa 3 never followed (the activity completes with '{outcome}', and Elsa 3 matches outcome names case-sensitively), into join '{NodeId(edge.Target)}', which waits for all its connections (WaitAll, or a mode an expression decides); dropping it would let the join run where Elsa 3 never ran it.",
+                    $"Connect it from '{outcome}' if it should run, or remove it, before converting.");
+                return;
+            }
+
+            EdgeWarning(DeadConnectionRemoved, edge,
+                $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', but the activity completes with '{outcome}' and Elsa 3 matches outcome names case-sensitively, so Elsa 3 never follows it; it is removed.",
+                $"Remove the connection from the Elsa 3 workflow, or connect it from '{outcome}' if it should run.");
+            edges.Remove(edge);
         }
 
         private static bool Emits(Elsa3NodePlan node, string port) =>
@@ -439,9 +493,9 @@ internal static class Elsa3FlowchartGraphBuilder
         // ── Stage 4: start node and loops ────────────────────────────────────────────────────────────────────────
 
         /// <summary>Elsa 3's start order without the run-time trigger: Start, first start-capable child, first child with no inbound connection, first child.</summary>
-        private Elsa3Activity? StartCandidate(List<Edge> edges)
+        /// <param name="targets">Every child a connection leads into, before connections Elsa 3 never follows are dropped.</param>
+        private Elsa3Activity? StartCandidate(HashSet<Elsa3Activity> targets)
         {
-            var targets = edges.Select(edge => edge.Target).ToHashSet(ReferenceEqualityComparer.Instance);
             return _children.FirstOrDefault(child => Construct(child) == Elsa3GraphConstructKind.Start)
                    ?? _children.FirstOrDefault(child => child.CustomProperties?.CanStartWorkflow == true)
                    ?? _children.FirstOrDefault(child => !targets.Contains(child))
