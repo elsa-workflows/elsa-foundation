@@ -2,7 +2,9 @@ import React, { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authSessionEndedEvent } from "@elsa-workflows/studio-sdk";
 import type { useActivityClipboard } from "../workflow-editor/useActivityClipboard";
+import { activityCopyOriginKey, type ActivityClipboardScope } from "../workflow-editor/activityClipboardOrigin";
 import { useWorkflowDocument, type WorkflowDocumentApi } from "../workflow-editor/workflowDocument";
 import { useDraftHistory } from "../workflow-editor/useDraftHistory";
 import { canonicalizeStateForWire, expandStateFromWire } from "../activityInputWire";
@@ -20,9 +22,36 @@ function initial(definitionId = "definition-a"): WorkflowDraft {
 let doc: WorkflowDocumentApi, history: ReturnType<typeof useDraftHistory>, clipboard: ReturnType<typeof useActivityClipboard>;
 let root: Root, container: HTMLDivElement, editCount: number, status: string;
 let disable: (value: boolean) => void;
-// The copy origin is page-level state, so every test gets a fresh hook module; a fresh import also stands in for a full page load.
+// The copy origin is page-level state, so every test gets a fresh hook module. A fresh import also stands in for a full
+// page load in this tab, or, with a new tab ID, for another tab of the same browser, which shares localStorage.
 let useClipboard: typeof useActivityClipboard;
-async function freshClipboardModule() { vi.resetModules(); useClipboard = (await import("../workflow-editor/useActivityClipboard")).useActivityClipboard; }
+let scope: ActivityClipboardScope | undefined;
+let originModule: typeof import("../workflow-editor/activityClipboardOrigin");
+async function freshClipboardModule() {
+  vi.resetModules();
+  useClipboard = (await import("../workflow-editor/useActivityClipboard")).useActivityClipboard;
+  originModule = await import("../workflow-editor/activityClipboardOrigin");
+}
+// A channel the test owns, to see and send the tabs' claim messages itself.
+type TabMessage = { type?: string; id?: string; claim?: string };
+function tabChannelProbe() {
+  const channel = new BroadcastChannel("elsa.studio.activityClipboard.tabs");
+  (channel as unknown as { unref?: () => void }).unref?.();
+  const received: TabMessage[] = [];
+  channel.onmessage = ({ data }: MessageEvent<TabMessage>) => { received.push(data); };
+  return { channel, received };
+}
+// jsdom gives every simulated tab one sessionStorage, where a browser gives each tab its own. A page going away closes its
+// tab channel, so every test ends that way, and a reload closes the old page first; a duplicate keeps the session.
+const tabIdKey = "elsa.studio.activityClipboard.tabId";
+function closePages() { window.dispatchEvent(new Event("pagehide")); }
+async function reloadThisTab() { closePages(); await freshClipboardModule(); }
+async function anotherTab() { sessionStorage.removeItem(tabIdKey); await freshClipboardModule(); }
+async function duplicateThisTab() {
+  const shared = sessionStorage.getItem(tabIdKey);
+  await freshClipboardModule();
+  await vi.waitFor(() => expect(sessionStorage.getItem(tabIdKey)).not.toBe(shared));
+}
 function remount() { flushSync(() => root.unmount()); root = createRoot(container); flushSync(() => root.render(<Probe />)); }
 function Probe() {
   const [disabled, setDisabled] = useState(false); disable = setDisabled;
@@ -30,17 +59,18 @@ function Probe() {
   history = useDraftHistory({ draft: doc.state.draft, restoreDraft: snapshot => doc.editDraft(() => snapshot) });
   clipboard = useClipboard({ resourceKind: "workflow", draft: doc.state.draft, frames: doc.state.frames, catalogByVersion: catalog,
     selectedNodeIds: ["producer", "consumer"], disabled, definitionId: doc.state.draft?.definitionId ?? "",
-    editDraft: recipe => { editCount++; doc.editDraft(recipe); }, select: doc.select, setStatus: value => { status = value; } });
+    editDraft: recipe => { editCount++; doc.editDraft(recipe); }, select: doc.select, setStatus: value => { status = value; }, storageScope: scope });
   return null;
 }
 function nodes() { return doc.state.draft!.state.rootActivity!.structure!.payload.activities as ActivityNode[]; }
 function load(draft: WorkflowDraft) { flushSync(() => { history.resetHistory(draft); doc.loadDraft(draft); }); }
 beforeEach(async () => {
+  localStorage.clear(); sessionStorage.clear(); scope = undefined;
   await freshClipboardModule();
-  editCount = 0; status = ""; sessionStorage.clear(); container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+  editCount = 0; status = ""; container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   flushSync(() => root.render(<Probe />)); load(initial());
 });
-afterEach(() => { flushSync(() => root.unmount()); container.remove(); });
+afterEach(() => { flushSync(() => root.unmount()); container.remove(); closePages(); });
 
 describe("actual resource-local clipboard and history", () => {
   it.each(["paste", "duplicate"] as const)("commits %s reference identities in one edit, restores them with Undo/Redo and reopens losslessly", operation => {
@@ -82,12 +112,198 @@ describe("actual resource-local clipboard and history", () => {
     expect(status).toBe("Can't paste activities from another workflow yet.");
   });
 
-  it("explains a refused paste after a full page load in the same tab", async () => {
+  it.each([["a full page load", reloadThisTab], ["a tab opened after the copy", anotherTab]] as const)("explains a refused paste after %s", async (_, next) => {
     expect(clipboard.copy()).toBe(true);
-    await freshClipboardModule(); remount(); load(initial("definition-d"));
+    await next(); remount(); load(initial("definition-d"));
     expect(clipboard.paste()).toBe(false);
     expect(editCount).toBe(0);
     expect(status).toBe("Can't paste activities from another workflow yet.");
+  });
+
+  it("reports a newer copy made in another tab over this tab's own older copy", async () => {
+    remount(); load(initial("definition-b"));
+    expect(clipboard.copy()).toBe(true);
+    const thisTab = useClipboard;
+    // Another tab of the same browser copies later, in another workflow.
+    await anotherTab(); remount(); load(initial("definition-a"));
+    expect(clipboard.copy()).toBe(true);
+    // Back in this tab, the editor reopens on its own workflow, where its snapshot is gone.
+    useClipboard = thisTab; remount(); load(initial("definition-b")); status = "";
+    expect(clipboard.paste()).toBe(false);
+    expect(editCount).toBe(0);
+    expect(status).toBe("Can't paste activities from another workflow yet.");
+  });
+
+  it("explains a paste of activities copied in another tab of the same workflow", async () => {
+    expect(clipboard.copy()).toBe(true);
+    await anotherTab(); remount(); load(initial());
+    expect(clipboard.paste()).toBe(false);
+    expect(editCount).toBe(0);
+    expect(status).toBe("Can't paste across browser tabs. Copy the activities here.");
+    flushSync(() => clipboard.duplicate(["producer"]));
+    await anotherTab(); remount(); load(initial());
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("Can't paste across browser tabs. Copy the activity here.");
+  });
+
+  it("explains a paste when another tab copied later in the workflow this tab opens", async () => {
+    expect(clipboard.copy()).toBe(true);
+    const thisTab = useClipboard;
+    await anotherTab(); remount(); load(initial("definition-b"));
+    expect(clipboard.copy()).toBe(true);
+    useClipboard = thisTab; remount(); load(initial("definition-b")); status = "";
+    expect(clipboard.paste()).toBe(false);
+    expect(editCount).toBe(0);
+    expect(status).toBe("Can't paste across browser tabs. Copy the activities here.");
+  });
+
+  it("tells a duplicated tab apart from the tab it was duplicated from", async () => {
+    const original = useClipboard, originalOrigin = originModule;
+    const shared = originalOrigin.currentActivityClipboardTabId();
+    await duplicateThisTab();
+    expect(originalOrigin.currentActivityClipboardTabId(), "the original keeps its ID").toBe(shared);
+    expect(originModule.currentActivityClipboardTabId(), "the duplicate takes a new one").not.toBe(shared);
+    remount(); load(initial("definition-b"));
+    expect(clipboard.copy()).toBe(true);
+    useClipboard = original; remount(); load(initial("definition-b")); status = "";
+    expect(clipboard.paste()).toBe(false);
+    expect(editCount).toBe(0);
+    expect(status).toBe("Can't paste across browser tabs. Copy the activities here.");
+  });
+
+  it("answers a claim for its ID, and ignores an answer to another page's claim", async () => {
+    const id = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      probe.channel.postMessage({ type: "claim", id, claim: "probe-claim" });
+      await vi.waitFor(() => expect(probe.received).toContainEqual({ type: "taken", id, claim: "probe-claim" }));
+      probe.channel.postMessage({ type: "taken", id, claim: "someone-elses-claim" });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(originModule.currentActivityClipboardTabId()).toBe(id);
+    } finally { probe.channel.close(); }
+  });
+
+  it("moves a copy made before the answer arrived to the duplicate's new ID", async () => {
+    const original = useClipboard, shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      // The original cannot answer yet (a frozen background tab, say); the test answers for it later.
+      closePages();
+      await freshClipboardModule();
+      await vi.waitFor(() => expect(probe.received.some(message => message.type === "claim" && message.id === shared)).toBe(true));
+      const claim = probe.received.find(message => message.type === "claim" && message.id === shared)!.claim;
+      remount(); load(initial("definition-b"));
+      expect(clipboard.copy()).toBe(true);
+      expect(JSON.parse(localStorage.getItem(activityCopyOriginKey())!).tabId).toBe(shared);
+      probe.channel.postMessage({ type: "taken", id: shared, claim });
+      await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(activityCopyOriginKey())!).tabId).not.toBe(shared));
+      expect(JSON.parse(localStorage.getItem(activityCopyOriginKey())!).tabId).toBe(originModule.currentActivityClipboardTabId());
+      useClipboard = original; remount(); load(initial("definition-b")); status = "";
+      expect(clipboard.paste()).toBe(false);
+      expect(status).toBe("Can't paste across browser tabs. Copy the activities here.");
+    } finally { probe.channel.close(); }
+  });
+
+  it("moves this page's own unstored copy to the new ID too", async () => {
+    const shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      closePages();
+      await freshClipboardModule();
+      await vi.waitFor(() => expect(probe.received.some(message => message.type === "claim" && message.id === shared)).toBe(true));
+      const claim = probe.received.find(message => message.type === "claim" && message.id === shared)!.claim;
+      remount(); load(initial("definition-b"));
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+      try { expect(clipboard.copy()).toBe(true); } finally { write.mockRestore(); }
+      probe.channel.postMessage({ type: "taken", id: shared, claim });
+      await vi.waitFor(() => expect(originModule.currentActivityClipboardTabId()).not.toBe(shared));
+      // The duplicate's editor reopens on the workflow it copied: its own lost copy stays silent.
+      remount(); load(initial("definition-b")); status = "";
+      expect(clipboard.paste()).toBe(false);
+      expect(status).toBe("");
+    } finally { probe.channel.close(); }
+  });
+
+  it("does not move the original's newer copy when it equals the duplicate's early copy", async () => {
+    const original = useClipboard, shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      closePages();
+      await freshClipboardModule();
+      const duplicate = useClipboard;
+      await vi.waitFor(() => expect(probe.received.some(message => message.type === "claim" && message.id === shared)).toBe(true));
+      const claim = probe.received.find(message => message.type === "claim" && message.id === shared)!.claim;
+      remount(); load(initial("definition-b"));
+      expect(clipboard.copy()).toBe(true);
+      // While the duplicate still shares the ID, the original copies the same activities of the same workflow.
+      useClipboard = original; remount(); load(initial("definition-b"));
+      expect(clipboard.copy()).toBe(true);
+      useClipboard = duplicate;
+      probe.channel.postMessage({ type: "taken", id: shared, claim });
+      await vi.waitFor(() => expect(originModule.currentActivityClipboardTabId()).not.toBe(shared));
+      expect(JSON.parse(localStorage.getItem(activityCopyOriginKey())!).tabId, "the original's copy keeps its ID").toBe(shared);
+      useClipboard = original; remount(); load(initial("definition-b")); status = "";
+      expect(clipboard.paste()).toBe(false);
+      expect(status).toBe("");
+    } finally { probe.channel.close(); }
+  });
+
+  it("still knows its own early copy when moving it in storage failed", async () => {
+    const shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      closePages();
+      await freshClipboardModule();
+      await vi.waitFor(() => expect(probe.received.some(message => message.type === "claim" && message.id === shared)).toBe(true));
+      const claim = probe.received.find(message => message.type === "claim" && message.id === shared)!.claim;
+      remount(); load(initial("definition-b"));
+      expect(clipboard.copy()).toBe(true);
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+      try {
+        probe.channel.postMessage({ type: "taken", id: shared, claim });
+        await vi.waitFor(() => expect(originModule.currentActivityClipboardTabId()).not.toBe(shared));
+      } finally { write.mockRestore(); }
+      expect(JSON.parse(localStorage.getItem(activityCopyOriginKey())!).tabId, "the stored record kept the old ID").toBe(shared);
+      remount(); load(initial("definition-b")); status = "";
+      expect(clipboard.paste()).toBe(false);
+      expect(status).toBe("");
+    } finally { probe.channel.close(); }
+  });
+
+  it("keeps its tab ID across a reload", async () => {
+    expect(clipboard.copy()).toBe(true); status = "";
+    await reloadThisTab(); remount(); load(initial());
+    // A claim answered by the page that went away would change the ID shortly after the load.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("");
+  });
+
+  it("keeps each backend's and principal's record apart", async () => {
+    scope = { backend: "https://elsa.example/api", subject: "alice", tenantId: "tenant-1" };
+    remount(); load(initial());
+    expect(clipboard.copy()).toBe(true);
+    for (const other of [{ ...scope, subject: "bob" }, { ...scope, tenantId: "tenant-2" }, { ...scope, backend: "https://other.example/api" }]) {
+      scope = other; status = "";
+      await reloadThisTab(); remount(); load(initial("definition-b"));
+      expect(clipboard.paste()).toBe(false);
+      expect(status, JSON.stringify(other)).toBe("");
+    }
+    scope = { backend: "https://elsa.example/api", subject: "alice", tenantId: "tenant-1" };
+    await reloadThisTab(); remount(); load(initial("definition-b"));
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("Can't paste activities from another workflow yet.");
+  });
+
+  it("forgets every record when the session ends", async () => {
+    expect(clipboard.copy()).toBe(true); status = "";
+    window.dispatchEvent(new Event(authSessionEndedEvent));
+    remount(); load(initial("definition-b"));
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("");
+    await anotherTab(); remount(); load(initial("definition-b"));
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("");
   });
 
   it("uses the singular form for one copied activity", () => {
@@ -120,9 +336,10 @@ describe("actual resource-local clipboard and history", () => {
 
   it("ignores an unreadable or malformed stored origin after a full page load", async () => {
     for (const stored of ["{not json", JSON.stringify({ definitionId: "definition-a" }),
-      JSON.stringify({ resourceKind: "workflow", definitionId: "definition-a", count: "2" })]) {
-      sessionStorage.setItem("elsa.studio.activityClipboard.copyOrigin", stored);
-      await freshClipboardModule(); remount(); load(initial("definition-b"));
+      JSON.stringify({ resourceKind: "workflow", definitionId: "definition-a", count: "2", tabId: "tab" }),
+      JSON.stringify({ resourceKind: "workflow", definitionId: "definition-a", count: 2 })]) {
+      localStorage.setItem(activityCopyOriginKey(), stored);
+      await reloadThisTab(); remount(); load(initial("definition-b"));
       expect(clipboard.paste()).toBe(false);
       expect(status, stored).toBe("");
     }
@@ -134,9 +351,28 @@ describe("actual resource-local clipboard and history", () => {
     const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
     try { expect(clipboard.copy()).toBe(true); } finally { write.mockRestore(); }
     status = "";
-    await freshClipboardModule(); remount(); load(initial("definition-b"));
+    await reloadThisTab(); remount(); load(initial("definition-b"));
     expect(clipboard.paste()).toBe(false);
     expect(status).toBe("");
+  });
+
+  it("does not fall back to this tab's copy after another tab's failed write removed the record", async () => {
+    expect(clipboard.copy()).toBe(true);
+    const thisTab = useClipboard;
+    await anotherTab(); remount(); load(initial("definition-b"));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    try { expect(clipboard.copy()).toBe(true); } finally { write.mockRestore(); }
+    useClipboard = thisTab; remount(); load(initial("definition-b")); status = "";
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("");
+  });
+
+  it("still explains this page's own copy when storing it failed", () => {
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    try { expect(clipboard.copy()).toBe(true); } finally { write.mockRestore(); }
+    remount(); load(initial("definition-b"));
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("Can't paste activities from another workflow yet.");
   });
 
   it("preserves but cannot apply the clipboard while the document is read-only", () => {
