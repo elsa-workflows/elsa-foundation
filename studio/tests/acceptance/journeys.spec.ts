@@ -1011,6 +1011,8 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await views.getByRole("tab", { name: "Inputs", exact: true }).click();
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Order");
+  // Return to the Designer surface from the original publication audit with the draft still dirty.
+  await views.getByRole("tab", { name: "Designer", exact: true }).click();
   const unsaved = toolbar.getByRole("status").filter({ hasText: /^Unsaved changes$/ });
   await expect(unsaved).toBeInViewport({ ratio: 1 });
   await checkToolbar();
