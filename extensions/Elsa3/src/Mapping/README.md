@@ -348,7 +348,8 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     WaitAll or expression-mode join, which dropping would let run), `ELS3-ACTIVITY-GRAPH-START-AMBIGUOUS`
     (a `Start` or fork at the start that leads to several nodes).
   - A connection Elsa 3 never follows (leaving `Complete`, `End` or `Break`, a fork port outside its branches, or a port that
-    differs from a built-in activity's outcome only in letter case: Elsa 3 matched ports ordinally) is removed with `ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED`.
+    differs only in letter case from an Elsa 3 outcome the activity map names, or a FlowSwitch case label: Elsa 3
+    matched ports ordinally) is removed with `ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED`.
   - Several start triggers stay in one flowchart. Elsa 4 starts a run at the trigger that fired (spec 238). A start
     trigger that another activity leads into, and that is not the start node, is
     `ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED`: Elsa 4 cannot begin a run there.
