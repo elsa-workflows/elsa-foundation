@@ -381,7 +381,7 @@ internal static class Elsa3FlowchartGraphBuilder
 
         /// <summary>
         /// Removes a connection Elsa 3 never followed because its port differs from an outcome only in case, with a
-        /// warning. Into a WaitAll join it is refused instead: dropping it would let the join run where Elsa 3 kept it
+        /// warning. Into a WaitAll join, or one whose mode an expression decides, it is refused instead: dropping it would let the join run where Elsa 3 kept it
         /// waiting on that connection, as for a bulk dispatch's never-emitted route.
         /// </summary>
         private void DropCaseVariant(Edge edge, string outcome, List<Edge> edges)
@@ -389,7 +389,7 @@ internal static class Elsa3FlowchartGraphBuilder
             if (Construct(edge.Target) == Elsa3GraphConstructKind.Join && ReadJoinMode(plan.Find(edge.Target)!) is JoinMode.WaitAll or null)
             {
                 EdgeError(GraphOutcomeUnmapped, edge,
-                    $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which Elsa 3 never followed (the activity completes with '{outcome}', and Elsa 3 matches outcome names case-sensitively), into WaitAll join '{NodeId(edge.Target)}'; dropping it would let the join run where Elsa 3 never ran it.",
+                    $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which Elsa 3 never followed (the activity completes with '{outcome}', and Elsa 3 matches outcome names case-sensitively), into join '{NodeId(edge.Target)}', which waits for all its connections (WaitAll, or a mode an expression decides); dropping it would let the join run where Elsa 3 never ran it.",
                     $"Connect it from '{outcome}' if it should run, or remove it, before converting.");
                 return;
             }

@@ -334,7 +334,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     connect" or "Timeout". `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` warns only that, without expected codes, a non-2xx
     response goes to `Failed`.
   - `startNodeId` is always set: a `Start` activity's target, else the first start-capable child, else the first child
-    with no inbound connection, else the first child.
+    with no inbound connection (a connection removed as dead still counts, as in Elsa 3), else the first child.
   - `FlowFork`, `FlowJoin` and `Start` leave no node: a fork becomes several connections on one port (fan-out), a join
     becomes the implicit join of what follows it, `Start` becomes the start node.
   - Joins: an implicit join and `WaitAllActive` convert. `WaitAny` converts when its branches cannot run at the same
@@ -345,7 +345,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - Other refusals: `ELS3-ACTIVITY-GRAPH-DUPLICATE-NODE-ID` (two activities of a flowchart share an id),
     `ELS3-ACTIVITY-GRAPH-CONNECTION-INVALID` (unknown node, or connections on a non-flowchart),
     `ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED` (a port the Elsa 4 activity does not emit, or a case-variant port into a
-    WaitAll join, which dropping would let run), `ELS3-ACTIVITY-GRAPH-START-AMBIGUOUS`
+    WaitAll or expression-mode join, which dropping would let run), `ELS3-ACTIVITY-GRAPH-START-AMBIGUOUS`
     (a `Start` or fork at the start that leads to several nodes).
   - A connection Elsa 3 never follows (leaving `Complete`, `End` or `Break`, a fork port outside its branches, or a port that
     differs from a built-in activity's outcome only in letter case: Elsa 3 matched ports ordinally) is removed with `ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED`.

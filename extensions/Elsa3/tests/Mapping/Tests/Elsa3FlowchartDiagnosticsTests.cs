@@ -143,7 +143,7 @@ public sealed class Elsa3FlowchartDiagnosticsTests
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
         Assert.Equal("$.root.connections[0]", error.Path);
-        Assert.Contains("WaitAll join 'join'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("into join 'join', which waits for all its connections", error.Message, StringComparison.Ordinal);
         Assert.Contains("'Default'", error.Guidance, StringComparison.Ordinal);
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
     }
