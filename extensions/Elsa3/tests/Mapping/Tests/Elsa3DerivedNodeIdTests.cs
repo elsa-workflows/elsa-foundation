@@ -113,6 +113,42 @@ public sealed class Elsa3DerivedNodeIdTests
         Assert.Equal("Workflow1:acme-root:acme-loop:acme-body", body.GetProperty("nodeId").GetString());
     }
 
+    [Theory]
+    [InlineData("""{ "type": "acme", "id": "acme-data", "version": 1 }""")]
+    [InlineData("""{ "type": "acme", "id": "", "version": 1 }""")]
+    [InlineData("""{ "type": "acme", "id": "acme-data", "version": 1, "nodeId": "acme-data" }""")]
+    public void Data_shaped_like_an_activity_is_not_one_inside_a_typed_value_or_designer_metadata(string data)
+    {
+        var source = Fixture();
+        var loop = source["root"]!["activities"]![1]!;
+        loop["payload"] = JsonNode.Parse($$"""{ "typeName": "Object", "expression": { "type": "Object", "value": {{data}} } }""");
+        loop["body"]!["payload"] = loop["payload"]!.DeepClone();
+        loop["body"]!["metadata"] = JsonNode.Parse($$"""{ "designer": {{data}} }""");
+
+        var derived = Read(source).Root.Activities![1];
+
+        Assert.Equal("Workflow1:acme-root:acme-loop", derived.NodeId);
+        var body = derived.AdditionalProperties["body"];
+        Assert.Equal("Workflow1:acme-root:acme-loop:acme-body", body.GetProperty("nodeId").GetString());
+        var expected = JsonNode.Parse(data)!.ToJsonString();
+        Assert.Equal(expected, JsonNode.Parse(derived.AdditionalProperties["payload"].GetProperty("expression").GetProperty("value").GetRawText())!.ToJsonString());
+        Assert.Equal(expected, JsonNode.Parse(body.GetProperty("payload").GetProperty("expression").GetProperty("value").GetRawText())!.ToJsonString());
+        Assert.Equal(expected, JsonNode.Parse(body.GetProperty("metadata").GetProperty("designer").GetRawText())!.ToJsonString());
+    }
+
+    [Fact]
+    public void The_text_of_a_value_beside_an_embedded_activity_is_kept_as_written()
+    {
+        const string written = """{"typeName":"Object","expression":{"type":"Object","value":{"note":"a < b && c == 'é'","n":1.0}}}""";
+        var text = Fixture().ToJsonString().Replace("\"name\":\"acme-body\"", "\"name\":\"acme-body\",\"payload\":" + written);
+
+        var definition = JsonSerializer.Deserialize<Elsa3WorkflowDefinition>(text, Elsa.Serialization.Core.JsonBaseline.Options)!;
+
+        var body = definition.Root.Activities![1].AdditionalProperties["body"];
+        Assert.Equal("Workflow1:acme-root:acme-loop:acme-body", body.GetProperty("nodeId").GetString());
+        Assert.Equal(written, body.GetProperty("payload").GetRawText());
+    }
+
     [Fact]
     public void A_repeated_property_name_is_kept_as_written()
     {

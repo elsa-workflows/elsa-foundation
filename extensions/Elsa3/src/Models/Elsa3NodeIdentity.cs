@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Elsa3.Models;
@@ -74,11 +75,14 @@ internal static class Elsa3NodeIdentity
             if (string.IsNullOrWhiteSpace(id) || HasNodeId(value))
                 return false;
             ids.Add(id);
-        }
-        else if (IsTypedValue(value))
-        {
+            foreach (var property in value.EnumerateObject())
+                if (!IsModelled(property) && !CanDerive(property.Value, ids))
+                    return false;
             return true;
         }
+
+        if (IsTypedValue(value))
+            return true;
 
         foreach (var property in value.EnumerateObject())
             if (!CanDerive(property.Value, ids))
@@ -101,9 +105,10 @@ internal static class Elsa3NodeIdentity
             if (!EmbedsActivity(value))
                 continue;
 
-            // Written token by token: the value is kept as the export wrote it, a repeated property name included.
+            // Only the node ids are added: everything else is copied as the export wrote it, a repeated property name
+            // and the text of every value included.
             var buffer = new ArrayBufferWriter<byte>();
-            using (var writer = new Utf8JsonWriter(buffer))
+            using (var writer = new Utf8JsonWriter(buffer, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
                 Write(value, writer, activity.NodeId);
             using var document = JsonDocument.Parse(buffer.WrittenMemory);
             activity.AdditionalProperties[name] = document.RootElement.Clone();
@@ -122,47 +127,48 @@ internal static class Elsa3NodeIdentity
 
     private static void Write(JsonElement value, Utf8JsonWriter writer, string parentNodeId)
     {
-        switch (value.ValueKind)
+        if (!EmbedsActivity(value))
         {
-            case JsonValueKind.Object when IsActivity(value):
-                var nodeId = $"{parentNodeId}:{value.GetProperty("id").GetString()}";
-                writer.WriteStartObject();
-                writer.WriteString("nodeId", nodeId);
-                foreach (var property in value.EnumerateObject())
-                {
-                    // Only a null or blank node id reaches here; the derived one replaces it.
-                    if (property.NameEquals("nodeId"))
-                        continue;
-                    writer.WritePropertyName(property.Name);
-                    Write(property.Value, writer, nodeId);
-                }
-
-                writer.WriteEndObject();
-                break;
-            case JsonValueKind.Object when IsTypedValue(value):
-                value.WriteTo(writer);
-                break;
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (var property in value.EnumerateObject())
-                {
-                    writer.WritePropertyName(property.Name);
-                    Write(property.Value, writer, parentNodeId);
-                }
-
-                writer.WriteEndObject();
-                break;
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (var item in value.EnumerateArray())
-                    Write(item, writer, parentNodeId);
-                writer.WriteEndArray();
-                break;
-            default:
-                value.WriteTo(writer);
-                break;
+            writer.WriteRawValue(value.GetRawText(), skipInputValidation: true);
+            return;
         }
+
+        if (value.ValueKind == JsonValueKind.Array)
+        {
+            writer.WriteStartArray();
+            foreach (var item in value.EnumerateArray())
+                Write(item, writer, parentNodeId);
+            writer.WriteEndArray();
+            return;
+        }
+
+        var isActivity = IsActivity(value);
+        writer.WriteStartObject();
+        if (isActivity)
+        {
+            parentNodeId = $"{parentNodeId}:{value.GetProperty("id").GetString()}";
+            writer.WriteString("nodeId", parentNodeId);
+        }
+
+        foreach (var property in value.EnumerateObject())
+        {
+            // Only a null or blank node id reaches here; the derived one replaces it.
+            if (isActivity && property.NameEquals("nodeId"))
+                continue;
+            writer.WritePropertyName(property.Name);
+            if (isActivity && IsModelled(property))
+                writer.WriteRawValue(property.Value.GetRawText(), skipInputValidation: true);
+            else
+                Write(property.Value, writer, parentNodeId);
+        }
+
+        writer.WriteEndObject();
     }
+
+    // The members of an embedded activity that hold no child activity, as on a listed one: the tree walk reads its
+    // listed activities and its other properties only.
+    private static bool IsModelled(JsonProperty property) =>
+        property.NameEquals("customProperties") || property.NameEquals("metadata") || property.NameEquals("connections");
 
     private static bool HasNodeId(JsonElement activity) =>
         activity.TryGetProperty("nodeId", out var nodeId) &&
