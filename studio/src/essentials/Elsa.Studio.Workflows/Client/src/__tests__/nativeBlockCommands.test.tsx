@@ -53,12 +53,11 @@ it("allows published block proposals without a separate Start editing action", a
   expect(container.textContent).not.toContain("Start editing");
   click("Create Sequence block"); name("Published edit"); click("Preview change"); await settle();
   expect(validate).toHaveBeenCalledTimes(1);
-  expect(apply).not.toHaveBeenCalled();
-  expect(context.document).toEqual(before);
   // The preview's result enables Apply in a render on React's scheduler; a click before it is dropped.
   await vi.waitFor(() => expect(button("Apply change").disabled).toBe(false));
+  expect(apply).not.toHaveBeenCalled();
+  expect(context.document).toEqual(before);
   click("Apply change"); await settle();
-  // Validation and apply run after more than one turn.
   await vi.waitFor(() => {
     expect(validate).toHaveBeenCalledTimes(2);
     expect(apply).toHaveBeenCalledTimes(1);
