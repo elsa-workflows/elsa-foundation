@@ -149,6 +149,9 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   async function stored(created: Created) { return binding(await saved(created)); }
   async function canvas() {
     if (page.viewportSize()!.width <= 600) {
+      // At phone width an open inspector is a sheet over the canvas (#4779); leave it before reaching for a node.
+      const back = page.getByRole("button", { name: "Back to canvas", exact: true });
+      if (await back.isVisible()) await back.click();
       for (const name of ["Collapse inspector panel", "Collapse activities panel"]) {
         const collapse = page.getByRole("button", { name, exact: true });
         if (await collapse.isVisible()) await collapse.click();

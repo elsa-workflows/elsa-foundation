@@ -25,10 +25,11 @@ export async function hiddenInstalledActivityJourney(page: Page, info: TestInfo,
   const created = await s.seed("hidden installed activity", s.root([s.line()]));
   await s.open(created);
   if (page.viewportSize()!.width <= 600) {
+    await s.canvas();
     const expand = page.getByRole("button", { name: "Expand activities panel", exact: true });
     if (await expand.isVisible()) await expand.click();
   }
-  const search = page.getByRole("textbox", { name: "Search activities", exact: true });
+  const search = page.getByRole("searchbox", { name: "Search activity palette", exact: true });
   await search.fill("Observe");
   await expect(page.getByText("Observe Text", { exact: true }).first()).toBeVisible();
   await search.fill("Approval");
@@ -37,7 +38,7 @@ export async function hiddenInstalledActivityJourney(page: Page, info: TestInfo,
 
   await page.goto(studioBackendLink(page, "/settings/workflows-activity-availability"));
   await expect(page.getByText("Loading availability…", { exact: true })).toHaveCount(0, { timeout: 30_000 });
-  await page.getByRole("textbox", { name: "Filter activities", exact: true }).fill(waiting!.displayName);
+  await page.getByLabel("Filter activities", { exact: true }).fill(waiting!.displayName);
   const row = page.locator(".availability-activity-row").filter({ hasText: waiting!.displayName });
   await expect(row).toHaveCount(1);
   await expect(row.locator(".availability-activity-description")).toHaveText(reason);
