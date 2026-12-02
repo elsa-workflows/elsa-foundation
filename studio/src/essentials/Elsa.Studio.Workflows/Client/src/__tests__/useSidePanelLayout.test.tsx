@@ -6,7 +6,8 @@ import {
   workflowInspectorCollapsedStorageKey,
   workflowInspectorWidthStorageKey,
   workflowPaletteCollapsedStorageKey,
-  workflowPaletteWidthStorageKey
+  workflowPaletteWidthStorageKey,
+  workflowSidePanelMaximizedStorageKey
 } from "../workflow-editor/constants";
 import { resolveAdaptiveSidePanelLayout, useSidePanelLayout } from "../workflow-editor/useSidePanelLayout";
 
@@ -342,7 +343,7 @@ describe("adaptive workflow side-panel layout", () => {
     expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("true");
   });
 
-  it("gives the opened inspector back its place when a 700px workbench widens to 768px and narrows again", async () => {
+  it("keeps the side panel the user opened while a compact workbench is resized, and both panels above 900px", async () => {
     renderLayout();
     await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
     flushSync(() => resize?.(700));
@@ -351,10 +352,169 @@ describe("adaptive workflow side-panel layout", () => {
     expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, false]);
 
     flushSync(() => resize?.(768));
-    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, true]);
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, false]);
     flushSync(() => resize?.(700));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, false]);
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
     expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
     expect([layout.paletteWidth, layout.inspectorWidth]).toEqual([42, 320]);
+
+    flushSync(() => resize?.(901));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, true]);
+  });
+
+  it.each([820, 900])("shows one side panel at a time on a compact %spx workbench without rewriting saved preferences", async width => {
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(width));
+    expect(layout.phoneWidth).toBe(false);
+    expect([layout.paletteCollapsed, layout.inspectorExpanded, layout.inspectorSheet]).toEqual([true, true, false]);
+    expect([layout.paletteWidth, layout.inspectorWidth]).toEqual([42, 320]);
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect([layout.paletteExpanded, layout.inspectorCollapsed]).toEqual([true, true]);
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("false");
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
+  });
+
+  it.each([820, 768, 400])("opens a palette saved as collapsed for the session beside the %spx inspector, without rewriting it", async width => {
+    window.localStorage.setItem(workflowPaletteCollapsedStorageKey, "true");
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(width));
+    if (layout.phoneWidth) flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, false]);
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
+
+    // Opened again for the session, it stays open on a wide workbench while the saved preference keeps it collapsed.
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    flushSync(() => resize?.(1280));
+    expect(layout.paletteExpanded).toBe(true);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
+  });
+
+  it("saves palette toggles as on main where the palette has the compact workbench to itself", async () => {
+    window.localStorage.setItem(workflowPaletteCollapsedStorageKey, "true");
+    window.localStorage.setItem(workflowInspectorCollapsedStorageKey, "true");
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(820));
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteExpanded).toBe(true);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("false");
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteCollapsed).toBe(true);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
+  });
+
+  it.each([360, 501])("keeps a saved maximized palette maximized and open at %spx", async width => {
+    window.localStorage.setItem(workflowSidePanelMaximizedStorageKey, "palette");
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(width));
+    expect(layout.maximizedSidePanel).toBe("palette");
+    expect(layout.paletteExpanded).toBe(true);
+    expect(classes()).not.toContain("palette-collapsed");
+  });
+
+  it.each([
+    ["palette", 820, [true, false]],
+    ["inspector", 700, [false, true]]
+  ] as const)("keeps the %s the user is working in open when a wide workbench narrows to %spx", async (side, width, expected) => {
+    flushSync(() => root.render(<PanelsHarness />));
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(1280));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, true]);
+    container.querySelector<HTMLButtonElement>(`.wf-${side} button`)!.focus();
+    flushSync(() => resize?.(width));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual(expected);
+  });
+
+  it("does not open a palette rail that holds focus when the layout classes sit on an inner element", async () => {
+    flushSync(() => root.render(<PanelsHarness classesOnInnerElement />));
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(820));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+    container.querySelector<HTMLButtonElement>(".wf-palette button")!.focus();
+    flushSync(() => resize?.(810));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+  });
+
+  it.each([
+    ["a Maximize", () => layout.toggleSidePanelMaximized("palette")],
+    ["a keyboard resize", () => layout.handleSidePanelResizeKeyDown("palette", { key: "ArrowRight", preventDefault() {} } as unknown as React.KeyboardEvent<HTMLDivElement>)],
+    ["a pointer resize", () => {
+      layout.startSidePanelResize("palette", { clientX: 100, preventDefault() {} } as unknown as React.PointerEvent<HTMLDivElement>);
+      window.dispatchEvent(new Event("pointerup"));
+    }]
+  ] as const)("collapses a session-opened palette in one click after %s saved it as open", async (_, step) => {
+    window.localStorage.setItem(workflowPaletteCollapsedStorageKey, "true");
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(820));
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteExpanded).toBe(true);
+    flushSync(() => step());
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("false");
+    flushSync(() => resize?.(1280));
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteCollapsed).toBe(true);
+    expect(layout.maximizedSidePanel).toBeNull();
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
+  });
+
+  it.each([
+    ["the palette alone at 360px", 360, true, [502, 700, 820, 1280]],
+    ["the palette beside a requested 700px inspector", 700, false, [769, 820, 900, 1280]]
+  ] as const)("keeps %s opened for the session while the workbench widens, until the user closes it", async (_, width, inspectorSavedCollapsed, wider) => {
+    window.localStorage.setItem(workflowPaletteCollapsedStorageKey, "true");
+    window.localStorage.setItem(workflowInspectorCollapsedStorageKey, String(inspectorSavedCollapsed));
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(width));
+    if (!inspectorSavedCollapsed) flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteExpanded).toBe(true);
+    for (const next of wider) {
+      flushSync(() => resize?.(next));
+      expect(layout.paletteExpanded).toBe(true);
+    }
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteCollapsed).toBe(true);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
+  });
+
+  it.each([
+    [360, true, [42, 42]],
+    [500, true, [42, 42]],
+    [502, false, [180, 42]],
+    [768, false, [260, 42]]
+  ] as const)("makes a saved open palette a rail beside a saved collapsed inspector only where it would squeeze the %spx canvas", async (width, rail, widths) => {
+    window.localStorage.setItem(workflowInspectorCollapsedStorageKey, "true");
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(width));
+    expect(layout.paletteCollapsed).toBe(rail);
+    expect([layout.paletteWidth, layout.inspectorWidth]).toEqual(widths);
+    if (!rail) return;
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteExpanded).toBe(true);
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteCollapsed).toBe(true);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("false");
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("true");
   });
 
   it.each([
@@ -374,18 +534,19 @@ describe("adaptive workflow side-panel layout", () => {
     expect(layout.inspectorSheet).toBe(false);
   });
 
-  it.each([false, true])("keeps a phone-opened 768px inspector open while the palette is toggled beside it (palette saved collapsed: %s)", async paletteSavedCollapsed => {
+  it.each([false, true])("switches a phone-opened 768px inspector and the palette, and returns to the inspector (palette saved collapsed: %s)", async paletteSavedCollapsed => {
     window.localStorage.setItem(workflowPaletteCollapsedStorageKey, String(paletteSavedCollapsed));
     renderLayout();
     await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
     flushSync(() => resize?.(768));
     flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
-    expect(layout.inspectorExpanded).toBe(true);
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
 
     flushSync(() => layout.toggleSidePanelCollapsed("palette"));
-    expect(layout.paletteExpanded).toBe(paletteSavedCollapsed);
-    expect(layout.inspectorExpanded).toBe(true);
-    expect([layout.paletteWidth, layout.inspectorWidth]).toEqual(paletteSavedCollapsed ? [207, 281] : [42, 320]);
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, false]);
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+    expect([layout.paletteWidth, layout.inspectorWidth]).toEqual([42, 320]);
     expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
   });
 
@@ -491,6 +652,20 @@ describe("adaptive workflow side-panel layout", () => {
 
 function classes() {
   return layout.editorBodyClassName.split(" ");
+}
+
+/** Renders focusable panels; the form designer puts the layout classes on an element inside the measured one. */
+function PanelsHarness({ classesOnInnerElement = false }: { classesOnInnerElement?: boolean }) {
+  layout = useSidePanelLayout(undefined, { palettePresent: true });
+  const panels = (
+    <>
+      <aside className="wf-palette"><button type="button">Search activities</button></aside>
+      <aside className="wf-inspector"><button type="button">Text</button></aside>
+    </>
+  );
+  return classesOnInnerElement
+    ? <div ref={layout.containerRef}><div className={layout.editorBodyClassName}>{panels}</div></div>
+    : <div ref={layout.containerRef} className={layout.editorBodyClassName}>{panels}</div>;
 }
 
 function renderLayout(palettePresent = true) {

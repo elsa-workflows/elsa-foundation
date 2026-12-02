@@ -9,10 +9,11 @@ public sealed partial class EfStore
 {
     private void RequireQualifiedRootWriter()
     {
-        if (Engine is null && postgres) return;
         using var db = create();
-        if (Engine is not null || !db.UsesSqliteRootRuntime || !OwnedCommit)
-            throw new NotSupportedException("Qualified checkpoints require PostgreSQL or the owned SQLite root writer.");
+        // A profile whose journal ranges its writer writes has no projection on the EF SaveChanges path.
+        if (Engine is null && postgres && (OwnedCommit || !db.UsesRootSequencedJournal)) return;
+        if (Engine is not null || !(db.UsesSqliteRootRuntime || postgres) || !OwnedCommit)
+            throw new NotSupportedException("Qualified checkpoints require PostgreSQL or the owned SQLite root writer, and the owned writer where it writes the sequenced journal.");
     }
 
     internal WorkerRoots BindSqliteWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)

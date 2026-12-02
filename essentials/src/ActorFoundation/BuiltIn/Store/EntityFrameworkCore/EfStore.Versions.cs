@@ -692,7 +692,10 @@ internal static class StoreDefinitionsRevision
                 _ when db.RequiredFormat == StoreFormat.RootPagedPublicEventsQualification => sqlite ? 33 : 30,
                 _ => sqlite ? SqliteRevision : PostgreSqlRevision
             },
-            JournalCodec = 0
+            // The writer writes the projections, with no projection triggers (#6350): 1 the sequenced journal's ranges,
+            // 2 also the Playback rows (a Parent column, no projector or deferred validator); 2 more where it also keeps the
+            // actor list and workflow history (EfStore.RootListWriter.cs, no projection triggers on Instances).
+            JournalCodec = (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) + (EfStore.WritesRootList(db) ? 2 : 0)
         };
     }
 

@@ -271,7 +271,7 @@ internal static class ShippedDelayRecoveryChecks
                 if (postgres)
                 {
                     await CheckSourceNamespaceAsync(retaining);
-                    await CheckProjectorRefusalAsync(oversizedActor!.Value);
+                    await CheckSequencedRangesAsync(oversizedActor!.Value);
                 }
             }
             if (postgres && !sequencedJournal)
@@ -379,94 +379,15 @@ internal static class ShippedDelayRecoveryChecks
                 }
             }
 
-            async Task CheckProjectorRefusalAsync(Contract.ActorRef actor)
+            async Task CheckSequencedRangesAsync(Contract.ActorRef actor)
             {
-                var prior = await reads.TailAsync(scope, actor, cancellationToken: token);
-                var root = (await cold.ReadFirstRootAsync(scope.Tenant, actor.Id, token))!;
-                var writer = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-                await writer.EnableRootSelfSendsAsync(token);
-                await writer.EnableRootJobsAsync(token);
-                await writer.EnableRootChildrenAsync(token);
-                var model = new ParkProbe(new PublicActor([new NativeExecutionModel(serving.Registry)]), timers);
-                var roots = writer.BindWorkerNode(model.Withholds);
-                var adapter = new ActorAdapter(writer.WorkerHeaders(roots), model, writer.RootSelfIssuer,
-                    rootJobHandle: writer.RootJobHandle, rootTimedJobClock: writer.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
-                var observed = System.Reflection.DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-                var proxy = (PostgresRootParkOpeningChecks.ObservedCommit)observed;
-                proxy.Store = writer;
-                var refusedUnsequencedWrite = false;
-                proxy.Write = async (batch, writeToken) =>
-                {
-                    try { return await writer.CommitAsync(batch, writeToken); }
-                    catch (StoreFormatException error) when (error.Message == "The installed sequenced journal projection is incomplete." &&
-                        batch.Turns.Any(turn => turn.Instance == root.Actor.Id && turn.Journal is not null))
-                    {
-                        refusedUnsequencedWrite = true;
-                        return new Committed(false, 0, []);
-                    }
-                };
-                await using var live = new Worker("before-projector-disabled", 0, observed, adapter, new WorkerOptions { PassTurnBudget = 1 });
-                Check(await new DurableHost([live]).ActivateAsync(0, token) == live,
-                    "the worker owns the partition while the sequenced projector is still enabled");
-                await db.Database.ExecuteSqlRawAsync("""
-                    ALTER TABLE "Journal" DISABLE TRIGGER kernel_project_root_sequenced_journal
-                    """, token);
-                try
-                {
-                    var readRefused = false;
-                    try { await runs.ReadSequencedJournalAsync(actor, 0, null, 1, token); }
-                    catch (StoreFormatException) { readRefused = true; }
-                    var ownerRefused = false;
-                    try { await using var blocked = await StartOwnerAsync("disabled-projector"); }
-                    catch (StoreFormatException) { ownerRefused = true; }
-                    Check(readRefused && ownerRefused,
-                        "a disabled journal projector fails both an exact history read and a replacement owner start");
-                    await using (var mutation = await db.Database.BeginTransactionAsync(token))
-                    {
-                        var rawRefused = false;
-                        try
-                        {
-                            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                                INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
-                                SELECT "Id", "Position" + 1, {root.Actor.Id}, {root.Revision + 1}, '["unsequenced"]'
-                                FROM "Partitions" WHERE "Id" = 0
-                                """, token);
-                        }
-                        catch (PostgresException error) when (error.ConstraintName == "kernel_require_root_sequenced_journal")
-                        {
-                            rawRefused = true;
-                        }
-                        await mutation.RollbackAsync(token);
-                        Check(rawRefused, "the independent insert guard refuses a qualified raw row without its projected segment");
-                    }
-                    await db.Database.ExecuteSqlRawAsync("""
-                        ALTER TABLE "Journal" DISABLE TRIGGER kernel_require_root_sequenced_journal
-                        """, token);
-                    Check(await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "journal-without-projector", Oversized,
-                        cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
-                        "the fixture admits an input while the existing owner is running and both journal triggers are disabled");
-                    // On PostgreSQL the owner's commit relies on the catalog proof of its process until the next one
-                    // (a heartbeat, or the proof ageing out). This is that next proof.
-                    PostgresProvedSources.ForgetAll();
-                    while (!refusedUnsequencedWrite)
-                    {
-                        await live.WokenAsync(null, token);
-                        await live.RunAsync(token);
-                        if (!refusedUnsequencedWrite) await Task.Delay(25, token);
-                    }
-                    var rejectedTail = await reads.TailAsync(scope, actor, cancellationToken: token);
-                    Check(rejectedTail.JournalHeadRevision == prior.JournalHeadRevision && rejectedTail.Items.SequenceEqual(prior.Items),
-                        "after the next catalog proof the owned transaction pin refuses an actual journal commit with both triggers disabled and preserves its checkpoint");
-                }
-                finally
-                {
-                    await db.Database.ExecuteSqlRawAsync("""
-                        ALTER TABLE "Journal" ENABLE TRIGGER kernel_project_root_sequenced_journal
-                            , ENABLE TRIGGER kernel_require_root_sequenced_journal
-                        """, token);
-                }
-                Check(await runs.ReadSequencedJournalAsync(actor, 0, null, 1, token) is { UpperSequence: > 0 },
-                    "reenabling the two journal triggers restores the same retained page");
+                // Since #6350 the owned writer writes each qualified journal row's sequenced range in its own commit; there is
+                // no projector trigger left to disable. The actor's committed journal reads back as one gap-free range.
+                var page = await runs.ReadSequencedJournalAsync(actor, 0, null, 500, token);
+                Check(page is { UpperSequence: > 0 } && page.ScannedThroughSequence == page.UpperSequence &&
+                    page.Items.Count == page.UpperSequence && page.Items.Select(item => item.Sequence).SequenceEqual(
+                        Enumerable.Range(1, page.Items.Count).Select(sequence => (long)sequence)),
+                    "the writer's sequenced ranges serve the exact history read without gaps");
             }
 
             async Task<Contract.ActorRef> AdmitAsync(string definition, string? operation = null)

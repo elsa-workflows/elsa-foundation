@@ -480,22 +480,25 @@ internal static class PostgresRootParkedOperatorChecks
                     var beforeInputs = await set.InputsAsync(root);
                     var beforeJournal = await set.Cold.ReadJournalOfAsync(0, parked.Actor.Id, 0, stop);
                     await using var control = OpenProjection();
+                    // Since #6350 the writer projects the Park resolution; a list that refuses it fails the projection.
                     await control.Database.ExecuteSqlRawAsync("""
-                        ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata
+                        ALTER TABLE "FoundationActorList" ADD CONSTRAINT park_resolution_refused
+                            CHECK ("ParkResolution" IS DISTINCT FROM 'terminating') NOT VALID
                         """, stop);
                     try
                     {
                         await set.PassUntilAsync(() => set.StoodDown);
-                        Check(refused && !observed && (await set.ImageAsync(root)).Revision == parked.Revision &&
+                        // The writer's refused projection stands the owner down (it threw); the trigger's came back as not landed.
+                        Check(!observed && (await set.ImageAsync(root)).Revision == parked.Revision &&
                             await set.ClearingAsync(root) == new Set.ClearingRow(null, null) &&
                             (await set.InputsAsync(root)).SequenceEqual(beforeInputs) &&
                             (await set.Cold.ReadJournalOfAsync(0, parked.Actor.Id, 0, stop)).SequenceEqual(beforeJournal),
-                            "a missing Park projection rolls back the clearing, input settlement and journal");
+                            "a refused Park projection rolls back the clearing, input settlement and journal");
                     }
                     finally
                     {
                         await control.Database.ExecuteSqlRawAsync("""
-                            ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_park_metadata
+                            ALTER TABLE "FoundationActorList" DROP CONSTRAINT park_resolution_refused
                             """, stop);
                     }
                     await set.RetakeAsync();
@@ -1206,7 +1209,7 @@ internal static class PostgresRootParkedOperatorChecks
                 "the joint profile admits two inputs whose total exceeds one clearing page");
             var clearingPark = await set.DriveAsync(clearing, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             Check(!await set.TriggerProbeEntriesAsync(clearingPark, [ProbeRefusal, ProbeClearing], write: null,
-                    expectedRefusal: "Sequenced journal requires increasing revisions"),
+                    expectedRefusal: Set.SecondRangeAtOneRevision),
                 "the shipped sequenced journal refuses a clearing entry at the same revision as a refusal");
             clearingSelection = await set.ParkSelectionAsync(clearing, clearingPark.Revision);
             Check(await set.OperateAsync(clearing, "start-clearing", Kinds.Terminate, clearingSelection, reply: true) &&
@@ -3521,15 +3524,26 @@ internal static class PostgresRootParkedOperatorChecks
             return true;
         }
 
-        private Task InsertEntryAsync(KernelDb db, EfStore.RootImage root, string entries) =>
-            db.Database.ExecuteSqlInterpolatedAsync($"""
+        // A raw entry, and on a profile with the sequenced journal its range as the owned writer writes it (#6350).
+        private async Task InsertEntryAsync(KernelDb db, EfStore.RootImage root, string entries)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
                 SELECT 0, coalesce(max("Position"), 0) + 1, {root.Actor.Id}, {root.Revision + 1}, {entries} FROM "Journal" WHERE "Partition" = 0
                 """, stop);
+            if (db.UsesRootSequencedJournal)
+                await db.Database.ExecuteSqlRawAsync(EfStore.SequencedJournalRanges("""
+                    (SELECT 0 AS "vPartition", (SELECT max("Position") FROM "Journal" WHERE "Partition" = 0) AS "vPosition", {0} AS "vCount") r
+                    """, sqlite: false), [EfStore.SequencedJournalEntryCount(entries)], stop);
+        }
+
+        // Since #6350 a second range at one revision breaks the sequenced journal's unique key; the trigger that refused it is gone.
+        internal const string SecondRangeAtOneRevision = "a second sequenced range at one revision";
 
         private static bool IsTriggerRefusal(Exception error, string? expectedRefusal = null) =>
-            (error as PostgresException ?? error.InnerException as PostgresException) is { SqlState: "23514" } refused &&
-            (expectedRefusal is null ? TriggerMessages.Contains(refused.MessageText) : refused.MessageText == expectedRefusal);
+            (error as PostgresException ?? error.InnerException as PostgresException) is { } refused && (expectedRefusal == SecondRangeAtOneRevision
+                ? refused is { SqlState: "23505", TableName: "FoundationSequencedJournal" }
+                : refused.SqlState == "23514" && (expectedRefusal is null ? TriggerMessages.Contains(refused.MessageText) : refused.MessageText == expectedRefusal));
     }
 
     private sealed class OperatorReceiptInsertBarrier : DbCommandInterceptor

@@ -384,7 +384,7 @@ public sealed partial class EfStore
             if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, now, checked(now + ReceiptWindow), token, origin.Bind,
                 requiresPreparation: SharedStart is null))
                 return false;
-            // The sequenced journal and Playback projectors qualify the new row through its birth.
+            // The birth qualifies the new row for its range and Playback rows, written below (WriteRootHistoryAsync).
             var journaled = await db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, $"""
                 WITH source AS MATERIALIZED (/*prepared-start-source*/)
                 INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
@@ -392,6 +392,9 @@ public sealed partial class EfStore
                 FROM source WHERE "SourceReady"
                 """, origin.Bind), token);
             if (journaled != 1) return false;
+            // Its range and Playback rows (EfStore.RootHistoryWriter.cs); the new actor's birth qualifies it.
+            if (db.UsesRootSequencedJournal && await WriteRootHistoryAsync(db, Stage.Partition, Position, Journal, token) != 1)
+                return false;
             var ended = Park is null && First.Row.Status != InstanceStatus.Running;
             var updated = await db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, $"""
                 WITH source AS MATERIALIZED (/*prepared-start-source*/)
@@ -408,7 +411,10 @@ public sealed partial class EfStore
                     AND (NOT {ended || Park is not null} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {Stage.Actor}))
                     AND (SELECT "SourceReady" FROM source)
                 """, origin.Bind), token);
-            return updated == 1 && (Output is null || await Output.BindCheckpointAsync(db, token)) &&
+            if (updated != 1) return false;
+            // The bound root's list and history rows, before the terminal output and Park bindings that read them.
+            await WriteRootListAsync(db, Stage.Actor, First.Header, token);
+            return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
                 (First.ChildEffects is null || await First.ChildEffects.BindAsync(db, Stage.Tenant, token)) &&
                 (Park is null || await BindParkAsync(db, origin, Park, now, token)) &&
                 (Job is null || await VerifyInlineJobAsync(db, Job, now, token)) &&

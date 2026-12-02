@@ -545,6 +545,7 @@ public sealed partial class EfStore
                 WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
                 """, Recovered);
             if (await db.Database.ExecuteSqlInterpolatedAsync(update, token) != 1) return false;
+            await WriteRootListAsync(db, Root.Actor, null, token);
 
             var arrived = kept.Where(row => row.KeptBy == (short)ParkKeepReason.Arrived).ToArray();
             var cleared = kept.Where(row => row.KeptBy == (short)ParkKeepReason.Consumed).ToArray();
