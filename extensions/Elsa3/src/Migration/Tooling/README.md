@@ -70,11 +70,15 @@ execution starts. Data Protection is replaced with an ephemeral key ring.
 
 The report names identities only: definition ids and names, version ids, codes, paths, node ids, feature names and
 component names (activity types, function names, variable types, storage drivers). It never copies a literal, a script,
-a variable value or a setting value (`report.redacted` is always `true`):
+a variable value or a setting value (`report.redacted` is always `true`), except in the Elsa 4 message of a publish
+finding (below):
 
 - converter messages are written without input text;
 - a code the converter does not own (an Elsa 4 publication code, for example) gets the code table's fixed text instead
   of its message;
+- publish findings are the exception: a publication diagnostic and a compilation refusal carry Elsa 4's own message,
+  because that message is what says why publication failed (spec Q14). A compilation refusal's leading code
+  (`VF-ACT-014: …`) is the finding's code; without one the code is `ELS3-MIGRATION-COMPILE-REFUSED`;
 - skips and run-level refusals are reported by their codes, never by their cause or exception message;
 - `run.settingKeys` lists the keys under the host's shell section and `ConnectionStrings`, never their values.
 

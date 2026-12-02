@@ -277,12 +277,16 @@ public sealed class DispatchWorkflowDesignTests
         var references = new InMemoryWorkflowExecutableSourceReferenceStore();
         var pinSource = new DispatchPinSource(references, executables, InputValidator(), new FakeTimeProvider(Now));
 
-        var missing = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var missing = await Assert.ThrowsAsync<WorkflowExecutableTargetNotPublishedException>(async () =>
             await pinSource.GetContributionAsync(CompilationContext(node)));
         Assert.Contains("accessible live Published artifact", missing.Message, StringComparison.Ordinal);
+        Assert.Equal("dispatch-node", missing.ExecutableNodeId);
+        Assert.Equal("child-definition", missing.TargetDefinitionId);
+        Assert.Same(missing, WorkflowExecutableTargetNotPublishedException.Find(
+            new WorkflowExecutableCompilationException("parent", "parent-v1", missing.Message, new AggregateException(new InvalidOperationException("other"), missing))));
 
         await references.SaveAsync(Source("child-source", "child-definition", "stale-artifact") with { ExpiresAt = Now });
-        var stale = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var stale = await Assert.ThrowsAsync<WorkflowExecutableTargetNotPublishedException>(async () =>
             await pinSource.GetContributionAsync(CompilationContext(node)));
         Assert.Contains("accessible live Published artifact", stale.Message, StringComparison.Ordinal);
 
@@ -291,12 +295,12 @@ public sealed class DispatchWorkflowDesignTests
             "child-definition",
             "test-run-artifact",
             WorkflowExecutableReferenceScope.TestRun));
-        var neverPublished = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var neverPublished = await Assert.ThrowsAsync<WorkflowExecutableTargetNotPublishedException>(async () =>
             await pinSource.GetContributionAsync(CompilationContext(node)));
         Assert.Contains("accessible live Published artifact", neverPublished.Message, StringComparison.Ordinal);
 
         await references.SaveAsync(Source("child-source", "child-definition", "retired-artifact") with { DeletedAt = Now });
-        var unpublished = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var unpublished = await Assert.ThrowsAsync<WorkflowExecutableTargetNotPublishedException>(async () =>
             await pinSource.GetContributionAsync(CompilationContext(node)));
         Assert.Contains("accessible live Published artifact", unpublished.Message, StringComparison.Ordinal);
     }
@@ -419,7 +423,7 @@ public sealed class DispatchWorkflowDesignTests
             tenantId: "tenant-b"));
         var pinSource = new DispatchPinSource(references, executables, InputValidator(), new FakeTimeProvider(Now));
 
-        var inaccessible = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var inaccessible = await Assert.ThrowsAsync<WorkflowExecutableTargetNotPublishedException>(async () =>
             await pinSource.GetContributionAsync(CompilationContext(node, tenantId: "tenant-a")));
         Assert.Contains("accessible", inaccessible.Message, StringComparison.Ordinal);
 
