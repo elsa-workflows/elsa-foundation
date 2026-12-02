@@ -14,8 +14,8 @@ The run is built for several sessions sharing one machine:
   single hung test and a wall-clock cap for the whole project.
 
 Usage:
-  local_tests.py [--base <ref>] [--tier pr|full] [--all] [--select-only] [--update-locks]
-                 [--configuration Debug|Release] [--summary <file>] [--out <dir>]
+  local_tests.py [--base <ref>] [--tier pr|full] [--all] [--only <text>]... [--select-only] [--update-locks]
+                 [--configuration Debug|Release] [--no-fetch] [--summary <file>] [--out <dir>]
   local_tests.py --self-test
 
 See docs/contributing/merging.md#local-affected-tests.
@@ -49,6 +49,9 @@ WORK_DIR = "artifacts/local-tests"
 HANG_TIMEOUT = "10m"  # run_shard.py's value: one test that makes no progress
 DEFAULT_PROJECT_MINUTES = 15
 LIST_TIMEOUT_SECONDS = 300
+# Nothing that holds the one build slot may hold it for ever.
+RESTORE_TIMEOUT_SECONDS = 20 * 60
+BUILD_TIMEOUT_SECONDS = 60 * 60
 HEARTBEAT_SECONDS = 20
 STALE_SECONDS = 120
 POLL_SECONDS = 5
@@ -348,6 +351,22 @@ class Slot:
         self.path: str | None = None
         self._stop = threading.Event()
         self._beat: threading.Thread | None = None
+        self.child = 0
+
+    def _write(self) -> None:
+        with open(self.path, "w", encoding="utf-8") as handle:
+            json.dump({"pid": os.getpid(), "child": self.child, "token": self.token, "worktree": self.worktree,
+                       "started": self.started}, handle)
+
+    def track(self, pid: int) -> None:
+        """Record the build or test process this lease runs. While that process lives the lease is not stale, even
+        when its runner was killed: the machine is still busy with it."""
+        self.child = pid
+        if self.path:
+            try:
+                self._write()
+            except OSError:
+                pass
 
     def _read(self, path: str) -> dict | None:
         try:
@@ -364,26 +383,47 @@ class Slot:
         holder = self._read(path)
         if holder is None:
             return age > 5  # empty or half-written: give its creator a moment
+        if process_alive(int(holder.get("child") or 0)):
+            return False  # its runner may be gone, but the build or test it started still occupies the machine
         return age > STALE_SECONDS or not process_alive(int(holder.get("pid", 0)))
+
+    def _reclaim(self, path: str) -> None:
+        """Remove a stale lease. The file is moved aside first and looked at again: when another taker replaced the
+        stale lease with its own in the meantime, that live lease is put back."""
+        seen = self._read(path)
+        aside = f"{path}.{self.token}"
+        try:
+            os.rename(path, aside)
+        except OSError:
+            return
+        moved = self._read(aside)
+        if seen is not None and moved is not None and moved.get("token") != seen.get("token"):
+            try:
+                os.rename(aside, path)
+                return
+            except OSError:
+                pass
+        try:
+            os.remove(aside)
+        except OSError:
+            pass
 
     def try_acquire(self) -> bool:
         os.makedirs(self.directory, exist_ok=True)
         for index in range(self.limit):
             path = os.path.join(self.directory, f"{self.kind}-{index}.lock")
             if os.path.exists(path) and self._stale(path):
-                try:
-                    os.remove(path)
-                except OSError:
-                    pass
+                self._reclaim(path)
             try:
                 descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             except FileExistsError:
                 continue
             except OSError:
                 continue  # Windows reports a file pending deletion as access denied
+            self.started, self.child = time.strftime("%H:%M:%S"), 0
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                json.dump({"pid": os.getpid(), "token": self.token, "worktree": self.worktree,
-                           "started": time.strftime("%H:%M:%S")}, handle)
+                json.dump({"pid": os.getpid(), "child": 0, "token": self.token, "worktree": self.worktree,
+                           "started": self.started}, handle)
             time.sleep(0.3)
             if (self._read(path) or {}).get("token") != self.token:
                 continue  # another taker removed this file as stale and created its own
@@ -463,8 +503,9 @@ def stale_lock_projects(output: str, root: str) -> list[str]:
 
 
 def _logged(command: list[str], log_path: str, env: dict | None = None, timeout: float | None = None,
-            cwd: str | None = None) -> tuple[int, str, bool]:
-    """Run a command with its output in a log file. Returns (exit code, output, timed out); a timeout kills the tree."""
+            cwd: str | None = None, slot: "Slot | None" = None) -> tuple[int, str, bool]:
+    """Run a command with its output in a log file. Returns (exit code, output, timed out); a timeout kills the tree.
+    The slot the command runs under records its process, so the lease outlives a killed runner while the command runs."""
     print("+ " + (f"(in {cwd}) " if cwd else "") + " ".join(command), flush=True)
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
     options = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {"start_new_session": True}
@@ -472,14 +513,26 @@ def _logged(command: list[str], log_path: str, env: dict | None = None, timeout:
     with open(log_path, "w", encoding="utf-8", errors="replace") as log:
         process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                    env={**os.environ, **(env or {})}, cwd=cwd, **options)
+        if slot:
+            slot.track(process.pid)
+        deadline = time.time() + timeout if timeout else None
         try:
-            process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            kill_tree(process)
+            # Short waits, so Ctrl+C and SIGTERM are seen on Windows too, where one long wait is not interruptible.
+            while True:
+                try:
+                    process.wait(timeout=1)
+                    break
+                except subprocess.TimeoutExpired:
+                    if deadline and time.time() >= deadline:
+                        timed_out = True
+                        kill_tree(process)
+                        break
         except KeyboardInterrupt:
             kill_tree(process)
             raise
+        finally:
+            if slot:
+                slot.track(0)
     with open(log_path, encoding="utf-8", errors="replace") as log:
         return process.returncode if process.returncode is not None else 1, log.read(), timed_out
 
@@ -509,7 +562,7 @@ def build_command(target: str, configuration: str, workers: int) -> list[str]:
 
 def test_command(project: str, configuration: str, results: str) -> list[str]:
     return ["dotnet", "test", project, "-c", configuration, "--no-build", "-p:WarningsNotAsErrors=NU1603", "-nologo",
-            "--logger", "trx", "--results-directory", results,
+            "--logger", "trx", "--logger", "console;verbosity=normal", "--results-directory", results,
             "--blame-hang-timeout", HANG_TIMEOUT, "--blame-hang-dump-type", "none"]
 
 
@@ -563,8 +616,11 @@ class Outcome:
 
 
 def judge(run: dict, counters: dict[str, int], listed: int | None, failed: list[str], aborted: list[str],
-          quarantine: set[str], timed_out: bool, minutes: float, seconds: float, last_line: str = "") -> Outcome:
-    """The verdict for one project run. Pure, so the self-test covers it."""
+          quarantine: set[str], timed_out: bool, minutes: float, seconds: float, last_line: str = "",
+          exit_code: int = 0) -> Outcome:
+    """The verdict for one project run. Pure, so the self-test covers it. `listed` is compared with the TRX total,
+    which counts skipped tests as `--list-tests` does. `exit_code` is passed for a vitest run only: `dotnet test`
+    also exits non-zero for a quarantined failure, so there the TRX decides, as in CI."""
     notes = []
     real = [test for test in failed if test not in quarantine]
     quarantined = [test for test in failed if test in quarantine]
@@ -583,12 +639,17 @@ def judge(run: dict, counters: dict[str, int], listed: int | None, failed: list[
     if not timed_out and counters["files"] == 0:
         passed = False
         notes.append("no test results were written")
-    if listed is not None and counters["executed"] < listed:
+    if listed is not None and counters["total"] < listed:
         passed = False
-        notes.append(f"executed fewer tests ({counters['executed']}) than it lists ({listed})")
+        notes.append(f"ran fewer tests ({counters['total']}) than it lists ({listed})")
     if not notes and counters["failed"] and not failed:
         passed = False
         notes.append(f"{counters['failed']} failed")
+    if passed and exit_code:
+        passed = False
+        notes.append(f"the test command exited with code {exit_code}" + (f"; last output: {last_line}" if last_line else ""))
+    if listed is None and not run.get("package") and not timed_out:
+        notes.append("its tests could not be listed, so the count is unchecked")
     return Outcome(run, passed, counters["executed"], listed, seconds, "; ".join(notes))
 
 
@@ -633,11 +694,15 @@ def container_runtime() -> bool:
         return False
 
 
-def _restore(targets: list[str], out: str, root: str) -> list[str]:
+def _restore(targets: list[str], out: str, root: str, slot: Slot) -> list[str]:
     """Locked-mode restore of every target. Returns the projects whose lock files are stale; raises on another failure."""
     stale: list[str] = []
     for index, target in enumerate(targets):
-        code, output, _ = _logged(restore_command(target), os.path.join(out, f"restore-{index}.log"))
+        code, output, timed_out = _logged(restore_command(target), os.path.join(out, f"restore-{index}.log"),
+                                          timeout=RESTORE_TIMEOUT_SECONDS, slot=slot)
+        if timed_out:
+            raise RuntimeError(f"restore was stopped after {RESTORE_TIMEOUT_SECONDS // 60} minutes; "
+                               f"see {os.path.join(out, f'restore-{index}.log')}")
         if code != 0:
             found = stale_lock_projects(output, root)
             if not found:
@@ -647,10 +712,10 @@ def _restore(targets: list[str], out: str, root: str) -> list[str]:
     return sorted(set(stale))
 
 
-def update_locks(stale: list[str], out: str) -> int:
+def update_locks(stale: list[str], out: str, slot: Slot) -> int:
     for index, project in enumerate(stale):
         code, output, _ = _logged(["dotnet", "restore", project, "--force-evaluate", "-p:WarningsNotAsErrors=NU1603", "-nologo"],
-                                  os.path.join(out, f"update-locks-{index}.log"))
+                                  os.path.join(out, f"update-locks-{index}.log"), timeout=RESTORE_TIMEOUT_SECONDS, slot=slot)
         if code != 0:
             print(_tail(output), flush=True)
             return 1
@@ -669,6 +734,9 @@ def changed_lock_files(git: Run = _git) -> list[str]:
 def run(args: argparse.Namespace) -> int:
     started = time.time()
     root = _git("rev-parse", "--show-toplevel").stdout.strip()
+    # --out and --summary are the caller's paths; everything else is relative to the repository root.
+    args.out = os.path.abspath(args.out) if args.out else None
+    args.summary = os.path.abspath(args.summary) if args.summary else None
     os.chdir(root)
     base, merge_base = resolve_base(args.base, fetch=not args.no_fetch)
     paths = changed_paths(merge_base)
@@ -698,57 +766,79 @@ def run(args: argparse.Namespace) -> int:
                       "or leave the full run to CI (`gh workflow run ci.yml --ref <branch>`).")
     if not selection.run:
         print("\n" + summary_markdown(base, merge_base, paths, selection, [], 0, time.time() - started))
-        return 0
+        return 1 if selection.untiered else 0
 
     out = args.out or os.path.join(WORK_DIR, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
+    if os.path.isdir(out) and os.listdir(out):
+        raise Refused(f"`{out}` is not empty; results of an earlier run would be counted again. Pass an empty --out.")
     os.makedirs(out, exist_ok=True)
+    os.makedirs(WORK_DIR, exist_ok=True)
     projects = sorted({entry["project"] for entry in selection.run if not entry.get("package")})
-    pnpm = package_manager() if studio else None
+    pnpm = package_manager() if any(entry.get("package") for entry in selection.run) else None
     studio_env = {"COREPACK_ENABLE_DOWNLOAD_PROMPT": "0", "CI": "1"}
     filter_json, outside = solution_filter(projects, graph.solution)
     targets = list(outside)
+    filters = []
     if filter_json["solution"]["projects"]:
-        filter_path = os.path.join(WORK_DIR, f"affected-{os.getpid()}.slnf")
-        with open(filter_path, "w", encoding="utf-8") as handle:
+        filters.append(os.path.join(WORK_DIR, f"affected-{os.getpid()}.slnf"))
+        with open(filters[-1], "w", encoding="utf-8") as handle:
             json.dump(filter_json, handle, indent=2)
-        targets.insert(0, filter_path)
+        targets.insert(0, filters[-1])
+    # The locked restore covers every affected project, also the ones this run leaves out (the integration tier,
+    # --only): a stale lock file there would otherwise wait for CI.
+    restore_targets = []
+    if projects or args.update_locks:
+        if decision.everything:
+            restore_targets = [SOLUTION]
+        else:
+            restore_json, _ = solution_filter(sorted(decision.affected | set(projects)), graph.solution)
+            if restore_json["solution"]["projects"]:
+                filters.append(os.path.join(WORK_DIR, f"restore-{os.getpid()}.slnf"))
+                with open(filters[-1], "w", encoding="utf-8") as handle:
+                    json.dump(restore_json, handle, indent=2)
+                restore_targets = [filters[-1]]
+        restore_targets += outside
 
     workers = _int_env("ELSA_LOCAL_TESTS_BUILD_WORKERS", max(1, (os.cpu_count() or 2) // 2))
     build_started = time.time()
     try:
-        with Slot("build", _int_env("ELSA_LOCAL_TESTS_BUILD_SLOTS", 1), worktree=root):
+        with Slot("build", _int_env("ELSA_LOCAL_TESTS_BUILD_SLOTS", 1), worktree=root) as build_slot:
             build_started = time.time()
-            stale = _restore(targets, out, root)
+            stale = _restore(restore_targets, out, root, build_slot)
             if args.update_locks:
                 if not stale:
                     print("Every lock file is current; nothing to regenerate.")
                     return 0
-                return update_locks(stale, out)
+                return update_locks(stale, out, build_slot)
             if stale:
                 raise Refused("These projects' packages.lock.json no longer match their references:\n"
                               + "\n".join(f"  {project}" for project in stale)
                               + "\nRegenerate exactly those with: python tools/ci/local_tests.py --update-locks"
                               + "\nThen commit the lock files that changed and run this command again.")
             for index, target in enumerate(targets):
-                code, output, _ = _logged(build_command(target, args.configuration, workers), os.path.join(out, f"build-{index}.log"))
-                if code != 0:
+                code, output, timed_out = _logged(build_command(target, args.configuration, workers),
+                                                  os.path.join(out, f"build-{index}.log"), timeout=BUILD_TIMEOUT_SECONDS,
+                                                  slot=build_slot)
+                if code != 0 or timed_out:
                     print(_tail(output, 60), flush=True)
-                    print(f"\nBuild failed; no test ran. Log: {os.path.join(out, f'build-{index}.log')}")
+                    print(f"\nBuild {'was stopped after ' + str(BUILD_TIMEOUT_SECONDS // 60) + ' minutes' if timed_out else 'failed'}; "
+                          f"no test ran. Log: {os.path.join(out, f'build-{index}.log')}")
                     return 1
             if pnpm:
                 # Studio's locked restore: the lock file decides, and is never rewritten. It starts in the Studio root,
                 # because corepack picks the pnpm version from the packageManager of the directory it starts in.
-                code, output, _ = _logged([*pnpm, "install", "--frozen-lockfile", "--prefer-offline"],
-                                          os.path.join(out, "pnpm-install.log"), studio_env, cwd=studio_root)
-                if code != 0:
+                code, output, timed_out = _logged([*pnpm, "install", "--frozen-lockfile", "--prefer-offline"],
+                                                  os.path.join(out, "pnpm-install.log"), studio_env,
+                                                  RESTORE_TIMEOUT_SECONDS, cwd=studio_root, slot=build_slot)
+                if code != 0 or timed_out:
                     print(_tail(output, 40), flush=True)
                     print(f"\n`pnpm install --frozen-lockfile` failed in {studio_root}/; no test ran. "
                           f"Log: {os.path.join(out, 'pnpm-install.log')}")
                     return 1
     finally:
-        for target in targets:
-            if target.endswith(".slnf") and os.path.exists(target):
-                os.remove(target)
+        for path in filters:
+            if os.path.exists(path):
+                os.remove(path)
     build_seconds = time.time() - build_started
 
     quarantine = {entry["test"] for entry in manifest.get("quarantine", [])}
@@ -763,27 +853,28 @@ def run(args: argparse.Namespace) -> int:
                 outcome = Outcome(entry, False, note="pnpm is not installed and corepack is not on the path; "
                                                      "install Node.js with corepack, then run this again")
             else:
-                with Slot("test", test_slots, worktree=root):
+                with Slot("test", test_slots, worktree=root) as test_slot:
                     test_started = time.time()
-                    _, output, timed_out = _logged(
+                    code, output, timed_out = _logged(
                         [*pnpm, "--filter", entry["package"], "test", "--reporter=default",
                          "--reporter=json", f"--outputFile.json={report}"],
-                        os.path.join(results, "test.log"), studio_env, minutes * 60, cwd=studio_root)
+                        os.path.join(results, "test.log"), studio_env, minutes * 60, cwd=studio_root, slot=test_slot)
                     seconds = time.time() - test_started
                 counters, failed = vitest_counters(report)
                 last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
-                outcome = judge(entry, counters, None, failed, [], set(), timed_out, minutes, seconds, last_line)
+                outcome = judge(entry, counters, None, failed, [], set(), timed_out, minutes, seconds, last_line,
+                                exit_code=0 if timed_out else code)
             print(f"  {'passed' if outcome.passed else 'FAILED'}: {_name(entry)}, {outcome.executed} executed, "
                   f"{_duration(outcome.seconds)}{'; ' + outcome.note if outcome.note else ''}", flush=True)
             outcomes.append(outcome)
             continue
-        with Slot("test", test_slots, worktree=root):
+        with Slot("test", test_slots, worktree=root) as test_slot:
             test_started = time.time()
             _, listing, _ = _logged(["dotnet", "test", entry["project"], "-c", args.configuration, "--no-build", "--list-tests",
                                      "-p:WarningsNotAsErrors=NU1603", "-nologo"],
-                                    os.path.join(results, "list.log"), entry["env"], LIST_TIMEOUT_SECONDS)
+                                    os.path.join(results, "list.log"), entry["env"], LIST_TIMEOUT_SECONDS, slot=test_slot)
             _, output, timed_out = _logged(test_command(entry["project"], args.configuration, results),
-                                           os.path.join(results, "test.log"), entry["env"], minutes * 60)
+                                           os.path.join(results, "test.log"), entry["env"], minutes * 60, slot=test_slot)
             seconds = time.time() - test_started
         trx = test_results.read_trx(results)
         last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
@@ -801,7 +892,9 @@ def run(args: argparse.Namespace) -> int:
             handle.write(summary)
     print("\n" + summary)
     print(f"Results and logs: {out}")
-    return 0 if all(outcome.passed for outcome in outcomes) else 1
+    if selection.untiered:
+        print(f"Failed: {len(selection.untiered)} affected test project(s) are missing from {MANIFEST}; CI fails on that too.")
+    return 0 if all(outcome.passed for outcome in outcomes) and not selection.untiered else 1
 
 
 # Self-test ---------------------------------------------------------------------------------------------------------
@@ -909,6 +1002,18 @@ def self_test() -> int:
         os.utime(os.path.join(directory, "build-0.lock"), (old, old))
         check("a slot not touched for too long is reclaimed", first.try_acquire())
         first.release()
+        running = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        with open(os.path.join(directory, "build-0.lock"), "w", encoding="utf-8") as handle:
+            json.dump({"pid": finished.pid, "child": running.pid, "token": "orphan", "worktree": "w-killed", "started": "00:00:00"}, handle)
+        os.utime(os.path.join(directory, "build-0.lock"), (old, old))
+        check("a slot whose runner died while its build still runs is not reclaimed", not first.try_acquire())
+        running.kill()
+        running.wait()
+        check("once that build is gone the slot is reclaimed", first.try_acquire())
+        first.track(os.getpid())
+        check("a lease records the process it runs", second.holders()[0]["child"] == os.getpid())
+        first.release()
+        check("reclaiming leaves no file behind", not os.listdir(directory))
         two = [Slot("test", 2, directory, f"w-{n}", messages.append) for n in range(3)]
         check("two test slots admit two takers and no third", two[0].try_acquire() and two[1].try_acquire() and not two[2].try_acquire())
         for slot in two:
@@ -952,8 +1057,12 @@ def self_test() -> int:
     good = {"files": 1, "total": 3, "executed": 3, "passed": 3, "failed": 0}
     check("a clean run passes", judge(entry, good, 3, [], [], set(), False, 15, 4).passed)
     check("more executed than listed passes (expanded theories)", judge(entry, {**good, "executed": 5}, 3, [], [], set(), False, 15, 4).passed)
-    short = judge(entry, {**good, "executed": 2}, 3, [], [], set(), False, 15, 4)
-    check("fewer executed than listed fails and says so", not short.passed and "fewer tests (2) than it lists (3)" in short.note)
+    short = judge(entry, {**good, "total": 2, "executed": 2}, 3, [], [], set(), False, 15, 4)
+    check("fewer run than listed fails and says so", not short.passed and "fewer tests (2) than it lists (3)" in short.note)
+    check("a skipped test is listed and counted, so it does not fail the project",
+          judge(entry, {**good, "executed": 2, "passed": 2}, 3, [], [], set(), False, 15, 4).passed)
+    unlisted = judge(entry, good, None, [], [], set(), False, 15, 4)
+    check("tests that could not be listed are said to be unchecked", unlisted.passed and "could not be listed" in unlisted.note)
     failed = judge(entry, {**good, "failed": 1}, 3, ["A.Tests.One"], [], set(), False, 15, 4)
     check("a failed test fails the project and is named", not failed.passed and "A.Tests.One" in failed.note)
     quarantined = judge(entry, {**good, "failed": 1}, 3, ["A.Tests.One"], [], {"A.Tests.One"}, False, 15, 4)
@@ -1034,6 +1143,11 @@ def self_test() -> int:
     studio_entry = {"project": "studio/src/Hosting/Ui", "tier": "studio", "suite": "", "env": {}, "package": "@x/ui"}
     check("a Studio run is named by its package", _name(studio_entry) == "@x/ui")
     check("a Studio run with a failed test fails", not judge(studio_entry, counters, None, broken, [], set(), False, 15, 3).passed)
+    clean = {"files": 1, "total": 4, "executed": 4, "passed": 4, "failed": 0}
+    errored = judge(studio_entry, clean, None, [], [], set(), False, 15, 3, "Unhandled Rejection", exit_code=1)
+    check("a vitest run that exits non-zero with every test passing fails",
+          not errored.passed and "exited with code 1" in errored.note
+          and judge(studio_entry, clean, None, [], [], set(), False, 15, 3).passed)
 
     text = selection_markdown("origin/main", "0123456789abcdef", ["global.json"], everything)
     check("an everything selection prints counts, not every project", "all 2 test project(s)" in text and "A.Tests" not in text)
@@ -1064,8 +1178,16 @@ def main() -> int:
     args = parser.parse_args()
     if args.self_test:
         return self_test()
+
+    def interrupt(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)  # a harness that ends this run also ends its build or test
     try:
         return run(args)
+    except KeyboardInterrupt:
+        print("\nInterrupted: the running build or test was stopped and its slot released.", file=sys.stderr)
+        return 130
     except Refused as refusal:
         print(f"\nNot run: {refusal}", file=sys.stderr)
         return 2

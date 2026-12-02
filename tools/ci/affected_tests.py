@@ -93,6 +93,12 @@ class Tree:
         if include_untracked:
             command += ["--cached", "--others", "--exclude-standard"]
         out = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+        gone: set[str] = set()
+        if include_untracked:
+            # A file deleted without `git rm` is still in the index; locally it is as gone as a committed deletion.
+            deleted = subprocess.run(["git", "-C", root, "ls-files", "-z", "--deleted"], capture_output=True, text=True,
+                                     check=True).stdout
+            gone = {path for path in deleted.split("\0") if path}
 
         def read_many(paths: list[str]) -> dict[str, str]:
             texts = {}
@@ -103,7 +109,7 @@ class Tree:
                 except OSError:
                     texts[path] = ""
             return texts
-        return Tree(sorted({path for path in out.split("\0") if path}), read_many)
+        return Tree(sorted({path for path in out.split("\0") if path} - gone), read_many)
 
     @staticmethod
     def revision(rev: str, root: str = ".") -> "Tree":
@@ -693,6 +699,10 @@ def self_test() -> int:
         check("a local run also sees untracked files, never ignored ones",
               local.files == [".gitignore", "New.Tests.csproj", "tracked.cs"])
         check("an untracked project is part of the local graph", "New.Tests.csproj" in build_graph(local).projects)
+        os.remove(os.path.join(repository, "tracked.cs"))
+        check("a file deleted without git rm is gone from the local tree, and still listed for CI's tracked view",
+              "tracked.cs" not in Tree.worktree(repository, include_untracked=True).files
+              and "tracked.cs" in Tree.worktree(repository).files)
 
     for failure in failures:
         print(f"affected_tests self-test: {failure}", file=sys.stderr)
