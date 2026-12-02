@@ -145,7 +145,8 @@
 
 .availability-mode {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Side by side while both fit; stacked at phone width, so the page never scrolls sideways (#6407). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 10px;
 }
 
@@ -224,6 +225,7 @@
 .availability-section-head {
   display: flex;
   flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -236,7 +238,10 @@
 
 .availability-section-tools {
   display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   min-width: 0;
 }
@@ -269,7 +274,9 @@
 }
 
 .availability-search {
-  width: min(260px, 100%);
+  flex: 1 1 180px;
+  max-width: 260px;
+  min-width: 0;
 }
 
 .availability-set-list {
@@ -373,6 +380,12 @@
   color: var(--wf-text);
 }
 
+/* The state and the switch keep their size while the name and reason wrap beside them. */
+.availability-activity-row > .availability-state,
+.availability-activity-row > .wf-switch-input {
+  flex-shrink: 0;
+}
+
 .availability-group:last-child .availability-activity-row:last-child {
   border-bottom: 0;
 }
@@ -415,21 +428,22 @@
 
 .availability-activity-title-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   min-width: 0;
 }
 
+/* The name and the reason wrap rather than truncate, so a row says why at any width (#6407). */
 .availability-activity-title-line strong {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--studio-body-size);
 }
 
 .availability-activity-title-line code {
   flex: 0 1 auto;
+  max-width: 100%;
   min-width: 0;
   font-size: var(--studio-label-size);
   color: color-mix(in srgb, var(--wf-muted-text) 82%, transparent);
@@ -443,12 +457,16 @@
 }
 
 .availability-activity-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  /* A long description stops after four lines; the details show it whole. A reason fits well within them. */
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--wf-muted-text);
   font-size: var(--studio-label-size);
   line-height: 1.35;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Details inspector for the selected activity. */
@@ -594,6 +612,26 @@
   background: var(--wf-panel-muted);
   border: 1px solid var(--wf-border);
   border-radius: var(--studio-radius);
+}
+
+/* At phone width the name and reason take the whole row; the state and the switch move to a line of their own. */
+@media (max-width: 600px) {
+  .availability-activity-row {
+    flex-wrap: wrap;
+  }
+
+  .availability-activity-open {
+    flex-basis: 100%;
+  }
+
+  .availability-activity-row > .availability-state,
+  .availability-activity-row > .wf-switch-input {
+    margin-left: auto;
+  }
+
+  .availability-activity-row > .availability-state + .wf-switch-input {
+    margin-left: 0;
+  }
 }
 
 @media (max-width: 960px) {

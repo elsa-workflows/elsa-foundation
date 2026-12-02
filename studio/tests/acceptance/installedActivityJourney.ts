@@ -44,6 +44,14 @@ export async function hiddenInstalledActivityJourney(page: Page, info: TestInfo,
   await expect(row.locator(".availability-activity-description")).toHaveText(reason);
   await expect(row.locator(".availability-state")).toHaveText("Host blocked");
   await expect(page.getByRole("switch", { name: "Activities in the kernel-installed-waits set available in new workflows", exact: true })).toBeVisible();
+  // At every width the row shows its name and reason whole, and the page does not scroll sideways (#6407).
+  for (const part of [row.locator(".availability-activity-title-line strong"), row.locator(".availability-activity-description")]) {
+    const clipped = await part.evaluate(element => ({ x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight }));
+    expect(clipped, "The row's name and reason are not clipped or cut short").toEqual({ x: 0, y: 0 });
+  }
+  const overflow = await page.evaluate(() => [document.documentElement, document.body, ...document.querySelectorAll(".content, .settings-pane, .availability-body")]
+    .map(element => element.scrollWidth - element.clientWidth));
+  expect(Math.max(...overflow), "No horizontal overflow on the Activity availability page").toBeLessThanOrEqual(0);
   await row.scrollIntoViewIfNeeded();
   await capture(page, info, "installed-hidden-availability");
 
