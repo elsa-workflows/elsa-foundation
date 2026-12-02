@@ -12,7 +12,7 @@ import {
 } from "@codemirror/commands";
 import { bracketMatching, ensureSyntaxTree, HighlightStyle, foldGutter, indentOnInput, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
-import { Compartment, EditorState, Prec, Transaction } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, Prec, Transaction } from "@codemirror/state";
 import { EditorView, type ViewUpdate, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, type KeyBinding } from "@codemirror/view";
 import { useEffect, useRef, useLayoutEffect } from "react";
 import { applyCodeMirrorDiagnostics } from "./codeMirrorDiagnostics";
@@ -413,6 +413,12 @@ function createEditingController(view: EditorView, entry: CodeMirrorSessionEntry
       if (![selection.anchor, selection.head].every(position => Number.isInteger(position) && position >= 0 && position <= length)) return false;
       view.dispatch({ changes: { from, to, insert: edit.insert }, selection, scrollIntoView: true,
         effects: setOwnerHistoryValue.of(payload), annotations: [isolateHistory.of("full"), Transaction.userEvent.of("input.insert.data")] });
+      // A compact editor is one scrolled line. When the caret lands inside the insertion, such as before a closing
+      // Liquid " }}", reveal the whole insertion, preferring its end, so its tail is not clipped. CodeMirror clips a
+      // scroll target to the document before its transaction, so an appended range needs a transaction of its own.
+      // It carries no change or selection, so it adds no history entry and no owner change.
+      const end = from + edit.insert.length;
+      if (selection.head >= from && selection.head < end) view.dispatch({ effects: EditorView.scrollIntoView(EditorSelection.range(from, end)) });
       capturedEdits.delete(edit.expected);
       view.focus();
       return true;

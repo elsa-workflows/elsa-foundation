@@ -87,6 +87,28 @@ it("histories real typing and an isolated source/payload/selection insertion tog
   expect(e.view().state.doc.toString()).toBe("ab+args.customer"); expect(e.payload()).toEqual(bound);
   expect(e.edits.map(edit => edit.origin)).toContain("insertion");
 });
+// The scroll target the view's next measure acts on, after CodeMirror clipped it to the document (internal state).
+const pendingScroll = (view: EditorView) => {
+  const target = (view as unknown as { viewState: { scrollTarget: { range: { from: number; to: number; head: number } } | null } }).viewState.scrollTarget;
+  return target && { from: target.range.from, to: target.range.to, head: target.range.head };
+};
+const appendedEnd = "a+args.customer".length;
+it.each([
+  ["a caret after the insertion", appendedEnd, { from: appendedEnd, to: appendedEnd, head: appendedEnd }],
+  // As a Liquid insertion in template text leaves the caret before its closing " }}".
+  ["a caret inside the insertion", appendedEnd - 2, { from: 1, to: appendedEnd, head: appendedEnd }]
+])("reveals the end of an appended insertion with %s", (_, caret, target) => {
+  const e = editor(); e.view().dispatch({ selection: { anchor: 1 } });
+  expect(e.controller().apply({ expected: e.controller().capture()!, insert: "+args.customer", historyValue: bound,
+    selection: { anchor: caret, head: caret } })).toBe(true);
+  // The end of the insertion is the head, so CodeMirror prefers it when the line is narrower than the insertion.
+  expect(pendingScroll(e.view())).toEqual(target);
+  expect(e.view().state.selection.main.head).toBe(caret);
+  // The scroll-only transaction adds no owner change or history step: one Undo removes the whole insertion.
+  expect(e.edits.map(edit => edit.origin)).toEqual(["insertion"]);
+  flushSync(() => { expect(undo(e.view())).toBe(true); });
+  expect(e.view().state.doc.toString()).toBe("a"); expect(e.payload()).toEqual({ parameters: {} });
+});
 it("retains alias-reuse history across compact/expanded and back", () => {
   const e = editor(); e.replace(bound); e.view().dispatch({ selection: { anchor: 1 } });
   expect(e.controller().apply({ expected: e.controller().capture()!, insert: "+args.customer", historyValue: bound })).toBe(true);
