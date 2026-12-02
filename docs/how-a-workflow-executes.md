@@ -36,6 +36,44 @@ For a durable start, Actor Foundation records the initial message and its execut
 The returned execution ID identifies that run. The admission result and the eventual workflow
 outcome are separate. Read the instance to learn whether the run is still active or has ended.
 
+#### Retrying a start with an idempotency key
+
+A client that may retry a start, for example after a timeout or a `429`, sends an
+`idempotencyKey` in the Execute body:
+
+```json
+{ "inputs": { "orderId": 42 }, "idempotencyKey": "3f6c1a52-9d1e-4b7a-8c2f-61e0d5a4b9c7" }
+```
+
+- **Key format.** 1 to 128 visible ASCII characters, without spaces or control characters. Any other
+  key is refused with `400`.
+- **Scope.** The server derives the start's operation id from the tenant, the artifact in the route
+  and the key. The same key on another artifact or in another tenant is a different start. Every
+  caller in one tenant shares the key space of an artifact, users included, so use keys no other
+  caller can guess, such as a UUID or a prefix of the client's own.
+- **Retry.** A repeat with the same key and the same request answers `200` with
+  `commandDispatchStatus: "Duplicate"` and the first run's `workflowExecutionId`. The `envelopeId`
+  is the derived operation id and is the same on every attempt.
+- **Different request.** A repeat with the same key that would start something else is refused with
+  `409`, `commandDispatchStatus: "Rejected"` and `reason: "IdempotencyKeyConflict"`. Its
+  `workflowExecutionId` is the derived operation id and names no run. The comparison covers the inputs, the
+  selected publication and, when the token names a user (`UserId` claim), that user: a key another
+  user already used answers this conflict. Inputs are compared exactly as sent, member order
+  included, so send the same body on every attempt. A retry after the workflow was republished is
+  also refused with `409`, either as this conflict or as a stale publication. Read the first run by
+  listing instances when that happens.
+- **Retention.** A key is remembered for the Actor Foundation receipt window, one hour by default.
+  After that window, the same key starts a new run.
+- **While the first attempt is in flight.** The attempts race for one receipt, and exactly one of
+  them admits the run; every other attempt answers `Duplicate` with that run. An attempt can also
+  end without an answer about the run: `429` with `Retry-After` when admission sheds it or its budget
+  runs out; `409` with `reason` `NodeBusy` or `InboxFull` and no `Retry-After` when a node sheds a
+  start it would run first on its own owner; or a `5xx`, such as `504`, when the outcome is unknown.
+  Retry each of these with the same key.
+- **Ephemeral workflows.** An inline start of an Ephemeral workflow keeps no durable receipt, so a
+  key cannot be honoured there. Such a request is refused with `409` and
+  `reason: "IdempotencyKeyRequiresDurableStart"`. Send Ephemeral starts without a key.
+
 ### 3. Run and commit a turn
 
 The owner reads the actor's committed state and eligible inbox messages. The Elsa workflow actor
@@ -87,4 +125,4 @@ For workloads kept on the earlier runtime, see the
 [pinned Full compatibility deployment record](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7232199720)
 and the
 [earlier scheduler walkthrough](https://github.com/elsa-workflows/elsa-foundation/blob/fbac64815d6c7fc25e9576ed6ba40bcba56af3ba/docs/how-a-workflow-executes.md).
-[Program #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229) tracks the remaining K14 retirement.
+[Program #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229) records the retirement and release evidence.

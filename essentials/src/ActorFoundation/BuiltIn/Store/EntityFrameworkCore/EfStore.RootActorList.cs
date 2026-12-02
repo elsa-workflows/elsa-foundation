@@ -40,14 +40,15 @@ public sealed partial class EfStore
     // The actor list has one projector. What it projects and which triggers its readers require follow the root
     // capabilities: terminal marks with TerminalSelection, the delete of retired roots with Retirement (format 13 already
     // carries it), Park columns with ParkInspection (kept by the Park metadata trigger), and the v1 projection otherwise.
-    private sealed record ActorListProjection(bool TerminalMarks, bool Retires, bool Park, bool ParkRevision, bool ParkResolution)
+    // Written: the writer keeps the list and history (EfStore.RootListWriter.cs), and only the checkpoint writer guard stays.
+    private sealed record ActorListProjection(bool TerminalMarks, bool Retires, bool Park, bool ParkRevision, bool ParkResolution, bool Written)
     {
         private const string CheckpointWriter = "kernel_require_root_checkpoint_writer";
         private const string QualifiedGuard = "kernel_require_root_actor_list_v13";
 
         internal static ActorListProjection Of(KernelDb db) => new(db.UsesRootTerminalSelection,
             db.UsesRootTerminalSelection || db.UsesRootRetirement, db.UsesRootParkInspection, db.ProjectsRootParkRevision,
-            db.UsesRootParkInspection && db.UsesRootParkedOperators);
+            db.UsesRootParkInspection && db.UsesRootParkedOperators, WritesRootList(db));
 
         // A qualified projector writes through its trigger's schema and has a guard that refuses root writes without it.
         internal bool Qualified => TerminalMarks || Retires;
@@ -55,9 +56,10 @@ public sealed partial class EfStore
         // A schema-bound list encodes read filters locally and requires the list and marker in the trigger's schema.
         internal bool SchemaBound => Qualified || Park;
         // The triggers that keep the actor's own row: the checkpoint writer guard and the projector.
-        internal string[] SourceTriggers => Qualified ? [CheckpointWriter, QualifiedGuard, Projector] : [CheckpointWriter, Projector];
-        internal string[] ListTriggers => Park ? [.. SourceTriggers, "kernel_project_root_park_metadata"] : SourceTriggers;
-        internal string[] WorkflowHistoryTriggers => [.. SourceTriggers, "kernel_project_root_workflow_history_v1"];
+        internal string[] SourceTriggers => Written ? [CheckpointWriter]
+            : Qualified ? [CheckpointWriter, QualifiedGuard, Projector] : [CheckpointWriter, Projector];
+        internal string[] ListTriggers => Park && !Written ? [.. SourceTriggers, "kernel_project_root_park_metadata"] : SourceTriggers;
+        internal string[] WorkflowHistoryTriggers => Written ? SourceTriggers : [.. SourceTriggers, "kernel_project_root_workflow_history_v1"];
         internal string TerminalMarkColumn => TerminalMarks ? """l."TerminalRevision" """ : "NULL::bigint";
         internal string ParkAtColumn => Park ? """l."ParkAt" """ : "NULL::bigint";
         internal string ParkFaultColumn => Park ? """l."ParkFault" """ : "NULL::text";
@@ -156,10 +158,11 @@ public sealed partial class EfStore
                     (TerminalMarks ? """, "FoundationTerminalRevision" """ : "") + (Retires ? """, "Retired" """ : "");
                 var changed = (TerminalMarks ? """ OR OLD."FoundationTerminalRevision" IS DISTINCT FROM NEW."FoundationTerminalRevision" """ : "") +
                     (Retires ? """ OR OLD."Retired" IS DISTINCT FROM NEW."Retired" """ : "");
-                return $$"""
+                var sql = $$"""
                     {{addMark}}
                     DROP TRIGGER IF EXISTS kernel_project_root_actor_list ON "Instances";
 
+                    /*projectors*/
                     CREATE OR REPLACE FUNCTION {{Projector}}() RETURNS trigger LANGUAGE plpgsql AS $fn$
                     BEGIN
                     {{retire}}
@@ -200,6 +203,7 @@ public sealed partial class EfStore
                     CREATE OR REPLACE TRIGGER {{QualifiedGuard}} BEFORE UPDATE ON "Instances"
                     FOR EACH ROW WHEN (NEW."FoundationReference" IS NOT NULL)
                     EXECUTE FUNCTION {{QualifiedGuard}}();
+                    /*end-projectors*/
 
                     DELETE FROM "FoundationActorList" p WHERE NOT EXISTS (
                         SELECT 1 FROM "Instances" i WHERE i."FoundationTenant" = p."Tenant" AND
@@ -215,6 +219,7 @@ public sealed partial class EfStore
                     WHERE (p."Status", p."EndedAt",{{markOld}} p."Header", p."Type", p."Labels") IS DISTINCT FROM
                         (excluded."Status", excluded."EndedAt",{{markNew}} excluded."Header", excluded."Type", excluded."Labels");
                     """;
+                return Written ? Regex.Replace(sql, @"/\*projectors\*/.*?/\*end-projectors\*/", "", RegexOptions.Singleline) : sql;
             }
         }
     }

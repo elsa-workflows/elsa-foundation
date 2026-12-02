@@ -20,7 +20,7 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var path = Path.Combine(folder.FullName, "operators.db");
-            await InstallFoundationAsync(path, token);
+            await InstallFoundationAsync(path, OperatorKind, token);
             var scope = EmbeddedTenant.Bind(OperatorKind);
             var other = ContractScopes.Bind("different-tenant");
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, OperatorKind,

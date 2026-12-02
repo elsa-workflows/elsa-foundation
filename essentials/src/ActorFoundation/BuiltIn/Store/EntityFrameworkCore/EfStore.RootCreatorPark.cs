@@ -87,6 +87,7 @@ public sealed partial class EfStore
             )
             SELECT kept.* FROM kept JOIN bound ON bound."Id" = kept."Target"
             """, park.Wire)).AsNoTracking().ToListAsync(token);
+        if (retained.Count == 1) await WriteRootListAsync(db, creator.Target.Id, park.Header, token);
         return retained is [var envelope] && park.MatchesCreator(PostgresRootAdmission.DecodeCreator(envelope, children: true)) &&
             (effects is null || await effects.BindAsync(db, park.Tenant, token));
     }

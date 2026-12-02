@@ -273,6 +273,29 @@ describe("navigation sections", () => {
     expect(getNavigationSection({ id: "extension-builder", path: "/extension-builder" })).toBe("workspace");
   });
 
+  it("only includes Diagnostics when a widget or an accessible tool is available", () => {
+    const tool: StudioNavigationContribution = {
+      id: "structured-logs",
+      parentId: "diagnostics",
+      label: "Structured logs",
+      path: "/diagnostics/structured-logs",
+      requiresPermission: "diagnostics/structured-logs:read"
+    };
+    const hasDiagnostics = (items: StudioNavigationContribution[]) => items.some(item => item.id === "diagnostics");
+
+    expect(hasDiagnostics(getStudioNavigation([]))).toBe(false);
+    expect(hasDiagnostics(getStudioNavigation([], { hasDiagnosticWidgets: true }))).toBe(true);
+    expect(hasDiagnostics(getStudioNavigation([tool], { access: { authenticated: true, permissions: [] } }))).toBe(false);
+    for (const permission of ["diagnostics/structured-logs:read", "diagnostics/*:manage", "*"]) {
+      expect(hasDiagnostics(getStudioNavigation([tool], {
+        access: { authenticated: true, permissions: [permission] }
+      }))).toBe(true);
+    }
+    expect(hasDiagnostics(getStudioNavigation([tool], {
+      access: { authenticated: true, permissions: ["diagnostics/opentelemetry:read", " * ", "diagnostics/*:read "] }
+    }))).toBe(false);
+  });
+
   it("resolves the legacy Overview path as Dashboard", () => {
     expect(isDashboardPath("/overview")).toBe(true);
   });

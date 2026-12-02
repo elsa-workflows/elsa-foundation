@@ -102,6 +102,10 @@
 		-->
 		<ProjectReference Include="../../../essentials/src/Workflows/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/Elsa.Workflows.Design.Reconciliation.csproj" />
 		<ProjectReference Include="../../../essentials/src/Workflows/Design/Reconciliation/Json/Elsa.Workflows.Design.Reconciliation.Json.csproj" />
+		<ProjectReference Include="../../../extensions/Elsa3/src/Mapping/Elsa3.Mapping.csproj" />
+		<ProjectReference Include="../../../extensions/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/Elsa3.Activities.Design.Import.csproj" />
+		<ProjectReference Include="../../../extensions/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj" />
+		<ProjectReference Include="../../../extensions/Elsa3/src/Activities/Design/Import/Publishing/Elsa3.Activities.Design.Import.Publishing.csproj" />
 		<!-- The generic human review wait and its decision API, enabled by an explicit shell composition. -->
 		<!-- User-defined agents: agent authoring, its editor API and the model connection types, enabled by an explicit shell composition. -->
 		<ProjectReference Include="../../../extensions/Agent/src/Design/Elsa.Agent.Design.csproj" />
@@ -128,6 +132,7 @@
 		<ProjectReference Include="../../../essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
 		<ProjectReference Include="../../../essentials/src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj" />
 		<ProjectReference Include="../../../essentials/src/Activities/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
+		<ProjectReference Include="../../../essentials/src/Activities/Scripting/Elsa.Activities.Scripting.csproj" />
 		<ProjectReference Include="../../../essentials/src/Activities/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
 		<ProjectReference Include="../../../essentials/src/Activities/Graph/Design/Elsa.Activities.Graph.Design.csproj" />
 		<ProjectReference Include="../../../essentials/src/Activities/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj" />
@@ -256,6 +261,7 @@
     <ProjectReference Include="../../../extensions/Decisions/src/Elsa.Decisions/Elsa.Decisions.csproj" />
     <ProjectReference Include="../../../extensions/Decisions/src/Design/Elsa.Decisions.Design.csproj" />
     <ProjectReference Include="../../../extensions/Decisions/src/Api/Elsa.Decisions.Api.csproj" />
+    <ProjectReference Include="../../../extensions/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj" />
     <ProjectReference Include="../../../extensions/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>
 </Project>

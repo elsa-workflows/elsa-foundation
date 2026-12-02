@@ -19,6 +19,7 @@ public sealed partial class EfStore
             FOREIGN KEY ("Tenant", "Reference") REFERENCES "FoundationActorList" ("Tenant", "Reference") ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
             """);
         yield return Index("IX_FoundationWorkflowHistory_Chronology", "FoundationWorkflowHistory", """("Tenant", "UpdatedAt" DESC, "Reference")""");
+        if (WritesRootList(db)) yield break;
         yield return new("trigger", "kernel_project_root_workflow_history", "Instances", $"""
             CREATE TRIGGER kernel_project_root_workflow_history AFTER UPDATE OF "FoundationReference", "Revision" ON "Instances"
             WHEN NEW."FoundationReference" IS NOT NULL AND NOT NEW."Retired" AND

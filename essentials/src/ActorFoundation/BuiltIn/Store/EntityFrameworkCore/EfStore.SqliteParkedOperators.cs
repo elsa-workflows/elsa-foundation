@@ -164,6 +164,7 @@ public sealed partial class EfStore
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {turn.Expected}
             """, token);
         if (changed != 1) return false;
+        await WriteRootListAsync(db, root.Actor, null, token);
         if (turn.Ends)
             return (job.Value.Live is not { } live || await DeleteRootTimedRowsAsync(db, actor, live.Ids, token)) &&
                 (turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, root.Tenant, token));
@@ -200,6 +201,7 @@ public sealed partial class EfStore
                 AND (NOT {refusal.Retries} OR "FoundationParkClearing" = {command.Id} AND "FoundationParkClearingKind" = {command.Kind}
                     AND "FoundationParkAt" = {mark?.At} AND "FoundationParkRevision" = {mark?.Revision})
             """, token) != 1) return false;
+        await WriteRootListAsync(db, root.Actor, null, token);
         return refusal.ProtectionRefusals is not { } previous || refusal.Stops ||
             await EnqueueSqliteParkControlAsync(db, root, command, mark!, command.Operator!.RootParkWindow!.Value,
                 ParkRetryDelay(previous), token);

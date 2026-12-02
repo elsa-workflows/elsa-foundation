@@ -326,13 +326,16 @@ internal sealed partial class ActorAdapter
             if (row.FoundationInlineBirth is not null)
             {
                 var until = _input.Unwritten ? _input.Until : InlineUntil();
-                if (ended && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant, _status) != false &&
+                if (ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant, _status) != false &&
                     cascade is null or { Count: 0 } && (_input.Row is null || _input.CheckpointTime < until) &&
                     _turn.SentCount == 0 && _turn.SubscribedCount == 0 &&
                     outcome.Held.Count == 0 && outcome.Consumed.TrueForAll(item => !item.Durable))
                     return outcome;
 
-                if (!ended && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
+                // A start that must commit with its first turn is durable work: it never waits in memory. A turn of
+                // such a start that did not end is sealed. The store commits it with its timer when it waits on one
+                // timer of its own, and refuses it otherwise, so durable admission takes it.
+                if (!ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
                     (_roots?.SupportsInlineStarts != true || _turn.CanKeepInlineMailbox()))
                 {
                     _turn.WaitInMemory();

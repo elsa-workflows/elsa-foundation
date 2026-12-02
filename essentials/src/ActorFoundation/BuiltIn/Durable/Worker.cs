@@ -23,8 +23,21 @@ public sealed record WorkerOptions
     public IReadOnlyDictionary<string, int>? TenantTurnWeights { get; init; }
     internal BacklogOptions? Backlog { get; init; }
 
-    /// <summary>How many idle instances are kept in memory. Above it the least recently used are dropped, and loaded by key again when a message comes.</summary>
-    public int MaxInstances { get; init; } = int.MaxValue;
+    /// <summary>
+    /// How many idle instances are kept in memory, per Worker. Above it the least recently used are dropped, and loaded by
+    /// key again when a message comes. It saves a read of the row when a waiting instance gets its next message (a timer,
+    /// an event, a reply). 4,096 instances is a few tens of megabytes.
+    /// </summary>
+    public int MaxInstances { get; init; } = 4096;
+
+    /// <summary>
+    /// How many idle instances that have ended are kept in memory, per Worker, within <see cref="MaxInstances"/>. An
+    /// instance counts once its last commit has landed and nothing waits on it (no input, no caller). Above it
+    /// the ones that ended longest ago are dropped. An ended instance's row is final, so keeping it only answers a message
+    /// that comes shortly after the end (a late input, a duplicate start, a job or publication settling its last step)
+    /// without a read. This bound is what keeps a host's memory flat whatever the number of runs.
+    /// </summary>
+    public int MaxEndedInstances { get; init; } = 256;
 
     /// <summary>
     /// Decision 4: how long an Ephemeral instance may wait in memory, unwritten, for its own short timers and jobs, when
@@ -295,6 +308,13 @@ public sealed class Worker : IScopeActivation, ITurnServices
     }
     public bool Owns => _held.Count != 0;
     public long Evicted { get; private set; }
+
+    /// <summary>
+    /// How many instances this Worker keeps in memory: running and waiting ones, the ended ones it keeps
+    /// (<see cref="WorkerOptions.MaxEndedInstances"/>), and ended ones whose commit, callers or reload are still in flight.
+    /// A diagnostic, read without the Worker's turn, so it can be one off while the Worker changes it.
+    /// </summary>
+    public int Resident => _slots.Count;
     public int Idle => _slots.Values.Count(s => s.Loaded && !s.Busy && s.Inbox.Count == 0 && s.Replies.Count == 0);    // for tests
     internal int InboxCountOf(string instance) => _slots.TryGetValue(Canonical(instance), out var slot) ? slot.Inbox.Count : 0;    // for tests
 
@@ -1586,7 +1606,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
         var incoming = page.Messages.Select(row => row.Message.Target.Id)
             .Where(actor => !_slots.ContainsKey(actor)).Distinct(StringComparer.Ordinal).Take(limit + 1).ToArray();
         if (incoming.Length == 0 && !NeedsLoad) return null;
-        var targets = _slots.Where(s => NeedsActorLookup(s.Value)).Select(s => s.Key).Concat(incoming).Take(limit + 1).ToArray();
+        var targets = SlotsToLookUp().Select(s => s.Key).Concat(incoming).Take(limit + 1).ToArray();
         if (targets.Length == 0 || targets.Length > limit) return null;
         return targets.ToDictionary(actor => actor, actor => _slots.TryGetValue(actor, out var slot) ?
             new LookupCandidate(slot, slot.Row, slot.Loaded) : default, StringComparer.Ordinal);
@@ -2211,13 +2231,27 @@ public sealed class Worker : IScopeActivation, ITurnServices
     private bool NeedsActorLookup(Slot slot) => !slot.Loaded || slot.Row is null ||
         _store.HasActorAliases && slot.Unwritten || slot.PendingReferences > 0;
 
+    // The slots a lookup names. A root this owner is about to create has no row and no birth until its first commit.
+    // There is nothing to look up for it, and a root store refuses a lookup that names a birth it does not know, which
+    // would fail the lookup for every other actor in it. A store with actor aliases still compares such a name with the
+    // persisted ones.
+    private IEnumerable<KeyValuePair<string, Slot>> SlotsToLookUp()
+    {
+        HashSet<string>? unborn = null;
+        if (!_store.HasActorAliases)
+            lock (_turnSync)
+                if (_pendingInlineRoots.Count > 0) unborn = [.. _pendingInlineRoots.Keys];
+        return _slots.Where(s => NeedsActorLookup(s.Value) &&
+            !(unborn?.Contains(s.Key) == true && s.Value is { Loaded: true, Row: null, PendingReferences: 0 }));
+    }
+
     public async Task LoadAsync(CancellationToken cancellationToken = default) => await LoadAsync(null, cancellationToken);
 
     private async Task LoadAsync(PolledLookups? lookups, CancellationToken cancellationToken)
     {
         if (_loading || !Owns || !NeedsLoad) return;
         // Prefer live candidates whose address the database cannot supply, including an actor still waiting in memory.
-        var requested = _slots.Where(s => NeedsActorLookup(s.Value))
+        var requested = SlotsToLookUp()
             .OrderByDescending(s => LookupPriority(s.Value)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
         var targets = requested.Keys;
         var pending = _slots.Where(s => s.Value.PendingReferences > 0)
@@ -3931,6 +3965,23 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 FoundationSelfSend.IsSelfInput(item.Message, ended.Id, ended.Creation)).ToArray())
                 Forget(item);
             if (_polling && !Has(Flaw.PollRace)) _retiredRootsDuringPoll.Add(ended.Id);
+            // A plain Finished end with no poll in flight leaves nothing to read back: the terminal commit deleted the rows
+            // whose copies were just forgotten, and a poll never returns a row this owner marked or handed over. Keep the
+            // whole-set re-read where it can matter: a poll in flight may have read ordinary arrivals for this mailbox and
+            // now drops them, and a Faulted (Park) or Cancelled end keeps rows whose re-read is not proven redundant.
+            // A commit built while behind (no hand-over) keeps it too: a poll that overlapped the commit may have set
+            // _caughtUp before this commit's unseen rows were tracked.
+            // Both flags change together: only a whole-set poll sets _caughtUp again, and it gates timer hand-over.
+            if (_polling || !handOver || ended.Status != InstanceStatus.Finished)
+            {
+                _caughtUp = false;
+                _woken = true;
+            }
+        }
+        if (unit.FoundationRootChildSends is { Count: > 0 } childSends && childSends.Any(message => Holds(message.Target.Partition)))
+        {
+            // The store wrote these child starts, inputs and completion notices unseen; their recipients read them by poll.
+            // When a recipient is in this owner's set, read them at the next pass, and until then hand nothing over (F1).
             _caughtUp = false;
             _woken = true;
         }
@@ -4146,6 +4197,13 @@ public sealed class Worker : IScopeActivation, ITurnServices
     private bool Evictable(Slot slot) => slot.Loaded && (!slot.Busy || Has(Flaw.EvictBusy)) && slot.Inbox.Count == 0 && slot.Replies.Count == 0 && !slot.Unwritten && !slot.DetachedAuthoredTurn;
 
     /// <summary>
+    /// Ended: its committed row has a final status, or is a retired predecessor. Its row changes no more, so it is the first
+    /// to go: above <see cref="WorkerOptions.MaxEndedInstances"/> the ones that ended longest ago are dropped, whatever
+    /// room <see cref="WorkerOptions.MaxInstances"/> leaves.
+    /// </summary>
+    private static bool Ended(Slot slot) => slot.Row is { } row && (row.Retired || row.Status != InstanceStatus.Running);
+
+    /// <summary>
     /// Decision 6: a caller's reply address expires at its deadline (the route's timeout). The owner then forgets it, so
     /// it no longer keeps the instance in memory, and sends it nothing more; the caller has had its timeout.
     /// </summary>
@@ -4160,6 +4218,16 @@ public sealed class Worker : IScopeActivation, ITurnServices
     {
         Unpin();
         var idle = _slots.Where(s => Evictable(s.Value)).ToList();
+        var ended = idle.Where(s => Ended(s.Value)).ToList();
+        if (ended.Count > _options.MaxEndedInstances)
+        {
+            foreach (var (id, _) in ended.OrderBy(s => s.Value.Used).Take(ended.Count - _options.MaxEndedInstances).ToList())
+            {
+                RemoveSlot(id);
+                Evicted++;
+            }
+            idle = _slots.Where(s => Evictable(s.Value)).ToList();
+        }
         foreach (var (id, _) in idle.OrderBy(s => s.Value.Used).Take(idle.Count - _options.MaxInstances).ToList())
         {
             RemoveSlot(id);
@@ -4236,7 +4304,10 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 if (seqs is not null) seqs.Dequeue();
                 // Tracked as the promoted path tracks it: a row the poll's horizon reads must be read before a catch-up.
                 if (message.Due is null || message.Due <= Now + (long)_options.Horizon.TotalMilliseconds) _behind[message.InboxKey] = message.Target.Partition;
+                // Read the row at the next pass. Waiting for the periodic poll would keep hand-over off and the row
+                // undelivered for up to a poll interval; this case is rare (a gain while a batch was in flight).
                 _caughtUp = false;
+                _woken = true;
                 continue;
             }
             var seq = durable && seqs is not null ? seqs.Dequeue() : long.MaxValue / 2 + ++_local;

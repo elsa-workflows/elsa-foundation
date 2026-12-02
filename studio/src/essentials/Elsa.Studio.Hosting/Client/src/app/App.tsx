@@ -87,7 +87,8 @@ import {
   navigationGroups,
   resolveNavigationPlacement,
   readNavigationGroups,
-  writeNavigationGroups
+  writeNavigationGroups,
+  type NavigationAccess
 } from "./navigation/placement";
 import { NavigationSearch } from "./navigation/NavigationSearch";
 import { NavigationGroup } from "./navigation/NavigationGroup";
@@ -398,9 +399,14 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
     }
     return features;
   }, [manifestQuery.data]);
+  const access = useShellNavigationAccess(enabledFeatures);
   const navigation = useMemo(
-    () => getStudioNavigation(api?.navigation.list() ?? [], { includeThemeBuilder: themeCapabilities.managementEnabled }),
-    [api, themeCapabilities.managementEnabled]
+    () => getStudioNavigation(api?.navigation.list() ?? [], {
+      includeThemeBuilder: themeCapabilities.managementEnabled,
+      hasDiagnosticWidgets: (api?.diagnosticsWidgets.list().length ?? 0) > 0,
+      access
+    }),
+    [api, themeCapabilities.managementEnabled, access]
   );
   const panels = useMemo(
     () => (api?.panels.list() ?? []).sort((a, b) => (a.order ?? 500) - (b.order ?? 500)),
@@ -410,7 +416,6 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
     () => (api?.featureAreas.list() ?? []).sort((a, b) => (a.order ?? 500) - (b.order ?? 500)),
     [api]
   );
-  const access = useShellNavigationAccess(enabledFeatures);
   const settingsGroups = getSettingsSectionGroups(navigation, access);
   const workspaceScope = useMemo(() => ({
     origin: window.location.origin,
@@ -1717,16 +1722,23 @@ function getDefaultNavIconColor(id: string) {
 
 export { isDashboardPath, isExactSegmentPrefix, isNavigationItemActive } from "./navigation/active";
 
-export function getStudioNavigation(moduleNavigation: StudioNavigationContribution[], options: { includeThemeBuilder?: boolean } = {}) {
+export function getStudioNavigation(
+  moduleNavigation: StudioNavigationContribution[],
+  options: { includeThemeBuilder?: boolean; hasDiagnosticWidgets?: boolean; access?: NavigationAccess } = {}
+) {
   const hostNavigation = [
     appearanceNavigation,
     ...(options.includeThemeBuilder ? [themeBuilderNavigation] : []),
     ...builtInNavigation,
     ...(moduleNavigation.some(item => item.parentId === "library") ? [{ id: "library", label: "Library", path: "/library", placement: "build" as const, childDisplay: "links" as const, order: 35 }] : [])
   ];
-  return [...hostNavigation, ...moduleNavigation]
+  const navigation = [...hostNavigation, ...moduleNavigation]
     .filter((item, index, items) => items.findIndex(candidate => candidate.id === item.id) === index)
     .sort(compareNavigationItems);
+  if (options.hasDiagnosticWidgets || getDiagnosticDestinations(filterAccessibleNavigation(navigation, options.access)).length > 0) {
+    return navigation;
+  }
+  return navigation.filter(item => item.id !== "diagnostics");
 }
 
 function renderHostSettingsSection(

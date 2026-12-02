@@ -1,3 +1,4 @@
+using Elsa.Modularity.Core.Contracts;
 using CShells.AspNetCore.Extensions;
 using CShells.DependencyInjection;
 using CShells.Lifecycle;
@@ -65,6 +66,7 @@ public static class FoundationShellHostingExtensions
         services.AddShellActivationRunner();
         var tracker = new ShellActivationTracker();
         services.AddSingleton(tracker);
+        services.AddSingleton<IShellActivationDiagnostics>(tracker);
         if (EagerShellActivationHostedService.IsEnabled(builder.Configuration))
             services.AddHostedService<EagerShellActivationHostedService>();
 

@@ -110,6 +110,15 @@ describe("compact workflow toolbar", () => {
     buttons.forEach(click);
     Object.values(commands).forEach(command => expect(command).not.toHaveBeenCalled());
   });
+  it("shows refused and failed actions as needing attention, never with the success check", () => {
+    const statusFor = (status: string) => render({ status }).container.querySelector<HTMLElement>("[role='status']")!;
+    for (const message of [
+      "Can't paste activities from another workflow yet.",
+      "Could not copy the instance ID.",
+      "Couldn't save name/description."
+    ]) expect(statusFor(message).getAttribute("data-attention"), message).toBe("true");
+    for (const message of ["Autosaved", "Pasted 2 activities."]) expect(statusFor(message).hasAttribute("data-attention"), message).toBe(false);
+  });
   it("explains unsupported publication and test-run operations",() => {
     const {container,commands} = render({publicationUnavailableReason:"Publishing is not supported by this backend.",canRun:false,runTitle:"Test runs are not supported by this backend."});
     const publish=container.querySelector<HTMLButtonElement>(".studio-split-button-primary")!;

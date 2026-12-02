@@ -1,7 +1,6 @@
 using CShells.AspNetCore.Configuration;
 using CShells.AspNetCore.Extensions;
 using CShells.DependencyInjection;
-using Elsa.Attention.Core;
 using Elsa.Cluster.Hosting;
 using Elsa.Cluster.Readability;
 using Elsa.Foundation.DataProtection;
@@ -17,10 +16,11 @@ const string HostOwner = "Elsa.Foundation.Host";
 const string StudioCorsPolicy = "ElsaStudio";
 
 var builder = WebApplication.CreateBuilder(args);
+var imageProfile = ImageBuilderProfile.Open(builder.Environment.ContentRootPath);
 
 // Shell configuration is layered after appsettings, with environment variables and arguments taking precedence.
 builder.Configuration
-    .AddJsonFile("shells.json", optional: true, reloadOnChange: true)
+    .AddJsonFile(imageProfile?.ShellSettingsPath ?? "shells.json", optional: imageProfile is null, reloadOnChange: true)
     .AddJsonFile($"shells.{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true)
     .AddEnvironmentVariables()
     .AddCommandLine(args);
@@ -44,7 +44,7 @@ if (studioOrigins.Length > 0)
 // ---------------------------------------------------------------------------------------------------------
 // Nuplane — the package feed and runtime assembly loader that supplies feature assemblies to CShells.
 // ---------------------------------------------------------------------------------------------------------
-builder.AddFoundationNuplane();
+builder.AddFoundationNuplane(imageProfile?.Configure(builder.Configuration));
 
 // ---------------------------------------------------------------------------------------------------------
 // Cluster membership — selected once per host, on this container, never per shell (#2143).
@@ -82,7 +82,7 @@ if (configuration.GetValue<bool>("Elsa:Persistence:EntityFramework:Migrate:Guard
 // ---------------------------------------------------------------------------------------------------------
 // CShells — activate shells, map them, own per-shell middleware.
 // ---------------------------------------------------------------------------------------------------------
-var shellActivation = builder.AddFoundationShellHosting(shells =>
+builder.AddFoundationShellHosting(shells =>
 {
     // The host carries CShells' FastEndpoints feature. Shells opt in by enabling FastEndpoints in shells.json.
     shells.WithHostAssemblies()
@@ -96,8 +96,6 @@ var shellActivation = builder.AddFoundationShellHosting(shells =>
         shells.WithAuthenticationAndAuthorization();
 });
 
-// Each shell's Attention endpoint can read the same tracker as the host's readiness probe.
-builder.Services.AddSingleton<IAttentionContributor>(new ShellActivationAttentionContributor(shellActivation));
 
 // Register ASP.NET Core auth after CShells so its per-shell scheme and policy providers stay in place.
 if (shellAuthenticationEnabled)

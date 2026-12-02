@@ -1,0 +1,83 @@
+using System.Text.Json.Nodes;
+using Elsa.Workflows.Runtime.KernelHosting;
+using Kernel.Native;
+using Xunit;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+/// <summary>Which published workflows may run their first burst on the local owner before the run is recorded.</summary>
+public sealed class KernelFirstBurstGateTests
+{
+    private static bool Admits(Node root) => KernelPublishedRunDispatcher.IsOwnerFirstBurst(Wf.Workflow("gate", root));
+
+    [Fact]
+    public void Declared_activity_types_with_literal_inputs_are_admitted()
+    {
+        Assert.True(Admits(Wf.Sequence("root", Wf.WriteLine("one", "first"), Wf.WriteLine("two", "second"))));
+        Assert.True(Admits(Wf.Parallel("fork", null, Wf.WriteLine("left", "l"), Wf.WriteLine("right", "r"))));
+        Assert.True(Admits(Wf.Parallel("fork", 1, Wf.WriteLine("left", "l"), Wf.WriteLine("right", "r"))));
+        Assert.True(Admits(Wf.Sequence("root", Wf.Parallel("fork", null, Wf.Sequence("branch", Wf.WriteLine("deep", "d")), Wf.WriteLine("flat", "f")))));
+        Assert.True(Admits(Wf.Sequence("empty")));
+        Assert.True(Admits(Wf.WriteLine("null-text", Binding.Literal(null))));
+    }
+
+    [Fact]
+    public void The_declaration_is_on_the_activity_type()
+    {
+        Assert.True(typeof(Sequence).IsDefined(typeof(EffectFreeAttribute), false));
+        Assert.True(typeof(Kernel.Native.Parallel).IsDefined(typeof(EffectFreeAttribute), false));
+        Assert.True(typeof(WriteLine).IsDefined(typeof(EffectFreeAttribute), false));
+        // A Delay waits, so it is not effect-free. It declares that its wait is a timer of the workflow itself.
+        Assert.True(typeof(Delay).IsDefined(typeof(TimerWaitAttribute), false));
+        foreach (var type in new[] { typeof(Event), typeof(Kernel.Native.Timer), typeof(Cron), typeof(Sequence), typeof(WriteLine), typeof(DispatchWorkflow) })
+            Assert.False(type.IsDefined(typeof(TimerWaitAttribute), false), type.Name);
+        // None of these is effect-free: loops, waits, output, scripts and anything that sends or calls out.
+        foreach (var type in new[] { typeof(While), typeof(For), typeof(ForEach), typeof(Do), typeof(Delay), typeof(Event), typeof(Kernel.Native.Timer),
+            typeof(PublishEvent), typeof(DispatchWorkflow), typeof(RunJavaScript), typeof(SendEmail), typeof(CallService), typeof(HttpEndpoint),
+            typeof(WriteLines), typeof(If), typeof(Switch), typeof(Flowchart) })
+            Assert.False(type.IsDefined(typeof(EffectFreeAttribute), false), type.Name);
+    }
+
+    [Fact]
+    public void An_undeclared_activity_type_anywhere_keeps_the_workflow_out()
+    {
+        Assert.False(Admits(Wf.Sequence("root", Wf.WriteLine("one", "first"), Wf.Node<Event>("wait"))));
+        Assert.False(Admits(Wf.Parallel("fork", null, Wf.WriteLine("left", "l"), Wf.Node<Kernel.Native.Timer>("right"))));
+        Assert.False(Admits(Wf.While("loop", true, Wf.WriteLine("body", "again"))));
+        Assert.False(Admits(Wf.WriteLines("lines", Binding.Literal(new[] { "a", "b" }))));
+    }
+
+    [Fact]
+    public void A_delay_with_a_literal_duration_is_admitted()
+    {
+        Assert.True(Admits(Wf.Sequence("root", Wf.WriteLine("before", "b"), Wf.Delay("wait", 100), Wf.WriteLine("after", "a"))));
+        Assert.True(Admits(Wf.Delay("only", 1)));
+        // The gate does not count timers. A burst that arms two is refused by the owner and recorded by durable admission.
+        Assert.True(Admits(Wf.Parallel("fork", null, Wf.Delay("left", 100), Wf.Delay("right", 100))));
+        Assert.False(Admits(Wf.Sequence("root", Wf.Delay("wait", Binding.Expr("50 + 50")))));
+    }
+
+    [Fact]
+    public void An_input_that_is_not_a_short_literal_keeps_the_workflow_out()
+    {
+        Assert.False(Admits(Wf.WriteLine("variable", Binding.Var("name"))));
+        Assert.False(Admits(Wf.WriteLine("expression", Binding.Expr("1 + 1"))));
+        Assert.False(Admits(Wf.WriteLine("host", Binding.Host("JavaScript", "'text'"))));
+        Assert.False(Admits(Wf.WriteLine("result", Binding.Result("other"))));
+        Assert.False(Admits(Wf.WriteLine("object", Binding.Literal(new JsonObject { ["text"] = "nested" }))));
+        Assert.False(Admits(Wf.WriteLine("array", Binding.Literal(new JsonArray("a")))));
+        Assert.True(Admits(Wf.WriteLine("long", new string('x', 4_096))));
+        Assert.False(Admits(Wf.WriteLine("longer", new string('x', 4_097))));
+        // A literal that is not a string is measured by its JSON text.
+        Assert.True(Admits(Wf.WriteLine("number", Binding.Literal(JsonNode.Parse("1" + new string('0', 4_095))))));
+        Assert.False(Admits(Wf.WriteLine("long-number", Binding.Literal(JsonNode.Parse("1" + new string('0', 4_096))))));
+    }
+
+    [Fact]
+    public void More_than_32_nodes_keep_the_workflow_out()
+    {
+        Node Lines(int count) => Wf.Sequence("root", [.. Enumerable.Range(0, count).Select(index => Wf.WriteLine("line-" + index, "text"))]);
+        Assert.True(Admits(Lines(31)));
+        Assert.False(Admits(Lines(32)));
+    }
+}

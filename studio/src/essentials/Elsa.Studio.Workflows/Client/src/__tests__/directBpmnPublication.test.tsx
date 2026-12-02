@@ -47,6 +47,8 @@ describe("Studio direct BPMN publication", () => {
   it("saves and promotes a version before publishing, without native publication", async () => {
     const view = fixture();
     try {
+      // The workflow toolbar keeps two rows for a BPMN publication by this class (#6391).
+      expect(view.container.querySelector(".wf-direct-bpmn-publication")).not.toBeNull();
       view.click(); await vi.waitFor(() => expect(view.setStatus).toHaveBeenCalledWith("BPMN process published."));
       // The history line is captured with the snapshot and passed to the save (spec 1193 FR-010).
       expect(view.saveDraft).toHaveBeenCalledWith(view.draft, "BPMN publication snapshot saved", { lineage: ["batch-1"] });

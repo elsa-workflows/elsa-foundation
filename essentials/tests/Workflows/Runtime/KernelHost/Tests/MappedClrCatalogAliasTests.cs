@@ -27,7 +27,6 @@ public sealed class MappedClrCatalogAliasTests
     [InlineData(CatalogKey, Types.WriteLine, Types.Event, "1")]
     [InlineData(CatalogKey, Types.WriteLine, Types.WriteLine, "1", Types.Event)]
     [InlineData(CatalogKey, Types.WriteLine, Types.WriteLine, "1", null, "2.0.0")]
-    [InlineData(CatalogKey, "Custom.Activity", "Custom.Activity", "1")]
     [InlineData(CatalogKey, "Elsa.Finish", "Elsa.Finish", "1")]
     [InlineData(Types.CompensationScope, Types.WriteLine, Types.WriteLine, "1")]
     public void Stale_hidden_or_unsupported_catalog_aliases_are_refused(string catalogKey, string alias, string activation,

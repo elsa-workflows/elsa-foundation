@@ -54,6 +54,8 @@ public static class NativeActivityCatalog
         ["Elsa.Activities.Primitives.Activities.Fault"] = typeof(Fault),
         ["Elsa.Activities.Primitives.Activities.Inline"] = typeof(Inline),
         ["Elsa.Activities.Scripting.Activities.RunJavaScript"] = typeof(RunJavaScript),
+        [EvaluateDecision.ActivityType] = typeof(EvaluateDecision),
+        ["Elsa.Activities.Primitives.Activities.CreateUserTask"] = typeof(CreateUserTask),
         ["Elsa.Activities.Primitives.Activities.Event"] = typeof(Event),
         ["Elsa.Activities.Primitives.Activities.PublishEvent"] = typeof(PublishEvent),
         ["Elsa.Activities.Scheduling.Activities.Delay"] = typeof(Delay),
@@ -75,7 +77,7 @@ public static class NativeActivityCatalog
         ["Elsa.HttpEndpoint"] = "Elsa.Activities.Http.Activities.HttpEndpoint",
         ["Elsa.DispatchWorkflow"] = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow",
         ["Elsa.RunJavaScript"] = "Elsa.Activities.Scripting.Activities.RunJavaScript",
-        ["Elsa.CreateUserTask"] = "Elsa.Activities.Primitives.Activities.CreateUserTask",
+        [CreateUserTask.ActivityType] = "Elsa.Activities.Primitives.Activities.CreateUserTask",
     };
 
     /// <summary>Recognized classic-only Designer activity keys.</summary>
@@ -87,10 +89,8 @@ public static class NativeActivityCatalog
         "Elsa.Activities.Bpmn.Activities.BpmnProcess",
         "Elsa.Activities.Bpmn.Activities.BpmnDecision",
         "Elsa.Activities.Bpmn.Activities.RunBpmn",
-        "Elsa.Activities.Primitives.Activities.CreateUserTask",
         "Elsa.Activities.Primitives.Activities.ReadLine",
         "Elsa.Agent.Review.Activities.HumanReview",
-        "Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision",
         "Elsa.Etl.Workflows.Runtime.Activities.RunEtl",
         "Elsa.Rules.Workflows.Runtime.Activities.RunRules",
     ];
@@ -109,6 +109,14 @@ public static class NativeActivityCatalog
 
     /// <summary>The engine intrinsics the palette offers, by their intrinsic keys, to the Native types that run them.</summary>
     public static IReadOnlyDictionary<string, Type> Intrinsics => IntrinsicTypes;
+
+    /// <summary>
+    /// Whether a key names one of Elsa's own activities or intrinsics, run or hidden. Any other key a host may install as a
+    /// .NET activity of its own (<see cref="HostedActivity"/>).
+    /// </summary>
+    internal static bool IsBuiltIn(string activityType) =>
+        Runs.ContainsKey(activityType) || Declared.ContainsKey(activityType) || IntrinsicTypes.ContainsKey(activityType) ||
+        Unsupported.Contains(activityType, StringComparer.Ordinal);
 
     /// <summary>The Native type that runs a designer activity or intrinsic, by its catalog, declared or intrinsic key; a hidden or unknown one is refused, naming the node.</summary>
     public static Type Resolve(string activityType, string node)

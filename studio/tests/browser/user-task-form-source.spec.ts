@@ -108,6 +108,8 @@ for (const appearance of ["light", "dark"] as const) {
   await page.getByRole("button", { name: "Expand properties panel", exact: true }).click();
   await page.getByRole("textbox", { name: "Form ID" }).fill("immutable-form");
   await page.getByRole("textbox", { name: "Name" }).fill("Immutable form");
+  // At phone width the properties are a sheet over the designer (#6383); the controls wait behind it.
+  await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
   await page.getByRole("button", { name: "Expand controls panel", exact: true }).click();
   await page.getByRole("button", { name: "Text input", exact: true }).click();
   await page.getByRole("tab", { name: "Source" }).click();

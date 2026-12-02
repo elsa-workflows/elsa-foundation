@@ -673,7 +673,7 @@ public sealed class KernelRunListTests
 
     public sealed class HistoryDiagnostic : Native.CompositeActivity
     {
-        protected override void Execute(Native.CompositeContext context)
+        protected internal override void Execute(Native.CompositeContext context)
         {
             context.Record($"f:{context.FrameId}:private-diagnostic");
             context.Record(JsonSerializer.Serialize(new
@@ -683,7 +683,7 @@ public sealed class KernelRunListTests
             context.Complete();
         }
 
-        protected override void OnChildCompleted(Native.CompositeContext context, Native.ChildCompleted child) =>
+        protected internal override void OnChildCompleted(Native.CompositeContext context, Native.ChildCompleted child) =>
             throw new InvalidOperationException("The diagnostic fixture has no children.");
     }
 

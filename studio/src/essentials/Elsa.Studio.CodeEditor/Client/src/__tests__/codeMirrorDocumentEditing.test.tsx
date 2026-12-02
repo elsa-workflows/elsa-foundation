@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { EditorView } from "@codemirror/view";
 import { Transaction } from "@codemirror/state";
-import { undo, redo } from "@codemirror/commands";
+import { isolateHistory, undo, redo } from "@codemirror/commands";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CodeMirrorStudioCodeEditor, destroyParkedCompactView } from "../engines/CodeMirrorStudioCodeEditor";
 import { createStudioCodeEditorSession } from "../sessions/studioCodeEditorSessions";
@@ -86,6 +86,62 @@ it("histories real typing and an isolated source/payload/selection insertion tog
   flushSync(() => { redo(e.view()); redo(e.view()); });
   expect(e.view().state.doc.toString()).toBe("ab+args.customer"); expect(e.payload()).toEqual(bound);
   expect(e.edits.map(edit => edit.origin)).toContain("insertion");
+});
+// The scroll target the view's next measure acts on, after CodeMirror clipped it to the document (internal state).
+const pendingScroll = (view: EditorView) => {
+  const target = (view as unknown as { viewState: { scrollTarget: { range: { from: number; to: number; head: number } } | null } }).viewState.scrollTarget;
+  return target && { from: target.range.from, to: target.range.to, head: target.range.head };
+};
+const appendedEnd = "a+args.customer".length;
+it.each([
+  ["a caret after the insertion", appendedEnd, { from: appendedEnd, to: appendedEnd, head: appendedEnd }],
+  // As a Liquid insertion in template text leaves the caret before its closing " }}".
+  ["a caret inside the insertion", appendedEnd - 2, { from: 1, to: appendedEnd, head: appendedEnd }]
+])("reveals the end of an appended insertion with %s", (_, caret, target) => {
+  const e = editor(); e.view().dispatch({ selection: { anchor: 1 } });
+  expect(e.controller().apply({ expected: e.controller().capture()!, insert: "+args.customer", historyValue: bound,
+    selection: { anchor: caret, head: caret } })).toBe(true);
+  // The end of the insertion is the head, so CodeMirror prefers it when the line is narrower than the insertion.
+  expect(pendingScroll(e.view())).toEqual(target);
+  expect(e.view().state.selection.main.head).toBe(caret);
+  // The scroll-only transaction adds no owner change or history step: one Undo removes the whole insertion.
+  expect(e.edits.map(edit => edit.origin)).toEqual(["insertion"]);
+  flushSync(() => { expect(undo(e.view())).toBe(true); });
+  expect(e.view().state.doc.toString()).toBe("a"); expect(e.payload()).toEqual({ parameters: {} });
+});
+it.each([
+  ["a caret after the insertion", appendedEnd, { from: appendedEnd, to: appendedEnd, head: appendedEnd }],
+  ["a caret inside the insertion", appendedEnd - 2, { from: 1, to: appendedEnd, head: appendedEnd }]
+])("reveals the end of a redone insertion with %s", (_, caret, target) => {
+  const e = editor(); e.view().dispatch({ selection: { anchor: 1 } });
+  expect(e.controller().apply({ expected: e.controller().capture()!, insert: "+args.customer", historyValue: bound,
+    selection: { anchor: caret, head: caret } })).toBe(true);
+  // A selection-only transaction after the insertion (an arrow key, a DOM selection sync) records this caret in history,
+  // and Redo restores it. Without one, Redo puts the caret at the insertion's end.
+  flushSync(() => { e.view().dispatch({ selection: { anchor: caret }, userEvent: "select" }); });
+  flushSync(() => { expect(undo(e.view())).toBe(true); });
+  flushSync(() => { expect(redo(e.view())).toBe(true); });
+  expect(e.view().state.doc.toString()).toBe("a+args.customer"); expect(e.payload()).toEqual(bound);
+  expect(e.view().state.selection.main.head).toBe(caret);
+  expect(pendingScroll(e.view())).toEqual(target);
+  expect(e.edits.map(edit => edit.origin)).toEqual(["insertion", "undo", "redo"]);
+});
+it("leaves typing, its Redo and a redone deletion to CodeMirror's caret scroll", () => {
+  const e = editor(); e.view().dispatch({ selection: { anchor: 1 } });
+  const caretTarget = () => { const head = e.view().state.selection.main.head; return { from: head, to: head, head }; };
+  // Typing that leaves the caret inside its own text, such as an auto-closed "()", reveals the caret only, and so does its Redo.
+  flushSync(() => { e.view().dispatch({ changes: { from: 1, insert: "()" }, selection: { anchor: 2 }, scrollIntoView: true, userEvent: "input.type" }); });
+  expect(pendingScroll(e.view())).toEqual({ from: 2, to: 2, head: 2 });
+  flushSync(() => { e.view().dispatch({ selection: { anchor: 2 }, userEvent: "select" }); });
+  flushSync(() => { expect(undo(e.view())).toBe(true); });
+  flushSync(() => { expect(redo(e.view())).toBe(true); });
+  expect(e.view().state.doc.toString()).toBe("a()"); expect(e.view().state.selection.main.head).toBe(2);
+  expect(pendingScroll(e.view())).toEqual({ from: 2, to: 2, head: 2 });
+  flushSync(() => { e.view().dispatch({ changes: { from: 1, to: 3 }, userEvent: "delete", annotations: isolateHistory.of("full") }); });
+  flushSync(() => { expect(undo(e.view())).toBe(true); });
+  flushSync(() => { expect(redo(e.view())).toBe(true); });
+  expect(e.view().state.doc.toString()).toBe("a");
+  expect(pendingScroll(e.view())).toEqual(caretTarget());
 });
 it("retains alias-reuse history across compact/expanded and back", () => {
   const e = editor(); e.replace(bound); e.view().dispatch({ selection: { anchor: 1 } });

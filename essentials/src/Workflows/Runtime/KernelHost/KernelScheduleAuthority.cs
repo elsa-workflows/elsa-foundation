@@ -43,7 +43,7 @@ internal static class KernelScheduleAuthority
         var executable = await executables.FindAsync(owner.Executable.ArtifactId, cancellationToken);
         if (executable is null || executable.Identity.ArtifactId != owner.Executable.ArtifactId ||
             executable.Identity.ArtifactHash != owner.Executable.ArtifactHash) return null;
-        var workflow = NativeExecutableMapper.Map(executable, capabilities, control.DefinitionId);
+        var workflow = NativeExecutableMapper.Map(executable, capabilities.Published, control.DefinitionId);
         var schedules = NativeSchedules.ForPublications([workflow], calendar is null ? null : expression => CronError(calendar, expression));
         var schedule = schedules.All.SingleOrDefault(item => item.Workflow == owner.Executable.ArtifactId &&
             item.Definition == control.DefinitionId && item.Node == control.TriggerNode && item.Key == control.ScheduleKey);

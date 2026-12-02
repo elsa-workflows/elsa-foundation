@@ -200,10 +200,25 @@ describe("IntrinsicInspector", () => {
     picker = container.querySelector<HTMLSelectElement>(".wf-property-row select")!;
     expect(picker.value).toBe("ReviewData"); expect(picker.getAttribute("aria-invalid")).toBe("true");
     expect(container.textContent).toContain("renamed or removed");
+    // The missing output is a visible field error, not only aria-invalid: the shared field's error state and message.
+    const expectFieldError = (text: string) => {
+      const field = container.querySelector<HTMLElement>(".wf-property-row.studio-field")!;
+      const select = field.querySelector<HTMLSelectElement>("select")!;
+      expect(field.dataset.invalid).toBe("true");
+      const message = field.querySelector<HTMLElement>(":scope > .studio-field-error")!;
+      expect(message.getAttribute("role")).toBe("alert");
+      expect(message.textContent).toBe(text);
+      expect(select.getAttribute("aria-describedby")?.split(" ")).toContain(message.id);
+    };
+    expectFieldError("This output is no longer defined. Select its current name.");
     flushSync(() => active!.root.render(renderState([], changed)));
     expect(container.querySelector<HTMLSelectElement>(".wf-property-row select")!.disabled).toBe(true);
-    expect(container.textContent).toContain("This output is no longer defined.");
-    expect(container.textContent).toContain("Add an output in this editor's Outputs tab");
+    expectFieldError("This output is no longer defined. Add an output in this editor's Outputs tab, then select it here.");
+    flushSync(() => active!.root.render(renderState([{ name: "ReviewData" }], changed)));
+    const valid = container.querySelector<HTMLElement>(".wf-property-row.studio-field")!;
+    expect(valid.dataset.invalid).toBe("false");
+    expect(valid.querySelector(".studio-field-error")).toBeNull();
+    expect(valid.querySelector(":scope > .studio-field-hint")!.textContent).toBe("Assign a value to an output declared in this draft.");
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 

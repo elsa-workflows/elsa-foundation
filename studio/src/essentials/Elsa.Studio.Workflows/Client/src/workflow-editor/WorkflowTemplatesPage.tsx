@@ -21,7 +21,7 @@ import { WorkflowLazyBoundary } from "../WorkflowLazyBoundary";
 const WorkflowEditor = lazy(() => import("./WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
 const CreateWorkflowDialog = lazy(() => import("./CreateWorkflowDialog").then(module => ({ default: module.CreateWorkflowDialog })));
 type EditorProps = ComponentProps<typeof import("./WorkflowEditor")["WorkflowEditor"]>;
-type Props = Pick<EditorProps, "context" | "ai" | "weaver" | "propertyEditors" | "expressionEditors" | "runInputEditors" | "testStimulusEditors" | "workflowDesignerPanels"> & { navigate(path: string): void };
+type Props = Pick<EditorProps, "context" | "ai" | "weaver" | "propertyEditors" | "expressionEditors" | "runInputEditors" | "testStimulusEditors" | "workflowDesignerPanels" | "clipboardScope"> & { navigate(path: string): void };
 
 function TemplateDesigner({ id, onBack, ...props }: Props & { id: string; onBack(): void }) {
   const adapter = useMemo(createTemplateDocumentAdapter, []);
@@ -164,8 +164,8 @@ export function WorkflowTemplatesPage(props: Props) {
 }
 
 
-export function WorkflowTemplatesRoute({ api, navigate, weaver }: { api: ElsaStudioModuleApi; navigate(path: string): void; weaver?: Props["weaver"] }) {
+export function WorkflowTemplatesRoute({ api, navigate, weaver, clipboardScope }: { api: ElsaStudioModuleApi; navigate(path: string): void; weaver?: Props["weaver"]; clipboardScope?: Props["clipboardScope"] }) {
   return <WorkflowTemplatesPage key={`${api.backend.baseUrl}:${api.runtime.identity?.tenantId}:${api.runtime.identity?.subject}`} context={api.backend} ai={api.weaver} weaver={weaver} propertyEditors={api.propertyEditors.list()} expressionEditors={api.expressionEditors.list()}
     runInputEditors={api.workflowRunInputEditors?.list() ?? []} testStimulusEditors={api.workflowTestStimulusEditors?.list() ?? []}
-    workflowDesignerPanels={api.workflowDesigner.panels.list()} navigate={navigate} />;
+    workflowDesignerPanels={api.workflowDesigner.panels.list()} navigate={navigate} clipboardScope={clipboardScope} />;
 }

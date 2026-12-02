@@ -77,7 +77,8 @@ internal static class ProfileCapabilityChecks
                 RootCapabilities.EventStartScan | RootCapabilities.InlinePromotion | RootCapabilities.KeyedStarts |
                 RootCapabilities.PublicEventStarts | RootCapabilities.PublicEventHost | RootCapabilities.PagedPublicEvents |
                 RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns |
-                RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery)
+                RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery |
+                RootCapabilities.UserTaskWaits)
         ];
         // The true accessors of each profile, taken from the pre-refactor subclass chains (UsesRootTimers is new),
         // so that a property bound to the wrong capability fails even when the capability set is right.
@@ -196,15 +197,15 @@ internal static class ProfileCapabilityChecks
         using var children = KernelDb.ForPostgresRootChildrenQualification(options);
         Check(children.RequiredFormat == StoreFormat.PostgresRootChildrenQualification &&
             children.RequiredFormat is { StoreSchema: 3, MessageProtocol: 111, JournalCodec: 1 } &&
-            StoreDefinitionsRevision.Seed(children) is { StoreSchema: 1, MessageProtocol: 10, JournalCodec: 0 } &&
+            StoreDefinitionsRevision.Seed(children) is { StoreSchema: 1, MessageProtocol: 10 } && DefinitionsCodec(children) &&
             children.UsesRootChildren && !children.UsesRootDueBacklog &&
             children.Capabilities == (RootProfiles.TimerRearmQualification | RootCapabilities.Children) &&
             !RootProfiles.Formats.ContainsKey(children.RequiredFormat),
             "the private PostgreSQL child profile keeps its full format, definition and capability sets");
         var sqliteOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite("Data Source=:memory:").Options;
         using var sqliteBacklog = KernelDb.ForRootDueBacklogQualification(sqliteOptions, new SqliteAdmissionDefinitions());
-        Check(StoreDefinitionsRevision.Seed(backlog) is { StoreSchema: 1, MessageProtocol: 5, JournalCodec: 0 } &&
-              StoreDefinitionsRevision.Seed(sqliteBacklog) is { StoreSchema: 2, MessageProtocol: 10, JournalCodec: 0 },
+        Check(StoreDefinitionsRevision.Seed(backlog) is { StoreSchema: 1, MessageProtocol: 5 } && DefinitionsCodec(backlog) &&
+              StoreDefinitionsRevision.Seed(sqliteBacklog) is { StoreSchema: 2, MessageProtocol: 10 } && DefinitionsCodec(sqliteBacklog),
             "the due-backlog qualification retains its installed PostgreSQL and SQLite definitions");
         using var terminalOutput = KernelDb.ForRootTerminalOutputQualification(options);
         Check(terminalOutput.RequiredFormat == new StoreFormat(3, 112, 1) && terminalOutput.UsesRootTerminalOutput &&
@@ -217,8 +218,8 @@ internal static class ProfileCapabilityChecks
             !RootProfiles.Formats.ContainsKey(terminalOutput.RequiredFormat),
             "protocol 112 retains its original private terminal-output capabilities");
         using var sqliteTerminalOutput = KernelDb.ForRootTerminalOutputQualification(sqliteOptions, sqliteShippedInstall: true);
-        Check(StoreDefinitionsRevision.Seed(terminalOutput) is { StoreSchema: 1, MessageProtocol: 6, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(sqliteTerminalOutput) is { StoreSchema: 2, MessageProtocol: 10, JournalCodec: 0 },
+        Check(StoreDefinitionsRevision.Seed(terminalOutput) is { StoreSchema: 1, MessageProtocol: 6 } && DefinitionsCodec(terminalOutput) &&
+            StoreDefinitionsRevision.Seed(sqliteTerminalOutput) is { StoreSchema: 2, MessageProtocol: 10 } && DefinitionsCodec(sqliteTerminalOutput),
             "protocol 112 retains its original PostgreSQL and SQLite definition stamps");
         using var s6TerminalOutput = KernelDb.ForRootTerminalOutputQualification(options, format: StoreFormat.RootS6TerminalOutputQualification);
         using var sqliteS6TerminalOutput = KernelDb.ForRootTerminalOutputQualification(sqliteOptions, sqliteShippedInstall: true,
@@ -227,8 +228,8 @@ internal static class ProfileCapabilityChecks
             s6TerminalOutput.Capabilities == (terminalOutput.Capabilities | RootCapabilities.Timers | RootCapabilities.SelfProtocol | RootCapabilities.TimerRearm) &&
             RootProfiles.MissingPrerequisites(s6TerminalOutput.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(s6TerminalOutput.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(s6TerminalOutput) is { StoreSchema: 1, MessageProtocol: 7, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(sqliteS6TerminalOutput) is { StoreSchema: 2, MessageProtocol: 11, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(s6TerminalOutput) is { StoreSchema: 1, MessageProtocol: 7 } && DefinitionsCodec(s6TerminalOutput) &&
+            StoreDefinitionsRevision.Seed(sqliteS6TerminalOutput) is { StoreSchema: 2, MessageProtocol: 11 } && DefinitionsCodec(sqliteS6TerminalOutput),
             "protocol 113 qualifies terminal output alongside the S6 timers with separate definition stamps");
         using var sharedPostgres = KernelDb.ForPostgresRootShipped(options);
         using var sharedSqlite = KernelDb.ForSqliteRootShipped(sqliteOptions);
@@ -241,14 +242,15 @@ internal static class ProfileCapabilityChecks
                 RootCapabilities.EventStartScan | RootCapabilities.InlinePromotion | RootCapabilities.KeyedStarts |
                 RootCapabilities.PublicEventStarts | RootCapabilities.PublicEventHost | RootCapabilities.PagedPublicEvents |
                 RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns |
-                RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery) &&
+                RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery |
+                RootCapabilities.UserTaskWaits) &&
             sharedSqlite.Capabilities == sharedPostgres.Capabilities &&
             sharedPostgres.UsesRootEphemeralTestRuns && sharedSqlite.UsesRootEphemeralTestRuns &&
             sharedPostgres.UsesRootAttachedTestRuns && sharedSqlite.UsesRootAttachedTestRuns &&
             sharedPostgres.UsesRootHeldEphemeralHttpTestRuns && sharedSqlite.UsesRootHeldEphemeralHttpTestRuns &&
             sharedPostgres.AllowsDisabledAuthoredStandaloneEvents && sharedSqlite.AllowsDisabledAuthoredStandaloneEvents &&
-            StoreDefinitionsRevision.Seed(sharedPostgres) is { StoreSchema: 1, MessageProtocol: 37, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(sharedSqlite) is { StoreSchema: 2, MessageProtocol: 40, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(sharedPostgres) is { StoreSchema: 1, MessageProtocol: 37 } && DefinitionsCodec(sharedPostgres) &&
+            StoreDefinitionsRevision.Seed(sharedSqlite) is { StoreSchema: 2, MessageProtocol: 40 } && DefinitionsCodec(sharedSqlite),
             "the shared shipped format carries protected standalone sources with optional publisher authority and distinct provider definitions");
         using var sequencedPostgres = KernelDb.ForPostgresRootSequencedJournalQualification(options);
         using var sequencedSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
@@ -260,16 +262,16 @@ internal static class ProfileCapabilityChecks
             sequencedPostgres.UsesRootSequencedJournal && sequencedSqlite.UsesRootSequencedJournal &&
             RootProfiles.MissingPrerequisites(sequencedPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(sequencedPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(sequencedPostgres) is { StoreSchema: 1, MessageProtocol: 10, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(sequencedSqlite) is { StoreSchema: 2, MessageProtocol: 14, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(sequencedPostgres) is { StoreSchema: 1, MessageProtocol: 10 } && DefinitionsCodec(sequencedPostgres) &&
+            StoreDefinitionsRevision.Seed(sequencedSqlite) is { StoreSchema: 2, MessageProtocol: 14 } && DefinitionsCodec(sequencedSqlite),
             "protocol 115 privately retains the protocol-29 capabilities and distinct PostgreSQL and SQLite journal definitions");
         using var liveEventsPostgres = KernelDb.ForPostgresRootLiveEventQualification(options);
         using var liveEventsSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(), StoreFormat.RootLiveEventQualification);
         Check(liveEventsPostgres.RequiredFormat != StoreFormat.RootShipped && liveEventsSqlite.RequiredFormat == liveEventsPostgres.RequiredFormat &&
             liveEventsPostgres.Capabilities == (sequencedPostgres.Capabilities | RootCapabilities.Children | RootCapabilities.LiveEventWaits) &&
             liveEventsSqlite.Capabilities == liveEventsPostgres.Capabilities &&
-            StoreDefinitionsRevision.Seed(liveEventsPostgres) is { StoreSchema: 1, MessageProtocol: 11, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(liveEventsSqlite) is { StoreSchema: 2, MessageProtocol: 14, JournalCodec: 0 } &&
+            StoreDefinitionsRevision.Seed(liveEventsPostgres) is { StoreSchema: 1, MessageProtocol: 11 } && DefinitionsCodec(liveEventsPostgres) &&
+            StoreDefinitionsRevision.Seed(liveEventsSqlite) is { StoreSchema: 2, MessageProtocol: 14 } && DefinitionsCodec(liveEventsSqlite) &&
             RootProfiles.MissingPrerequisites(liveEventsPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(liveEventsPostgres.RequiredFormat),
             "the private live-event profile retains its isolated format and the qualified capability set");
@@ -282,8 +284,8 @@ internal static class ProfileCapabilityChecks
             !playbackPostgres.UsesRootPlaybackDescendants && !playbackSqlite.UsesRootPlaybackDescendants &&
             RootProfiles.MissingPrerequisites(playbackPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(playbackPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(playbackPostgres) is { StoreSchema: 1, MessageProtocol: 12, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(playbackSqlite) is { StoreSchema: 2, MessageProtocol: 15, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(playbackPostgres) is { StoreSchema: 1, MessageProtocol: 12 } && DefinitionsCodec(playbackPostgres) &&
+            StoreDefinitionsRevision.Seed(playbackSqlite) is { StoreSchema: 2, MessageProtocol: 15 } && DefinitionsCodec(playbackSqlite),
             "private playback retains exactly protocol 31 plus indexed occurrences and its own provider definitions");
         using var descendantsPostgres = KernelDb.ForPostgresRootPlaybackDescendantsQualification(options);
         using var descendantsSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(), StoreFormat.RootPlaybackDescendantsQualification);
@@ -293,8 +295,8 @@ internal static class ProfileCapabilityChecks
             descendantsSqlite.Capabilities == descendantsPostgres.Capabilities &&
             RootProfiles.MissingPrerequisites(descendantsPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(descendantsPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(descendantsPostgres) is { StoreSchema: 1, MessageProtocol: 14, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(descendantsSqlite) is { StoreSchema: 2, MessageProtocol: 17, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(descendantsPostgres) is { StoreSchema: 1, MessageProtocol: 14 } && DefinitionsCodec(descendantsPostgres) &&
+            StoreDefinitionsRevision.Seed(descendantsSqlite) is { StoreSchema: 2, MessageProtocol: 17 } && DefinitionsCodec(descendantsSqlite),
             "private descendant Playback composes protocol 33, indexed scopes and independent provider definitions");
         using var schedulePostgres = KernelDb.ForPostgresRootScheduleInventoryQualification(options);
         using var scheduleSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(), StoreFormat.RootScheduleInventoryQualification);
@@ -302,8 +304,8 @@ internal static class ProfileCapabilityChecks
             schedulePostgres.UsesRootScheduleInventory && scheduleSqlite.Capabilities == schedulePostgres.Capabilities &&
             RootProfiles.MissingPrerequisites(schedulePostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(schedulePostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(schedulePostgres) is { StoreSchema: 1, MessageProtocol: 15, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(scheduleSqlite) is { StoreSchema: 2, MessageProtocol: 18, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(schedulePostgres) is { StoreSchema: 1, MessageProtocol: 15 } && DefinitionsCodec(schedulePostgres) &&
+            StoreDefinitionsRevision.Seed(scheduleSqlite) is { StoreSchema: 2, MessageProtocol: 18 } && DefinitionsCodec(scheduleSqlite),
             "the schedule inventory uses a private protocol with its own definitions on both providers");
         using var settlementPostgres = KernelDb.ForPostgresRootScheduleSettlementQualification(options);
         using var settlementSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(), StoreFormat.RootScheduleSettlementQualification);
@@ -322,8 +324,8 @@ internal static class ProfileCapabilityChecks
             !schedulePostgres.UsesRootScheduleControls && !settlementPostgres.UsesRootScheduleControls &&
             RootProfiles.MissingPrerequisites(controlsPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(controlsPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(controlsPostgres) is { StoreSchema: 1, MessageProtocol: 16, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(controlsSqlite) is { StoreSchema: 2, MessageProtocol: 19, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(controlsPostgres) is { StoreSchema: 1, MessageProtocol: 16 } && DefinitionsCodec(controlsPostgres) &&
+            StoreDefinitionsRevision.Seed(controlsSqlite) is { StoreSchema: 2, MessageProtocol: 19 } && DefinitionsCodec(controlsSqlite),
             "trusted schedule controls are private with independently verified provider definitions");
 
         using var lineagePostgres = KernelDb.ForPostgresRootScheduleLineageQualification(options);
@@ -335,8 +337,8 @@ internal static class ProfileCapabilityChecks
             !lineagePostgres.UsesRootScheduleControls && !controlsPostgres.UsesRootScheduleLineage &&
             RootProfiles.MissingPrerequisites(lineagePostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(lineagePostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(lineagePostgres) is { StoreSchema: 1, MessageProtocol: 17, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(lineageSqlite) is { StoreSchema: 2, MessageProtocol: 20, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(lineagePostgres) is { StoreSchema: 1, MessageProtocol: 17 } && DefinitionsCodec(lineagePostgres) &&
+            StoreDefinitionsRevision.Seed(lineageSqlite) is { StoreSchema: 2, MessageProtocol: 20 } && DefinitionsCodec(lineageSqlite),
             "the occurrence lineage has a closed private profile and provider-specific definitions");
         using var preparedPostgres = KernelDb.ForPostgresRootPreparedStartsQualification(options);
         using var inlinePostgres = KernelDb.ForPostgresRootInlinePromotionQualification(options);
@@ -350,8 +352,8 @@ internal static class ProfileCapabilityChecks
             inlineSqlite.Capabilities == inlinePostgres.Capabilities &&
             RootProfiles.MissingPrerequisites(inlinePostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(inlinePostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(inlinePostgres) is { StoreSchema: 1, MessageProtocol: 21, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(inlineSqlite) is { StoreSchema: 2, MessageProtocol: 24, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(inlinePostgres) is { StoreSchema: 1, MessageProtocol: 21 } && DefinitionsCodec(inlinePostgres) &&
+            StoreDefinitionsRevision.Seed(inlineSqlite) is { StoreSchema: 2, MessageProtocol: 24 } && DefinitionsCodec(inlineSqlite),
             "inline promotion has its own private protocol and exact provider definitions");
         using var authoredPostgres = KernelDb.ForPostgresRootAuthoredEventsQualification(options);
         using var authoredSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(), StoreFormat.RootAuthoredEventsQualification);
@@ -363,8 +365,8 @@ internal static class ProfileCapabilityChecks
             RootScheduleOwnerMode.Applies(authoredPostgres) && RootScheduleOwnerMode.Applies(authoredSqlite) &&
             RootProfiles.MissingPrerequisites(authoredPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(authoredPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(authoredPostgres) is { StoreSchema: 1, MessageProtocol: 20, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(authoredSqlite) is { StoreSchema: 2, MessageProtocol: 23, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(authoredPostgres) is { StoreSchema: 1, MessageProtocol: 20 } && DefinitionsCodec(authoredPostgres) &&
+            StoreDefinitionsRevision.Seed(authoredSqlite) is { StoreSchema: 2, MessageProtocol: 23 } && DefinitionsCodec(authoredSqlite),
             "private authored events only widen the protocol-35 wire and write path on both physical providers");
         using var startEventsPostgres = KernelDb.ForPostgresRootEventStartsQualification(options);
         using var startEventsSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(), StoreFormat.RootEventStartsQualification);
@@ -376,8 +378,8 @@ internal static class ProfileCapabilityChecks
             !authoredPostgres.UsesRootEventStarts && !authoredSqlite.UsesRootEventStarts &&
             RootProfiles.MissingPrerequisites(startEventsPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(startEventsPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(startEventsPostgres) is { StoreSchema: 1, MessageProtocol: 23, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(startEventsSqlite) is { StoreSchema: 2, MessageProtocol: 26, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(startEventsPostgres) is { StoreSchema: 1, MessageProtocol: 23 } && DefinitionsCodec(startEventsPostgres) &&
+            StoreDefinitionsRevision.Seed(startEventsSqlite) is { StoreSchema: 2, MessageProtocol: 26 } && DefinitionsCodec(startEventsSqlite),
             "private event starts add exact registration and settlement definitions without changing earlier formats");
         using var receiptsPostgres = KernelDb.ForPostgresRootEventStartReceiptsQualification(options);
         using var receiptsSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(), StoreFormat.RootEventStartReceiptsQualification);
@@ -387,8 +389,8 @@ internal static class ProfileCapabilityChecks
             !startEventsPostgres.UsesRootEventStartReceipts && !startEventsSqlite.UsesRootEventStartReceipts &&
             RootProfiles.MissingPrerequisites(receiptsPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(receiptsPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(receiptsPostgres) is { StoreSchema: 1, MessageProtocol: 24, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(receiptsSqlite) is { StoreSchema: 2, MessageProtocol: 27, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(receiptsPostgres) is { StoreSchema: 1, MessageProtocol: 24 } && DefinitionsCodec(receiptsPostgres) &&
+            StoreDefinitionsRevision.Seed(receiptsSqlite) is { StoreSchema: 2, MessageProtocol: 27 } && DefinitionsCodec(receiptsSqlite),
             "bounded Event receipt retention has a distinct private profile and exact provider definitions");
         using var eventScanPostgres = KernelDb.ForPostgresRootEventStartScanQualification(options);
         using var eventScanSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(), StoreFormat.RootEventStartScanQualification);
@@ -401,8 +403,8 @@ internal static class ProfileCapabilityChecks
             !receiptsPostgres.UsesRootEventStartScan && !receiptsSqlite.UsesRootEventStartScan &&
             RootProfiles.MissingPrerequisites(eventScanPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(eventScanPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(eventScanPostgres) is { StoreSchema: 1, MessageProtocol: 25, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(eventScanSqlite) is { StoreSchema: 2, MessageProtocol: 28, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(eventScanPostgres) is { StoreSchema: 1, MessageProtocol: 25 } && DefinitionsCodec(eventScanPostgres) &&
+            StoreDefinitionsRevision.Seed(eventScanSqlite) is { StoreSchema: 2, MessageProtocol: 28 } && DefinitionsCodec(eventScanSqlite),
             "the earlier private profile isolates ordered Event replay from inline promotion");
         using var privateActivationPostgres = KernelDb.ForPostgresRootSharedActivationQualification(options);
         using var privateActivationSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
@@ -412,8 +414,8 @@ internal static class ProfileCapabilityChecks
             privateActivationPostgres.RequiredFormat != sharedPostgres.RequiredFormat &&
             privateActivationPostgres.Capabilities == RootProfiles.SharedActivationQualification &&
             privateActivationSqlite.Capabilities == privateActivationPostgres.Capabilities &&
-            StoreDefinitionsRevision.Seed(privateActivationPostgres) is { StoreSchema: 1, MessageProtocol: 26, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(privateActivationSqlite) is { StoreSchema: 2, MessageProtocol: 29, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(privateActivationPostgres) is { StoreSchema: 1, MessageProtocol: 26 } && DefinitionsCodec(privateActivationPostgres) &&
+            StoreDefinitionsRevision.Seed(privateActivationSqlite) is { StoreSchema: 2, MessageProtocol: 29 } && DefinitionsCodec(privateActivationSqlite),
             "the combined qualification profile retains its distinct store marker and exact DDL revisions");
         Check(EfStore.RenderPostgresFirstRootGuards(sharedPostgres) == EfStore.RenderPostgresFirstRootGuards(privateActivationPostgres),
             "the PostgreSQL shipped profile preserves the shared first-install root guards");
@@ -427,8 +429,8 @@ internal static class ProfileCapabilityChecks
             !privateActivationPostgres.UsesRootPublicEventStarts && !privateActivationSqlite.UsesRootPublicEventStarts &&
             !publicEventsPostgres.UsesRootDirectTestRuns && !publicEventsSqlite.UsesRootDirectTestRuns &&
             RootProfiles.MissingPrerequisites(publicEventsPostgres.Capabilities) == RootCapabilities.None &&
-            StoreDefinitionsRevision.Seed(publicEventsPostgres) is { StoreSchema: 1, MessageProtocol: 27, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(publicEventsSqlite) is { StoreSchema: 2, MessageProtocol: 30, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(publicEventsPostgres) is { StoreSchema: 1, MessageProtocol: 27 } && DefinitionsCodec(publicEventsPostgres) &&
+            StoreDefinitionsRevision.Seed(publicEventsSqlite) is { StoreSchema: 2, MessageProtocol: 30 } && DefinitionsCodec(publicEventsSqlite),
             "private outside Events carry their own marker and definitions while preserving shared activation");
         using var publicHostPostgres = KernelDb.ForPostgresRootPublicEventHostQualification(options, new("fixture", ProtectsStarts: true));
         using var publicHostSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
@@ -442,8 +444,8 @@ internal static class ProfileCapabilityChecks
             !publicEventsPostgres.UsesRootPublicEventHost && !publicEventsSqlite.UsesRootPublicEventHost &&
             RootProfiles.MissingPrerequisites(publicHostPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(publicHostPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(publicHostPostgres) is { StoreSchema: 1, MessageProtocol: 29, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(publicHostSqlite) is { StoreSchema: 2, MessageProtocol: 32, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(publicHostPostgres) is { StoreSchema: 1, MessageProtocol: 29 } && DefinitionsCodec(publicHostPostgres) &&
+            StoreDefinitionsRevision.Seed(publicHostSqlite) is { StoreSchema: 2, MessageProtocol: 32 } && DefinitionsCodec(publicHostSqlite),
             "the public Event host binding has separate private wire and provider definitions in both host modes");
         using var keyedPostgres = KernelDb.ForPostgresRootKeyedStartsQualification(options);
         using var keyedSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
@@ -455,8 +457,8 @@ internal static class ProfileCapabilityChecks
             !privateActivationPostgres.UsesRootKeyedStarts && !privateActivationSqlite.UsesRootKeyedStarts &&
             RootProfiles.MissingPrerequisites(keyedPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(keyedPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(keyedPostgres) is { StoreSchema: 1, MessageProtocol: 28, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(keyedSqlite) is { StoreSchema: 2, MessageProtocol: 31, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(keyedPostgres) is { StoreSchema: 1, MessageProtocol: 28 } && DefinitionsCodec(keyedPostgres) &&
+            StoreDefinitionsRevision.Seed(keyedSqlite) is { StoreSchema: 2, MessageProtocol: 31 } && DefinitionsCodec(keyedSqlite),
             "caller-key lives have a distinct private profile and per-provider definitions");
         using var testPostgres = KernelDb.ForPostgresRootDirectTestRunQualification(options);
         using var testSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(), StoreFormat.RootDirectTestRunQualification);
@@ -472,8 +474,8 @@ internal static class ProfileCapabilityChecks
             RootScheduleOwnerMode.Applies(testPostgres) && RootScheduleOwnerMode.Applies(testSqlite) &&
             RootProfiles.MissingPrerequisites(testPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(testPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(testPostgres) is { StoreSchema: 1, MessageProtocol: 20, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(testSqlite) is { StoreSchema: 2, MessageProtocol: 23, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(testPostgres) is { StoreSchema: 1, MessageProtocol: 20 } && DefinitionsCodec(testPostgres) &&
+            StoreDefinitionsRevision.Seed(testSqlite) is { StoreSchema: 2, MessageProtocol: 23 } && DefinitionsCodec(testSqlite),
             "private Test Runs share the installed definitions and require their own protocol on both providers");
         using var ephemeralTestPostgres = KernelDb.ForPostgresRootEphemeralTestRunQualification(options);
         using var ephemeralTestSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
@@ -491,8 +493,8 @@ internal static class ProfileCapabilityChecks
             !keyedPostgres.UsesRootDirectTestRuns && !keyedSqlite.UsesRootDirectTestRuns &&
             RootProfiles.MissingPrerequisites(ephemeralTestPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(ephemeralTestPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(ephemeralTestPostgres) is { StoreSchema: 1, MessageProtocol: 26, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(ephemeralTestSqlite) is { StoreSchema: 2, MessageProtocol: 29, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(ephemeralTestPostgres) is { StoreSchema: 1, MessageProtocol: 26 } && DefinitionsCodec(ephemeralTestPostgres) &&
+            StoreDefinitionsRevision.Seed(ephemeralTestSqlite) is { StoreSchema: 2, MessageProtocol: 29 } && DefinitionsCodec(ephemeralTestSqlite),
             "Ephemeral Test Runs qualify privately on the frozen shared activation definitions on both providers");
         mapped |= backlog.Capabilities | terminalOutput.Capabilities | children.Capabilities | sequencedPostgres.Capabilities |
             playbackPostgres.Capabilities | descendantsPostgres.Capabilities | controlsPostgres.Capabilities | lineagePostgres.Capabilities |
@@ -510,10 +512,16 @@ internal static class ProfileCapabilityChecks
             !publicEventsPostgres.UsesRootPagedPublicEvents && !publicEventsSqlite.UsesRootPagedPublicEvents &&
             RootProfiles.MissingPrerequisites(pagedPostgres.Capabilities) == RootCapabilities.None &&
             !RootProfiles.Formats.ContainsKey(pagedPostgres.RequiredFormat) &&
-            StoreDefinitionsRevision.Seed(pagedPostgres) is { StoreSchema: 1, MessageProtocol: 30, JournalCodec: 0 } &&
-            StoreDefinitionsRevision.Seed(pagedSqlite) is { StoreSchema: 2, MessageProtocol: 33, JournalCodec: 0 },
+            StoreDefinitionsRevision.Seed(pagedPostgres) is { StoreSchema: 1, MessageProtocol: 30 } && DefinitionsCodec(pagedPostgres) &&
+            StoreDefinitionsRevision.Seed(pagedSqlite) is { StoreSchema: 2, MessageProtocol: 33 } && DefinitionsCodec(pagedSqlite),
             "private paged Events carry an independent protocol and exact physical dispatch definitions");
         mapped |= pagedPostgres.Capabilities;
+        using var previousShipped = KernelDb.ForPostgresRootShippedBeforeUserTasks(options);
+        Check(previousShipped.RequiredFormat == StoreFormat.RootShippedBeforeUserTasks &&
+            !RootProfiles.Formats.ContainsKey(previousShipped.RequiredFormat) &&
+            sharedPostgres.Capabilities == (previousShipped.Capabilities | RootCapabilities.UserTaskWaits) &&
+            RootProfiles.MissingPrerequisites(sharedPostgres.Capabilities) == RootCapabilities.None,
+            "Actor user task waits extend the one shared shipped protocol and retain the earlier format only for upgrade");
         foreach (var capability in Enum.GetValues<RootCapabilities>().Where(c => c != RootCapabilities.None))
             Check(mapped.HasFlag(capability), $"capability {capability} is carried by at least one format");
         // S3 r2: every shipped set is closed under the prerequisite map, and each prerequisite is one that every shipped
@@ -557,6 +565,8 @@ internal static class ProfileCapabilityChecks
             [RootCapabilities.RetainedRootResponse] = RootCapabilities.PreparedStarts | RootCapabilities.StableBody,
             [RootCapabilities.AuthoredStandaloneEvents] = RootCapabilities.PagedPublicEvents | RootCapabilities.PublicEventHost,
             [RootCapabilities.PreparedWaitDelivery] = RootCapabilities.PreparedStarts | RootCapabilities.LiveEventWaits,
+            [RootCapabilities.UserTaskWaits] = RootCapabilities.TimedJobPreview | RootCapabilities.StableBody |
+                RootCapabilities.Timers | RootCapabilities.ParkRecovery,
             [RootCapabilities.DirectTestRuns] = RootCapabilities.PreparedStarts | RootCapabilities.LiveEventWaits,
             [RootCapabilities.HeldEphemeralHttpTestRuns] = RootCapabilities.DirectTestRuns | RootCapabilities.InlinePromotion |
                 RootCapabilities.ReplyProtocol | RootCapabilities.Children,
@@ -672,4 +682,9 @@ internal static class ProfileCapabilityChecks
             throw new InvalidOperationException("The stock owner unexpectedly opened the private Test Run profile.");
         }
     }
+
+    // Since #6350 the writer writes the projections: definitions stamp codec 2 with Playback, 1 with the sequenced journal only, else 0.
+    private static bool DefinitionsCodec(KernelDb db) =>
+        StoreDefinitionsRevision.Seed(db)!.JournalCodec == (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) +
+            (EfStore.WritesRootList(db) ? 2 : 0);
 }

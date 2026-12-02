@@ -4,6 +4,7 @@ namespace Kernel.Native;
 
 // ---- primitives ------------------------------------------------------------------------------------------------------
 
+[EffectFree]
 public sealed class WriteLine : Activity
 {
     /// <summary>The fallback writer for standalone and prototype models without configured console output.</summary>
@@ -264,6 +265,7 @@ public sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
 public sealed record DelayState(long Milliseconds);
 
 /// <summary>Elsa 4 wrote a durable timer through a scheduler. Here the trigger becomes a message to self with a due time.</summary>
+[TimerWait]
 public sealed class Delay : StatefulActivity<Unit, DelayState, JsonNode?>
 {
     [Input] public long Milliseconds { get; set; }

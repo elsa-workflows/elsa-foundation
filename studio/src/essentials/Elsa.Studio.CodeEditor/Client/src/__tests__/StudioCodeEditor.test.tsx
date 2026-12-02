@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
@@ -54,6 +55,50 @@ describe("StudioCodeEditor", () => {
       }));
     } finally {
       unmount();
+    }
+  });
+
+  it("keeps the first text typed into a compact fallback while the rich editor is still loading", async () => {
+    let resolveEditor!: (editor: { default: typeof CodeMirrorStudioCodeEditor }) => void;
+    const loading = new Promise<{ default: typeof CodeMirrorStudioCodeEditor }>(resolve => { resolveEditor = resolve; });
+    const languageAdapter = { language: "javascript", displayName: "JavaScript", loadEditor: () => loading };
+    const changes: string[] = [];
+    // A real owner keeps the value in state and supplies document editing, as the workflow expression field does.
+    function Owner() {
+      const [value, setValue] = useState("");
+      const historyValue = useMemo(() => ({ source: value }), [value]);
+      return <StudioCodeEditor document={codeDocument({ value, uri: "elsa://compact-first-input.js" })} profile="compact"
+        ariaLabel="JavaScript expression" languageAdapter={languageAdapter}
+        documentEditing={{ historyValue, onController() {} }}
+        onChange={next => { changes.push(next.value); setValue(next.value); }} />;
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    flushSync(() => root.render(<Owner />));
+    try {
+      click(host.querySelector<HTMLButtonElement>(".studio-code-editor-preview")!);
+      fill(editorInput(host), "variables.conn");
+      expect(changes.at(-1)).toBe("variables.conn");
+      // Where focus is when the fallback leaves: a keystroke in a gap before CodeMirror focuses is lost (#5886).
+      const focusAtSwap: string[] = [];
+      const observer = new MutationObserver(() => {
+        if (focusAtSwap.length || host.querySelector(".studio-code-editor-input-compact")) return;
+        focusAtSwap.push(host.querySelector(".cm-editor")?.contains(document.activeElement) ? "editor" : document.activeElement?.tagName ?? "none");
+      });
+      observer.observe(host, { childList: true, subtree: true });
+
+      resolveEditor({ default: CodeMirrorStudioCodeEditor });
+      await waitFor(() => !!host.querySelector(".cm-content"));
+      const view = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
+      await waitFor(() => view.state.doc.toString() === "variables.conn");
+      observer.disconnect();
+      expect(focusAtSwap).toEqual(["editor"]);
+      expect(view.state.doc.toString()).toBe("variables.conn");
+      expect(changes.at(-1)).toBe("variables.conn");
+    } finally {
+      flushSync(() => root.unmount());
+      host.remove();
     }
   });
 
@@ -796,6 +841,66 @@ describe("StudioCodeEditor", () => {
       expect(refreshedProvider).toHaveBeenCalledOnce();
       expect(refreshedProvider).toHaveBeenCalledWith(expect.objectContaining({ explicit: true, position: source.length }));
       if (status === "pending") expect(originalProvider.mock.calls[0]![0].signal.aborted).toBe(true);
+    } finally {
+      unmount();
+    }
+  }, 20000);
+
+  it("keeps a keyboard-opened list open while the author filters it through a provider refresh", async () => {
+    const props = { document: codeDocument({ value: "va" }), languageAdapter: javaScriptLanguageAdapter };
+    const items = [{ label: "variables" }, { label: "value" }, { label: "args" }];
+    const originalProvider = vi.fn(() => items);
+    const refreshedProvider = vi.fn(() => items);
+    const { container, rerender, unmount } = renderEditor({ ...props, completionProvider: originalProvider });
+
+    try {
+      await waitFor(() => !!container.querySelector(".cm-content"));
+      const content = container.querySelector<HTMLElement>(".cm-content")!;
+      const view = EditorView.findFromDOM(content)!;
+      view.focus();
+      view.dispatch({ selection: { anchor: 2 } });
+      key(content, " ", { code: "Space", ctrlKey: true });
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+      // The author keeps typing to filter the same list.
+      view.dispatch({ changes: { from: 2, insert: "r" }, selection: { anchor: 3 }, userEvent: "input.type" });
+      await vi.waitFor(() => expect(currentCompletions(view.state).map(item => item.label)).toEqual(["variables"]));
+
+      // Autosave hands the owner's current text back together with refreshed providers.
+      rerender({ ...props, document: codeDocument({ value: "var" }), completionProvider: refreshedProvider });
+
+      await vi.waitFor(() => expect(refreshedProvider).toHaveBeenCalledWith(expect.objectContaining({ explicit: true, position: 3 })));
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+    } finally {
+      unmount();
+    }
+  }, 20000);
+
+  it("ends a keyboard-opened list's intent on Escape, so a later typed list refreshes as typed", async () => {
+    const props = { document: codeDocument({ value: "va" }), languageAdapter: javaScriptLanguageAdapter };
+    const items = [{ label: "variables" }, { label: "value" }];
+    const refreshedProvider = vi.fn(() => items);
+    const { container, rerender, unmount } = renderEditor({ ...props, completionProvider: vi.fn(() => items) });
+
+    try {
+      await waitFor(() => !!container.querySelector(".cm-content"));
+      const content = container.querySelector<HTMLElement>(".cm-content")!;
+      const view = EditorView.findFromDOM(content)!;
+      view.focus();
+      view.dispatch({ selection: { anchor: 2 } });
+      key(content, " ", { code: "Space", ctrlKey: true });
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+      view.dispatch({ changes: { from: 2, insert: "r" }, selection: { anchor: 3 }, userEvent: "input.type" });
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+      key(content, "Escape");
+      expect(completionStatus(view.state)).toBeNull();
+      // Typing after Escape opens a list from typing alone; a refresh must not replay it as a keyboard request.
+      view.dispatch({ changes: { from: 3, insert: "i" }, selection: { anchor: 4 }, userEvent: "input.type" });
+      await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+
+      rerender({ ...props, document: codeDocument({ value: "vari" }), completionProvider: refreshedProvider });
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      expect(refreshedProvider).not.toHaveBeenCalledWith(expect.objectContaining({ explicit: true }));
     } finally {
       unmount();
     }

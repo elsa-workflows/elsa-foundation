@@ -105,6 +105,8 @@ test("primary Forms editor shares resizable panels while preserving its own save
   await expect(page.getByRole("region", { name: "Form canvas" })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
+  // Focus was still in the properties panel, so it stays open, now as a phone sheet over the designer (#6383).
+  await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
   await expect(page.getByRole("button", { name: "Expand controls panel" })).toBeVisible();
   await page.getByRole("button", { name: "Expand controls panel" }).click();
   await expect(page.locator(".user-task-designer__layout")).not.toHaveClass(/palette-collapsed/);

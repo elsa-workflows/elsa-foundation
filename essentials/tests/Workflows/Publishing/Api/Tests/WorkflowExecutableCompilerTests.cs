@@ -61,6 +61,86 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed class WorkflowExecutableCompilerTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Workflow_input_or_output_with_custom_storage_driver_is_refused(bool isInput)
+    {
+        var driver = new OpaqueOutputStorageDriver();
+        var version = WorkflowVersion(Node("consumer", Text("hello")));
+        version.State = isInput
+            ? version.State! with { Inputs = [new("input-key", "document", new("String"), driver.DriverKey, "Document", null, true)] }
+            : version.State! with { Outputs = [new("output-key", "report", new("String"), driver.DriverKey, "Report", null, true)] };
+        var compiler = TestCompiler.Create(
+            new FakeVersionStore(version),
+            new FakeActivityVersionStore([_writeLineActivity]),
+            _activityStructureService,
+            TestWellKnownTypeRegistry.Create(),
+            storageDrivers: new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver(), driver]));
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
+            () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        Assert.Contains(isInput ? "input 'document'" : "output 'report'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(driver.DriverKey, exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not supported", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("elsa.json")]
+    public async Task Workflow_inputs_and_outputs_accept_default_storage(string? driver)
+    {
+        var version = WorkflowVersion(Node("consumer", Text("hello")));
+        version.State = version.State! with
+        {
+            Inputs = [new("input-key", "document", new("String"), driver, "Document", null, true)],
+            Outputs = [new("output-key", "report", new("String"), driver, "Report", null, true)]
+        };
+
+        var executable = await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        Assert.NotNull(executable.InputContract);
+        Assert.Single(executable.InputContract.Inputs);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Workflow_and_container_variables_refuse_custom_storage_drivers(bool workflowScope)
+    {
+        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("document", "Document", new("String"), "Acme.BlobStorageDriver", null);
+        var root = workflowScope
+            ? Node("consumer", Text("hello"))
+            : SequenceNode("container", [Node("consumer", Text("hello"))], [variable]);
+        var version = WorkflowVersion(root, variables: workflowScope ? [variable] : []);
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
+            () => Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        Assert.Contains("VF-ACT-005", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("document", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Acme.BlobStorageDriver", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not supported for variables yet", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Reusable_body_container_variables_refuse_custom_storage_drivers()
+    {
+        IActivityTemplateInputBindingCompiler compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("document", "Document", new("String"), "Acme.BlobStorageDriver", null);
+
+        var exception = Assert.Throws<ArgumentException>(() => compiler.CompileGraphVariables("container", [variable]));
+
+        Assert.Contains("VF-ACT-005", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("container", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("document", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Acme.BlobStorageDriver", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not supported for variables yet", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Source_authority_revision_changes_with_the_actual_transient_candidate_under_the_same_source_ids()
     {

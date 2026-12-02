@@ -104,7 +104,8 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
             throw new NotSupportedException("Prepared standalone qualification requires a durable actor.");
         var input = new JsonObject();
         foreach (var (name, value) in validated.NormalizedInputs) input.Add(name, JsonNode.Parse(value.GetRawText()));
-        var workflow = NativeExecutableMapper.Map(material, capabilities, recipient.LogicalDefinitionId);
+        // An accepted recipient starts a published workflow: its installed activities were checked when it was published.
+        var workflow = NativeExecutableMapper.Map(material, capabilities.Published, recipient.LogicalDefinitionId);
         var retainsHttpResponse = item.StandaloneIngress is { } selectedSource && PreparedStandaloneHttp.IsWorkflowResponse(selectedSource);
         var start = WorkflowActor.Start(NativeExecutionModel.Start(workflow, mode.ToString(), input), null,
             retainedResponseKey: retainsHttpResponse ? seal.Fingerprint : null);
