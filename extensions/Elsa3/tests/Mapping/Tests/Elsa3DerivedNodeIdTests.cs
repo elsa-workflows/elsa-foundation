@@ -102,6 +102,26 @@ public sealed class Elsa3DerivedNodeIdTests
         Assert.Single(b.GetProperty("body").EnumerateObject(), property => property.NameEquals("nodeId"));
     }
 
+    [Theory]
+    [InlineData("""{ "id": "acme-x", "type": "Elsa.WriteLine" }""", true)]
+    [InlineData("""{ "id": "acme-x", "type": "Elsa.WriteLine", "nodeId": "acme-x" }""", false)]
+    [InlineData("""{ "type": "Elsa.WriteLine" }""", false)]
+    public void An_activity_an_embedded_activity_lists_is_one_whatever_its_shape(string listed, bool derived)
+    {
+        var source = Fixture();
+        var body = source["root"]!["activities"]![1]!["body"]!;
+        body["type"] = "Elsa.Sequence";
+        body["activities"] = new JsonArray(JsonNode.Parse(listed));
+
+        var definition = Read(source);
+
+        Assert.Equal(derived ? "Workflow1:acme-root" : null, definition.Root.NodeId);
+        if (derived)
+            Assert.Equal(
+                "Workflow1:acme-root:acme-loop:acme-body:acme-x",
+                definition.Root.Activities![1].AdditionalProperties["body"].GetProperty("activities")[0].GetProperty("nodeId").GetString());
+    }
+
     [Fact]
     public void An_embedded_activity_with_a_member_named_like_a_typed_value_is_still_an_activity()
     {

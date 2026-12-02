@@ -61,7 +61,8 @@ internal static class Elsa3NodeIdentity
         return true;
     }
 
-    private static bool CanDerive(JsonElement value, HashSet<string> ids)
+    // listed: an item of an embedded activity's activities, which the model reads as an activity whatever its shape.
+    private static bool CanDerive(JsonElement value, HashSet<string> ids, bool listed = false)
     {
         if (value.ValueKind == JsonValueKind.Array)
             return value.EnumerateArray().All(item => CanDerive(item, ids));
@@ -69,15 +70,22 @@ internal static class Elsa3NodeIdentity
             return true;
 
         // As the tree walk reads it: an activity first, then a typed value, which holds data and never an activity.
-        if (IsActivity(value))
+        if (listed || IsActivity(value))
         {
-            var id = value.GetProperty("id").GetString();
+            var id = value.TryGetProperty("id", out var written) && written.ValueKind == JsonValueKind.String ? written.GetString() : null;
             if (string.IsNullOrWhiteSpace(id) || HasNodeId(value))
                 return false;
             ids.Add(id);
             foreach (var property in value.EnumerateObject())
-                if (!IsModelled(property) && !CanDerive(property.Value, ids))
+            {
+                if (IsModelled(property))
+                    continue;
+                if (IsListedActivities(property)
+                        ? !property.Value.EnumerateArray().All(item => CanDerive(item, ids, listed: true))
+                        : !CanDerive(property.Value, ids))
                     return false;
+            }
+
             return true;
         }
 
@@ -131,9 +139,10 @@ internal static class Elsa3NodeIdentity
             _ => false
         };
 
-    private static void Write(JsonElement value, Utf8JsonWriter writer, string parentNodeId)
+    private static void Write(JsonElement value, Utf8JsonWriter writer, string parentNodeId, bool listed = false)
     {
-        if (!EmbedsActivity(value))
+        var isActivity = value.ValueKind == JsonValueKind.Object && (listed || IsActivity(value));
+        if (!isActivity && !EmbedsActivity(value))
         {
             writer.WriteRawValue(value.GetRawText(), skipInputValidation: true);
             return;
@@ -148,7 +157,6 @@ internal static class Elsa3NodeIdentity
             return;
         }
 
-        var isActivity = IsActivity(value);
         writer.WriteStartObject();
         if (isActivity)
         {
@@ -163,13 +171,27 @@ internal static class Elsa3NodeIdentity
                 continue;
             writer.WritePropertyName(property.Name);
             if (isActivity && IsModelled(property))
+            {
                 writer.WriteRawValue(property.Value.GetRawText(), skipInputValidation: true);
+            }
+            else if (isActivity && IsListedActivities(property))
+            {
+                writer.WriteStartArray();
+                foreach (var item in property.Value.EnumerateArray())
+                    Write(item, writer, parentNodeId, listed: true);
+                writer.WriteEndArray();
+            }
             else
+            {
                 Write(property.Value, writer, parentNodeId);
+            }
         }
 
         writer.WriteEndObject();
     }
+
+    private static bool IsListedActivities(JsonProperty property) =>
+        property.NameEquals("activities") && property.Value.ValueKind == JsonValueKind.Array;
 
     // The members of an embedded activity that hold no child activity, as on a listed one: the tree walk reads its
     // listed activities and its other properties only.
