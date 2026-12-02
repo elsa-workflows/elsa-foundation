@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Elsa3.Mapping.Tests.Support;
+using Elsa3.Mapping.Services;
 using Elsa.Workflows.Design.Core.Models;
 using Xunit;
 using static Elsa3.Mapping.Tests.Elsa3BuiltInConversionTests;
@@ -33,13 +34,14 @@ public sealed class Elsa3HttpRequestUrlTests
     }
 
     [Fact]
-    public async Task A_computed_url_declared_as_another_type_does_not_declare_the_uri_type()
+    public async Task A_computed_url_declared_as_another_type_is_still_refused()
     {
         var call = Activity("call", "Elsa.SendHttpRequest", ("url", Expression("JavaScript", "return 7;", "Int32")));
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", call)));
 
-        Assert.True(!result.Succeeded || ResultTypeAlias(Input(Node(result.Value!.State, "call"), "Url")) == "Int32", Describe(result.Diagnostics));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.IncompatibleValue);
     }
 
     private static string? ResultTypeAlias(ArgumentState argument) =>
