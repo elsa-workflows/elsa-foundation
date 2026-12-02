@@ -28,8 +28,15 @@ public sealed class Elsa3JavaScriptGuidConversionTests
     [InlineData("Guid.NewGuid().ToString('')", "newGuidString()")]
     [InlineData("Guid.NewGuid().ToString(\"N\")", "newGuidString().replaceAll('-', '')")]
     [InlineData("Guid.newGuid().toString('n')", "newGuidString().replaceAll('-', '')")]
+    [InlineData("`id-${Guid.NewGuid()}`", "`id-${newGuid()}`")]
+    [InlineData("String(Guid.NewGuid())", "String(newGuid())")]
+    [InlineData("(function () { var s = 'id-'; s += Guid.NewGuid(); return s; })()", "s += newGuid()")]
+    [InlineData("var id = Guid.NewGuid().ToString('N'); id.length", "var id = newGuidString().replaceAll('-', '')")]
+    [InlineData("(function () { var g = Guid.NewGuid().toString(); return g.toUpperCase(); })()", "var g = newGuidString()")]
     [InlineData("Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF')", "parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF')")]
-    [InlineData("Guid.parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF').toString()", "parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF').toString()")]
+    [InlineData("'x' + Guid.parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF')", "'x' + parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF')")]
+    [InlineData("Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF').ToString()", "`${parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF')}`")]
+    [InlineData("Guid.parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF').toString('N')", "`${parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF')}`.replaceAll('-', '')")]
     public async Task A_guid_use_an_elsa4_built_in_gives_the_same_converts(string expression, string converted)
     {
         var result = await ConvertAsync(expression);
@@ -49,25 +56,41 @@ public sealed class Elsa3JavaScriptGuidConversionTests
         Assert.Matches("^[0-9a-f]{32}$", (await EvaluateAsync("Guid.NewGuid().ToString('N')")).GetString());
         Assert.Equal("6f9619ff-8b86-d011-b42d-00cf4fc964ff",
             (await EvaluateAsync("Guid.Parse('{6F9619FF-8B86-D011-B42D-00CF4FC964FF}')")).GetString());
+        Assert.Equal("6f9619ff8b86d011b42d00cf4fc964ff",
+            (await EvaluateAsync("Guid.Parse('{6F9619FF-8B86-D011-B42D-00CF4FC964FF}').ToString('N')")).GetString());
+        Assert.Equal("6F9619FF-8B86-D011-B42D-00CF4FC964FF",
+            (await EvaluateAsync("(function () { var g = Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF').toString(); return g.toUpperCase(); })()")).GetString());
     }
 
-    /// <summary>A use of the .NET Guid object itself is refused as Elsa 3's newGuid() and parseGuid() are (spec 1223 FR-016).</summary>
+    /// <summary>
+    /// A Guid kept as a value is refused: Jint ran a later use such as g.toString('N') on the .NET Guid, which the Elsa 4
+    /// text cannot reproduce, and the .NET-usage analysis does not follow var aliases or parameters.
+    /// </summary>
     [Theory]
-    [InlineData("Guid.NewGuid().ToByteArray()")]
+    [InlineData("(function () { var g = Guid.NewGuid(); return g.toString('N'); })()")]
     [InlineData("(function () { const g = Guid.NewGuid(); return g.ToString('N'); })()")]
-    [InlineData("Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF').ToString('N')")]
-    public async Task A_use_of_the_dotnet_guid_object_is_refused_as_dotnet_usage(string expression)
+    [InlineData("(function (g) { return g.toString('N'); })(Guid.NewGuid())")]
+    [InlineData("(function () { var g = Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF'); return g.toString('N'); })()")]
+    [InlineData("Guid.NewGuid().ToByteArray()")]
+    [InlineData("[Guid.NewGuid()]")]
+    [InlineData("({ id: Guid.NewGuid() })")]
+    [InlineData("Guid.NewGuid() === 'x'")]
+    [InlineData("(function () { return Guid.NewGuid(); })()")]
+    public async Task A_guid_kept_as_a_value_is_refused(string expression)
     {
         var result = await ConvertAsync(expression);
 
         Assert.False(result.Succeeded);
         var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
-        Assert.Equal(Elsa3ImportDiagnosticCodes.DotNetMemberUsage, refusal.Code);
+        Assert.Equal(Elsa3ImportDiagnosticCodes.ForbiddenCapability, refusal.Code);
+        Assert.Contains("'Guid'", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("ToString('N')", refusal.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("Guid.NewGuid().ToString('B')")]
     [InlineData("Guid.NewGuid().ToString('X')")]
+    [InlineData("Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF').ToString('B')")]
     [InlineData("(function (f) { return Guid.NewGuid().ToString(f); })('N')")]
     [InlineData("Guid.NewGuid().ToString('N', null)")]
     [InlineData("Guid.Empty")]
@@ -82,14 +105,15 @@ public sealed class Elsa3JavaScriptGuidConversionTests
         var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
         Assert.Equal(Elsa3ImportDiagnosticCodes.ForbiddenCapability, refusal.Code);
         Assert.Contains("'Guid'", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("newGuid()", refusal.Guidance, StringComparison.Ordinal);
         Assert.Contains("parseGuid(text)", refusal.Guidance, StringComparison.Ordinal);
+        Assert.Contains("newGuidString()", refusal.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("(function () { function newGuidString() { return 'x'; } return Guid.NewGuid().ToString('N') + newGuidString(); })()")]
     [InlineData("(function () { var newGuid = 1; return Guid.NewGuid() + newGuid; })()")]
     [InlineData("(function () { var parseGuid = 1; return Guid.Parse('x') + parseGuid; })()")]
+    [InlineData("(function () { var parseGuid = 1; return Guid.Parse('x').ToString('N') + parseGuid; })()")]
     public async Task A_script_declaring_the_built_in_name_is_ambiguous(string expression)
     {
         var result = await ConvertAsync(expression);
