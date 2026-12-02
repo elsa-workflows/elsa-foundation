@@ -101,6 +101,61 @@ public sealed class Elsa3FlowchartDiagnosticsTests
     }
 
     [Fact]
+    public async Task A_switch_connection_on_default_in_lower_case_is_removed_as_dead()
+    {
+        // #6307: Elsa 3.6.3's Flowchart matched ports ordinally, so a 'default' connection never followed the 'Default' case.
+        var chart = Flowchart("root", CaseSwitch(), Write("fallback"), Write("big"));
+        chart.Connections = [Connect("switch", "default", "fallback"), Connect("switch", "big", "big")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(["switch:big->big"], Connections(result.Value!.State.RootActivity!));
+        var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+        Assert.Equal("$.root.connections[0]", warning.Path);
+        Assert.Contains("'Default'", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+    }
+
+    [Fact]
+    public async Task A_switch_connection_on_Default_still_follows_the_default_case()
+    {
+        var chart = Flowchart("root", CaseSwitch(), Write("fallback"), Write("big"));
+        chart.Connections = [Connect("switch", "Default", "fallback"), Connect("switch", "big", "big")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(["switch:Default->fallback", "switch:big->big"], Connections(result.Value!.State.RootActivity!));
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+    }
+
+    [Fact]
+    public async Task A_case_variant_connection_into_a_WaitAll_join_is_refused()
+    {
+        // Dropping it would let the join run where Elsa 3 kept waiting on that connection.
+        var join = Activity("join", "Elsa.FlowJoin", ("mode", Literal("WaitAll")));
+        var chart = Flowchart("root", CaseSwitch(), join, Write("after"));
+        chart.Connections = [Connect("switch", "default", "join"), Connect("switch", "big", "join"), Connect("join", "Done", "after")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+        Assert.Equal("$.root.connections[0]", error.Path);
+    }
+
+    private static Elsa3Activity CaseSwitch()
+    {
+        var flowSwitch = Activity("switch", "Elsa.FlowSwitch");
+        flowSwitch.AdditionalProperties["cases"] = System.Text.Json.JsonSerializer.SerializeToElement(new object[]
+        {
+            new { label = "big", condition = new { typeName = "Boolean", expression = new { type = "JavaScript", value = "1 > 0" } } }
+        });
+        return flowSwitch;
+    }
+
+    [Fact]
     public async Task A_fork_straight_into_a_join_collapses_to_one_connection()
     {
         var fork = Activity("fork", "Elsa.FlowFork", ("branches", Expression("Object", "[\"b1\",\"b2\"]", "String[]")));

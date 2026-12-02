@@ -324,6 +324,12 @@ internal static class Elsa3FlowchartGraphBuilder
                     continue;
                 }
 
+                if (CaseVariantOutcome(resolved.Entry, sourcePlan, edge.Port) is { } outcome)
+                {
+                    DropCaseVariant(edge, outcome, edges);
+                    continue;
+                }
+
                 if (resolved.Entry is not null && resolved.Outcomes.Dynamic is { UnmatchedOutcome: not null } valueOutcomes &&
                     DynamicItems(sourcePlan, valueOutcomes.SourceInputKey) is { } items)
                 {
@@ -349,6 +355,39 @@ internal static class Elsa3FlowchartGraphBuilder
                     $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which its Elsa 4 activity does not emit (it emits {Describe(EmittedOutcomes(sourcePlan))}).",
                     "Connect from an outcome the activity has. When its outcomes come from an input (status codes, possible outcomes), list them literally.");
             }
+        }
+
+        /// <summary>
+        /// The outcome <paramref name="port"/> differs from only in case (a <c>default</c> connection on a Switch that
+        /// completes with <c>Default</c>), or null. Elsa 3's Flowchart follows a connection only when its port equals an
+        /// outcome ordinally, in both its counter- and token-based modes, and reads ports unchanged (elsa-core 3.6.3), so
+        /// such a connection never ran (#6307).
+        /// </summary>
+        private static string? CaseVariantOutcome(Elsa3ActivityMapEntry? entry, Elsa3NodePlan node, string port)
+        {
+            var outcomes = (entry?.Outcomes.Select(rule => rule.Elsa3Outcome) ?? []).Concat(EmittedOutcomes(node) ?? []);
+            return outcomes.FirstOrDefault(outcome => StringComparer.OrdinalIgnoreCase.Equals(outcome, port));
+        }
+
+        /// <summary>
+        /// Removes a connection Elsa 3 never followed because its port differs from an outcome only in case, with a
+        /// warning. Into a WaitAll join it is refused instead: dropping it would let the join run where Elsa 3 kept it
+        /// waiting on that connection, as for a bulk dispatch's never-emitted route.
+        /// </summary>
+        private void DropCaseVariant(Edge edge, string outcome, List<Edge> edges)
+        {
+            if (Construct(edge.Target) == Elsa3GraphConstructKind.Join && ReadJoinMode(plan.Find(edge.Target)!) is JoinMode.WaitAll or null)
+            {
+                EdgeError(GraphOutcomeUnmapped, edge,
+                    $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which Elsa 3 never followed (the activity completes with '{outcome}', and Elsa 3 matches outcome names case-sensitively), into WaitAll join '{NodeId(edge.Target)}'; dropping it would let the join run where Elsa 3 never ran it.",
+                    $"Connect it from '{outcome}' if it should run, or remove it, before converting.");
+                return;
+            }
+
+            EdgeWarning(DeadConnectionRemoved, edge,
+                $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', but the activity completes with '{outcome}' and Elsa 3 matches outcome names case-sensitively, so Elsa 3 never follows it; it is removed.",
+                $"Remove the connection from the Elsa 3 workflow, or connect it from '{outcome}' if it should run.");
+            edges.Remove(edge);
         }
 
         private static bool Emits(Elsa3NodePlan node, string port) =>
