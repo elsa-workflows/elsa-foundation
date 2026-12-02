@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Net.Http;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
 using Elsa.Activities.Http.Options;
+using Elsa.Activities.Http.Serialization;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
@@ -72,7 +74,7 @@ public sealed class SendHttpRequest(
     [ActivityInput(Key = nameof(Method), DefaultValue = "GET", DefaultSyntax = "Literal", Options = ["GET", "POST", "PUT", "DELETE", "HEAD"], Tier = InputTier.Essential)]
     public string? Method { get; set; } = "GET";
 
-    /// <summary>Optional request body content, serialized as a UTF-8 string.</summary>
+    /// <summary>Optional request body content, serialized as a UTF-8 string. Empty text sends an empty body; null sends none.</summary>
     [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential)]
     public string? Content { get; set; }
 
@@ -80,9 +82,13 @@ public sealed class SendHttpRequest(
     [ActivityInput(Key = nameof(ContentType), DefaultValue = "text/plain", DefaultSyntax = "Literal", Options = ["text/plain", "application/json"], Tier = InputTier.Optional)]
     public string? ContentType { get; set; }
 
-    /// <summary>Optional request headers to add to the outbound request.</summary>
+    /// <summary>
+    /// Optional request headers to add to the outbound request, keyed by header name. Each value is an array of strings or,
+    /// as in Elsa 3, one string; several values of one header are sent as the platform sends them (comma-separated).
+    /// </summary>
     [ActivityInput(Key = nameof(RequestHeaders), Tier = InputTier.Optional)]
-    public IDictionary<string, string>? RequestHeaders { get; set; }
+    [JsonConverter(typeof(HttpHeaderValuesJsonConverter))]
+    public IDictionary<string, string[]>? RequestHeaders { get; set; }
 
     /// <summary>
     /// Optional http service connection. The binding holds a <see cref="ConnectionReference"/> (name and type
@@ -174,13 +180,20 @@ public sealed class SendHttpRequest(
         if (RequestHeaders is null)
             return;
 
-        foreach (var (name, value) in RequestHeaders)
-            request.Headers.TryAddWithoutValidation(name, value);
+        foreach (var (name, values) in RequestHeaders)
+        {
+            // A null value is an empty header value, as it was when a header held one string.
+            if (values is null)
+                request.Headers.TryAddWithoutValidation(name, (string?)null);
+            else
+                request.Headers.TryAddWithoutValidation(name, values);
+        }
     }
 
     private void AddContent(HttpRequestMessage request)
     {
-        if (string.IsNullOrEmpty(Content))
+        // Empty text is a body, as in Elsa 3: it is sent with its content type (spec 1250 FR-008).
+        if (Content is null)
             return;
 
         var contentType = ContentType;

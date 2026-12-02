@@ -66,11 +66,12 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
     [Fact]
     public async Task Conversion_warnings_reach_the_apply_result()
     {
-        var definition = Plain("warned", Sequence("root", Activity("send", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")))));
+        var definition = Plain("warned", Sequence("root", Activity("loop", "Elsa.For",
+            ("start", Literal("0", "Int32")), ("end", Literal("1", "Int32")), ("step", Literal("1", "Int32")))));
 
         var result = await ApplyAsync(definition);
 
-        Assert.Contains(result.Warnings!, warning => warning.Code == Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle);
+        Assert.Contains(result.Warnings!, warning => warning.Code == Elsa3ActivityDiagnosticCodes.ForZeroStepFaults);
     }
 
     [Fact]
