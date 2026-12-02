@@ -496,7 +496,8 @@ describe("useWorkflowEditorData in a background workspace tab", () => {
     const slots = vi.spyOn(publishingApi, "listPublicationSlots")
       .mockResolvedValueOnce({ available: true, slots: [publishedSlot("default")] })
       .mockResolvedValue({ available: true, slots: [] });
-    vi.spyOn(workflowDesignApi, "getWorkflowDefinitionVersion").mockResolvedValue(versionDetails("version-default"));
+    vi.spyOn(workflowDesignApi, "getWorkflowDefinitionVersion")
+      .mockResolvedValue({ ...versionDetails("version-default"), activityPresentation: [] });
     const api = createApi([[]]);
     const container = document.createElement("div");
     document.body.appendChild(container);
