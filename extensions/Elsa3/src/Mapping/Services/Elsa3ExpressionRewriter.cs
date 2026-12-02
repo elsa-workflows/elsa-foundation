@@ -1758,9 +1758,8 @@ public sealed class Elsa3ExpressionRewriter(
                 [
                     new SourceEdit(call.Start, text.Start, $"`${{{JavaScriptBuiltInFunctions.ParseGuid}("),
                     new SourceEdit(text.End, call.End, $")}}`{suffix}"),
-                    .. GuidTextArgument(text),
                 ]);
-                Visit(text);
+                WrapGuidTextArgument(text);
                 return true;
             }
 
@@ -1785,9 +1784,8 @@ public sealed class Elsa3ExpressionRewriter(
                 return true;
             }
 
-            AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid,
-                [new SourceEdit(call.Callee.Start, call.Callee.End, JavaScriptBuiltInFunctions.ParseGuid), .. GuidTextArgument(call.Arguments[0])]);
-            VisitArguments(call);
+            AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid, [new SourceEdit(call.Callee.Start, call.Callee.End, JavaScriptBuiltInFunctions.ParseGuid)]);
+            WrapGuidTextArgument(call.Arguments[0]);
             return true;
         }
 
@@ -1812,14 +1810,27 @@ public sealed class Elsa3ExpressionRewriter(
         }
 
         /// <summary>
-        /// Jint turned any argument of <c>Guid.Parse</c> into text first (an object through its <c>toString</c>), while
-        /// <c>parseGuid</c> takes only text or a number. An argument that is not literal text is wrapped in a template
-        /// literal, which converts it the same way.
+        /// Visits the argument of <c>Guid.Parse</c>. Jint turned it into text first (an object through its
+        /// <c>toString</c>), while <c>parseGuid</c> takes only text or a number, so an argument that is not literal text is
+        /// wrapped in a template literal, which converts it the same way. Of the insertions at one offset, ApplyEdits puts
+        /// the one added last leftmost, so the wrap opens after and closes before the argument's own edits are added.
         /// </summary>
-        private static SourceEdit[] GuidTextArgument(Node text) =>
-            text is Literal { Value: string } or TemplateLiteral
-                ? []
-                : [new SourceEdit(text.Start, text.Start, "`${"), new SourceEdit(text.End, text.End, "}`")];
+        private void WrapGuidTextArgument(Node text)
+        {
+            var wrap = text is not (Literal { Value: string } or TemplateLiteral);
+            if (wrap)
+                AddGuidWrapEdit(new SourceEdit(text.End, text.End, "}`"));
+            Visit(text);
+            if (wrap)
+                AddGuidWrapEdit(new SourceEdit(text.Start, text.Start, "`${"));
+        }
+
+        private void AddGuidWrapEdit(SourceEdit edit)
+        {
+            GuidAnalysisEdits.Add(edit);
+            if (!IsDeclared(JavaScriptBuiltInFunctions.ParseGuid))
+                Edits.Add(edit);
+        }
 
         private bool IsGuidParse(CallExpression call) =>
             IsGuidMemberCall(call, "Parse", 1) && call.Arguments[0] is not (SpreadElement or SequenceExpression);

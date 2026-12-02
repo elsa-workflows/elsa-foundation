@@ -160,6 +160,20 @@ public sealed class Elsa3JavaScriptGuidConversionTests
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DotNetMemberUsage);
     }
 
+    /// <summary>The template wrap of Guid.Parse's argument encloses the argument's own conversion at the same offset.</summary>
+    [Fact]
+    public async Task The_parse_argument_wrap_encloses_an_inner_conversion()
+    {
+        var result = await ConversionServices.ConvertAsync(
+            RealActivityCatalog.Create(),
+            ConversionServices.Definition(Sequence("root", Activity("node", "Elsa.WriteLine",
+                ("text", Expression("JavaScript", "'x' + Guid.Parse(new Date().getHours())"))))),
+            feature: new Elsa3MappingFeature { DateInterpretation = Elsa3DateInterpretation.SourceTimeZone, SourceTimeZone = "Europe/Amsterdam" });
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains("parseGuid(`${__elsa3Tz.call(", ReadExpression(result).Source, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_script_declaring_guid_itself_keeps_its_own()
     {
