@@ -735,6 +735,16 @@ def changed_lock_files(git: Run = _git) -> list[str]:
     return sorted(entry[3:] for entry in output.split("\0") if entry)
 
 
+def emit(summary: str, out: str | None, summary_path: str | None) -> None:
+    """Print the summary and write it to the results directory, when there is one, and to --summary."""
+    for path in ([os.path.join(out, "summary.md")] if out else []) + ([summary_path] if summary_path else []):
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(summary)
+    print("\n" + summary)
+    if out:
+        print(f"Results and logs: {out}")
+
+
 def run(args: argparse.Namespace) -> int:
     started = time.time()
     root = _git("rev-parse", "--show-toplevel").stdout.strip()
@@ -771,7 +781,7 @@ def run(args: argparse.Namespace) -> int:
     # The locked restore runs whenever a server project is affected, also when no test project is left to run here.
     restore_needed = decision.everything or bool(decision.affected & graph.solution)
     if not selection.run and not restore_needed:
-        print("\n" + summary_markdown(base, merge_base, paths, selection, [], 0, time.time() - started))
+        emit(summary_markdown(base, merge_base, paths, selection, [], 0, time.time() - started), None, args.summary)
         return 1 if selection.untiered else 0
 
     out = args.out or os.path.join(WORK_DIR, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
@@ -847,7 +857,7 @@ def run(args: argparse.Namespace) -> int:
                 os.remove(path)
     build_seconds = time.time() - build_started
     if not selection.run:
-        print("\n" + summary_markdown(base, merge_base, paths, selection, [], build_seconds, time.time() - started))
+        emit(summary_markdown(base, merge_base, paths, selection, [], build_seconds, time.time() - started), out, args.summary)
         return 1 if selection.untiered else 0
 
     quarantine = {entry["test"] for entry in manifest.get("quarantine", [])}
@@ -893,14 +903,7 @@ def run(args: argparse.Namespace) -> int:
               f"{_duration(seconds)}{'; ' + outcome.note if outcome.note else ''}", flush=True)
         outcomes.append(outcome)
 
-    summary = summary_markdown(base, merge_base, paths, selection, outcomes, build_seconds, time.time() - started)
-    with open(os.path.join(out, "summary.md"), "w", encoding="utf-8") as handle:
-        handle.write(summary)
-    if args.summary:
-        with open(args.summary, "w", encoding="utf-8") as handle:
-            handle.write(summary)
-    print("\n" + summary)
-    print(f"Results and logs: {out}")
+    emit(summary_markdown(base, merge_base, paths, selection, outcomes, build_seconds, time.time() - started), out, args.summary)
     if selection.untiered:
         print(f"Failed: {len(selection.untiered)} affected test project(s) are missing from {MANIFEST}; CI fails on that too.")
     return 0 if all(outcome.passed for outcome in outcomes) and not selection.untiered else 1
@@ -1176,6 +1179,18 @@ def self_test() -> int:
 
     text = selection_markdown("origin/main", "0123456789abcdef", ["global.json"], everything)
     check("an everything selection prints counts, not every project", "all 2 test project(s)" in text and "A.Tests" not in text)
+
+    with tempfile.TemporaryDirectory() as directory:
+        target = os.path.join(directory, "s.md")
+        with open(os.devnull, "w", encoding="utf-8") as quiet:
+            shown, sys.stdout = sys.stdout, quiet
+            try:
+                emit("### summary\n", directory, target)
+                emit("### summary\n", None, None)
+            finally:
+                sys.stdout = shown
+        check("the summary is written to the results directory and to --summary",
+              all(open(path, encoding="utf-8").read() == "### summary\n" for path in (target, os.path.join(directory, "summary.md"))))
 
     for failure in failures:
         print(f"local_tests self-test: {failure}", file=sys.stderr)

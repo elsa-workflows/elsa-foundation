@@ -217,6 +217,7 @@ Measured on 2026-12-02 on one Windows 11 machine, in a fresh worktree of this br
   - Elsa3 Migration: one failing test on the initiative head, `Elsa3MigrationCodeTableTests.Every_emitted_code_has_an_entry`.
   - Elsa3 Import Integration: stopped at the 15-minute cap; its tests were answering HTTP 408 after about 5 m 50 s each.
   - Architecture and Versioning Calculator: failures that occur only on Windows (#6431). Architecture was stopped at the cap.
+- **A warm run.** With the worktree already built, the same edit run with `--only Elsa3.Mapping.Tests` took 4 m 21 s: restore and incremental build 3 m 08 s, 2,890 tests in 43 s.
 - **SC-001, time part: not met on this machine.** The test phase took 52 minutes, 30 of them in the two capped projects. The cap did what FR-008 asks: no project ran past 15 minutes.
 - **Lock files (US3, SC-004).** The first run stopped at the locked restore and named two stale lock files that were already on the initiative head. `--update-locks` regenerated exactly those two, and they are committed in this PR. No run changed any other lock file.
 - **Build slot (US2).** Three separate processes took the one build slot in turn. Each waiting process printed whose build it waited for, and no lock file was left behind.
