@@ -1449,8 +1449,8 @@ public sealed class Elsa3ExpressionRewriter(
         public string? IndirectVariableAccess { get; private set; }
 
         /// <summary>
-        /// Every identifier the script uses as a value or a callee and does not declare itself, by its name with escapes
-        /// resolved (#6418).
+        /// Every identifier the script uses as a value or a callee and does not declare in a function or block of its own,
+        /// by its name with escapes resolved (#6418). A name declared at the top of the script counts as used.
         /// </summary>
         public HashSet<string> ValueIdentifiers { get; } = new(StringComparer.Ordinal);
 
@@ -1970,6 +1970,9 @@ public sealed class Elsa3ExpressionRewriter(
 
         private bool IsDeclared(string name) => _scopes.Any(scope => scope.Contains(name));
 
+        /// <summary>Whether a function or block inside the script, not the script's own top level, declares <paramref name="name"/> here.</summary>
+        private bool IsDeclaredInNestedScope(string name) => _scopes.Skip(1).Any(scope => scope.Contains(name));
+
         private bool IsNondeterministicMember(Node node) =>
             node is MemberExpression member && IsNondeterministicCall(member);
 
@@ -2055,12 +2058,14 @@ public sealed class Elsa3ExpressionRewriter(
                     break;
                 // The callee of a call the analysis converts itself (a built-in, say) is not visited as a node of its own.
                 case CallExpression { Callee: Identifier callee }:
-                    if (!IsDeclared(callee.Name))
+                    if (!IsDeclaredInNestedScope(callee.Name))
                         ValueIdentifiers.Add(callee.Name);
                     break;
                 case Identifier identifier when IsValueReference(identifier, parent):
-                    // A name the script declares itself is its own, as in Elsa 3, where it shadowed the global too.
-                    if (!IsDeclared(identifier.Name))
+                    // A parameter or a local of a function or block is the script's own, in Elsa 3 as in Elsa 4. A
+                    // declaration at the top of the script is not: Elsa 3 ran the script as a global script, where a
+                    // top-level var kept the global of that name, and Elsa 4 runs it as a function body.
+                    if (!IsDeclaredInNestedScope(identifier.Name))
                         ValueIdentifiers.Add(identifier.Name);
                     var indirect = identifier.Name switch
                     {
@@ -4700,7 +4705,10 @@ public sealed class Elsa3ExpressionRewriteResult
     /// </summary>
     internal string? IndirectVariableAccess { get; private init; }
 
-    /// <summary>Every identifier the Elsa 3 script uses as a value or a callee and does not declare itself (#6418).</summary>
+    /// <summary>
+    /// Every identifier the Elsa 3 script uses as a value or a callee and does not declare in a function or block of its
+    /// own (#6418). A name declared at the top of the script counts as used.
+    /// </summary>
     internal IReadOnlySet<string> ValueIdentifiers { get; private init; } = new HashSet<string>(StringComparer.Ordinal);
 
     internal Elsa3ExpressionRewriteResult WithConversionNotes(
