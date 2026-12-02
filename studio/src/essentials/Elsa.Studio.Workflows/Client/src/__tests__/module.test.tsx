@@ -6847,6 +6847,23 @@ async function waitForUrlParam(name: string, value: string) {
   throw new Error(`Timed out waiting for URL parameter: ${name}=${value}`);
 }
 
+it("answers a duplicated tab's clipboard claim on a page without the editor", async () => {
+  register(testApi());
+  // A tab that copied activities earlier has a clipboard tab ID; a duplicate of it claims that ID (#6404).
+  sessionStorage.setItem("elsa.studio.activityClipboard.tabId", "registered-tab");
+  const probe = new BroadcastChannel("elsa.studio.activityClipboard.tabs");
+  (probe as unknown as { unref?: () => void }).unref?.();
+  const answers: unknown[] = [];
+  probe.onmessage = ({ data }: MessageEvent) => { answers.push(data); };
+  try {
+    probe.postMessage({ type: "claim", id: "registered-tab", claim: "duplicate-claim" });
+    await vi.waitFor(() => expect(answers).toContainEqual({ type: "taken", id: "registered-tab", claim: "duplicate-claim" }));
+  } finally {
+    probe.close();
+    sessionStorage.removeItem("elsa.studio.activityClipboard.tabId");
+  }
+});
+
 function folderBrowseCapabilities() {
   const capabilities = capabilityDocument();
   capabilities.capabilities[0].links.push({ rel: "workflow-folders", href: "design/workflows/folders" }, { rel: "workflow-definitions-page", href: "design/workflows/definition-pages" });

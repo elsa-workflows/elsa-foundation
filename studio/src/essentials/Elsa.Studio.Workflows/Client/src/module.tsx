@@ -3,6 +3,7 @@ import { Zap } from "lucide-react";
 import { authSessionEndedEvent, evaluateBackendRequirements, qualifyStudioBackendPath, type ElsaStudioModuleApi, type StudioRouteWorkspaceOptions } from "@elsa-workflows/studio-sdk";
 import { setDialogs } from "./workflow-editor/dialogs";
 import { setNotifications } from "./workflow-editor/notifications";
+import { startActivityClipboardTabs } from "./workflow-editor/activityClipboardTab";
 import { createObjectExpressionEditorContribution } from "./objectExpressionEditor";
 import "./styles.css";
 import "./workspaceAppearance.css";
@@ -117,6 +118,8 @@ export function register(api: ElsaStudioModuleApi) {
   latestModuleApi = api;
   if (typeof window !== "undefined") {
     window.addEventListener(authSessionEndedEvent, clearActivityDefinitionRecoveryOnAuthSessionEnded);
+    // Any Studio page answers a duplicated tab's claim on its clipboard tab ID, not only one with the editor open.
+    startActivityClipboardTabs();
   }
   const runInputEditors = () => api.workflowRunInputEditors?.list() ?? [];
   const runRelatedLinks = () => api.workflowRunRelatedLinks?.list() ?? [];

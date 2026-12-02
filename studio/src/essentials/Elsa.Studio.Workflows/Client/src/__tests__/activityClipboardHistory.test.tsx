@@ -270,6 +270,44 @@ describe("actual resource-local clipboard and history", () => {
     } finally { probe.channel.close(); }
   });
 
+  it("lets the latest copy win over this editor's own older copy", () => {
+    expect(clipboard.copy()).toBe(true);
+    // Another tab copies one activity of this same workflow later; its record replaces this editor's.
+    localStorage.setItem(activityCopyOriginKey(), JSON.stringify({ resourceKind: "workflow", definitionId: "definition-a", count: 1, tabId: "another-tab", copyId: "newer" }));
+    const before = structuredClone(doc.state.draft);
+    expect(clipboard.paste()).toBe(false);
+    expect(doc.state.draft).toEqual(before);
+    expect(editCount).toBe(0);
+    expect(status).toBe("Can't paste across browser tabs. Copy the activity here.");
+    localStorage.setItem(activityCopyOriginKey(), JSON.stringify({ resourceKind: "workflow", definitionId: "definition-b", count: 2, tabId: "another-tab", copyId: "newest" }));
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("Can't paste activities from another workflow yet.");
+    // Copying here again makes this editor's copy the latest.
+    expect(clipboard.copy()).toBe(true);
+    expect(clipboard.paste()).toBe(true);
+    expect(editCount).toBe(1);
+  });
+
+  it("pastes its own copy when the latest record cannot be told apart", () => {
+    expect(clipboard.copy()).toBe(true);
+    localStorage.setItem(activityCopyOriginKey(), JSON.stringify({ resourceKind: "workflow", definitionId: "definition-b", count: 2, tabId: "another-tab" }));
+    expect(clipboard.paste()).toBe(true);
+    expect(editCount).toBe(1);
+  });
+
+  it("is answered by a page that has only Studio's tab module, without the editor", async () => {
+    const shared = originModule.currentActivityClipboardTabId();
+    // The original page shows no editor: only the module Studio starts on every page is loaded.
+    closePages();
+    vi.resetModules();
+    const editorless = await import("../workflow-editor/activityClipboardTab");
+    editorless.startActivityClipboardTabs();
+    expect(editorless.currentActivityClipboardTabId()).toBe(shared);
+    await duplicateThisTab();
+    expect(editorless.currentActivityClipboardTabId(), "the original keeps its ID").toBe(shared);
+    expect(originModule.currentActivityClipboardTabId(), "the duplicate takes a new one").not.toBe(shared);
+  });
+
   it("keeps its tab ID across a reload", async () => {
     expect(clipboard.copy()).toBe(true); status = "";
     await reloadThisTab(); remount(); load(initial());
