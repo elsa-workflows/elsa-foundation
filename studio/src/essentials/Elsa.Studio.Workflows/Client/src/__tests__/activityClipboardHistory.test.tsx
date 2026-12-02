@@ -213,6 +213,25 @@ describe("actual resource-local clipboard and history", () => {
     expect(status).toBe("");
   });
 
+  it("does not fall back to this tab's copy after another tab's failed write removed the record", async () => {
+    expect(clipboard.copy()).toBe(true);
+    const thisTab = useClipboard;
+    await anotherTab(); remount(); load(initial("definition-b"));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    try { expect(clipboard.copy()).toBe(true); } finally { write.mockRestore(); }
+    useClipboard = thisTab; remount(); load(initial("definition-b")); status = "";
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("");
+  });
+
+  it("still explains this page's own copy when storing it failed", () => {
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    try { expect(clipboard.copy()).toBe(true); } finally { write.mockRestore(); }
+    remount(); load(initial("definition-b"));
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("Can't paste activities from another workflow yet.");
+  });
+
   it("preserves but cannot apply the clipboard while the document is read-only", () => {
     expect(clipboard.copy()).toBe(true);
     flushSync(() => disable(true));

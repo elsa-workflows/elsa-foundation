@@ -29,7 +29,8 @@ export interface ActivityCopyOrigin {
 
 const recordPrefix = "elsa.studio.activityClipboard.copyOrigin:";
 const tabIdKey = "elsa.studio.activityClipboard.tabId";
-let lastInMemory: { key: string; origin: ActivityCopyOrigin } | null = null;
+// This page's last copy, and whether it reached the shared record.
+let lastInMemory: { key: string; origin: ActivityCopyOrigin; stored: boolean } | null = null;
 let thisTabId: string | null = null;
 
 export function activityCopyOriginKey(scope?: ActivityClipboardScope) {
@@ -49,22 +50,29 @@ export function currentActivityClipboardTabId() {
 }
 
 export function rememberActivityCopyOrigin(key: string, origin: ActivityCopyOrigin) {
-  lastInMemory = { key, origin };
-  try { localStorage.setItem(key, JSON.stringify(origin)); } catch {
+  try {
+    localStorage.setItem(key, JSON.stringify(origin));
+    lastInMemory = { key, origin, stored: true };
+  } catch {
     // Storage is optional; memory still covers this page. Drop an older record so no tab can report it.
+    lastInMemory = { key, origin, stored: false };
     try { localStorage.removeItem(key); } catch { /* Storage is unavailable. */ }
   }
 }
 
 export function readActivityCopyOrigin(key: string): ActivityCopyOrigin | null {
-  // The shared record is the latest copy in any tab; memory covers this page when storage is unavailable.
+  // The shared record is the latest copy in any tab. Memory stands in for it only when storage cannot be read, or for
+  // a copy this page could not store; a record removed elsewhere (another tab's failed write, a sign-out) stays gone.
+  const own = lastInMemory?.key === key ? lastInMemory : null;
+  let raw: string | null;
+  try { raw = localStorage.getItem(key); } catch { return own?.origin ?? null; }
   try {
-    const stored = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<ActivityCopyOrigin> | null;
+    const stored = JSON.parse(raw ?? "null") as Partial<ActivityCopyOrigin> | null;
     if (stored && typeof stored.definitionId === "string" && typeof stored.resourceKind === "string" &&
       typeof stored.count === "number" && typeof stored.tabId === "string")
       return stored as ActivityCopyOrigin;
-  } catch { /* Storage is unavailable or unreadable. */ }
-  return lastInMemory?.key === key ? lastInMemory.origin : null;
+  } catch { /* The record is unreadable. */ }
+  return own && !own.stored ? own.origin : null;
 }
 
 /** Removes every copy-origin record, for every backend and principal. Studio calls it when a session ends. */
