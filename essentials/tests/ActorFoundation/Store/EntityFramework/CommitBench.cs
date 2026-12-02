@@ -35,7 +35,12 @@ internal static class CommitBench
         }
         var durable = mode == "durable";
         var at = Array.IndexOf(options, "--container");
-        var container = at >= 0 && at + 1 < options.Length ? options[at + 1] : null;
+        if (at >= 0 && (at + 1 >= options.Length || options[at + 1].StartsWith("--", StringComparison.Ordinal)))
+        {
+            Console.Error.WriteLine("--container needs the database container's name");
+            return 2;
+        }
+        var container = at >= 0 ? options[at + 1] : null;
         var commands = new Commands();
         await using var provided = await provider.CreateAsync(8, new StoreSetup(), [commands]);
         var owner = new Worker("owner", 0, provided.Store, new WorkflowInstance(Stress.Models()),
