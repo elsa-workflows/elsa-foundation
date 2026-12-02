@@ -421,6 +421,11 @@
   cursor: pointer;
 }
 
+/* A row reads from its start: the shared button centres its content, which a wrapped or stacked row must not. */
+.availability-activity-row .availability-activity-open {
+  justify-content: flex-start;
+}
+
 .availability-activity-main {
   display: flex;
   flex-direction: column;
@@ -451,7 +456,8 @@
   color: color-mix(in srgb, var(--wf-muted-text) 82%, transparent);
   background: color-mix(in srgb, var(--wf-panel-muted-tone) 52%, transparent);
   border: 1px solid color-mix(in srgb, var(--wf-border) 58%, transparent);
-  border-radius: var(--studio-radius-pill);
+  /* The key can wrap to several lines, so the chip takes the control radius rather than a pill. */
+  border-radius: var(--studio-radius);
   overflow-wrap: anywhere;
   padding: 1px 6px;
 }
@@ -499,9 +505,7 @@
   min-width: 0;
   margin: 0;
   font-size: var(--studio-body-size);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* Compact variant of the shared .wf-icon-button. */

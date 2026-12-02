@@ -87,6 +87,13 @@ async function expectWholeRows(page: Page) {
     const toggle = (await row.getByRole("switch").boundingBox())!;
     expect(toggle.width, `${name}: the switch keeps its size`).toBeGreaterThan(24);
     expect(toggle.x + toggle.width, `${name}: the switch stays inside the list`).toBeLessThanOrEqual(list.x + list.width);
+    // In a list this narrow the row stacks: the name and reason take its width, the state and switch go below them.
+    const reasonBox = (await row.locator(".availability-activity-description").boundingBox())!;
+    expect(toggle.y, `${name}: the switch sits below the reason`).toBeGreaterThanOrEqual(reasonBox.y + reasonBox.height - 1);
+    const rowBox = (await row.boundingBox())!;
+    expect(reasonBox.width, `${name}: the reason takes most of the row`).toBeGreaterThan(rowBox.width * 0.6);
+    expect(await row.locator(".availability-activity-open").evaluate(button =>
+      button.firstElementChild!.getBoundingClientRect().left - button.getBoundingClientRect().left), `${name}: the row reads from its start`).toBeLessThanOrEqual(1);
   }
   const overflow = await page.evaluate(() => [document.documentElement, document.body, ...document.querySelectorAll(".content, .settings-pane, .availability-body, .availability-activity-list")]
     .map(element => element.scrollWidth - element.clientWidth));
@@ -102,6 +109,17 @@ for (const width of [320, 360, 390]) {
       const unresolved = page.locator(".availability-unresolved-list strong").filter({ hasText: "WaitForApprovalRemovedSince" });
       await unresolved.scrollIntoViewIfNeeded();
       expect(await unresolved.evaluate(element => element.scrollWidth - element.clientWidth), "The unresolved key wraps").toBeLessThanOrEqual(0);
+      // A short row reads from its start too, rather than centring its name.
+      await page.getByPlaceholder("Filter activities…").fill("Fixture activity 003");
+      const short = page.locator(".availability-activity-row").filter({ hasText: "Fixture activity 003" });
+      const offset = await short.locator(".availability-activity-open").evaluate(button =>
+        button.firstElementChild!.getBoundingClientRect().left - button.getBoundingClientRect().left);
+      expect(offset, "A short row reads from its start").toBeLessThanOrEqual(1);
+      await page.getByPlaceholder("Filter activities…").fill("Approval");
+      await page.getByRole("button", { name: /Send Approval Reminder Email/ }).click();
+      const title = page.getByRole("complementary", { name: "Send Approval Reminder Email details", exact: true }).getByRole("heading", { level: 4 });
+      await title.scrollIntoViewIfNeeded();
+      expect(await title.evaluate(element => element.scrollWidth - element.clientWidth), "The details title is not cut short").toBeLessThanOrEqual(0);
     });
   }
 }
@@ -113,3 +131,16 @@ test("wraps unavailable activities beside open details on a desktop", async ({ p
   await expect(page.getByRole("complementary", { name: "Send Approval Reminder Email details", exact: true })).toBeVisible();
   await expectWholeRows(page);
 });
+
+for (const width of [1440, 320]) {
+  test(`stops a long description after four lines at ${width}px`, async ({ page }) => {
+    await open(page, "light", width, 900, "&short");
+    const description = page.locator(".availability-activity-row").filter({ hasText: "Fixture activity 002" }).locator(".availability-activity-description");
+    const lines = await description.evaluate(element => ({
+      shown: element.clientHeight / parseFloat(getComputedStyle(element).lineHeight),
+      cut: element.scrollHeight > element.clientHeight
+    }));
+    expect(lines.shown).toBeLessThanOrEqual(4.05);
+    expect(lines.cut).toBe(true);
+  });
+}
