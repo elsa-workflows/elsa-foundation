@@ -19,11 +19,7 @@ export interface ActivityCopyOrigin {
   resourceKind: ActivityReferenceResourceKind;
   definitionId: string;
   count: number;
-  /**
-   * The browser tab that copied: it survives reloads in that tab, and a new tab gets its own. A tab made with the
-   * browser's "Duplicate tab" starts with a copy of the original's session, so the two share an ID, and a paste of the
-   * same workflow's activities between them stays silent.
-   */
+  /** The browser tab that copied: it survives reloads in that tab, and every other tab, a duplicate included, has its own. */
   tabId: string;
 }
 
@@ -40,13 +36,39 @@ export function activityCopyOriginKey(scope?: ActivityClipboardScope) {
 export function currentActivityClipboardTabId() {
   if (thisTabId) return thisTabId;
   try { thisTabId = sessionStorage.getItem(tabIdKey); } catch { /* Storage is unavailable. */ }
-  if (!thisTabId) {
-    thisTabId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-    try { sessionStorage.setItem(tabIdKey, thisTabId); } catch { /* This page keeps its ID in memory. */ }
-  }
+  return thisTabId || adoptNewTabId();
+}
+
+function adoptNewTabId() {
+  thisTabId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  try { sessionStorage.setItem(tabIdKey, thisTabId); } catch { /* This page keeps its ID in memory. */ }
   return thisTabId;
+}
+
+// The browser's "Duplicate tab" starts a tab with a copy of the original's session, tab ID included. So each page claims
+// its ID on a channel the browser's tabs share: a live tab that already holds the ID answers, and the claimant takes a
+// new one. A reload is no duplicate: the old page closes its channel when it goes away, so nothing answers.
+const tabChannelName = "elsa.studio.activityClipboard.tabs";
+let tabChannel: BroadcastChannel | null = null;
+
+function openTabChannel() {
+  if (tabChannel || typeof BroadcastChannel === "undefined") return;
+  try { tabChannel = new BroadcastChannel(tabChannelName); } catch { return; }
+  // Node's channel (tests) would keep the process alive; browsers have no unref.
+  (tabChannel as unknown as { unref?: () => void }).unref?.();
+  const claimed = currentActivityClipboardTabId();
+  tabChannel.onmessage = ({ data }: MessageEvent<{ type?: string; id?: string } | null>) => {
+    if (data?.type === "claim" && data.id === thisTabId) tabChannel?.postMessage({ type: "taken", id: data.id });
+    else if (data?.type === "taken" && data.id === claimed && thisTabId === claimed) adoptNewTabId();
+  };
+  tabChannel.postMessage({ type: "claim", id: claimed });
+}
+
+function closeTabChannel() {
+  tabChannel?.close();
+  tabChannel = null;
 }
 
 export function rememberActivityCopyOrigin(key: string, origin: ActivityCopyOrigin) {
@@ -86,5 +108,11 @@ export function clearActivityCopyOrigins() {
   } catch { /* Storage is unavailable. */ }
 }
 
-// Registered once per evaluation of this module, which Studio evaluates once per page.
-if (typeof window !== "undefined") window.addEventListener(authSessionEndedEvent, clearActivityCopyOrigins);
+// Registered once per evaluation of this module, which Studio evaluates once per page. A page restored from the
+// back/forward cache reopens its channel and claims its ID again.
+if (typeof window !== "undefined") {
+  window.addEventListener(authSessionEndedEvent, clearActivityCopyOrigins);
+  window.addEventListener("pagehide", closeTabChannel);
+  window.addEventListener("pageshow", event => { if (event.persisted) openTabChannel(); });
+  openTabChannel();
+}

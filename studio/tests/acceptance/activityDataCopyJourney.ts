@@ -445,6 +445,45 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       };
       await pasteInNewTab(page.url(), "Can't paste an activity from another workflow yet.", destination, "foreign-resource-refusal-new-tab");
       await pasteInNewTab(sourceUrl, "Can't paste across browser tabs. Copy the activity here.", created, "source-refusal-new-tab");
+      // "Duplicate tab" starts a page with a copy of this tab's session, tab ID included. The duplicate claims the ID, this
+      // tab answers, and the duplicate takes a new one, so its copy reads here as another tab's copy (#6382).
+      const tabIdKey = "elsa.studio.activityClipboard.tabId";
+      const sharedTabId = await page.evaluate(key => sessionStorage.getItem(key), tabIdKey);
+      expect(sharedTabId, "this tab has a clipboard tab ID").toBeTruthy();
+      const duplicate = await page.context().newPage();
+      const duplicateErrors: string[] = [];
+      duplicate.on("pageerror", error => duplicateErrors.push(error.message));
+      try {
+        await duplicate.addInitScript(([key, id]) => sessionStorage.setItem(key, id), [tabIdKey, sharedTabId!] as const);
+        await duplicate.setViewportSize(viewport);
+        await duplicate.goto(sourceUrl);
+        const duplicateConsumer = duplicate.locator('.wf-sequence-step[data-id="consumer"],.wf-canvas .react-flow__node[data-id="consumer"]').first();
+        await expect(duplicateConsumer).toBeAttached();
+        await expect(duplicate.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+        await expect.poll(() => duplicate.evaluate(key => sessionStorage.getItem(key), tabIdKey), { message: "the duplicate takes its own tab ID" })
+          .not.toBe(sharedTabId);
+        if (viewport.width <= 600) for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
+          const collapse = duplicate.getByRole("button", { name: label, exact: true });
+          if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
+        }
+        await duplicateConsumer.press("Enter");
+        await duplicateConsumer.press("ControlOrMeta+c");
+        await expect(duplicate.locator(".wf-editor-save-status")).toHaveText("Copied 1 activity.");
+      } finally {
+        await duplicate.close();
+      }
+      expect(duplicateErrors, "page errors in the duplicated tab").toEqual([]);
+      await s.settleContext(); await page.goto(sourceUrl);
+      await expect(node("consumer")).toBeAttached();
+      await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+      expect(await page.evaluate(key => sessionStorage.getItem(key), tabIdKey), "a reload keeps this tab's ID").toBe(sharedTabId);
+      const sourceBefore = (await s.saved(created)).state;
+      await s.canvas(); await node("consumer").press("ControlOrMeta+v");
+      const duplicateRefusal = page.locator(".wf-editor-save-status[role=status]");
+      await expect(duplicateRefusal).toHaveText("Can't paste across browser tabs. Copy the activity here.");
+      await expect(duplicateRefusal).toHaveAttribute("data-attention", "true");
+      expect((await s.saved(created)).state).toEqual(sourceBefore);
+      await capture(page, info, "duplicate-tab-refusal");
     } else {
       await expect(page.locator(".wf-data-reference-problem")).toContainText("Replace it or clear it");
       const snapshot = () => JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),
