@@ -65,6 +65,11 @@ public sealed class KernelServing
 
     public KernelServedSlot? Find(string slotId) => _state.Slots.GetValueOrDefault(slotId);
 
+    private long _generation;
+
+    /// <summary>The served snapshot's generation: it moves whenever the served slots are replaced.</summary>
+    internal long Generation => Interlocked.Read(ref _generation);
+
     internal (NativeHttpRouteMatch Route, KernelServedSlot? Slot)? MatchHttp(string method, string path)
     {
         var snapshot = _state;
@@ -164,6 +169,7 @@ public sealed class KernelServing
         {
             if (plan.Served is { } served) Registry.Add(served.Workflow);
             _state = plan.State;
+            Interlocked.Increment(ref _generation);
         }
     }
 
@@ -183,6 +189,7 @@ public sealed class KernelServing
                     Registry.Add(slot.Workflow);
             // Keep prior artifacts in the registry for actors that have already admitted them.
             _state = state;
+            Interlocked.Increment(ref _generation);
         }
     }
 

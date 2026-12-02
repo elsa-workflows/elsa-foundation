@@ -11,14 +11,15 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 internal static class KernelRuntimeFixture
 {
-    internal static void Add(IServiceCollection services, string provider, string connection)
+    internal static void Add(IServiceCollection services, string provider, string connection, bool cacheExecutables = false)
     {
         var signingKey = new string('r', 32);
         WorkflowPublicationDefaults.Add(services);
         services.TryAddSingleton<IWorkflowExecutableInputValidator, WorkflowExecutableInputValidator>();
         new RuntimeArtifactsEntityFrameworkCoreFeature
         {
-            Provider = provider, ConnectionString = connection, RecoveryContinuationSigningKey = signingKey
+            Provider = provider, ConnectionString = connection, RecoveryContinuationSigningKey = signingKey,
+            CacheWorkflowExecutables = cacheExecutables ? true : null
         }.ConfigureServices(services);
         new RuntimePublicationEntityFrameworkCoreFeature().ConfigureServices(services);
         new RuntimeWorkflowTestScopeEntityFrameworkCoreFeature

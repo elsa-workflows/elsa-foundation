@@ -487,19 +487,29 @@ public sealed partial class EfWorkflowExecutableStore(
         var id = CreateId(scope, root.ArtifactId);
         // The collector must update this row to acquire a deletion guard and delete it to remove material.
         // The shared lock covers admission until commit without a separately committed, timed lease row.
+        // Only the material row's stamp is read under the lock: its content never changes under one incarnation and schema
+        // version (rows are inserted with a fresh incarnation and deleted, never updated), so a remembered validation of that
+        // stamp stands for the bytes (#6350). The body is read only when this process has not validated the stamp yet.
         var pair = await (from coordination in PostgresAdmissionRowLock.Query<WorkflowExecutableCoordinationEntity>(context, id)
             join artifact in context.WorkflowExecutables.AsNoTracking() on coordination.Id equals artifact.Id into artifacts
             from artifact in artifacts.DefaultIfEmpty()
-            select new { Coordination = coordination, Artifact = artifact }).SingleOrDefaultAsync(cancellationToken);
+            select new { Coordination = coordination, Incarnation = artifact == null ? null : artifact.IncarnationId,
+                SchemaVersion = artifact == null ? null : artifact.SchemaVersion }).SingleOrDefaultAsync(cancellationToken);
         if (pair is null || ReadCoordination(pair.Coordination, scope, root.ArtifactId, id).Guard is not null ||
-            pair.Artifact is not { } artifactRow ||
-            !StringComparer.Ordinal.Equals(artifactRow.IncarnationId, pair.Coordination.IncarnationId))
+            pair.Incarnation is not { } incarnation || pair.SchemaVersion is not { } schemaVersion ||
+            !StringComparer.Ordinal.Equals(incarnation, pair.Coordination.IncarnationId))
             return false;
         // A PostgreSQL row lock may follow an update made after this statement's snapshot. The incarnation
         // comparison above prevents pairing that newer coordination row with stale material.
-        if (proof?.Matches(scope, root, artifactRow) == true)
+        var stamp = new LockedRootMaterialProof.Stamp(scope, root, id, incarnation, schemaVersion);
+        if (proof?.Matches(stamp) == true)
             return true;
 
+        // The coordination lock keeps this incarnation's row until commit, so the body read needs no lock of its own.
+        var artifactRow = await context.WorkflowExecutables.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Id == id && row.IncarnationId == incarnation && row.SchemaVersion == schemaVersion, cancellationToken);
+        if (artifactRow is null)
+            return false;
         var material = ReadMaterial(artifactRow, scope, root.ArtifactId, id);
         if (!WorkflowExecutableIdentityComparer.MatchesPinnedSnapshot(material.Identity, root))
             return false;
@@ -507,38 +517,28 @@ public sealed partial class EfWorkflowExecutableStore(
         if (dependencies != 0)
             return false;
 
-        proof?.Remember(scope, root, artifactRow);
+        proof?.Remember(stamp);
         return true;
     }
 
-    // Stores only a successful validation of the exact bytes and envelope. The current row
-    // must still be read with its coordination lock and guard checked before consulting this.
+    // Remembers successful validations of locked root material by its stamp. A stamp names exact bytes: material rows are
+    // only inserted (with a fresh incarnation) and deleted. The current row must still be locked, its guard checked and its
+    // stamp read before consulting this.
     internal sealed class LockedRootMaterialProof
     {
-        private const int MaxCachedContentLength = 64 * 1024;
-        private Proof? _recent;
+        private const int MaxStamps = 4_096;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<Stamp, bool> _validated = new();
 
-        internal bool Matches(string scope, WorkflowExecutableIdentity root, WorkflowExecutableEntity current)
+        internal bool Matches(Stamp stamp) => _validated.ContainsKey(stamp);
+
+        internal void Remember(Stamp stamp)
         {
-            if (Volatile.Read(ref _recent) is not { } proof || proof.Scope != scope || proof.Root != root)
-                return false;
-            var known = proof.Row;
-            return known.Id == current.Id && known.IsModelMaterial == current.IsModelMaterial &&
-                known.ScopeKey == current.ScopeKey && known.ScopeKeyHash == current.ScopeKeyHash &&
-                known.ArtifactId == current.ArtifactId && known.ArtifactIdHash == current.ArtifactIdHash &&
-                known.ArtifactIdOrderKey == current.ArtifactIdOrderKey && known.ArtifactHash == current.ArtifactHash &&
-                known.IncarnationId == current.IncarnationId && known.SchemaVersion == current.SchemaVersion &&
-                known.ContentJson == current.ContentJson;
+            // Bounded: past the limit the set starts again, and the next admissions validate their material once more.
+            if (_validated.Count >= MaxStamps) _validated.Clear();
+            _validated.TryAdd(stamp, true);
         }
 
-        internal void Remember(string scope, WorkflowExecutableIdentity root, WorkflowExecutableEntity row)
-        {
-            if (row.ContentJson.Length <= MaxCachedContentLength)
-                Volatile.Write(ref _recent, new Proof(scope, root, row));
-        }
-
-        // The EF row is an untracked, private read result and is never mutated after validation.
-        private sealed record Proof(string Scope, WorkflowExecutableIdentity Root, WorkflowExecutableEntity Row);
+        internal sealed record Stamp(string Scope, WorkflowExecutableIdentity Root, string Id, string Incarnation, string SchemaVersion);
     }
 
     internal async ValueTask<IReadOnlyList<(WorkflowExecutableRootWriteLease Grant, DateTimeOffset ExpiresAt)>> FenceRootWriteLeasesAsync(IReadOnlyList<WorkflowExecutableRootWriteLease> leases,
