@@ -124,12 +124,16 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
   }
   async function selectPair() {
     await s.canvas();
-    if (sequencePairs) {
-      await node("producer").press("Enter"); await node("consumer").press("ControlOrMeta+Enter");
-    } else {
-      await node("producer").click(); await node("consumer").click({ modifiers: ["ControlOrMeta"] });
-    }
-    await expect(page.locator(sequencePairs ? '.wf-sequence-step[aria-pressed="true"]' : ".wf-canvas .react-flow__node.selected")).toHaveCount(2);
+    const selected = page.locator(sequencePairs ? '.wf-sequence-step[aria-pressed="true"]' : ".wf-canvas .react-flow__node.selected");
+    const isSelected = (nodeId: string) => sequencePairs
+      ? expect(node(nodeId)).toHaveAttribute("aria-pressed", "true")
+      : expect(node(nodeId)).toHaveClass(/(^|\s)selected(\s|$)/);
+    // Extend the selection only once the first pick has rendered: a modifier key read against the earlier selection
+    // (after Undo and Redo, the duplicated consumer) extends that one instead.
+    if (sequencePairs) await node("producer").press("Enter"); else await node("producer").click();
+    await expect(selected).toHaveCount(1); await isSelected("producer");
+    if (sequencePairs) await node("consumer").press("ControlOrMeta+Enter"); else await node("consumer").click({ modifiers: ["ControlOrMeta"] });
+    await expect(selected).toHaveCount(2); await isSelected("producer"); await isSelected("consumer");
   }
   async function navigateSequenceSource(created: Created, role: "whole" | "member", stage: "copied" | "reopened", consumerId: string, producerId: string) {
     await s.select(consumerId);
