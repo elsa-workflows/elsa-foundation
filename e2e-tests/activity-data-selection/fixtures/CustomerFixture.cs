@@ -54,6 +54,22 @@ public sealed class EchoValue : Activity<EchoValueResult>
 
 public sealed record EchoValueResult([property: Output(Key = "Result", Path = "result")] string Result);
 
+// TEST ONLY. A consumer whose one String result is its Text input. A composed run hands that result to a workflow output
+// and reads the value the consumer received from the finished run, because the kernel host keeps no activity input values.
+[Activity(Icon = "Eye")]
+[ActivityOutcome("Done")]
+[ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
+public sealed class ObserveText : Activity<ObserveTextResult>
+{
+    [ActivityInput(Key = "text")]
+    public string Text { get; set; } = "";
+
+    protected override ValueTask<ActivityTransition<ObserveTextResult>> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(ActivityTransition.Complete(new ObserveTextResult(this.Text)));
+}
+
+public sealed record ObserveTextResult([property: Output(Key = "Result", Path = "result")] string Result);
+
 // TEST ONLY. Makes Customer a selectable variable type, single or list, so a workflow can declare a typed
 // collection variable. Enabled only by the composed runner for the typed collection completion journey.
 [ShellFeature("ActivityDataSelectionProofTypes")]

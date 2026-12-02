@@ -7,6 +7,7 @@ import { studioBackendLink } from "./studioBackendLink";
 export type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 export type Binding = { expressionType: string; value: unknown };
 export type Node = { nodeId: string; activityVersionId: string; inputs: { referenceKey: string; value: Binding; conversion?: unknown; autoEvaluate?: boolean }[]; outputs: unknown[];
+  intrinsic?: unknown;
   structure?: { kind: string; schemaVersion: string; payload: { activities: Node[]; variables?: unknown[]; [key: string]: unknown } } | null };
 export type State = { rootActivity: Node; variables: unknown[]; inputs: unknown[]; outputs: unknown[] };
 export type Created = { definition: { id: string }; draftId: string };
@@ -70,7 +71,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   const composition = process.env.UX_ACTIVITY_DATA_COMPOSITION ?? "normal";
   const contexts: Context[] = [], scripts: string[] = [], definitions: string[] = [];
   const selections: { definitionId: string; binding: Binding; offered: Binding; admission: Context; before: Context["request"] }[] = [];
-  const runtime: { definitionId: string; workflowExecutionId: string; expected: string; committed: string; consumer: Execution; producers: Execution[] }[] = [];
+  const runtime: { definitionId: string; workflowExecutionId: string; expected: string; committed: string; consumer: Execution; producers: Execution[]; readFrom: string }[] = [];
   const observations: string[] = [];
   const transportControls: { kind: "cancelled" | "cancelled-context-response"; request: unknown; failure: string }[] = [];
   const contextResponses = createActivityDataResponseCollector(`${base}/design/workflows/activity-data/context`, contexts, transportControls);
@@ -119,6 +120,17 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     version("Elsa.Activities.Primitives.Activities.WriteLine")
   ]);
   const line = (): Node => ({ nodeId: "consumer", activityVersionId: lineVersion, inputs: [], outputs: [] });
+  // The kernel host keeps no activity input values, so a run is read back through a workflow output: the fixture's
+  // Observe Text consumer returns its Text input, and a Set Output after it hands that result to the output Observed.
+  const observedDefinitions = new Set<string>();
+  async function observer(): Promise<Node> {
+    return { nodeId: "consumer", activityVersionId: await version("Elsa.Workbench.ActivityDataSelectionProof.ObserveText"), inputs: [], outputs: [] };
+  }
+  const observed = (): Node => ({ nodeId: "observed", activityVersionId: "elsa.intrinsic.set-output@1", outputs: [],
+    intrinsic: { kind: "SetOutput", valueType: { alias: "String", collectionKind: "Single" } },
+    inputs: [{ referenceKey: "name", value: { expressionType: "Literal", value: "Observed" } },
+      { referenceKey: "value", value: { expressionType: "ActivityResult", value: { producerNodeId: "consumer", projectionKey: "Result", isOptional: false } } }] });
+  const observedOutput = { referenceKey: "observed", name: "Observed", type: { alias: "String", collectionKind: "Single" }, isNullable: true };
   const root = (activities: Node[], kind = "sequence", variables: unknown[] = []): Node => ({ nodeId: "root",
     activityVersionId: kind === "sequence" ? sequenceVersion : flowchartVersion, inputs: [], outputs: [],
     structure: { kind: `elsa.${kind}.structure`, schemaVersion: "1.0.0", payload: kind === "sequence" ? { activities, variables } : {
@@ -128,7 +140,9 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   async function seed(name: string, rootActivity: Node, inputs: unknown[] = [], variables: unknown[] = [], outputs: unknown[] = []) {
     const created = await api<Created>("/design/workflows/definitions/submit", "POST", {
       name: `Activity data ${name} ${info.project.name} ${Date.now()}`, state: { rootActivity, inputs, variables, outputs }
-    }); definitions.push(created.definition.id); return created;
+    }); definitions.push(created.definition.id);
+    if (rootActivity.structure?.payload.activities.some(node => node.nodeId === "observed")) observedDefinitions.add(created.definition.id);
+    return created;
   }
   const saved = (created: Created) => api<Draft>(`/design/workflows/drafts/${created.draftId}`);
   const binding = (draft: Draft): Binding | null => draft.state.rootActivity.structure!.payload.activities.find(node => node.nodeId === "consumer")!.inputs.find(input => input.referenceKey === "text")?.value ?? null;
@@ -148,7 +162,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       const expand = page.getByRole("button", { name: "Expand inspector panel", exact: true });
       if (await expand.isVisible()) await expand.click();
     }
-    if (nodeId === "consumer") await expect(page.locator(".wf-inspector-context h3")).toHaveText("Write Line");
+    if (nodeId === "consumer") await expect(page.locator(".wf-inspector-context h3")).toHaveText(/^(Write Line|Observe Text)$/);
   }
   async function open(created: Created) {
     const signedInProfile = new URL(page.url()).searchParams.get("backend");
@@ -235,11 +249,21 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     if (producer) { expect(producers).toHaveLength(1); expect(producers[0].status).toBe("Completed"); }
     const consumer = executions.items.find(item => item.execution.authoredActivityId === "consumer")!.execution;
     expect(consumer.status).toBe("Completed");
-    const detail = await api<{ valueSnapshots: { inputKey: string; evidenceId: string }[] }>(`${instance}/activity-executions/${consumer.activityExecutionId}`);
-    const evidence = detail.valueSnapshots.find(item => item.inputKey === "text"); expect(evidence).toBeTruthy();
-    const payload = await api<{ payload: { kind: string; preview: string } }>(`${instance}/activity-executions/${consumer.activityExecutionId}/value-evidence/${evidence!.evidenceId}/payload`);
+    let payload: { payload: { kind: string; preview: string } };
+    if (observedDefinitions.has(created.definition.id)) {
+      // Observe Text returned what it received, and the Set Output after it handed that to the workflow output.
+      const finished = await api<{ outputs: Record<string, { value: unknown; isRedacted: boolean }> }>(instance);
+      const observed = finished.outputs.Observed; expect(observed, "The finished run's Observed output").toBeTruthy();
+      expect(observed.isRedacted).toBe(false);
+      payload = { payload: { kind: typeof observed.value, preview: String(observed.value) } };
+    } else {
+      const detail = await api<{ valueSnapshots: { inputKey: string; evidenceId: string }[] }>(`${instance}/activity-executions/${consumer.activityExecutionId}`);
+      const evidence = detail.valueSnapshots.find(item => item.inputKey === "text"); expect(evidence).toBeTruthy();
+      payload = await api<{ payload: { kind: string; preview: string } }>(`${instance}/activity-executions/${consumer.activityExecutionId}/value-evidence/${evidence!.evidenceId}/payload`);
+    }
     expect(payload.payload.preview).toBe(expected);
-    runtime.push({ definitionId: created.definition.id, workflowExecutionId: run.workflowExecutionId, expected, committed: payload.payload.preview, consumer, producers });
+    runtime.push({ definitionId: created.definition.id, workflowExecutionId: run.workflowExecutionId, expected, committed: payload.payload.preview, consumer, producers,
+      readFrom: observedDefinitions.has(created.definition.id) ? "workflow output Observed" : "consumer value evidence" });
     // Publication returns the Inspector to the workflow root. Navigate back explicitly before the next input edit.
     await select();
     if (authoring === "native") await expect(replace()).toBeVisible();
@@ -269,6 +293,6 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       observations.push("minimal installed syntax menu and requested scripts exclude optional JavaScript/Liquid editors");
     }
   }
-  return { api, version, line, root, seed, saved, stored, binding, canvas, select, open, chooser, trigger, replace, reference, memberName, path, chooseWholeExpressionSource,
+  return { api, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, canvas, select, open, chooser, trigger, replace, reference, memberName, path, chooseWholeExpressionSource,
     commit, history, codeApply, publishRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
 }
