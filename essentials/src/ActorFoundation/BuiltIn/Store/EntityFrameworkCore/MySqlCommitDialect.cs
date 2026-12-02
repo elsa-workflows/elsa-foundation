@@ -20,13 +20,14 @@ internal sealed class MySqlCommitDialect : CommitDialect
         if (rows.Count == 1)
         {
             var r = rows[0];
-            c.Statement(FormattableString.Invariant($"""UPDATE "Partitions" SET "Position" = {r.NewPosition} WHERE "Id" = {r.Id} AND ({(unfenced ? "1 = 1" : FormattableString.Invariant($"\"Epoch\" = {r.Epoch} AND \"Position\" = {r.Position}"))})"""));
+            var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
+            c.Statement($"""UPDATE "Partitions" SET "Position" = {Position(c, r.NewPosition)} WHERE "Id" = {Id(c, r.Id)} AND ({held})""");
         }
         else
         {
             // k rows: locked in ascending Id order first, then one UPDATE over a derived table.
             LockRows(c, rows);
-            var f = string.Join(" UNION ALL ", rows.Select(r => FormattableString.Invariant($"SELECT {r.Id} AS id, {r.Epoch} AS epoch, {r.Position} AS pos, {r.NewPosition} AS np")));
+            var f = string.Join(" UNION ALL ", rows.Select(r => $"SELECT {Id(c, r.Id)} AS id, {Epoch(c, r.Epoch)} AS epoch, {Position(c, r.Position)} AS pos, {Position(c, r.NewPosition)} AS np"));
             c.Statement($"""UPDATE "Partitions" p JOIN ({f}) AS f ON p."Id" = f.id SET p."Position" = f.np WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.epoch AND p.\"Position\" = f.pos")}""");
         }
         c.Statement($"""SELECT ROW_COUNT() AS "Matched", {Now} AS "Now" """, Expect.Fence, rows.Count);
@@ -39,13 +40,13 @@ internal sealed class MySqlCommitDialect : CommitDialect
         Checked(c, $"""{action} WHERE "Done" = 0 AND "EventMatch" IS NULL AND {KeyColumns(exact)} IN ({KeyList(keys)}){where}""", keys.Count);
     /// <summary>InnoDB reads an IN list over the primary key as sorted ranges: the rows are locked in ascending Id.</summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
-        c.Statement($"""SELECT COUNT(*) FROM "Partitions" WHERE "Id" IN ({Ids(ids)}) FOR UPDATE""", Expect.Count, ids.Count);
+        c.Statement($"""SELECT COUNT(*) FROM "Partitions" WHERE "Id" IN ({Ids(c, ids)}) FOR UPDATE""", Expect.Count, ids.Count);
     /// <summary>The row the database holds under the alias must be equal to both spellings: a count of 1, else not landed.</summary>
     public override void AliasCheck(OwnedCommand c, string rowId, string actor) =>
         c.Statement($"""SELECT COUNT(*) FROM "Instances" WHERE "Id" = {rowId} AND "Id" = {actor}""", Expect.Count, 1);
     // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it (Engines.cs).
-    public override string SubscribeIfAbsent(string key, string instance, string wait, int partition) =>
-        FormattableString.Invariant($"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ({key}, {instance}, {wait}, {partition}) ON DUPLICATE KEY UPDATE "Key" = "Key" """);
+    public override string SubscribeIfAbsent(string key, string instance, string wait, string partition) =>
+        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ({key}, {instance}, {wait}, {partition}) ON DUPLICATE KEY UPDATE "Key" = "Key" """;
 
     public override async Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken)
     {

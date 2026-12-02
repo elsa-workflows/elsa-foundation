@@ -21,19 +21,58 @@ internal enum Expect { Skip, Count, Fence, Seq }
 /// <see cref="EfStore"/> runs it through EF's relational command (so the store's interceptors and the transaction apply)
 /// and reads the result sets in order.
 /// </summary>
-internal sealed class OwnedCommand(CommitDialect dialect)
+/// <remarks>
+/// Every value is a parameter, so the text depends only on the batch's shape: which statements, and how many rows each.
+/// An engine that compiles a statement per distinct text (SQL Server) then reuses one plan for every commit of a shape.
+/// A parameter's name is a placeholder until <see cref="Render"/> numbers the parameters in the order they appear in the
+/// text: the rows of a group are gathered turn by turn, so a number taken when the value was added would depend on how
+/// the turns' rows interleave, and with it the text.
+/// </remarks>
+internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
 {
     public readonly System.Text.StringBuilder Text = new();
     public readonly List<(string Name, object? Value, RelationalTypeMapping Mapping)> Parameters = [];
     public readonly List<(Expect Kind, int Count)> Results = [];
     public bool HasFence;
+    private readonly Dictionary<string, string> _shared = new(StringComparer.Ordinal);
+
+    private static readonly System.Text.RegularExpressions.Regex Placeholders = new("@\\u001f([0-9]+)\\u001f",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>A parameter typed as the column it is compared with or written to.</summary>
     public string P(IProperty column, object? value)
     {
-        var name = "@p" + Parameters.Count;
+        var name = "@\u001f" + Parameters.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\u001f";
         Parameters.Add((name, value, column.GetRelationalTypeMapping()));
         return name;
+    }
+
+    /// <summary>A parameter typed as <paramref name="column"/> of <typeparamref name="TEntity"/>.</summary>
+    public string P<TEntity>(string column, object? value) =>
+        P(model.FindEntityType(typeof(TEntity))?.FindProperty(column)
+            ?? throw new InvalidOperationException($"The kernel model has no column {typeof(TEntity).Name}.{column}."), value);
+
+    /// <summary>Opens every owned commit command, so a plan cache or a statement log shows which commands are the commit's.</summary>
+    public const string Marker = "/* kernel owned commit */\n";
+
+    /// <summary>A text built once per command, such as a list of parameters several statements of the command share.</summary>
+    public string Shared(string key, Func<string> make) => _shared.TryGetValue(key, out var text) ? text : _shared[key] = make();
+
+    /// <summary>The command's text after <paramref name="prelude"/>, with its parameters named @p0, @p1, ... in order of appearance.</summary>
+    public (string Text, List<(string Name, object? Value, RelationalTypeMapping Mapping)> Parameters) Render(string prelude)
+    {
+        var renamed = new Dictionary<int, string>();
+        var ordered = new List<(string Name, object? Value, RelationalTypeMapping Mapping)>();
+        var text = Placeholders.Replace(Text.ToString(), match =>
+        {
+            var index = int.Parse(match.Groups[1].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
+            if (renamed.TryGetValue(index, out var name)) return name;
+            name = renamed[index] = "@p" + ordered.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var (_, value, mapping) = Parameters[index];
+            ordered.Add((name, value, mapping));
+            return name;
+        });
+        return (prelude + Marker + text, ordered);
     }
 
     /// <summary>A statement that yields no result set the reader must step over.</summary>
@@ -107,7 +146,7 @@ internal abstract class CommitDialect
     public virtual void AliasCheck(OwnedCommand c, string rowId, string actor) => throw new NotSupportedException("This engine has no actor aliases.");
 
     /// <summary>A wait that may be there already: insert it once.</summary>
-    public abstract string SubscribeIfAbsent(string key, string instance, string wait, int partition);
+    public abstract string SubscribeIfAbsent(string key, string instance, string wait, string partition);
 
     /// <summary>Reads one result set as the dialect wrote it: the row count it stands for, and the values it carries (the fence's time, or seqs).</summary>
     public abstract Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken);
@@ -126,11 +165,37 @@ internal abstract class CommitDialect
         else foreach (var r in rows) Lock(c, [r.Id]);
     }
 
-    protected static string Ids(IEnumerable<int> ids) => string.Join(", ", ids);
+    protected static string Ids(OwnedCommand c, IEnumerable<int> ids) => string.Join(", ", ids.Select(id => Id(c, id)));
 
-    protected static string Values(IReadOnlyList<FenceRow> rows, bool includeBacklog = false) =>
-        string.Join(", ", rows.Select(r => FormattableString.Invariant($"({r.Id}, {r.Epoch}, {r.Position}, {r.NewPosition}") +
-            (includeBacklog ? ", " + (r.Backlog?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "NULL") : "") + ")"));
+    protected static string Id(OwnedCommand c, int id) => c.P<PartitionEntity>("Id", id);
+    protected static string Epoch(OwnedCommand c, long epoch) => c.P<PartitionEntity>("Epoch", epoch);
+    protected static string Position(OwnedCommand c, long position) => c.P<PartitionEntity>("Position", position);
+    /// <summary>A due-backlog estimate, typed as a partition id is (an int), so that the column need not be in the model.</summary>
+    protected static string Backlog(OwnedCommand c, int? backlog) => c.P<PartitionEntity>("Id", backlog);
+
+    protected static string Values(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool includeBacklog = false) =>
+        string.Join(", ", rows.Select(r => $"({Id(c, r.Id)}, {Epoch(c, r.Epoch)}, {Position(c, r.Position)}, {Position(c, r.NewPosition)}" +
+            (includeBacklog ? ", " + Backlog(c, r.Backlog) : "") + ")"));
+
+    /// <summary>
+    /// The fenced partitions, as the inside of an IN list a statement tests "Partition" against. A dialect whose engine has
+    /// a parameter limit per command sends them as one value.
+    /// </summary>
+    public virtual string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) =>
+        string.Join(", ", partitions.Select(p => c.P<MessageEntity>("Partition", p)));
+
+    /// <summary>The epoch of a message row's partition, for a mark: one value for one partition, else one per partition.</summary>
+    public virtual string EpochOfPartition(OwnedCommand c, IReadOnlyList<KeyValuePair<int, long>> epochs) => epochs.Count == 1
+        ? c.P<MessageEntity>("Seen", epochs[0].Value)
+        : $"""CASE "Partition" {string.Join(" ", epochs.Select(e => $"WHEN {c.P<MessageEntity>("Partition", e.Key)} THEN {c.P<MessageEntity>("Seen", e.Value)}"))} END""";
+
+    /// <summary>The parameters <see cref="PartitionSet"/> and <see cref="EpochOfPartition"/> take together for this many partitions.</summary>
+    public virtual int SharedParameters(int partitions) => 3 * partitions;
+
+    /// <summary>The commit window's columns, as parameters.</summary>
+    protected static string Window(OwnedCommand c, CommitWindow? window) => window is { } w
+        ? $", \"WindowStart\" = {c.P<PartitionEntity>("WindowStart", w.FromInclusive)}, \"WindowEnd\" = {c.P<PartitionEntity>("WindowEnd", w.UntilExclusive)}"
+        : "";
 
     protected static string KeyList(IReadOnlyList<string[]> keys) => string.Join(", ", keys.Select(k => "(" + string.Join(", ", k) + ")"));
 
@@ -149,20 +214,21 @@ internal abstract class ReturningDialect(string now, string @true, string @false
 
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
     {
-        var columns = window is { } w ? FormattableString.Invariant($", \"WindowStart\" = {w.FromInclusive}, \"WindowEnd\" = {w.UntilExclusive}") : "";
         if (rows.Count == 1)
         {
             var r = rows[0];
-            if (r.Backlog is { } backlog) columns += FormattableString.Invariant($", \"Backlog\" = {backlog}");
-            c.Statement(FormattableString.Invariant($"""UPDATE "Partitions" SET "Position" = {r.NewPosition}{columns} WHERE "Id" = {r.Id} AND ({(unfenced ? "1 = 1" : FormattableString.Invariant($"\"Epoch\" = {r.Epoch} AND \"Position\" = {r.Position}"))}) RETURNING {Now} AS "Value" """), Expect.Fence, 1);
+            var set = $"{Position(c, r.NewPosition)}{Window(c, window)}" + (r.Backlog is { } backlog ? $", \"Backlog\" = {Backlog(c, backlog)}" : "");
+            var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
+            c.Statement($"""UPDATE "Partitions" SET "Position" = {set} WHERE "Id" = {Id(c, r.Id)} AND ({held}) RETURNING {Now} AS "Value" """, Expect.Fence, 1);
             return;
         }
         // k rows: locked in ascending Id order first, then one UPDATE.
         LockRows(c, rows);
+        var columns = Window(c, window);
         var backlogColumns = rows.Any(row => row.Backlog.HasValue);
         if (backlogColumns) columns += """, "Backlog" = COALESCE(f.backlog, p."Backlog")""";
         var valuesColumns = backlogColumns ? "id, epoch, pos, np, backlog" : "id, epoch, pos, np";
-        c.Statement($"""UPDATE "Partitions" AS p SET "Position" = f.np{columns} FROM (VALUES {Values(rows, backlogColumns)}) AS f({valuesColumns}) WHERE p."Id" = f.id AND ({(unfenced ? "1 = 1" : "p.\"Epoch\" = f.epoch AND p.\"Position\" = f.pos")}) RETURNING {Now} AS "Value" """, Expect.Fence, rows.Count);
+        c.Statement($"""UPDATE "Partitions" AS p SET "Position" = f.np{columns} FROM (VALUES {Values(c, rows, backlogColumns)}) AS f({valuesColumns}) WHERE p."Id" = f.id AND ({(unfenced ? "1 = 1" : "p.\"Epoch\" = f.epoch AND p.\"Position\" = f.pos")}) RETURNING {Now} AS "Value" """, Expect.Fence, rows.Count);
     }
 
     public override void Checked(OwnedCommand c, string dml, int count) => c.Statement(dml + " RETURNING 1", Expect.Count, count);
@@ -173,9 +239,9 @@ internal abstract class ReturningDialect(string now, string @true, string @false
         c.Statement($"""{action} WHERE "Done" = {False} AND "EventMatch" IS NULL AND {KeyColumns(exact)} IN (VALUES {KeyList(keys)}){where} RETURNING 1""", Expect.Count, keys.Count);
     /// <summary>PostgreSQL: the locking read sorts first, then locks (LockRows above Sort). SQLite has one writer and no lock statement.</summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
-        c.Statement($"""SELECT "Id" FROM "Partitions" WHERE "Id" IN ({Ids(ids)}) ORDER BY "Id" FOR UPDATE""", Expect.Count, ids.Count);
-    public override string SubscribeIfAbsent(string key, string instance, string wait, int partition) =>
-        FormattableString.Invariant($"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ({key}, {instance}, {wait}, {partition}) ON CONFLICT DO NOTHING""");
+        c.Statement($"""SELECT "Id" FROM "Partitions" WHERE "Id" IN ({Ids(c, ids)}) ORDER BY "Id" FOR UPDATE""", Expect.Count, ids.Count);
+    public override string SubscribeIfAbsent(string key, string instance, string wait, string partition) =>
+        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ({key}, {instance}, {wait}, {partition}) ON CONFLICT DO NOTHING""";
 
     public override async Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken)
     {
@@ -214,10 +280,28 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     public override string Now => "DATEDIFF_BIG(millisecond, '1970-01-01', SYSUTCDATETIME())";
     public override string True => "1";
     public override string False => "0";
-    /// <summary>2,100 parameters per request; the fence and the prelude need none, the rows at most 16 each.</summary>
+    /// <summary>
+    /// 2,100 parameters per request. The fence, the lock and the marks' bound and epochs take at most one each, whatever the
+    /// number of fenced partitions (each a JSON array); a row takes at most 20.
+    /// </summary>
     public override int ParameterLimit => 2000;
     /// <summary>XACT_ABORT: any error, THROW included, ends the batch and rolls the transaction back; the client never sends COMMIT after one.</summary>
-    public override string Prelude => "SET NOCOUNT ON; SET XACT_ABORT ON;\n";
+    public override string Prelude => "SET NOCOUNT ON; SET XACT_ABORT ON; DECLARE @kernel_locked int;\n";
+
+    /// <summary>A JSON array, as one nvarchar(max) parameter.</summary>
+    private static string Json(OwnedCommand c, string json) => c.P<InstanceEntity>("State", json);
+
+    private static string Array(IEnumerable<long> values) =>
+        "[" + string.Join(",", values.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture))) + "]";
+
+    public override string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) =>
+        $"SELECT CAST(value AS int) FROM OPENJSON({Json(c, Array(partitions.Select(p => (long)p)))})";
+
+    public override string EpochOfPartition(OwnedCommand c, IReadOnlyList<KeyValuePair<int, long>> epochs) => epochs.Count == 1
+        ? c.P<MessageEntity>("Seen", epochs[0].Value)
+        : $"""(SELECT e.epoch FROM OPENJSON({Json(c, "[" + string.Join(",", epochs.Select(e => Array([e.Key, e.Value]))) + "]")}) WITH (id int '$[0]', epoch bigint '$[1]') AS e WHERE e.id = "Messages"."Partition")""";
+
+    public override int SharedParameters(int partitions) => 2;
 
     public override bool NotLanded(Exception e)
     {
@@ -235,9 +319,32 @@ internal sealed class SqlServerCommitDialect : CommitDialect
 
     private static string Throw(int number, string what) => $"THROW {number}, '{what}', 1";
 
-    /// <summary>An update lock on each row; an IN list over the clustered key is one seek in ascending Id, as the take's.</summary>
-    protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
-        c.Statement($"""IF (SELECT COUNT(*) FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" IN ({Ids(ids)})) <> {ids.Count} {Throw(FenceMissed, "kernel fence: a partition row is missing")}""");
+    /// <summary>
+    /// An update lock on each row, in ascending Id, one seek at a time: the ids go to a table variable keyed by Id, and a
+    /// server-side loop takes the next larger id and locks its row. The order is the loop's, whatever plan the optimizer
+    /// picks for a join (an optimized nested loops join may reorder its outer rows). One id (the UnorderedFenceLocks
+    /// mutation locks row by row in the batch's order) is one seek.
+    /// </summary>
+    protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids)
+    {
+        if (ids.Count == 1)
+        {
+            c.Statement($"""SELECT @kernel_locked = COUNT(*) FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {Id(c, ids[0])}; IF @kernel_locked <> 1 {Throw(FenceMissed, "kernel fence: a partition row is missing")}""");
+            return;
+        }
+        c.Statement($"""
+            DECLARE @kernel_ids TABLE ("Id" int PRIMARY KEY);
+            INSERT INTO @kernel_ids ("Id") SELECT CAST(value AS int) FROM OPENJSON({Json(c, Array(ids.Select(id => (long)id)))});
+            DECLARE @kernel_id int = (SELECT MIN("Id") FROM @kernel_ids);
+            SET @kernel_locked = 0;
+            WHILE @kernel_id IS NOT NULL
+            BEGIN
+                SELECT @kernel_locked = @kernel_locked + COUNT(*) FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = @kernel_id;
+                SET @kernel_id = (SELECT MIN("Id") FROM @kernel_ids WHERE "Id" > @kernel_id);
+            END;
+            IF @kernel_locked <> {ids.Count} {Throw(FenceMissed, "kernel fence: a partition row is missing")}
+            """);
+    }
 
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
     {
@@ -246,13 +353,15 @@ internal sealed class SqlServerCommitDialect : CommitDialect
         if (rows.Count == 1)
         {
             var r = rows[0];
-            matched = FormattableString.Invariant($"""UPDATE "Partitions" SET "Position" = {r.NewPosition} WHERE "Id" = {r.Id} AND ({(unfenced ? "1 = 1" : FormattableString.Invariant($"\"Epoch\" = {r.Epoch} AND \"Position\" = {r.Position}"))})""");
+            var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
+            matched = $"""UPDATE "Partitions" SET "Position" = {Position(c, r.NewPosition)} WHERE "Id" = {Id(c, r.Id)} AND ({held})""";
         }
         else
         {
             // k rows: an update lock on each in ascending Id order first, then one UPDATE.
             LockRows(c, rows);
-            matched = $"""UPDATE p SET "Position" = f.np FROM "Partitions" p JOIN (VALUES {Values(rows)}) AS f(id, epoch, pos, np) ON p."Id" = f.id WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.epoch AND p.\"Position\" = f.pos")}""";
+            var json = Json(c, "[" + string.Join(",", rows.Select(r => Array([r.Id, r.Epoch, r.Position, r.NewPosition]))) + "]");
+            matched = $"""UPDATE p SET "Position" = f.np FROM OPENJSON({json}) WITH (id int '$[0]', epoch bigint '$[1]', pos bigint '$[2]', np bigint '$[3]') AS f INNER LOOP JOIN "Partitions" AS p ON p."Id" = f.id WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.epoch AND p.\"Position\" = f.pos")}""";
         }
         // The fence's count is checked twice: by the server, which stops the batch, and by the client, which reads it back. The
         // FenceIgnoresCount mutation skips both, else the server's check alone would mask it (COMMIT-SQL.md, the pins).
@@ -279,8 +388,8 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     public override void AliasCheck(OwnedCommand c, string rowId, string actor) =>
         c.Statement($"""IF NOT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {rowId} AND "Id" = {actor}) {Throw(AliasMismatch, "kernel actor alias mismatch")}""");
 
-    public override string SubscribeIfAbsent(string key, string instance, string wait, int partition) =>
-        FormattableString.Invariant($"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT {key}, {instance}, {wait}, {partition} WHERE NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Key" = {key} AND "Instance" = {instance} AND "Wait" = {wait})""");
+    public override string SubscribeIfAbsent(string key, string instance, string wait, string partition) =>
+        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT {key}, {instance}, {wait}, {partition} WHERE NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Key" = {key} AND "Instance" = {instance} AND "Wait" = {wait})""";
 
     public override async Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken)
     {
