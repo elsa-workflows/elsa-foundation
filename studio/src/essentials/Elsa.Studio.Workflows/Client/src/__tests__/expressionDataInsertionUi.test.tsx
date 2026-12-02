@@ -264,10 +264,13 @@ it("places the chooser above or below the compact source line, never over it (#6
     bounds.mockRestore();
   }
 });
-it("closes the chooser when the author presses into the compact source line, as a press outside it does", async () => {
+it("closes the chooser when the author presses into the compact source line, and leaves focus there", async () => {
   await open();
   const press = typeof PointerEvent === "function" ? new PointerEvent("pointerdown", { bubbles: true }) : new MouseEvent("pointerdown", { bubbles: true });
   flushSync(() => content().dispatchEvent(press));
   await vi.waitFor(() => expect(document.querySelector("[role='dialog']")).toBeNull());
+  // Focus does not jump to Insert data a frame later.
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  expect(document.activeElement).not.toBe(insertButton());
   expect(stored()).toBe("0"); expect(changes).toBe(0);
 });
