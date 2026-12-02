@@ -6,6 +6,14 @@
   "slowTestSeconds": 10,
   "slowTestMode": "report",
   "flakeTrackerIssue": 3263,
+  "localRun": {
+    "$comment": "Spec 1251, tools/ci/local_tests.py: the wall-clock cap in minutes for one test project on a developer machine, and the projects that need more.",
+    "projectTimeoutMinutes": 15,
+    "projectTimeouts": {
+      "essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj": 60,
+      "essentials/tests/Cluster/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj": 40
+    }
+  },
   "ownJobs": {
     "essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj": "Architecture guards"
   },

@@ -206,6 +206,34 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Equal("42", receiver.Requests.Single(request => request.Path == "/plain").Body);
     }
 
+    [Theory]
+    [InlineData("Uri")]
+    [InlineData("String")]
+    public async Task A_script_url_returning_a_string_is_sent_to_that_address(string typeName)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/unused");
+        call["url"] = Script(typeName, $"return '{receiver.Url}' + '/orders/' + 'acme-7';");
+
+        Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
+
+        Assert.Equal("/orders/acme-7", Assert.Single(receiver.Requests).Path);
+    }
+
+    [Fact]
+    public async Task A_script_url_returning_text_that_is_no_absolute_uri_faults_the_request()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call("http://127.0.0.1:9/unused");
+        call["url"] = Script("Uri", "return 'not a url';");
+
+        var run = await host.RunAsync(await ImportPublish(host, Definition(Sequence(call))));
+
+        Assert.NotEqual(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
+        Assert.Contains(run.Activities, activity => activity.Fault is not null);
+    }
+
     private static async Task<PublishedWorkflow> ImportPublish(Elsa3ImportHost host, JsonNode definition)
     {
         var handle = await host.UploadCollectionJsonAsync(new JsonArray(definition).ToJsonString());

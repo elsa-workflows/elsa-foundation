@@ -227,7 +227,10 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     cannot be published: #3280).
 
   A null output is captured by nothing, and a null member of an activity resolved by name gets no binding. An input
-  holding a literal null follows that table except for the named declared-default corrections below. Nothing above
+  holding a literal null follows that table except for the named declared-default corrections below. So does a typed
+  literal with no value at all (`"expression": { "type": "Literal" }`), which Elsa 3 read as null; without a `typeName`
+  Elsa 3 read no input, and the value-less literal converts as it does with no memory reference. The `<activity id>:input-…` memory reference Elsa 3's
+  editor left on such an input is the input's own slot and is dropped (#6320). Nothing above
   reports a warning, except one case (#3293). On an
   alias or a verbatim catalog key, Elsa 3 ran a null with its own activity's default, which the conversion cannot see.
   Where the Elsa 4 input declares a default, the member converts with `ELS3-BEHAVIOUR-NULL-TAKES-ELSA4-DEFAULT`, which
@@ -312,7 +315,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - A Switch or FlowSwitch in `MatchFirst` mode (the default) gets a synthesized `Value` that returns the first true
     case's label. In `MatchAny` mode (`MatchAny`, `matchAny` or `1`) it becomes the Elsa 4 Switch's `MatchAny` mode,
     each case keeping its own condition (read with JavaScript truthiness, as in `MatchFirst`), so every true case's
-    connection runs, or `Default` when none is true (spec 1208 FR-028). S-12 also recursively converts structured
+    connection runs, or `Default` when none is true (spec 1208 FR-028). In either mode a case condition may be a
+    script body, as Elsa 3 ran it: several statements that end with a top-level `return` or with the value itself
+    (#6318); one that ends with any other statement stays refused. S-12 also recursively converts structured
     MatchAny case activities, waiting for every selected body before completion. Empty selected cases suppress Default.
     A newly enabled body-containing MatchAny Switch refuses owning labels `Break`/`Done` and effective or unproven
     native Break escaping a body with localized `ELS3-ACTIVITY-UNSUPPORTED-MODE` guidance. Rename control labels or
