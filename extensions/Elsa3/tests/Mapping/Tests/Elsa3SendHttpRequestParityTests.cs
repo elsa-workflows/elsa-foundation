@@ -423,16 +423,6 @@ public sealed class Elsa3SendHttpRequestParityTests
     }
 
     [Fact]
-    public async Task A_Result_capture_is_refused_with_guidance_naming_the_Elsa_4_outputs()
-    {
-        var variables = new[] { new Elsa3Variable { Id = "AcmeResponse", Name = "AcmeResponse", TypeName = "Object" } };
-        var result = await ConvertAsync(variables, ("result", Captured("AcmeResponse")));
-
-        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
-        Assert.Contains("Read StatusCode, ResponseBody or ResponseHeaders", error.Guidance);
-    }
-
-    [Fact]
     public async Task The_single_outcome_warning_is_not_raised_for_a_flow_request_or_a_request_in_a_sequence()
     {
         var flow = await ConvertAsync();

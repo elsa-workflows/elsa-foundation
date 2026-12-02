@@ -214,8 +214,10 @@ internal sealed partial class Elsa3BuiltInActivityMap
             // Spec 1250 FR-014 … FR-016: the member pass decides by the capturing workflow variable's type.
             ParsedContentCapture("ParsedContent", "ResponseBody"),
             CarryOutput("ResponseHeaders", "ResponseHeaders"),
+            // #6418: a Result capture that nothing reads is dropped; a use of the captured variable is refused where it is used.
             Lost("Result") with
             {
+                DropWhenUnread = true,
                 LostMessage = "Output '{0}' is captured. In Elsa 3 it was the live HTTP response object, which only lived within one burst of execution; Elsa 4 has no such output.",
                 LostGuidance = "Read StatusCode, ResponseBody or ResponseHeaders instead of the response object, and remove the Result capture before converting."
             }

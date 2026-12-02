@@ -44,6 +44,13 @@ internal sealed class Elsa3ConversionPlan(Elsa3ConversionRequest request, Elsa3W
     /// </summary>
     public Dictionary<string, string> WrappedResults { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Captures of an output Elsa 4 does not have and whose Elsa 3 value never outlived a burst of execution (Send HTTP
+    /// Request's <c>Result</c>, #6418), removed from their nodes. Value-flow lowering refuses every read of the memory slot
+    /// each was captured into, or the capture itself where it cannot see every read.
+    /// </summary>
+    public List<Elsa3DroppedCapture> DroppedCaptures { get; } = [];
+
     /// <summary>The resolved authored workflow-variable types, retained from validation for reference lowering.</summary>
     public Dictionary<Elsa3Variable, Elsa.Primitives.Models.TypeReference> WorkflowVariableTypes { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -205,3 +212,9 @@ internal sealed record Elsa3BulkDispatchPlan(
     /// <summary>Whether a literal or default wait proves the children are never awaited.</summary>
     public bool NeverWaits => Wait == Elsa3BulkDispatchWait.LiteralFalse;
 }
+
+/// <summary>
+/// A dropped capture of a lost output (#6418): the memory slot it wrote, the capturing node, and the refusal of the
+/// capture itself, raised when value-flow lowering cannot see every read of the slot.
+/// </summary>
+internal sealed record Elsa3DroppedCapture(string MemoryId, string NodeId, Elsa3MigrationDiagnostic Refusal);
