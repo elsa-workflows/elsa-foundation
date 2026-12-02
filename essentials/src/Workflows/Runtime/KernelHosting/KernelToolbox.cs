@@ -8,8 +8,30 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// <summary>Contributes the kernel's unavailable activity types to a shell's authoring catalog.</summary>
 public static class KernelToolbox
 {
-    public static void Register(IServiceCollection services) =>
+    /// <summary>The set of installed activities a kernel host does not run yet, for each thing such an activity needs.</summary>
+    internal static readonly IReadOnlyDictionary<InstalledActivityGap, string> InstalledSets = new Dictionary<InstalledActivityGap, string>
+    {
+        [InstalledActivityGap.Waits] = "kernel-installed-waits",
+        [InstalledActivityGap.StructureInput] = "kernel-installed-structure-input",
+        [InstalledActivityGap.CredentialInput] = "kernel-installed-credential-input",
+        [InstalledActivityGap.ConnectionInput] = "kernel-installed-connection-input",
+    };
+
+    public static void Register(IServiceCollection services)
+    {
         services.AddSingleton(provider => new RuntimeActivityExclusion(NativeActivityCatalog.KernelUnsupportedSet, UnavailableTypes(provider)));
+        // An installed .NET activity this host does not run is hidden too, in a set that says why.
+        foreach (var (gap, set) in InstalledSets)
+            services.AddSingleton(provider => new RuntimeActivityExclusion(set, InstalledGaps(provider, gap))
+            {
+                Reason = $"This activity {InstalledActivities.Describe(gap)}, which this host does not run for installed activities yet."
+            });
+    }
+
+    private static IReadOnlyCollection<string> InstalledGaps(IServiceProvider provider, InstalledActivityGap gap) =>
+        WorkflowsRuntimeKernelFeature.IsComposedIn(provider) && provider.GetService<InstalledActivities>() is { } installed
+            ? [.. installed.Gaps().Where(item => item.Gap == gap).Select(item => item.ActivityTypeKey)]
+            : [];
 
     private static IReadOnlyCollection<string> UnavailableTypes(IServiceProvider provider)
     {

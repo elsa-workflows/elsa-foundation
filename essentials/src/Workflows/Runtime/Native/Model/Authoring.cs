@@ -130,7 +130,7 @@ public sealed class Node(string id, Type type)
     /// <summary>The exact immutable dependency selected at compilation for this Dispatch Workflow in a Test Run.</summary>
     public TestRunChildSelection? TestRunChild { get; init; }
     /// <summary>For a <see cref="HostedActivity"/>: the installed .NET activity it runs.</summary>
-    public HostedActivityRef? Hosted { get; init; }
+    internal HostedActivityRef? Hosted { get; init; }
     internal bool External, Background;
 }
 

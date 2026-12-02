@@ -28,13 +28,45 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     /// <summary>Why this host does not run the installed activity registered under <paramref name="activity"/>, or null.</summary>
     public string? Refusal(string activity)
     {
-        if (types is null || !types.TryGetTypeOrDefault(activity, out var type) || !typeof(IActivity).IsAssignableFrom(type) || type.IsAbstract)
+        if (types is null || !types.TryGetTypeOrDefault(activity, out var type) || !IsInstalled(type))
             return $"{activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.";
-        if (typeof(IStatefulActivity).IsAssignableFrom(type))
-            return $"{type.Name} waits before it finishes, and this host does not run installed activities that wait yet. " +
-                "Remove the node, or replace it with an activity that finishes when it runs.";
-        return null;
+        return GapOf(type) is { } gap ? $"{type.Name} {Describe(gap)}, which this host does not run for installed activities yet. " +
+            "Remove the node, or replace it with an activity this host runs." : null;
     }
+
+    /// <summary>
+    /// The registered installed activities this host does not run, by registered key, with what each needs: what a kernel
+    /// shell hides from its toolbox, one set per need.
+    /// </summary>
+    public IEnumerable<(string ActivityTypeKey, InstalledActivityGap Gap)> Gaps() =>
+        types is null ? [] : types.ListTypes()
+            .Where(IsInstalled)
+            .Select(type => (Key: types.GetAliasOrDefault(type), Gap: GapOf(type)))
+            .Where(item => item.Gap is not null && !Native.NativeActivityCatalog.IsBuiltIn(item.Key))
+            .Select(item => (item.Key, item.Gap!.Value))
+            .OrderBy(item => item.Key, StringComparer.Ordinal);
+
+    /// <summary>What an installed activity needs that this host does not run yet, in words that fit "{Activity} …".</summary>
+    public static string Describe(InstalledActivityGap gap) => gap switch
+    {
+        InstalledActivityGap.Waits => "waits before it finishes",
+        InstalledActivityGap.StructureInput => "takes child activities (a structure input)",
+        InstalledActivityGap.CredentialInput => "has a credential input",
+        _ => "has a connection input",
+    };
+
+    private static bool IsInstalled(Type type) => typeof(IActivity).IsAssignableFrom(type) && type is { IsAbstract: false, IsInterface: false };
+
+    // A trigger waits for its stimulus; a stateful activity suspends. Structure, credential and connection inputs are read from
+    // the same attributes the CLR scanner reads to build the activity's contract.
+    private static InstalledActivityGap? GapOf(Type type) =>
+        typeof(IStatefulActivity).IsAssignableFrom(type) || type.IsDefined(typeof(TriggerActivityAttribute), inherit: false) ? InstalledActivityGap.Waits
+        : type.IsDefined(typeof(ActivityStructureAttribute), inherit: false) || type.IsDefined(typeof(ActivityChildSlotAttribute), inherit: false)
+            ? InstalledActivityGap.StructureInput
+        : InputProperties.GetOrAdd(type, Discover).Values.Any(property => FindAttribute(property)?.IsCredential == true) ? InstalledActivityGap.CredentialInput
+        : InputProperties.GetOrAdd(type, Discover).Values.Any(property => property.IsDefined(typeof(ActivityConnectionAttribute), inherit: true))
+            ? InstalledActivityGap.ConnectionInput
+        : null;
 
     /// <summary>Runs one activation of an installed activity with services from <paramref name="services"/>.</summary>
     public async ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken)
@@ -115,4 +147,13 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
 
     private static Native.Transition Fault(string code, string message) =>
         new(Native.TransitionKind.Fault, Fault: new Native.ActivityFault(code, message));
+}
+
+/// <summary>What an installed activity needs that a kernel host does not run yet.</summary>
+internal enum InstalledActivityGap
+{
+    Waits,
+    StructureInput,
+    CredentialInput,
+    ConnectionInput,
 }

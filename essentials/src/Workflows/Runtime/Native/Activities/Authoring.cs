@@ -229,13 +229,13 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
 /// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
-public sealed record HostedActivityRef(string Activity, bool External = true);
+internal sealed record HostedActivityRef(string Activity, bool External = true);
 
 /// <summary>
 /// Runs a .NET activity the host installs (a node's <c>Hosted</c>) through <see cref="INativeHostedActivities"/>. Its
 /// inputs are the node's, by key, whatever they are named; its result is the JSON the host answers.
 /// </summary>
-public sealed class HostedActivity : ActivityBase, ILeaf
+internal sealed class HostedActivity : ActivityBase, ILeaf
 {
     internal string Activity { get; init; } = "";
     internal JsonObject Inputs { get; init; } = [];

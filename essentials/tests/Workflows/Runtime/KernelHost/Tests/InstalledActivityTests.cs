@@ -188,7 +188,50 @@ public sealed class InstalledActivityTests
     {
         Assert.Throws<Native.NativeDefinitionException>(() => new Native.Workflow("w", new Native.Node("n", typeof(Native.HostedActivity))));
         Assert.Throws<Native.NativeDefinitionException>(() =>
+            new Native.Workflow("w", new Native.Node("n", typeof(Native.HostedActivity)) { Hosted = new(" ") }));
+        Assert.Throws<Native.NativeDefinitionException>(() =>
             new Native.Workflow("w", new Native.Node("n", typeof(Native.WriteLine)) { Hosted = new(Alias) }));
+    }
+
+    [Fact]
+    public void Recovery_material_names_the_installed_activity_of_a_hosted_node()
+    {
+        Native.Workflow Of(string activity) => new("w", new Native.Node("n", typeof(Native.HostedActivity)) { Hosted = new(activity) });
+
+        var material = Native.NativeRecoveryMaterial.Describe(Of(Alias));
+
+        Assert.Equal(Alias, material["nodes"]![0]!["Hosted"]!["Activity"]!.GetValue<string>());
+        Assert.False(JsonNode.DeepEquals(material, Native.NativeRecoveryMaterial.Describe(Of("Tests.Installed.Other"))));
+    }
+
+    [Theory]
+    [InlineData("Elsa.Activities.Primitives.Activities.WriteLine", true)]
+    [InlineData("Elsa.HttpEndpoint", true)]
+    [InlineData("Elsa.SetVariable", true)]
+    [InlineData("Elsa.Activities.Compensation.Activities.CompensationScope", true)]
+    [InlineData(Alias, false)]
+    public void Built_in_keys_are_never_installed_activities(string key, bool builtIn) =>
+        Assert.Equal(builtIn, Native.NativeActivityCatalog.IsBuiltIn(key));
+
+    [Fact]
+    public void Installed_activities_the_host_does_not_run_are_listed_by_what_they_need()
+    {
+        var installed = new InstalledActivities(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
+            ("Tests.Installed.Trigger", typeof(TriggerOnly)), ("Tests.Installed.Credential", typeof(CredentialInput)),
+            ("Tests.Installed.Connection", typeof(ConnectionInput)), ("Tests.Installed.Structure", typeof(StructureActivity)),
+            ("Elsa.Activities.Primitives.Activities.WriteLine", typeof(ShadowsBuiltIn)), ("Tests.Installed.Customer", typeof(Customer))));
+
+        Assert.Equal(
+        [
+            ("Tests.Installed.Connection", InstalledActivityGap.ConnectionInput),
+            ("Tests.Installed.Credential", InstalledActivityGap.CredentialInput),
+            ("Tests.Installed.Structure", InstalledActivityGap.StructureInput),
+            ("Tests.Installed.Trigger", InstalledActivityGap.Waits),
+            ("Tests.Installed.Waiting", InstalledActivityGap.Waits),
+        ], installed.Gaps().ToArray());
+        Assert.Null(installed.Refusal(Alias));
+        Assert.Equal("CredentialInput has a credential input, which this host does not run for installed activities yet. " +
+            "Remove the node, or replace it with an activity this host runs.", installed.Refusal("Tests.Installed.Credential"));
     }
 
     private static Native.Binding? Read(Native.Workflow workflow, string node) => workflow.Nodes[node].Inputs["Text"];
@@ -249,6 +292,41 @@ public sealed class InstalledActivityTests
     {
         public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
         public ValueTask<ActivityTransition> ResumeAsync(ActivityResumeRequest request) => throw new NotSupportedException();
+    }
+
+    [TriggerActivity]
+    public sealed class TriggerOnly : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    [TriggerActivity]
+    public sealed class ShadowsBuiltIn : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class CredentialInput : Activity
+    {
+        [ActivityInput(Key = "apiKey", IsCredential = true)]
+        public string? ApiKey { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class ConnectionInput : Activity
+    {
+        [ActivityInput(Key = "connection")]
+        [ActivityConnection(ConnectionType = "http")]
+        public ConnectionReference? Connection { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    [ActivityStructure("tests.structure", "1.0.0")]
+    public sealed class StructureActivity : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
     }
 
     private sealed class Registry(params (string Alias, Type Type)[] types) : IWellKnownTypeRegistry

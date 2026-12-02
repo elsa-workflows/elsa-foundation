@@ -284,23 +284,24 @@ public static class NativeExecutableMapper
             return node;
         }
 
-        // Release 1 runs installed activities that run once and finish, inline. What else an installed activity can ask
-        // for is refused here, naming the node, until the host runs it.
+        // This host runs installed activities that run once and finish, inline. What else the pinned contract or the node asks
+        // for is refused here, naming the node, until the host runs it; the host refuses a type that waits where it maps.
         private static void RequireHostedShape(ExecutableNode source)
         {
             var id = source.ExecutableNodeId;
             if (source.ExecutionPlacement != ActivityExecutionPlacement.Inline)
                 throw NativeMappingRefusedException.Activity(id,
-                    "On this host an installed activity runs inline only. Turn off running it in the background.");
+                    "This node runs in the background, which this host does not run for installed activities yet. Turn off running it in the background.");
             foreach (var input in source.ActivityContract!.Inputs.Values.OrderBy(input => input.Key, StringComparer.Ordinal))
             {
-                var reason = input.IsStructureInput ? "takes child activities"
-                    : input.IsCredential ? "takes a credential"
-                    : input.ConnectionType is not null ? "takes a connection"
-                    : null;
-                if (reason is not null)
+                var gap = input.IsStructureInput ? InstalledActivityGap.StructureInput
+                    : input.IsCredential ? InstalledActivityGap.CredentialInput
+                    : input.ConnectionType is not null ? InstalledActivityGap.ConnectionInput
+                    : (InstalledActivityGap?)null;
+                if (gap is { } needed)
                     throw NativeMappingRefusedException.Binding(id, input.Key,
-                        $"This installed activity's input '{input.Key}' {reason}, which this host does not run for installed activities yet. Use an activity without it.");
+                        $"This activity {InstalledActivities.Describe(needed)} ('{input.Key}'), which this host does not run for installed activities yet. " +
+                        "Remove the node, or replace it with an activity this host runs.");
             }
         }
 

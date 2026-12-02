@@ -114,7 +114,7 @@ public static class NativeActivityCatalog
     /// Whether a key names one of Elsa's own activities or intrinsics, run or hidden. Any other key a host may install as a
     /// .NET activity of its own (<see cref="HostedActivity"/>).
     /// </summary>
-    public static bool IsBuiltIn(string activityType) =>
+    internal static bool IsBuiltIn(string activityType) =>
         Runs.ContainsKey(activityType) || Declared.ContainsKey(activityType) || IntrinsicTypes.ContainsKey(activityType) ||
         Unsupported.Contains(activityType, StringComparer.Ordinal);
 

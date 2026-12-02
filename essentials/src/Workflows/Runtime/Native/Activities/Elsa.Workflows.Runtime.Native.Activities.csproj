@@ -14,6 +14,9 @@
     <InternalsVisibleTo Include="Kernel.Native.Recovery.Run" />
     <InternalsVisibleTo Include="Kernel.Statecharts.Native" />
     <InternalsVisibleTo Include="Kernel.Statecharts.Run" />
+    <!-- The kernel host maps installed .NET activities onto HostedActivity nodes (same domain, Workflows/Runtime). -->
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" />
   </ItemGroup>
   <ItemGroup>
     <None Update="README.md" Pack="true" PackagePath="/" />

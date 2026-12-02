@@ -61,6 +61,12 @@ the Native model's definitions.
   checked against the serving set (the Workbench's opt-in HTTP probe is one).
 - `KernelActivitiesHttp` hosts the standalone HTTP trigger and isolated TestRun middleware. Standalone requests are
   matched in the shell pipeline before the kernel edge serves authored routes. Both use the shell's HTTP options.
+- `InstalledActivities` runs the .NET activities a host or module installs: each registered `IActivity` that runs once
+  and finishes, such as an `Activity<TResult>` found in a shell feature's assembly. The mapper makes such a node a
+  Native `HostedActivity`, and the host's `INativeHostedActivities` runner creates the activity from a scope of the
+  shell's partition, sets its inputs by key, runs it, and answers with its result written with the activity value
+  profile, so its contract's result paths read it. Publishing refuses one the shell does not register, and one that
+  waits (`IStatefulActivity`); the mapper refuses background placement and credential, connection and structure inputs.
 - `UnavailableScheduleActors` is for a host that runs no schedule actor. Such a host also says `Schedules: false`, so a
   Timer or Cron never reaches it. Setting a schedule throws the reason; stopping one and unregistering a run do nothing,
   so unpublishing never fails on them.
