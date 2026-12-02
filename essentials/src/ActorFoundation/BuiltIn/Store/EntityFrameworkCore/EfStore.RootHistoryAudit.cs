@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -16,65 +17,104 @@ internal sealed record RootHistoryMismatch(int Partition, long Position, string 
 // reports every row whose stored history differs. It reads one consistent snapshot and writes nothing.
 public sealed partial class EfStore
 {
-    private sealed record AuditedRow(int Partition, long Position, string Actor, long Revision, long FirstSequence, long RecordedAt);
+    private sealed record AuditedRow(int Partition, long Position, string Actor, long Revision, long? FirstSequence, long? RecordedAt);
 
-    /// <summary>Re-derives the history of every sequenced journal row whose position lies in [<paramref name="fromPosition"/>, <paramref name="toPosition"/>], in every partition, and returns the rows that differ.</summary>
+    /// <summary>Re-derives the history of every qualified or sequenced journal row whose position lies in [<paramref name="fromPosition"/>, <paramref name="toPosition"/>], in every partition, and returns the rows that differ.</summary>
     internal static async Task<IReadOnlyList<RootHistoryMismatch>> AuditRootHistoryAsync(KernelDb db, long fromPosition, long toPosition,
         CancellationToken token)
     {
         if (!db.UsesRootSequencedJournal) throw new InvalidOperationException("The store's profile has no sequenced journal to audit.");
         var sqlite = !db.Database.IsNpgsql();
-        // One snapshot: the caller's transaction, or a read-only one of the audit's own.
-        await using var own = db.Database.CurrentTransaction is null
-            ? await db.Database.BeginTransactionAsync(sqlite ? IsolationLevel.Serializable : IsolationLevel.RepeatableRead, token) : null;
-        var transaction = db.Database.CurrentTransaction!;
-        var connection = db.Database.GetDbConnection();
-        var rows = new List<AuditedRow>();
-        await using (var list = Command(connection, transaction.GetDbTransaction(), $"""
-            SELECT "Partition", "Position", "Actor", "Revision", "FirstSequence", "RecordedAt" FROM "{SequencedJournalName}"
-            WHERE "Position" BETWEEN @from AND @to ORDER BY "Partition", "Position"
-            """, ("from", fromPosition), ("to", toPosition)))
-        await using (var reader = await list.ExecuteReaderAsync(token))
-            while (await reader.ReadAsync(token))
-                rows.Add(new(reader.GetInt32(0), reader.GetInt64(1), reader.GetString(2), reader.GetInt64(3), reader.GetInt64(4), reader.GetInt64(5)));
-
-        var observations = sqlite ? SqlitePlaybackObservations : PostgresPlaybackObservations;
-        var checks = new List<(string Part, string Expected, string Actual)>
+        // One snapshot: the caller's transaction, or a read-only one of the audit's own (on SQLite a deferred one, which takes
+        // no write lock and works on a read-only file).
+        DbTransaction? own = null;
+        if (db.Database.CurrentTransaction is null)
         {
-            ("range", "SELECT 1 AS \"Valid\"", RangeRederived(sqlite))
-        };
-        if (db.UsesRootPlayback)
-        {
-            checks.Add(("playback", PlaybackFirstRows(observations, bounded: true), $"""
-                SELECT "Partition", "Actor", "Position", "Activity", "Ordinal", "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt"
-                FROM "{PlaybackName}" WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
-                """));
-            checks.Add(("invalid", PlaybackInvalidRows(observations), $"""
-                SELECT "Partition", "Actor", "Position", "Sequence" FROM "{PlaybackInvalidName}"
-                WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
-                """));
+            await db.Database.OpenConnectionAsync(token);
+            own = sqlite
+                ? ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true)
+                : await db.Database.GetDbConnection().BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+            await db.Database.UseTransactionAsync(own, token);
+            if (!sqlite) await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", token);
         }
-        if (db.UsesRootPlaybackDescendants)
-            checks.Add(("scopes", sqlite ? SqlitePlaybackScopeRows : PostgresPlaybackScopeRows, $"""
-                SELECT p."Partition", p."Actor", member."Scope", p."Activity", member."Ordinal", member."Sequence", member."Known"
-                FROM "{PlaybackName}" p JOIN "{PlaybackScopesName}" member ON member."Partition" = p."Partition"
-                    AND member."Actor" = p."Actor" AND member."Activity" = p."Activity"
-                WHERE p."Partition" = NEW."Partition" AND p."Position" = NEW."Position"
-                """));
+        try
+        {
+            return await AuditAsync();
+        }
+        finally
+        {
+            if (own is not null)
+            {
+                await db.Database.UseTransactionAsync(null, token);
+                await own.DisposeAsync();
+                await db.Database.CloseConnectionAsync();
+            }
+        }
 
-        var mismatches = new List<RootHistoryMismatch>();
-        foreach (var row in rows)
-            foreach (var (part, expected, actual) in checks)
-                if (!(await ReadAsync(expected, row)).SequenceEqual(await ReadAsync(actual, row), StringComparer.Ordinal))
-                    mismatches.Add(new(row.Partition, row.Position, row.Actor, part));
-        return mismatches;
+        async Task<IReadOnlyList<RootHistoryMismatch>> AuditAsync()
+        {
+            var transaction = db.Database.CurrentTransaction!;
+            var connection = db.Database.GetDbConnection();
+            // Every journal row that qualifies (a positive revision of a born root) or has a range: a qualified row without
+            // history is reported as a range difference.
+            var rows = new List<AuditedRow>();
+            await using (var list = Command(connection, transaction.GetDbTransaction(), $"""
+                SELECT j."Partition", j."Position", j."Instance", j."Revision", s."FirstSequence", s."RecordedAt"
+                FROM "Journal" j LEFT JOIN "{SequencedJournalName}" s ON s."Partition" = j."Partition" AND s."Position" = j."Position"
+                WHERE j."Position" BETWEEN @from AND @to AND (s."Position" IS NOT NULL OR j."Revision" > 0 AND EXISTS (
+                    SELECT 1 FROM "FoundationRootBirths" b WHERE b."Partition" = j."Partition" AND b."Actor" = j."Instance" AND b."Creation" = 1))
+                ORDER BY j."Partition", j."Position"
+                """, ("from", fromPosition), ("to", toPosition)))
+            await using (var reader = await list.ExecuteReaderAsync(token))
+                while (await reader.ReadAsync(token))
+                    rows.Add(new(reader.GetInt32(0), reader.GetInt64(1), reader.GetString(2), reader.GetInt64(3),
+                        reader.IsDBNull(4) ? null : reader.GetInt64(4), reader.IsDBNull(5) ? null : reader.GetInt64(5)));
+
+            var observations = sqlite ? SqlitePlaybackObservations : PostgresPlaybackObservations;
+            var checks = new List<(string Part, string Expected, string Actual)>
+            {
+                ("range", "SELECT 1 AS \"Valid\"", RangeRederived(sqlite))
+            };
+            if (db.UsesRootPlayback)
+            {
+                checks.Add(("playback", PlaybackFirstRows(observations, bounded: true), $"""
+                    SELECT "Partition", "Actor", "Position", "Activity", "Ordinal", "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt"
+                    FROM "{PlaybackName}" WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
+                    """));
+                checks.Add(("invalid", PlaybackInvalidRows(observations), $"""
+                    SELECT "Partition", "Actor", "Position", "Sequence" FROM "{PlaybackInvalidName}"
+                    WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
+                    """));
+            }
+            if (db.UsesRootPlaybackDescendants)
+                checks.Add(("scopes", sqlite ? SqlitePlaybackScopeRows : PostgresPlaybackScopeRows, $"""
+                    SELECT p."Partition", p."Actor", member."Scope", p."Activity", member."Ordinal", member."Sequence", member."Known"
+                    FROM "{PlaybackName}" p JOIN "{PlaybackScopesName}" member ON member."Partition" = p."Partition"
+                        AND member."Actor" = p."Actor" AND member."Activity" = p."Activity"
+                    WHERE p."Partition" = NEW."Partition" AND p."Position" = NEW."Position"
+                    """));
+
+            var mismatches = new List<RootHistoryMismatch>();
+            foreach (var row in rows)
+            {
+                if (row.FirstSequence is null)
+                {
+                    mismatches.Add(new(row.Partition, row.Position, row.Actor, "range"));
+                    continue;
+                }
+                foreach (var (part, expected, actual) in checks)
+                    if (!(await ReadAsync(expected, row)).SequenceEqual(await ReadAsync(actual, row), StringComparer.Ordinal))
+                        mismatches.Add(new(row.Partition, row.Position, row.Actor, part));
+            }
+            return mismatches;
+        }
 
         // The rows a statement returns for one journal row, each as its values' invariant text, sorted: the comparison is a
         // multiset comparison. NEW is the audited row, bound as parameters.
         async Task<List<string>> ReadAsync(string sql, AuditedRow row)
         {
-            await using var command = Command(connection, transaction.GetDbTransaction(), Bind(sql),
-                ("p", row.Partition), ("a", row.Actor), ("q", row.Position), ("r", row.Revision), ("f", row.FirstSequence), ("t", row.RecordedAt));
+            await using var command = Command(db.Database.GetDbConnection(), db.Database.CurrentTransaction!.GetDbTransaction(), Bind(sql),
+                ("p", row.Partition), ("a", row.Actor), ("q", row.Position), ("r", row.Revision), ("f", row.FirstSequence!.Value), ("t", row.RecordedAt!.Value));
             await using var reader = await command.ExecuteReaderAsync(token);
             var values = new List<string>();
             while (await reader.ReadAsync(token))

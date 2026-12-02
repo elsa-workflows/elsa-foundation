@@ -13,16 +13,17 @@ promotion are the three writers, and the stamp's journal codec (2 with Playback,
 this layout. A store installed before it is refused; recreate it.
 
 What the database still guards: journal revisions follow the actor's checkpoint (a trigger on `Journal`), one range per
-actor and revision (a unique key), every history row cascades from its raw journal row (foreign keys that readiness
-checks), and Playback and scope rows are unique per activity, ordinal and sequence. Gap-free ranges per actor and the
-classification rules are the writer's; the audit below checks them.
+actor and revision (a unique key), every history row cascades from its raw journal row (foreign keys; PostgreSQL
+readiness checks the whole chain on profiles with descendant reads), and Playback and scope rows are unique per activity,
+ordinal and sequence. Gap-free ranges per actor, a history for every qualified row, and the classification rules are the
+writer's; the audit below checks them.
 
 ### History audit
 
 `EfStore.AuditRootHistoryAsync` re-derives the history of every journal row in a window of positions with the SQL the
 projection triggers ran, which reads the raw entries and stored observations independently of the host classifier, and
-returns each row whose stored range, Playback rows, invalid mark or scope rows differ. It reads one snapshot and writes
-nothing. The native runner exposes it:
+returns each row whose stored range, Playback rows, invalid mark or scope rows differ, including a qualified row with no
+history. It reads one snapshot in a read-only transaction (a deferred one on SQLite) and writes nothing. The native runner exposes it:
 
 ```bash
 dotnet Kernel.Native.Run.dll history-audit postgres "Host=…;Database=…" 0 100000

@@ -121,9 +121,38 @@ internal static partial class WorkbenchPostgresPreview
                 await TamperAsync(db, """DELETE FROM "FoundationJournalPlaybackScopes" WHERE "Activity" = 'w11' AND "Scope" = 'w0'""", "scopes");
                 await TamperAsync(db, """DELETE FROM "FoundationJournalPlaybackInvalid" """, "invalid");
                 await TamperAsync(db, """UPDATE "FoundationSequencedJournal" SET "EntryBytes" = "EntryBytes" + 1 WHERE "FirstSequence" = 1""", "range");
-                Console.WriteLine("ok the audit reports a changed observation, a missing scope row, a missing invalid mark and a wrong range");
+                await TamperAsync(db, """DELETE FROM "FoundationSequencedJournal" WHERE "Position" = (SELECT MAX("Position") FROM "Journal")""", "range");
+                Console.WriteLine("ok the audit reports a changed observation, a missing scope row, a missing invalid mark, a wrong range and a missing history");
+
+                // Inline promotion's writer (one JSON parameter per statement) on the first corpus row's edge entries, renamed,
+                // as a new journal row of the probe; the revision guard is set aside inside a transaction that rolls back.
+                await using (var transaction = await db.Database.BeginTransactionAsync(token))
+                {
+                    await db.Database.ExecuteSqlRawAsync(postgres
+                        ? """ALTER TABLE "Journal" DISABLE TRIGGER kernel_require_root_journal_revision"""
+                        : """DROP TRIGGER kernel_require_root_journal_revision""", token);
+                    var tail = await db.Database.SqlQueryRaw<ParityTail>("""
+                        SELECT "Partition", "Actor", "Position" FROM "FoundationSequencedJournal" ORDER BY "Position" DESC LIMIT 1
+                        """).SingleAsync(token);
+                    var entries = ParityCorpus[0].Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
+                        .Replace("\"Parent\":\"a\"", "\"Parent\":\"xa\"", StringComparison.Ordinal);
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
+                        VALUES ({tail.Partition}, {tail.Position + 1}, {tail.Actor}, {1000L}, {entries})
+                        """, token);
+                    Require(await EfStore.WriteRootHistoryAsync(db, tail.Partition, tail.Position + 1, entries, token) == 1,
+                        "inline promotion's writer writes the edge row's range");
+                    var found = await EfStore.AuditRootHistoryAsync(db, 0, long.MaxValue, token);
+                    Require(found.Count == 0 && await db.Database.SqlQueryRaw<long>($"""
+                            SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "FoundationJournalPlayback" WHERE "Position" = {tail.Position + 1}
+                            """).SingleAsync(token) == 4,
+                        "the audit re-derives inline promotion's history of the edge row: " + string.Join("; ", found));
+                    await transaction.RollbackAsync(token);
+                }
+                Console.WriteLine("ok the audit re-derives inline promotion's history of the edge entries");
             }
             if (postgres) await RefusePlaybackLayoutDriftAsync(Open, token);
+            else Require(await HistoryAudit.RunAsync(postgres: false, sqlite!, []) == 0, "the history-audit command reads the SQLite file read-only");
             return 0;
         }
         finally
@@ -143,7 +172,7 @@ internal static partial class WorkbenchPostgresPreview
 
         async Task TamperAsync(KernelDb db, string sql, string part)
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(token);
+            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token);
             Require(await db.Database.ExecuteSqlRawAsync(sql, token) > 0, $"the {part} tamper changes a row");
             var found = await EfStore.AuditRootHistoryAsync(db, 0, long.MaxValue, token);
             Require(found.Count > 0 && found.All(mismatch => mismatch.Part == part), $"the audit reports the {part} difference only: " + string.Join("; ", found));
@@ -153,6 +182,8 @@ internal static partial class WorkbenchPostgresPreview
         static Task<long> CountAsync(KernelDb db, string table) =>
             db.Database.SqlQueryRaw<long>($"""SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "{table}" """).SingleAsync();
     }
+
+    private sealed record ParityTail(int Partition, string Actor, long Position);
 
     // PostgreSQL readiness still refuses a drifted layout the writer depends on (the checks the projector scenarios exercised).
     private static async Task RefusePlaybackLayoutDriftAsync(Func<KernelDb> open, CancellationToken token)
