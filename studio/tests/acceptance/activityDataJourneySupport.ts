@@ -159,13 +159,17 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     }
   }
   async function select(nodeId = "consumer") {
-    await canvas();
-    await page.locator(`.wf-sequence-step[data-id="${nodeId}"],.react-flow__node[data-id="${nodeId}"]`).first().press("Enter");
-    if (page.viewportSize()!.width <= 600) {
-      const expand = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-      if (await expand.isVisible()) await expand.click();
-    }
-    if (nodeId === "consumer") await expect(page.locator(".wf-inspector-context h3")).toHaveText(/^(Write Line|Observe Text)$/);
+    // A press on a node while the canvas still settles (a phone inspector sheet closing, publication returning the
+    // Inspector to the root) can be lost, so select again until the Inspector shows the node.
+    await expect(async () => {
+      await canvas();
+      await page.locator(`.wf-sequence-step[data-id="${nodeId}"],.react-flow__node[data-id="${nodeId}"]`).first().press("Enter");
+      if (page.viewportSize()!.width <= 600) {
+        const expand = page.getByRole("button", { name: "Expand inspector panel", exact: true });
+        if (await expand.isVisible()) await expand.click();
+      }
+      if (nodeId === "consumer") await expect(page.locator(".wf-inspector-context h3")).toHaveText(/^(Write Line|Observe Text)$/, { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
   }
   async function open(created: Created) {
     const signedInProfile = new URL(page.url()).searchParams.get("backend");
@@ -228,8 +232,14 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     const before = await stored(created); await canvas();
     await page.getByRole("tab", { name: "Code", exact: true }).click();
     const code = page.getByRole("textbox", { name: "Workflow JSON", exact: true });
-    await expect(code).toBeVisible(); await code.press("ControlOrMeta+End"); await code.press("Enter");
-    await page.locator(".wf-code-view").getByRole("button", { name: "Apply", exact: true }).click();
+    const apply = page.locator(".wf-code-view").getByRole("button", { name: "Apply", exact: true });
+    await expect(code).toBeVisible();
+    // A whitespace-only edit, typed again if the editor was not ready for the first; Apply stores the same document.
+    await expect(async () => {
+      await code.press("ControlOrMeta+End"); await code.press("Enter");
+      await expect(apply).toBeEnabled({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    await apply.click();
     await page.getByRole("tab", { name: "Designer", exact: true }).click();
     await expect.poll(() => stored(created)).toEqual(before); await open(created);
   }
