@@ -17,7 +17,7 @@ public sealed class Elsa3JavaScriptConversionTests
     [Theory]
     [InlineData("new Date().getFullYear()")]
     [InlineData("DateTime.Now.ToString()")]
-    [InlineData("Guid.NewGuid().ToString()")]
+    [InlineData("Guid.Empty.ToString()")]
     [InlineData("_.join(['a'], ',')")]
     [InlineData("moment().format()")]
     [InlineData("args.value")]

@@ -244,6 +244,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var nodePlan = new Elsa3NodePlan(node, jsonPath, parent);
         plan.Nodes[node] = nodePlan;
         node.AdditionalProperties ??= new Dictionary<string, JsonElement>();
+        // #6320: a typed literal with no value is a literal holding null, as Elsa 3 read it. Its own input slot is
+        // dropped with it, so the slot is not taken for a reference to a variable or to another activity's result.
+        foreach (var (name, value) in node.AdditionalProperties.ToArray())
+            if (Elsa3TypedValues.IsUnsetLiteral(value, node))
+                node.AdditionalProperties[name] = Elsa3TypedValues.AsUnset(value);
 
         if (level > MaxNodeJsonLevel)
         {
@@ -451,10 +456,15 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 ApplyLostOutput(context, rule, propertyName, value, captured, result, boundBy);
                 break;
             case Elsa3MemberRuleKind.SemanticsChanged:
-                if (captured)
+                if (captured && rule.Elsa4Key is { } capturedFrom)
+                {
+                    if (ParsedContentCapture(context, propertyName, value) is { } capture)
+                        Add(context, capturedFrom, propertyName, capture, result, boundBy);
+                }
+                else if (captured)
                     context.Error(MemberSemanticsChanged,
                         $"Output '{propertyName}' is captured, but its Elsa 4 counterpart means something else.",
-                        "Read the raw response body and parse it explicitly, then remove the capture before converting.",
+                        "Remove the capture before converting.",
                         propertyName);
                 break;
             case Elsa3MemberRuleKind.UseRestriction:
@@ -745,9 +755,77 @@ internal sealed partial class Elsa3ActivityNormalizer(
             if (code == BreakStopsAtParallel &&
                 !context.Ancestors().Any(ancestor => ancestor.Resolved?.ActivityTypeKey == ParallelTypeKey))
                 continue;
+            if (code == HttpOutcomeSingle && !HasFlowchartDoneConnection(context))
+                continue;
             Warn(context, code, null);
         }
     }
+
+    /// <summary>
+    /// Spec 1250 FR-014 … FR-016: Elsa 3's <c>ParsedContent</c> was the response body parsed by the response content type
+    /// and the capture's type. An untyped (Object) capture got parsed JSON for a JSON response, so it becomes a
+    /// <c>ResponseBody</c> capture with a <c>Json</c> conversion; it differs for an empty or non-JSON response and for a
+    /// JSON body under a non-JSON content type, which the warning states. A workflow variable of any other type (String
+    /// included: decision 3 covers Object captures only), and a capture into anything that is not a workflow variable,
+    /// are refused.
+    /// </summary>
+    private static JsonElement? ParsedContentCapture(Elsa3RewriteContext context, string propertyName, JsonElement value)
+    {
+        var memoryId = value.TryGetProperty("memoryReference", out var reference) && reference.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
+            ? id.GetString()
+            : null;
+        var variable = context.Plan.WorkflowVariables.Keys.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Id, memoryId));
+        if (variable is null)
+        {
+            // Read through the producer's result, a reader would get ResponseBody's text where Elsa 3 gave the parsed value.
+            context.Error(MemberSemanticsChanged,
+                $"Output '{propertyName}' is captured into '{memoryId}', which is not a workflow variable. Elsa 3 parsed the response for it; Elsa 4 returns the response body as text, and parses it only when captured into a workflow variable.",
+                "Capture ParsedContent into a workflow variable of type Object, or remove the capture, before converting.",
+                propertyName);
+            return null;
+        }
+
+        var declared = variable.IsArray ? string.Empty : Elsa3TypedValues.SimpleTypeName(variable.TypeName ?? string.Empty);
+        if (!variable.IsArray && (declared.Length == 0 || TypeAliasConvention.IsAny(declared) || declared is "ExpandoObject" or "JsonElement" or "JsonNode"))
+        {
+            context.Warning(HttpParsedContentJson,
+                $"Output '{propertyName}' is captured into variable '{variable.Name}' as the response body parsed as JSON, whatever the response content type. Elsa 3 chose by content type, and Elsa 4 cannot: an empty body or one that is not valid JSON faults the capture, where Elsa 3 returned null (empty body), the text (text responses) or a file (other content types); and a JSON body served as text/plain or without a content type is now parsed into an object, where Elsa 3 returned the text.",
+                "No action is needed when the endpoint always answers with a JSON body and a JSON content type. Otherwise capture ResponseBody as text after conversion and parse it where the body is known to be JSON.",
+                propertyName);
+            return Elsa3TypedValues.WithMarker(value, Elsa3TypedValues.ConversionMarker, "Json");
+        }
+
+        if (!variable.IsArray && declared.Equals("String", StringComparison.OrdinalIgnoreCase))
+        {
+            // Decision 3 covers Object captures only: ResponseBody as text is exact for JSON, XML and text responses, but
+            // an empty body gave null and any other content type a file in Elsa 3.
+            context.Error(MemberSemanticsChanged,
+                $"Output '{propertyName}' is captured into String variable '{variable.Name}'. Elsa 3 gave it the body text for a JSON, XML or text response, null for an empty body and a file for any other content type; Elsa 4 returns the response body as text for every response.",
+                "Remove the ParsedContent capture before converting. After conversion, capture ResponseBody into the String variable, and handle an empty body where a reader expects null.",
+                propertyName);
+            return null;
+        }
+
+        context.Error(MemberSemanticsChanged,
+            $"Output '{propertyName}' is captured into variable '{variable.Name}' of type '{(variable.IsArray ? variable.TypeName + "[]" : variable.TypeName)}'. Elsa 3 parsed the response into that type; Elsa 4 returns the response body as text.",
+            "Remove the ParsedContent capture before converting. After conversion, capture ResponseBody into a variable with a JSON conversion and handle empty responses.",
+            propertyName);
+        return null;
+    }
+
+    /// <summary>
+    /// Spec 1250 FR-018: only a non-flow SendHttpRequest connected from its Done port in a Flowchart behaves differently
+    /// for a non-2xx response; a flow node always has expected codes, and a Sequence continues whatever the outcome.
+    /// </summary>
+    private static bool HasFlowchartDoneConnection(Elsa3RewriteContext context) =>
+        StringComparer.Ordinal.Equals(context.Activity.Type, "Elsa.SendHttpRequest") &&
+        context.Node.Parent is { } parent &&
+        (parent.Connections ?? []).Any(connection =>
+            connection?.Source is { } source &&
+            (StringComparer.Ordinal.Equals(source.Activity, context.Activity.Id) ||
+             StringComparer.Ordinal.Equals(source.Activity, Elsa3ConversionDiagnostics.NodeId(context.Activity))) &&
+            // A connection without a source port leaves from Done, as graph conversion reads it.
+            (string.IsNullOrWhiteSpace(source.Port) || StringComparer.OrdinalIgnoreCase.Equals(source.Port, "Done")));
 
     private static void ApplyLostOutput(
         Elsa3RewriteContext context,
@@ -837,8 +915,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// <summary>R5: returns the value to store when it provably fits the narrower contract, else reports and returns null.</summary>
     private static JsonElement? CheckContract(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)
     {
-        if (rule.Contract == Elsa3ValueContract.HttpResponseHeaders)
-            return CheckHttpResponseHeaders(context, propertyName, value);
+        if (rule.Contract == Elsa3ValueContract.HttpHeaderMap)
+            return CheckHttpHeaderMap(context, propertyName, value);
         if (rule.Contract == Elsa3ValueContract.DispatchInputs)
             return CheckDispatchInputs(context, rule, propertyName, value);
         if (rule.Contract == Elsa3ValueContract.HttpEndpointMethods)
@@ -881,10 +959,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 return Outside($"must be an integer status code, but is declared as '{alias}'", "Return the numeric status code from the expression and declare its type as Int32.");
             case Elsa3ValueContract.SecretReferenceOnly:
                 return Outside("must be a secret reference in Elsa 4; a literal or expression would expose the credential", "Move the credential to a secret and bind the input to it after conversion.");
-            case Elsa3ValueContract.SingleHeaderValue:
-                if (isLiteral && TrySingleValueHeaders(literal, out var headers))
-                    return Elsa3TypedValues.WithLiteral(value, headers);
-                return Outside("must be a literal header map with one value per header", "Give each header a single value as a JSON object literal.");
             case Elsa3ValueContract.LiteralTimeSpanToString:
                 if (isLiteral && TimeSpan.TryParse(literal, CultureInfo.InvariantCulture, out var span))
                     return Elsa3TypedValues.CreateLiteral("String", span.ToString("c", CultureInfo.InvariantCulture));
@@ -999,14 +1073,16 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// reads into the dictionary, and so is a static Object expression map. Any other expression is carried as it is: Elsa 4
     /// reads a single string or an array per header at run time, as Elsa 3 did (#5803).
     /// </summary>
-    private static JsonElement? CheckHttpResponseHeaders(Elsa3RewriteContext context, string propertyName, JsonElement value)
+    private static JsonElement? CheckHttpHeaderMap(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
+        var request = StringComparer.OrdinalIgnoreCase.Equals(propertyName, "requestHeaders");
         // An Object expression is a static JSON map, read like a literal one.
         if (!Elsa3TypedValues.TryGetLiteral(value, out var literal) && !TryGetObjectExpression(value, out literal))
-            return value;
+            return request ? CheckRequestHeaderExpression(context, propertyName, value) : value;
         if (Elsa3TypedValues.IsEmptyLiteral(literal))
             return null;
-        if (TryMultiValueHeaders(literal, out var headers))
+        // Spec 1250: a request header with one value stays one string, which Elsa 4 reads as one value; several stay an array.
+        if (TryMultiValueHeaders(literal, out var headers, singleAsString: request))
             return Elsa3TypedValues.CreateExpression("Object", "Object", headers);
 
         context.Error(ValueOutsideContract,
@@ -1015,6 +1091,46 @@ internal sealed partial class Elsa3ActivityNormalizer(
             propertyName);
         return null;
     }
+
+    /// <summary>
+    /// Spec 1250 FR-003: Elsa 3 converted a request-header expression's value to <c>HttpHeaders</c>, and a string value
+    /// that held a JSON map was read as that map. Elsa 4 reads a map only, so a JavaScript map is carried as a script that
+    /// parses a string result, and a Liquid template (always text) is refused. Any other expression is carried.
+    /// </summary>
+    private static JsonElement? CheckRequestHeaderExpression(Elsa3RewriteContext context, string propertyName, JsonElement value)
+    {
+        if (!Elsa3TypedValues.TryGetExpression(value, out var syntax, out var expression))
+            return value;
+        if (string.Equals(syntax, "Liquid", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Error(ValueOutsideContract,
+                $"Input '{propertyName}' is a Liquid template, which renders text; Elsa 3 read a JSON map from that text, and Elsa 4 reads a header map only.",
+                "Compute the headers in a JavaScript expression that returns an object, such as return { 'X-Header': getVariable('Value') };, before converting.",
+                propertyName);
+            return null;
+        }
+
+        if (!string.Equals(syntax, "JavaScript", StringComparison.OrdinalIgnoreCase) || expression.ValueKind != JsonValueKind.String)
+            return value;
+        if (!Elsa3JavaScriptBodies.TryReturningBody(expression.GetString() ?? string.Empty, out var body, out var reason))
+        {
+            context.Error(ValueOutsideContract,
+                $"Input '{propertyName}' is a JavaScript expression that {reason}, so its header map cannot be read as Elsa 3 read it.",
+                "End the script with the header map, or a return statement, before converting.",
+                propertyName);
+            return null;
+        }
+
+        return Elsa3TypedValues.CreateExpression(Elsa3TypedValues.TypeAlias(value) ?? "HttpHeaders", "JavaScript", HeaderMapScript(body!));
+    }
+
+    /// <summary>
+    /// A header-map script whose string result is parsed as JSON, as Elsa 3 converted text to <c>HttpHeaders</c>; a blank
+    /// string is no headers, as Elsa 3 converted it to null.
+    /// </summary>
+    internal static string HeaderMapScript(string body) =>
+        "(() => {\n  const $elsa3HeaderMap = (() => {\n" + body + "\n  })();\n" +
+        "  return typeof $elsa3HeaderMap === 'string' ? ($elsa3HeaderMap.trim() === '' ? {} : JSON.parse($elsa3HeaderMap)) : $elsa3HeaderMap;\n})()";
 
     internal static bool TryGetObjectExpression(JsonElement value, out string? json)
     {
@@ -1026,7 +1142,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         return true;
     }
 
-    private static bool TryMultiValueHeaders(string? literal, out string headers)
+    private static bool TryMultiValueHeaders(string? literal, out string headers, bool singleAsString = false)
     {
         headers = "{}";
         JsonNode? node;
@@ -1042,12 +1158,26 @@ internal sealed partial class Elsa3ActivityNormalizer(
         if (node is not JsonObject map)
             return false;
         var multi = new JsonObject();
-        foreach (var (name, header) in map)
+        KeyValuePair<string, JsonNode?>[] entries;
+        try
+        {
+            entries = map.ToArray();
+        }
+        catch (ArgumentException)
+        {
+            // A header name written twice: a JsonObject throws when it reads the duplicate. Elsa 3 faulted on it too.
+            return false;
+        }
+
+        foreach (var (name, header) in entries)
         {
             switch (header)
             {
                 case JsonValue scalar:
-                    multi[name] = new JsonArray(scalar.ToString());
+                    multi[name] = singleAsString ? JsonValue.Create(scalar.ToString()) : new JsonArray(scalar.ToString());
+                    break;
+                case JsonArray { Count: 1 } one when singleAsString && one[0] is JsonValue only:
+                    multi[name] = JsonValue.Create(only.ToString());
                     break;
                 case JsonArray array when array.All(item => item is JsonValue):
                     multi[name] = new JsonArray(array.Select(item => (JsonNode?)JsonValue.Create(item!.ToString())).ToArray());
@@ -1058,43 +1188,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
         }
 
         headers = multi.ToJsonString();
-        return true;
-    }
-
-    private static bool TrySingleValueHeaders(string? literal, out string headers)
-    {
-        headers = "{}";
-        if (string.IsNullOrWhiteSpace(literal))
-            return true;
-        JsonNode? node;
-        try
-        {
-            node = JsonNode.Parse(literal);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-
-        if (node is not JsonObject map)
-            return false;
-        var single = new JsonObject();
-        foreach (var (name, header) in map)
-        {
-            switch (header)
-            {
-                case JsonValue scalar:
-                    single[name] = scalar.ToString();
-                    break;
-                case JsonArray { Count: 1 } array when array[0] is JsonValue only:
-                    single[name] = only.ToString();
-                    break;
-                default:
-                    return false;
-            }
-        }
-
-        headers = single.ToJsonString();
         return true;
     }
 
@@ -1315,6 +1408,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     private static readonly IReadOnlyDictionary<string, string> WarningGuidance = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        [HttpOutcomeSingle] = "If every response should continue on the Done path, connect Failed and Timeout to the same activity after conversion, or use the flow variant with expected status codes in Elsa 3.",
         [BulkDispatchCapped] = "For more than 1,000 items, split them into batches and run one bulk dispatch per batch from a sequential ForEach over the batches.",
     };
 
@@ -1331,9 +1425,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
     private static readonly IReadOnlyDictionary<string, string> WarningMessages = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         [RequestSizeNoOutcome] = "A request over the size limit has no outcome in Elsa 4; the request is refused.",
-        [HttpOutcomeSingle] = "Without expected status codes, a non-2xx response goes to Failed in Elsa 4; Elsa 3 completed it with Done.",
-        [AuthHeaderUnvalidated] = "Elsa 4 does not validate the Authorization header, as if validation were disabled.",
-        [HttpAuthorizationUseConnection] = "Create an http connection and bind it to Connection. SendHttpRequest.Authorization was removed.",
+        [HttpOutcomeSingle] = "Elsa 3 completed this request with Done whatever the response status, so its Done connection always ran; Elsa 4 selects Done for a 2xx response and Failed (or Timeout) otherwise.",
         [WhilePersistedCondition] = "Elsa 4 re-reads the While condition only from persisted state.",
         [ForZeroStepFaults] = "A For step of 0 faults in Elsa 4.",
         [BreakStopsAtParallel] = "In Elsa 4, Break does not cross a Parallel branch.",

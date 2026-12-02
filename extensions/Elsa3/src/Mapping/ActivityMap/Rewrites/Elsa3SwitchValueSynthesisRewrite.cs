@@ -121,7 +121,7 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
                     matchAny
                         ? $"The condition of switch case '{label}' {reason}, so it cannot become an Elsa 4 case condition."
                         : $"The condition of switch case '{label}' {reason}, so it cannot be combined into one Elsa 4 value.",
-                    "Write the case condition as one JavaScript expression.",
+                    "Write the case condition as a JavaScript expression, or as a script that ends with its value or with a return.",
                     casesProperty,
                     $"{caseIndex}.condition");
                 failed = true;
@@ -248,34 +248,7 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
             return false;
         }
 
-        var source = expression.GetString() ?? string.Empty;
-        Script parsed;
-        try
-        {
-            parsed = new Parser(new ParserOptions { AllowReturnOutsideFunction = true }).ParseScript(source);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
-        {
-            reason = "could not be parsed as JavaScript";
-            return false;
-        }
-
-        reason = string.Empty;
-        switch (parsed.Body.Count == 0 ? null : parsed.Body[^1])
-        {
-            case null:
-                body = "return undefined;";
-                return true;
-            case ReturnStatement:
-                body = source;
-                return true;
-            case ExpressionStatement last:
-                body = source[..last.Start] + "return " + source[last.Start..];
-                return true;
-            default:
-                reason = "ends with a statement rather than its value";
-                return false;
-        }
+        return Elsa3JavaScriptBodies.TryReturningBody(expression.GetString() ?? string.Empty, out body, out reason);
     }
 
     /// <summary>
@@ -366,8 +339,13 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
         (!expression.TryGetProperty("value", out var source) || source.ValueKind == JsonValueKind.Null);
 
     /// <summary>
-    /// The case's single expression, without a statement terminator or trailing comment, which would otherwise break
-    /// the combined script.
+    /// The case condition as one JavaScript expression. A single expression is taken without its statement terminator or
+    /// trailing comment, which would otherwise break the combined script. Anything else is a script body (#6318): Elsa 3
+    /// ran every JavaScript expression as a script whose value was its top-level <c>return</c> or its last expression,
+    /// so the body becomes a function returning that value (<see cref="Elsa3JavaScriptBodies.TryReturningBody"/>, as a
+    /// JavaScript mode does, spec 1246) and the condition is its call. The body sits on its own lines, so a trailing
+    /// comment cannot reach the closing brace. The function is an arrow function, so it adds no <c>this</c> or
+    /// <c>arguments</c> of its own: the body reads them as a single-expression condition in the same place does.
     /// </summary>
     private static bool TryConditionExpression(string source, out string condition, out string reason)
     {
@@ -375,7 +353,7 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
         Script parsed;
         try
         {
-            parsed = new Parser().ParseScript(source);
+            parsed = new Parser(new ParserOptions { AllowReturnOutsideFunction = true }).ParseScript(source);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
         {
@@ -383,21 +361,24 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
             return false;
         }
 
-        // An empty source, or one holding only comments, evaluated to undefined in Elsa 3: false.
-        if (parsed.Body.Count == 0)
-        {
-            reason = string.Empty;
-            return true;
-        }
-
-        if (parsed.Body is not [ExpressionStatement statement])
-        {
-            reason = "is not a single JavaScript expression";
-            return false;
-        }
-
-        condition = $"({source[statement.Expression.Start..statement.Expression.End]})";
         reason = string.Empty;
+        switch (parsed.Body)
+        {
+            // An empty source, or one holding only comments, evaluated to undefined in Elsa 3: false.
+            case []:
+                return true;
+            case [ExpressionStatement statement]:
+                condition = $"({source[statement.Expression.Start..statement.Expression.End]})";
+                return true;
+            // The commonest script body, a lone return of a value, reads as the expression it returns.
+            case [ReturnStatement { Argument: { } returned }]:
+                condition = $"({source[returned.Start..returned.End]})";
+                return true;
+        }
+
+        if (!Elsa3JavaScriptBodies.TryReturningBody(source, out var body, out reason))
+            return false;
+        condition = $"(() => {{\n{body}\n}})()";
         return true;
     }
 }

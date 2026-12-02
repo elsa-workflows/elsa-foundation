@@ -1,0 +1,281 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text.Json.Nodes;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa3.Activities.Design.Import.Integration.Tests.Support;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Xunit;
+
+namespace Elsa3.Activities.Design.Import.Integration.Tests;
+
+/// <summary>
+/// Spec 1250 SC-006: each Send HTTP Request shape the converter now carries is imported, published and run against a
+/// loopback receiver, which records what Elsa 4 sends as Elsa 3.6.3 sent it.
+/// </summary>
+public sealed class SendHttpRequestParityRunTests
+{
+    [Fact]
+    public async Task Headers_with_several_values_and_a_folded_script_authorization_are_sent()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain");
+        call["requestHeaders"] = new JsonObject { ["typeName"] = "HttpHeaders", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = """{"Accept":["application/json","text/plain"],"X-Acme-Tenant":"north"}""" } };
+        call["authorization"] = Script("String", "return 'Bearer ' + 'acme-' + 'token';");
+
+        Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
+
+        var request = Assert.Single(receiver.Requests);
+        Assert.Equal("application/json, text/plain", request.Headers["Accept"]);
+        Assert.Equal("north", request.Headers["X-Acme-Tenant"]);
+        Assert.Equal("Bearer acme-token", request.Headers["Authorization"]);
+    }
+
+    [Fact]
+    public async Task A_script_header_map_with_single_strings_and_an_authorization_variable_are_sent()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain");
+        call["requestHeaders"] = Script("HttpHeaders", "return { 'X-Acme-Tenant': 'south' };");
+        call["authorization"] = new JsonObject { ["typeName"] = "String", ["expression"] = new JsonObject { ["type"] = "Variable", ["value"] = new JsonObject { ["id"] = "token-id", ["name"] = "AcmeToken" } } };
+        var definition = Definition(Sequence(call));
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "token-id", ["name"] = "AcmeToken", ["typeName"] = "String", ["value"] = "Bearer acme-variable" });
+
+        Completed(await host.RunAsync(await ImportPublish(host, definition)));
+
+        var request = Assert.Single(receiver.Requests);
+        Assert.Equal("south", request.Headers["X-Acme-Tenant"]);
+        Assert.Equal("Bearer acme-variable", request.Headers["Authorization"]);
+    }
+
+    [Theory]
+    [InlineData("return { sku: 'ACME-1', qty: 2 };", """{"sku":"ACME-1","qty":2}""")]
+    [InlineData("return JSON.stringify({ sku: 'ACME-2' });", """{"sku":"ACME-2"}""")]
+    public async Task Object_script_content_with_a_JSON_type_sends_what_Elsa_3s_JSON_writer_sent(string script, string expected)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain", "POST");
+        call["contentType"] = Literal("application/json");
+        call["content"] = Script("Object", script);
+
+        Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
+
+        var request = Assert.Single(receiver.Requests);
+        Assert.Equal(expected, request.Body);
+        Assert.StartsWith("application/json", request.ContentType);
+    }
+
+    [Fact]
+    public async Task Script_text_content_with_a_text_type_is_sent_as_is()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain", "POST");
+        call["contentType"] = Literal("text/plain");
+        call["content"] = Script("Object", "return 'Hello ' + 'Acme';");
+
+        Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
+
+        var request = Assert.Single(receiver.Requests);
+        Assert.Equal("Hello Acme", request.Body);
+        Assert.StartsWith("text/plain", request.ContentType);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Liquid_or_String_variable_content_publishes_and_is_sent_as_text(bool liquid)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain", "POST");
+        call["contentType"] = Literal("text/plain");
+        call["content"] = liquid
+            ? new JsonObject { ["typeName"] = "Object", ["expression"] = new JsonObject { ["type"] = "Liquid", ["value"] = "Hello {{ Variables.AcmeNote }}" } }
+            : new JsonObject { ["typeName"] = "Object", ["expression"] = new JsonObject { ["type"] = "Variable", ["value"] = new JsonObject { ["id"] = "note-id", ["name"] = "AcmeNote" } } };
+        var definition = Definition(Sequence(call));
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "note-id", ["name"] = "AcmeNote", ["typeName"] = "String", ["value"] = "Acme" });
+
+        var published = await ImportPublish(host, definition);
+        // This host registers no Liquid handler, so the Liquid case proves publication: the template is declared String,
+        // the member's type. The variable case runs.
+        if (liquid)
+            return;
+
+        Completed(await host.RunAsync(published));
+        Assert.Equal("Acme", Assert.Single(receiver.Requests).Body);
+    }
+
+    [Fact]
+    public async Task Script_object_content_with_a_text_type_faults_before_any_request()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain", "POST");
+        call["contentType"] = Literal("text/plain");
+        call["content"] = Script("Object", "return { sku: 'ACME-1' };");
+
+        var run = await host.RunAsync(await ImportPublish(host, Definition(Sequence(call))));
+
+        Assert.Contains("not text", run.Describe());
+        Assert.Empty(receiver.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Empty_content_sends_an_empty_body_with_its_content_type(bool literal)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain", "POST");
+        call["contentType"] = Literal("application/json");
+        call["content"] = literal ? Literal("") : Script("String", "return '';");
+
+        Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
+
+        var request = Assert.Single(receiver.Requests);
+        Assert.Equal("", request.Body);
+        Assert.StartsWith("application/json", request.ContentType);
+    }
+
+    // The receiver writes the body without a Content-Length, so the response is chunked (analysis PR #6313, item 6a).
+    // A JSON body under text/plain is parsed too: the accepted, warned difference of FR-014 (Elsa 3 returned the text).
+    [Theory]
+    [InlineData("/order")]
+    [InlineData("/order-as-text")]
+    public async Task ParsedContent_of_a_JSON_response_is_readable_downstream(string path)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var fetch = Call(receiver.Url + path, id: "fetch");
+        fetch["parsedContent"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "AcmeOrderResponse" } };
+        var echo = Call(receiver.Url + "/plain", "POST", id: "echo");
+        echo["contentType"] = Literal("text/plain");
+        echo["content"] = Script("String", "return String(getVariable('AcmeOrderResponse').orderId);");
+        var definition = Definition(Sequence(fetch, echo));
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "AcmeOrderResponse", ["name"] = "AcmeOrderResponse", ["typeName"] = "Object" });
+
+        Completed(await host.RunAsync(await ImportPublish(host, definition)));
+
+        Assert.Equal("42", receiver.Requests.Single(request => request.Path == "/plain").Body);
+    }
+
+    [Fact]
+    public async Task ParsedContent_of_an_empty_response_faults_the_capture_as_the_warning_says()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var fetch = Call(receiver.Url + "/plain", id: "fetch");
+        fetch["parsedContent"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "AcmeOrderResponse" } };
+        var definition = Definition(Sequence(fetch));
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "AcmeOrderResponse", ["name"] = "AcmeOrderResponse", ["typeName"] = "Object" });
+
+        var run = await host.RunAsync(await ImportPublish(host, definition));
+
+        Assert.False(run.Workflow?.Status == WorkflowExecutionStatus.Completed && run.Incidents.Count == 0 && run.Activities.All(a => a.Fault is null), run.Describe());
+    }
+
+    [Theory]
+    [InlineData("Uri")]
+    [InlineData("String")]
+    public async Task A_script_url_returning_a_string_is_sent_to_that_address(string typeName)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/unused");
+        call["url"] = Script(typeName, $"return '{receiver.Url}' + '/orders/' + 'acme-7';");
+
+        Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
+
+        Assert.Equal("/orders/acme-7", Assert.Single(receiver.Requests).Path);
+    }
+
+    [Fact]
+    public async Task A_script_url_returning_text_that_is_no_absolute_uri_faults_the_request()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call("http://127.0.0.1:9/unused");
+        call["url"] = Script("Uri", "return 'not a url';");
+
+        var run = await host.RunAsync(await ImportPublish(host, Definition(Sequence(call))));
+
+        Assert.NotEqual(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
+        Assert.Contains(run.Activities, activity => activity.Fault is not null);
+    }
+
+    private static async Task<PublishedWorkflow> ImportPublish(Elsa3ImportHost host, JsonNode definition)
+    {
+        var handle = await host.UploadCollectionJsonAsync(new JsonArray(definition).ToJsonString());
+        var (plan, items) = await host.AnalyzeAsync(handle);
+        var item = Assert.Single(items);
+        var apply = await host.ApplyAsync(handle, plan, Guid.NewGuid().ToString("N"), Elsa3ImportHost.Required(item, "sourceVersionId"));
+        Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
+        return await host.PublishWorkflowAsync(Elsa3ImportHost.Required(item, "workflowVersionId"));
+    }
+
+    private static JsonNode Definition(JsonNode root)
+    {
+        var definition = JsonNode.Parse(Elsa3ImportHost.Collection("http-expected-codes-done"))!.AsArray()[0]!.DeepClone();
+        definition["root"] = root;
+        definition["variables"] = new JsonArray();
+        return definition;
+    }
+
+    private static JsonObject Call(string url, string method = "GET", string id = "call")
+    {
+        var node = Activity(id, "Elsa.SendHttpRequest");
+        node["url"] = new JsonObject { ["typeName"] = "Uri", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = url } };
+        node["method"] = Literal(method);
+        return node;
+    }
+
+    private static JsonObject Script(string typeName, string script) =>
+        new() { ["typeName"] = typeName, ["expression"] = new JsonObject { ["type"] = "JavaScript", ["value"] = script } };
+
+    private static JsonObject Literal(string text) => new() { ["typeName"] = "String", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = text } };
+    private static JsonObject Activity(string id, string type) => new() { ["id"] = id, ["nodeId"] = id, ["type"] = type, ["version"] = 1 };
+    private static JsonObject Sequence(params JsonNode[] children) { var node = Activity("root", "Elsa.Sequence"); node["activities"] = new JsonArray(children); return node; }
+    private static void Completed(RunState run) { Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe()); Assert.Empty(run.Incidents); Assert.All(run.Activities, a => Assert.Null(a.Fault)); }
+
+    private sealed record Request(string Path, string Method, string? ContentType, string Body, IReadOnlyDictionary<string, string> Headers);
+
+    private sealed class Receiver(WebApplication app, string url) : IAsyncDisposable
+    {
+        public string Url { get; } = url;
+        public ConcurrentQueue<Request> Requests { get; } = new();
+
+        public static async Task<Receiver> Start()
+        {
+            var builder = WebApplication.CreateSlimBuilder(); builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0");
+            var app = builder.Build(); Receiver? receiver = null;
+            app.Run(async context =>
+            {
+                using var body = new StreamReader(context.Request.Body);
+                var headers = context.Request.Headers.ToDictionary(header => header.Key, header => header.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+                receiver!.Requests.Enqueue(new(context.Request.Path.Value ?? "", context.Request.Method, context.Request.ContentType, await body.ReadToEndAsync(), headers));
+                context.Response.StatusCode = 200;
+                if (context.Request.Path == "/order" || context.Request.Path == "/order-as-text")
+                {
+                    context.Response.ContentType = context.Request.Path == "/order" ? "application/json" : "text/plain";
+                    await context.Response.WriteAsync("""{"orderId":""");
+                    await context.Response.Body.FlushAsync();
+                    await context.Response.WriteAsync("42}");
+                }
+            });
+            await app.StartAsync();
+            receiver = new(app, app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First());
+            return receiver;
+        }
+
+        public ValueTask DisposeAsync() => app.DisposeAsync();
+    }
+}

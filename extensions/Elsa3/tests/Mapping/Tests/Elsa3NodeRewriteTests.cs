@@ -192,9 +192,10 @@ public sealed class Elsa3NodeRewriteTests
     }
 
     [Fact]
-    public async Task A_switch_condition_of_several_statements_is_unconvertible_at_its_case()
+    public async Task A_switch_condition_that_ends_with_a_statement_is_unconvertible_at_its_case()
     {
-        var result = await ConvertSwitchAsync("true", "var a = 1; a > 0");
+        // Several statements convert when they end with their value or a return (#6318); this one ends with neither.
+        var result = await ConvertSwitchAsync("true", "var a = 1; if (a > 0) { a }");
 
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
         Assert.Equal(Elsa3ActivityDiagnosticCodes.UnsupportedMode, diagnostic.Code);

@@ -1226,7 +1226,7 @@
           "path": "$.root.activities[0].cases[0].condition",
           "nodeId": "Workflow1:Route",
           "message": "The condition of switch case \u0027Urgent\u0027 is a literal that is neither true nor false, so it cannot be combined into one Elsa 4 value.",
-          "guidance": "Write the case condition as one JavaScript expression."
+          "guidance": "Write the case condition as a JavaScript expression, or as a script that ends with its value or with a return."
         },
         {
           "code": "ELS3-ACTIVITY-UNSUPPORTED-MODE",
@@ -1237,7 +1237,7 @@
           "path": "$.root.activities[0].cases[1].condition",
           "nodeId": "Workflow1:Route",
           "message": "The condition of switch case \u0027Normal\u0027 could not be parsed as JavaScript, so it cannot be combined into one Elsa 4 value.",
-          "guidance": "Write the case condition as one JavaScript expression."
+          "guidance": "Write the case condition as a JavaScript expression, or as a script that ends with its value or with a return."
         },
         {
           "code": "ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED",

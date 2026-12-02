@@ -109,13 +109,14 @@ public sealed class Elsa3MemberDefaultParityTests
     [Theory]
     [InlineData("Elsa.SendHttpRequest")]
     [InlineData("Elsa.FlowSendHttpRequest")]
-    public async Task An_unproven_String_body_cannot_silently_lose_its_empty_body_headers(string type)
+    public async Task A_computed_String_body_converts_because_Elsa_4_sends_an_empty_body_as_Elsa_3_did(string type)
     {
+        // Spec 1250 FR-008, FR-010: Elsa 4 sends empty text as an empty body with its content type, as Elsa 3 did.
         var subject = Subject(type, "content", Expression("JavaScript", "return '';", "String").GetRawText(), "unbound");
         subject.AdditionalProperties["contentType"] = Literal("application/json");
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", subject)));
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, d => d.IsError && (d.Path ?? string.Empty).EndsWith(".content", StringComparison.Ordinal));
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.DoesNotContain(result.Diagnostics, d => d.IsError && (d.Path ?? string.Empty).EndsWith(".content", StringComparison.Ordinal));
     }
 
     [Theory]

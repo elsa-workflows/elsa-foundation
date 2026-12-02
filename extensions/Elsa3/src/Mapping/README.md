@@ -227,7 +227,10 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     cannot be published: #3280).
 
   A null output is captured by nothing, and a null member of an activity resolved by name gets no binding. An input
-  holding a literal null follows that table except for the named declared-default corrections below. Nothing above
+  holding a literal null follows that table except for the named declared-default corrections below. So does a typed
+  literal with no value at all (`"expression": { "type": "Literal" }`), which Elsa 3 read as null; without a `typeName`
+  Elsa 3 read no input, and the value-less literal converts as it does with no memory reference. The `<activity id>:input-…` memory reference Elsa 3's
+  editor left on such an input is the input's own slot and is dropped (#6320). Nothing above
   reports a warning, except one case (#3293). On an
   alias or a verbatim catalog key, Elsa 3 ran a null with its own activity's default, which the conversion cannot see.
   Where the Elsa 4 input declares a default, the member converts with `ELS3-BEHAVIOUR-NULL-TAKES-ELSA4-DEFAULT`, which
@@ -312,7 +315,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - A Switch or FlowSwitch in `MatchFirst` mode (the default) gets a synthesized `Value` that returns the first true
     case's label. In `MatchAny` mode (`MatchAny`, `matchAny` or `1`) it becomes the Elsa 4 Switch's `MatchAny` mode,
     each case keeping its own condition (read with JavaScript truthiness, as in `MatchFirst`), so every true case's
-    connection runs, or `Default` when none is true (spec 1208 FR-028). S-12 also recursively converts structured
+    connection runs, or `Default` when none is true (spec 1208 FR-028). In either mode a case condition may be a
+    script body, as Elsa 3 ran it: several statements that end with a top-level `return` or with the value itself
+    (#6318); one that ends with any other statement stays refused. S-12 also recursively converts structured
     MatchAny case activities, waiting for every selected body before completion. Empty selected cases suppress Default.
     A newly enabled body-containing MatchAny Switch refuses owning labels `Break`/`Done` and effective or unproven
     native Break escaping a body with localized `ELS3-ACTIVITY-UNSUPPORTED-MODE` guidance. Rename control labels or
@@ -525,7 +530,10 @@ collections and the String text `"null"` cannot acquire a declared default by be
 
 | Member | Conversion |
 |---|---|
-| Both HTTP request ContentTypes | Missing/defaulted or null with potentially non-null Content refuses the legacy no-body mismatch. Blank ContentType with potentially non-null Content refuses the selected 3.6 JSON writer's header difference: Elsa 4 appends a charset parameter. Empty or unproven computed/referenced String Content refuses the target's body/header omission. Known-null Content retains no body. |
+| Both HTTP request ContentTypes | Missing/defaulted or null with potentially non-null Content refuses the legacy no-body mismatch. Blank ContentType with potentially non-null Content refuses the selected 3.6 JSON writer's header difference: Elsa 4 appends a charset parameter. Known-null Content retains no body. |
+| Both HTTP request Contents (spec 1250) | Elsa 4 sends empty text as an empty body, as Elsa 3 did. Elsa 3 stored every Content as `Object` and picked the writer by exact media type, so the content type decides: literal content (empty included) converts whatever the content type; for a literal JSON, text or XML content type, Liquid content, a String variable, and a static `Object` value (its authored text, sent as is) convert. JavaScript for the JSON writer (`application/json`, `text/json`, or any type no other writer claims) becomes a String script that sends a string as is and any other value as its JSON text; for the text and XML writers, a script that sends a string as is and faults at run time on any other value (`ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY`). A form content type, a computed content type, and a Variable of a non-String type refuse with guidance for each (`application/octet-stream` is the JSON fallback: Elsa 3.6.3 never registers its binary writer). |
+| Both HTTP request RequestHeaders / Authorization (spec 1250) | Elsa 4 reads one string or an array per header, so a literal or static `Object` map (several values included) and a JavaScript map convert (a string result is parsed as JSON, as Elsa 3 did); a Liquid map refuses. A JavaScript `Authorization`, or a Variable reading a String or untyped workflow variable, is folded into RequestHeaders as one script that adds `Authorization` when the value is not blank (warning: move it to an http connection; a second warning when Elsa 3 validated it). A literal credential refuses (`ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL`); Liquid, Object and other Variable sources, or a Variable header map (or a literal map that names Authorization itself) beside a folded value, refuse. |
+| Both HTTP request ParsedContent / Result (spec 1250) | A ParsedContent capture into an Object workflow variable captures `ResponseBody` with a `Json` conversion, with `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON` (an empty or non-JSON response faults the capture; a JSON body under a non-JSON content type is parsed where Elsa 3 returned the text). Other variable types, String included, and captures into anything that is not a workflow variable refuse with guidance. A Result capture refuses with guidance to read StatusCode, ResponseBody or ResponseHeaders. `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is raised only for a non-flow request connected from Done in a Flowchart. |
 | FlowSendHttpRequest.ExpectedStatusCodes | Missing/defaulted and bare JSON null emit `[200]`. Literal null, blank, `[]` and JSON-list text `[]` refuse: legacy Done on 404/500 differs from target Failed. A nonempty list keeps one outcome per code (#6306): a `Literal` (or bare, unwrapped JSON array) of numbers, or an `Object` (or obsolete `Json`) value whose items are numbers or quoted integers (`["200","201"]`, read as Elsa 3's `IntegerJsonConverter` reads them), whatever its declared type (`Int32[]`, `List<Int32>`). It is stored as distinct `List<Int32>` numbers. Quoted items in a `Literal` (Elsa 3 faults on them), an expression, and a misspelled expression type such as `literal` (Elsa 3 ran its default `[200]`) refuse. A connection on a code the list does not name refuses as one Elsa 3 never fired. |
 | For.OuterBoundInclusive / Delay.TimeSpan | Missing/defaulted and bare JSON null retain true/one minute. Literal null/omitted Literal value and blank literals emit false/explicit zero duration. |
 | Timer.Interval | Missing/defaulted and bare JSON null retain one minute; authored intervals must be positive literals. Null, blank, zero, negative and invalid intervals refuse. |

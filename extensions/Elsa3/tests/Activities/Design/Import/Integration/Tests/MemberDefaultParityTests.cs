@@ -104,20 +104,16 @@ public sealed class MemberDefaultParityTests
         Assert.Empty(receiver.Requests);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Computed_or_referenced_empty_String_content_is_refused_before_writing(bool reference)
+    [Fact]
+    public async Task Referenced_String_content_without_an_expression_is_refused_before_writing()
     {
         await using var receiver = await Receiver.Start();
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var call = Activity("call", "Elsa.FlowSendHttpRequest");
         call["url"] = Literal(receiver.Url); call["contentType"] = Literal("application/json");
-        call["content"] = reference
-            ? new JsonObject { ["typeName"] = "String", ["memoryReference"] = new JsonObject { ["id"] = "body" } }
-            : new JsonObject { ["typeName"] = "String", ["expression"] = new JsonObject { ["type"] = "JavaScript", ["value"] = "return '';" } };
+        call["content"] = new JsonObject { ["typeName"] = "String", ["memoryReference"] = new JsonObject { ["id"] = "body" } };
         var definition = Definition(Sequence(call));
-        if (reference) definition["variables"] = new JsonArray(new JsonObject { ["id"] = "body", ["name"] = "body", ["typeName"] = "String", ["value"] = "" });
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "body", ["name"] = "body", ["typeName"] = "String", ["value"] = "" });
         await RefusedWithoutWrites(host, definition, "content");
         Assert.Empty(receiver.Requests);
     }
@@ -178,7 +174,6 @@ public sealed class MemberDefaultParityTests
     [InlineData("contentType", "absent", "")]
     [InlineData("contentType", "null", "")]
     [InlineData("contentType", "{}", "hello")]
-    [InlineData("content", "{\"typeName\":\"String\",\"expression\":{\"type\":\"Literal\",\"value\":\"\"}}", "")]
     [InlineData("expectedStatusCodes", "{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":null}}", null)]
     [InlineData("expectedStatusCodes", "{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\"}}", null)]
     [InlineData("expectedStatusCodes", "{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[]}}", null)]

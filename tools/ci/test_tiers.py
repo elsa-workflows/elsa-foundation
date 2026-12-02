@@ -328,6 +328,10 @@ DOCS_ANCHOR = "merging.md#ci-tiers"
 SKILLS = [".claude/skills/elsa-auto-review-merge/SKILL.md", ".claude/skills/elsa-quality-fix/SKILL.md",
           ".claude/skills/speckit-implement/SKILL.md", ".claude/skills/elsa-add-unit-tests/SKILL.md"]
 DISPATCH = "gh workflow run ci.yml --ref <branch> -f tier=full"
+# Spec 1251: the local affected-tests command, its documentation section, and what must point at it.
+LOCAL_COMMAND = "tools/ci/local_tests.py"
+LOCAL_ANCHOR = "merging.md#local-affected-tests"
+LOCAL_POINTERS = [".claude/skills/elsa-auto-review-merge/SKILL.md", "docs/skills/catalog.md"]
 
 
 def _jobs(text: str) -> dict[str, str]:
@@ -342,9 +346,10 @@ def _job_name(block: str) -> str:
     return match.group(1).strip().strip('"') if match else ""
 
 
-# Pull requests to main and to an initiative branch run the same jobs and the same tier selection
+# Only pull requests to main start CI by themselves (spec 1251). A pull request into an initiative branch carries the
+# local affected-tests summary instead, and CI is started by hand on the initiative branch
 # (docs/contributing/merging.md#ci-tiers); no other base joins without a change here.
-PR_BASES = ("main", "'initiative/**'")
+PR_BASES = ("main",)
 
 
 def _pr_bases(trigger: str) -> list[str]:
@@ -367,8 +372,8 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
     bases = _pr_bases(ci.split("\njobs:\n", 1)[0] + "\n")
     if sorted(bases) != sorted(PR_BASES):
         problems.append(f"{CI}: `pull_request.branches` must be exactly {', '.join(PR_BASES)} (found "
-                        f"{', '.join(bases) or 'none'}): pull requests to an initiative branch run the CI a pull request "
-                        f"to main runs")
+                        f"{', '.join(bases) or 'none'}): CI starts by itself only for main; an initiative branch is run "
+                        f"by hand")
     build = [block for block in _jobs(ci).values() if _job_name(block) == "Build & test" or "'Build & test'" in _job_name(block)]
     if len(build) != 1:
         problems.append(f"{CI}: expected exactly one job named `Build & test`, found {len(build)}")
@@ -451,6 +456,14 @@ def check_docs(read: Callable[[str], str | None]) -> list[str]:
         text = read(skill)
         if text is None or DOCS_ANCHOR not in text:
             problems.append(f"{skill}: no link to docs/contributing/{DOCS_ANCHOR}")
+    if "## Local affected tests" not in merging:
+        problems.append(f"{MERGING}: no `## Local affected tests` section")
+    elif LOCAL_COMMAND not in merging.split("## Local affected tests", 1)[1].split("\n## ", 1)[0]:
+        problems.append(f"{MERGING}#local-affected-tests does not mention `{LOCAL_COMMAND}`")
+    for pointer in LOCAL_POINTERS:
+        text = read(pointer) or ""
+        if LOCAL_COMMAND not in text or LOCAL_ANCHOR not in text:
+            problems.append(f"{pointer}: no `{LOCAL_COMMAND}` with a link to docs/contributing/{LOCAL_ANCHOR}")
     ci = read(CI) or ""
     if not re.search(r"^      tier:\n(?:        .*\n)*?        options: \[full, pr\]", ci, re.M):
         problems.append(f"{CI}: the workflow_dispatch input `tier` with options [full, pr] is what `{DISPATCH}` relies on")
@@ -631,7 +644,7 @@ def self_test() -> int:
     check("job entry: keeps only test projects, with forward slashes",
           entry == {"shard": "core-only", "whole": ["t/A/A.Tests.csproj"], "split": []})
 
-    good_ci = ("on:\n  pull_request:\n    branches:\n      - main\n      - 'initiative/**'\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
+    good_ci = ("on:\n  pull_request:\n    branches:\n      - main\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
                "  generated-maps:\n    name: Generated maps\n"
                f"  generated-maps-fresh:\n    name: Generated maps fresh\n    {STUB_IF}\n    steps:\n      - run: echo stub\n"
                "  build-and-test:\n    name: Build & test\n"
@@ -647,8 +660,8 @@ def self_test() -> int:
     good_full = ("on:\n  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review]\njobs:\n  full-tier:\n"
                  f"    name: Full tier\n    {STUB_IF}\n    steps:\n      - run: echo stub\n")
     check("workflows: the real shape passes", not check_workflows(good_ci, good_full))
-    check("workflows: pull requests to an initiative branch must run CI",
-          bool(check_workflows(good_ci.replace("      - 'initiative/**'\n", ""), good_full)))
+    check("workflows: pull requests to an initiative branch must not start CI",
+          bool(check_workflows(good_ci.replace("      - main\n", "      - main\n      - 'initiative/**'\n", 1), good_full)))
     check("workflows: pull requests to main must run CI",
           bool(check_workflows(good_ci.replace("      - main\n", "", 1), good_full)))
     check("workflows: no other pull-request base joins unnoticed",
@@ -704,10 +717,14 @@ def self_test() -> int:
 
     docs = {
         MERGING: f"# Merging\n\n## CI tiers\n\nThe PR tier and the full tier, per {MANIFEST}. Open a draft, then "
-                 f"`gh pr ready <n>`. Run `{DISPATCH}`.\n\n## Review and merge\n",
+                 f"`gh pr ready <n>`. Run `{DISPATCH}`.\n\n## Local affected tests\n\nRun `python {LOCAL_COMMAND}`.\n\n"
+                 "## Review and merge\n",
         CI: "      tier:\n        description: Which tier\n        type: choice\n        options: [full, pr]\n",
         **{skill: f"See [CI tiers](../../../docs/contributing/{DOCS_ANCHOR})." for skill in SKILLS},
     }
+    local_pointer = f" Run `python {LOCAL_COMMAND}` ([local affected tests](docs/contributing/{LOCAL_ANCHOR}))."
+    for pointer in LOCAL_POINTERS:
+        docs[pointer] = docs.get(pointer, "") + local_pointer
     check("docs: the real shape passes", not check_docs(docs.get))
     check("docs: a missing skill link fails",
           bool(check_docs(lambda p: "no link" if p == SKILLS[1] else docs.get(p))))
@@ -716,6 +733,15 @@ def self_test() -> int:
     check("docs: a missing section fails", bool(check_docs(lambda p: "# Merging\n" if p == MERGING else docs.get(p))))
     check("docs: a section without the dispatch command fails",
           bool(check_docs(lambda p: docs[MERGING].replace(DISPATCH, "run it by hand") if p == MERGING else docs.get(p))))
+    for pointer in LOCAL_POINTERS:
+        check(f"docs: {pointer} without the local command fails",
+              bool(check_docs(lambda p, gone=pointer: docs[gone].replace(local_pointer, "") if p == gone else docs.get(p))))
+        check(f"docs: {pointer} naming the command without the link fails",
+              bool(check_docs(lambda p, gone=pointer: docs[gone].replace(LOCAL_ANCHOR, "merging.md") if p == gone else docs.get(p))))
+    check("docs: a missing local affected tests section fails",
+          bool(check_docs(lambda p: docs[MERGING].replace("## Local affected tests", "## Local runs") if p == MERGING else docs.get(p))))
+    check("docs: a local section that does not name the command fails",
+          bool(check_docs(lambda p: docs[MERGING].replace(LOCAL_COMMAND, "the script") if p == MERGING else docs.get(p))))
 
     for failure in failures:
         print(f"test_tiers self-test: {failure}", file=sys.stderr)
