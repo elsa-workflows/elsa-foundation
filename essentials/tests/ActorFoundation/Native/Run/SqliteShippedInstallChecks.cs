@@ -197,6 +197,11 @@ internal static class SqliteShippedInstallChecks
             UPDATE "Instances" SET "FoundationParkClearing" = 'operation' WHERE "Id" = 'direct'
             """, token), "the Park clearing columns require the paired count and a parked root", CheckConstraint);
 
+        // Both roots are listed before they retire, so the retirement below must remove their rows (the writer's delete).
+        await ProjectRootsAsync();
+        Require(await db.Database.SqlQueryRaw<long>("""
+            SELECT COUNT(*) AS "Value" FROM "FoundationActorList" WHERE "Reference" IN ('atomic', 'parked')
+            """).SingleAsync(token) == 2, "the running and parked roots are listed before they retire");
         foreach (var id in new[] { "atomic", "parked" })
         {
             await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""

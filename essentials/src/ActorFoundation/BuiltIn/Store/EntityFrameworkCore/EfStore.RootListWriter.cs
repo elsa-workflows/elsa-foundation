@@ -3,11 +3,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
-// The writer's actor list and workflow history rows on PostgreSQL (#6350, owner decision of 2 December). On a profile with
-// the sequenced journal, every statement that changes a root's checkpoint row (reference, revision, header, status, terminal
+// The writer's actor list and workflow history rows on PostgreSQL and shipped SQLite (#6350, owner decision of 2 December).
+// On a profile with the sequenced journal, every statement that changes a root's checkpoint row (reference, revision, header, status, terminal
 // marks, Park metadata, retirement) is followed in its transaction by one statement that projects that row: the list row
-// from the Instances row, with its Type and Labels from the host when the header changed, and the history row when the
-// revision advanced. No trigger on Instances projects either table, and the database parses no header.
+// from the Instances row, with its Type and Labels (PostgreSQL: from the host when the header changed), and the history row when the
+// revision advanced. No trigger on Instances projects either table. PostgreSQL parses no header; SQLite reads Type and Labels
+// with its cheap -> inside the statement, as its readers compare them.
 public sealed partial class EfStore
 {
     /// <summary>Whether the writer, and no trigger, keeps the actor list and workflow history: a PostgreSQL profile, or a shipped
@@ -96,7 +97,7 @@ public sealed partial class EfStore
         if (!WritesRootList(db)) return;
         if (!db.Database.IsNpgsql())
         {
-            await db.Database.ExecuteSqlRawAsync(SqliteRootListRows(db), [actor], token);
+            await db.Database.ExecuteSqlRawAsync(SqliteRootListRows, [actor], token);
             return;
         }
         var (type, labels) = header is null ? ((string?)null, (string?)null) : RootListFilter(header);
@@ -112,7 +113,7 @@ public sealed partial class EfStore
     /// history row when the revision advanced. SQLite's JSON functions are cheap; the shipped SQLite list always carries the
     /// Park columns.
     /// </summary>
-    private static string SqliteRootListRows(KernelDb db) => $$"""
+    private static readonly string SqliteRootListRows = $$"""
         DELETE FROM "FoundationActorList" WHERE EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = {0} AND i."Retired"
             AND i."FoundationTenant" = "FoundationActorList"."Tenant" AND i."FoundationReference" = "FoundationActorList"."Reference");
         INSERT INTO "FoundationActorList" ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels",
