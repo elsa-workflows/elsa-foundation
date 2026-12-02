@@ -26,9 +26,20 @@ let disable: (value: boolean) => void;
 // page load in this tab, or, with a new tab ID, for another tab of the same browser, which shares localStorage.
 let useClipboard: typeof useActivityClipboard;
 let scope: ActivityClipboardScope | undefined;
+let originModule: typeof import("../workflow-editor/activityClipboardOrigin");
 async function freshClipboardModule() {
   vi.resetModules();
   useClipboard = (await import("../workflow-editor/useActivityClipboard")).useActivityClipboard;
+  originModule = await import("../workflow-editor/activityClipboardOrigin");
+}
+// A channel the test owns, to see and send the tabs' claim messages itself.
+type TabMessage = { type?: string; id?: string; claim?: string };
+function tabChannelProbe() {
+  const channel = new BroadcastChannel("elsa.studio.activityClipboard.tabs");
+  (channel as unknown as { unref?: () => void }).unref?.();
+  const received: TabMessage[] = [];
+  channel.onmessage = ({ data }: MessageEvent<TabMessage>) => { received.push(data); };
+  return { channel, received };
 }
 // jsdom gives every simulated tab one sessionStorage, where a browser gives each tab its own. A page going away closes its
 // tab channel, so every test ends that way, and a reload closes the old page first; a duplicate keeps the session.
@@ -147,13 +158,50 @@ describe("actual resource-local clipboard and history", () => {
   });
 
   it("tells a duplicated tab apart from the tab it was duplicated from", async () => {
-    const original = useClipboard;
-    await duplicateThisTab(); remount(); load(initial("definition-b"));
+    const original = useClipboard, originalOrigin = originModule;
+    const shared = originalOrigin.currentActivityClipboardTabId();
+    await duplicateThisTab();
+    expect(originalOrigin.currentActivityClipboardTabId(), "the original keeps its ID").toBe(shared);
+    expect(originModule.currentActivityClipboardTabId(), "the duplicate takes a new one").not.toBe(shared);
+    remount(); load(initial("definition-b"));
     expect(clipboard.copy()).toBe(true);
     useClipboard = original; remount(); load(initial("definition-b")); status = "";
     expect(clipboard.paste()).toBe(false);
     expect(editCount).toBe(0);
     expect(status).toBe("Can't paste across browser tabs. Copy the activities here.");
+  });
+
+  it("answers a claim for its ID, and ignores an answer to another page's claim", async () => {
+    const id = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      probe.channel.postMessage({ type: "claim", id, claim: "probe-claim" });
+      await vi.waitFor(() => expect(probe.received).toContainEqual({ type: "taken", id, claim: "probe-claim" }));
+      probe.channel.postMessage({ type: "taken", id, claim: "someone-elses-claim" });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(originModule.currentActivityClipboardTabId()).toBe(id);
+    } finally { probe.channel.close(); }
+  });
+
+  it("moves a copy made before the answer arrived to the duplicate's new ID", async () => {
+    const original = useClipboard, shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      // The original cannot answer yet (a frozen background tab, say); the test answers for it later.
+      closePages();
+      await freshClipboardModule();
+      await vi.waitFor(() => expect(probe.received.some(message => message.type === "claim" && message.id === shared)).toBe(true));
+      const claim = probe.received.find(message => message.type === "claim" && message.id === shared)!.claim;
+      remount(); load(initial("definition-b"));
+      expect(clipboard.copy()).toBe(true);
+      expect(JSON.parse(localStorage.getItem(activityCopyOriginKey())!).tabId).toBe(shared);
+      probe.channel.postMessage({ type: "taken", id: shared, claim });
+      await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(activityCopyOriginKey())!).tabId).not.toBe(shared));
+      expect(JSON.parse(localStorage.getItem(activityCopyOriginKey())!).tabId).toBe(originModule.currentActivityClipboardTabId());
+      useClipboard = original; remount(); load(initial("definition-b")); status = "";
+      expect(clipboard.paste()).toBe(false);
+      expect(status).toBe("Can't paste across browser tabs. Copy the activities here.");
+    } finally { probe.channel.close(); }
   });
 
   it("keeps its tab ID across a reload", async () => {

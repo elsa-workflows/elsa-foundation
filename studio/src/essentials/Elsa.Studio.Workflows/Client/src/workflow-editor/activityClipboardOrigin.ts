@@ -39,19 +39,38 @@ export function currentActivityClipboardTabId() {
   return thisTabId || adoptNewTabId();
 }
 
-function adoptNewTabId() {
-  thisTabId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+function randomId() {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function adoptNewTabId() {
+  thisTabId = randomId();
   try { sessionStorage.setItem(tabIdKey, thisTabId); } catch { /* This page keeps its ID in memory. */ }
   return thisTabId;
 }
 
+// A copy this page made under the ID it gave up moves to the new ID, unless a newer copy has replaced the record.
+function restampOwnCopy(previous: string, next: string) {
+  if (!lastInMemory?.stored || lastInMemory.origin.tabId !== previous) return;
+  const { key, origin } = lastInMemory;
+  const restamped = { ...origin, tabId: next };
+  try {
+    if (localStorage.getItem(key) === JSON.stringify(origin)) localStorage.setItem(key, JSON.stringify(restamped));
+  } catch { /* Storage is unavailable. */ }
+  lastInMemory = { key, origin: restamped, stored: true };
+}
+
 // The browser's "Duplicate tab" starts a tab with a copy of the original's session, tab ID included. So each page claims
-// its ID on a channel the browser's tabs share: a live tab that already holds the ID answers, and the claimant takes a
-// new one. A reload is no duplicate: the old page closes its channel when it goes away, so nothing answers.
+// its ID on a channel the browser's tabs share: a live tab that holds the ID answers that claim, and only the claimant
+// whose claim it answers takes a new ID. A reload is no duplicate: the old page closes its channel when it goes away,
+// so nothing answers. The first page to claim keeps the ID, so when the original had no channel at the moment of
+// duplication (no editor loaded, or frozen), the two tabs swap roles: harmless, except that each then misreads the
+// other's copy made before the swap.
 const tabChannelName = "elsa.studio.activityClipboard.tabs";
 let tabChannel: BroadcastChannel | null = null;
+let pendingClaim: string | null = null;
 
 function openTabChannel() {
   if (tabChannel || typeof BroadcastChannel === "undefined") return;
@@ -59,11 +78,16 @@ function openTabChannel() {
   // Node's channel (tests) would keep the process alive; browsers have no unref.
   (tabChannel as unknown as { unref?: () => void }).unref?.();
   const claimed = currentActivityClipboardTabId();
-  tabChannel.onmessage = ({ data }: MessageEvent<{ type?: string; id?: string } | null>) => {
-    if (data?.type === "claim" && data.id === thisTabId) tabChannel?.postMessage({ type: "taken", id: data.id });
-    else if (data?.type === "taken" && data.id === claimed && thisTabId === claimed) adoptNewTabId();
+  const claim = pendingClaim = randomId();
+  tabChannel.onmessage = ({ data }: MessageEvent<{ type?: string; id?: string; claim?: string } | null>) => {
+    if (data?.type === "claim" && data.id === thisTabId && typeof data.claim === "string" && data.claim !== pendingClaim)
+      tabChannel?.postMessage({ type: "taken", id: data.id, claim: data.claim });
+    else if (data?.type === "taken" && data.claim === claim && pendingClaim === claim && thisTabId === claimed) {
+      pendingClaim = null;
+      restampOwnCopy(claimed, adoptNewTabId());
+    }
   };
-  tabChannel.postMessage({ type: "claim", id: claimed });
+  tabChannel.postMessage({ type: "claim", id: claimed, claim });
 }
 
 function closeTabChannel() {
@@ -115,4 +139,6 @@ if (typeof window !== "undefined") {
   window.addEventListener("pagehide", closeTabChannel);
   window.addEventListener("pageshow", event => { if (event.persisted) openTabChannel(); });
   openTabChannel();
+  // A hot update in development replaces this module; its old channel must not answer the new one's claim.
+  import.meta.hot?.dispose(closeTabChannel);
 }
