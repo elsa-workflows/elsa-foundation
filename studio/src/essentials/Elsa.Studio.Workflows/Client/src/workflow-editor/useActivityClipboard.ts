@@ -40,7 +40,7 @@ function refusedPasteStatus(origin: ActivityCopyOrigin, definitionId: string, re
   if (origin.definitionId !== definitionId || origin.resourceKind !== resourceKind)
     return origin.count === 1 ? "Can't paste an activity from another workflow yet." : "Can't paste activities from another workflow yet.";
   if (origin.tabId !== currentActivityClipboardTabId())
-    return origin.count === 1 ? "Can't paste from another tab. Copy it in this tab." : "Can't paste from another tab. Copy them in this tab.";
+    return origin.count === 1 ? "Can't paste across browser tabs. Copy the activity here." : "Can't paste across browser tabs. Copy the activities here.";
   return null;
 }
 

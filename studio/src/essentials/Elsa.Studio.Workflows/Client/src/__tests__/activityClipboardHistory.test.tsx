@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authSessionEndedEvent } from "@elsa-workflows/studio-sdk";
 import type { useActivityClipboard } from "../workflow-editor/useActivityClipboard";
 import { activityCopyOriginKey, type ActivityClipboardScope } from "../workflow-editor/activityClipboardOrigin";
 import { useWorkflowDocument, type WorkflowDocumentApi } from "../workflow-editor/workflowDocument";
@@ -24,12 +25,10 @@ let disable: (value: boolean) => void;
 // The copy origin is page-level state, so every test gets a fresh hook module. A fresh import also stands in for a full
 // page load in this tab, or, with a new tab ID, for another tab of the same browser, which shares localStorage.
 let useClipboard: typeof useActivityClipboard;
-let clipboardOrigin: typeof import("../workflow-editor/activityClipboardOrigin");
 let scope: ActivityClipboardScope | undefined;
 async function freshClipboardModule() {
   vi.resetModules();
   useClipboard = (await import("../workflow-editor/useActivityClipboard")).useActivityClipboard;
-  clipboardOrigin = await import("../workflow-editor/activityClipboardOrigin");
 }
 async function anotherTab() { sessionStorage.removeItem("elsa.studio.activityClipboard.tabId"); await freshClipboardModule(); }
 function remount() { flushSync(() => root.unmount()); root = createRoot(container); flushSync(() => root.render(<Probe />)); }
@@ -119,11 +118,11 @@ describe("actual resource-local clipboard and history", () => {
     await anotherTab(); remount(); load(initial());
     expect(clipboard.paste()).toBe(false);
     expect(editCount).toBe(0);
-    expect(status).toBe("Can't paste from another tab. Copy them in this tab.");
+    expect(status).toBe("Can't paste across browser tabs. Copy the activities here.");
     flushSync(() => clipboard.duplicate(["producer"]));
     await anotherTab(); remount(); load(initial());
     expect(clipboard.paste()).toBe(false);
-    expect(status).toBe("Can't paste from another tab. Copy it in this tab.");
+    expect(status).toBe("Can't paste across browser tabs. Copy the activity here.");
   });
 
   it("explains a paste when another tab copied later in the workflow this tab opens", async () => {
@@ -134,7 +133,7 @@ describe("actual resource-local clipboard and history", () => {
     useClipboard = thisTab; remount(); load(initial("definition-b")); status = "";
     expect(clipboard.paste()).toBe(false);
     expect(editCount).toBe(0);
-    expect(status).toBe("Can't paste from another tab. Copy them in this tab.");
+    expect(status).toBe("Can't paste across browser tabs. Copy the activities here.");
   });
 
   it("keeps each backend's and principal's record apart", async () => {
@@ -155,7 +154,7 @@ describe("actual resource-local clipboard and history", () => {
 
   it("forgets every record when the session ends", async () => {
     expect(clipboard.copy()).toBe(true); status = "";
-    clipboardOrigin.clearActivityCopyOrigins();
+    window.dispatchEvent(new Event(authSessionEndedEvent));
     remount(); load(initial("definition-b"));
     expect(clipboard.paste()).toBe(false);
     expect(status).toBe("");

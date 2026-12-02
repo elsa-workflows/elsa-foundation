@@ -414,7 +414,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       }
       // A tab opened after the copy explains a refused paste too: the tabs of one browser share the record of the last
       // copy (#6382). The new tab shares this page's sign-in and storage and starts with an empty session. Opened on another
-      // workflow it names the workflow; opened on the source workflow it names the tab. A page error in it fails the step.
+      // workflow it names the workflow; opened on the source workflow it names the browser tabs. A page error in it fails the step.
       const pasteInNewTab = async (url: string, expected: string, target: Created, name: string) => {
         const tab = await page.context().newPage();
         const errors: string[] = [];
@@ -434,6 +434,8 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
           const refused = tab.locator(".wf-editor-save-status[role=status]");
           await expect(refused).toHaveText(expected);
           await expect(refused).toHaveAttribute("data-attention", "true");
+          await expect.poll(() => refused.locator("span").evaluate(text => text.scrollWidth <= text.clientWidth),
+            { message: `${name}: the refusal is not truncated` }).toBe(true);
           expect((await s.saved(target)).state).toEqual(unchanged);
           await capture(tab, info, name);
         } finally {
@@ -442,7 +444,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         expect(errors, `page errors in the new tab for ${name}`).toEqual([]);
       };
       await pasteInNewTab(page.url(), "Can't paste an activity from another workflow yet.", destination, "foreign-resource-refusal-new-tab");
-      await pasteInNewTab(sourceUrl, "Can't paste from another tab. Copy it in this tab.", created, "source-refusal-new-tab");
+      await pasteInNewTab(sourceUrl, "Can't paste across browser tabs. Copy the activity here.", created, "source-refusal-new-tab");
     } else {
       await expect(page.locator(".wf-data-reference-problem")).toContainText("Replace it or clear it");
       const snapshot = () => JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),

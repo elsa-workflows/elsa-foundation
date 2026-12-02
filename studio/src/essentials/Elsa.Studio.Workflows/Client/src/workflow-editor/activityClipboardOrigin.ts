@@ -19,7 +19,11 @@ export interface ActivityCopyOrigin {
   resourceKind: ActivityReferenceResourceKind;
   definitionId: string;
   count: number;
-  /** The tab that copied: it survives reloads in that tab, and a new tab gets its own. */
+  /**
+   * The browser tab that copied: it survives reloads in that tab, and a new tab gets its own. A tab made with the
+   * browser's "Duplicate tab" starts with a copy of the original's session, so the two share an ID, and a paste of the
+   * same workflow's activities between them stays silent.
+   */
   tabId: string;
 }
 

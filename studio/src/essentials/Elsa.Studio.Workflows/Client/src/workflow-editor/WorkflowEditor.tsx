@@ -157,6 +157,7 @@ import { isHttpEndpointType } from "./httpTestRequest";
 import { useWorkflowEditorSaveCommands } from "./useWorkflowEditorSaveCommands";
 import { createLazyExpressionToolingClient } from "../expression-tooling/lazyExpressionToolingClient";
 import type { ExpressionToolingCacheIdentity } from "../expression-tooling/expressionToolingClient";
+import type { ActivityClipboardScope } from "./activityClipboardOrigin";
 
 const SaveWorkflowTemplateDialog = React.lazy(() => import("./SaveWorkflowTemplateDialog").then(module => ({ default: module.SaveWorkflowTemplateDialog })));
 
@@ -183,6 +184,7 @@ export function WorkflowEditor({
   runRelatedLinks = [],
   expressionTooling,
   expressionToolingIdentity,
+  clipboardScope = expressionToolingIdentity,
   runInputEditors,
   testStimulusEditors,
   workflowDesignerPanels,
@@ -203,6 +205,8 @@ export function WorkflowEditor({
   runRelatedLinks?: StudioWorkflowRunRelatedLinkContribution[];
   expressionTooling?: StudioExpressionToolingClient;
   expressionToolingIdentity?: ExpressionToolingCacheIdentity;
+  /** The backend and principal whose activity copy record this editor uses; defaults to the expression tooling identity. */
+  clipboardScope?: ActivityClipboardScope;
   runInputEditors: StudioWorkflowRunInputEditorContribution[];
   testStimulusEditors: StudioTestStimulusEditorContribution[];
   workflowDesignerPanels: StudioWorkflowDesignerPanelContribution[];
@@ -664,7 +668,7 @@ export function WorkflowEditor({
       if (nodeId) queueCanvasNodeFocus(nodeId);
     },
     setStatus,
-    storageScope: expressionToolingIdentity
+    storageScope: clipboardScope
   });
 
   const deleteCanvasNode = useCallback((nodeId: string) => {
