@@ -23,6 +23,10 @@ if (args is ["workbench-shipped-flowcharts", var graphProvider and ("sqlite" or 
     await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunShippedFlowchartsAsync(graphWorkbench, graphProvider == "postgres");
     return 0;
 }
+if (args is ["playback-writer-parity", var parityProvider and ("sqlite" or "postgres")])
+    return await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunPlaybackParityAsync(parityProvider == "postgres");
+if (args is ["history-audit", var auditProvider and ("sqlite" or "postgres"), var auditStore, .. var auditWindow] && auditWindow.Length <= 2)
+    return await HistoryAudit.RunAsync(auditProvider == "postgres", auditStore, auditWindow);
 if (args is ["workbench-shipped-history", var historyProvider and ("sqlite" or "postgres"), var historyWorkbench, .. var historyMode] &&
     historyMode is ([] or ["playback"] or ["descendants"]))
 {
@@ -522,6 +526,7 @@ if (args is ["memory", ..]) return await Memory.RunAsync(args.Length > 1 ? int.P
 Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-variants <mode> | join-replay-variants | cost sqlite | cost postgres <connection> | pg-write-budget <owned|ef> <checked|in-batch> [--require-budget] | " +
     "shipped-write-budget <sqlite|postgres> <checked|in-batch> [--require-budget] | root-sequenced-journal <sqlite|postgres> <checked|in-batch> | " +
     "shipped-foreach-budget <sqlite|postgres> <balanced|durable> <100|1000> | " +
+    "history-audit <sqlite|postgres> <SQLite file or PostgreSQL connection> [from position] [to position] | playback-writer-parity <sqlite|postgres> | " +
     "workbench-shipped-history <sqlite|postgres> <executable> [playback|descendants] | workbench-shipped-flowcharts <sqlite|postgres> <executable> | " +
     "workbench-http-waits <sqlite|postgres> <executable> [stock|preview|gated] | " +
     "memory [runs] | pg-runtime-cluster [partitions] [wake] | pg-wake-sender");

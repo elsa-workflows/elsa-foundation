@@ -384,7 +384,7 @@ public sealed partial class EfStore
             if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, now, checked(now + ReceiptWindow), token, origin.Bind,
                 requiresPreparation: SharedStart is null))
                 return false;
-            // The sequenced journal and Playback projectors qualify the new row through its birth.
+            // The birth qualifies the new row for its range and Playback rows, written below (WriteRootHistoryAsync).
             var journaled = await db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, $"""
                 WITH source AS MATERIALIZED (/*prepared-start-source*/)
                 INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
@@ -392,9 +392,8 @@ public sealed partial class EfStore
                 FROM source WHERE "SourceReady"
                 """, origin.Bind), token);
             if (journaled != 1) return false;
-            if (db.UsesRootSequencedJournal && await db.Database.ExecuteSqlRawAsync(SequencedJournalRanges("""
-                    (SELECT {0} AS "vPartition", {1} AS "vPosition", {2} AS "vCount") r
-                    """, sqlite: !db.Database.IsNpgsql()), [Stage.Partition, Position, SequencedJournalEntryCount(Journal)], token) != 1)
+            // Its range and Playback rows (EfStore.RootHistoryWriter.cs); the new actor's birth qualifies it.
+            if (db.UsesRootSequencedJournal && await WriteRootHistoryAsync(db, Stage.Partition, Position, Journal, token) != 1)
                 return false;
             var ended = Park is null && First.Row.Status != InstanceStatus.Running;
             var updated = await db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, $"""

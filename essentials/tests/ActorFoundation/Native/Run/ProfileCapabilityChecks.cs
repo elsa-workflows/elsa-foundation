@@ -683,6 +683,7 @@ internal static class ProfileCapabilityChecks
         }
     }
 
-    // Since #6350 a profile whose writer writes the sequenced journal's ranges has definitions stamp codec 1, others 0.
-    private static bool DefinitionsCodec(KernelDb db) => StoreDefinitionsRevision.Seed(db)!.JournalCodec == (db.UsesRootSequencedJournal ? 1 : 0);
+    // Since #6350 the writer writes the projections: definitions stamp codec 2 with Playback, 1 with the sequenced journal only, else 0.
+    private static bool DefinitionsCodec(KernelDb db) =>
+        StoreDefinitionsRevision.Seed(db)!.JournalCodec == (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0);
 }

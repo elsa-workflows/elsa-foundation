@@ -692,8 +692,9 @@ internal static class StoreDefinitionsRevision
                 _ when db.RequiredFormat == StoreFormat.RootPagedPublicEventsQualification => sqlite ? 33 : 30,
                 _ => sqlite ? SqliteRevision : PostgreSqlRevision
             },
-            // 1: the writer writes the sequenced journal's ranges, with no projection triggers on Journal (#6350).
-            JournalCodec = db.UsesRootSequencedJournal ? 1 : 0
+            // The writer writes the projections, with no projection triggers (#6350): 1 the sequenced journal's ranges,
+            // 2 also the Playback rows (a Parent column, no projector or deferred validator).
+            JournalCodec = db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0
         };
     }
 
