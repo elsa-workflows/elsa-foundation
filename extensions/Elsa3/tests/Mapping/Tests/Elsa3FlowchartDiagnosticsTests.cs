@@ -101,6 +101,150 @@ public sealed class Elsa3FlowchartDiagnosticsTests
     }
 
     [Fact]
+    public async Task A_switch_connection_on_default_in_lower_case_is_removed_as_dead()
+    {
+        // #6307: Elsa 3.6.3's Flowchart matched ports ordinally, so a 'default' connection never followed the 'Default' case.
+        var chart = Flowchart("root", CaseSwitch(), Write("fallback"), Write("big"));
+        chart.Connections = [Connect("switch", "default", "fallback"), Connect("switch", "big", "big")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(["switch:big->big"], Connections(result.Value!.State.RootActivity!));
+        var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+        Assert.Equal("$.root.connections[0]", warning.Path);
+        Assert.Contains("'Default'", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+    }
+
+    [Fact]
+    public async Task A_switch_connection_on_Default_still_follows_the_default_case()
+    {
+        var chart = Flowchart("root", CaseSwitch(), Write("fallback"), Write("big"));
+        chart.Connections = [Connect("switch", "Default", "fallback"), Connect("switch", "big", "big")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(["switch:Default->fallback", "switch:big->big"], Connections(result.Value!.State.RootActivity!));
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+    }
+
+    [Fact]
+    public async Task A_case_variant_connection_into_a_WaitAll_join_is_refused()
+    {
+        // Dropping it would let the join run where Elsa 3 kept waiting on that connection.
+        var join = Activity("join", "Elsa.FlowJoin", ("mode", Literal("WaitAll")));
+        var chart = Flowchart("root", CaseSwitch(), join, Write("after"));
+        chart.Connections = [Connect("switch", "default", "join"), Connect("switch", "big", "join"), Connect("join", "Done", "after")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+        Assert.Equal("$.root.connections[0]", error.Path);
+        Assert.Contains("into join 'join', which waits for all its connections", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'Default'", error.Guidance, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+    }
+
+    [Fact]
+    public async Task A_dropped_case_variant_connection_still_counts_as_inbound_for_the_start()
+    {
+        // Elsa 3 starts at the first child no connection leads into, so 'fallback' (listed first) is not the start.
+        var chart = Flowchart("root", Write("fallback"), CaseSwitch(), Write("big"));
+        chart.Connections = [Connect("switch", "default", "fallback"), Connect("switch", "big", "big")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("switch", StartNodeId(result.Value!.State.RootActivity!));
+    }
+
+    [Fact]
+    public async Task A_case_variant_of_a_possible_outcome_is_not_declared_dead()
+    {
+        // A script may complete with any name at run time, so 'approved' may have fired in Elsa 3: the refusal stands.
+        var script = Activity("script", "Elsa.RunJavaScript",
+            ("script", Literal("setOutcome('approved')")),
+            ("possibleOutcomes", System.Text.Json.JsonSerializer.SerializeToElement(new { typeName = "String[]", expression = new { type = "Object", value = "[\"Approved\"]" } })));
+        var chart = Flowchart("root", script, Write("next"));
+        chart.Connections = [Connect("script", "approved", "next")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+    }
+
+    [Fact]
+    public async Task A_case_variant_of_an_Elsa_4_rename_is_not_named_as_an_Elsa_3_outcome()
+    {
+        // Elsa 3's If completes with Done, which Elsa 4 splits into True and False: 'true' is no case variant of an
+        // outcome Elsa 3 had, so the existing refusal stands instead of a warning that points at 'True'.
+        var chart = Flowchart("root", Activity("if", "Elsa.If", ("condition", Literal("true", "Boolean"))), Write("next"));
+        chart.Connections = [Connect("if", "true", "next")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+    }
+
+    [Theory]
+    [InlineData("big", "switch:big->big")]
+    [InlineData("Big", null)]
+    public async Task A_case_variant_of_a_FlowSwitch_label_is_dead(string port, string? expected)
+    {
+        // 3.6.3's FlowSwitch completes with the matching case labels, so a 'Big' connection on a case labelled 'big' never ran.
+        var chart = Flowchart("root", CaseSwitch(), Write("big"));
+        chart.Connections = [Connect("switch", port, "big")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(expected is null ? [] : [expected], Connections(result.Value!.State.RootActivity!));
+    }
+
+    [Fact]
+    public async Task An_Elsa_4_only_outcome_is_not_named_as_an_Elsa_3_outcome()
+    {
+        // Elsa 4's Switch also emits Break, which Elsa 3's FlowSwitch never did: 'break' keeps the existing refusal.
+        var chart = Flowchart("root", CaseSwitch(), Write("next"));
+        chart.Connections = [Connect("switch", "break", "next")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+    }
+
+    [Fact]
+    public async Task A_connection_dropped_from_a_terminal_still_counts_as_inbound_for_the_start()
+    {
+        // 'x' is listed first but End leads into it, so Elsa 3 starts at 'first'.
+        var chart = Flowchart("root", Write("x"), Write("first"), Activity("end", "Elsa.End"));
+        chart.Connections = [Connect("first", "Done", "end"), Connect("end", "Done", "x")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("first", StartNodeId(result.Value!.State.RootActivity!));
+    }
+
+    private static Elsa3Activity CaseSwitch()
+    {
+        var flowSwitch = Activity("switch", "Elsa.FlowSwitch");
+        flowSwitch.AdditionalProperties["cases"] = System.Text.Json.JsonSerializer.SerializeToElement(new object[]
+        {
+            new { label = "big", condition = new { typeName = "Boolean", expression = new { type = "JavaScript", value = "1 > 0" } } }
+        });
+        return flowSwitch;
+    }
+
+    [Fact]
     public async Task A_fork_straight_into_a_join_collapses_to_one_connection()
     {
         var fork = Activity("fork", "Elsa.FlowFork", ("branches", Expression("Object", "[\"b1\",\"b2\"]", "String[]")));

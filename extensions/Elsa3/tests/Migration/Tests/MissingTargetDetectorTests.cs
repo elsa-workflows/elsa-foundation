@@ -26,6 +26,20 @@ public sealed class MissingTargetDetectorTests
         Assert.Equal(["app", "other"], target.ReferencedBy);
     }
 
+    [Fact]
+    public void A_dispatch_in_a_Switch_case_is_listed()
+    {
+        // #6309: a Switch case's activity is a property of the switch, not one of its listed activities.
+        var app = Parse(ExportInputTests.Definition("app", 1, rootActivities:
+            """
+            {"id":"s","nodeId":"s","type":"Elsa.Switch","version":1,"cases":[{"label":"a","condition":{"typeName":"Boolean","expression":{"type":"JavaScript","value":"true"}},"activity":{"id":"d","nodeId":"d","type":"Elsa.DispatchWorkflow","version":1,"workflowDefinitionId":"absent"}}]}
+            """));
+
+        var missing = MissingTargetDetector.Detect([app], [app]);
+
+        Assert.Equal("absent", Assert.Single(missing).DefinitionId);
+    }
+
     private static Elsa3WorkflowDefinition Parse(string json) =>
         ExportInputReader.Parse(Encoding.UTF8.GetBytes(json), out _)!.Single();
 }

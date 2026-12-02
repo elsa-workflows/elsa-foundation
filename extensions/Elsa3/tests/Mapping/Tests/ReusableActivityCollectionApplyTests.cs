@@ -40,6 +40,29 @@ public sealed class ReusableActivityCollectionApplyTests
         Assert.Contains("\"True\"", subGraph, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_reusable_in_a_ForEach_body_imports_as_the_reusable_activity()
+    {
+        // #6309: the body node is rewritten to the reusable's activity version, not refused as an unmapped type.
+        var loop = Elsa3BuiltInConversionTests.Activity("loop", "Elsa.ForEach", ("items", Elsa3BuiltInConversionTests.Literal("[1]", "Object")));
+        loop.AdditionalProperties["body"] = ReusableActivityCollectionImportTests.Embed(ReusableActivityImportFixtures.Leaf("lookup-use", "acme.lookup"));
+        var collection = ReusableActivityImportFixtures.Collection(
+            ReusableActivityImportFixtures.Workflow("acme.lookup", "lookup-v1", 1, true, Elsa3FlowchartDiagnosticsTests.Write("looked-up")),
+            ReusableActivityImportFixtures.Workflow("acme.process-items", "process-v1", 1, false, Elsa3FlowchartDiagnosticsTests.Flowchart("caller-root", loop)));
+        var analyzer = new ReusableActivityCollectionAnalyzer();
+        var plan = await analyzer.AnalyzeAsync(collection);
+        var command = new ReusableActivityImportFixtures.CapturingCommand();
+        var importer = new ReusableActivityCollectionImporter(
+            analyzer, ReusableActivityImportFixtures.Materializer(Support.RealActivityCatalog.Create()), command, ReusableActivityImportFixtures.Validator());
+
+        await importer.ApplyAsync(new(plan.PlanId, collection, ["lookup-v1", "process-v1"]));
+
+        var mutation = Assert.IsType<ReusableActivityImportMutation>(command.Mutation);
+        var lookupVersionId = plan.Items.Single(x => x.SourceVersionId == "lookup-v1").ActivityDefinitionVersionId!;
+        var caller = mutation.Workflows.Single(x => x.Version.Id == "process-v1").Version.State;
+        Assert.Contains(lookupVersionId, System.Text.Json.JsonSerializer.Serialize(caller, Elsa.Serialization.Core.JsonBaseline.Options), StringComparison.Ordinal);
+    }
+
     private static Elsa3.Models.Elsa3WorkflowDefinition WithOutcomes(Elsa3.Models.Elsa3WorkflowDefinition definition, params string[] outcomes)
     {
         definition.Outcomes = outcomes;

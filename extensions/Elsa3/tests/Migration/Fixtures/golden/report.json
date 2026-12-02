@@ -1381,6 +1381,7 @@
       "ActivitiesHttp",
       "ActivitiesPrimitives",
       "ActivitiesRuntime",
+      "ActivitiesScheduling",
       "ActivitiesScripting",
       "ActivitiesSequence",
       "ApiCapabilities",

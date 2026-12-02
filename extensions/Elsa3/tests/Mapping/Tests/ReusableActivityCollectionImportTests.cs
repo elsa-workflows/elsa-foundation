@@ -147,6 +147,57 @@ public sealed class ReusableActivityCollectionImportTests
     }
 
     [Fact]
+    public async Task A_reusable_in_a_ForEach_body_is_a_dependency()
+    {
+        // #6309: a ForEach body lives in the node's properties, not its listed activities.
+        var loop = Elsa3BuiltInConversionTests.Activity("loop", "Elsa.ForEach", ("items", Elsa3BuiltInConversionTests.Literal("[1]", "Object")));
+        loop.AdditionalProperties["body"] = Embed(ReusableActivityImportFixtures.Leaf("lookup-use", "acme.lookup"));
+
+        var item = await AnalyzeCallerAsync(loop);
+
+        var dependency = Assert.Single(item.Dependencies);
+        Assert.Equal("lookup-use", dependency.NodeId);
+        Assert.Equal("lookup-v1", dependency.TargetSourceVersionId);
+        Assert.Equal("lookup-use", Assert.Single(item.Rewrites).NodeId);
+    }
+
+    [Fact]
+    public async Task A_reusable_in_a_Switch_case_is_a_dependency()
+    {
+        // The case's condition is a typed value and holds no activity; the case's activity is the reusable.
+        var cases = System.Text.Json.JsonSerializer.SerializeToElement(new object[]
+        {
+            new
+            {
+                label = "first",
+                condition = Elsa3BuiltInConversionTests.Expression("JavaScript", "true", "Boolean"),
+                activity = Embed(ReusableActivityImportFixtures.Leaf("lookup-use", "acme.lookup"))
+            }
+        });
+        var @switch = Elsa3BuiltInConversionTests.Activity("switch", "Elsa.Switch", ("cases", cases));
+
+        var item = await AnalyzeCallerAsync(@switch);
+
+        Assert.Equal("lookup-use", Assert.Single(item.Dependencies).NodeId);
+        Assert.Empty(item.Diagnostics);
+    }
+
+    private async Task<ReusableActivityImportItem> AnalyzeCallerAsync(Elsa3.Models.Elsa3Activity node)
+    {
+        var lookup = ReusableActivityImportFixtures.Workflow("acme.lookup", "lookup-v1", 1, true, ReusableActivityImportFixtures.Leaf("lookup-root"));
+        var caller = ReusableActivityImportFixtures.Workflow("acme.process-items", "process-v1", 1, false,
+            Elsa3FlowchartDiagnosticsTests.Flowchart("caller-root", node));
+
+        var plan = await analyzer.AnalyzeAsync(ReusableActivityImportFixtures.Collection(lookup, caller));
+
+        Assert.True(plan.CanApply);
+        return plan.Items.Single(x => x.SourceVersionId == "process-v1");
+    }
+
+    internal static System.Text.Json.JsonElement Embed(Elsa3.Models.Elsa3Activity activity) =>
+        System.Text.Json.JsonSerializer.SerializeToElement(activity, Elsa.Serialization.Core.JsonBaseline.Options);
+
+    [Fact]
     public async Task Analysis_only_inventories_direct_starts_for_reusable_sources()
     {
         var ordinary = ReusableActivityImportFixtures.Workflow(
