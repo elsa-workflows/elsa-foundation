@@ -144,6 +144,48 @@ public sealed class Elsa3HttpResultCaptureTests
             d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Message.Contains($"variable '{name}'", StringComparison.Ordinal));
     }
 
+    // Routes to a variable that the script conversion does not analyse for any variable.
+    [Theory]
+    [InlineData("const g = getVariable; return g('AcmeResponse') != null;")]
+    [InlineData("return ['AcmeResponse'].map(getVariable)[0];")]
+    [InlineData("const k = 'get' + 'AcmeResponse'; return globalThis[k]();")]
+    [InlineData("return (function () { return this['get' + 'AcmeResponse'](); })();")]
+    [InlineData("return new Function('return get' + 'AcmeResponse()')();")]
+    [InlineData("const e = eval; return e('get' + 'AcmeResponse()');")]
+    [InlineData("return (() => 1).constructor('return get' + 'AcmeResponse()')();")]
+    [InlineData("const read = get\\u0041cmeResponse; return read();")]
+    public async Task A_script_that_can_reach_the_variable_indirectly_is_refused(string body)
+    {
+        var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal(body)));
+
+        var result = await ConvertAsync(Sequence("root", Call(), script), Response);
+
+        Assert.False(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "node");
+    }
+
+    [Fact]
+    public async Task A_direct_literal_getVariable_of_another_variable_still_converts()
+    {
+        var other = new Elsa3Variable { Id = "acme-other", Name = "AcmeOther", TypeName = "String" };
+
+        var result = await ConvertAsync(Sequence("root", Call(), Write("getVariable('AcmeOther')")), Response, other);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+    }
+
+    [Fact]
+    public async Task An_indirect_construct_without_a_Result_capture_is_left_to_the_script_conversion()
+    {
+        var call = Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri")));
+        var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal("return [1].map(function () { return typeof this; })[0];")));
+
+        var result = await ConvertAsync(Sequence("root", call, script), Response);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+    }
+
     [Fact]
     public async Task An_accessor_of_a_variable_with_a_non_ASCII_name_used_as_a_value_is_refused()
     {

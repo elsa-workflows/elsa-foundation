@@ -52,7 +52,7 @@ public sealed record Elsa3MemberRule(
 
     /// <summary>
     /// For a lost output whose Elsa 3 value never outlived a burst of execution (Send HTTP Request's <c>Result</c>): a
-    /// capture that nothing reads has no effect, so it is dropped, and value-flow lowering refuses every use of the
+    /// capture that nothing reads has no effect, so it is dropped, and value-flow lowering refuses every read of the
     /// variable it was captured into (#6418).
     /// </summary>
     public bool DropWhenUnread { get; init; }

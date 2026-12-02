@@ -858,7 +858,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
             : $"Capture '{rule.Projection.Split('.')[0]}' and read {rule.Projection} from it in the consuming expression.");
 
         // #6418: the value never outlived a burst of execution, so a capture nothing reads is dropped. Value-flow lowering
-        // sees every use of the slot and refuses each, or this capture where it cannot.
+        // sees every read of the slot and refuses each, or this capture where it cannot.
         if (rule.DropWhenUnread)
         {
             context.Plan.DroppedCaptures.Add(new Elsa3DroppedCapture(

@@ -46,8 +46,8 @@ internal sealed class Elsa3ConversionPlan(Elsa3ConversionRequest request, Elsa3W
 
     /// <summary>
     /// Captures of an output Elsa 4 does not have and whose Elsa 3 value never outlived a burst of execution (Send HTTP
-    /// Request's <c>Result</c>, #6418), removed from their nodes. Value-flow lowering refuses every use of the memory slot
-    /// each was captured into, or the capture itself where it cannot see every use.
+    /// Request's <c>Result</c>, #6418), removed from their nodes. Value-flow lowering refuses every read of the memory slot
+    /// each was captured into, or the capture itself where it cannot see every read.
     /// </summary>
     public List<Elsa3DroppedCapture> DroppedCaptures { get; } = [];
 
@@ -215,6 +215,6 @@ internal sealed record Elsa3BulkDispatchPlan(
 
 /// <summary>
 /// A dropped capture of a lost output (#6418): the memory slot it wrote, the capturing node, and the refusal of the
-/// capture itself, raised when value-flow lowering cannot see every use of the slot.
+/// capture itself, raised when value-flow lowering cannot see every read of the slot.
 /// </summary>
 internal sealed record Elsa3DroppedCapture(string MemoryId, string NodeId, Elsa3MigrationDiagnostic Refusal);

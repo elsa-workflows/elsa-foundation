@@ -115,7 +115,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     .ToHashSet(StringComparer.OrdinalIgnoreCase)
             };
         }
-        // #6418: a dropped capture's slot holds nothing in Elsa 4, so every use of it is refused below. A container
+        // #6418: a dropped capture's slot holds nothing in Elsa 4, so every read of it is refused below. A container
         // variable's uses resolve through the container's scope, several declarations of one id are ambiguous, and an
         // undeclared slot with the id Elsa 3 gave a loop's per-pass variable is read by that per-pass name: there the
         // capture itself stays refused.
@@ -1572,11 +1572,13 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// #6418: a script that converted although it still names the generated accessor of a dropped capture's variable. The
     /// rewriter reports an accessor it resolves as a call; one used as a value (<c>const read = getX;</c>), or one that
     /// is also an Elsa 3 built-in, or one reached through the global object, passes it without a finding, so the name
-    /// anywhere in the script refuses it, a member of the script's own object of that name included.
+    /// anywhere in the script refuses it, a member of the script's own object of that name included. So does a
+    /// construct that can reach a variable without naming it (<see cref="IndirectAccessPattern"/>). Both scans are
+    /// deliberately wider than a real read: a needless refusal is safe, a missed read is not.
     /// </summary>
     private static Elsa3ExpressionRewriteIssue? DroppedAccessorUse(AccessorScope accessors, Elsa3Expression expression)
     {
-        if (accessors.DroppedAccessors.Count == 0 || string.IsNullOrEmpty(expression.Value) ||
+        if (accessors.DroppedVariableNames.Count == 0 || string.IsNullOrEmpty(expression.Value) ||
             !expression.Type.Equals("JavaScript", StringComparison.OrdinalIgnoreCase) && !expression.Type.Equals("Literal", StringComparison.OrdinalIgnoreCase))
             return null;
 
@@ -1586,8 +1588,21 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 return Elsa3DroppedCaptureReads.Use($"variable '{held.Variable}'", held.NodeId);
         }
 
-        return null;
+        // A script can also reach a variable without naming it or its accessor where the rewriter can see it: through
+        // the global object, code built at run time, an escaped identifier, or getVariable passed around as a value.
+        return IndirectAccessPattern.Match(expression.Value) is { Success: true } indirect
+            ? Elsa3DroppedCaptureReads.IndirectRead(indirect.Value.StartsWith('\\') ? "an escape sequence" : $"'{indirect.Value}'", accessors.DroppedVariableNames)
+            : null;
     }
+
+    /// <summary>
+    /// The script constructs that can reach a variable indirectly: the global object (<c>globalThis</c>, a function's
+    /// <c>this</c>), code built at run time (<c>eval</c>, <c>Function</c>, <c>constructor</c>), an escape sequence (which
+    /// can spell an identifier or a name), and <c>getVariable</c> used other than as a direct call.
+    /// </summary>
+    private static readonly System.Text.RegularExpressions.Regex IndirectAccessPattern = new(
+        @"(?<![\p{L}\p{Nd}_$])(?:globalThis|this|eval|Function|constructor)(?![\p{L}\p{Nd}_$])|\\[ux]|(?<![\p{L}\p{Nd}_$])getVariable(?![\p{L}\p{Nd}_$])(?!\s*\()",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// A whole <c>get{Name}</c> or <c>set{Name}</c> identifier, wherever it stands: Elsa 3 put its accessors on the global
@@ -2455,7 +2470,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
 
         /// <summary>
         /// Memory slots whose capture of a lost output was dropped (#6418): slot id to the capturing node's id. Elsa 4
-        /// writes nothing into them, so every use is refused.
+        /// writes nothing into them, so every read is refused.
         /// </summary>
         public IReadOnlyDictionary<string, string> DroppedCaptures { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
