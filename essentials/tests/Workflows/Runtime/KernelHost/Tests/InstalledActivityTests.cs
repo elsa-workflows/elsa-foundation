@@ -402,6 +402,21 @@ public sealed class InstalledActivityTests
             "Remove the node, or replace it with an activity this host runs.", installed.Refusal("Tests.Installed.Credential"));
     }
 
+    [Fact]
+    public async Task An_installed_activity_that_cannot_be_loaded_is_refused_and_left_out_of_the_toolbox_scan()
+    {
+        var installed = new InstalledActivities(new Registry(("Tests.Installed.Unloadable", new Unloadable())));
+
+        Assert.Empty(installed.Gaps());
+        const string refusal = "NeedsMissingDependency cannot be loaded on this host (Could not load file or assembly 'Missing.Dependency'). " +
+            "Deploy what it needs, or remove the node.";
+        Assert.Equal(refusal, installed.Refusal("Tests.Installed.Unloadable"));
+        var transition = await installed.RunAsync(new ServiceCollection().BuildServiceProvider(),
+            Call(new JsonObject()) with { Activity = "Tests.Installed.Unloadable" }, CancellationToken.None);
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal(("hosted.unavailable", refusal), (transition.Fault!.Code, transition.Fault.Message));
+    }
+
     private static Native.Binding? Read(Native.Workflow workflow, string node) => workflow.Nodes[node].Inputs["Text"];
 
     private static Native.NativeHostedCall Call(JsonObject inputs) => new(Alias, inputs, "instance-1", "frame-1", "producer", 0, "effect-1");
@@ -517,6 +532,18 @@ public sealed class InstalledActivityTests
     public sealed class StructureActivity : Activity
     {
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class NeedsMissingDependency : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    // As a registered type whose property types live in an assembly that is not deployed: reading its members fails.
+    private sealed class Unloadable() : System.Reflection.TypeDelegator(typeof(NeedsMissingDependency))
+    {
+        public override System.Reflection.PropertyInfo[] GetProperties(System.Reflection.BindingFlags bindingAttr) =>
+            throw new FileNotFoundException("Could not load file or assembly 'Missing.Dependency'.");
     }
 
     internal sealed class Registry(params (string Alias, Type Type)[] types) : IWellKnownTypeRegistry

@@ -31,7 +31,10 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     {
         if (types is null || !types.TryGetTypeOrDefault(activity, out var type) || !IsInstalled(type))
             return $"{activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.";
-        return GapOf(type) is { } gap ? $"{type.Name} {Describe(gap)}, which this host does not run for installed activities yet. " +
+        var (gap, unloadable) = Inspect(type);
+        if (unloadable is not null)
+            return $"{type.Name} cannot be loaded on this host ({unloadable.Message.TrimEnd('.')}). Deploy what it needs, or remove the node.";
+        return gap is { } need ? $"{type.Name} {Describe(need)}, which this host does not run for installed activities yet. " +
             "Remove the node, or replace it with an activity this host runs." : null;
     }
 
@@ -42,7 +45,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     public IEnumerable<(string ActivityTypeKey, InstalledActivityGap Gap)> Gaps() =>
         types is null ? [] : types.ListTypes()
             .Where(IsInstalled)
-            .Select(type => (Key: types.GetAliasOrDefault(type), Gap: GapOf(type)))
+            .Select(type => (Key: types.GetAliasOrDefault(type), Inspect(type).Gap))
             .Where(item => item.Gap is not null && !Native.NativeActivityCatalog.IsBuiltIn(item.Key))
             .Select(item => (item.Key, item.Gap!.Value))
             .OrderBy(item => item.Key, StringComparer.Ordinal);
@@ -60,13 +63,14 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
 
     // A trigger waits for its stimulus; a stateful activity suspends. Structure, credential and connection inputs are read from
     // the same attributes the CLR scanner reads to build the activity's contract. A type whose members cannot be reflected
-    // (a property type in an assembly that is not deployed) is skipped, as type registration skips it; a run of it faults.
-    private static InstalledActivityGap? GapOf(Type type)
+    // (a property type in an assembly that is not deployed) is left out of the toolbox scan, as type registration leaves it out,
+    // and refused at publish and at run.
+    private static (InstalledActivityGap? Gap, Exception? Unloadable) Inspect(Type type)
     {
-        try { return ReadGap(type); }
+        try { return (ReadGap(type), null); }
         catch (Exception error) when (error is TypeLoadException or FileNotFoundException or FileLoadException or ReflectionTypeLoadException or BadImageFormatException)
         {
-            return null;
+            return (null, error);
         }
     }
 
