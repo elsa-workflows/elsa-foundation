@@ -22,8 +22,9 @@ internal enum Expect { Skip, Count, Fence, Seq }
 /// and reads the result sets in order.
 /// </summary>
 /// <remarks>
-/// Every value is a parameter, so the text depends only on the batch's shape: which statements, and how many rows each.
-/// An engine that compiles a statement per distinct text (SQL Server) then reuses one plan for every commit of a shape.
+/// Every value is a parameter, and the rows of one kind are one row set (one JSON parameter, <see cref="CommitDialect.Set"/>),
+/// so the text depends only on which kinds of statement the batch has, never on its values or its row counts. An engine
+/// that compiles a statement per distinct text (SQL Server) then reuses a few plans for every commit.
 /// A parameter's name is a placeholder until <see cref="Render"/> numbers the parameters in the order they appear in the
 /// text: the rows of a group are gathered turn by turn, so a number taken when the value was added would depend on how
 /// the turns' rows interleave, and with it the text.
@@ -48,9 +49,11 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
     }
 
     /// <summary>A parameter typed as <paramref name="column"/> of <typeparamref name="TEntity"/>.</summary>
-    public string P<TEntity>(string column, object? value) =>
-        P(model.FindEntityType(typeof(TEntity))?.FindProperty(column)
-            ?? throw new InvalidOperationException($"The kernel model has no column {typeof(TEntity).Name}.{column}."), value);
+    public string P<TEntity>(string column, object? value) => P(Column<TEntity>(column), value);
+
+    /// <summary>Column <paramref name="column"/> of <typeparamref name="TEntity"/> in the kernel model.</summary>
+    public IProperty Column<TEntity>(string column) => model.FindEntityType(typeof(TEntity))?.FindProperty(column)
+        ?? throw new InvalidOperationException($"The kernel model has no column {typeof(TEntity).Name}.{column}.");
 
     /// <summary>Opens every owned commit command, so a plan cache or a statement log shows which commands are the commit's.</summary>
     public const string Marker = "/* kernel owned commit */\n";
@@ -86,9 +89,20 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
     }
 }
 
+
+/// <summary>How a dialect writes a batch's waits (<see cref="CommitDialect.Waits"/>).</summary>
+internal enum WaitOrder { Grouped, Loop, InOrderWhenMixed }
+
+/// <summary>A column of a row set: the name its values go by in the set (<c>v</c> + name) and the model column that types them.</summary>
+internal readonly record struct SetColumn(string Name, IProperty Column)
+{
+    public string Ref(string alias) => $"{alias}.\"v{Name}\"";
+}
+
 /// <summary>
 /// One engine's dialect of the owned commit: how a statement reports its affected rows, how a sent message reports its
-/// seq, and the SQL that differs. The shape of the commit is <see cref="EfStore"/>'s (EfStore.Owned.cs).
+/// seq, how a row set is read from its JSON parameter, and the SQL that differs. The shape of the commit is
+/// <see cref="EfStore"/>'s (EfStore.Owned.cs).
 /// </summary>
 internal abstract class CommitDialect
 {
@@ -97,18 +111,6 @@ internal abstract class CommitDialect
     public virtual string Quote(string sql) => sql;
     public abstract string True { get; }
     public abstract string False { get; }
-
-    /// <summary>Parameters one command may carry; the store starts a new command before it is passed (SQL Server: 2,100).</summary>
-    public virtual int ParameterLimit => int.MaxValue;
-
-    /// <summary>Rows one multi-row statement may carry (SQL Server's VALUES: 1,000).</summary>
-    public virtual int RowsPerStatement => 1000;
-
-    /// <summary>Messages one insert may carry: as the rows, unless the engine reports one seq per insert (MySQL).</summary>
-    public virtual int MessageRowsPerStatement => RowsPerStatement;
-
-    /// <summary>The seq of row <paramref name="ordinal"/> (1-based, in send order) of a message insert, where the store assigns it (SQLite); null where the database does.</summary>
-    public virtual string? Seq(int ordinal) => null;
 
     /// <summary>Statements that open every command.</summary>
     public virtual string Prelude => "";
@@ -132,21 +134,95 @@ internal abstract class CommitDialect
     /// <summary>A statement whose count does not matter (idempotent).</summary>
     public abstract void Free(OwnedCommand c, string dml);
 
-    /// <summary>A multi-row insert of <paramref name="count"/> messages without their seq column; the result yields their seqs in the order sent.</summary>
-    public abstract void InsertMessages(OwnedCommand c, string insert, int count);
+    /// <summary>
+    /// The rows of <paramref name="rows"/> as a derived table <c>(...) AS alias</c>, read from one JSON parameter: column
+    /// <c>ord</c> is a row's place (1-based), and each of <paramref name="columns"/> is <c>v</c> + its name, typed as its model
+    /// column. One parameter whatever the number of rows, so the statement's text does not depend on it.
+    /// </summary>
+    public string Set(OwnedCommand c, string alias, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows) =>
+        $"({SetSelect(c.P<InstanceEntity>("State", SetJson(columns, rows)), columns)}) AS {alias}";
+
+    /// <summary>The SELECT that reads a row set's JSON array of rows (each <c>[ord, v0, v1, ...]</c>).</summary>
+    protected abstract string SetSelect(string json, IReadOnlyList<SetColumn> columns);
 
     /// <summary>
-    /// A delete or mark (<paramref name="action"/>) of the message rows with these keys (Id, InboxScope and, on the exact-key
-    /// engines, IssuedWire), none of them an event delivery (EventMatch is null) and none done; every key must match.
+    /// Whether a column's values are text. A row set reads them as the engine's unbounded text type: a value longer than
+    /// its column is then refused by the column, as a typed parameter was, where a bounded type in the set would cut it.
     /// </summary>
-    /// <paramref name="where"/> is a further predicate (" AND ..."), or empty: an owned set's bound to its fenced partitions.
-    public abstract void KeyedMessages(OwnedCommand c, string action, IReadOnlyList<string[]> keys, bool exact, string where = "");
+    protected static bool Text(SetColumn column) =>
+        (column.Column.GetRelationalTypeMapping().Converter?.ProviderClrType ?? column.Column.ClrType) == typeof(string);
 
-    /// <summary>After an aliased insert (SQL Server, MySQL): the row the database holds must be equal to both spellings.</summary>
-    public virtual void AliasCheck(OwnedCommand c, string rowId, string actor) => throw new NotSupportedException("This engine has no actor aliases.");
+    /// <summary>Whether a column's values are bytes, sent as hexadecimal text.</summary>
+    protected static bool Bytes(SetColumn column) => column.Column.GetRelationalTypeMapping().Converter?.ProviderClrType == typeof(byte[])
+        || column.Column.ClrType == typeof(byte[]);
 
-    /// <summary>A wait that may be there already: insert it once.</summary>
-    public abstract string SubscribeIfAbsent(string key, string instance, string wait, string partition);
+    protected static string SetJson(IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        // Relaxed escaping: text outside ASCII is written as itself, so the parameter is not several times the values' size.
+        using (var json = new System.Text.Json.Utf8JsonWriter(buffer, new System.Text.Json.JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        {
+            json.WriteStartArray();
+            for (var r = 0; r < rows.Count; r++)
+            {
+                json.WriteStartArray();
+                json.WriteNumberValue(r + 1);
+                for (var i = 0; i < columns.Count; i++)
+                {
+                    var value = rows[r][i];
+                    if (value is not null && columns[i].Column.GetRelationalTypeMapping().Converter is { } converter) value = converter.ConvertToProvider(value);
+                    switch (value)
+                    {
+                        case null: json.WriteNullValue(); break;
+                        case string text: json.WriteStringValue(text); break;
+                        case bool flag: json.WriteNumberValue(flag ? 1 : 0); break;
+                        case byte[] bytes: json.WriteStringValue(Convert.ToHexString(bytes)); break;
+                        case Enum or long or int or short or byte or sbyte or ushort or uint:
+                            json.WriteNumberValue(Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture)); break;
+                        default: throw new NotSupportedException($"A row set cannot carry a {value.GetType().Name} ({columns[i].Name}).");
+                    }
+                }
+                json.WriteEndArray();
+            }
+            json.WriteEndArray();
+        }
+        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary>An UPDATE of table <paramref name="table"/> (alias <c>t</c>) joined with a row set: <paramref name="set"/> assigns columns of t.</summary>
+    public abstract string UpdateJoin(string table, IReadOnlyList<(string Column, string Value)> set, string source, string on);
+
+    /// <summary>A DELETE of the rows of <paramref name="table"/> (alias <c>t</c>) that a row set's row matches.</summary>
+    public abstract string DeleteJoin(string table, string source, string on);
+
+    /// <summary>
+    /// An insert of the messages of a row set (alias <c>s</c>) in send order (<c>ord</c>); the result yields their seqs, ascending
+    /// in send order. <paramref name="key"/> matches a message row <c>t</c> with a row of <paramref name="keys"/>, a set of the
+    /// messages' keys only (MySQL reads the seqs back by key).
+    /// </summary>
+    public abstract void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count);
+
+    /// <summary>The seq of a sent message, as an expression of its place in send order, where the store assigns it (SQLite); null where the database does.</summary>
+    public virtual string? Seq(string ordinal) => null;
+
+    /// <summary>After aliased inserts (SQL Server, MySQL): each row the database holds under an alias (set columns Row, Actor) must be equal to both spellings.</summary>
+    public virtual void AliasCheck(OwnedCommand c, string source, int count) => throw new NotSupportedException("This engine has no actor aliases.");
+
+    /// <summary>Waits that may be there already (set columns Key, Instance, Wait, Partition): each is inserted once.</summary>
+    public abstract string SubscribeIfAbsent(string source);
+
+    /// <summary>
+    /// How a batch's waits are written. Two waits of a batch can name one Subscriptions row in spellings that differ where
+    /// the engine compares keys under a case- or accent-insensitive collation (SQL Server, MySQL); their subscribe and
+    /// unsubscribe must then apply in the batch's order, as one statement each did. Grouped: one subscribe set and one
+    /// unsubscribe set (keys compare exactly). Loop: every batch, all waits in one server-side loop in batch order.
+    /// InOrderWhenMixed: a batch that subscribes and unsubscribes writes one statement per wait in batch order.
+    /// </summary>
+    public virtual WaitOrder Waits => WaitOrder.Grouped;
+
+    /// <summary>For <see cref="WaitOrder.Loop"/>: the waits (set columns There, Key, Instance, Wait, Partition) in batch order, each applied by a statement of its own.</summary>
+    public virtual void WaitLoop(OwnedCommand c, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows) =>
+        throw new NotSupportedException("This engine groups its waits.");
 
     /// <summary>Reads one result set as the dialect wrote it: the row count it stands for, and the values it carries (the fence's time, or seqs).</summary>
     public abstract Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken);
@@ -165,41 +241,47 @@ internal abstract class CommitDialect
         else foreach (var r in rows) Lock(c, [r.Id]);
     }
 
-    protected static string Ids(OwnedCommand c, IEnumerable<int> ids) => string.Join(", ", ids.Select(id => Id(c, id)));
-
     protected static string Id(OwnedCommand c, int id) => c.P<PartitionEntity>("Id", id);
     protected static string Epoch(OwnedCommand c, long epoch) => c.P<PartitionEntity>("Epoch", epoch);
     protected static string Position(OwnedCommand c, long position) => c.P<PartitionEntity>("Position", position);
     /// <summary>A due-backlog estimate, typed as a partition id is (an int), so that the column need not be in the model.</summary>
     protected static string Backlog(OwnedCommand c, int? backlog) => c.P<PartitionEntity>("Id", backlog);
 
-    protected static string Values(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool includeBacklog = false) =>
-        string.Join(", ", rows.Select(r => $"({Id(c, r.Id)}, {Epoch(c, r.Epoch)}, {Position(c, r.Position)}, {Position(c, r.NewPosition)}" +
-            (includeBacklog ? ", " + Backlog(c, r.Backlog) : "") + ")"));
+    /// <summary>A row count the server compares with, as a parameter (an int).</summary>
+    protected static string Count(OwnedCommand c, int count) => c.P<PartitionEntity>("Id", count);
 
-    /// <summary>
-    /// The fenced partitions, as the inside of an IN list a statement tests "Partition" against. A dialect whose engine has
-    /// a parameter limit per command sends them as one value.
-    /// </summary>
-    public virtual string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) =>
-        string.Join(", ", partitions.Select(p => c.P<MessageEntity>("Partition", p)));
+    /// <summary>The ids of fence rows, as a row set with column vId.</summary>
+    protected string IdSet(OwnedCommand c, string alias, IEnumerable<int> ids) =>
+        Set(c, alias, [new("Id", c.Column<PartitionEntity>("Id"))], [.. ids.Select(id => new object?[] { id })]);
 
-    /// <summary>The epoch of a message row's partition, for a mark: one value for one partition, else one per partition.</summary>
-    public virtual string EpochOfPartition(OwnedCommand c, IReadOnlyList<KeyValuePair<int, long>> epochs) => epochs.Count == 1
+    /// <summary>Fence rows as a row set: vId, vEpoch, vPos, vNp and, when asked, vBacklog.</summary>
+    protected string FenceSet(OwnedCommand c, string alias, IReadOnlyList<FenceRow> rows, bool includeBacklog)
+    {
+        var (id, epoch, position) = (c.Column<PartitionEntity>("Id"), c.Column<PartitionEntity>("Epoch"), c.Column<PartitionEntity>("Position"));
+        SetColumn[] columns = includeBacklog
+            ? [new("Id", id), new("Epoch", epoch), new("Pos", position), new("Np", position), new("Backlog", id)]
+            : [new("Id", id), new("Epoch", epoch), new("Pos", position), new("Np", position)];
+        return Set(c, alias, columns, [.. rows.Select(r => includeBacklog
+            ? new object?[] { r.Id, r.Epoch, r.Position, r.NewPosition, r.Backlog }
+            : new object?[] { r.Id, r.Epoch, r.Position, r.NewPosition })]);
+    }
+
+    /// <summary>The fenced partitions, as a SELECT a statement tests "Partition" against.</summary>
+    public string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) =>
+        $"SELECT b.\"vPartition\" FROM {Set(c, "b", [new("Partition", c.Column<MessageEntity>("Partition"))], [.. partitions.Select(p => new object?[] { p })])}";
+
+    /// <summary>The epoch of a message row's partition (message row alias <c>t</c>), for a mark: one value for one partition, else one per partition.</summary>
+    public string EpochOfPartition(OwnedCommand c, IReadOnlyList<KeyValuePair<int, long>> epochs) => epochs.Count == 1
         ? c.P<MessageEntity>("Seen", epochs[0].Value)
-        : $"""CASE "Partition" {string.Join(" ", epochs.Select(e => $"WHEN {c.P<MessageEntity>("Partition", e.Key)} THEN {c.P<MessageEntity>("Seen", e.Value)}"))} END""";
-
-    /// <summary>The parameters <see cref="PartitionSet"/> and <see cref="EpochOfPartition"/> take together for this many partitions.</summary>
-    public virtual int SharedParameters(int partitions) => 3 * partitions;
+        : $"(SELECT e.\"vSeen\" FROM {Set(c, "e", [new("Partition", c.Column<MessageEntity>("Partition")), new("Seen", c.Column<MessageEntity>("Seen"))], [.. epochs.Select(e => new object?[] { e.Key, e.Value })])} WHERE e.\"vPartition\" = t.\"Partition\")";
 
     /// <summary>The commit window's columns, as parameters.</summary>
     protected static string Window(OwnedCommand c, CommitWindow? window) => window is { } w
         ? $", \"WindowStart\" = {c.P<PartitionEntity>("WindowStart", w.FromInclusive)}, \"WindowEnd\" = {c.P<PartitionEntity>("WindowEnd", w.UntilExclusive)}"
         : "";
 
-    protected static string KeyList(IReadOnlyList<string[]> keys) => string.Join(", ", keys.Select(k => "(" + string.Join(", ", k) + ")"));
-
-    protected static string KeyColumns(bool exact) => exact ? "(\"Id\", \"InboxScope\", \"IssuedWire\")" : "(\"Id\", \"InboxScope\")";
+    protected static string Assignments(IReadOnlyList<(string Column, string Value)> set, string qualifier = "") =>
+        string.Join(", ", set.Select(a => $"{qualifier}\"{a.Column}\" = {a.Value}"));
 }
 
 /// <summary>
@@ -226,34 +308,40 @@ internal abstract class ReturningDialect(string now, string @true, string @false
         LockRows(c, rows);
         var columns = Window(c, window);
         var backlogColumns = rows.Any(row => row.Backlog.HasValue);
-        if (backlogColumns) columns += """, "Backlog" = COALESCE(f.backlog, p."Backlog")""";
-        var valuesColumns = backlogColumns ? "id, epoch, pos, np, backlog" : "id, epoch, pos, np";
-        c.Statement($"""UPDATE "Partitions" AS p SET "Position" = f.np{columns} FROM (VALUES {Values(c, rows, backlogColumns)}) AS f({valuesColumns}) WHERE p."Id" = f.id AND ({(unfenced ? "1 = 1" : "p.\"Epoch\" = f.epoch AND p.\"Position\" = f.pos")}) RETURNING {Now} AS "Value" """, Expect.Fence, rows.Count);
+        if (backlogColumns) columns += """, "Backlog" = COALESCE(f."vBacklog", "Partitions"."Backlog")""";
+        var matched = unfenced ? "1 = 1" : """ "Partitions"."Epoch" = f."vEpoch" AND "Partitions"."Position" = f."vPos" """;
+        c.Statement($"""UPDATE "Partitions" SET "Position" = f."vNp"{columns} FROM {FenceSet(c, "f", rows, backlogColumns)} WHERE "Partitions"."Id" = f."vId" AND ({matched}) RETURNING {Now} AS "Value" """, Expect.Fence, rows.Count);
     }
 
     public override void Checked(OwnedCommand c, string dml, int count) => c.Statement(dml + " RETURNING 1", Expect.Count, count);
     public override void Free(OwnedCommand c, string dml) => c.Statement(dml + " RETURNING 1", Expect.Skip);
-    public override void InsertMessages(OwnedCommand c, string insert, int count) => c.Statement(insert + " RETURNING \"Seq\"", Expect.Seq, count);
-    /// <summary>A row-value IN over a VALUES list: PostgreSQL and SQLite both take it as a subquery.</summary>
-    public override void KeyedMessages(OwnedCommand c, string action, IReadOnlyList<string[]> keys, bool exact, string where = "") =>
-        c.Statement($"""{action} WHERE "Done" = {False} AND "EventMatch" IS NULL AND {KeyColumns(exact)} IN (VALUES {KeyList(keys)}){where} RETURNING 1""", Expect.Count, keys.Count);
+
+    public override string UpdateJoin(string table, IReadOnlyList<(string Column, string Value)> set, string source, string on) =>
+        $"""UPDATE "{table}" AS t SET {Assignments(set)} FROM {source} WHERE {on}""";
+
+    /// <summary>The sets' rows in ord order make the seqs: identity (PostgreSQL) or max + ord (SQLite), assigned row by row.</summary>
+    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count) =>
+        c.Statement($"""INSERT INTO "Messages" ({columns}) SELECT {values} FROM {source} ORDER BY s."ord" RETURNING "Seq" """, Expect.Seq, count);
+
     /// <summary>PostgreSQL: the locking read sorts first, then locks (LockRows above Sort). SQLite has one writer and no lock statement.</summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
-        c.Statement($"""SELECT "Id" FROM "Partitions" WHERE "Id" IN ({Ids(c, ids)}) ORDER BY "Id" FOR UPDATE""", Expect.Count, ids.Count);
-    public override string SubscribeIfAbsent(string key, string instance, string wait, string partition) =>
-        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ({key}, {instance}, {wait}, {partition}) ON CONFLICT DO NOTHING""";
+        c.Statement($"""SELECT "Id" FROM "Partitions" WHERE "Id" IN (SELECT l."vId" FROM {IdSet(c, "l", ids)}) ORDER BY "Id" FOR UPDATE""", Expect.Count, ids.Count);
+
+    /// <summary>A WHERE keeps SQLite from reading ON CONFLICT as a join's ON.</summary>
+    public override string SubscribeIfAbsent(string source) =>
+        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT s."vKey", s."vInstance", s."vWait", s."vPartition" FROM {source} WHERE 1 = 1 ON CONFLICT DO NOTHING""";
 
     public override async Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken)
     {
         var (rows, values) = (0L, new List<long>());
         while (await reader.ReadAsync(cancellationToken))
             if (rows++ == 0 && kind is Expect.Fence || kind is Expect.Seq) values.Add(reader.GetInt64(0));
-        if (kind is Expect.Seq) values.Sort();     // RETURNING rows come in VALUES order in practice; seqs are assigned in it by construction
+        if (kind is Expect.Seq) values.Sort();     // seqs are assigned in send order; RETURNING need not keep it
         return (rows, values);
     }
 }
 
-/// <summary>PostgreSQL (Npgsql): one command of many statements is one round trip; identity assigns seq; RETURNING rows come in VALUES order.</summary>
+/// <summary>PostgreSQL (Npgsql): one command of many statements is one round trip; identity assigns seq.</summary>
 internal sealed class PgCommitDialect() : ReturningDialect("(extract(epoch from clock_timestamp()) * 1000)::bigint", "true", "false")
 {
     /// <summary>The engine's dialect of the owned commit (COMMIT-SQL.md); every engine has one since round 5 B4.</summary>
@@ -265,13 +353,22 @@ internal sealed class PgCommitDialect() : ReturningDialect("(extract(epoch from 
         MySqlEngine => new MySqlCommitDialect(),
         _ => throw new NotSupportedException($"No owned commit dialect for {engine.GetType().Name}."),
     };
+
+    /// <summary>jsonb_array_elements: each element a row, its values cast to the model column's type; bytes from hexadecimal.</summary>
+    protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
+        "SELECT (j->>0)::integer AS \"ord\"" + string.Concat(columns.Select((column, i) =>
+            $", {(Bytes(column) ? $"decode(j->>{i + 1}, 'hex')" : $"(j->>{i + 1})::{(Text(column) ? "text" : column.Column.GetColumnType())}")} AS \"v{column.Name}\""))
+        + $" FROM jsonb_array_elements(CAST({json} AS jsonb)) AS j";
+
+    public override string DeleteJoin(string table, string source, string on) => $"""DELETE FROM "{table}" AS t USING {source} WHERE {on}""";
 }
 
 /// <summary>
 /// SQL Server (SqlClient): one T-SQL batch per round trip. The server checks every count itself (IF @@ROWCOUNT <> n
 /// THROW), so a stale owner's batch stops at the fence before it touches a message row (E9: the partition row is the
 /// first lock, as in the take; E1 cannot arise), and the client reads only the fence's time and the seqs. Error 51010 is
-/// the fence, 51011 a count, 51029 an actor alias that names another row; each is answered as "not landed".
+/// the fence, 51011 a count, 51029 an actor alias that names another row; each is answered as "not landed". SQL Server
+/// compiles and caches a plan per batch text, so the counts it compares with are parameters too.
 /// </summary>
 internal sealed class SqlServerCommitDialect : CommitDialect
 {
@@ -280,28 +377,43 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     public override string Now => "DATEDIFF_BIG(millisecond, '1970-01-01', SYSUTCDATETIME())";
     public override string True => "1";
     public override string False => "0";
-    /// <summary>
-    /// 2,100 parameters per request. The fence, the lock and the marks' bound and epochs take at most one each, whatever the
-    /// number of fenced partitions (each a JSON array); a row takes at most 20.
-    /// </summary>
-    public override int ParameterLimit => 2000;
     /// <summary>XACT_ABORT: any error, THROW included, ends the batch and rolls the transaction back; the client never sends COMMIT after one.</summary>
     public override string Prelude => "SET NOCOUNT ON; SET XACT_ABORT ON; DECLARE @kernel_locked int;\n";
 
-    /// <summary>A JSON array, as one nvarchar(max) parameter.</summary>
-    private static string Json(OwnedCommand c, string json) => c.P<InstanceEntity>("State", json);
+    /// <summary>OPENJSON with an explicit schema: each column typed as the model column; bytes from hexadecimal (style 2).</summary>
+    protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
+        "SELECT j.\"ord\"" + string.Concat(columns.Select(column => Bytes(column)
+            ? $", CONVERT({column.Column.GetColumnType()}, j.\"v{column.Name}\", 2) AS \"v{column.Name}\""
+            : $", j.\"v{column.Name}\""))
+        + $" FROM OPENJSON({json}) WITH ({Schema(columns)}) AS j";
 
-    private static string Array(IEnumerable<long> values) =>
-        "[" + string.Join(",", values.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture))) + "]";
+    /// <summary>The WITH schema of a row: ord, then each column; OPENJSON's text compares under the stored column's collation.</summary>
+    private static string Schema(IReadOnlyList<SetColumn> columns) => "\"ord\" int '$[0]'" + string.Concat(columns.Select((column, i) =>
+        $", \"v{column.Name}\" {(Bytes(column) || Text(column) ? "nvarchar(max)" : column.Column.GetColumnType())} '$[{i + 1}]'"));
 
-    public override string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) =>
-        $"SELECT CAST(value AS int) FROM OPENJSON({Json(c, Array(partitions.Select(p => (long)p)))})";
+    /// <summary>
+    /// Waits in batch order, one at a time: the rows go to a table variable keyed by their place (each as a one-row array,
+    /// which OPENJSON reads with the set's schema), and a loop subscribes or
+    /// unsubscribes each with a statement of its own, so each sees the ones before it, whatever spellings the collation
+    /// takes as one key. The text is the same for every batch.
+    /// </summary>
+    public override WaitOrder Waits => WaitOrder.Loop;
 
-    public override string EpochOfPartition(OwnedCommand c, IReadOnlyList<KeyValuePair<int, long>> epochs) => epochs.Count == 1
-        ? c.P<MessageEntity>("Seen", epochs[0].Value)
-        : $"""(SELECT e.epoch FROM OPENJSON({Json(c, "[" + string.Join(",", epochs.Select(e => Array([e.Key, e.Value]))) + "]")}) WITH (id int '$[0]', epoch bigint '$[1]') AS e WHERE e.id = "Messages"."Partition")""";
-
-    public override int SharedParameters(int partitions) => 2;
+    public override void WaitLoop(OwnedCommand c, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
+    {
+        var row = $"OPENJSON(w.\"row\") WITH ({Schema(columns)}) AS s";
+        c.Statement($"""
+            DECLARE @kernel_waits TABLE ("ord" int PRIMARY KEY, "row" nvarchar(max));
+            INSERT INTO @kernel_waits ("ord", "row") SELECT CAST(r.[key] AS int), CONCAT(N'[', r.value, N']') FROM OPENJSON({c.P<InstanceEntity>("State", SetJson(columns, rows))}) AS r;
+            DECLARE @kernel_wait int = (SELECT MIN("ord") FROM @kernel_waits);
+            WHILE @kernel_wait IS NOT NULL
+            BEGIN
+                INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT s."vKey", s."vInstance", s."vWait", s."vPartition" FROM @kernel_waits AS w CROSS APPLY {row} WHERE w."ord" = @kernel_wait AND s."vThere" = 1 AND NOT EXISTS (SELECT 1 FROM "Subscriptions" AS x WHERE x."Key" = s."vKey" AND x."Instance" = s."vInstance" AND x."Wait" = s."vWait");
+                DELETE t FROM @kernel_waits AS w CROSS APPLY {row} INNER JOIN "Subscriptions" AS t ON t."Key" = s."vKey" AND t."Instance" = s."vInstance" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" WHERE w."ord" = @kernel_wait AND s."vThere" = 0;
+                SET @kernel_wait = (SELECT MIN("ord") FROM @kernel_waits WHERE "ord" > @kernel_wait);
+            END
+            """);
+    }
 
     public override bool NotLanded(Exception e)
     {
@@ -334,7 +446,7 @@ internal sealed class SqlServerCommitDialect : CommitDialect
         }
         c.Statement($"""
             DECLARE @kernel_ids TABLE ("Id" int PRIMARY KEY);
-            INSERT INTO @kernel_ids ("Id") SELECT CAST(value AS int) FROM OPENJSON({Json(c, Array(ids.Select(id => (long)id)))});
+            INSERT INTO @kernel_ids ("Id") SELECT l."vId" FROM {IdSet(c, "l", ids)};
             DECLARE @kernel_id int = (SELECT MIN("Id") FROM @kernel_ids);
             SET @kernel_locked = 0;
             WHILE @kernel_id IS NOT NULL
@@ -342,7 +454,7 @@ internal sealed class SqlServerCommitDialect : CommitDialect
                 SELECT @kernel_locked = @kernel_locked + COUNT(*) FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = @kernel_id;
                 SET @kernel_id = (SELECT MIN("Id") FROM @kernel_ids WHERE "Id" > @kernel_id);
             END;
-            IF @kernel_locked <> {ids.Count} {Throw(FenceMissed, "kernel fence: a partition row is missing")}
+            IF @kernel_locked <> {Count(c, ids.Count)} {Throw(FenceMissed, "kernel fence: a partition row is missing")}
             """);
     }
 
@@ -360,36 +472,38 @@ internal sealed class SqlServerCommitDialect : CommitDialect
         {
             // k rows: an update lock on each in ascending Id order first, then one UPDATE.
             LockRows(c, rows);
-            var json = Json(c, "[" + string.Join(",", rows.Select(r => Array([r.Id, r.Epoch, r.Position, r.NewPosition]))) + "]");
-            matched = $"""UPDATE p SET "Position" = f.np FROM OPENJSON({json}) WITH (id int '$[0]', epoch bigint '$[1]', pos bigint '$[2]', np bigint '$[3]') AS f INNER LOOP JOIN "Partitions" AS p ON p."Id" = f.id WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.epoch AND p.\"Position\" = f.pos")}""";
+            matched = $"""UPDATE p SET "Position" = f."vNp" FROM {FenceSet(c, "f", rows, false)} INNER LOOP JOIN "Partitions" AS p ON p."Id" = f."vId" WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""";
         }
         // The fence's count is checked twice: by the server, which stops the batch, and by the client, which reads it back. The
         // FenceIgnoresCount mutation skips both, else the server's check alone would mask it (COMMIT-SQL.md, the pins).
         c.Statement(matched);
-        c.Statement($"DECLARE @kernel_fenced int = @@ROWCOUNT;" + (ignoreCount ? "" : $" IF @kernel_fenced <> {rows.Count} {Throw(FenceMissed, "kernel fence: the partition is no longer held by this owner at this position")}"));
+        c.Statement($"DECLARE @kernel_fenced int = @@ROWCOUNT;" + (ignoreCount ? "" : $" IF @kernel_fenced <> {Count(c, rows.Count)} {Throw(FenceMissed, "kernel fence: the partition is no longer held by this owner at this position")}"));
         c.Statement($"""SELECT @kernel_fenced AS "Matched", {Now} AS "Now" """, Expect.Fence, rows.Count);
     }
 
-    public override void Checked(OwnedCommand c, string dml, int count) => c.Statement($"{dml}; IF @@ROWCOUNT <> {count} {Throw(CountMismatch, "kernel commit: a row count did not match")}");
+    public override void Checked(OwnedCommand c, string dml, int count) => c.Statement($"{dml}; IF @@ROWCOUNT <> {Count(c, count)} {Throw(CountMismatch, "kernel commit: a row count did not match")}");
     public override void Free(OwnedCommand c, string dml) => c.Statement(dml);
 
-    /// <summary>OUTPUT yields the identity values; sorted ascending they are in VALUES order (identity is assigned row by row). Messages has no trigger, so OUTPUT needs no INTO.</summary>
-    public override void InsertMessages(OwnedCommand c, string insert, int count)
+    public override string UpdateJoin(string table, IReadOnlyList<(string Column, string Value)> set, string source, string on) =>
+        $"""UPDATE t SET {Assignments(set)} FROM {source} INNER JOIN "{table}" AS t ON {on}""";
+
+    public override string DeleteJoin(string table, string source, string on) => $"""DELETE t FROM {source} INNER JOIN "{table}" AS t ON {on}""";
+
+    /// <summary>
+    /// INSERT ... SELECT ... ORDER BY assigns identity values in the ORDER BY's order; OUTPUT yields them, sorted ascending
+    /// they are in send order. Messages has no trigger, so OUTPUT needs no INTO.
+    /// </summary>
+    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count)
     {
-        var at = insert.IndexOf(" VALUES ", StringComparison.Ordinal);
-        c.Statement(insert[..at] + " OUTPUT inserted.\"Seq\"" + insert[at..], Expect.Seq, count);
-        c.Statement($"IF @@ROWCOUNT <> {count} {Throw(CountMismatch, "kernel commit: a message insert did not match")}");
+        c.Statement($"""INSERT INTO "Messages" ({columns}) OUTPUT inserted."Seq" SELECT {values} FROM {source} ORDER BY s."ord" """, Expect.Seq, count);
+        c.Statement($"IF @@ROWCOUNT <> {Count(c, count)} {Throw(CountMismatch, "kernel commit: a message insert did not match")}");
     }
 
-    /// <summary>No row-value IN on T-SQL: the key list is a VALUES table the row must exist in.</summary>
-    public override void KeyedMessages(OwnedCommand c, string action, IReadOnlyList<string[]> keys, bool exact, string where = "") =>
-        Checked(c, $"""{action} WHERE "Done" = 0 AND "EventMatch" IS NULL AND EXISTS (SELECT 1 FROM (VALUES {KeyList(keys)}) AS k("Id", "InboxScope"{(exact ? ", \"IssuedWire\"" : "")}) WHERE k."Id" = "Messages"."Id" AND k."InboxScope" = "Messages"."InboxScope"{(exact ? " AND k.\"IssuedWire\" = \"Messages\".\"IssuedWire\"" : "")}){where}""", keys.Count);
+    public override void AliasCheck(OwnedCommand c, string source, int count) =>
+        c.Statement($"""IF (SELECT COUNT(*) FROM {source} INNER JOIN "Instances" AS t ON t."Id" = s."vRow" AND t."Id" = s."vActor") <> {Count(c, count)} {Throw(AliasMismatch, "kernel actor alias mismatch")}""");
 
-    public override void AliasCheck(OwnedCommand c, string rowId, string actor) =>
-        c.Statement($"""IF NOT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {rowId} AND "Id" = {actor}) {Throw(AliasMismatch, "kernel actor alias mismatch")}""");
-
-    public override string SubscribeIfAbsent(string key, string instance, string wait, string partition) =>
-        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT {key}, {instance}, {wait}, {partition} WHERE NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Key" = {key} AND "Instance" = {instance} AND "Wait" = {wait})""";
+    public override string SubscribeIfAbsent(string source) =>
+        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT s."vKey", s."vInstance", s."vWait", s."vPartition" FROM {source} WHERE NOT EXISTS (SELECT 1 FROM "Subscriptions" AS x WHERE x."Key" = s."vKey" AND x."Instance" = s."vInstance" AND x."Wait" = s."vWait")""";
 
     public override async Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken)
     {

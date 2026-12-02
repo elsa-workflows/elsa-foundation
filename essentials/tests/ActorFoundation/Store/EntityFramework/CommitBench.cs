@@ -1,0 +1,77 @@
+using System.Data.Common;
+using System.Diagnostics;
+using Kernel.Durable;
+using Kernel.Runtime;
+using Kernel.Sim;
+using Kernel.Store.Conformance;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace Kernel.Ef.Conformance;
+
+/// <summary>
+/// Client cost of the owned commit at a batch size: rounds of <c>--batch N</c> ten-activity Balanced workflows started
+/// together on one partition and drained, so each flush commits up to N turns. Prints, per owned commit, the CPU time of
+/// this process (the client: the database runs elsewhere), the wall time, the owned commands, and their parameters and
+/// text length. <c>--rounds R</c> measured rounds after <c>--warmup W</c>.
+/// </summary>
+internal static class CommitBench
+{
+    public static async Task<int> RunAsync(EfProvider provider, string[] options)
+    {
+        int Option(string name, int fallback)
+        {
+            var at = Array.IndexOf(options, name);
+            return at >= 0 && at + 1 < options.Length ? int.Parse(options[at + 1], System.Globalization.CultureInfo.InvariantCulture) : fallback;
+        }
+        var (batch, rounds, warmup) = (Option("--batch", 32), Option("--rounds", 40), Option("--warmup", 10));
+        var commands = new Commands();
+        await using var provided = await provider.CreateAsync(8, new StoreSetup(), [commands]);
+        var owner = new Worker("owner", 0, provided.Store, new WorkflowInstance(Stress.Models()),
+            new WorkerOptions { Lease = TimeSpan.FromHours(1), Partitions = 8, MaxBatch = batch });
+        await new DurableHost([owner]).ActivateAsync(owner.Partition);
+        await owner.PollAsync();
+        var n = 0;
+        async Task Round()
+        {
+            for (var i = 0; i < batch; i++)
+                owner.Post(new Message($"m{++n}", InstanceRef.In(0, $"w{n}"), Kinds.Start, Start: Sequence.Spec(10, Sequence.Balanced)), fresh: true);
+            await Cost.Drain(owner, poll: false);
+        }
+        for (var i = 0; i < warmup; i++) await Round();
+        commands.Reset();
+        var process = Process.GetCurrentProcess();
+        var cpu = process.TotalProcessorTime;
+        var clock = Stopwatch.StartNew();
+        for (var i = 0; i < rounds; i++) await Round();
+        clock.Stop();
+        process.Refresh();
+        var used = process.TotalProcessorTime - cpu;
+        var (count, parameters, text) = commands.Read();
+        var commits = provided.Store is Kernel.EntityFramework.EfStore ? count : 0;
+        Console.WriteLine($"{provider.Name}: batch {batch}, {rounds} rounds ({rounds * batch} workflows): {count} owned commands, " +
+            $"{(double)parameters / Math.Max(1, count):F0} parameters and {(double)text / Math.Max(1, count) / 1024:F1} KiB of text per command; " +
+            $"client CPU {used.TotalMilliseconds / Math.Max(1, commits):F2} ms and wall {clock.Elapsed.TotalMilliseconds / Math.Max(1, commits):F2} ms per command; " +
+            $"client CPU {used.TotalMilliseconds / (rounds * batch):F3} ms per workflow");
+        return 0;
+    }
+
+    private sealed class Commands : DbCommandInterceptor
+    {
+        private long _count, _parameters, _text;
+
+        public void Reset() { Interlocked.Exchange(ref _count, 0); Interlocked.Exchange(ref _parameters, 0); Interlocked.Exchange(ref _text, 0); }
+        public (long Count, long Parameters, long Text) Read() => (Interlocked.Read(ref _count), Interlocked.Read(ref _parameters), Interlocked.Read(ref _text));
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("/* kernel owned commit */", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _count);
+                Interlocked.Add(ref _parameters, command.Parameters.Count);
+                Interlocked.Add(ref _text, command.CommandText.Length);
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+}
