@@ -134,9 +134,7 @@ internal sealed class HeldRootRequests : IReplyTransport
                     !Enum.IsDefined(start.Spec.History) || !FoundationMetadataLimits.IsOutsideMessageId(id))
                     return new(null, null, Error: "missing");
                 // The start keeps its birth labels (#6350): a published route's birth records its executable.
-                string? labels;
-                try { labels = StartLabels.Encode(start.Spec.Labels); }
-                catch (ArgumentException) { return new(null, null, Error: "missing"); }
+                if (!StartLabels.TryEncode(start.Spec.Labels, out var labels)) return new(null, null, Error: "missing");
                 spec = new(start.Spec.Type, start.Spec.TypeData, start.Spec.Input, History: (History)start.Spec.History, Labels: labels);
                 break;
             default:

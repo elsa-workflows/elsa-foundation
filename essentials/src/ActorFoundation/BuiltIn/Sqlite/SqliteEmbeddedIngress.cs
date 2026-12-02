@@ -178,13 +178,14 @@ public static partial class SqliteEmbeddedHosting
                     !Enum.IsDefined(spec.History))
                     throw new NotSupportedException("SQLite starts durable roots of its configured actor type.");
                 if (!FoundationMetadataLimits.IsOutsideMessageId(id)) return new(Contract.AdmissionOutcome.Refused);
+                if (!StartLabels.TryEncode(spec.Labels, out var sqliteLabels)) return new(Contract.AdmissionOutcome.Refused);
                 try
                 {
                     return await admission.StartAsync(scope.Tenant, id, new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History,
-                            Labels: StartLabels.Encode(spec.Labels)),
+                            Labels: sqliteLabels),
                         options?.DueAt, options?.KeepFor, cancellationToken);
                 }
-                catch (Exception error) when (error is MetadataLimitExceeded or ArgumentException)
+                catch (MetadataLimitExceeded)
                 {
                     return new(Contract.AdmissionOutcome.Refused);
                 }

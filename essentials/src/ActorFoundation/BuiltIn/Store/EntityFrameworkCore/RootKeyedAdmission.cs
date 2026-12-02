@@ -135,9 +135,8 @@ internal static class RootKeyedAdmission
         StartSpec? start = null;
         if (target.Spec is { } publicStart)
         {
-            if (publicStart.Type != actorType || publicStart.Ephemeral) return null;
-            start = new(publicStart.Type, publicStart.TypeData, publicStart.Input, History: (History)publicStart.History,
-                Labels: StartLabels.Encode(publicStart.Labels));
+            if (publicStart.Type != actorType || publicStart.Ephemeral || !StartLabels.TryEncode(publicStart.Labels, out var labels)) return null;
+            start = new(publicStart.Type, publicStart.TypeData, publicStart.Input, History: (History)publicStart.History, Labels: labels);
         }
         if (string.IsNullOrEmpty(target.CallerKey) || string.IsNullOrEmpty(id) ||
             !FoundationKeyAdmission.FitsRequest(target.CallerKey, id, kind, payload, start) ||

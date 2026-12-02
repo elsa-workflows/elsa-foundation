@@ -23,6 +23,13 @@ internal static class StartLabels
         return DurableKeyJson.Write(labels.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray());
     }
 
+    /// <summary>Encodes <paramref name="labels"/>, or answers false when they exceed the label limits.</summary>
+    internal static bool TryEncode(IReadOnlyDictionary<string, string>? labels, out string? encoded)
+    {
+        try { encoded = Encode(labels); return true; }
+        catch (ArgumentException) { encoded = null; return false; }
+    }
+
     internal static FrozenDictionary<string, string> Decode(string? labels) => labels is null
         ? FrozenDictionary<string, string>.Empty
         : DurableKeyJson.Read<KeyValuePair<string, string>[]>(labels).ToFrozenDictionary(StringComparer.Ordinal);

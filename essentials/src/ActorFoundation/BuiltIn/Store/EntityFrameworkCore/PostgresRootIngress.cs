@@ -41,10 +41,11 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
                 throw new NotSupportedException("The preview starts durable roots of its configured actor type.");
             if (!FoundationMetadataLimits.IsOutsideMessageId(id))
                 return new(Contract.AdmissionOutcome.Refused);
+            if (!StartLabels.TryEncode(spec.Labels, out var labels)) return new(Contract.AdmissionOutcome.Refused);
             try
             {
                 var accepted = await admission.AdmitAsync(scope.Tenant, id,
-                    new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: StartLabels.Encode(spec.Labels)),
+                    new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: labels),
                     options?.DueAt, options?.KeepFor, cancellationToken);
                 return new(accepted.Duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted,
                     new Contract.ActorRef(accepted.Reference));
