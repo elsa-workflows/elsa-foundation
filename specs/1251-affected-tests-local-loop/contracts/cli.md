@@ -27,7 +27,7 @@ Exit codes:
 - `0`: every selected project passed, or nothing is selected.
 - `1`: a test, the build or a timeout failed, a project ran fewer tests than it lists, or an affected test project is missing from the manifest.
 - `130`: the run was interrupted; its build or test was stopped.
-- `2`: the run was refused (no base, "everything" without `--all`, stale lock files).
+- `2`: the run was refused (no base, "everything" without `--all`, stale lock files, a results directory that is not empty).
 
 `tools/ci/test-tiers.json` gains an optional `localRun` object: `projectTimeoutMinutes` (the default for every project) and `projectTimeouts` (minutes per project path).
 

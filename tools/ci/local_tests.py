@@ -337,8 +337,10 @@ def process_alive(pid: int) -> bool:
 class Slot:
     """One of `limit` machine-wide leases of a kind ("build", "test"): a lock file its holder keeps touching.
 
-    A lease is stale when its process is gone or it has not been touched for STALE_SECONDS; the next taker removes it.
-    Two takers can both remove one stale lease; each then checks that the file it created still carries its token.
+    A lease is stale when its runner is gone or has not touched it for STALE_SECONDS, unless the build or test it
+    recorded is still running; that exception ends BUILD_TIMEOUT_SECONDS after the last touch, so a reused process id
+    cannot hold a slot for ever. The next taker moves a stale lease aside and looks at it again before removing it.
+    Two takers can still both replace one stale lease; each then checks that the file it created carries its token.
     """
 
     def __init__(self, kind: str, limit: int, directory: str | None = None, worktree: str | None = None,
@@ -362,7 +364,7 @@ class Slot:
         """Record the build or test process this lease runs. While that process lives the lease is not stale, even
         when its runner was killed: the machine is still busy with it."""
         self.child = pid
-        if self.path:
+        if self.path and (self._read(self.path) or {}).get("token") == self.token:  # never write over another's lease
             try:
                 self._write()
             except OSError:
@@ -383,26 +385,24 @@ class Slot:
         holder = self._read(path)
         if holder is None:
             return age > 5  # empty or half-written: give its creator a moment
-        if process_alive(int(holder.get("child") or 0)):
+        if age <= BUILD_TIMEOUT_SECONDS and process_alive(int(holder.get("child") or 0)):
             return False  # its runner may be gone, but the build or test it started still occupies the machine
         return age > STALE_SECONDS or not process_alive(int(holder.get("pid", 0)))
 
     def _reclaim(self, path: str) -> None:
-        """Remove a stale lease. The file is moved aside first and looked at again: when another taker replaced the
-        stale lease with its own in the meantime, that live lease is put back."""
-        seen = self._read(path)
+        """Remove a stale lease. The file is moved aside first and judged again there: when another taker replaced the
+        stale lease with its own in the meantime, the moved file is a live lease and is put back."""
         aside = f"{path}.{self.token}"
         try:
             os.rename(path, aside)
         except OSError:
             return
-        moved = self._read(aside)
-        if seen is not None and moved is not None and moved.get("token") != seen.get("token"):
+        if not self._stale(aside):
             try:
                 os.rename(aside, path)
                 return
             except OSError:
-                pass
+                pass  # a third taker created the path meanwhile; the moved holder finds its token gone
         try:
             os.remove(aside)
         except OSError:
@@ -457,15 +457,19 @@ class Slot:
             try:
                 os.utime(self.path)
             except OSError:
-                return
+                continue  # moved aside for a moment by a taker judging it; the next beat touches it again
 
     def release(self) -> None:
         self._stop.set()
         if self.path and (self._read(self.path) or {}).get("token") == self.token:
-            try:
-                os.remove(self.path)
-            except OSError:
-                pass
+            for _ in range(10):  # Windows refuses while a waiter has the file open to read it
+                try:
+                    os.remove(self.path)
+                    break
+                except FileNotFoundError:
+                    break
+                except OSError:
+                    time.sleep(0.2)
         self.path = None
 
     def __enter__(self) -> "Slot":
@@ -764,7 +768,9 @@ def run(args: argparse.Namespace) -> int:
     if selection.everything and not args.all and not args.update_locks:
         raise Refused("These changes select every test project. Pass --all to run them all here, "
                       "or leave the full run to CI (`gh workflow run ci.yml --ref <branch>`).")
-    if not selection.run:
+    # The locked restore runs whenever a server project is affected, also when no test project is left to run here.
+    restore_needed = decision.everything or bool(decision.affected & graph.solution)
+    if not selection.run and not restore_needed:
         print("\n" + summary_markdown(base, merge_base, paths, selection, [], 0, time.time() - started))
         return 1 if selection.untiered else 0
 
@@ -787,7 +793,7 @@ def run(args: argparse.Namespace) -> int:
     # The locked restore covers every affected project, also the ones this run leaves out (the integration tier,
     # --only): a stale lock file there would otherwise wait for CI.
     restore_targets = []
-    if projects or args.update_locks:
+    if restore_needed or projects:
         if decision.everything:
             restore_targets = [SOLUTION]
         else:
@@ -840,6 +846,9 @@ def run(args: argparse.Namespace) -> int:
             if os.path.exists(path):
                 os.remove(path)
     build_seconds = time.time() - build_started
+    if not selection.run:
+        print("\n" + summary_markdown(base, merge_base, paths, selection, [], build_seconds, time.time() - started))
+        return 1 if selection.untiered else 0
 
     quarantine = {entry["test"] for entry in manifest.get("quarantine", [])}
     outcomes = []
@@ -1014,6 +1023,22 @@ def self_test() -> int:
         check("a lease records the process it runs", second.holders()[0]["child"] == os.getpid())
         first.release()
         check("reclaiming leaves no file behind", not os.listdir(directory))
+        running = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        with open(os.path.join(directory, "build-0.lock"), "w", encoding="utf-8") as handle:
+            json.dump({"pid": finished.pid, "child": running.pid, "token": "reused", "worktree": "w-old", "started": "00:00:00"}, handle)
+        ancient = time.time() - BUILD_TIMEOUT_SECONDS - 60
+        os.utime(os.path.join(directory, "build-0.lock"), (ancient, ancient))
+        check("a recorded process id that is alive long after the last touch does not hold the slot", first.try_acquire())
+        running.kill()
+        running.wait()
+        intruder = Slot("build", 1, directory, "w-x", messages.append)
+        intruder.path, intruder.started = first.path, "00:00:00"
+        intruder.track(123)
+        check("a lease is never written over by a slot that does not hold it", second.holders()[0]["token"] == first.token)
+        intruder.path = None
+        first._reclaim(first.path)
+        check("a live lease moved aside by a taker is put back", second.holders() and second.holders()[0]["token"] == first.token)
+        first.release()
         two = [Slot("test", 2, directory, f"w-{n}", messages.append) for n in range(3)]
         check("two test slots admit two takers and no third", two[0].try_acquire() and two[1].try_acquire() and not two[2].try_acquire())
         for slot in two:
