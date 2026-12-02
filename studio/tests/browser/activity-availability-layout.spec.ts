@@ -223,6 +223,16 @@ for (const width of [360, 390]) {
   });
 }
 
+for (const [width, height] of [[360, 640], [390, 844], [768, 1024]] as const) {
+  test(`keeps a long list in a box the page shows whole, scrolling on its own, at ${width}×${height}`, async ({ page }) => {
+    await open(page, "light", width, height);
+    const list = page.locator(".availability-activity-list");
+    await list.scrollIntoViewIfNeeded();
+    expect(await list.evaluate(inView), "The whole list box fits the page's scroll area").toBe(true);
+    expect(await list.evaluate(element => element.scrollHeight > element.clientHeight), "The long list scrolls inside its box").toBe(true);
+  });
+}
+
 test("leaves the list where it is when focus reaches a stuck category header after details were open", async ({ page }) => {
   await open(page, "light", 1440, 800);
   await page.locator(".availability-activity-row").filter({ hasText: "Fixture activity 006" }).locator(".availability-activity-open").click();

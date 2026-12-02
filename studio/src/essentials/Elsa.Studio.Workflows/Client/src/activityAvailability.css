@@ -657,9 +657,11 @@
     flex-direction: column;
   }
 
+  /* Under half the screen, so the whole list box fits the page's scroll area below Studio's top bar, the page header and
+     an open bottom panel on a portrait phone. */
   .availability-activity-list {
     flex: 0 0 auto;
-    max-height: min(65dvh, 560px);
+    max-height: min(40dvh, 480px);
   }
 
   .availability-details {

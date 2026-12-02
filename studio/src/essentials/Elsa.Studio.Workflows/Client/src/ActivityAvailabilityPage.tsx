@@ -94,9 +94,11 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
     list.style.scrollPaddingTop = `${header?.offsetHeight ?? 0}px`;
     row.scrollIntoView?.({ block: "nearest" });
     list.style.scrollPaddingTop = "";
-    // Stacked at narrow width, the details open below the list: bring them into view, title and reason first.
+    // Stacked at narrow width, the details open below the list: bring their title and reason into view, scrolling no further
+    // than that, so the selected row stays in view where the page allows.
     const details = list.parentElement?.querySelector<HTMLElement>(":scope > .availability-details");
-    if (details && details.getBoundingClientRect().top >= list.getBoundingClientRect().bottom - 1) details.scrollIntoView?.({ block: "nearest" });
+    if (details && details.getBoundingClientRect().top >= list.getBoundingClientRect().bottom - 1)
+      details.querySelector(".availability-details-status")?.scrollIntoView?.({ block: "nearest" });
   }, [selectedRowId]);
 
   // Reseed the editable draft whenever the persisted settings change (initial load + after save).
