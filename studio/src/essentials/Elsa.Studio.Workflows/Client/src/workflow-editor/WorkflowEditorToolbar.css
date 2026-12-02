@@ -243,7 +243,7 @@
 }
 
 /* Wide: one row, where the status keeps room for a short message and the title truncates first. */
-@container wf-workflow-editor (min-width: 1101px) {
+@container wf-workflow-editor (min-width: 1040px) {
   .wf-workflow-toolbar.wf-editor-top {
     grid-template-columns: fit-content(40%) minmax(9rem, 1fr) max-content;
     grid-template-areas: "identity status actions";

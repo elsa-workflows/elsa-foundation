@@ -1,9 +1,12 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
-// #6391: the workflow toolbar lays out by the width of its editor. At every width the status reads in full, the action
-// group stays inside the toolbar, and the title keeps room to be recognised. The fixture has no shell sidebar, so the
-// editor is as wide as the viewport.
-const widths = [1600, 1280, 1150, 1101, 1100, 1024, 900, 768, 700, 660, 659, 640, 620, 600, 480, 390, 360];
+// #6391: the workflow toolbar lays out by the width of its editor, not of the window. At every width a short status
+// reads in full, the action group stays inside the toolbar, the title keeps room to be recognised, and the layout is
+// the one the editor's width calls for: one row from 1040px, the title and status sharing a row above the actions from
+// 660px, and a stack below that. In this fixture the editor is as wide as the window unless a case narrows it, the way
+// Studio's sidebar does.
+const widths = [1600, 1280, 1150, 1100, 1040, 1039, 1024, 900, 768, 700, 660, 659, 640, 620, 600, 480, 390, 360];
+const narrowedEditors = [{ window: 1400, editor: 880 }, { window: 1400, editor: 600 }];
 const warning = "Can't paste activities from another workflow yet.";
 
 test.use({ trace: "retain-on-failure" });
@@ -14,27 +17,51 @@ async function box(locator: Locator) {
   return bounds!;
 }
 
-async function expectToolbarFits(page: Page, info: TestInfo, width: number, status: string, name: string) {
+const middle = (bounds: { y: number; height: number }) => bounds.y + bounds.height / 2;
+
+async function expectLayout(page: Page, label: string, attention: boolean) {
+  const toolbar = page.locator(".wf-workflow-toolbar");
+  const editor = await box(page.locator(".wf-editor").filter({ has: toolbar }));
+  const identity = await box(toolbar.locator(".wf-editor-identity"));
+  const status = await box(toolbar.locator(".wf-editor-save-status"));
+  const actions = await box(toolbar.locator(".wf-editor-actions"));
+  const below = (upper: { y: number; height: number }, lower: { y: number }) => lower.y >= upper.y + upper.height - 0.5;
+  if (editor.width >= 1040) {
+    expect(Math.abs(middle(actions) - middle(identity)), `${label}: one row for the title and actions`).toBeLessThan(2);
+    if (attention) expect(below(actions, status), `${label}: the warning has a row of its own`).toBe(true);
+    else expect(Math.abs(middle(status) - middle(identity)), `${label}: the status shares the row`).toBeLessThan(2);
+  } else if (editor.width >= 660) {
+    expect(below(identity, actions), `${label}: the actions have a row of their own`).toBe(true);
+    if (attention) expect(below(actions, status), `${label}: the warning has a row of its own`).toBe(true);
+    else expect(Math.abs(middle(status) - middle(identity)), `${label}: the status shares the title's row`).toBeLessThan(2);
+  } else {
+    expect(below(identity, status) && below(status, actions), `${label}: title, status and actions stack`).toBe(true);
+  }
+}
+
+async function expectToolbarFits(page: Page, info: TestInfo, label: string, status: string, name: string) {
   const toolbar = page.locator(".wf-workflow-toolbar");
   const statusText = toolbar.locator(".wf-editor-save-status > span");
   await expect(statusText).toHaveText(status);
   await expect.poll(() => statusText.evaluate(text => text.scrollWidth <= text.clientWidth),
-    { message: `"${status}" is not truncated at ${width}px` }).toBe(true);
+    { message: `"${status}" is not truncated at ${label}` }).toBe(true);
 
   const bar = await box(toolbar);
   const actions = await box(toolbar.locator(".wf-editor-actions"));
-  expect(actions.x, `actions start inside the toolbar at ${width}px`).toBeGreaterThanOrEqual(bar.x - 0.5);
-  expect(actions.x + actions.width, `actions end inside the toolbar at ${width}px`).toBeLessThanOrEqual(bar.x + bar.width + 0.5);
+  expect(actions.x, `actions start inside the toolbar at ${label}`).toBeGreaterThanOrEqual(bar.x - 0.5);
+  expect(actions.x + actions.width, `actions end inside the toolbar at ${label}`).toBeLessThanOrEqual(bar.x + bar.width + 0.5);
   await expect(page.getByRole("button", { name: "More workflow actions", exact: true })).toBeInViewport({ ratio: 1 });
 
   // The title's column keeps room for the Draft chip and the start of the name. (In Studio the breadcrumbs move to the
   // shell header; this fixture renders them in the same column, so the column is measured, not the name.)
   const identity = await box(toolbar.locator(".wf-editor-identity"));
-  expect(identity.width, `the title keeps room at ${width}px`).toBeGreaterThanOrEqual(Math.min(140, width / 3));
+  expect(identity.width, `the title keeps room at ${label}`).toBeGreaterThanOrEqual(Math.min(140, bar.width / 3));
 
-  const capture = info.outputPath(`${name}-${width}.png`);
+  await expectLayout(page, label, name === "warning");
+
+  const capture = info.outputPath(`${name}-${label}.png`);
   await toolbar.screenshot({ path: capture });
-  await info.attach(`${name}-${width}.png`, { path: capture, contentType: "image/png" });
+  await info.attach(`${name}-${label}.png`, { path: capture, contentType: "image/png" });
 }
 
 async function canvasShortcut(page: Page, key: "d" | "v") {
@@ -45,25 +72,40 @@ async function canvasShortcut(page: Page, key: "d" | "v") {
   }, key);
 }
 
+async function checkBothStatuses(page: Page, info: TestInfo, window: number, label: string, editor?: number) {
+  // A copy recorded in another workflow, so a paste here is refused with a warning. Both stores are seeded: the
+  // record moved from sessionStorage to localStorage with #6382.
+  await page.addInitScript(() => {
+    const origin = JSON.stringify({ resourceKind: "workflow", definitionId: "another-workflow", count: 2 });
+    sessionStorage.setItem("elsa.studio.activityClipboard.copyOrigin", origin);
+    localStorage.setItem("elsa.studio.activityClipboard.copyOrigin", origin);
+  });
+  await page.setViewportSize({ width: window, height: 900 });
+  await page.goto("/?mode=activity-duplicate-editor&theme=light");
+  if (editor) await page.addStyleTag({ content: `.activity-duplicate-editor .wf-editor { width: ${editor}px; }` });
+  const node = page.locator(".wf-canvas .react-flow__node[data-id='write-one']");
+  await expect(node).toBeVisible({ timeout: 15_000 });
+
+  await canvasShortcut(page, "v");
+  await expect(page.locator(".wf-workflow-toolbar .wf-editor-save-status")).toHaveAttribute("data-attention", "true");
+  await expectToolbarFits(page, info, label, warning, "warning");
+
+  await node.focus();
+  await page.keyboard.press("Enter");
+  await expect(node).toHaveAttribute("aria-pressed", "true");
+  await canvasShortcut(page, "d");
+  await expect(page.locator(".wf-workflow-toolbar .wf-editor-save-status")).not.toHaveAttribute("data-attention", "true");
+  await expectToolbarFits(page, info, label, "Duplicated 1 activity.", "quiet");
+}
+
 for (const width of widths) {
   test(`the workflow toolbar fits its status and actions at ${width}px`, async ({ page }, info) => {
-    // A copy recorded in another workflow of this tab, so a paste here is refused with a warning.
-    await page.addInitScript(() => sessionStorage.setItem("elsa.studio.activityClipboard.copyOrigin",
-      JSON.stringify({ resourceKind: "workflow", definitionId: "another-workflow", count: 2 })));
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/?mode=activity-duplicate-editor&theme=light");
-    const node = page.locator(".wf-canvas .react-flow__node[data-id='write-one']");
-    await expect(node).toBeVisible({ timeout: 15_000 });
+    await checkBothStatuses(page, info, width, `${width}px`);
+  });
+}
 
-    await canvasShortcut(page, "v");
-    await expect(page.locator(".wf-workflow-toolbar .wf-editor-save-status")).toHaveAttribute("data-attention", "true");
-    await expectToolbarFits(page, info, width, warning, "warning");
-
-    await node.focus();
-    await page.keyboard.press("Enter");
-    await expect(node).toHaveAttribute("aria-pressed", "true");
-    await canvasShortcut(page, "d");
-    await expect(page.locator(".wf-workflow-toolbar .wf-editor-save-status")).not.toHaveAttribute("data-attention", "true");
-    await expectToolbarFits(page, info, width, "Duplicated 1 activity.", "quiet");
+for (const { window, editor } of narrowedEditors) {
+  test(`the workflow toolbar follows a ${editor}px editor in a ${window}px window`, async ({ page }, info) => {
+    await checkBothStatuses(page, info, window, `${editor}px-in-${window}px`, editor);
   });
 }
