@@ -175,6 +175,46 @@ internal static class Elsa3TypedValues
         expression.TryGetProperty("value", out var literal) &&
         literal.ValueKind == JsonValueKind.Null;
 
+    /// <summary>
+    /// Whether the property is a literal with no value at all, <c>{ expression: { type: "Literal" } }</c>, whose memory
+    /// reference, if it has one, is the input's own slot on <paramref name="activity"/> (#6320). Elsa 3 read such a
+    /// literal as null and gave every input a slot <c>&lt;activity id&gt;:input-…</c> to keep its evaluated value in, so
+    /// the reference names no variable and no other activity's result. A reference to anything else is not this shape.
+    /// </summary>
+    public static bool IsUnsetLiteral(JsonElement value, Elsa3.Models.Elsa3Activity activity)
+    {
+        if (value.ValueKind != JsonValueKind.Object ||
+            !value.TryGetProperty("expression", out var expression) ||
+            expression.ValueKind != JsonValueKind.Object ||
+            !expression.TryGetProperty("type", out var type) ||
+            type.ValueKind != JsonValueKind.String ||
+            !string.Equals(type.GetString(), Literal, StringComparison.OrdinalIgnoreCase) ||
+            expression.TryGetProperty("value", out _))
+            return false;
+        // A reference without an id names nothing, as no reference does.
+        if (!value.TryGetProperty("memoryReference", out var reference) || reference.ValueKind != JsonValueKind.Object ||
+            !reference.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String ||
+            id.GetString() is not { } slot || string.IsNullOrWhiteSpace(slot))
+            return true;
+        return new[] { activity.Id, activity.NodeId }.Any(owner =>
+            !string.IsNullOrWhiteSpace(owner) && slot.StartsWith($"{owner}:input-", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// An unset literal (<see cref="IsUnsetLiteral"/>) without its memory reference. With a declared type it becomes a
+    /// literal holding null, which is what Elsa 3 ran. Without one Elsa 3 read no input at all, so the value stays
+    /// value-less and converts as that shape does with no reference.
+    /// </summary>
+    public static JsonElement AsUnset(JsonElement value)
+    {
+        var literal = new JsonObject();
+        var typed = value.TryGetProperty("typeName", out var typeName) && typeName.ValueKind == JsonValueKind.String;
+        if (typed)
+            literal["typeName"] = typeName.GetString();
+        literal["expression"] = typed ? new JsonObject { ["type"] = Literal, ["value"] = null } : new JsonObject { ["type"] = Literal };
+        return JsonSerializer.SerializeToElement(literal, JsonBaseline.Options);
+    }
+
     /// <summary>A typed value bound to an expression of <paramref name="expressionType"/>.</summary>
     public static JsonElement CreateExpression(string typeAlias, string expressionType, string expression) =>
         JsonSerializer.SerializeToElement(new JsonObject
