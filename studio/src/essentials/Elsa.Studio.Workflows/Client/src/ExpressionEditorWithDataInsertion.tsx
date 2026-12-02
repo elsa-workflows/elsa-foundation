@@ -127,6 +127,18 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
     window.addEventListener(authSessionEndedEvent, revoked);
     return () => window.removeEventListener(authSessionEndedEvent, revoked);
   }, [close]);
+  // The popover counts a press inside its anchor as inside. The compact editor anchor holds the source line, so a press
+  // there closes the chooser here, as any press outside it does. A later pick then never lands at a caret the author moved.
+  useEffect(() => {
+    if (!open && !scopeOpen) return;
+    const pressed = (event: PointerEvent) => {
+      const editor = chooserAnchor.current, target = event.target as Node | null;
+      if (!target || !editor || editor === trigger.current || !editor.contains(target) || trigger.current?.contains(target)) return;
+      close(open ? "opener" : "none");
+    };
+    globalThis.document.addEventListener("pointerdown", pressed);
+    return () => globalThis.document.removeEventListener("pointerdown", pressed);
+  }, [chooserAnchor, close, open, scopeOpen]);
 
   const begin = () => {
     if (!canInsert) return;

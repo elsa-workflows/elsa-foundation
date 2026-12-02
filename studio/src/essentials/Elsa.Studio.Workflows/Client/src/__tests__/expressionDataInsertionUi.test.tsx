@@ -243,8 +243,10 @@ it("with member reads off, keeps a stored request-path parameter and its member 
   expect(after.options).toEqual({ keep: true });
 });
 it("places the chooser above or below the compact source line, never over it (#6387)", async () => {
-  // jsdom has no layout. Only these three boxes are given: the compact editor, its Insert data row button and the chooser.
-  // The compact editor ends 96px above the viewport's bottom (768px), so the chooser has to open upward.
+  // An exception to this file's rule of supplying only missing DOM APIs: jsdom lays nothing out, so this test gives
+  // geometry, and only geometry, to three boxes: the compact editor, its Insert data button and the chooser. Editor,
+  // history and popover behaviour stay real. The compact editor ends 96px above the viewport's bottom (768px), so the
+  // chooser has to open upward.
   const original = HTMLElement.prototype.getBoundingClientRect;
   const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.classList.contains("studio-code-editor-compact")) return new DOMRect(16, 600, 300, 72);
@@ -261,4 +263,11 @@ it("places the chooser above or below the compact source line, never over it (#6
   } finally {
     bounds.mockRestore();
   }
+});
+it("closes the chooser when the author presses into the compact source line, as a press outside it does", async () => {
+  await open();
+  const press = typeof PointerEvent === "function" ? new PointerEvent("pointerdown", { bubbles: true }) : new MouseEvent("pointerdown", { bubbles: true });
+  flushSync(() => content().dispatchEvent(press));
+  await vi.waitFor(() => expect(document.querySelector("[role='dialog']")).toBeNull());
+  expect(stored()).toBe("0"); expect(changes).toBe(0);
 });
