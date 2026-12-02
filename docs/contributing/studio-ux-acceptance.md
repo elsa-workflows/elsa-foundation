@@ -4,11 +4,12 @@ A visible feature is complete when its user journey and rendered experience have
 
 ## Before implementation
 
-Put a short acceptance record in the issue or spec:
+Put a short acceptance record in the issue or spec. Design for the user’s job rather than reproducing the domain schema, API endpoints, CRUD operations or feature boundaries as screens:
 
-- **User goal:** what a person is trying to accomplish, including the starting point and successful outcome.
+- **User goal:** who is using the feature, what they are trying to accomplish, their starting context and observable successful outcome.
+- **Task journey:** the shortest coherent path through decisions and actions; identify the primary action, decision-critical information, what must remain visible, and which details belong behind progressive disclosure. Choose the interaction pattern from the task, not an assumed preference for tabs, wizards, cards or tables. Avoid combining unrelated tasks in one form or requiring users to understand backend relationships. Preserve technical precision and advanced controls where needed. Sketch meaningful new or redesigned interactions and seek owner review for consequential product choices under the existing process. Do not change domain contracts merely to fit a screen.
 - **Reference:** an existing good screen or shared component. Use Workflow Definitions or Connections for collection structure; link [module UI guidance](../../studio/docs/module-ui.md) for the shared controls. Prefer those components over new local styling.
-- **Observable states:** the normal path and the states the change introduces or can break. Consider empty/populated, no matches, validation/recovery, denied/read-only, loading and narrow layouts. Name exclusions with a reason; do not silently omit them.
+- **Observable states:** the normal path and the states the change introduces or can break. Consider empty/populated, no matches, validation/recovery, denied/read-only, loading, cancellation, draft/selection preservation and narrow layouts. Keep consequential actions explicit. Name exclusions with a reason; do not silently omit them.
 - **Coverage:** the smallest journeys that can disprove those expectations. New create/edit flows earn persistence, cancellation/focus and keyboard checks. A small icon correction earns rendered composition and an accessible name check; it does not require every permutation of the entire app.
 
 Acceptance criteria describe outcomes such as “Create returns to the updated list with focus restored,” rather than “the component renders.”
@@ -41,7 +42,7 @@ The existing required **Build & test** aggregates selected Studio frontend, isol
 
 The existing acceptance/spec reviewer also owns this lens for a UI change. Give that reviewer the user goal, reference screen, acceptance record, exact head, running owned app where available, and downloadable source-run evidence. Have them inspect the complete affected experience, not only changed lines. They must open the screenshots; DOM assertions and an author's screenshots summary are insufficient.
 
-Inspect hierarchy, spacing, alignment, borders, labels, redundant information, primary/secondary actions, focus, keyboard operation and recovery. Compare empty and populated states with the reference. Check that create/edit/list transitions are coherent and that saved values survive reopening. Inspect narrow and theme captures for changed surfaces. Test additional risky interactions in the running app where the recorded proof does not answer the acceptance criteria. Log a specific state and visible/user-facing consequence for each finding.
+Inspect whether the journey actually achieves the stated user goal, whether the interaction is organized around tasks rather than backend objects, and whether the necessary information and primary action are clear at each decision. Inspect hierarchy, spacing, alignment, borders, labels, redundant information, primary/secondary actions, focus, keyboard operation and recovery. Compare empty and populated states with the reference. Check that create/edit/list transitions are coherent and that saved values survive reopening. Inspect narrow and theme captures for changed surfaces. Test additional risky interactions in the running app where the recorded proof does not answer the acceptance criteria. Log a specific state and visible/user-facing consequence for each finding.
 
 The review receipt, in the existing PR evidence/review comment, contains:
 
