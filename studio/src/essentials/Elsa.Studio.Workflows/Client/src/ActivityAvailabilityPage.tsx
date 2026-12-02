@@ -316,7 +316,8 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
                                 <strong>{activityName}</strong>
                                 {activityTypeLabel && <code title={entry.activityTypeKey ?? undefined}>{activityTypeLabel}</code>}
                               </span>
-                              {activityDescription && <span className="availability-activity-description" title={activityDescription}>{activityDescription}</span>}
+                              {activityDescription && <span className={`availability-activity-description${entry.description?.trim() ? "" : " availability-activity-reason"}`}
+                                title={activityDescription}>{activityDescription}</span>}
                             </span>
                           </StudioButton>
                           {state !== "Available" && (

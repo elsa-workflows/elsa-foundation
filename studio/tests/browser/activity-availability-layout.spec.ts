@@ -69,26 +69,47 @@ for (const width of [1280, 390]) {
   });
 }
 
-// A row says why an activity is unavailable at phone width, and the page never scrolls sideways (#6407).
-for (const width of [360, 390]) {
+// A row says why an activity is unavailable however narrow its list, and the page never scrolls sideways (#6407).
+const blocked = [
+  ["Wait For Approval", "This activity waits before it finishes, which this host does not run for installed activities yet."],
+  ["Send Approval Reminder Email", "This activity takes child activities (a structure input), which this host does not run for installed activities yet."]
+] as const;
+
+async function expectWholeRows(page: Page) {
+  const list = (await page.locator(".availability-activity-list").boundingBox())!;
+  for (const [name, reason] of blocked) {
+    const row = page.locator(".availability-activity-row").filter({ hasText: name });
+    await expect(row.locator(".availability-activity-description")).toHaveText(reason);
+    for (const part of [row.locator(".availability-activity-title-line strong"), row.locator(".availability-activity-title-line code"), row.locator(".availability-activity-description")]) {
+      const clipped = await part.evaluate(element => ({ x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight }));
+      expect(clipped, `${name}: shown whole, not clipped or cut short`).toEqual({ x: 0, y: 0 });
+    }
+    const toggle = (await row.getByRole("switch").boundingBox())!;
+    expect(toggle.width, `${name}: the switch keeps its size`).toBeGreaterThan(24);
+    expect(toggle.x + toggle.width, `${name}: the switch stays inside the list`).toBeLessThanOrEqual(list.x + list.width);
+  }
+  const overflow = await page.evaluate(() => [document.documentElement, document.body, ...document.querySelectorAll(".content, .settings-pane, .availability-body, .availability-activity-list")]
+    .map(element => element.scrollWidth - element.clientWidth));
+  expect(Math.max(...overflow), "No horizontal overflow on the page or in the list").toBeLessThanOrEqual(0);
+}
+
+for (const width of [320, 360, 390]) {
   for (const mode of ["light", "dark"]) {
-    test(`wraps an unavailable activity's name and reason without sideways scrolling at ${width}px in ${mode}`, async ({ page }) => {
+    test(`wraps unavailable activities and their reasons without sideways scrolling at ${width}px in ${mode}`, async ({ page }) => {
       await open(page, mode, width, 900, "&short&installed");
-      await page.getByPlaceholder("Filter activities…").fill("Wait For Approval");
-      const row = page.locator(".availability-activity-row").filter({ hasText: "Wait For Approval" });
-      await expect(row).toHaveCount(1);
-      await expect(row.locator(".availability-activity-description"))
-        .toHaveText("This activity waits before it finishes, which this host does not run for installed activities yet.");
-      for (const part of [row.locator(".availability-activity-title-line strong"), row.locator(".availability-activity-description")]) {
-        const clipped = await part.evaluate(element => ({ x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight }));
-        expect(clipped, "Shown whole, not clipped or cut short").toEqual({ x: 0, y: 0 });
-      }
-      const list = (await page.locator(".availability-activity-list").boundingBox())!;
-      const toggle = (await row.getByRole("switch").boundingBox())!;
-      expect(toggle.x + toggle.width, "The row's switch stays inside the list").toBeLessThanOrEqual(list.x + list.width);
-      const overflow = await page.evaluate(() => [document.documentElement, document.body, ...document.querySelectorAll(".content, .settings-pane, .availability-body")]
-        .map(element => element.scrollWidth - element.clientWidth));
-      expect(Math.max(...overflow), "No horizontal overflow on the page").toBeLessThanOrEqual(0);
+      await page.getByPlaceholder("Filter activities…").fill("Approval");
+      await expectWholeRows(page);
+      const unresolved = page.locator(".availability-unresolved-list strong").filter({ hasText: "WaitForApprovalRemovedSince" });
+      await unresolved.scrollIntoViewIfNeeded();
+      expect(await unresolved.evaluate(element => element.scrollWidth - element.clientWidth), "The unresolved key wraps").toBeLessThanOrEqual(0);
     });
   }
 }
+
+test("wraps unavailable activities beside open details on a desktop", async ({ page }) => {
+  await open(page, "light", 1100, 900, "&short&installed");
+  await page.getByPlaceholder("Filter activities…").fill("Approval");
+  await page.getByRole("button", { name: /Send Approval Reminder Email/ }).click();
+  await expect(page.getByRole("complementary", { name: "Send Approval Reminder Email details", exact: true })).toBeVisible();
+  await expectWholeRows(page);
+});

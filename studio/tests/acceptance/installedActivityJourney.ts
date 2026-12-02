@@ -49,7 +49,10 @@ export async function hiddenInstalledActivityJourney(page: Page, info: TestInfo,
     const clipped = await part.evaluate(element => ({ x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight }));
     expect(clipped, "The row's name and reason are not clipped or cut short").toEqual({ x: 0, y: 0 });
   }
-  const overflow = await page.evaluate(() => [document.documentElement, document.body, ...document.querySelectorAll(".content, .settings-pane, .availability-body")]
+  const list = (await page.locator(".availability-activity-list").boundingBox())!;
+  const toggle = (await row.getByRole("switch").boundingBox())!;
+  expect(toggle.x + toggle.width, "The row's switch stays inside the list").toBeLessThanOrEqual(list.x + list.width);
+  const overflow = await page.evaluate(() => [document.documentElement, document.body, ...document.querySelectorAll(".content, .settings-pane, .availability-body, .availability-activity-list")]
     .map(element => element.scrollWidth - element.clientWidth));
   expect(Math.max(...overflow), "No horizontal overflow on the Activity availability page").toBeLessThanOrEqual(0);
   await row.scrollIntoViewIfNeeded();

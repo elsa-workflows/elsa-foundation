@@ -319,6 +319,8 @@
 
 /* One container slab; rows are flat with hairline dividers (mirrors .studio-data-grid). */
 .availability-activity-list {
+  /* Rows lay out by the list's own width, which details beside it can make as narrow as a phone. */
+  container-type: inline-size;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -450,23 +452,24 @@
   background: color-mix(in srgb, var(--wf-panel-muted-tone) 52%, transparent);
   border: 1px solid color-mix(in srgb, var(--wf-border) 58%, transparent);
   border-radius: var(--studio-radius-pill);
-  overflow: hidden;
+  overflow-wrap: anywhere;
   padding: 1px 6px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .availability-activity-description {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  /* A long description stops after four lines; the details show it whole. A reason fits well within them. */
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-  overflow: hidden;
   overflow-wrap: anywhere;
   color: var(--wf-muted-text);
   font-size: var(--studio-label-size);
   line-height: 1.35;
+}
+
+/* A long description stops after four lines (the details show it whole); a reason why an activity is unavailable never does. */
+.availability-activity-description:not(.availability-activity-reason) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
 }
 
 /* Details inspector for the selected activity. */
@@ -614,8 +617,8 @@
   border-radius: var(--studio-radius);
 }
 
-/* At phone width the name and reason take the whole row; the state and the switch move to a line of their own. */
-@media (max-width: 600px) {
+/* In a phone-narrow list the name and reason take the whole row; the state and the switch move to a line of their own. */
+@container (max-width: 480px) {
   .availability-activity-row {
     flex-wrap: wrap;
   }
@@ -698,7 +701,13 @@
   font-size: var(--studio-label-size);
 }
 
+.availability-unresolved-list strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .availability-unresolved-list em {
+  flex-shrink: 0;
   font-style: normal;
   color: var(--wf-warning-text);
   font-weight: 600;
