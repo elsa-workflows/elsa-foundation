@@ -93,18 +93,23 @@ function activeTabReadable(measured: Awaited<ReturnType<typeof layout>>) {
   expect(measured.tooltip).toBe(longTitle);
 }
 
-for (const width of [360, 390, 768, 1440]) {
+for (const width of [320, 360, 390, 768, 1440]) {
   for (const appearance of ["light", "dark"] as const) {
     test(`the active workspace tab stays readable at ${width}px ${appearance}`, async ({ page }, testInfo) => {
       await open(page, width, appearance);
       const measured = await layout(page);
       activeTabReadable(measured);
-      if (width === 390 || width === 768) await page.screenshot({ path: testInfo.outputPath(`workspace-tab-strip-${width}-${appearance}.png`) });
+      if (width === 320 || width === 390 || width === 768) await page.screenshot({ path: testInfo.outputPath(`workspace-tab-strip-${width}-${appearance}.png`) });
+      // A coordinate click exercises the visible target without Playwright scrolling it into view.
+      const { left, right, top, bottom } = measured.close;
+      await page.mouse.click((left + right) / 2, (top + bottom) / 2);
+      await expect(page.getByRole("tab", { name: longTitle, exact: true })).toHaveCount(0);
+      await expect(page.getByRole("tab", { selected: true })).toHaveCount(1);
     });
   }
 }
 
-for (const width of [360, 390]) {
+for (const width of [320, 360, 390]) {
   for (const appearance of ["light", "dark"] as const) {
     test(`many workspace tabs stay wide enough to scroll at ${width}px ${appearance}`, async ({ page }) => {
       await open(page, width, appearance, "tabs=many");
