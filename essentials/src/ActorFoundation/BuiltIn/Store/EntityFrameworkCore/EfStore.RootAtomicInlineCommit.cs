@@ -139,6 +139,17 @@ public sealed partial class EfStore
             Column(NpgsqlDbType.Integer, item => (int)item.First.Row.Status)
         ]);
         batch.BatchCommands.Add(bind);
+        if (WritesRootList(db))
+        {
+            // The bound roots' list and history rows, with Type and Labels from the headers read here.
+            var filters = cohort.Select(item => RootListFilter(item.First.Header)).ToArray();
+            var list = new NpgsqlBatchCommand(RootListRows(db, """
+                (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) AS w("vId", "vType", "vLabels")) w
+                """));
+            list.Parameters.AddRange((NpgsqlParameter[])[Column(NpgsqlDbType.Text, item => item.Stage.Actor),
+                Array(NpgsqlDbType.Text, filters.Select(filter => filter.Type)), Array(NpgsqlDbType.Text, filters.Select(filter => filter.Labels))]);
+            batch.BatchCommands.Add(list);
+        }
         if (db.UsesRootSequencedJournal)
         {
             // The appended rows' sequenced journal ranges, from the entry counts counted here.

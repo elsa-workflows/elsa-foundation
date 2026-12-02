@@ -480,22 +480,25 @@ internal static class PostgresRootParkedOperatorChecks
                     var beforeInputs = await set.InputsAsync(root);
                     var beforeJournal = await set.Cold.ReadJournalOfAsync(0, parked.Actor.Id, 0, stop);
                     await using var control = OpenProjection();
+                    // Since #6350 the writer projects the Park resolution; a list that refuses it fails the projection.
                     await control.Database.ExecuteSqlRawAsync("""
-                        ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata
+                        ALTER TABLE "FoundationActorList" ADD CONSTRAINT park_resolution_refused
+                            CHECK ("ParkResolution" IS DISTINCT FROM 'terminating') NOT VALID
                         """, stop);
                     try
                     {
                         await set.PassUntilAsync(() => set.StoodDown);
-                        Check(refused && !observed && (await set.ImageAsync(root)).Revision == parked.Revision &&
+                        // The writer's refused projection stands the owner down (it threw); the trigger's came back as not landed.
+                        Check(!observed && (await set.ImageAsync(root)).Revision == parked.Revision &&
                             await set.ClearingAsync(root) == new Set.ClearingRow(null, null) &&
                             (await set.InputsAsync(root)).SequenceEqual(beforeInputs) &&
                             (await set.Cold.ReadJournalOfAsync(0, parked.Actor.Id, 0, stop)).SequenceEqual(beforeJournal),
-                            "a missing Park projection rolls back the clearing, input settlement and journal");
+                            "a refused Park projection rolls back the clearing, input settlement and journal");
                     }
                     finally
                     {
                         await control.Database.ExecuteSqlRawAsync("""
-                            ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_park_metadata
+                            ALTER TABLE "FoundationActorList" DROP CONSTRAINT park_resolution_refused
                             """, stop);
                     }
                     await set.RetakeAsync();

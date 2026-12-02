@@ -139,6 +139,7 @@ public sealed partial class KernelPublishedExecuteTests
                 while ((view = await reads.GetAsync(bound, actor, token)) is null or { Header.Status: Contract.ActorStatus.Running })
                     await Task.Delay(10, token);
                 report.AppendLine($"## {executable.Identity.ArtifactId}: {view.Header.Status}");
+                report.AppendLine("view " + Normal(JsonSerializer.Serialize(view)));
                 var page = await journal.ReadSequencedJournalAsync(bound, actor, 0, null, 500, token);
                 report.AppendLine("journal " + Normal(page is null ? "null" : JsonSerializer.Serialize(new
                 {
@@ -159,6 +160,22 @@ public sealed partial class KernelPublishedExecuteTests
             }
         }
         finally { await shell.StopAsync(CancellationToken.None); }
+
+        // The actor list and workflow history rows of the runs (#6350 moves their projection into the writer), by their labels.
+        await using (var connection = new Npgsql.NpgsqlConnection(database.ConnectionString))
+        {
+            await connection.OpenAsync(token);
+            await using var rows = new Npgsql.NpgsqlCommand("""
+                SELECT row_to_json(r)::text FROM (
+                    SELECT l."Status", l."EndedAt" IS NOT NULL AS "Ended", l."TerminalRevision", l."Header", l."Type"::text AS "Type",
+                        l."Labels"::text AS "Labels", l."ParkAt", l."ParkFault", h."Revision" AS "HistoryRevision",
+                        h."UpdatedAt" IS NOT NULL AS "HistoryUpdated", h."UpdatedAt" = l."EndedAt" AS "HistoryAtEnd"
+                    FROM "FoundationActorList" l LEFT JOIN "FoundationWorkflowHistory" h USING ("Tenant", "Reference")
+                    ORDER BY l."Labels"::text, l."Status") r
+                """, connection);
+            await using var reader = await rows.ExecuteReaderAsync(token);
+            while (await reader.ReadAsync(token)) report.AppendLine("list " + Normal(reader.GetString(0)));
+        }
         await File.WriteAllTextAsync(file!, report.ToString(), token);
 
         static string Window(Contract.ActorPlaybackPage? page) => Normal(page is null ? "null" : JsonSerializer.Serialize(new
@@ -168,8 +185,10 @@ public sealed partial class KernelPublishedExecuteTests
                 item.PreviousActivity, item.NextActivity })
         }));
 
-        // Clock values (13-digit milliseconds) and identities (GUID-like or long hexadecimal) differ from run to run.
-        static string Normal(string text) => Regex.Replace(Regex.Replace(text, @"\b1[0-9]{12}\b", "<time>"),
-            @"\b[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}\b|\b[0-9a-fA-F]{24,}\b", "<id>");
+        // Clock values (13-digit milliseconds), identities (GUID-like or long hexadecimal), source digests (64 hexadecimal
+        // characters, also right after an escaped quote) and selection tokens differ from run to run.
+        static string Normal(string text) => Regex.Replace(Regex.Replace(Regex.Replace(Regex.Replace(text, @"\b1[0-9]{12}\b", "<time>"),
+            @"\b[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}\b|\b[0-9a-fA-F]{24,}\b", "<id>"),
+            @"u0022[0-9A-F]{64}", "u0022<digest>"), "\"Selection\":\"[^\"]*\"", "\"Selection\":\"<token>\"");
     }
 }

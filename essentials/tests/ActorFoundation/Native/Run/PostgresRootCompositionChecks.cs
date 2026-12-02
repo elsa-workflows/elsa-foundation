@@ -55,10 +55,17 @@ internal static class PostgresRootCompositionChecks
             SELECT tgname::text AS "Value" FROM pg_catalog.pg_trigger
             WHERE tgrelid = '"Instances"'::regclass AND NOT tgisinternal AND tgenabled IN ('O', 'A') AND tgname::text LIKE 'kernel_%'
             """).ToListAsync(ct);
-        Check(new[] { "kernel_require_root_checkpoint_writer", "kernel_require_root_actor_list_v13", "kernel_project_root_actor_list_v13",
-                "kernel_project_root_park_metadata", "kernel_project_root_workflow_history_v1" }.All(installed.Contains) &&
-            !installed.Contains("kernel_project_root_actor_list"),
-            "one install carries the qualified projector, the Park metadata projector and workflow history, and no v1 projector");
+        // Since #6350 the writer keeps the list and history of a profile with the sequenced journal (EfStore.RootListWriter.cs).
+        var written = EfStore.WritesRootList(db);
+        if (written)
+            Check(installed.Contains("kernel_require_root_checkpoint_writer") && !installed.Any(name => name.StartsWith("kernel_project_root_", StringComparison.Ordinal)) &&
+                !installed.Contains("kernel_require_root_actor_list_v13"),
+                "the shipped install keeps the checkpoint guard and no list, Park or history projector");
+        else
+            Check(new[] { "kernel_require_root_checkpoint_writer", "kernel_require_root_actor_list_v13", "kernel_project_root_actor_list_v13",
+                    "kernel_project_root_park_metadata", "kernel_project_root_workflow_history_v1" }.All(installed.Contains) &&
+                !installed.Contains("kernel_project_root_actor_list"),
+                "one install carries the qualified projector, the Park metadata projector and workflow history, and no v1 projector");
 
         // Seed two first checkpoints through the qualified update path the store guards, then end one and park the other.
         var header = DurableKeyJson.Write(new Header(Model, Definition, "{}", [new("definition", Definition)], false));
@@ -73,6 +80,8 @@ internal static class PostgresRootCompositionChecks
                 "Revision" = 1, "FoundationWriteRevision" = 1
             FROM "FoundationRootBirths" b WHERE b."Actor" = i."Id";
             """, ct);
+        await EfStore.WriteRootListAsync(db, "0/ended", header, ct);
+        await EfStore.WriteRootListAsync(db, "0/parked", header, ct);
         var born = await List(store, parked: null, ct);
         Check(born is [{ Status: InstanceStatus.Running, TerminalRevision: null, ParkAt: null, SupportsSelection: true },
             { Status: InstanceStatus.Running, TerminalRevision: null, ParkAt: null }], "both first checkpoints project as running and unmarked");
@@ -84,6 +93,8 @@ internal static class PostgresRootCompositionChecks
                 "Revision" = 2, "FoundationWriteRevision" = 2, "FoundationParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = '0/parked';
             """, ct);
+        await EfStore.WriteRootListAsync(db, "0/ended", null, ct);
+        await EfStore.WriteRootListAsync(db, "0/parked", null, ct);
 
         var page = await List(store, parked: null, ct);
         Check(page is [{ Reference: Ended, Status: InstanceStatus.Finished, TerminalRevision: 2, EndedAt: > 0, ParkAt: null, ParkFault: null },
@@ -101,18 +112,31 @@ internal static class PostgresRootCompositionChecks
             history.Items.All(item => item.Definition == Definition),
             "workflow history is ready on the qualified projector and records both roots");
 
-        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata""", ct);
-        await Refused(() => List(store, parked: null, ct), "the list requires the Park metadata projector");
-        Check((await History(store, ct)).Items.Count == 2, "workflow history does not require the Park metadata projector");
-        await db.Database.ExecuteSqlRawAsync("""
-            ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_park_metadata;
-            ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_actor_list_v13;
-            """, ct);
-        await Refused(() => History(store, ct), "workflow history requires the qualified projector");
-        await Refused(() => List(store, parked: null, ct), "the list requires the qualified projector");
-        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_actor_list_v13""", ct);
-        Check((await List(store, parked: null, ct)).Count == 2 && (await History(store, ct)).Items.Count == 2,
-            "both reads recover once the projectors are enabled again");
+        if (written)
+        {
+            // The writer keeps the list and history; the reads still require the checkpoint guard that admits only its updates.
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_require_root_checkpoint_writer""", ct);
+            await Refused(() => History(store, ct), "workflow history requires the checkpoint writer guard");
+            await Refused(() => List(store, parked: null, ct), "the list requires the checkpoint writer guard");
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" ENABLE TRIGGER kernel_require_root_checkpoint_writer""", ct);
+            Check((await List(store, parked: null, ct)).Count == 2 && (await History(store, ct)).Items.Count == 2,
+                "both reads recover once the guard is enabled again");
+        }
+        else
+        {
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata""", ct);
+            await Refused(() => List(store, parked: null, ct), "the list requires the Park metadata projector");
+            Check((await History(store, ct)).Items.Count == 2, "workflow history does not require the Park metadata projector");
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_park_metadata;
+                ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_actor_list_v13;
+                """, ct);
+            await Refused(() => History(store, ct), "workflow history requires the qualified projector");
+            await Refused(() => List(store, parked: null, ct), "the list requires the qualified projector");
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_actor_list_v13""", ct);
+            Check((await List(store, parked: null, ct)).Count == 2 && (await History(store, ct)).Items.Count == 2,
+                "both reads recover once the projectors are enabled again");
+        }
 
         // A second install over the seeded rows resyncs the projector and the Park backfill without losing either mark.
         await ShippedComposition.InstallHistoryAsync(store, admission, shippedSet, ct);
