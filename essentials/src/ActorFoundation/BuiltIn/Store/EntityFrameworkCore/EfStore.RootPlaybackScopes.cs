@@ -5,7 +5,6 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     private const string PlaybackScopesName = "FoundationJournalPlaybackScopes";
-    internal const string PlaybackScopeGuard = "kernel_require_root_playback_scope";
     private const string PlaybackScopeActivity = "kernel_playback_scope_activity";
     private const string PlaybackScopeKey = "kernel_playback_scope_key";
     private const string PlaybackScopeRank = "kernel_playback_scope_rank";
@@ -90,13 +89,6 @@ public sealed partial class EfStore
                 WHERE scopes.oid = pg_catalog.to_regclass('"{PlaybackScopesName}"')
                     AND scopes.relnamespace = format.relnamespace AND scopes.relkind = 'r'
                     AND {PostgresPlaybackScopeLayout})
-        AND stamp.tgqual IS NULL AND stamp.tgnargs = 0 AND implementation.proconfig IS NULL AND NOT implementation.prosecdef
-        AND {PostgresPlaybackValidationReady}
-        AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(implementation.prosrc, 'UTF8')), 'hex') =
-            '{PostgresPlaybackScopeProjectorDigest.Value}'
-        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger legacy
-            WHERE legacy.tgrelid = stamp.tgrelid AND legacy.tgname = '{PlaybackTrigger}'
-                AND legacy.tgenabled IN ('O', 'A'))
         """;
 
     private const string ExactPlaybackObservation = """

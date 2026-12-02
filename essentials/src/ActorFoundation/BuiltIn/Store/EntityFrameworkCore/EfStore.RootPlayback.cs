@@ -14,10 +14,7 @@ public sealed partial class EfStore
 {
     private const string PlaybackName = "FoundationJournalPlayback";
     private const string PlaybackInvalidName = "FoundationJournalPlaybackInvalid";
-    private const string PlaybackTrigger = "kernel_project_root_playback";
-    private const string PlaybackScopesTrigger = "kernel_project_root_playback_scopes";
 
-    private static string PlaybackProjector(bool descendants) => descendants ? PlaybackScopesTrigger : PlaybackTrigger;
     private static string PostgresPlaybackSource(bool descendants) => $"""
         pg_catalog.concat_ws('/', {PostgresPlaybackSourceRelations}{(descendants
             ? $", pg_catalog.to_regclass('\"{PlaybackScopesName}\"')::oid" : "")})
@@ -39,7 +36,7 @@ public sealed partial class EfStore
         "Sequence" {integer} NOT NULL CHECK ("Sequence" > 0),
         "Revision" {integer} NOT NULL CHECK ("Revision" > 0),
         "CommitOrdinal" integer NOT NULL CHECK ("CommitOrdinal" >= 0),
-        "Observation" text NOT NULL, "RecordedAt" {integer} NOT NULL,
+        "Observation" text NOT NULL, "RecordedAt" {integer} NOT NULL, "Parent" {text},
         PRIMARY KEY ("Partition", "Actor", "Activity"),
         UNIQUE ("Partition", "Actor", "Ordinal"),
         UNIQUE ("Partition", "Actor", "Sequence"),
@@ -149,33 +146,13 @@ public sealed partial class EfStore
             'Frame', json_extract(cell, '$.Frame'), 'Node', json_extract(cell, '$.Node'), 'Parent', json_extract(cell, '$.Parent'))
         """);
 
+    // The writer writes the Playback rows (EfStore.RootHistoryWriter.cs, #6350); the definitions are tables and indexes only.
     private static string PostgresPlaybackDefinitions(bool descendants) => $"""
         CREATE TABLE "{PlaybackName}" ({PlaybackColumns("bigint", """text COLLATE "C" """)});
         CREATE TABLE "{PlaybackInvalidName}" ({PlaybackInvalidColumns("bigint", """text COLLATE "C" """)});
         CREATE INDEX kernel_playback_commit ON "{PlaybackName}" ("Partition", "Position");
         {(descendants ? PostgresPlaybackScopes : "")}
-        CREATE FUNCTION {PlaybackProjector(descendants)}() RETURNS trigger LANGUAGE plpgsql
-            AS $fn${PostgresPlaybackProjectorBody(descendants)}$fn$;
-        CREATE TRIGGER {PlaybackProjector(descendants)} AFTER INSERT ON "{SequencedJournalName}"
-            FOR EACH ROW EXECUTE FUNCTION {PlaybackProjector(descendants)}();
-        {(descendants ? PostgresPlaybackValidation : "")}
         """;
-
-    private static string PostgresPlaybackProjectorBody(bool descendants) => ("\n" + $"""
-        BEGIN
-            {PlaybackInsert(PostgresPlaybackObservations, bounded: descendants)};
-            {PlaybackInvalidInsert(PostgresPlaybackObservations)};{(descendants ? $"\n    {PostgresPlaybackScopeInsert};" : "")}
-            RETURN NULL;
-        END
-        """ + "\n").ReplaceLineEndings("\n");
-
-    // PostgreSQL keeps the source between the dollar quotes. Qualify that same canonical body
-    // so a restore or CREATE OR REPLACE cannot silently leave materialization stale.
-    private static readonly Lazy<string> PostgresPlaybackScopeProjectorDigest = new(() =>
-        PostgresPlaybackDigest(PostgresPlaybackProjectorBody(descendants: true)));
-
-    private static string PostgresPlaybackDigest(string body) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(body)));
 
     private static IEnumerable<SqliteDefinition> SqlitePlaybackDefinitions(bool descendants)
     {
@@ -184,26 +161,15 @@ public sealed partial class EfStore
         yield return Index("kernel_playback_commit", PlaybackName, """("Partition", "Position")""");
         if (descendants)
             foreach (var definition in SqlitePlaybackScopes()) yield return definition;
-        yield return new("trigger", PlaybackProjector(descendants), SequencedJournalName, $"""
-            CREATE TRIGGER {PlaybackProjector(descendants)} AFTER INSERT ON "{SequencedJournalName}"
-            BEGIN
-                {PlaybackInsert(SqlitePlaybackObservations)};
-                {PlaybackInvalidInsert(SqlitePlaybackObservations)};{(descendants ? $"\n{SqlitePlaybackScopeInsert};" : "")}
-            END
-            """);
     }
 
     internal static string PostgresPlaybackReady(string marker, bool descendants) => $"""
         EXISTS (SELECT 1 FROM pg_catalog.pg_class format
             JOIN pg_catalog.pg_class playback ON playback.oid = pg_catalog.to_regclass('"{PlaybackName}"')
                 AND playback.relnamespace = format.relnamespace AND playback.relkind = 'r'
+            JOIN pg_catalog.pg_attribute parent ON parent.attrelid = playback.oid AND parent.attname = 'Parent' AND NOT parent.attisdropped
             JOIN pg_catalog.pg_class invalid ON invalid.oid = pg_catalog.to_regclass('"{PlaybackInvalidName}"')
                 AND invalid.relnamespace = format.relnamespace AND invalid.relkind = 'r'
-            JOIN pg_catalog.pg_trigger stamp ON stamp.tgrelid = pg_catalog.to_regclass('"{SequencedJournalName}"')
-                AND stamp.tgname = '{PlaybackProjector(descendants)}' AND stamp.tgenabled IN ('O', 'A')
-                AND stamp.tgtype = 5 AND NOT stamp.tgisinternal
-            JOIN pg_catalog.pg_proc implementation ON implementation.oid = stamp.tgfoid
-                AND implementation.proname = stamp.tgname AND implementation.pronamespace = format.relnamespace
             WHERE format.oid = {marker}
             {(descendants ? PostgresPlaybackScopeReady : "")})
         """;

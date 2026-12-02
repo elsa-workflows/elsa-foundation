@@ -139,7 +139,11 @@ public sealed partial class EfStore
         if (!FenceInBatch && c.HasFence) { commands.Add(c); c = new OwnedCommand(dialect, db.Model); }
 
         var exact = Engine is SqlServerEngine or MySqlEngine;      // keys carry IssuedWire
-        var rows = new RowGroups(dialect, db.Model, exact) { SequencedJournal = db.UsesRootSequencedJournal ? db.Database.IsSqlite() ? "sqlite" : "postgres" : null };
+        var rows = new RowGroups(dialect, db.Model, exact)
+        {
+            SequencedJournal = db.UsesRootSequencedJournal ? db.Database.IsSqlite() ? "sqlite" : "postgres" : null,
+            Playback = db.UsesRootPlayback ? db.UsesRootPlaybackDescendants ? 2 : 1 : 0
+        };
 
         // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
         // command when the batch is gathered.
@@ -575,6 +579,9 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
     /// <summary>The engine ("postgres" or "sqlite") of a Root store whose profile carries the sequenced journal: its journal rows get their ranges (EfStore.RootSequencedJournal.cs); null otherwise.</summary>
     public string? SequencedJournal { get; init; }
 
+    /// <summary>Whether the journal rows' Playback rows are written too (EfStore.RootHistoryWriter.cs): 0 no, 1 Playback, 2 Playback with descendant scopes.</summary>
+    public int Playback { get; init; }
+
     /// <summary>The journal insert, up to its column list.</summary>
     public const string Journal = """INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")""";
 
@@ -661,6 +668,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                         SetColumn[] ranges = [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Revision", "Count")];
                         dialect.Free(c, EfStore.SequencedJournalRanges(dialect.Set(c, "r", ranges, [.. rows.Select(row => new[] { row[0], row[1], row[5] })]),
                             sqlite: engine == "sqlite"));
+                        if (Playback > 0) WritePlayback(c, rows, sqlite: engine == "sqlite");
                     }
                     break;
                 }
@@ -789,6 +797,27 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 return true;
             }
         }
+    }
+
+    /// <summary>The Playback rows of the journal rows just appended, classified in the host (EfStore.RootHistoryWriter.cs).</summary>
+    private void WritePlayback(OwnedCommand c, List<object?[]> journal, bool sqlite)
+    {
+        var classified = journal.Select(row => EfStore.ClassifyPlayback((int)row[0]!, (long)row[1]!, (string)row[4]!, sqlite)).ToArray();
+        var candidates = classified.SelectMany(row => row.Candidates).ToArray();
+        if (candidates.Length != 0)
+        {
+            SetColumn[] columns = [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Partition", "Slot"),
+                C<JournalEntity>("Instance", "Activity"), C<JournalEntity>("Entries", "Observation"), C<JournalEntity>("Instance", "Parent")];
+            object?[][] values = [.. candidates.Select(row => new object?[] { row.Partition, row.Position, row.Slot, row.Activity, row.Observation, row.Parent })];
+            var source = dialect.Set(c, "f", columns, values);
+            dialect.Free(c, EfStore.PlaybackRows(source, bounded: Playback == 2));
+            if (Playback == 2) dialect.Free(c, EfStore.PlaybackScopeRowsFromWriter(source));
+        }
+        var invalid = classified.Where(row => row.Invalid is not null).Select(row => row.Invalid!).ToArray();
+        if (invalid.Length != 0)
+            dialect.Free(c, EfStore.PlaybackInvalidMarks(dialect.Set(c, "i",
+                [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Partition", "Slot")],
+                [.. invalid.Select(row => new object?[] { row.Partition, row.Position, row.Slot })])));
     }
 
     /// <summary>A message row <paramref name="alias"/> matched with its set row s by key.</summary>

@@ -151,13 +151,42 @@ public sealed partial class EfStore
                 Column(NpgsqlDbType.Bigint, item => SequencedJournalEntryCount(item.Journal))
             ]);
             batch.BatchCommands.Add(ranges);
-        }
-        if (db.UsesRootPlaybackDescendants)
-        {
-            // The actor append is complete. Validate it while the Runtime side has yet to acquire
-            // the shared retention ordinal row, and restore the constraint's initial mode.
-            batch.BatchCommands.Add(new($"""SET CONSTRAINTS "{PlaybackScopeGuard}" IMMEDIATE"""));
-            batch.BatchCommands.Add(new($"""SET CONSTRAINTS "{PlaybackScopeGuard}" DEFERRED"""));
+            if (db.UsesRootPlayback)
+            {
+                // Then the appended rows' Playback rows, classified here.
+                var classified = cohort.Select(item => ClassifyPlayback(item.Stage.Partition, item.Position, item.Journal, sqlite: false)).ToArray();
+                var candidates = classified.SelectMany(row => row.Candidates).ToArray();
+                const string candidateSource = """
+                    (SELECT * FROM unnest($1::integer[], $2::bigint[], $3::integer[], $4::text[], $5::text[], $6::text[])
+                        AS f("vPartition", "vPosition", "vSlot", "vActivity", "vObservation", "vParent")) f
+                    """;
+                if (candidates.Length != 0)
+                {
+                    NpgsqlParameter[] Candidates() => [
+                        Array(NpgsqlDbType.Integer, candidates.Select(c => c.Partition)), Array(NpgsqlDbType.Bigint, candidates.Select(c => c.Position)),
+                        Array(NpgsqlDbType.Integer, candidates.Select(c => c.Slot)), Array(NpgsqlDbType.Text, candidates.Select(c => c.Activity)),
+                        Array(NpgsqlDbType.Text, candidates.Select(c => c.Observation)), Array(NpgsqlDbType.Text, candidates.Select(c => c.Parent))];
+                    var rows = new NpgsqlBatchCommand(PlaybackRows(candidateSource, bounded: db.UsesRootPlaybackDescendants));
+                    rows.Parameters.AddRange(Candidates());
+                    batch.BatchCommands.Add(rows);
+                    if (db.UsesRootPlaybackDescendants)
+                    {
+                        var scopes = new NpgsqlBatchCommand(PlaybackScopeRowsFromWriter(candidateSource));
+                        scopes.Parameters.AddRange(Candidates());
+                        batch.BatchCommands.Add(scopes);
+                    }
+                }
+                var invalid = classified.Where(row => row.Invalid is not null).Select(row => row.Invalid!).ToArray();
+                if (invalid.Length != 0)
+                {
+                    var marks = new NpgsqlBatchCommand(PlaybackInvalidMarks("""
+                        (SELECT * FROM unnest($1::integer[], $2::bigint[], $3::integer[]) AS i("vPartition", "vPosition", "vSlot")) i
+                        """));
+                    marks.Parameters.AddRange((NpgsqlParameter[])[Array(NpgsqlDbType.Integer, invalid.Select(i => i.Partition)),
+                        Array(NpgsqlDbType.Bigint, invalid.Select(i => i.Position)), Array(NpgsqlDbType.Integer, invalid.Select(i => i.Slot))]);
+                    batch.BatchCommands.Add(marks);
+                }
+            }
         }
         batch.BatchCommands.Add(new(
             "SELECT pg_catalog.set_config('plan_cache_mode', pg_catalog.current_setting('elsa_kernel.plan_cache_mode'), true)"));
@@ -177,5 +206,8 @@ public sealed partial class EfStore
 
         NpgsqlParameter Column<T>(NpgsqlDbType type, Func<InlineRootCheckpoint, T> select) =>
             new NpgsqlParameter<T[]> { NpgsqlDbType = NpgsqlDbType.Array | type, TypedValue = cohort.Select(select).ToArray() };
+
+        static NpgsqlParameter Array<T>(NpgsqlDbType type, IEnumerable<T> values) =>
+            new NpgsqlParameter<T[]> { NpgsqlDbType = NpgsqlDbType.Array | type, TypedValue = values.ToArray() };
     }
 }
