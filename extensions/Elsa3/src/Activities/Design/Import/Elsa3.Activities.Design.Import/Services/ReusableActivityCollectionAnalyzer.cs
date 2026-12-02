@@ -255,21 +255,13 @@ public sealed class ReusableActivityCollectionAnalyzer(
         return isTrigger;
     }
 
-    private static IEnumerable<(Elsa3Activity Activity, string Path, bool IsRoot)> EnumerateActivities(Elsa3Activity? root)
-    {
-        if (root is null)
-            yield break;
+    // Every activity, including those a container's properties embed (a ForEach body, Switch cases, #6309).
+    private static IEnumerable<(Elsa3Activity Activity, string Path, bool IsRoot)> EnumerateActivities(Elsa3Activity? root) =>
+        Elsa3ActivityTree.Enumerate(root, Elsa.Serialization.Core.JsonBaseline.Options);
 
-        var stack = new Stack<(Elsa3Activity Activity, string Path, bool IsRoot)>();
-        stack.Push((root, "/root", true));
-        while (stack.TryPop(out var current))
-        {
-            yield return current;
-            var children = current.Activity.Activities ?? [];
-            for (var index = children.Count - 1; index >= 0; index--)
-                stack.Push((children[index], $"{current.Path}/activities/{index}", false));
-        }
-    }
+    // A listed activity's path is /root followed by /activities/{index} segments only; an embedded one names a property.
+    private static bool IsListedPath(string path) =>
+        System.Text.RegularExpressions.Regex.IsMatch(path, @"^/root(/activities/\d+)*$");
 
     /// <summary>
     /// Built-in activities that start another workflow by its definition id. Their <c>workflowDefinitionId</c> is the
@@ -481,7 +473,9 @@ public sealed class ReusableActivityCollectionAnalyzer(
             fields.AddRange(["outcome", outcome]);
         foreach (var property in (source.CustomProperties ?? new Dictionary<string, JsonElement>()).OrderBy(x => x.Key, StringComparer.Ordinal))
             fields.AddRange(["workflow-property", property.Key, property.Value]);
-        foreach (var (activity, _, _) in EnumerateActivities(source.Root))
+        // An embedded activity is already hashed in its container's property, so only listed activities are visited and the
+        // fingerprint of a source with a container body stays what it was before embedded activities were walked (#6309).
+        foreach (var (activity, _, _) in EnumerateActivities(source.Root).Where(entry => IsListedPath(entry.Path)))
         {
             fields.AddRange([
                 "activity", activity.Id, activity.NodeId, activity.Name, activity.Type, activity.Version?.ToString() ?? string.Empty,

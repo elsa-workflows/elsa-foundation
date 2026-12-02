@@ -41,21 +41,9 @@ internal static class MissingTargetDetector
         return missing.Select(entry => new ReportMissingTarget(entry.Key, [.. entry.Value])).ToArray();
     }
 
-    private static IEnumerable<Elsa3Activity> Enumerate(Elsa3Activity? root)
-    {
-        if (root is null)
-            yield break;
-
-        var stack = new Stack<Elsa3Activity>();
-        stack.Push(root);
-        while (stack.TryPop(out var current))
-        {
-            yield return current;
-            foreach (var child in current.Activities ?? [])
-                if (child is not null)
-                    stack.Push(child);
-        }
-    }
+    // Every activity, including those a container's properties embed (a ForEach body, Switch cases, #6309).
+    private static IEnumerable<Elsa3Activity> Enumerate(Elsa3Activity? root) =>
+        Elsa3ActivityTree.Enumerate(root, Elsa.Serialization.Core.JsonBaseline.Options).Select(entry => entry.Activity);
 
     /// <summary>
     /// A literal definition id only: a plain string, or an input whose expression is a <c>Literal</c>. An id computed by
