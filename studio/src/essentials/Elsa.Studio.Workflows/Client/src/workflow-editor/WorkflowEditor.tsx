@@ -663,7 +663,8 @@ export function WorkflowEditor({
       select(nodeId);
       if (nodeId) queueCanvasNodeFocus(nodeId);
     },
-    setStatus
+    setStatus,
+    storageScope: expressionToolingIdentity
   });
 
   const deleteCanvasNode = useCallback((nodeId: string) => {
