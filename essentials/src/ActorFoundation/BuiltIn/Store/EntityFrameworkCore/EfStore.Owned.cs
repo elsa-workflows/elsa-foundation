@@ -121,117 +121,72 @@ public sealed partial class EfStore
         var owned = batch.Fences is not null;
         var (epochs, next) = (fences.ToDictionary(f => f.Id, f => f.Epoch), fences.ToDictionary(f => f.Id, f => f.Position));
         // A mark, consume or done in an owned set is bound to the fenced partitions; a mark takes its partition's epoch. Both
-        // are parameters the statements of one command share.
+        // are row sets the statements of the command share.
         string Bound() => owned ? c.Shared("bound", () =>
-            $""" AND "Partition" IN ({dialect.PartitionSet(c, [.. epochs.Keys.Order()])})""") : "";
+            $""" AND t."Partition" IN ({dialect.PartitionSet(c, [.. epochs.Keys.Order()])})""") : "";
         string MarkEpoch() => c.Shared("epoch", () => epochs.Count == 1 ? c.P<MessageEntity>("Seen", batch.Epoch)
             : dialect.EpochOfPartition(c, [.. epochs]));
-        var shared = dialect.SharedParameters(epochs.Count);
         int Home(string instance) => owned ? StoreBatchRules.AddressPartition(instance) ?? batch.Partition : batch.Partition;
         if (!FenceInBatch && c.HasFence) { commands.Add(c); c = new OwnedCommand(dialect, db.Model); }
 
         var exact = Engine is SqlServerEngine or MySqlEngine;      // keys carry IssuedWire
-        var instances = db.Model.FindEntityType(typeof(InstanceEntity))!;
-        var messages = db.Model.FindEntityType(typeof(MessageEntity))!;
-        var journal = db.Model.FindEntityType(typeof(JournalEntity))!;
-        var subscriptions = db.Model.FindEntityType(typeof(SubscriptionEntity))!;
-        var rows = new RowGroups(dialect, exact);
+        var rows = new RowGroups(dialect, db.Model, exact);
 
-        // Every row goes to its group (RowGroups: the order and the multi-row statements). A command is flushed when the
-        // batch is gathered, or when the engine's parameter limit is reached first: the rows' parameters are the command's.
-        // The parameters a command's marks share (the bound and the epochs) are counted once per command, with its first row.
-        void Room(int parameters)
-        {
-            if (c.Parameters.Count + parameters + shared <= dialect.ParameterLimit || c.Parameters.Count == 0) return;
-            rows.Flush(c);
-            commands.Add(c);
-            c = new OwnedCommand(dialect, db.Model);
-        }
-        string Value(IEntityType type, string column, object? value) => c.P(type.FindProperty(column)!, value);
-        // The key of a message row as MailKey spells it for this engine; EventMatch and Done are the tokens EF checked. A key
-        // with a match is a statement of its own; the others are gathered by action into one statement over a key list.
+        // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
+        // command when the batch is gathered.
+        // The key of a message row as MailKey spells it for this engine; a key with an event match is in a set of its own.
         var marked = false;
-        // The action is built after Room, so the parameters it names belong to the command its rows are written to.
-        void Keyed(RowGroups.Kind kind, Func<string> statement, InboxKey id, bool inSet = true)
+        void Keyed(RowGroups.Kind kind, InboxKey id, bool inSet = true)
         {
-            Room(exact ? 4 : 3);
             var key = MailKey(id);
-            var where = inSet ? Bound() : "";
-            var action = statement();
-            marked |= where.Length > 0;
-            string[] k = exact
-                ? [c.P(messages.FindProperty("Id")!, key.Id), Value(messages, "InboxScope", key.InboxScope), c.P(messages.FindProperty("IssuedWire")!, key.IssuedWire)]
-                : [c.P(messages.FindProperty("Id")!, key.Id), Value(messages, "InboxScope", key.InboxScope)];
-            if (key.EventMatch is null) rows.Row(kind, action, k, where);
-            else rows.Checked(kind, $"""{action} WHERE "Id" = {k[0]} AND "InboxScope" = {k[1]}{(exact ? $" AND \"IssuedWire\" = {k[2]}" : "")} AND "EventMatch" = {c.P(messages.FindProperty("EventMatch")!, key.EventMatch)} AND "Done" = {dialect.False}{where}""");
+            marked |= inSet && owned;
+            object?[] k = exact ? [key.Id, key.InboxScope, key.IssuedWire] : [key.Id, key.InboxScope];
+            if (key.EventMatch is null) rows.Add(kind, k);
+            else rows.AddMatched(kind, [.. k, key.EventMatch]);
         }
 
-        var sent = 0;
         foreach (var turn in batch.Turns)
         {
             var home = batch.PartitionOf(turn);
             if (turn.Delete && turn.Row is not { Retired: true })
-            {
-                Room(2);
-                rows.Checked(RowGroups.Kind.InstanceDelete, $"""DELETE FROM "Instances" WHERE "Id" = {c.P(instances.FindProperty("Id")!, turn.Instance)} AND "Revision" = {Value(instances, "Revision", turn.Expected!.Value)}""");
-            }
+                rows.Add(RowGroups.Kind.InstanceDelete, turn.Instance, turn.Expected!.Value);
             if (turn.Row is { } row)
             {
-                Room(20);
                 var alias = turn.Instance != row.Id ? turn.Instance : null;     // a provider-equal spelling: both must name the stored row (AliasUpdateGuard)
-                var id = c.P(instances.FindProperty("Id")!, row.Id);
-                var state = c.P(instances.FindProperty("State")!, StoredState.Encode(row));
-                var (model, definition) = (c.P(instances.FindProperty("Model")!, row.Model), c.P(instances.FindProperty("Definition")!, row.Definition));
-                var (jobs, handles, parent, fault, children) = (Value(instances, "Jobs", row.Jobs), Value(instances, "CustomHandles", row.CustomHandles), Value(instances, "Parent", row.Parent), Value(instances, "Fault", row.Fault), Value(instances, "Children", row.Children));
-                var (partition, status, revision, history) = (Value(instances, "Partition", home), Value(instances, "Status", row.Status), Value(instances, "Revision", row.Revision), Value(instances, "History", row.History));
-                var (suspended, stateVersion, nextJobGeneration) = (Value(instances, "Suspended", row.Suspended), Value(instances, "StateVersion", row.StateVersion), Value(instances, "NextJobGeneration", row.NextJobGeneration));
+                object?[] values = [row.Id, home, row.Model, row.Definition, row.Status, StoredState.Encode(row), row.Jobs, row.CustomHandles, row.Revision,
+                    row.Parent, row.Fault, row.History, row.Suspended, row.Children, row.StateVersion, turn.Expected is null ? false : row.Retired, row.NextJobGeneration];
                 if (turn.Expected is not { } expected)
                 {
-                    rows.Row(RowGroups.Kind.InstanceInsert, RowGroups.Instances, [id, partition, model, definition, status, state, jobs, handles, revision, parent, fault, history, suspended, children, stateVersion, dialect.False, nextJobGeneration]);
-                    if (alias is not null) rows.AliasCheck(id, c.P(instances.FindProperty("Id")!, alias));
+                    rows.Add(RowGroups.Kind.InstanceInsert, values);
+                    if (alias is not null) rows.Add(RowGroups.Kind.AliasCheck, row.Id, alias);
                 }
-                else
-                {
-                    var actor = alias is null ? "" : $" AND \"Id\" = {c.P(instances.FindProperty("Id")!, alias)}";
-                    rows.Checked(RowGroups.Kind.InstanceUpdate, $"""UPDATE "Instances" SET "Partition" = {partition}, "Model" = {model}, "Definition" = {definition}, "Status" = {status}, "State" = {state}, "Jobs" = {jobs}, "CustomHandles" = {handles}, "Revision" = {revision}, "Parent" = {parent}, "Fault" = {fault}, "History" = {history}, "Suspended" = {suspended}, "Children" = {children}, "StateVersion" = {stateVersion}, "Retired" = {Value(instances, "Retired", row.Retired)}, "NextJobGeneration" = {nextJobGeneration} WHERE "Id" = {id}{actor} AND "Revision" = {Value(instances, "Revision", expected)}""");
-                }
+                else rows.Add(RowGroups.Kind.InstanceUpdate, [.. values, alias, expected]);
             }
-            foreach (var key in turn.Consumed) Keyed(RowGroups.Kind.MessageConsume, () => """DELETE FROM "Messages" """, key);
-            foreach (var key in turn.Done) Keyed(RowGroups.Kind.MessageDone, () => $"""UPDATE "Messages" SET "Done" = {dialect.True}""", key);
-            foreach (var key in turn.Held ?? []) Keyed(RowGroups.Kind.MessageHeld, () => """UPDATE "Messages" SET "Trial" = 0""", key, inSet: false);      // its turn ran: no longer on trial
+            foreach (var key in turn.Consumed) Keyed(RowGroups.Kind.MessageConsume, key);
+            foreach (var key in turn.Done) Keyed(RowGroups.Kind.MessageDone, key);
+            foreach (var key in turn.Held ?? []) Keyed(RowGroups.Kind.MessageHeld, key, inSet: false);      // its turn ran: no longer on trial
             foreach (var message in turn.Sent)
             {
-                Room(16);
                 var m = ToEntity(message, batch.HandOver && epochs.TryGetValue(message.Target.Partition, out var mine) ? mine : 0, 0);
-                // seq: identity on the server engines; on SQLite the store assigns max + i inside the statement (SqliteCommitDialect.Seq).
-                rows.Row(RowGroups.Kind.MessageInsert, RowGroups.Messages, [Value(messages, "InboxScope", m.InboxScope), c.P(messages.FindProperty("Id")!, m.Id), Value(messages, "Partition", m.Partition), c.P(messages.FindProperty("Target")!, m.Target), c.P(messages.FindProperty("Kind")!, m.Kind), Value(messages, "Payload", m.Payload), Value(messages, "Sender", m.Sender), Value(messages, "Start", m.Start),
-                    Value(messages, "Due", m.Due), Value(messages, "Seen", m.Seen), "0", "0", Value(messages, "KeepUntil", m.KeepUntil), dialect.False, Value(messages, "ReplyTo", m.ReplyTo), Value(messages, "JobGeneration", m.JobGeneration), Value(messages, "EventMatch", m.EventMatch),
-                    .. exact ? [c.P(messages.FindProperty("IssuedWire")!, m.IssuedWire)] : Array.Empty<string>(), .. dialect.Seq(++sent) is { } seq ? [seq] : Array.Empty<string>()]);
+                rows.Add(RowGroups.Kind.MessageInsert, [m.InboxScope, m.Id, m.Partition, m.Target, m.Kind, m.Payload, m.Sender, m.Start, m.Due, m.Seen, 0, 0L,
+                    m.KeepUntil, false, m.ReplyTo, m.JobGeneration, m.EventMatch, .. exact ? [m.IssuedWire] : Array.Empty<object?>()]);
             }
             if (turn.Journal is not null)
             {
                 var position = ++next[home];
                 if (root?.WritesJournal(turn.Instance) != true)
-                {
-                    Room(5);
-                    rows.Row(RowGroups.Kind.JournalInsert, RowGroups.Journal, [Value(journal, "Partition", home), Value(journal, "Position", position), c.P(journal.FindProperty("Instance")!, turn.Instance), Value(journal, "Revision", turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0), c.P(journal.FindProperty("Entries")!, turn.Journal)]);
-                }
+                    rows.Add(RowGroups.Kind.JournalInsert, home, position, turn.Instance, turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0, turn.Journal);
             }
             // Merge with round 3: the set-based deletes of a terminate and a delete, written last (E1, E9: nothing before the fence held).
-            if (turn.Unsubscribe) { Room(1); rows.Free(RowGroups.Kind.UnsubscribeAll, $"""DELETE FROM "Subscriptions" WHERE "Instance" = {c.P(subscriptions.FindProperty("Instance")!, turn.Instance)}"""); }
-            if (turn.Delete) { Room(2); rows.Free(RowGroups.Kind.JournalDelete, $"""DELETE FROM "Journal" WHERE "Partition" = {Value(journal, "Partition", home)} AND "Instance" = {c.P(journal.FindProperty("Instance")!, turn.Instance)} AND "Revision" > 0"""); }
+            if (turn.Unsubscribe) rows.Add(RowGroups.Kind.UnsubscribeAll, turn.Instance);
+            if (turn.Delete) rows.Add(RowGroups.Kind.JournalDelete, home, turn.Instance);
         }
         // FINDINGS 25.2 (M6): a wait that is there stays one wait; removing one that is not there changes nothing. Written once each, however often named.
         foreach (var ((key, instance, wait), there) in waits)
-        {
-            Room(4);
-            var (k, i, w) = (c.P(subscriptions.FindProperty("Key")!, key), c.P(subscriptions.FindProperty("Instance")!, instance), c.P(subscriptions.FindProperty("Wait")!, wait));
-            var partition = Value(subscriptions, "Partition", Home(instance));
-            rows.Free(RowGroups.Kind.Wait, there ? dialect.SubscribeIfAbsent(k, i, w, partition) : $"""DELETE FROM "Subscriptions" WHERE "Key" = {k} AND "Instance" = {i} AND "Wait" = {w} AND "Partition" = {partition}""");
-        }
-        foreach (var key in batch.Seen) Keyed(RowGroups.Kind.MessageSeen, () => $"""UPDATE "Messages" SET "Seen" = {MarkEpoch()}""", key);
-        foreach (var key in batch.Trial) Keyed(RowGroups.Kind.MessageTrial, () => $"""UPDATE "Messages" SET "Seen" = {MarkEpoch()}, "Trial" = {MarkEpoch()}""", key);
-        rows.Flush(c);
+            rows.Add(there ? RowGroups.Kind.Subscribe : RowGroups.Kind.Unsubscribe, key, instance, wait, Home(instance));
+        foreach (var key in batch.Seen) Keyed(RowGroups.Kind.MessageSeen, key);
+        foreach (var key in batch.Trial) Keyed(RowGroups.Kind.MessageTrial, key);
+        rows.Flush(c, Bound, MarkEpoch);
         if (c.Text.Length > 0) commands.Add(c);
 
         var (now, seqs) = (checkedMarkTime ?? 0L, new List<long>());
@@ -595,63 +550,122 @@ public sealed partial class EfStore
 }
 
 /// <summary>
-/// The rows a command has gathered, written when flushed in a fixed order (<see cref="Kind"/>: per table deletes, then
-/// updates, then inserts, as EF's SaveChanges ordered them; Instances, then Messages, Journal and Subscriptions), rows of
-/// one kind as one multi-row statement: inserts of instances, messages and journal rows; deletes and marks of messages by
-/// key. So a flush of n new instances is three statements, not 3n, and the order of turns in the batch does not change
-/// the statements. The rows' parameters belong to the command they were gathered for, so a group is flushed before its
-/// command ends.
+/// The rows a commit has gathered, written when flushed in a fixed order (<see cref="Kind"/>: per table deletes, then
+/// updates, then inserts, as EF's SaveChanges ordered them; Instances, then Messages, Journal and Subscriptions). The rows
+/// of one kind are one statement over one row set (<see cref="CommitDialect.Set"/>), checked to affect as many rows as the
+/// set has where the statement has a count. So a flush of n new instances is three statements, not 3n, the order of turns
+/// in the batch does not change the statements, and the text does not depend on how many rows each kind has.
 /// </summary>
-internal sealed class RowGroups(CommitDialect dialect, bool exact)
+internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
 {
-    public const string Instances = """INSERT INTO "Instances" ("Id", "Partition", "Model", "Definition", "Status", "State", "Jobs", "CustomHandles", "Revision", "Parent", "Fault", "History", "Suspended", "Children", "StateVersion", "Retired", "NextJobGeneration") VALUES """;
-    public const string Journal = """INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries") VALUES """;
-    public const string Messages = """INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "JobGeneration", "EventMatch" """;
+    /// <summary>The journal insert, up to its column list.</summary>
+    public const string Journal = """INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")""";
 
     /// <summary>The order statements are written in.</summary>
-    public enum Kind { InstanceDelete, InstanceUpdate, InstanceInsert, AliasCheck, MessageConsume, MessageDone, MessageHeld, MessageSeen, MessageTrial, MessageInsert, JournalInsert, Wait, UnsubscribeAll, JournalDelete }
+    public enum Kind { InstanceDelete, InstanceUpdate, InstanceInsert, AliasCheck, MessageConsume, MessageDone, MessageHeld, MessageSeen, MessageTrial, MessageInsert, JournalInsert, Subscribe, Unsubscribe, UnsubscribeAll, JournalDelete }
 
-    private readonly SortedDictionary<Kind, List<object>> _groups = [];      // string: a statement of its own; string[]: a row of a multi-row statement; (string, string): an alias check
-    private readonly Dictionary<Kind, (string Action, string Where)> _actions = [];
+    private static readonly string[] InstanceColumns = ["Id", "Partition", "Model", "Definition", "Status", "State", "Jobs", "CustomHandles", "Revision", "Parent", "Fault", "History", "Suspended", "Children", "StateVersion", "Retired", "NextJobGeneration"];
+    private static readonly string[] MessageColumns = ["InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "JobGeneration", "EventMatch"];
 
-    private List<object> Of(Kind kind) => _groups.TryGetValue(kind, out var rows) ? rows : _groups[kind] = [];
+    // Matched: keys of event deliveries (EventMatch is not null), a set of their own, so each set's predicate is fixed.
+    private readonly SortedDictionary<(Kind Kind, bool Matched), List<object?[]>> _rows = [];
 
-    /// <summary>A row of a multi-row statement: an insert, or a key of a delete or mark whose SQL is <paramref name="action"/>, bound by <paramref name="where"/>.</summary>
-    public void Row(Kind kind, string action, string[] values, string where = "") { _actions[kind] = (action, where); Of(kind).Add(values); }
+    private List<object?[]> Of(Kind kind, bool matched) => _rows.TryGetValue((kind, matched), out var rows) ? rows : _rows[(kind, matched)] = [];
 
-    /// <summary>A statement with a predicate of its own, checked to affect one row (a count of 0 says "not landed").</summary>
-    public void Checked(Kind kind, string dml) => Of(kind).Add(dml);
+    /// <summary>A row of <paramref name="kind"/>, its values in the order of the kind's columns.</summary>
+    public void Add(Kind kind, params object?[] row) => Of(kind, false).Add(row);
 
-    /// <summary>A statement whose count does not matter.</summary>
-    public void Free(Kind kind, string dml) => Of(kind).Add((dml, false));
+    /// <summary>A key of a delete or mark of a message that is an event delivery: its EventMatch is the last value.</summary>
+    public void AddMatched(Kind kind, params object?[] row) => Of(kind, true).Add(row);
 
-    /// <summary>After the inserts: the row the database holds under the alias must be equal to both spellings (SQL Server, MySQL).</summary>
-    public void AliasCheck(string row, string actor) => Of(Kind.AliasCheck).Add((row, actor));
+    private SetColumn C<TEntity>(string column, string? name = null) =>
+        new(name ?? column, model.FindEntityType(typeof(TEntity))!.FindProperty(column)!);
 
-    /// <summary>Writes everything gathered to <paramref name="c"/>, multi-row statements of at most <see cref="CommitDialect.RowsPerStatement"/> rows.</summary>
-    public void Flush(OwnedCommand c)
+    private SetColumn[] Of<TEntity>(IEnumerable<string> columns) => [.. columns.Select(column => C<TEntity>(column))];
+
+    private static string Names(IEnumerable<SetColumn> columns) => string.Join(", ", columns.Select(c => $"\"{c.Name}\""));
+    private static string Refs(IEnumerable<SetColumn> columns) => string.Join(", ", columns.Select(c => c.Ref("s")));
+
+    /// <summary>Writes everything gathered to <paramref name="c"/>; <paramref name="bound"/> and <paramref name="epoch"/> are an owned set's bound and a mark's epoch.</summary>
+    public void Flush(OwnedCommand c, Func<string> bound, Func<string> epoch)
     {
-        foreach (var (kind, items) in _groups)
+        foreach (var ((kind, matched), rows) in _rows)
         {
-            foreach (var chunk in items.OfType<string[]>().Chunk(kind == Kind.MessageInsert ? dialect.MessageRowsPerStatement : dialect.RowsPerStatement))
+            string Source(SetColumn[] columns) => dialect.Set(c, "s", columns, rows);
+            switch (kind)
             {
-                var values = string.Join(", ", chunk.Select(r => "(" + string.Join(", ", r) + ")"));
-                switch (kind)
+                case Kind.InstanceDelete:
+                    dialect.Checked(c, dialect.DeleteJoin("Instances", Source([C<InstanceEntity>("Id"), C<InstanceEntity>("Revision")]),
+                        """t."Id" = s."vId" AND t."Revision" = s."vRevision" """), rows.Count);
+                    break;
+                case Kind.InstanceUpdate:
                 {
-                    case Kind.MessageInsert: dialect.InsertMessages(c, Messages + (exact ? ", \"IssuedWire\"" : "") + (dialect.Seq(1) is null ? "" : ", \"Seq\"") + ") VALUES " + values, chunk.Length); break;
-                    case Kind.InstanceInsert: dialect.Checked(c, Instances + values, chunk.Length); break;
-                    case Kind.JournalInsert: dialect.Checked(c, Journal + values, chunk.Length); break;
-                    default: dialect.KeyedMessages(c, _actions[kind].Action, chunk, exact, _actions[kind].Where); break;
+                    var columns = Of<InstanceEntity>(InstanceColumns);
+                    var source = Source([.. columns, C<InstanceEntity>("Id", "Actor"), C<InstanceEntity>("Revision", "Expected")]);
+                    dialect.Checked(c, dialect.UpdateJoin("Instances", [.. columns.Skip(1).Select(column => (column.Name, column.Ref("s")))], source,
+                        """t."Id" = s."vId" AND (s."vActor" IS NULL OR t."Id" = s."vActor") AND t."Revision" = s."vExpected" """), rows.Count);
+                    break;
+                }
+                case Kind.InstanceInsert:
+                {
+                    var columns = Of<InstanceEntity>(InstanceColumns);
+                    dialect.Checked(c, $"""INSERT INTO "Instances" ({Names(columns)}) SELECT {Refs(columns)} FROM {Source(columns)}""", rows.Count);
+                    break;
+                }
+                case Kind.AliasCheck:
+                    dialect.AliasCheck(c, Source([C<InstanceEntity>("Id", "Row"), C<InstanceEntity>("Id", "Actor")]), rows.Count);
+                    break;
+                case Kind.MessageInsert:
+                {
+                    var columns = Of<MessageEntity>(exact ? [.. MessageColumns, "IssuedWire"] : MessageColumns);
+                    var seq = dialect.Seq("s.\"ord\"");
+                    dialect.InsertMessages(c, Names(columns) + (seq is null ? "" : ", \"Seq\""), Refs(columns) + (seq is null ? "" : ", " + seq),
+                        Source(columns), Key("t"), rows.Count);
+                    break;
+                }
+                case Kind.JournalInsert:
+                {
+                    var columns = Of<JournalEntity>(["Partition", "Position", "Instance", "Revision", "Entries"]);
+                    dialect.Checked(c, $"{Journal} SELECT {Refs(columns)} FROM {Source(columns)}", rows.Count);
+                    break;
+                }
+                case Kind.Subscribe:
+                    dialect.Free(c, dialect.SubscribeIfAbsent(Source(Of<SubscriptionEntity>(["Key", "Instance", "Wait", "Partition"]))));
+                    break;
+                case Kind.Unsubscribe:
+                    dialect.Free(c, dialect.DeleteJoin("Subscriptions", Source(Of<SubscriptionEntity>(["Key", "Instance", "Wait", "Partition"])),
+                        """t."Key" = s."vKey" AND t."Instance" = s."vInstance" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" """));
+                    break;
+                case Kind.UnsubscribeAll:
+                    dialect.Free(c, dialect.DeleteJoin("Subscriptions", Source([C<SubscriptionEntity>("Instance")]), """t."Instance" = s."vInstance" """));
+                    break;
+                case Kind.JournalDelete:
+                    dialect.Free(c, dialect.DeleteJoin("Journal", Source([C<JournalEntity>("Partition"), C<JournalEntity>("Instance")]),
+                        """t."Partition" = s."vPartition" AND t."Instance" = s."vInstance" AND t."Revision" > 0"""));
+                    break;
+                default:
+                {
+                    // A delete or mark of messages by key: not done, and an event delivery's match where the key has one.
+                    var keys = Of<MessageEntity>(exact ? ["Id", "InboxScope", "IssuedWire"] : ["Id", "InboxScope"]);
+                    var source = Source(matched ? [.. keys, C<MessageEntity>("EventMatch")] : keys);
+                    var on = $"{Key("t")} AND t.\"Done\" = {dialect.False} AND " + (matched ? """t."EventMatch" = s."vEventMatch" """ : """t."EventMatch" IS NULL""")
+                        + (kind == Kind.MessageHeld ? "" : bound());
+                    dialect.Checked(c, kind switch
+                    {
+                        Kind.MessageConsume => dialect.DeleteJoin("Messages", source, on),
+                        Kind.MessageDone => dialect.UpdateJoin("Messages", [("Done", dialect.True)], source, on),
+                        Kind.MessageHeld => dialect.UpdateJoin("Messages", [("Trial", "0")], source, on),
+                        Kind.MessageSeen => dialect.UpdateJoin("Messages", [("Seen", epoch())], source, on),
+                        _ => dialect.UpdateJoin("Messages", [("Seen", epoch()), ("Trial", epoch())], source, on),
+                    }, rows.Count);
+                    break;
                 }
             }
-            foreach (var item in items)
-                switch (item)
-                {
-                    case string dml: dialect.Checked(c, dml, 1); break;
-                    case (string dml, false): dialect.Free(c, dml); break;
-                    case (string row, string actor): dialect.AliasCheck(c, row, actor); break;
-                }
         }
-        _groups.Clear();
+        _rows.Clear();
     }
+
+    /// <summary>A message row <paramref name="alias"/> matched with its set row s by key.</summary>
+    private string Key(string alias) => $"{alias}.\"Id\" = s.\"vId\" AND {alias}.\"InboxScope\" = s.\"vInboxScope\""
+        + (exact ? $" AND {alias}.\"IssuedWire\" = s.\"vIssuedWire\"" : "");
 }

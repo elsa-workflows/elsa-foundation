@@ -13,8 +13,9 @@ namespace Kernel.Ef.Conformance;
 /// The owned commit's statement texts over a fixed workload. An engine that compiles a statement per distinct text (SQL
 /// Server) pays for every new text, so the text of a commit must depend only on the batch's shape, never on its values.
 /// The workload runs ten-activity workflows one after another on one partition, so every commit after the first of a
-/// run has the same shape; then it marks one new message in each of four partitions of an owned set, so each of those
-/// commits fences four partitions (lock, multi-row fence, the marks' bound and their epochs per partition). It prints
+/// run has the same shape; then bursts of 1 to 8 workflows started together, so batches carry different row counts of
+/// each kind; then it marks 1 to 9 new messages in each of four partitions of an owned set, so each of those commits
+/// fences four partitions (lock, multi-row fence, the marks' bound and their epochs per partition). It prints
 /// how many owned commit commands ran, how many distinct texts they had and how many of those ran once.
 /// <c>--max-distinct N</c> fails the check when there are more than N distinct texts.
 /// </summary>
@@ -47,7 +48,16 @@ internal static class CommitTextChecks
                 owner.Post(new Message($"m{++n}", InstanceRef.In(0, $"{mode}{n}"), Kinds.Start, Start: Sequence.Spec(10, mode)), fresh: true);
                 await Cost.Drain(owner, poll: false);
             }
-        // An owned set of four partitions: each commit marks one new message in each of them.
+        // Bursts of 1 to 8 workflows started together, so the batches carry different numbers of rows of each kind.
+        var bursts = 0;
+        for (var round = 0; round < runs / 4; round++)
+            for (var size = 1; size <= 8; size++, bursts++)
+            {
+                for (var i = 0; i < size; i++)
+                    owner.Post(new Message($"m{++n}", InstanceRef.In(0, $"burst{n}"), Kinds.Start, Start: Sequence.Spec(3, Sequence.Balanced)), fresh: true);
+                await Cost.Drain(owner, poll: false);
+            }
+        // An owned set of four partitions: each commit marks 1 to 9 new messages in each of them.
         var efStore = (Kernel.EntityFramework.EfStore)store;
         var set = await efStore.TakeAsync([1, 2, 3, 4], "text-set", TimeSpan.FromHours(1));
         var marked = 0;
@@ -55,11 +65,12 @@ internal static class CommitTextChecks
         {
             var keys = new List<InboxKey>();
             foreach (var fence in set.Taken)
-            {
-                var message = new Message($"set-{round}-{fence.Partition}", InstanceRef.In(fence.Partition, $"set{round}"), "ping");
-                await store.AddAsync(message);
-                keys.Add(message.InboxKey);
-            }
+                for (var i = 0; i <= round % 9; i++)
+                {
+                    var message = new Message($"set-{round}-{fence.Partition}-{i}", InstanceRef.In(fence.Partition, $"set{round}"), "ping");
+                    await store.AddAsync(message);
+                    keys.Add(message.InboxKey);
+                }
             var landed = await store.CommitAsync(CommitBatch.Owned(set.Taken, TimeSpan.FromHours(1), false, [], keys, []));
             if (landed.Landed) marked++;
         }
@@ -89,7 +100,7 @@ internal static class CommitTextChecks
         var counted = texts.Read();
         var distinct = counted.Count;
         var once = counted.Count(pair => pair.Value == 1);
-        Console.WriteLine($"{provider.Name}: {runs} durable and {runs} balanced ten-activity runs, {runs} marks over four partitions: {counted.Values.Sum()} owned commit commands, " +
+        Console.WriteLine($"{provider.Name}: {runs} durable and {runs} balanced ten-activity runs, {bursts} bursts of 1 to 8 three-activity runs, {runs} marks of 1 to 9 messages in each of four partitions: {counted.Values.Sum()} owned commit commands, " +
             $"{distinct} distinct texts, {once} of them used once");
         if (maximum is { } most && distinct > most)
         {
