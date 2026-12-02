@@ -21,6 +21,8 @@ export interface ActivityCopyOrigin {
   count: number;
   /** The browser tab that copied: it survives reloads in that tab, and every other tab, a duplicate included, has its own. */
   tabId: string;
+  /** This copy, so a page recognises its own record even where another copy has equal fields. */
+  copyId?: string;
 }
 
 const recordPrefix = "elsa.studio.activityClipboard.copyOrigin:";
@@ -59,8 +61,9 @@ function restampOwnCopy(previous: string, next: string) {
   const restamped = { ...origin, tabId: next };
   if (stored) {
     try {
-      if (localStorage.getItem(key) === JSON.stringify(origin)) localStorage.setItem(key, JSON.stringify(restamped));
-    } catch { /* Storage is unavailable. */ }
+      const record = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<ActivityCopyOrigin> | null;
+      if (record?.copyId === origin.copyId) localStorage.setItem(key, JSON.stringify(restamped));
+    } catch { /* Storage is unavailable; reads still recognise this copy by its ID. */ }
   }
   lastInMemory = { key, origin: restamped, stored };
 }
@@ -98,7 +101,8 @@ function closeTabChannel() {
   tabChannel = null;
 }
 
-export function rememberActivityCopyOrigin(key: string, origin: ActivityCopyOrigin) {
+export function rememberActivityCopyOrigin(key: string, copied: Omit<ActivityCopyOrigin, "copyId">) {
+  const origin: ActivityCopyOrigin = { ...copied, copyId: randomId() };
   try {
     localStorage.setItem(key, JSON.stringify(origin));
     lastInMemory = { key, origin, stored: true };
@@ -112,6 +116,7 @@ export function rememberActivityCopyOrigin(key: string, origin: ActivityCopyOrig
 export function readActivityCopyOrigin(key: string): ActivityCopyOrigin | null {
   // The shared record is the latest copy in any tab. Memory stands in for it only when storage cannot be read, or for
   // a copy this page could not store; a record removed elsewhere (another tab's failed write, a sign-out) stays gone.
+  // When the record is this page's own copy, memory holds its current tab ID, even if moving it in storage failed.
   const own = lastInMemory?.key === key ? lastInMemory : null;
   let raw: string | null;
   try { raw = localStorage.getItem(key); } catch { return own?.origin ?? null; }
@@ -119,7 +124,7 @@ export function readActivityCopyOrigin(key: string): ActivityCopyOrigin | null {
     const stored = JSON.parse(raw ?? "null") as Partial<ActivityCopyOrigin> | null;
     if (stored && typeof stored.definitionId === "string" && typeof stored.resourceKind === "string" &&
       typeof stored.count === "number" && typeof stored.tabId === "string")
-      return stored as ActivityCopyOrigin;
+      return own && stored.copyId && stored.copyId === own.origin.copyId ? own.origin : stored as ActivityCopyOrigin;
   } catch { /* The record is unreadable. */ }
   return own && !own.stored ? own.origin : null;
 }

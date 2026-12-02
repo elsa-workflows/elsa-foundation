@@ -224,6 +224,52 @@ describe("actual resource-local clipboard and history", () => {
     } finally { probe.channel.close(); }
   });
 
+  it("does not move the original's newer copy when it equals the duplicate's early copy", async () => {
+    const original = useClipboard, shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      closePages();
+      await freshClipboardModule();
+      const duplicate = useClipboard;
+      await vi.waitFor(() => expect(probe.received.some(message => message.type === "claim" && message.id === shared)).toBe(true));
+      const claim = probe.received.find(message => message.type === "claim" && message.id === shared)!.claim;
+      remount(); load(initial("definition-b"));
+      expect(clipboard.copy()).toBe(true);
+      // While the duplicate still shares the ID, the original copies the same activities of the same workflow.
+      useClipboard = original; remount(); load(initial("definition-b"));
+      expect(clipboard.copy()).toBe(true);
+      useClipboard = duplicate;
+      probe.channel.postMessage({ type: "taken", id: shared, claim });
+      await vi.waitFor(() => expect(originModule.currentActivityClipboardTabId()).not.toBe(shared));
+      expect(JSON.parse(localStorage.getItem(activityCopyOriginKey())!).tabId, "the original's copy keeps its ID").toBe(shared);
+      useClipboard = original; remount(); load(initial("definition-b")); status = "";
+      expect(clipboard.paste()).toBe(false);
+      expect(status).toBe("");
+    } finally { probe.channel.close(); }
+  });
+
+  it("still knows its own early copy when moving it in storage failed", async () => {
+    const shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      closePages();
+      await freshClipboardModule();
+      await vi.waitFor(() => expect(probe.received.some(message => message.type === "claim" && message.id === shared)).toBe(true));
+      const claim = probe.received.find(message => message.type === "claim" && message.id === shared)!.claim;
+      remount(); load(initial("definition-b"));
+      expect(clipboard.copy()).toBe(true);
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+      try {
+        probe.channel.postMessage({ type: "taken", id: shared, claim });
+        await vi.waitFor(() => expect(originModule.currentActivityClipboardTabId()).not.toBe(shared));
+      } finally { write.mockRestore(); }
+      expect(JSON.parse(localStorage.getItem(activityCopyOriginKey())!).tabId, "the stored record kept the old ID").toBe(shared);
+      remount(); load(initial("definition-b")); status = "";
+      expect(clipboard.paste()).toBe(false);
+      expect(status).toBe("");
+    } finally { probe.channel.close(); }
+  });
+
   it("keeps its tab ID across a reload", async () => {
     expect(clipboard.copy()).toBe(true); status = "";
     await reloadThisTab(); remount(); load(initial());
