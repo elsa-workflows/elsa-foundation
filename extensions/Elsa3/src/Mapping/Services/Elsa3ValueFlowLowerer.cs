@@ -134,10 +134,13 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             // A variable declared as the response type can hold nothing else, so the notice that asks for an Elsa 4 feature
             // to register that type would send the author after a component nothing needs.
             if (declared is [var variable] && IsHttpResponseType(variable.TypeName))
+            {
+                // The notice's path names the variable by its position; another variable may share the name.
+                var noticePath = $"$.variables[{definition.Variables.IndexOf(variable)}]";
                 plan!.Diagnostics.RemoveAll(diagnostic =>
                     diagnostic.Code == Elsa3ImportDiagnosticCodes.VariableTypeUnregistered &&
-                    diagnostic.Metadata.GetValueOrDefault("VariableName") == variable.Name &&
-                    diagnostic.Path?.StartsWith("$.variables[", StringComparison.Ordinal) == true);
+                    StringComparer.Ordinal.Equals(diagnostic.Path, noticePath));
+            }
         }
         if (dropped.Count > 0)
         {

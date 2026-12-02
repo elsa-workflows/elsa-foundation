@@ -253,6 +253,19 @@ public sealed class Elsa3HttpResultCaptureTests
         Assert.Equal("AcmeOther", notice.Metadata["VariableName"]);
     }
 
+    [Fact]
+    public async Task Another_variable_of_the_same_name_keeps_its_unregistered_type_notice()
+    {
+        var typed = new Elsa3Variable { Id = Response.Id, Name = Response.Name, TypeName = "HttpResponseMessage" };
+        var twin = new Elsa3Variable { Id = "acme-twin", Name = Response.Name, TypeName = "Acme.Unregistered, Acme" };
+
+        var result = await ConvertAsync(Sequence("root", Call()), typed, twin);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var notice = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ImportDiagnosticCodes.VariableTypeUnregistered);
+        Assert.Equal("$.variables[1]", notice.Path);
+    }
+
     // Elsa 3 kept a loop's per-pass value in a block with this id, which a by-name read of CurrentValue reaches.
     [Fact]
     public async Task A_capture_into_an_undeclared_slot_with_a_loops_per_pass_id_stays_refused_at_the_capture()
