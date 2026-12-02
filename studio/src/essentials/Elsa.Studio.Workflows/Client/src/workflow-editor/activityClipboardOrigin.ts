@@ -93,7 +93,8 @@ export function clearActivityCopyOrigins() {
   } catch { /* Storage is unavailable. */ }
 }
 
-// Registered once per evaluation of this module, which Studio evaluates once per page.
+// Registered once per evaluation of this module, which Studio evaluates once per page. The editor needs the tab channel
+// even where nothing registered the module first; starting it again does nothing.
 onActivityClipboardTabIdChange(restampOwnCopy);
 startActivityClipboardTabs();
 if (typeof window !== "undefined") window.addEventListener(authSessionEndedEvent, clearActivityCopyOrigins);

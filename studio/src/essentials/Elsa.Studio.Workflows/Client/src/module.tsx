@@ -118,7 +118,8 @@ export function register(api: ElsaStudioModuleApi) {
   latestModuleApi = api;
   if (typeof window !== "undefined") {
     window.addEventListener(authSessionEndedEvent, clearActivityDefinitionRecoveryOnAuthSessionEnded);
-    // Any Studio page answers a duplicated tab's claim on its clipboard tab ID, not only one with the editor open.
+    // Any Studio page answers a duplicated tab's claim on its clipboard tab ID, not only one with the editor open. Only
+    // this registration starts it: a copy of this module bundled by another module must not (activityClipboardTab.ts).
     startActivityClipboardTabs();
   }
   const runInputEditors = () => api.workflowRunInputEditors?.list() ?? [];

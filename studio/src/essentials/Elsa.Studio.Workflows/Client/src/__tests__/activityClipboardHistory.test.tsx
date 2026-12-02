@@ -314,6 +314,21 @@ describe("actual resource-local clipboard and history", () => {
     expect(originModule.currentActivityClipboardTabId(), "the duplicate takes a new one").not.toBe(shared);
   });
 
+  it("is not disturbed by a copy of the tab module that another Studio module bundles", async () => {
+    const shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      // Weaver Workflows bundles its own copy of the Workflows module's code, so a page evaluates the tab module twice.
+      // Nothing starts the second copy; started, it would claim this tab's ID and this page would answer it.
+      vi.resetModules();
+      await import("../workflow-editor/activityClipboardTab");
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(probe.received, "the copy claims nothing").toEqual([]);
+      expect(sessionStorage.getItem(tabIdKey)).toBe(shared);
+      expect(originModule.currentActivityClipboardTabId()).toBe(shared);
+    } finally { probe.channel.close(); }
+  });
+
   it("keeps its tab ID across a reload", async () => {
     expect(clipboard.copy()).toBe(true); status = "";
     await reloadThisTab(); remount(); load(initial());
