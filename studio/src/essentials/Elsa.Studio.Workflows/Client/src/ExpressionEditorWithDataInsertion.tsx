@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type RefObject } from "react";
 import { authSessionEndedEvent, type StudioExpressionEditorContribution, type StudioExpressionEditorController, type StudioExpressionEditorProps, type StudioExpressionEditorSnapshot, type StudioExpressionReferenceFix } from "@elsa-workflows/studio-sdk";
 import { AnchoredPopover, StudioButton } from "@elsa-workflows/studio-ui";
 import { readPortableExpressionDefinition } from "./activityProperties";
@@ -35,6 +35,12 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
   const chooserId = useId();
   const chooserPanel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  // A compact editor's Insert data row sits below its one source line. Anchoring the chooser to the whole compact
+  // editor places it above or below that line, so it never covers the expression being edited. Read at each measure,
+  // because the compact editor mounts after the trigger when it is activated.
+  const chooserAnchor = useMemo<RefObject<HTMLElement | null>>(() => ({
+    get current() { return trigger.current?.closest<HTMLElement>(".studio-code-editor-compact") ?? trigger.current; }
+  }), []);
   const controller = useRef<StudioExpressionEditorController | null>(null);
   const snapshot = useRef<StudioExpressionEditorSnapshot | null>(null);
   const pending = useRef<"picker" | { fix: SourceFix; source: string } | null>(null);
@@ -121,6 +127,19 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
     window.addEventListener(authSessionEndedEvent, revoked);
     return () => window.removeEventListener(authSessionEndedEvent, revoked);
   }, [close]);
+  // The popover counts a press inside its anchor as inside. The compact editor anchor holds the source line, so a press
+  // there closes the chooser here. A later pick then never lands at a caret the author moved, and focus stays where they
+  // pressed, as the chooser's props document for a pointer dismissal.
+  useEffect(() => {
+    if (!open && !scopeOpen) return;
+    const pressed = (event: PointerEvent) => {
+      const editor = chooserAnchor.current, target = event.target as Node | null;
+      if (!target || !editor || editor === trigger.current || !editor.contains(target) || trigger.current?.contains(target)) return;
+      close("none");
+    };
+    globalThis.document.addEventListener("pointerdown", pressed);
+    return () => globalThis.document.removeEventListener("pointerdown", pressed);
+  }, [chooserAnchor, close, open, scopeOpen]);
 
   const begin = () => {
     if (!canInsert) return;
@@ -178,7 +197,7 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
       onPointerDown={event => { if (controller.current?.capture()) event.preventDefault(); }} onClick={() => open || scopeOpen ? close("opener") : begin()}>
       Insert data
     </button> : null}
-    {scopeOpen && hasScope ? <AnchoredPopover anchorRef={trigger}
+    {scopeOpen && hasScope ? <AnchoredPopover anchorRef={chooserAnchor}
       portalContainer={trigger.current?.closest(".wf-property-editor-dialog")} open className="wf-data-chooser"
       minWidth={220} onDismiss={() => close("none")} onPositioned={() => chooserPanel.current?.querySelector("button")?.focus()}>
       <div ref={chooserPanel} role="dialog" aria-labelledby={chooserId} className="wf-data-chooser-panel"
@@ -220,7 +239,7 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
     {activating ? <span role="status">Opening expression editor…</span> : null}
     {notice ? <span role="alert">{notice}</span> : null}
     {open && host && host.ownerContext === openedOwner.current ? <ActivityDataBrowser key={identity} host={host} target={target} inputLabel={props.descriptor.displayName || props.descriptor.name}
-      anchorRef={trigger} open current={null} onSelect={() => {}} onClose={close} expression={{ type: props.syntax, onSelect: choose }} /> : null}
+      anchorRef={chooserAnchor} open current={null} onSelect={() => {}} onClose={close} expression={{ type: props.syntax, onSelect: choose }} /> : null}
   </> : undefined;
   return <><Editor {...props} actions={action} documentEditing={(capable || editable && !!contribution?.resultCheck) && state.supported ? {
     historyValue: state.historyValue, interactionActive: open || scopeOpen || activating, onController: register
