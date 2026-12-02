@@ -33,7 +33,7 @@ import uuid
 
 from artifacts import TOOL, check, sha
 from authorization_journeys import select_command
-from journey_runtime import browser_inputs, same
+from journey_runtime import browser_inputs, safe_browser_failure, same
 from owner_resources import seed_batch_workflow
 from runtime import RUNTIME_ENVIRONMENT, private_json
 from truth_seam_journeys import READER, same_target
@@ -145,7 +145,7 @@ def batch_snapshot(seed, revision, *, working_state="draft", credential_node=Fal
 # (lifecycle denied-result-continuation, both adapters), a tool refused at preparation (malformed-arguments, Copilot), and
 # a turn whose commanded tool the adapter was not offered (truth-seam read-only layout request, both adapters). Copilot's
 # SDK runs the supplied function and reports the refusal through its own events. Anthropic leaves the call to the engine
-# (AgentTurnServices): a refused dispatch carries no result, so no context is re-admitted before toolCallCompleted (a
+# (WeaverTurnServices): a refused dispatch carries no result, so no context is re-admitted before toolCallCompleted (a
 # successful read re-admits there, as observed), and the continuation step admits its context once, as observed.
 PROPOSAL_FRAMES = {
     "copilot": ["started", "contextAdmitted", "toolCallStarted", "proposalCreated", "toolApprovalRequested"],
@@ -166,7 +166,7 @@ UNOFFERED_FRAMES = {
     "copilot": ["started", "contextAdmitted", "error"],
     "anthropic": ["started", "contextAdmitted", "contextAdmitted", "stepStarted", "error"],
 }
-UNOFFERED_ERROR = {"copilot": "agent.provider.github_copilot.turn_failed", "anthropic": "agent.provider.anthropic.turn_failed"}
+UNOFFERED_ERROR = {"copilot": "weaver.provider.github_copilot.turn_failed", "anthropic": "weaver.provider.anthropic.turn_failed"}
 UNOFFERED_MESSAGE = "The commanded tool is not uniquely advertised by the actual adapter."
 # How each adapter hands a refused tool outcome back: Copilot's function returns, Anthropic continues with the results.
 OUTCOME_ROWS = {"copilot": ".return", "anthropic": ".continuation"}
@@ -416,8 +416,17 @@ def _browser(runtime, name, seed):
     offset = transport.trace_file.stat().st_size if transport.trace_file.exists() else 0
     node = shutil.which("node")
     check(node, "The actual browser driver needs Node")
-    runtime.run.run(name, [node, str(TOOL / "browser.mjs"), str(root / "config-private.json")], TOOL,
-                    env={key: value for key, value in os.environ.items() if key in RUNTIME_ENVIRONMENT})
+    try:
+        runtime.run.run(name, [node, str(TOOL / "browser.mjs"), str(root / "config-private.json")], TOOL,
+                        env={key: value for key, value in os.environ.items() if key in RUNTIME_ENVIRONMENT})
+    except RuntimeError:
+        try:
+            runtime.run.report["browserFailureDiagnostic"] = safe_browser_failure({
+                "failureDiagnostic": json.loads((output / "failure-diagnostic.json").read_text())})
+            runtime.run.save()
+        except (OSError, ValueError, TypeError, RuntimeError):
+            pass  # Diagnostics must preserve the original failed browser process.
+        raise
     observation = output / "observation.json"
     observed = json.loads(observation.read_text())
     trace = transport.protocol_trace(offset)

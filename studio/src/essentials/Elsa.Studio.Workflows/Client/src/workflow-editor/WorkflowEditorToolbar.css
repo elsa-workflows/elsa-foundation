@@ -1,0 +1,257 @@
+.wf-editor-toolbar.wf-editor-top {
+  position: relative;
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr) max-content;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 6px 12px;
+}
+
+.wf-editor-identity {
+  display: flex;
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+}
+
+.wf-editor-identity .studio-breadcrumbs {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.wf-editor-identity .studio-breadcrumbs ol {
+  flex-wrap: nowrap;
+}
+
+.wf-editor-identity .studio-breadcrumbs li:last-child,
+.wf-editor-identity .studio-breadcrumb-current {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wf-editor-identity .studio-breadcrumb-current {
+  display: flex;
+}
+
+.wf-editor-title {
+  display: flex;
+  min-width: 0;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+}
+
+.wf-editor-title > strong {
+  font-size: var(--studio-section-title-size);
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-editor-metadata {
+  display: flex;
+  min-width: 0;
+  min-height: 16px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0;
+}
+
+.wf-editor-title .wf-chip {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* A flexible column uses the space between the title and the fixed action group.
+   Its zero minimum keeps feedback text from resizing either neighbour. */
+.wf-editor-save-status {
+  display: inline-flex;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
+  min-height: 16px;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-end;
+  color: var(--studio-success-fg);
+  font-size: 11px;
+}
+
+.wf-editor-save-status > svg {
+  flex-shrink: 0;
+}
+
+.wf-editor-save-status > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-editor-save-status[data-pending] {
+  color: var(--studio-text-muted);
+}
+
+.wf-editor-save-status[data-attention] {
+  color: var(--studio-warning-fg);
+}
+
+.wf-editor-toolbar .wf-editor-actions {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.wf-editor-toolbar .wf-editor-actions > button {
+  white-space: nowrap;
+}
+
+.wf-editor-toolbar .wf-run-button {
+  border-color: color-mix(in srgb, var(--studio-accent) 35%, var(--studio-border));
+  background: var(--studio-surface);
+  color: var(--studio-text);
+  font-weight: 600;
+}
+
+.wf-editor-toolbar .wf-run-button:hover:not(:disabled) {
+  background: var(--studio-accent-soft);
+}
+
+.wf-editor-toolbar .wf-run-button:disabled {
+  background: var(--studio-surface-muted);
+  border-color: var(--studio-border);
+}
+
+.wf-editor-toolbar button:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 2px;
+}
+
+.wf-editor-toolbar .wf-canvas-tools {
+  gap: 0;
+  padding: 2px;
+  margin-right: 0;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface-muted);
+}
+
+.wf-editor-toolbar .wf-canvas-tools > button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.wf-toolbar-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The other toolbars built on this frame give feedback its own share of the action row by viewport width. */
+@media (max-width: 1100px) {
+  .wf-editor-toolbar.wf-editor-top:not(.wf-workflow-toolbar) {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+
+  .wf-editor-toolbar:not(.wf-workflow-toolbar) .wf-editor-identity {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .wf-editor-toolbar.wf-editor-top:not(.wf-workflow-toolbar) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wf-editor-toolbar:not(.wf-workflow-toolbar) .wf-editor-actions {
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  .wf-editor-toolbar:not(.wf-workflow-toolbar) .wf-editor-save-status {
+    justify-content: flex-start;
+  }
+}
+
+/* The workflow toolbar lays out by the width of the editor that holds it, which the shell's sidebar or an embedding
+   host changes independently of the viewport. Its action group is about 620px wide and never shrinks on one row, so
+   the status keeps a guaranteed share of that row, or a fixed share of the title's row. Its width never depends on
+   its text, so nothing moves as the status changes. A warning always gets a full row, so it is never cut off
+   (#4694, #6391). */
+.wf-editor:has(> .wf-workflow-toolbar) {
+  container: wf-workflow-editor / inline-size;
+}
+
+.wf-workflow-toolbar > .wf-editor-identity {
+  grid-area: identity;
+}
+
+.wf-workflow-toolbar > .wf-editor-metadata {
+  grid-area: status;
+}
+
+.wf-workflow-toolbar > .wf-editor-actions {
+  grid-area: actions;
+}
+
+/* Narrow: title, status and actions stack, and the actions wrap. */
+.wf-workflow-toolbar.wf-editor-top {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "identity" "status" "actions";
+}
+
+.wf-workflow-toolbar .wf-editor-actions {
+  min-width: 0;
+  margin-left: 0;
+}
+
+.wf-workflow-toolbar .wf-editor-save-status {
+  justify-content: flex-start;
+}
+
+/* Medium: the title and the status share the first row in fixed proportions, and the action group takes a row of
+   its own, right-aligned, wrapping rather than running past the edge. */
+@container wf-workflow-editor (min-width: 660px) {
+  .wf-workflow-toolbar.wf-editor-top {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-areas: "identity status" "actions actions";
+  }
+
+  .wf-workflow-toolbar.wf-editor-top:has(.wf-editor-save-status[data-attention]) {
+    grid-template-areas: "identity ." "actions actions" "status status";
+  }
+
+  .wf-workflow-toolbar .wf-editor-actions {
+    margin-left: auto;
+  }
+
+  .wf-workflow-toolbar .wf-editor-save-status {
+    justify-content: flex-end;
+  }
+}
+
+/* Wide: one row, where the status keeps room for a short message and the title truncates first. A direct BPMN
+   publication adds up to three actions and an error, so its width has no fixed bound: that toolbar keeps the two-row
+   layout, where the action row can wrap, at every width. */
+@container wf-workflow-editor (min-width: 1040px) {
+  .wf-workflow-toolbar.wf-editor-top:not(:has(.wf-direct-bpmn-publication)) {
+    grid-template-columns: fit-content(40%) minmax(9rem, 1fr) max-content;
+    grid-template-areas: "identity status actions";
+  }
+
+  .wf-workflow-toolbar.wf-editor-top:not(:has(.wf-direct-bpmn-publication)):has(.wf-editor-save-status[data-attention]) {
+    grid-template-areas: "identity . actions" "status status status";
+  }
+}

@@ -1,5 +1,9 @@
 # Engine telemetry vs. the OpenTelemetry ingestion domain
 
+This page records the classic workflow engine's tracing feature. See the
+[archived Workbench producer, bridge, and tests](../contributing/classic-runtime-witnesses.md#classic-workflow-tracing-bridge).
+Current hosts can select the OpenTelemetry ingestion domain independently.
+
 Elsa has two telemetry surfaces that are easy to confuse because both mention "OpenTelemetry".
 They point in opposite directions. This page draws the line and documents the engine's own
 tracing conventions.
@@ -16,7 +20,9 @@ The engine never pushes its spans into the ingestion domain. Engine telemetry is
 `ActivitySource` instrumentation: a host wires an OpenTelemetry SDK (or a bare listener) to the
 source name and exports wherever it likes. The ingestion domain is a *backend* — a place telemetry
 from external processes lands. They can be composed in the same app, but they are independent
-concerns and neither depends on the other.
+concerns and neither depends on the other. The `DiagnosticsOpenTelemetryEngineBridge` feature
+(`Elsa.Diagnostics.OpenTelemetry.Workflows`) is the bare listener for a host without an SDK: it
+forwards the engine's spans into the ingestion store, so Studio's timing view shows them.
 
 ## Enabling engine telemetry
 
@@ -63,6 +69,7 @@ the ingestion domain: nothing that could carry user payload or a security token 
 | `elsa.command.kind` | dispatch, activity.execute | The work item's command kind (e.g. `StartActivity`). |
 | `elsa.handler.name` | dispatch | The selected scheduler work handler's name. |
 | `elsa.outcome` | dispatch, activity.execute, checkpoint.commit | `completed` or `faulted`. |
+| `elsa.poison.fence_fallback` | dispatch | Present when, for a handler fault, the ownership check could not be made, the poison store could not say whether it can check the lease, or the poison record could not be written under the fence for a reason other than a lost lease. It is set when that failure happens, before the write that follows, so it does not by itself say the record was written without the fence: after a failed ownership read the record is still written under the fence where the store can check. The value is the type of the failure: its innermost exception, so a store that wraps provider failures reports the provider's type. When more than one of these happens in a dispatch, the last one is kept. |
 | `elsa.checkpoint.id` | checkpoint.commit | The committed checkpoint's id. |
 | `elsa.checkpoint.persistence_decision` | checkpoint.commit | What the persistence policy decided for the checkpoint: `Immediate`, `Deferred` or `Skip`. Not the run's persistence mode. |
 | `elsa.checkpoint.mandatory` | checkpoint.commit | Whether the checkpoint is mandatory. |
@@ -70,7 +77,8 @@ the ingestion domain: nothing that could carry user payload or a security token 
 
 These names are a **stable contract**. Renaming a span or an attribute is a breaking change for
 anyone building dashboards or alerts on them. The constants live in
-`WorkflowEngineTelemetry` (`Elsa.Workflows.Runtime.Diagnostics`).
+`WorkflowEngineTelemetry` (`Elsa.Workflows.Runtime.Core.Diagnostics`), in the `Elsa.Workflows.Runtime.Core`
+contracts package, so a listener can read them without referencing the runtime implementation.
 
 ## Semantic-safety guarantees
 
@@ -88,6 +96,5 @@ Instrumentation is behaviour-preserving by construction:
 
 - Glossary: *Engine telemetry* and *OpenTelemetry ingestion domain* in
   [`docs/glossary/elsa.md`](../glossary/elsa.md).
-- Extension point: `IWorkflowEngineTracer` in
-  [`Essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md`](../../Essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md).
+- Classic tracing registration: [Runtime extension points](https://github.com/elsa-workflows/elsa-foundation/blob/aea76c0b38f18e8037050ea53cef20995ec69a03/essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md).
 - Ingestion domain bucket: [`docs/program-goals/diagnostics-observability-readiness.md`](../program-goals/diagnostics-observability-readiness.md).

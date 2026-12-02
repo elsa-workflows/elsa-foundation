@@ -17,11 +17,11 @@ BACKEND_EXTERNAL = (
     "CShells.AspNetCore", "CShells.Nuplane", "Nuplane", "Nuplane.Admin", "Nuplane.Loading",
     "Nuplane.Sources.Directory", "Microsoft.EntityFrameworkCore.Sqlite", "OpenIddict.EntityFrameworkCore",
 )
-STUDIO_EXTERNAL = ("CShells.Nuplane", "Nuplane", "Nuplane.Admin", "Nuplane.Loading", "Nuplane.Sources.Directory")
+STUDIO_EXTERNAL = ("CShells.Nuplane", "Nuplane", "Nuplane.Admin", "Nuplane.Loading")
 BACKEND_SHARED = (
     "Nuplane.Abstractions", "Nuplane.Loading.Abstractions", "CShells.Abstractions",
-    "CShells.AspNetCore.Abstractions", "Elsa.Agent.Core", "Elsa.Foundation.Identity.Core",
-    "Elsa.Studio.Preferences.Core", "Elsa.Agent.GitHubCopilot", "Elsa.Agent.Anthropic",
+    "CShells.AspNetCore.Abstractions", "Elsa.Weaver.Core", "Elsa.Foundation.Identity.Core",
+    "Elsa.Studio.Preferences.Core", "Elsa.Weaver.GitHubCopilot", "Elsa.Weaver.Anthropic",
     "Microsoft.Extensions.AI.Abstractions",
 )
 STUDIO_SHARED = (
@@ -29,8 +29,8 @@ STUDIO_SHARED = (
     "CShells.AspNetCore.Abstractions", "Elsa.Studio.Core", "Elsa.Studio.Api", "Elsa.Events.Core", "Elsa.Pipelines.Core",
 )
 PROTOCOL_FEATURES = {
-    "copilot": ("GitHubCopilotAgent", "AcmeCopilotProtocolFixture"),
-    "anthropic": ("AnthropicAgent", "AcmeAnthropicProtocolFixture"),
+    "copilot": ("WeaverGitHubCopilot", "AcmeCopilotProtocolFixture"),
+    "anthropic": ("WeaverAnthropic", "AcmeAnthropicProtocolFixture"),
 }
 
 
@@ -155,13 +155,13 @@ def stage_native_archives(run, name, archives):
     return staged
 
 
-def references(run, products, externals):
+def references(run, products, externals, *, scope):
     values = {}
     for package in products:
         check(package in run.packages, "Missing genuine consumer candidate: " + package)
         values[package] = run.packages[package]["version"]
     for package in externals:
-        values[package] = run.pin(package)
+        values[package] = run.pin(package, scope=scope) if package.startswith("Nuplane") else run.pin(package)
     return "\n".join(f'    <PackageReference Include="{escape(package)}" Version="[{escape(version)}]" />'
                      for package, version in values.items())
 
@@ -175,8 +175,8 @@ def backend_features(published):
         "ActivitiesDesignApi", "ActivitiesDesignReconciliation", "ClrActivityReconciliation",
         "ActivitiesFlowchart", "ActivitiesPrimitives", "ActivitiesRuntime",
         "WorkflowsPublishing", "WorkflowsPublishingApi", "WorkflowsRuntimeApi", "WorkflowsRuntimeTriggers",
-        "WorkflowsRuntimeResumption", "FoundationAgentAbstractions", "FoundationAgentApi",
-        "FoundationWorkflowsAgent", "FoundationWorkflowsRuntimeAgent", "ModularityApi",
+        "WorkflowsRuntimeResumption", "Weaver", "WeaverApi",
+        "WeaverWorkflows", "WeaverWorkflowsRuntime", "ModularityApi",
     )}
     for feature, database in (
         ("FoundationIdentityAspNetCoreIdentityEntityFrameworkCore", "iam.db"),
@@ -218,11 +218,11 @@ def select_protocol_profile(run, name):
     profile["protocolProfile"] = name
 
 
-DURABLE_STORE_FEATURE = "FoundationAgentEntityFrameworkCore"
+DURABLE_STORE_FEATURE = "WeaverEntityFrameworkCore"
 DURABLE_STORE_DEPENDENCY = "Secrets"
 
 
-def enable_durable_agent_store(run, database, encryption_key, *, lease_seconds=15):
+def enable_durable_weaver_store(run, database, encryption_key, *, lease_seconds=15):
     """Configure the packaged EF session store on SQLite in the backend's runtime JSON, without rebuilding it.
 
     The caller must stop its own backend first and start a new generation afterwards; this helper never starts or stops
@@ -247,7 +247,7 @@ def enable_durable_agent_store(run, database, encryption_key, *, lease_seconds=1
     path.chmod(0o600)
     selected = {"feature": DURABLE_STORE_FEATURE, "dependsOn": DURABLE_STORE_DEPENDENCY, "provider": "Sqlite",
                 "database": str(database), "leaseSeconds": lease_seconds}
-    profile["durableAgentStore"] = dict(selected)
+    profile["durableWeaverStore"] = dict(selected)
     return selected
 
 
@@ -342,7 +342,7 @@ def prepare_consumers(run):
         ("studio", "StudioConsumer", STUDIO_PACKAGES, STUDIO_EXTERNAL, STUDIO_SHARED, "__STUDIO_REFERENCES__"),
     ):
         owned_name = name + suffix
-        source = run.materialize(owned_name + "-consumer", relative, {token: references(run, products, externals)})
+        source = run.materialize(owned_name + "-consumer", relative, {token: references(run, products, externals, scope=name)})
         attempt_record["profiles"][name] = {"source": str(source), "status": "preparing"}
         run.save()
         for ancestor in source.parents:

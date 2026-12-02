@@ -7,6 +7,14 @@ running outside `Development`.
 
 For the design rationale see [`docs/plans/studio-bearer-token-issuance.md`](../plans/studio-bearer-token-issuance.md).
 
+## Upgrade: issuer-qualified external tokens
+
+External subjects are scoped by tenant, provider, validated issuer and opaque subject. Existing issuer-less
+non-user access and refresh tokens are refused after this upgrade; their users must sign in again. Canonical
+Elsa users retain their existing subject-key format. A role/group name supplied by a provider never grants Elsa
+permissions automatically: provisioning policy may assign existing saved Elsa roles when creating a user,
+while later sign-ins preserve saved memberships.
+
 ## The moving parts
 
 | Feature (shells.json key) | Role |
@@ -23,7 +31,7 @@ unauthenticated API call is rejected with `401`. A host-chosen `DefaultScheme` a
 
 ## Development / demo defaults
 
-The checked-in `Essentials/apps/Elsa.Workbench/shells.json` enables the stack with `IsDevelopmentOrDemo: true`, which is
+The checked-in `server/apps/Elsa.Workbench.Host/shells.json` enables the stack with `IsDevelopmentOrDemo: true`, which is
 intended **only** for local development and demos:
 
 ```jsonc
@@ -88,7 +96,7 @@ is never written to the log; the username xor password half-configured is a star
 | `EncryptionKey` | Key material for OpenIddict's encryption credentials. Defaults to a key derived (domain-separated) from `SigningKey`. | Recommended: set a **distinct** value from `SigningKey`. |
 | `Provider` | The database engine under the token store: `Sqlite` (the default when unset), `SqlServer` or `PostgreSql`. Any other value, `MySql` included, fails the host's start, see [Where the token store lives](#where-the-token-store-lives). **Ignored under `IsDevelopmentOrDemo`**, whose token store is in memory and per node (the host warns at start when both are set). | **Not `Sqlite` when more than one node serves requests.** |
 | `ConnectionString` | Connection string for the OpenIddict token store, in the syntax of `Provider`. Without one, `Sqlite` uses its own file (`identity.db`) and another engine uses `ConnectionStrings:Elsa`, the connection every Elsa EF module shares. | Optional for one node; set for a dedicated token DB. |
-| `AutoMigrate` | Lets Workbench's host-owned OpenIddict EF provider migrate its schema during startup. Defaults to `true`. | Safe to leave on for several nodes on `SqlServer` or `PostgreSql`, which serialise concurrent migrations; turn off if you apply migrations out-of-band. |
+| `AutoMigrate` | Lets the host-composed OpenIddict EF store migrate its schema during startup. Defaults to `true`. | Safe to leave on for several nodes on `SqlServer` or `PostgreSql`, which serialise concurrent migrations; turn off if you apply migrations out-of-band. |
 | `Prune:Enabled` | Whether this node prunes the token store. Defaults to `true`. | Leave on, see [Pruning the token store](#pruning-the-token-store). |
 | `Prune:Interval` | The time between prunes, a `TimeSpan`. Defaults to `01:00:00`. The first prune runs when the host starts. | Optional. |
 | `Prune:MinimumAge` | Only entries created longer ago than this are pruned, a `TimeSpan`. Defaults to `14.00:00:00`. | Optional. |
@@ -96,8 +104,14 @@ is never written to the log; the username xor password half-configured is a star
 
 `Elsa.Foundation.Identity.OpenIddict` contains only provider-neutral OpenIddict behavior. It no longer references
 EF Core, and the former `configureDbContext` parameter on `AddFoundationIdentityOpenIddict` has been removed.
-Hosts must register an OpenIddict vendor store explicitly before composing the feature. Workbench makes that host
-choice with `OpenIddict.EntityFrameworkCore`; another host may select a different vendor provider.
+Hosts must register an OpenIddict vendor store explicitly before composing the feature. The opt-in
+`Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore` package is Elsa's EF Core store, built on `OpenIddict.EntityFrameworkCore`; a
+host composes it once on its root container with `services.AddOpenIddictEntityFrameworkCoreStore(configuration)`, as Workbench does.
+In `Elsa.Foundation.Host`, set `Elsa:Identity:OpenIddict:EntityFrameworkCore:Enabled` to `true` to register the store
+before shell activation. Set `Elsa:Authentication:Enabled` to `true` to use the active shell's authentication and
+authorization providers for requests. The curated server Essentials profile enables both settings.
+
+Another host may select a different vendor provider instead.
 
 #### Where the token store lives
 
@@ -127,7 +141,7 @@ limit, which MySQL refuses and its provider does not rewrite, so a MySQL store c
 
 #### Pruning the token store
 
-Nothing else deletes a token or an authorization, so Workbench prunes the store, calling OpenIddict's own `PruneAsync` on the token
+Nothing else deletes a token or an authorization, so the EF store package prunes the store, calling OpenIddict's own `PruneAsync` on the token
 manager and then the authorization manager. It removes tokens that are expired, redeemed or revoked, or whose authorization is no
 longer valid, and authorizations that are not valid or are ad hoc with no token left; a token that is still valid is never
 removed. An entry is only pruned once it is older than `Prune:MinimumAge`, so a redeemed refresh token stays long enough to be
@@ -226,7 +240,7 @@ deployment still read each other's payloads when they share a key ring, wherever
   every user signs in again, and a form open across the upgrade is posted again. Changing `ApplicationName` later has
   the same effect.
 
-`Essentials/src/Foundation/DataProtection/EntityFrameworkCore/EXTENSION_POINTS.md` is the reference; Docker deployments
+`essentials/src/Foundation/DataProtection/EntityFrameworkCore/EXTENSION_POINTS.md` is the reference; Docker deployments
 are covered in [Docker: Data Protection keys](../docker.md#data-protection-keys).
 
 ### No API kill-switch
@@ -260,7 +274,7 @@ same-origin as the server for the session cookie to flow. Cross-origin setups re
 9. Host the Studio SPA same-origin, and set `Studio:Auth:Enabled=true`.
 10. **Choose the token store, and apply its migrations.** For more than one node, select a shared engine
     (`Provider`: `SqlServer` or `PostgreSql`) and the one database every node reads (see
-    [Where the token store lives](#where-the-token-store-lives)). Workbench migrates its host-owned vendor EF schema at
+    [Where the token store lives](#where-the-token-store-lives)). The EF store package migrates its vendor EF schema at
     startup while `AutoMigrate=true`; the engines that have one serialise concurrent migrations with their own lock. To apply
     the migrations out-of-band instead, set `AutoMigrate=false` and apply them once as a deploy step against the context of
     your engine (`OpenIddictIdentityDbContext` for SQLite, `OpenIddictIdentitySqlServerDbContext`,
@@ -269,7 +283,7 @@ same-origin as the server for the session cookie to flow. Cross-origin setups re
     ```bash
     dotnet ef database update \
       --context OpenIddictIdentityPostgreSqlDbContext \
-      --project Essentials/apps/Elsa.Workbench \
+      --project essentials/src/Foundation/Identity/OpenIddict/EntityFrameworkCore \
       -- --connectionString "<connection string>"
     ```
 
@@ -302,3 +316,25 @@ differently under `ASPNETCORE_ENVIRONMENT=Development` (no `shells.Development.j
 `shells.json` value survives — and the Development environment also satisfies the startup guard above). For a
 non-Development demo host, don't chase the flag: configure a real `SigningKey` per the go-live checklist. For
 a throwaway local demo, run the container with `ASPNETCORE_ENVIRONMENT=Development`.
+
+
+## Optional managed external connections
+
+For deployment-baseline/explicit-override connection settings, Secrets references and programmable provisioning,
+use the [managed Identity module](../../extensions/Identity/src/Elsa.Foundation.Identity.ExternalAuthentication/README.md).
+Its optional [HTTP API](../../extensions/Identity/src/Api/README.md) documents the
+feature composition, trusted public callback base, existing themed chooser, correlation/antiforgery protocol and
+administrator preview. Its artifact store and Data Protection keys must be shared for the corresponding deployment
+mode. The reference Workbench registers the optional `FoundationIdentityExternalAuthentication`,
+`FoundationIdentityExternalAuthenticationApi`, `FoundationIdentityExternalOidc` and
+`FoundationIdentityExternalAuthenticationEntityFrameworkCore` assemblies. Enable the desired features explicitly
+in shell configuration and configure their IAM, Secrets, persistence and public callback settings as documented
+by the owning API; registration alone does not enable managed sign-in.
+
+Durable selected-session and exact-link validation applies across ordinary cookies, access and refresh tokens.
+The [qualification runners](../../tools/identity/ExternalAuthentication.Probe/README.md) distinguish controlled
+provider, Keycloak, full studio/reference Workbench and separate-process native SQLite/PostgreSQL evidence.
+Managed and deployment-only backend modes share their configured Data Protection ring/application name and
+first-party signing key across nodes; the SQLite profile runs on one machine. See the
+[profile evidence](../../specs/1212-external-authentication/evidence.md) for historical modes and limits; the prepared split has no current-source qualification.
+Receipts for one configuration do not establish another deployment mode.

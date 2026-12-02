@@ -42,6 +42,35 @@ Elsa 4 is an unreleased preview. The review measured where its complexity budget
 
 ### D0 — Focus
 
+**Owner amendment, 17 November 2026:** the [clean-slate execution kernel #4229](../program-goals/clean-slate-kernel.md)
+is an active program, under the owner's goal of 12 November 2026 and his instruction of 17 November to record it now,
+with the proposal. Its scope is the goal's: build the kernel, prove it in the prototype, get the design approved
+([ADR 0099](0099-clean-slate-execution-kernel.md), proposed), ship release 1 on it, switch Elsa's default and delete the
+old core, in small PRs. Product code waits for design approval at gate 2. It runs beside the active programs. It reactivates no parked work. [Unified Execution #2892](../program-goals/unified-execution.md)
+was closed on 14 November, superseded by the kernel. Azure or multi-machine spend,
+releases, deployments and production credentials are outside it without the owner's approval.
+
+**Owner amendment, 9 November 2026 (triage review):** the owner recorded eight end-to-end delivery
+authorizations that were given in issue comments between 4 and 6 November and had not reached this ADR or the
+[registry](../program-goals/README.md): [external authentication and OIDC #3579](https://github.com/elsa-workflows/elsa-foundation/issues/3579#issuecomment-6627537005)
+(4 November, under parity Program #2771), [standalone triggers #3582](https://github.com/elsa-workflows/elsa-foundation/issues/3582#issuecomment-6671646417),
+[durable messaging #3583](https://github.com/elsa-workflows/elsa-foundation/issues/3583#issuecomment-6671359620),
+[standalone background jobs #3586](https://github.com/elsa-workflows/elsa-foundation/issues/3586#issuecomment-6671631992)
+with its [scoped `Elsa.Jobs` domain adoption](https://github.com/elsa-workflows/elsa-foundation/issues/3586#issuecomment-6672110215),
+[workflow releases and promotion #3590](https://github.com/elsa-workflows/elsa-foundation/issues/3590#issuecomment-6671598586),
+[optional bpmn-js editor #3597](https://github.com/elsa-workflows/elsa-foundation/issues/3597#issuecomment-6671704533)
+(all 5 November), [AI-authored dashboards #3604](https://github.com/elsa-workflows/elsa-foundation/issues/3604#issuecomment-6672688295)
+(6 November) and [Timeline workspace #3849](https://github.com/elsa-workflows/elsa-foundation/issues/3849) (5 November).
+Each covers research, necessary design and specification, scoped implementation, verification, review/merge
+under current rules and resulting-main qualification, as its comment states; none reactivates other parked work,
+and none includes releases, deployments or production credentials. Sequencing: they run beside the active
+programs with consolidation keeping priority one, one implementation leaf each, and their whole-feature draft PRs
+are resubmitted as reviewable slices of roughly three thousand lines. The same review confirmed that
+[Elsa Agents #3519](../program-goals/elsa-agents.md) is paused since 6 November and that
+[Native Compensation #3035](../program-goals/native-compensation.md) is delivered. Regression testing #3901
+holds no owner authorization and stays in the backlog. The registry row is the record of an active program; an
+authorization that exists only in a comment is recorded here within the week.
+
 **Owner amendment, 6 November 2026:** [Entity-aware integrations #3608](../program-goals/entity-aware-integrations.md)
 is authorized for research, necessary product/architecture design and specification, scoped implementation,
 verification, applicable review/merge and resulting-main qualification. The [owner receipt](https://github.com/elsa-workflows/elsa-foundation/issues/3608#issuecomment-6671902429)
@@ -66,7 +95,7 @@ Sequencing: M0 establishment #3883, M1 Flowchart/Sequence proof #3884, M2 review
 then small picker/binding, expression/editing and integrated qualification slices. Reuse feature #3094 and
 preserve its compensation relationship and independently deliverable whole-output scope; #2310 retains text
 expression-authoring ownership. Run beside active programs, preserve consolidation's priority one, coordinate
-shared Studio/runtime paths and reactivate no unrelated work. Keep one integration lane; parallel workers use
+shared studio/runtime paths and reactivate no unrelated work. Keep one integration lane; parallel workers use
 separate leaves/worktrees only after their shared contracts are committed. Basic data selection is language-neutral;
 authorized test-run examples follow the metadata-first core journey as a separately scheduled increment.
 Accepted ADR 0045 causal semantics remain; this does not settle draft activity-reference/coercion proposals or
@@ -104,8 +133,8 @@ is the first priority now, without waiting until 21 November or for whole peer p
 [Website and documentation #2495](https://github.com/elsa-workflows/elsa-foundation/issues/2495#issuecomment-6111314757)
 is reactivated in parallel, with Elsa 4 source in Foundation at `website/docs/` and native GitBook sync.
 These are named exceptions to D0's parking and the two-program cap; the remaining decisions in this ADR
-continue to apply. The consolidation target is `Essentials/` (src/tests/apps),
-`Extensions/<capability>/` (src/optional studio/tests) and `Studio/` (shell/shared UI/tests/tooling),
+continue to apply. The consolidation target is `essentials/` (src/tests/apps),
+`Extensions/<capability>/` (src/optional studio/tests) and `studio/` (shell/shared UI/tests/tooling),
 with shared docs/tools/workflows at the root. This direction does not rename package or API identities.
 The [11 October preservation checkpoint](https://github.com/elsa-workflows/elsa-foundation/issues/2510#issuecomment-6113334884)
 admits isolated source moves, imports and consolidation validation against captured copies under #2510.
@@ -173,7 +202,7 @@ as your stated goal.” The program uses a native Program/Epic/Feature/Task hier
 [Project 67](https://github.com/orgs/elsa-workflows/projects/67), with one implementation leaf at a time.
 Sequencing: establish the durable plan and prove a composed-host prototype, then deliver equivalent
 authoring, BPMN extraction, reusable promotion and integrated qualification. Run beside active programs,
-displace none, preserve consolidation's priority one, coordinate shared Studio/runtime paths and
+displace none, preserve consolidation's priority one, coordinate shared studio/runtime paths and
 reactivate no parked backlog. Reuse existing activity-owned composite semantics; this is not a new
 execution-model program. The authorization includes scoped implementation, normal PR/review/merge
 delivery and resulting-main verification; releases and deployment are excluded. Establishment or
@@ -259,7 +288,7 @@ with explicit inputs/outputs and optional conversation continuity, Microsoft Age
 Foundry-inspired authoring, then instructed: "make a complete end to end plan, including research spikes,
 designs, architecture and implementation, then turn that into a Program, then deliver that end to end".
 Sequencing: M0 executable research, M1 reviewed product/architecture design, M2 catalog/publication,
-M3 specialist execution, M4 native/BPMN integration, M5 Studio/evaluations, M6 tools/knowledge/bounded teams,
+M3 specialist execution, M4 native/BPMN integration, M5 studio/evaluations, M6 tools/knowledge/bounded teams,
 then M7 integrated qualification. Run beside the active programs, displace none, preserve consolidation's
 first priority and reactivate no parked backlog. Existing #2892/#2912 retains production collaboration
 and recovery ownership; consume or deliver shared work through that owning hierarchy and its claims.
@@ -392,7 +421,7 @@ unit, ratification, phase-owned) does not appear in product docs or type names.
 ([#2591](https://github.com/elsa-workflows/elsa-foundation/issues/2591)). The old names are banned by a real Roslyn
 analyzer, not an architecture test. Every production project references it, and the lock-file churn that brings is
 accepted. A term is banned domain by domain, as each domain is realigned, not across the repository at once. Not a
-decision, but a description of the result: the analyzer is `Elsa.Architecture.Analyzers`, kept in `Essentials/build/`
+decision, but a description of the result: the analyzer is `Elsa.Architecture.Analyzers`, kept in `essentials/build/`
 outside the module roots because it is build tooling, not a domain. It reports a retired term in a type name, public or
 internal (`ELSANAME001`), and in a namespace (`ELSANAME002`), naming the replacement, and a term list it cannot parse
 is itself an error (`ELSANAME003`). A domain activates its terms with a section for its folder in the root
@@ -405,7 +434,7 @@ analyzer-only, which NuGet leaves out of the consumers' restore graphs, so no ex
 - Stimulus is not renamed. Signal collides with BPMN's Signal, the broadcast throw and catch event, which Elsa's BPMN
   engine exposes in the API and in Studio next to the runtime concept. Trigger is taken too: Elsa uses it for start
   triggers. "Stimulus" stays and is not a retired term.
-- `Essentials/src/Activities/Bpmn` is left out of the Activities domain's D3 and D5 work. ADR 0063 is being finished:
+- `extensions/Bpmn/src` is left out of the Activities domain's D3 and D5 work. ADR 0063 is being finished:
   Elsa 4's BPMN token engine is replaced by the `Bpmn.Semantics` package, which Elsa 3 already ships on (3.9.0).
   The BPMN program is parked until 21 November 2026, and whatever survives the switch is made internal and renamed then.
 
