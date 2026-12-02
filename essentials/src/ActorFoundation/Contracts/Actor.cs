@@ -23,6 +23,7 @@ public sealed record StartSpec(
     string? Input = null,
     bool Ephemeral = false,
     History History = History.Full,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyDictionary<string, string>? Labels = null);
 
 /// <summary>A routing hint. The foundation chooses the address.</summary>

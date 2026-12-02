@@ -133,7 +133,11 @@ internal sealed class HeldRootRequests : IReplyTransport
                 if (kind != Contract.Kinds.Start || payload is not null || start.Spec.Type != startType || start.Spec.Ephemeral ||
                     !Enum.IsDefined(start.Spec.History) || !FoundationMetadataLimits.IsOutsideMessageId(id))
                     return new(null, null, Error: "missing");
-                spec = new(start.Spec.Type, start.Spec.TypeData, start.Spec.Input, History: (History)start.Spec.History);
+                // The start keeps its birth labels (#6350): a published route's birth records its executable.
+                string? labels;
+                try { labels = StartLabels.Encode(start.Spec.Labels); }
+                catch (ArgumentException) { return new(null, null, Error: "missing"); }
+                spec = new(start.Spec.Type, start.Spec.TypeData, start.Spec.Input, History: (History)start.Spec.History, Labels: labels);
                 break;
             default:
                 throw new NotSupportedException("The held reply edge does not support this request target.");

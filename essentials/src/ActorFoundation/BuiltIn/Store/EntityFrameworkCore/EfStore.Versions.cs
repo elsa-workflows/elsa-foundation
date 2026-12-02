@@ -694,9 +694,9 @@ internal static class StoreDefinitionsRevision
             },
             // The writer writes the projections, with no projection triggers (#6350): 1 the sequenced journal's ranges,
             // 2 also the Playback rows (a Parent column, no projector or deferred validator); 2 more where it also keeps the
-            // actor list and workflow history (EfStore.RootListWriter.cs, no projection triggers on Instances). 4 more for the
-            // root birth's Executable column and its (Tenant, Executable) index, which every root profile installs (#6350).
-            JournalCodec = (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) + (EfStore.WritesRootList(db) ? 2 : 0) + 4
+            // actor list and workflow history (EfStore.RootListWriter.cs, no projection triggers on Instances). 10 more (past every
+            // earlier value, so no older store collides) for the root birth's Executable column and its index (#6350).
+            JournalCodec = (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) + (EfStore.WritesRootList(db) ? 2 : 0) + 10
         };
     }
 

@@ -136,7 +136,8 @@ internal static class RootKeyedAdmission
         if (target.Spec is { } publicStart)
         {
             if (publicStart.Type != actorType || publicStart.Ephemeral) return null;
-            start = new(publicStart.Type, publicStart.TypeData, publicStart.Input, History: (History)publicStart.History);
+            start = new(publicStart.Type, publicStart.TypeData, publicStart.Input, History: (History)publicStart.History,
+                Labels: StartLabels.Encode(publicStart.Labels));
         }
         if (string.IsNullOrEmpty(target.CallerKey) || string.IsNullOrEmpty(id) ||
             !FoundationKeyAdmission.FitsRequest(target.CallerKey, id, kind, payload, start) ||
@@ -224,8 +225,9 @@ internal static class RootKeyedAdmission
             attempt?.Require(partition);
             var birth = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload);
             await WriteAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
-                SELECT {request.Tenant}, {life.Reference}, {life.Address.Id}, {partition}, 1, {creator.InboxKey.Id}, {birth}
+                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+                SELECT {request.Tenant}, {life.Reference}, {life.Address.Id}, {partition}, 1, {creator.InboxKey.Id}, {birth},
+                    {StartLabels.Executable(creator.Start)}
                 WHERE (/*key-source*/)
                 """);
             if (current is null)

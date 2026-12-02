@@ -180,10 +180,11 @@ public static partial class SqliteEmbeddedHosting
                 if (!FoundationMetadataLimits.IsOutsideMessageId(id)) return new(Contract.AdmissionOutcome.Refused);
                 try
                 {
-                    return await admission.StartAsync(scope.Tenant, id, new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History),
+                    return await admission.StartAsync(scope.Tenant, id, new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History,
+                            Labels: StartLabels.Encode(spec.Labels)),
                         options?.DueAt, options?.KeepFor, cancellationToken);
                 }
-                catch (MetadataLimitExceeded)
+                catch (Exception error) when (error is MetadataLimitExceeded or ArgumentException)
                 {
                     return new(Contract.AdmissionOutcome.Refused);
                 }

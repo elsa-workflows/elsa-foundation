@@ -272,13 +272,14 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
     /// Foundation records the executable with the birth, so a store can tell whether a publication still has runs.
     /// </summary>
     internal static StartSpec StartPublished(WorkflowStart start, WorkflowPublishedStart publishedStart) =>
-        Start(start, publishedStart) with
+        Start(start, publishedStart) with { Labels = PublishedLabels(start) };
+
+    /// <summary>The birth labels of a published root start: its definition and its executable.</summary>
+    internal static IReadOnlyDictionary<string, string> PublishedLabels(WorkflowStart start) =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            Labels = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [DefinitionLabel] = start.Definition ?? start.Workflow,
-                [ExecutableLabel] = start.Workflow
-            }
+            [DefinitionLabel] = start.Definition ?? start.Workflow,
+            [ExecutableLabel] = start.Workflow
         };
 
     private static void WriteHeader(IActorTurn turn, WorkflowHeader previous, WorkflowHeader next, string? answeredPlan = null,

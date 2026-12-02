@@ -44,7 +44,7 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
             try
             {
                 var accepted = await admission.AdmitAsync(scope.Tenant, id,
-                    new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History),
+                    new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: StartLabels.Encode(spec.Labels)),
                     options?.DueAt, options?.KeepFor, cancellationToken);
                 return new(accepted.Duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted,
                     new Contract.ActorRef(accepted.Reference));
