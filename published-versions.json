@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "c4e48583ddc640bcc1dbb7e64dc37ae6c6368224",
+  "last_publish_commit": "5d185fd4dcd5dcd8a2040c55aa98a0ce7518e23c",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -154,8 +154,8 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Durable",
-      "version": "4.0.51-preview",
-      "commit": "497ae38e399578f647a32b56e7a13bca24e2a649"
+      "version": "4.0.52-preview",
+      "commit": "5d185fd4dcd5dcd8a2040c55aa98a0ce7518e23c"
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Hosting",
@@ -164,8 +164,8 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.PostgreSql",
-      "version": "4.0.32-preview",
-      "commit": "958c20466fbc1e479a4a93bc2e99b740cf8f6ee5"
+      "version": "4.0.33-preview",
+      "commit": "5d185fd4dcd5dcd8a2040c55aa98a0ce7518e23c"
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Runtime",
@@ -174,18 +174,18 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Sqlite",
-      "version": "4.0.24-preview",
-      "commit": "958c20466fbc1e479a4a93bc2e99b740cf8f6ee5"
+      "version": "4.0.25-preview",
+      "commit": "5d185fd4dcd5dcd8a2040c55aa98a0ce7518e23c"
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore",
-      "version": "4.0.90-preview",
-      "commit": "ecf2c0032bab4a04237fae899d6557ee46b189de"
+      "version": "4.0.91-preview",
+      "commit": "5d185fd4dcd5dcd8a2040c55aa98a0ce7518e23c"
     },
     {
       "package_id": "Elsa.ActorFoundation.Contracts",
-      "version": "4.0.9-preview",
-      "commit": "d6d8b9527e2343d0909d7bceb2ada75f889f099b"
+      "version": "4.0.10-preview",
+      "commit": "5d185fd4dcd5dcd8a2040c55aa98a0ce7518e23c"
     },
     {
       "package_id": "Elsa.ActorFoundation.Hosting",
@@ -1249,8 +1249,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHosting",
-      "version": "4.0.26-preview",
-      "commit": "571e0607579c4ce5929c599f4228fbb8fbb88813"
+      "version": "4.0.27-preview",
+      "commit": "5d185fd4dcd5dcd8a2040c55aa98a0ce7518e23c"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Activities",
@@ -1324,8 +1324,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.WorkflowActor",
-      "version": "4.0.19-preview",
-      "commit": "d6d8b9527e2343d0909d7bceb2ada75f889f099b"
+      "version": "4.0.20-preview",
+      "commit": "5d185fd4dcd5dcd8a2040c55aa98a0ce7518e23c"
     },
     {
       "package_id": "Elsa3.Activities.Design.Import",
