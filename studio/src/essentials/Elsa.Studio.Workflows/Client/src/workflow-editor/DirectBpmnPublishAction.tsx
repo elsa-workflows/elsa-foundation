@@ -147,7 +147,7 @@ export function DirectBpmnPublishAction({ session, definitionId, draft, busy, re
     catch (error) { setError(error instanceof Error ? error.message : String(error)); return; }
     setReceipt(null); setError(""); setStatus("The retained BPMN publication was discarded.");
   };
-  return <span>
+  return <span className="wf-direct-bpmn-publication">
     <button type="button" disabled={busy || readOnly || !!storageError || session.disposed} onClick={() => void publish()}
       title={receipt ? "Continue the retained BPMN publication using the same operation identities" : "Save a version and publish this process to the BPMN runtime"}>
       {receipt ? "Resume BPMN publication" : "Publish BPMN"}
