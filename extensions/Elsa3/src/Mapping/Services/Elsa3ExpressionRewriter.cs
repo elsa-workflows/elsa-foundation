@@ -2050,6 +2050,10 @@ public sealed class Elsa3ExpressionRewriter(
                 case ThisExpression:
                     IndirectVariableAccess ??= "this";
                     break;
+                // The callee of a call the analysis converts itself (a built-in, say) is not visited as a node of its own.
+                case CallExpression { Callee: Identifier callee }:
+                    ValueIdentifiers.Add(callee.Name);
+                    break;
                 case Identifier identifier when IsValueReference(identifier, parent):
                     ValueIdentifiers.Add(identifier.Name);
                     var indirect = identifier.Name switch

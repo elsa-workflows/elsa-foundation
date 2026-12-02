@@ -114,8 +114,6 @@ public sealed class Elsa3HttpResultCaptureTests
     [InlineData("const read = getAcmeResponse; return read();")]
     [InlineData("return [1].map(getAcmeResponse);")]
     [InlineData("return getAcmeResponse.call(null);")]
-    [InlineData("return globalThis.getAcmeResponse ? globalThis.getAcmeResponse().StatusCode : 0;")]
-    [InlineData("return (function () { return this.getAcmeResponse(); })();")]
     public async Task A_script_that_uses_the_generated_accessor_as_a_value_is_refused(string body)
     {
         var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal(body)));
@@ -147,6 +145,8 @@ public sealed class Elsa3HttpResultCaptureTests
     // Routes to a variable that the script conversion does not analyse for any variable.
     [Theory]
     [InlineData("const g = getVariable; return g('AcmeResponse') != null;")]
+    [InlineData("return globalThis.getAcmeResponse ? globalThis.getAcmeResponse().StatusCode : 0;")]
+    [InlineData("return (function () { return this.getAcmeResponse(); })();")]
     [InlineData("return ['AcmeResponse'].map(getVariable)[0];")]
     [InlineData("const k = 'get' + 'AcmeResponse'; return globalThis[k]();")]
     [InlineData("return (function () { return this['get' + 'AcmeResponse'](); })();")]
