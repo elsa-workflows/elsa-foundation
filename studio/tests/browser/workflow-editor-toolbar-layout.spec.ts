@@ -19,15 +19,14 @@ async function box(locator: Locator) {
 
 const middle = (bounds: { y: number; height: number }) => bounds.y + bounds.height / 2;
 
-async function expectLayout(page: Page, label: string, attention: boolean) {
+async function expectLayout(page: Page, label: string, attention: boolean, twoRowsAtAnyWidth = false) {
   const toolbar = page.locator(".wf-workflow-toolbar");
   const editor = await box(page.locator(".wf-editor").filter({ has: toolbar }));
   const identity = await box(toolbar.locator(".wf-editor-identity"));
   const status = await box(toolbar.locator(".wf-editor-save-status"));
   const actions = await box(toolbar.locator(".wf-editor-actions"));
   const below = (upper: { y: number; height: number }, lower: { y: number }) => lower.y >= upper.y + upper.height - 0.5;
-  const bpmn = await toolbar.locator(".wf-direct-bpmn-publication").count() > 0;
-  if (editor.width >= 1040 && !bpmn) {
+  if (editor.width >= 1040 && !twoRowsAtAnyWidth) {
     expect(Math.abs(middle(actions) - middle(identity)), `${label}: one row for the title and actions`).toBeLessThan(2);
     if (attention) expect(below(actions, status), `${label}: the warning has a row of its own`).toBe(true);
     else expect(Math.abs(middle(status) - middle(identity)), `${label}: the status shares the row`).toBeLessThan(2);
@@ -40,7 +39,7 @@ async function expectLayout(page: Page, label: string, attention: boolean) {
   }
 }
 
-async function expectToolbarFits(page: Page, info: TestInfo, label: string, status: string, name: string) {
+async function expectToolbarFits(page: Page, info: TestInfo, label: string, status: string, name: string, twoRowsAtAnyWidth = false) {
   const toolbar = page.locator(".wf-workflow-toolbar");
   const statusText = toolbar.locator(".wf-editor-save-status > span");
   await expect(statusText).toHaveText(status);
@@ -58,7 +57,7 @@ async function expectToolbarFits(page: Page, info: TestInfo, label: string, stat
   const identity = await box(toolbar.locator(".wf-editor-identity"));
   expect(identity.width, `the title keeps room at ${label}`).toBeGreaterThanOrEqual(Math.min(140, bar.width / 3));
 
-  await expectLayout(page, label, name === "warning");
+  await expectLayout(page, label, name === "warning", twoRowsAtAnyWidth);
 
   const capture = info.outputPath(`${name}-${label}.png`);
   await toolbar.screenshot({ path: capture });
@@ -138,6 +137,8 @@ for (const width of [1600, 1100]) {
       }
       actions.insertBefore(publication, actions.children[2] ?? null);
     });
-    await expectToolbarFits(page, info, `bpmn-${width}px`, "Duplicated 1 activity.", "quiet");
+    await expect(page.locator(".wf-workflow-toolbar .wf-direct-bpmn-publication")).toHaveCount(1);
+    await expectToolbarFits(page, info, `bpmn-${width}px`, "Duplicated 1 activity.", "quiet", true);
+    await expect(page.locator(".wf-workflow-toolbar .wf-direct-bpmn-publication")).toHaveCount(1);
   });
 }
