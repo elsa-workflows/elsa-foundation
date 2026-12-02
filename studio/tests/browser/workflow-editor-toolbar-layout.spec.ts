@@ -26,7 +26,8 @@ async function expectLayout(page: Page, label: string, attention: boolean) {
   const status = await box(toolbar.locator(".wf-editor-save-status"));
   const actions = await box(toolbar.locator(".wf-editor-actions"));
   const below = (upper: { y: number; height: number }, lower: { y: number }) => lower.y >= upper.y + upper.height - 0.5;
-  if (editor.width >= 1040) {
+  const bpmn = await toolbar.locator(".wf-direct-bpmn-publication").count() > 0;
+  if (editor.width >= 1040 && !bpmn) {
     expect(Math.abs(middle(actions) - middle(identity)), `${label}: one row for the title and actions`).toBeLessThan(2);
     if (attention) expect(below(actions, status), `${label}: the warning has a row of its own`).toBe(true);
     else expect(Math.abs(middle(status) - middle(identity)), `${label}: the status shares the row`).toBeLessThan(2);
@@ -73,18 +74,22 @@ async function canvasShortcut(page: Page, key: "d" | "v") {
 }
 
 async function checkBothStatuses(page: Page, info: TestInfo, window: number, label: string, editor?: number) {
-  // A copy recorded in another workflow, so a paste here is refused with a warning. Both stores are seeded: the
-  // record moved from sessionStorage to localStorage with #6382.
+  // A copy recorded in another workflow, so a paste here is refused with a warning. Every format the record has had
+  // is seeded, so the case holds on either side of #6382, which moved it to a scoped localStorage key with a tab ID.
   await page.addInitScript(() => {
-    const origin = JSON.stringify({ resourceKind: "workflow", definitionId: "another-workflow", count: 2 });
-    sessionStorage.setItem("elsa.studio.activityClipboard.copyOrigin", origin);
-    localStorage.setItem("elsa.studio.activityClipboard.copyOrigin", origin);
+    const origin = { resourceKind: "workflow", definitionId: "another-workflow", count: 2 };
+    sessionStorage.setItem("elsa.studio.activityClipboard.copyOrigin", JSON.stringify(origin));
+    localStorage.setItem("elsa.studio.activityClipboard.copyOrigin", JSON.stringify(origin));
+    localStorage.setItem(`elsa.studio.activityClipboard.copyOrigin:${JSON.stringify(["", "anonymous", "default"])}`,
+      JSON.stringify({ ...origin, tabId: "another-tab" }));
   });
   await page.setViewportSize({ width: window, height: 900 });
   await page.goto("/?mode=activity-duplicate-editor&theme=light");
   if (editor) await page.addStyleTag({ content: `.activity-duplicate-editor .wf-editor { width: ${editor}px; }` });
   const node = page.locator(".wf-canvas .react-flow__node[data-id='write-one']");
   await expect(node).toBeVisible({ timeout: 15_000 });
+  if (editor) expect(Math.round((await box(page.locator(".wf-editor").filter({ has: page.locator(".wf-workflow-toolbar") }))).width),
+    "the editor is narrower than the window").toBe(editor);
 
   await canvasShortcut(page, "v");
   await expect(page.locator(".wf-workflow-toolbar .wf-editor-save-status")).toHaveAttribute("data-attention", "true");
@@ -107,5 +112,32 @@ for (const width of widths) {
 for (const { window, editor } of narrowedEditors) {
   test(`the workflow toolbar follows a ${editor}px editor in a ${window}px window`, async ({ page }, info) => {
     await checkBothStatuses(page, info, window, `${editor}px-in-${window}px`, editor);
+  });
+}
+
+// A direct BPMN publication adds up to three actions, so its toolbar keeps two rows even where one row would fit the
+// usual actions. This fixture has no BPMN root, so the test adds the publication's two common actions itself.
+for (const width of [1600, 1100]) {
+  test(`a toolbar with a BPMN publication keeps two rows at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/?mode=activity-duplicate-editor&theme=light");
+    const node = page.locator(".wf-canvas .react-flow__node[data-id='write-one']");
+    await expect(node).toBeVisible({ timeout: 15_000 });
+    await node.focus();
+    await page.keyboard.press("Enter");
+    await canvasShortcut(page, "d");
+    await expect(page.locator(".wf-workflow-toolbar .wf-editor-save-status > span")).toHaveText("Duplicated 1 activity.");
+    await page.locator(".wf-workflow-toolbar .wf-editor-actions").evaluate(actions => {
+      const publication = document.createElement("span");
+      publication.className = "wf-direct-bpmn-publication";
+      for (const label of ["Publish BPMN", "BPMN processes"]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        publication.append(button);
+      }
+      actions.insertBefore(publication, actions.children[2] ?? null);
+    });
+    await expectToolbarFits(page, info, `bpmn-${width}px`, "Duplicated 1 activity.", "quiet");
   });
 }

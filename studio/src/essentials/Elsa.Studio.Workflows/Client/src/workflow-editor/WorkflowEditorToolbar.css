@@ -242,14 +242,16 @@
   }
 }
 
-/* Wide: one row, where the status keeps room for a short message and the title truncates first. */
+/* Wide: one row, where the status keeps room for a short message and the title truncates first. A direct BPMN
+   publication adds up to three actions and an error, so its width has no fixed bound: that toolbar keeps the two-row
+   layout, where the action row can wrap, at every width. */
 @container wf-workflow-editor (min-width: 1040px) {
-  .wf-workflow-toolbar.wf-editor-top {
+  .wf-workflow-toolbar.wf-editor-top:not(:has(.wf-direct-bpmn-publication)) {
     grid-template-columns: fit-content(40%) minmax(9rem, 1fr) max-content;
     grid-template-areas: "identity status actions";
   }
 
-  .wf-workflow-toolbar.wf-editor-top:has(.wf-editor-save-status[data-attention]) {
+  .wf-workflow-toolbar.wf-editor-top:not(:has(.wf-direct-bpmn-publication)):has(.wf-editor-save-status[data-attention]) {
     grid-template-areas: "identity . actions" "status status status";
   }
 }
