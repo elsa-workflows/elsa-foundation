@@ -102,6 +102,9 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(request.ActivationId), current => ResumeFailed(current, request.ActivationId), cancellationToken);
                 if (replaced is not null)
                     await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(replaced), current => RetireReplaced(current, request.UpdatedAt), cancellationToken);
+                var protectedArtifact = await StageProtectAsync(scope, request.ActivationId, cancellationToken);
+                if (replaced is not null)
+                    await StageSupersedeAsync(scope, replaced, transition.Slot.SlotId, protectedArtifact, cancellationToken);
                 var afterSave = await StageReservationsAsync(transition.Slot, cancellationToken, slotFenced: true);
                 return Step.Commit(transition, afterSave);
             },
@@ -135,6 +138,8 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 if (replaced is not null)
                     await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(replaced), current => RestoreReplaced(current, replaced), cancellationToken);
                 await _references.StageMoveAsync(revert.Reference.SourceReferenceId, current => RetireFailed(current, revert.Reference, _timeProvider.GetUtcNow()), cancellationToken);
+                var restoredArtifact = replaced is null ? null : await StageProtectAsync(scope, replaced, cancellationToken);
+                await StageSupersedeAsync(scope, candidate, reverted.Slot.SlotId, restoredArtifact, cancellationToken);
                 var afterSave = await StageReservationsAsync(reverted.Slot, cancellationToken, slotFenced: true);
                 return Step.Commit(true, afterSave);
             },
@@ -168,9 +173,12 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 if (!transition.Succeeded)
                     return Step.Discard(transition);
                 string?[] serving = [transition.ReplacedActivationId, .. alsoServing];
-                foreach (var activationId in serving.OfType<string>().Distinct(StringComparer.Ordinal))
+                var switchedOff = serving.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+                foreach (var activationId in switchedOff)
                     if (await StageDeletionAsync(scope, activationId, unlessServing: false, cancellationToken) == ProjectionStaging.Moved)
                         return Step.Moved<WorkflowActivationTransition>();
+                foreach (var activationId in switchedOff)
+                    await StageSupersedeAsync(scope, activationId, transition.Slot.SlotId, stillServed: null, cancellationToken);
                 var afterSave = await StageReservationsAsync(transition.Slot, cancellationToken, slotFenced: true);
                 return Step.Commit(transition, afterSave);
             },
@@ -230,6 +238,9 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
         await _references.StageMoveAsync(plan.ReferenceId, plan.ResumeOwn, token);
         foreach (var (referenceId, retire) in plan.Retirements(_timeProvider.GetUtcNow()))
             await _references.StageMoveAsync(referenceId, retire, token);
+        var protectedArtifact = await StageProtectAsync(scope, plan.ActivationId, token);
+        foreach (var other in plan.ServingInItsPlace)
+            await StageSupersedeAsync(scope, other, plan.Slot.SlotId, protectedArtifact, token);
         return false;
     }
 

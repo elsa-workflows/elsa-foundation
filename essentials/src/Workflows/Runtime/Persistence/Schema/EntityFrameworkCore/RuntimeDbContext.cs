@@ -27,6 +27,7 @@ public abstract class RuntimeDbContext(DbContextOptions options) : DbContext(opt
     internal DbSet<RuntimeKernelScheduleControlScanEntity> KernelScheduleControlScans => Set<RuntimeKernelScheduleControlScanEntity>();
     internal DbSet<RuntimeKernelExecutablePinEntity> KernelExecutablePins => Set<RuntimeKernelExecutablePinEntity>();
     internal DbSet<RuntimeKernelExecutablePinScanEntity> KernelExecutablePinScans => Set<RuntimeKernelExecutablePinScanEntity>();
+    internal DbSet<RuntimeKernelExecutableProtectionEntity> KernelExecutableProtections => Set<RuntimeKernelExecutableProtectionEntity>();
 
     public DbSet<BookmarkStateEntity> Bookmarks => Set<BookmarkStateEntity>();
     public DbSet<WorkflowExecutableEntity> WorkflowExecutables => Set<WorkflowExecutableEntity>();
@@ -79,6 +80,7 @@ public abstract class RuntimeDbContext(DbContextOptions options) : DbContext(opt
         modelBuilder.ApplyConfiguration(new RuntimeKernelScheduleCutoverEntityConfiguration());
         modelBuilder.ApplyConfiguration(new RuntimeKernelExecutablePinEntityConfiguration());
         modelBuilder.ApplyConfiguration(new RuntimeKernelExecutablePinScanEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new RuntimeKernelExecutableProtectionEntityConfiguration());
         modelBuilder.ApplyConfiguration(new BookmarkStateEntityConfiguration());
         modelBuilder.ApplyConfiguration(new WorkflowExecutableEntityConfiguration());
         modelBuilder.ApplyConfiguration(new WorkflowExecutableCoordinationEntityConfiguration());

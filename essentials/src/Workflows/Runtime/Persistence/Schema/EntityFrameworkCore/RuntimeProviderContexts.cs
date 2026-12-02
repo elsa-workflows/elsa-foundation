@@ -100,6 +100,8 @@ file static class RuntimeProviderModel
         modelBuilder.Entity<RuntimeKernelExecutablePinEntity>().Property(row => row.ContentJson).HasColumnType(type);
         modelBuilder.Entity<RuntimeKernelExecutablePinEntity>().Property(row => row.ScopeKey).HasColumnType(type);
         modelBuilder.Entity<RuntimeKernelExecutablePinEntity>().Property(row => row.ArtifactId).HasColumnType(type);
+        modelBuilder.Entity<RuntimeKernelExecutableProtectionEntity>().Property(row => row.ScopeKey).HasColumnType(type);
+        modelBuilder.Entity<RuntimeKernelExecutableProtectionEntity>().Property(row => row.ArtifactId).HasColumnType(type);
         modelBuilder.Entity<BookmarkStateEntity>().Property(row => row.ScopeKey).HasColumnType(type);
         modelBuilder.Entity<BookmarkStateEntity>().Property(row => row.PayloadJson).HasColumnType(type);
         modelBuilder.Entity<BookmarkStateEntity>().Property(row => row.ContentJson).HasColumnType(type);
