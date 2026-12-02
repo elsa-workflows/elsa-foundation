@@ -344,8 +344,8 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
     /// ran every JavaScript expression as a script whose value was its top-level <c>return</c> or its last expression,
     /// so the body becomes a function returning that value (<see cref="Elsa3JavaScriptBodies.TryReturningBody"/>, as a
     /// JavaScript mode does, spec 1246) and the condition is its call. The body sits on its own lines, so a trailing
-    /// comment cannot reach the closing brace, and an arrow function keeps the expression rewriter's top-level
-    /// <c>this</c> and <c>arguments</c> refusals in force.
+    /// comment cannot reach the closing brace. The function is an arrow function, so it adds no <c>this</c> or
+    /// <c>arguments</c> of its own: the body reads them as a single-expression condition in the same place does.
     /// </summary>
     private static bool TryConditionExpression(string source, out string condition, out string reason)
     {

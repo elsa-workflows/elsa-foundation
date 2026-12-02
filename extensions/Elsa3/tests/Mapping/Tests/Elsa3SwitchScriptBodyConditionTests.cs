@@ -83,6 +83,42 @@ public sealed class Elsa3SwitchScriptBodyConditionTests
         Assert.Equal([first, second], taken);
     }
 
+    /// <summary>The issue's own shape: the body reads a workflow variable, so the expression rewriter converts the read inside it.</summary>
+    [Theory]
+    [InlineData("MatchFirst", "return getMode() == \"fault\"", "fault", true)]
+    [InlineData("MatchFirst", "return getMode() == \"fault\"", "ok", false)]
+    [InlineData("MatchFirst", "var mode = getMode();\nmode == 'fault'", "fault", true)]
+    [InlineData("MatchFirst", "var mode = getMode();\nreturn mode == 'fault';", "ok", false)]
+    [InlineData("MatchAny", "var mode = getMode();\nreturn mode == 'fault';", "fault", true)]
+    [InlineData("MatchAny", "var mode = getMode();\nmode == 'fault'", "ok", false)]
+    [InlineData("'MatchFirst'", "var mode = getMode();\nreturn mode == 'fault';", "fault", true)]
+    [InlineData("'MatchAny'", "var mode = getMode();\nmode == 'fault'", "ok", false)]
+    public async Task A_script_body_condition_reads_a_workflow_variable(string mode, string condition, string value, bool taken)
+    {
+        var @switch = Switch(("Fault", condition));
+        @switch.AdditionalProperties["mode"] = mode.StartsWith('\'')
+            ? Expression("JavaScript", mode, "Elsa.Workflows.SwitchMode, Elsa.Workflows.Core")
+            : Literal(mode);
+        var variables = new Dictionary<string, JsonElement> { ["Mode"] = JsonSerializer.SerializeToElement(value) };
+
+        var result = await ConversionServices.ConvertAsync(
+            RealActivityCatalog.Create(),
+            ConversionServices.Definition(Sequence("root", @switch), variables: [new Elsa3Variable { Id = "mode", Name = "Mode", TypeName = "String" }]));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var node = Node(result.Value!.State, "switch");
+        if (mode == "MatchFirst")
+        {
+            var selected = await EvaluateAsync(Input(node, "Value"), variables);
+            Assert.Equal(taken ? "Fault" : null, selected.ValueKind == JsonValueKind.Null ? null : selected.GetString());
+        }
+        else
+        {
+            var @case = Assert.Single(node.Structure!.Payload.GetProperty("cases").EnumerateArray());
+            Assert.Equal(taken, (await EvaluateAsync(@case.GetProperty("condition").Deserialize<ArgumentState>(Web)!, variables)).GetBoolean());
+        }
+    }
+
     [Fact]
     public async Task A_FlowSwitch_with_script_body_conditions_routes_its_case_outcomes()
     {
@@ -131,8 +167,9 @@ public sealed class Elsa3SwitchScriptBodyConditionTests
     private static JsonElement Cases(params (string Label, string Condition)[] cases) =>
         JsonSerializer.SerializeToElement(cases.Select(item => new { label = item.Label, condition = new { type = "JavaScript", value = item.Condition } }));
 
-    private static Task<JsonElement> EvaluateAsync(ArgumentState argument) =>
+    private static Task<JsonElement> EvaluateAsync(ArgumentState argument, IReadOnlyDictionary<string, JsonElement>? variables = null) =>
         PortableJavaScript.EvaluateAsync(
             (argument.Value.Value is JsonElement element ? element : JsonSerializer.SerializeToElement(argument.Value.Value))
-            .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!);
+            .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!,
+            variables);
 }
