@@ -78,7 +78,11 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         try
         {
             if (Hydrate(activity, type, call.Inputs) is { } invalid) return invalid;
-            var context = new ActivityExecutionContext(call.Instance, call.Frame, call.Attempt.ToString(CultureInfo.InvariantCulture), call.Node,
+            // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
+            // attempt ids are named after it, as before the kernel.
+            var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
+            var context = new ActivityExecutionContext(call.Instance, invocation,
+                $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
                 cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null);
             return await activity.ExecuteAsync(context) switch
             {

@@ -120,7 +120,7 @@ public sealed class InstalledActivityTests
 
         Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
         Assert.Equal("Found", transition.Outcome);
-        Assert.Equal("""{"customer":{"customerId":"cust-9","display_name":"Customer from directory","nickname":null},"attempt":"0","operationKey":"effect-1"}""",
+        Assert.Equal("""{"customer":{"customerId":"cust-9","display_name":"Customer from directory","nickname":null},"attempt":"producer:attempt:0","operationKey":"effect-1"}""",
             transition.Result!.ToJsonString());
     }
 
@@ -255,6 +255,78 @@ public sealed class InstalledActivityTests
         Assert.Equal(["Tests.Installed.Credential"], sets["kernel-installed-credential-input"].ActivityTypeKeys);
         Assert.Empty(sets["kernel-installed-structure-input"].ActivityTypeKeys);
         Assert.DoesNotContain(Alias, sets.Values.SelectMany(set => set.ActivityTypeKeys));
+    }
+
+    [Fact]
+    public async Task An_installed_activity_cancels_and_is_disposed_after_its_run()
+    {
+        var runner = new InstalledActivities(new Registry(("Tests.Installed.Cancelling", typeof(Cancelling))));
+        Cancelling.Disposed = 0;
+
+        var transition = await runner.RunAsync(new ServiceCollection().BuildServiceProvider(), Call([]) with { Activity = "Tests.Installed.Cancelling" },
+            CancellationToken.None);
+
+        Assert.Equal((Native.TransitionKind.Cancel, "Cancelled"), (transition.Kind, transition.Outcome));
+        Assert.Equal(new Native.ActivityFault("cancelled", "Nothing to do."), transition.Fault);
+        Assert.Equal(1, Cancelling.Disposed);
+    }
+
+    [Fact]
+    public async Task The_occurrence_ids_an_installed_activity_sees_survive_a_replay()
+    {
+        var runner = new InstalledActivities(new Registry((Alias, typeof(GetCustomer))));
+        var services = new ServiceCollection().AddSingleton<CustomerDirectory>().BuildServiceProvider();
+
+        var first = await runner.RunAsync(services, Call([]) with { Frame = "f-1", IterationPath = "loop=2", Attempt = 1 }, CancellationToken.None);
+        var replay = await runner.RunAsync(services, Call([]) with { Frame = "f-9", IterationPath = "loop=2", Attempt = 1 }, CancellationToken.None);
+
+        Assert.Equal("producer@loop=2:attempt:1", first.Result!["attempt"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(first.Result, replay.Result));
+    }
+
+    public static TheoryData<string, Native.Transition> InvalidHostAnswers => new()
+    {
+        { "hosted.suspend-unsupported", new Native.Transition(Native.TransitionKind.Suspend) },
+        { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Complete, Outcome: "Found", Effects: [new Native.EmitEffect("response", null)]) },
+        { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Fault) },
+        { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Cancel) },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidHostAnswers))]
+    public async Task A_host_answer_a_hosted_activity_cannot_give_faults_it(string code, Native.Transition answer)
+    {
+        var transition = await Execute(new Answer(answer), CancellationToken.None);
+
+        Assert.Equal((Native.TransitionKind.Fault, code), (transition.Kind, transition.Fault!.Code));
+    }
+
+    [Fact]
+    public async Task A_cancelled_turn_abandons_a_hosted_activity_whatever_its_host_throws()
+    {
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Execute(new Throws(), cancelled.Token).AsTask());
+        Assert.Equal("exception", (await Execute(new Throws(), CancellationToken.None)).Fault!.Code);
+    }
+
+    private static ValueTask<Native.Transition> Execute(Native.INativeHostedActivities host, CancellationToken token) =>
+        ((Native.ILeaf)new Native.HostedActivity { Ref = new(Alias) { Outcomes = ["Found"] } })
+        .ExecuteAsync(new Native.ActivityContext(new Kernel.Foundation.Contracts.ActorRef("instance-1"), "frame-1", "producer", 0, token, "", "effect-1")
+        {
+            Hosted = host
+        });
+
+    private sealed class Answer(Native.Transition transition) : Native.INativeHostedActivities
+    {
+        public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) => new(transition);
+    }
+
+    private sealed class Throws : Native.INativeHostedActivities
+    {
+        public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The host is down.");
     }
 
     [Fact]
@@ -400,6 +472,16 @@ public sealed class InstalledActivityTests
     public sealed class TriggerOnly : Activity
     {
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class Cancelling : Activity, IDisposable
+    {
+        public static int Disposed;
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Cancel<ActivityUnit>("Nothing to do."));
+
+        public void Dispose() => Interlocked.Increment(ref Disposed);
     }
 
     public sealed class Notify : Activity

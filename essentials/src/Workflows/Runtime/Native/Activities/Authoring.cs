@@ -221,10 +221,13 @@ public interface INativeHostedActivities
 }
 
 /// <summary>
-/// One run of a hosted activity: the host's key for it, its inputs by key, and where it runs. <see cref="EffectKey"/> is
-/// the same whenever this activation runs again, so the activity can hand it to a partner to drop a repeat.
+/// One run of a hosted activity: the host's key for it, its inputs by key, and where it runs. <see cref="Node"/> with
+/// <see cref="IterationPath"/> names this occurrence of the node however a replay numbers its frames, and
+/// <see cref="EffectKey"/> is the same whenever this activation runs again, so the activity can hand it to a partner to
+/// drop a repeat.
 /// </summary>
-public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey);
+public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
+    string IterationPath = "");
 
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
@@ -265,7 +268,7 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         try
         {
             transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
-                context.NodeId, context.Attempt, context.EffectKey), context.CancellationToken);
+                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath), context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
         catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
@@ -275,6 +278,14 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
             var message = cause.GetType().FullName + ": " + cause.Message;
             return Fault("exception", message[..Math.Min(message.Length, 2048)]);
         }
+        // A host answers Complete, Fault or Cancel and sends nothing: anything else would wait without a trigger or run an
+        // effect the mapper never checked.
+        if (transition.Effects is { Count: > 0 })
+            return Fault("hosted.transition-invalid", $"The host answered '{activity}' with effects, which an installed activity cannot send.");
+        if (transition.Kind == TransitionKind.Suspend)
+            return Fault("hosted.suspend-unsupported", $"'{activity}' did not finish when it ran, and this host does not run installed activities that wait yet.");
+        if (transition.Kind is TransitionKind.Fault or TransitionKind.Cancel && transition.Fault is null)
+            return Fault("hosted.transition-invalid", $"The host answered '{activity}' with a {transition.Kind} that names no fault.");
         if (transition.Kind != TransitionKind.Complete) return transition;
         if (Ref.Outcomes.Count > 0 && !Ref.Outcomes.Contains(transition.Outcome, StringComparer.Ordinal))
             return Fault("hosted.outcome-undeclared",
