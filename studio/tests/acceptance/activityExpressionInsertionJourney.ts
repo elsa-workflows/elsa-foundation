@@ -48,7 +48,9 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   // #6387: opened from the compact editor, the chooser sits above or below its source line and never covers it.
   async function chooserClearOfSourceLine() {
     await expect.poll(async () => {
-      const line = await page.locator(".studio-code-editor-compact:has(.wf-expression-insert-data) .cm-editor").boundingBox(), panel = await chooser().boundingBox();
+      // The popover box is the dialog panel's parent; the panel itself scrolls inside it and can be taller.
+      const line = await page.locator(".studio-code-editor-compact:has(.wf-expression-insert-data) .cm-editor").boundingBox(),
+        panel = await chooser().locator("xpath=..").boundingBox();
       return !!line && !!panel && (panel.y + panel.height <= line.y + 0.5 || panel.y >= line.y + line.height - 0.5);
     }, { message: "Choose data leaves the compact source line visible" }).toBe(true);
   }
