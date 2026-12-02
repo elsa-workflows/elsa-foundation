@@ -27,6 +27,18 @@ internal sealed class MySqlCommitDialect : CommitDialect
         + $" FROM JSON_TABLE({json}, '$[*]' COLUMNS (\"ord\" INT PATH '$[0]'" + string.Concat(columns.Select((column, i) =>
             $", \"v{column.Name}\" {(Bytes(column) || Text(column) ? "LONGTEXT" : column.Column.GetColumnType())} PATH '$[{i + 1}]'")) + ")) AS j";
 
+    /// <summary>VALUES ROW(...) rows; text made coercible as in <see cref="SetSelect"/>, so a key compares under its column's collation.</summary>
+    protected override string ValuesSelect(IReadOnlyList<string> rows, IReadOnlyList<SetColumn> columns) =>
+        "SELECT v.\"ord\"" + string.Concat(columns.Select(column => Text(column)
+            ? $", JSON_UNQUOTE(JSON_QUOTE(v.\"v{column.Name}\")) AS \"v{column.Name}\"" : $", v.\"v{column.Name}\""))
+        + $" FROM (VALUES {string.Join(", ", rows.Select(row => "ROW(" + row + ")"))}) AS v(\"ord\"{string.Concat(columns.Select(column => $", \"v{column.Name}\""))}) WHERE v.\"ord\" IS NOT NULL";
+
+    // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it (Engines.cs).
+    public override string SubscribeRows(string rows) =>
+        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES {rows} ON DUPLICATE KEY UPDATE "Key" = "Subscriptions"."Key" """;
+
+    public override string TupleList(IEnumerable<string> tuples) => "(" + string.Join(", ", tuples) + ")";
+
     /// <summary>A batch that subscribes and unsubscribes writes one statement per wait in batch order (CommitDialect.Waits).</summary>
     public override WaitOrder Waits => WaitOrder.InOrderWhenMixed;
 
@@ -57,13 +69,13 @@ internal sealed class MySqlCommitDialect : CommitDialect
     public override string DeleteJoin(string table, string source, string on) => $"""DELETE t FROM {source} STRAIGHT_JOIN "{table}" AS t ON {on}""";
 
     /// <summary>
-    /// INSERT ... SELECT ... ORDER BY inserts the rows in send order, each taking the next AUTO_INCREMENT value, so seq
+    /// INSERT ... SELECT ... ORDER BY (or a VALUES list) inserts the rows in send order, each taking the next AUTO_INCREMENT value, so seq
     /// order is send order (with innodb_autoinc_lock_mode 2 the values of one statement need not be consecutive, so
     /// LAST_INSERT_ID cannot name them). The seqs are read back through a set of the messages' keys only.
     /// </summary>
-    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count)
+    public override void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count)
     {
-        c.Statement($"""INSERT INTO "Messages" ({columns}) SELECT {values} FROM {source} ORDER BY s."ord" """);
+        c.Statement($"""INSERT INTO "Messages" ({columns}) {rows}""");
         c.Statement($"""SELECT t."Seq" FROM {keys()} STRAIGHT_JOIN "Messages" AS t ON {key} ORDER BY t."Seq" """, Expect.Seq, count);
     }
 

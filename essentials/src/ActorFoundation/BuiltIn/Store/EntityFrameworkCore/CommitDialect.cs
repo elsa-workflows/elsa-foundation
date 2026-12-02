@@ -135,12 +135,42 @@ internal abstract class CommitDialect
     public abstract void Free(OwnedCommand c, string dml);
 
     /// <summary>
-    /// The rows of <paramref name="rows"/> as a derived table <c>(...) AS alias</c>, read from one JSON parameter: column
-    /// <c>ord</c> is a row's place (1-based), and each of <paramref name="columns"/> is <c>v</c> + its name, typed as its model
-    /// column. One parameter whatever the number of rows, so the statement's text does not depend on it.
+    /// Row sets of up to this many rows are a parameterised VALUES list (<see cref="ValuesSelect"/>), padded with rows of
+    /// NULLs to the next of 1, 2, 4, 8, ... rows, so its text is one of a few. Larger sets are one JSON parameter. A small
+    /// VALUES list costs the database less than unpacking JSON, a large one more parameters than the JSON costs to read;
+    /// the engine's default is measured (the commit-bench case of the EF conformance runner). 0: always JSON.
+    /// </summary>
+    public int ValuesRows { get; set; }
+
+    /// <summary>
+    /// The rows of <paramref name="rows"/> as a derived table <c>(...) AS alias</c>: column <c>ord</c> is a row's place
+    /// (1-based), and each of <paramref name="columns"/> is <c>v</c> + its name, typed as its model column. Its text depends
+    /// on the columns and on the size bucket of the rows (<see cref="ValuesRows"/>), never on their values.
     /// </summary>
     public string Set(OwnedCommand c, string alias, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows) =>
-        $"({SetSelect(c.P<InstanceEntity>("State", SetJson(columns, rows)), columns)}) AS {alias}";
+        rows.Count <= ValuesRows
+            ? $"({ValuesSelect(ValuesList(c, columns, rows), columns)}) AS {alias}"
+            : $"({SetSelect(c.P<InstanceEntity>("State", SetJson(columns, rows)), columns)}) AS {alias}";
+
+    /// <summary>
+    /// The rows as VALUES rows, each a parameter per value typed as its column, then rows of NULLs up to the next power of
+    /// two; the SELECT around them (<see cref="ValuesSelect"/>) keeps the rows whose ord is not NULL.
+    /// </summary>
+    private List<string> ValuesList(OwnedCommand c, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
+    {
+        var size = 1;
+        while (size < rows.Count) size <<= 1;
+        var list = new List<string>(size);
+        for (var r = 0; r < size; r++)
+            list.Add(r < rows.Count
+                ? (r + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + string.Concat(columns.Select((column, i) => ", " + c.P(column.Column, rows[r][i])))
+                : "NULL" + string.Concat(Enumerable.Repeat(", NULL", columns.Count)));
+        return list;
+    }
+
+    /// <summary>The SELECT over VALUES rows (each "ord, v0, v1, ..."): PostgreSQL and SQL Server name the columns on the VALUES.</summary>
+    protected virtual string ValuesSelect(IReadOnlyList<string> rows, IReadOnlyList<SetColumn> columns) =>
+        $"SELECT * FROM (VALUES {string.Join(", ", rows.Select(row => "(" + row + ")"))}) AS v(\"ord\"{string.Concat(columns.Select(column => $", \"v{column.Name}\""))}) WHERE v.\"ord\" IS NOT NULL";
 
     /// <summary>The SELECT that reads a row set's JSON array of rows (each <c>[ord, v0, v1, ...]</c>).</summary>
     protected abstract string SetSelect(string json, IReadOnlyList<SetColumn> columns);
@@ -196,11 +226,11 @@ internal abstract class CommitDialect
     public abstract string DeleteJoin(string table, string source, string on);
 
     /// <summary>
-    /// An insert of the messages of a row set (alias <c>s</c>) in send order (<c>ord</c>); the result yields their seqs, ascending
-    /// in send order. <paramref name="key"/> matches a message row <c>t</c> with a row of <paramref name="keys"/>, a set of the
-    /// messages' keys only (MySQL reads the seqs back by key).
+    /// An insert of messages: <paramref name="rows"/> is a VALUES list or a SELECT from a row set, in send order either way;
+    /// the result yields their seqs, ascending in send order. <paramref name="key"/> matches a message row <c>t</c> with a
+    /// row of <paramref name="keys"/>, a set of the messages' keys only (MySQL reads the seqs back by key).
     /// </summary>
-    public abstract void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count);
+    public abstract void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count);
 
     /// <summary>The seq of a sent message, as an expression of its place in send order, where the store assigns it (SQLite); null where the database does.</summary>
     public virtual string? Seq(string ordinal) => null;
@@ -210,6 +240,15 @@ internal abstract class CommitDialect
 
     /// <summary>Waits that may be there already (set columns Key, Instance, Wait, Partition): each is inserted once.</summary>
     public abstract string SubscribeIfAbsent(string source);
+
+    /// <summary>Whether a small set of rows is written as plain statements (RowGroups.Plain); SQL Server keeps its row sets, which it compiles once.</summary>
+    public virtual bool PlainSmallSets => true;
+
+    /// <summary>Waits as VALUES rows "(key, instance, wait, partition), ...", each inserted once.</summary>
+    public virtual string SubscribeRows(string rows) => throw new NotSupportedException("This engine writes its waits as row sets.");
+
+    /// <summary>A list of row values for a row-value IN: <c>(VALUES (..), (..))</c>; MySQL writes <c>((..), (..))</c>.</summary>
+    public virtual string TupleList(IEnumerable<string> tuples) => "(VALUES " + string.Join(", ", tuples) + ")";
 
     /// <summary>
     /// How a batch's waits are written. Two waits of a batch can name one Subscriptions row in spellings that differ where
@@ -319,13 +358,16 @@ internal abstract class ReturningDialect(string now, string @true, string @false
     public override string UpdateJoin(string table, IReadOnlyList<(string Column, string Value)> set, string source, string on) =>
         $"""UPDATE "{table}" AS t SET {Assignments(set)} FROM {source} WHERE {on}""";
 
-    /// <summary>The sets' rows in ord order make the seqs: identity (PostgreSQL) or max + ord (SQLite), assigned row by row.</summary>
-    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count) =>
-        c.Statement($"""INSERT INTO "Messages" ({columns}) SELECT {values} FROM {source} ORDER BY s."ord" RETURNING "Seq" """, Expect.Seq, count);
+    /// <summary>The rows in send order make the seqs: identity (PostgreSQL) or max + place (SQLite), assigned row by row.</summary>
+    public override void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count) =>
+        c.Statement($"""INSERT INTO "Messages" ({columns}) {rows} RETURNING "Seq" """, Expect.Seq, count);
 
     /// <summary>PostgreSQL: the locking read sorts first, then locks (LockRows above Sort). SQLite has one writer and no lock statement.</summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
         c.Statement($"""SELECT "Id" FROM "Partitions" WHERE "Id" IN (SELECT l."vId" FROM {IdSet(c, "l", ids)}) ORDER BY "Id" FOR UPDATE""", Expect.Count, ids.Count);
+
+    public override string SubscribeRows(string rows) =>
+        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES {rows} ON CONFLICT DO NOTHING""";
 
     /// <summary>A WHERE keeps SQLite from reading ON CONFLICT as a join's ON.</summary>
     public override string SubscribeIfAbsent(string source) =>
@@ -344,13 +386,19 @@ internal abstract class ReturningDialect(string now, string @true, string @false
 /// <summary>PostgreSQL (Npgsql): one command of many statements is one round trip; identity assigns seq.</summary>
 internal sealed class PgCommitDialect() : ReturningDialect("(extract(epoch from clock_timestamp()) * 1000)::bigint", "true", "false")
 {
-    /// <summary>The engine's dialect of the owned commit (COMMIT-SQL.md); every engine has one since round 5 B4.</summary>
+    /// <summary>
+    /// The engine's dialect of the owned commit (COMMIT-SQL.md); every engine has one since round 5 B4. Its small-set
+    /// threshold (<see cref="CommitDialect.ValuesRows"/>) is measured with the EF conformance runner's commit-bench, database
+    /// CPU per commit for Durable and Balanced workflows at batches 1 to 16 (#6350): plain statements cost less up to 4 rows on
+    /// PostgreSQL (without automatic preparation; equal with it), up to 8 on MySQL, and for single rows on SQLite (client CPU);
+    /// SQL Server compiles each text once and keeps its row sets.
+    /// </summary>
     public static CommitDialect For(Engine? engine, bool postgres) => engine switch
     {
-        null when postgres => new PgCommitDialect(),
-        null => new SqliteCommitDialect(),
-        SqlServerEngine => new SqlServerCommitDialect(),
-        MySqlEngine => new MySqlCommitDialect(),
+        null when postgres => new PgCommitDialect { ValuesRows = 4 },
+        null => new SqliteCommitDialect { ValuesRows = 1 },
+        SqlServerEngine => new SqlServerCommitDialect { ValuesRows = 0 },
+        MySqlEngine => new MySqlCommitDialect { ValuesRows = 8 },
         _ => throw new NotSupportedException($"No owned commit dialect for {engine.GetType().Name}."),
     };
 
@@ -398,6 +446,8 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     /// takes as one key. The text is the same for every batch.
     /// </summary>
     public override WaitOrder Waits => WaitOrder.Loop;
+
+    public override bool PlainSmallSets => false;
 
     public override void WaitLoop(OwnedCommand c, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
     {
@@ -490,12 +540,12 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     public override string DeleteJoin(string table, string source, string on) => $"""DELETE t FROM {source} INNER JOIN "{table}" AS t ON {on}""";
 
     /// <summary>
-    /// INSERT ... SELECT ... ORDER BY assigns identity values in the ORDER BY's order; OUTPUT yields them, sorted ascending
-    /// they are in send order. Messages has no trigger, so OUTPUT needs no INTO.
+    /// INSERT ... SELECT ... ORDER BY (or a VALUES list) assigns identity values in send order; OUTPUT yields them, sorted
+    /// ascending they are in send order. Messages has no trigger, so OUTPUT needs no INTO.
     /// </summary>
-    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count)
+    public override void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count)
     {
-        c.Statement($"""INSERT INTO "Messages" ({columns}) OUTPUT inserted."Seq" SELECT {values} FROM {source} ORDER BY s."ord" """, Expect.Seq, count);
+        c.Statement($"""INSERT INTO "Messages" ({columns}) OUTPUT inserted."Seq" {rows}""", Expect.Seq, count);
         c.Statement($"IF @@ROWCOUNT <> {Count(c, count)} {Throw(CountMismatch, "kernel commit: a message insert did not match")}");
     }
 

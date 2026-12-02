@@ -26,6 +26,10 @@ internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDiale
     /// No DELETE ... FROM on SQLite: the rows go by rowid, so the join drives from the set and seeks each row by its key.
     /// Instances has no rowid in the shipped schema (WITHOUT ROWID, EfStore.SqliteShippedDefinitions.cs) and goes by its key, Id.
     /// </summary>
+    /// <summary>SQLite names VALUES columns column1, column2, ...: the SELECT names them.</summary>
+    protected override string ValuesSelect(IReadOnlyList<string> rows, IReadOnlyList<SetColumn> columns) =>
+        $"SELECT column1 AS \"ord\"{string.Concat(columns.Select((column, i) => $", column{i + 2} AS \"v{column.Name}\""))} FROM (VALUES {string.Join(", ", rows.Select(row => "(" + row + ")"))}) WHERE column1 IS NOT NULL";
+
     public override string DeleteJoin(string table, string source, string on)
     {
         var row = table == "Instances" ? "\"Id\"" : "rowid";

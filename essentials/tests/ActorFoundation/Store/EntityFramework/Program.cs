@@ -299,6 +299,8 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         Unfenced = unfenced,
         DefiniteBeatsFence = flags.Contains("--m5"),
         FenceIgnoresCount = flags.Contains("--fence-ignores-count"),
+        // KERNEL_VALUES_ROWS: row sets up to this many rows as VALUES lists (commit-bench measures the engine's default).
+        ValuesRows = Environment.GetEnvironmentVariable("KERNEL_VALUES_ROWS") is { Length: > 0 } valuesRows ? int.Parse(valuesRows, System.Globalization.CultureInfo.InvariantCulture) : null,
         CommitSql = Commit,
         Engine = Dialect(),
     };
