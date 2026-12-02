@@ -109,6 +109,47 @@ public sealed class Elsa3HttpResultCaptureTests
         Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "node");
     }
 
+    // The rewriter reports an accessor it resolves as a call; these forms pass it without a finding of their own.
+    [Theory]
+    [InlineData("const read = getAcmeResponse; return read();")]
+    [InlineData("return [1].map(getAcmeResponse);")]
+    [InlineData("return getAcmeResponse.call(null);")]
+    public async Task A_script_that_uses_the_generated_accessor_as_a_value_is_refused(string body)
+    {
+        var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal(body)));
+
+        var result = await ConvertAsync(Sequence("root", Call(), script), Response);
+
+        Assert.False(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "node" &&
+            d.Message.Contains("variable 'AcmeResponse'", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("getCorrelationId()")]
+    [InlineData("getWorkflowInstanceId()")]
+    public async Task An_accessor_that_is_also_an_Elsa_3_built_in_is_refused(string read)
+    {
+        var name = read[3..^2];
+        var held = new Elsa3Variable { Id = "acme-held", Name = name, TypeName = "Object" };
+        var call = Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri")), ("result", Captured(held.Id)));
+
+        var result = await ConvertAsync(Sequence("root", call, Write(read)), held);
+
+        Assert.False(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Message.Contains($"variable '{name}'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_member_of_another_object_named_like_the_accessor_is_no_use()
+    {
+        var result = await ConvertAsync(Sequence("root", Call(), Write("typeof ({}).getAcmeResponse")), Response);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+    }
+
     [Fact]
     public async Task A_direct_binding_of_the_variable_is_refused()
     {

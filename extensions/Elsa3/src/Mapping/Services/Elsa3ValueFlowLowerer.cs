@@ -147,7 +147,11 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             accessors = accessors with
             {
                 DroppedCaptures = dropped,
-                DroppedVariableNames = dropped.Keys.Where(variablesById.ContainsKey).Select(id => variablesById[id][0].Name).Order(StringComparer.Ordinal).ToArray()
+                DroppedVariableNames = dropped.Keys.Where(variablesById.ContainsKey).Select(id => variablesById[id][0].Name).Order(StringComparer.Ordinal).ToArray(),
+                DroppedAccessors = dropped
+                    .Where(item => variablesById.ContainsKey(item.Key) && Elsa3JavaScriptNames.IsAccessorName(variablesById[item.Key][0].Name))
+                    .GroupBy(item => Elsa3JavaScriptNames.Pascalize(variablesById[item.Key][0].Name), StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => (variablesById[group.First().Key][0].Name, group.First().Value), StringComparer.Ordinal)
             };
         }
         var cyclicMemoryIds = FindCycleMemoryIds(inventory, variablesById, outputsByMemory, diagnostics, input);
@@ -822,6 +826,11 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance, $"{property.JsonPath}.expression.value"));
             return;
         }
+        if (DroppedAccessorUse(accessors, expression) is { } accessorUse)
+        {
+            diagnostics.Add(CreateDiagnostic(input, property, accessorUse.Code, accessorUse.Message, accessorUse.Guidance, $"{property.JsonPath}.expression.value"));
+            return;
+        }
 
         if (rewrite.HasComputedVariableRead)
         {
@@ -1081,6 +1090,11 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         {
             var issue = Elsa3DroppedCaptureReads.ComputedRead(accessors.DroppedVariableNames);
             diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance, $"{property.JsonPath}.expression.value"));
+            return;
+        }
+        if (DroppedAccessorUse(accessors, expression) is { } accessorUse)
+        {
+            diagnostics.Add(CreateDiagnostic(input, property, accessorUse.Code, accessorUse.Message, accessorUse.Guidance, $"{property.JsonPath}.expression.value"));
             return;
         }
         if (rewrite.HasComputedVariableRead && RefusedComputedPassRead(input, property, accessors, diagnostics))
@@ -1553,6 +1567,30 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         return Elsa3ExpressionParameterResolution.SuccessVariable(
             new VariableExpressionParameterBinding(pass.ScopeNodeId!, loopVariable), loopVariable, Elsa3ScriptValueKinds.Classify(null));
     }
+
+    /// <summary>
+    /// #6418: a script that converted although it still names the generated accessor of a dropped capture's variable. The
+    /// rewriter reports an accessor it resolves as a call; one used as a value (<c>const read = getX;</c>), or one that
+    /// is also an Elsa 3 built-in, passes it without a finding, so the name anywhere in the script refuses it.
+    /// </summary>
+    private static Elsa3ExpressionRewriteIssue? DroppedAccessorUse(AccessorScope accessors, Elsa3Expression expression)
+    {
+        if (accessors.DroppedAccessors.Count == 0 || string.IsNullOrEmpty(expression.Value) ||
+            !expression.Type.Equals("JavaScript", StringComparison.OrdinalIgnoreCase) && !expression.Type.Equals("Literal", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        foreach (System.Text.RegularExpressions.Match match in GeneratedAccessorPattern.Matches(expression.Value))
+        {
+            if (accessors.DroppedAccessors.TryGetValue(match.Groups[1].Value, out var held))
+                return Elsa3DroppedCaptureReads.Use($"variable '{held.Variable}'", held.NodeId);
+        }
+
+        return null;
+    }
+
+    /// <summary>A <c>get{Name}</c> or <c>set{Name}</c> identifier that is no member of another object.</summary>
+    private static readonly System.Text.RegularExpressions.Regex GeneratedAccessorPattern =
+        new(@"(?<![\w$.])(?:get|set)([A-Za-z0-9_$]+)(?![\w$])", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>Whether an Elsa 3 type name is <c>HttpResponseMessage</c>, bare, namespaced or assembly-qualified.</summary>
     private static bool IsHttpResponseType(string? typeName) =>
@@ -2419,6 +2457,13 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
 
         /// <summary>The names of the workflow variables in <see cref="DroppedCaptures"/>, as declared.</summary>
         public IReadOnlyList<string> DroppedVariableNames { get; init; } = [];
+
+        /// <summary>
+        /// The name Elsa 3 generated <c>get{name}</c> and <c>set{name}</c> under for each variable in
+        /// <see cref="DroppedCaptures"/>, with the variable's declared name and the capturing node's id.
+        /// </summary>
+        public IReadOnlyDictionary<string, (string Variable, string NodeId)> DroppedAccessors { get; init; } =
+            new Dictionary<string, (string Variable, string NodeId)>(StringComparer.Ordinal);
 
         /// <summary>The names of the variables in <see cref="WrappedResults"/>, as declared.</summary>
         public IReadOnlyList<string> WrappedVariableNames { get; init; } = [];
