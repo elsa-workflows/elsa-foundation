@@ -312,7 +312,7 @@ internal abstract class CommitDialect
 
     /// <summary>The fenced partitions, as a SELECT a statement tests "Partition" against.</summary>
     /// <remarks>Up to <see cref="ValuesRows"/> partitions on an engine that writes small sets plainly, a list of parameters, which plans as the partition's index range.</remarks>
-    public string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) => PlainSmallSets && partitions.Count <= ValuesRows
+    public string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) => PlainSmallSets && partitions.Count is > 0 && partitions.Count <= ValuesRows
         ? string.Join(", ", partitions.Select(p => c.P<MessageEntity>("Partition", p)))
         : $"SELECT b.\"vPartition\" FROM {Set(c, "b", [new("Partition", c.Column<MessageEntity>("Partition"))], [.. partitions.Select(p => new object?[] { p })])}";
 
