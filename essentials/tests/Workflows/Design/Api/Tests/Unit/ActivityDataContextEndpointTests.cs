@@ -361,6 +361,52 @@ public sealed class ActivityDataContextEndpointTests
         Assert.Null(second.Body.Analysis);
     }
 
+    [Fact]
+    public async Task The_picker_receives_a_declared_variable_shape_as_unknown_without_members()
+    {
+        using var host = new Host(services =>
+        {
+            services.Configure<WorkflowDesignValidatorOptions>(options => options.MemberReads = true);
+            services.AddSingleton<IActivitySerializedShapeSource>(new DeclaredShape());
+        });
+        var snapshot = new WorkflowDefinitionStateView([new("customer", "customer", new("shop.address"), null, null)],
+            Sequence(Node("producer"), Node("consumer")));
+
+        var whole = await host.Invoke(host.Request() with { Snapshot = snapshot });
+        var member = await host.Invoke(host.Request() with { Snapshot = snapshot, Query = new() {
+            Source = new(new VariableReference("customer", "workflow"), "Variable"), MemberPath = ["city"] } });
+
+        Assert.Equal("supported", whole.Body.State);
+        var source = Assert.Single(whole.Body.Analysis!.Sources, source => source.Id.EndsWith(":customer", StringComparison.Ordinal));
+        Assert.Equal(ActivitySerializedShapeState.Unknown, source.Shape.State);
+        Assert.Equal(ActivitySerializedValueKind.Unknown, source.Shape.Kind);
+        Assert.Equal("activity.shape.serialization-profile-unbound", source.Shape.ReasonCode);
+        Assert.Equal(new TypeReference("shop.address"), source.Shape.Type);
+        Assert.Empty(source.Shape.Members);
+        var selected = Assert.Single(member.Body.Analysis!.Sources);
+        Assert.Equal(ActivitySerializedShapeState.Unknown, selected.Shape.State);
+        Assert.Null(selected.Shape.Type);
+        Assert.Null(selected.Shape.IsNullable);
+        Assert.Empty(selected.Shape.Members);
+    }
+
+    [Fact]
+    public async Task A_client_cannot_opt_the_picker_into_declared_members()
+    {
+        using var host = new Host(services => services.AddSingleton<IActivitySerializedShapeSource>(new DeclaredShape()));
+        var snapshot = new WorkflowDefinitionStateView([new("customer", "customer", new("shop.address"), null, null)],
+            Sequence(Node("producer"), Node("consumer")));
+        var json = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(host.Request() with { Snapshot = snapshot, Query = new() }, Web))!.AsObject();
+        json["query"]!.AsObject()["includeDeclaredMembers"] = true;
+
+        var result = await host.InvokeJson(json.ToJsonString());
+
+        Assert.Equal("supported", result.Body.State);
+        var source = Assert.Single(result.Body.Analysis!.Sources, source => source.Id.EndsWith(":customer", StringComparison.Ordinal));
+        Assert.Equal(ActivitySerializedShapeState.Unknown, source.Shape.State);
+        Assert.Empty(source.Shape.Members);
+    }
+
     private static ActivityNode Node(string id) => new(id, "test", [], []);
     private static readonly JsonSerializerOptions Web = CreateWeb();
     private static JsonSerializerOptions CreateWeb()
@@ -397,7 +443,7 @@ public sealed class ActivityDataContextEndpointTests
     [Fact]
     public async Task Portable_parameter_metadata_round_trips_the_canonical_offer_and_exact_path_without_writing()
     {
-        using var host = new Host();
+        using var host = new Host(services => services.Configure<WorkflowDesignValidatorOptions>(options => options.MemberReads = true));
         var before = host.Drafts.Draft.State;
         var root = await host.Invoke(host.Request() with { Query = new() { ExpressionType = "JavaScript" } });
         Assert.Equal("supported", root.Body.State); Assert.True(root.Body.Analysis!.ExpressionParametersEnabled); Assert.Equal("JavaScript", root.Body.Analysis.ExpressionType);
@@ -406,7 +452,7 @@ public sealed class ActivityDataContextEndpointTests
             Query = new() { ExpressionType = "JavaScript", ParameterSource = parameter, MemberPath = ["a.b", ""] } });
         Assert.Equal("supported", result.Body.State); Assert.Equal("no-store", result.CacheControl);
         Assert.Equal(root.Body.SnapshotHash, result.Body.SnapshotHash);
-        Assert.False(result.Body.Analysis!.MemberReadsEnabled); Assert.Empty(result.Body.Analysis.MemberReads);
+        Assert.True(result.Body.Analysis!.MemberReadsEnabled); Assert.Empty(result.Body.Analysis.MemberReads);
         var offer = Assert.Single(result.Body.Analysis.Sources); Assert.Equal(parameter, offer.ParameterSource);
         Assert.Equal(new[] { "a.b", "" }, offer.ParameterPath!.Value.ToArray());
         using var json = JsonDocument.Parse(result.Json);
@@ -414,6 +460,24 @@ public sealed class ActivityDataContextEndpointTests
         Assert.Equal("ActivityResult", wire.GetProperty("parameterSource").GetProperty("kind").GetString());
         Assert.False(wire.GetProperty("parameterSource").TryGetProperty("memberPath", out _));
         Assert.Equal(new[] { "a.b", "" }, wire.GetProperty("parameterPath").EnumerateArray().Select(segment => segment.GetString()));
+        Assert.Same(before, host.Drafts.Draft.State);
+    }
+
+    [Fact]
+    public async Task With_member_reads_off_a_member_path_parameter_query_is_invalid_with_its_reason_and_writes_nothing()
+    {
+        using var host = new Host();
+        var before = host.Drafts.Draft.State;
+        var parameter = new ActivityResultExpressionParameterBinding("producer", "$result");
+        var refused = await host.Invoke(host.Request() with { Query = new() { ExpressionType = "JavaScript", ParameterSource = parameter, MemberPath = ["customerId"] } });
+        Assert.Equal("invalid", refused.Body.State); Assert.Equal("no-store", refused.CacheControl);
+        Assert.False(refused.Body.Analysis!.MemberReadsEnabled); Assert.Empty(refused.Body.Analysis.Sources);
+        var finding = Assert.Single(refused.Body.Analysis.Findings);
+        Assert.Equal("ActivityData/UnsupportedMemberBinding", finding.Type);
+        Assert.Contains("member reads are off", finding.Message, StringComparison.OrdinalIgnoreCase);
+        var whole = await host.Invoke(host.Request() with { Query = new() { ExpressionType = "JavaScript", ParameterSource = parameter } });
+        Assert.Equal("supported", whole.Body.State);
+        Assert.Equal(parameter, Assert.Single(whole.Body.Analysis!.Sources).ParameterSource);
         Assert.Same(before, host.Drafts.Draft.State);
     }
 
@@ -515,6 +579,21 @@ public sealed class ActivityDataContextEndpointTests
         public Task<IReadOnlyList<WorkflowDefinitionDraft>> ListByWorkflowDefinitionIdAsync(string workflowDefinitionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyCollection<DesignMetadataRecord>> FindLayoutByDraftIdAsync(string draftId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<DraftWithLayout?> FindWithLayoutByIdAsync(string draftId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+    private sealed class DeclaredShape : IActivitySerializedShapeSource
+    {
+        public ValueTask<ActivitySerializedShape?> DescribeResultAsync(IActivityDefinitionVersion admittedVersion, string projectionKey, ImmutableArray<string> memberPath,
+            ActivitySerializedShapeLimits limits, CancellationToken cancellationToken = default) => ValueTask.FromResult<ActivitySerializedShape?>(null);
+        public ValueTask<ActivitySerializedShape?> DescribeDeclaredTypeAsync(TypeReference declaredType, string ownerContractIdentity, ImmutableArray<string> memberPath,
+            ActivitySerializedShapeLimits limits, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<ActivitySerializedShape?>(memberPath.IsEmpty
+                ? new(ActivitySerializedShapeState.Declared, ActivitySerializedValueKind.Object, declaredType, ownerContractIdentity, "profile", "metadata")
+                {
+                    ReasonCode = "activity.shape.declared-type",
+                    Members = [new("city", "City", new(ActivitySerializedShapeState.Known, ActivitySerializedValueKind.Scalar, new("String"), ownerContractIdentity, "profile", "metadata"))]
+                }
+                : new(ActivitySerializedShapeState.Declared, ActivitySerializedValueKind.Scalar, new("String"), ownerContractIdentity, "profile", "metadata")
+                    { ReasonCode = "activity.shape.declared-type" });
     }
     private sealed class CallbackShape(Action callback) : IActivitySerializedShapeSource
     {

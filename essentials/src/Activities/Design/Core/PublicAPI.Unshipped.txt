@@ -1139,6 +1139,7 @@ Elsa.Activities.Design.Core.Models.ActivitySerializedShapeLimits.MaximumDepth.in
 Elsa.Activities.Design.Core.Models.ActivitySerializedShapeLimits.MaximumMembers.get -> int
 Elsa.Activities.Design.Core.Models.ActivitySerializedShapeLimits.MaximumMembers.init -> void
 Elsa.Activities.Design.Core.Models.ActivitySerializedShapeState
+Elsa.Activities.Design.Core.Models.ActivitySerializedShapeState.Declared = 4 -> Elsa.Activities.Design.Core.Models.ActivitySerializedShapeState
 Elsa.Activities.Design.Core.Models.ActivitySerializedShapeState.Known = 0 -> Elsa.Activities.Design.Core.Models.ActivitySerializedShapeState
 Elsa.Activities.Design.Core.Models.ActivitySerializedShapeState.Truncated = 2 -> Elsa.Activities.Design.Core.Models.ActivitySerializedShapeState
 Elsa.Activities.Design.Core.Models.ActivitySerializedShapeState.Unavailable = 3 -> Elsa.Activities.Design.Core.Models.ActivitySerializedShapeState
@@ -1935,6 +1936,9 @@ Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.Include.get -> E
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.Include.set -> void
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.Sets.get -> System.Collections.Generic.IDictionary<string!, string![]!>!
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.Sets.set -> void
+Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.ExclusionReason(string! activityTypeKey) -> string?
+Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.SetReasons.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.SetReasons.set -> void
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityRuleSet
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityRuleSet.ActivityAvailabilityRuleSet() -> void
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityRuleSet.ActivityTypes.get -> string![]!

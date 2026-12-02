@@ -29,6 +29,47 @@ public sealed class Elsa3ReusableValueReadTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_direct_input_binding_converts_to_a_reference_to_its_declared_input(bool reusable)
+    {
+        var definition = Definition("'fallback'", reusable);
+        definition.Inputs = [new Elsa3WorkflowArgumentDefinition { Name = "Message", Type = "String" }];
+        SourceNode(definition, "write").AdditionalProperties["text"] = DirectInput("Message");
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition, isReusable: reusable);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var argument = Input(Node(result.Value!.State, "write"), "text");
+        Assert.Equal("Input", argument.Value.ExpressionType);
+        Assert.Equal("Message", ToElement(argument.Value.Value).GetProperty("referenceKey").GetString());
+    }
+
+    [Fact]
+    public async Task A_direct_input_binding_to_an_undeclared_input_is_refused()
+    {
+        var definition = Definition("'fallback'", reusable: true);
+        SourceNode(definition, "write").AdditionalProperties["text"] = DirectInput("Missing");
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition, isReusable: true);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DanglingReference);
+    }
+
+    [Fact]
+    public async Task A_malformed_direct_input_binding_is_refused()
+    {
+        var definition = Definition("'fallback'", reusable: true);
+        SourceNode(definition, "write").AdditionalProperties["text"] = MalformedDirectInput();
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition, isReusable: true);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape);
+    }
+
+    [Theory]
     [InlineData("getVariable(\"total\")")]
     [InlineData("getTotal()")]
     public async Task A_reusable_body_reading_a_variable_converts_to_a_root_variable_read(string script)
@@ -97,4 +138,20 @@ public sealed class Elsa3ReusableValueReadTests
 
     private static Elsa3Activity SourceNode(Elsa3WorkflowDefinition definition, string nodeId) =>
         definition.Root!.Activities!.Single(activity => activity.NodeId == nodeId);
+
+    private static JsonElement DirectInput(string name) => JsonSerializer.SerializeToElement(new
+    {
+        typeName = "String",
+        expression = new
+        {
+            type = "Input",
+            value = new { name, displayName = name, type = "String", description = "Input binding metadata" },
+        },
+    });
+
+    private static JsonElement MalformedDirectInput() => JsonSerializer.SerializeToElement(new
+    {
+        typeName = "String",
+        expression = new { type = "Input", value = new { displayName = "Message", type = "String" } },
+    });
 }
