@@ -315,7 +315,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - A Switch or FlowSwitch in `MatchFirst` mode (the default) gets a synthesized `Value` that returns the first true
     case's label. In `MatchAny` mode (`MatchAny`, `matchAny` or `1`) it becomes the Elsa 4 Switch's `MatchAny` mode,
     each case keeping its own condition (read with JavaScript truthiness, as in `MatchFirst`), so every true case's
-    connection runs, or `Default` when none is true (spec 1208 FR-028). S-12 also recursively converts structured
+    connection runs, or `Default` when none is true (spec 1208 FR-028). In either mode a case condition may be a
+    script body, as Elsa 3 ran it: several statements that end with a top-level `return` or with the value itself
+    (#6318); one that ends with any other statement stays refused. S-12 also recursively converts structured
     MatchAny case activities, waiting for every selected body before completion. Empty selected cases suppress Default.
     A newly enabled body-containing MatchAny Switch refuses owning labels `Break`/`Done` and effective or unproven
     native Break escaping a body with localized `ELS3-ACTIVITY-UNSUPPORTED-MODE` guidance. Rename control labels or
