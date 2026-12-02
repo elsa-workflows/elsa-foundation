@@ -1,5 +1,5 @@
+using System.Buffers;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace Elsa3.Models;
 
@@ -15,7 +15,7 @@ namespace Elsa3.Models;
 /// Node ids are derived only when no activity in the tree has one and every activity has an id. A tree that mixes
 /// present and absent node ids is left alone, so the import still refuses the blank ones.
 /// </remarks>
-public static class Elsa3NodeIdentity
+internal static class Elsa3NodeIdentity
 {
     private const string WorkflowTypeName = "Workflow";
 
@@ -62,33 +62,28 @@ public static class Elsa3NodeIdentity
 
     private static bool CanDerive(JsonElement value, HashSet<string> ids)
     {
-        switch (value.ValueKind)
-        {
-            case JsonValueKind.Object when IsTypedValue(value):
-                return true;
-            case JsonValueKind.Object:
-                if (IsActivity(value))
-                {
-                    var id = value.GetProperty("id").GetString();
-                    if (string.IsNullOrWhiteSpace(id) ||
-                        value.TryGetProperty("nodeId", out var nodeId) && !(nodeId.ValueKind == JsonValueKind.Null ||
-                                                                            nodeId.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(nodeId.GetString())))
-                        return false;
-                    ids.Add(id);
-                }
+        if (value.ValueKind == JsonValueKind.Array)
+            return value.EnumerateArray().All(item => CanDerive(item, ids));
+        if (value.ValueKind != JsonValueKind.Object)
+            return true;
 
-                foreach (var property in value.EnumerateObject())
-                    if (!CanDerive(property.Value, ids))
-                        return false;
-                return true;
-            case JsonValueKind.Array:
-                foreach (var item in value.EnumerateArray())
-                    if (!CanDerive(item, ids))
-                        return false;
-                return true;
-            default:
-                return true;
+        // As the tree walk reads it: an activity first, then a typed value, which holds data and never an activity.
+        if (IsActivity(value))
+        {
+            var id = value.GetProperty("id").GetString();
+            if (string.IsNullOrWhiteSpace(id) || HasNodeId(value))
+                return false;
+            ids.Add(id);
         }
+        else if (IsTypedValue(value))
+        {
+            return true;
+        }
+
+        foreach (var property in value.EnumerateObject())
+            if (!CanDerive(property.Value, ids))
+                return false;
+        return true;
     }
 
     private static void Assign(Elsa3Activity activity, string parentNodeId)
@@ -102,39 +97,76 @@ public static class Elsa3NodeIdentity
             return;
         foreach (var name in activity.AdditionalProperties.Keys.ToArray())
         {
-            var node = JsonNode.Parse(activity.AdditionalProperties[name].GetRawText());
-            if (Assign(node, activity.NodeId))
-                activity.AdditionalProperties[name] = JsonSerializer.SerializeToElement(node);
+            var value = activity.AdditionalProperties[name];
+            if (!EmbedsActivity(value))
+                continue;
+
+            // Written token by token: the value is kept as the export wrote it, a repeated property name included.
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(buffer))
+                Write(value, writer, activity.NodeId);
+            using var document = JsonDocument.Parse(buffer.WrittenMemory);
+            activity.AdditionalProperties[name] = document.RootElement.Clone();
         }
     }
 
-    private static bool Assign(JsonNode? node, string parentNodeId)
-    {
-        switch (node)
+    private static bool EmbedsActivity(JsonElement value) =>
+        value.ValueKind switch
         {
-            case JsonObject value when IsTypedValue(value):
-                return false;
-            case JsonObject value:
-                var changed = false;
-                if (IsActivity(value))
+            JsonValueKind.Object when IsActivity(value) => true,
+            JsonValueKind.Object when IsTypedValue(value) => false,
+            JsonValueKind.Object => value.EnumerateObject().Any(property => EmbedsActivity(property.Value)),
+            JsonValueKind.Array => value.EnumerateArray().Any(EmbedsActivity),
+            _ => false
+        };
+
+    private static void Write(JsonElement value, Utf8JsonWriter writer, string parentNodeId)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object when IsActivity(value):
+                var nodeId = $"{parentNodeId}:{value.GetProperty("id").GetString()}";
+                writer.WriteStartObject();
+                writer.WriteString("nodeId", nodeId);
+                foreach (var property in value.EnumerateObject())
                 {
-                    parentNodeId = $"{parentNodeId}:{(string)value["id"]!}";
-                    value["nodeId"] = parentNodeId;
-                    changed = true;
+                    // Only a null or blank node id reaches here; the derived one replaces it.
+                    if (property.NameEquals("nodeId"))
+                        continue;
+                    writer.WritePropertyName(property.Name);
+                    Write(property.Value, writer, nodeId);
                 }
 
-                foreach (var property in value.ToArray())
-                    changed |= Assign(property.Value, parentNodeId);
-                return changed;
-            case JsonArray items:
-                var any = false;
-                foreach (var item in items.ToArray())
-                    any |= Assign(item, parentNodeId);
-                return any;
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Object when IsTypedValue(value):
+                value.WriteTo(writer);
+                break;
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in value.EnumerateObject())
+                {
+                    writer.WritePropertyName(property.Name);
+                    Write(property.Value, writer, parentNodeId);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in value.EnumerateArray())
+                    Write(item, writer, parentNodeId);
+                writer.WriteEndArray();
+                break;
             default:
-                return false;
+                value.WriteTo(writer);
+                break;
         }
     }
+
+    private static bool HasNodeId(JsonElement activity) =>
+        activity.TryGetProperty("nodeId", out var nodeId) &&
+        !(nodeId.ValueKind == JsonValueKind.Null || nodeId.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(nodeId.GetString()));
 
     // The embedded-activity shape of Elsa3ActivityTree without the node id this derives: a string type and id and a
     // numeric version. A typed value (a literal, an expression or a memory reference) holds data, never an activity.
@@ -143,14 +175,6 @@ public static class Elsa3NodeIdentity
         value.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String &&
         value.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.Number;
 
-    private static bool IsActivity(JsonObject value) =>
-        value["type"] is JsonValue type && type.GetValueKind() == JsonValueKind.String &&
-        value["id"] is JsonValue id && id.GetValueKind() == JsonValueKind.String &&
-        value["version"] is JsonValue version && version.GetValueKind() == JsonValueKind.Number;
-
     private static bool IsTypedValue(JsonElement value) =>
         value.TryGetProperty("expression", out _) || value.TryGetProperty("memoryReference", out _);
-
-    private static bool IsTypedValue(JsonObject value) =>
-        value.ContainsKey("expression") || value.ContainsKey("memoryReference");
 }

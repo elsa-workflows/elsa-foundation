@@ -71,6 +71,74 @@ public sealed class Elsa3DerivedNodeIdTests
 
         Assert.Null(definition.Root.NodeId);
         Assert.Null(definition.Root.Activities![2].NodeId);
+        Assert.Equal(where == "embedded", definition.Root.Activities![1].AdditionalProperties["body"].TryGetProperty("nodeId", out _));
+    }
+
+    [Fact]
+    public void Activities_embedded_in_a_list_or_in_another_embedded_activity_are_reached()
+    {
+        var source = Fixture();
+        var body = source["root"]!["activities"]![1]!["body"]!;
+        // A Switch embeds one activity per case; here each case activity lists or embeds another.
+        body["type"] = "Elsa.Switch";
+        body["cases"] = JsonNode.Parse("""
+            [
+              { "label": "A", "activity": { "id": "acme-a", "type": "Elsa.Sequence", "version": 1,
+                  "activities": [ { "id": "acme-a1", "type": "Elsa.WriteLine", "version": 1 } ] } },
+              { "label": "B", "activity": { "id": "acme-b", "type": "Elsa.While", "version": 1,
+                  "body": { "id": "acme-b1", "type": "Elsa.WriteLine", "version": 1, "nodeId": null } } }
+            ]
+            """);
+
+        var cases = Read(source).Root.Activities![1].AdditionalProperties["body"].GetProperty("cases");
+
+        const string parent = "Workflow1:acme-root:acme-loop:acme-body";
+        var a = cases[0].GetProperty("activity");
+        Assert.Equal($"{parent}:acme-a", a.GetProperty("nodeId").GetString());
+        Assert.Equal($"{parent}:acme-a:acme-a1", a.GetProperty("activities")[0].GetProperty("nodeId").GetString());
+        var b = cases[1].GetProperty("activity");
+        Assert.Equal($"{parent}:acme-b", b.GetProperty("nodeId").GetString());
+        Assert.Equal($"{parent}:acme-b:acme-b1", b.GetProperty("body").GetProperty("nodeId").GetString());
+        Assert.Single(b.GetProperty("body").EnumerateObject(), property => property.NameEquals("nodeId"));
+    }
+
+    [Fact]
+    public void An_embedded_activity_with_a_member_named_like_a_typed_value_is_still_an_activity()
+    {
+        var source = Fixture();
+        source["root"]!["activities"]![1]!["body"]!["expression"] = JsonNode.Parse("""{ "typeName": "String", "expression": { "type": "Literal", "value": "x" } }""");
+
+        var body = Read(source).Root.Activities![1].AdditionalProperties["body"];
+
+        Assert.Equal("Workflow1:acme-root:acme-loop:acme-body", body.GetProperty("nodeId").GetString());
+    }
+
+    [Fact]
+    public void A_repeated_property_name_is_kept_as_written()
+    {
+        var text = Fixture().ToJsonString().Replace("\"name\":\"acme-body\"", "\"name\":\"acme-body\",\"note\":{\"a\":1,\"a\":2}");
+
+        var definition = JsonSerializer.Deserialize<Elsa3WorkflowDefinition>(text, Elsa.Serialization.Core.JsonBaseline.Options)!;
+
+        var body = definition.Root.Activities![1].AdditionalProperties["body"];
+        Assert.Equal("Workflow1:acme-root:acme-loop:acme-body", body.GetProperty("nodeId").GetString());
+        Assert.Equal(2, body.GetProperty("note").EnumerateObject().Count());
+    }
+
+    [Theory]
+    [InlineData("listed", "")]
+    [InlineData("listed", null)]
+    [InlineData("embedded", " ")]
+    public void A_definition_with_a_blank_id_is_left_alone(string where, string? id)
+    {
+        var source = Fixture();
+        var activity = where == "listed" ? source["root"]!["activities"]![0]! : source["root"]!["activities"]![1]!["body"]!;
+        activity["id"] = id;
+
+        var definition = Read(source);
+
+        Assert.Null(definition.Root.NodeId);
+        Assert.False(definition.Root.Activities![1].AdditionalProperties["body"].TryGetProperty("nodeId", out _));
     }
 
     [Fact]
