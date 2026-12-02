@@ -93,10 +93,13 @@ const manifest = JSON.parse(await readFile(resolve(outputRoot, ".vite/manifest.j
 // Restoring the Recycle bin destination and its global lifecycle navigation brings the combined
 // Definitions landing closure to 409.47 kB; rebaseline this path only with the usual ~2 kB margin.
 // The Saved views breadcrumb adds 0.09 kB to its authenticated closure; retain the usual ~2 kB margin.
+// Standalone trigger entry point and HTTP request dialog remain deferred. On the same build
+// the Definitions landing closure measured 415.04 kB before and 415.24 kB after.
+// Allow 0.40 kB for the measured shared-closure increase and keep explicit deferred guards.
 const budgets = {
   entryJavaScript: 127_500,
   stylesheet: 185_000,
-  definitionsLandingTotal: 415_100,
+  definitionsLandingTotal: 415_500,
   upgradeLandingTotal: 379_000,
   individualChunk: 500_000
 };
@@ -117,7 +120,9 @@ const deferredHeavySurfaces = [
   "WorkflowLibraryControls",
   "WorkflowTagsDialog",
   "WorkflowTagsPage",
-  "workflowTestHttpAction"
+  "workflowTestHttpAction",
+  "HttpEntryPoint",
+  "HttpTestRequestDialog"
 ];
 
 // Controls load automatically after capability discovery on a supported host.
