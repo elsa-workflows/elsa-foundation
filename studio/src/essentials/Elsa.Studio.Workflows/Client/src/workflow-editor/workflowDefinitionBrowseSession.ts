@@ -315,6 +315,12 @@ export function useWorkflowDefinitionBrowseSession(context: StudioEndpointContex
   }, [invalidateAuthority]);
 
   useEffect(() => () => clearSearchTimer(), [clearSearchTimer]);
+  // A list request still in flight when the page goes away is abandoned, so its late result or failure updates nothing.
+  useEffect(() => () => {
+    requestGenerationRef.current += 1;
+    activeControllerRef.current?.abort();
+    activeControllerRef.current = null;
+  }, []);
 
   return {
     browseLocation,
