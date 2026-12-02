@@ -16,13 +16,25 @@ internal static class ReportHtml
     {
         ArgumentNullException.ThrowIfNull(reportJson);
 
-        var template = ReportJson.ReadResource("Elsa3.Migration.Tooling.report.html");
+        var template = ReportJson.ReadResource("Elsa3.Migration.Tooling.report.html")
+            .Replace("/*REPORT_CSS*/", ReportJson.ReadResource("Elsa3.Migration.Tooling.report.css"), StringComparison.Ordinal)
+            .Replace("/*REPORT_SCRIPT*/", ReportJson.ReadResource("Elsa3.Migration.Tooling.report.js"), StringComparison.Ordinal)
+            .Replace("/*ELSA_ICON_BASE64*/", ReadIcon(), StringComparison.Ordinal);
         var index = template.IndexOf(Placeholder, StringComparison.Ordinal);
         if (index < 0)
             throw new InvalidOperationException("The report template has no JSON placeholder.");
 
         var page = string.Concat(template.AsSpan(0, index), EscapeForScript(Encoding.UTF8.GetString(reportJson)), template.AsSpan(index + Placeholder.Length));
         return Encoding.UTF8.GetBytes(page);
+    }
+
+    private static string ReadIcon()
+    {
+        using var stream = typeof(ReportHtml).Assembly.GetManifestResourceStream("Elsa3.Migration.Tooling.elsa-workflows.png")
+                           ?? throw new InvalidOperationException("The tooling assembly carries no Elsa Workflows icon.");
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return Convert.ToBase64String(buffer.ToArray());
     }
 
     /// <summary>

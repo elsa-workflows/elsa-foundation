@@ -1,0 +1,10 @@
+demo-settings.Local.json
+demo-settings.json
+DEMO-EDITS.md
+original/
+working/
+reports/
+stores/
+logs/
+demo-state.json
+NuGet.local.config
