@@ -30,6 +30,15 @@
 
 - [x] T013 Code table, coverage test, spec 236 contract, Mapping README (FR-019)
 - [x] T014 `Elsa3SendHttpRequestParityTests` (mapping) and updates to existing expectations
-- [ ] T015 Import integration tests (publish + run) for each converted shape (SC-006)
-- [ ] T016 Regenerate migration fixtures; run scoped suites (Elsa3 Mapping, Migration, Import Integration, Http activities)
-- [ ] T017 Spec Status → Implemented; README/docs; file follow-ups as needs-triage sub-issues of #3052
+- [x] T015 Import integration tests (publish + run) for each converted shape (SC-006)
+- [x] T016 Regenerate migration fixtures; run scoped suites (Elsa3 Mapping, Migration, Import Integration, Http activities)
+- [x] T017 Spec Status → Implemented; README/docs; file follow-ups as needs-triage sub-issues of #3052
+
+## Follow-ups (needs-triage sub-issues of #3052)
+
+- #6339 Native preview host SendHttpRequest differs (header arrays, Authorization, empty Content)
+- #6340 Studio: a cleared Content must stay unset
+- #6341 Map a non-flow request's Done connection onto Failed and Timeout
+- #6342 Migration code table misses the bulk-dispatch codes
+- #6343 WriteHttpResponse headers from a script or template returning JSON text
+- #6344 Elsa 4 SendHttpRequest faults on a transport failure (required StatusCode projection)

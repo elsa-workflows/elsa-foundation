@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Approved — coordinator 2026-11-29 (FR-011 confirmed; Variable authorization folded too)
+**Status**: Implemented — PR #6329; approved by the coordinator 2026-11-29 (FR-011 confirmed; Variable authorization folded), FR-011a decided 2026-11-30
 
 **Input**: Part of initiative #3052. The analysis in PR #6313
 (`docs/initiatives/3052/2026-11-29-elsa3-send-http-request-conversion.md`) splits the Elsa 3 Send HTTP Request findings
