@@ -47,7 +47,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         var authority = services.GetRequiredService<IWorkflowActivationAuthority>();
         var mode = KernelPersistenceMode.Resolve(services, executable);
         // Atomic admission re-checks the exact source and slot under FOR SHARE in its commit (#6350): this route takes the
-        // slot from the served snapshot and the source from the cache while that slot is unchanged, and reads neither here.
+        // slot from the served snapshot and the source from the cache while that snapshot is current, and reads neither here.
         var atomic = fencesPublicationAtAdmission && mode != PersistenceMode.Ephemeral;
         WorkflowExecutableSourceReference source;
         KernelServedSlot published;
@@ -58,10 +58,10 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         else
         {
             // The snapshot is read before the resolution, so an entry never outlives a change made while it was resolved.
-            var snapshot = serving.Snapshot;
+            var generation = serving.Generation;
             source = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
             published = atomic ? Served(source) : await ReadServedAsync(source);
-            if (atomic) sourceCache?.Remember(persistence.Value, request.ArtifactId, request.SourceSelection, source, snapshot);
+            if (atomic) sourceCache?.Remember(persistence.Value, request.ArtifactId, request.SourceSelection, source, generation);
         }
 
         var inputs = WorkflowStartAdmission.ApplyInputContract(executable, request.Inputs,

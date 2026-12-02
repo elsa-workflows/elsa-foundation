@@ -18,21 +18,21 @@ internal sealed class KernelPublishedSourceCache
     /// <summary>The remembered source when the served snapshot it was resolved against is still current.</summary>
     internal WorkflowExecutableSourceReference? Find(string scope, string artifactId, WorkflowExecutableSourceSelection? selection,
         KernelServing serving) =>
-        _entries.TryGetValue((scope, artifactId, selection), out var entry) && ReferenceEquals(entry.Snapshot, serving.Snapshot)
+        _entries.TryGetValue((scope, artifactId, selection), out var entry) && entry.Generation == serving.Generation
             ? entry.Source : null;
 
-    /// <summary>Remembers a source resolved against <paramref name="snapshot"/>, read before the resolution.</summary>
+    /// <summary>Remembers a source resolved against the served <paramref name="generation"/>, read before the resolution.</summary>
     internal void Remember(string scope, string artifactId, WorkflowExecutableSourceSelection? selection,
-        WorkflowExecutableSourceReference source, object snapshot)
+        WorkflowExecutableSourceReference source, long generation)
     {
         // Bounded: past the limit the set starts again, and the next starts resolve their source once more.
         if (_entries.Count >= MaxEntries) _entries.Clear();
-        _entries[(scope, artifactId, selection)] = new(source, snapshot);
+        _entries[(scope, artifactId, selection)] = new(source, generation);
     }
 
     /// <summary>Forgets a source whose start the commit refused for its target, so the next start resolves again.</summary>
     internal void Forget(string scope, string artifactId, WorkflowExecutableSourceSelection? selection) =>
         _entries.TryRemove((scope, artifactId, selection), out _);
 
-    private sealed record Entry(WorkflowExecutableSourceReference Source, object Snapshot);
+    private sealed record Entry(WorkflowExecutableSourceReference Source, long Generation);
 }
