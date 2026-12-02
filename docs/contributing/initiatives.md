@@ -474,8 +474,8 @@ follow their own subsection below where it differs.
   still open when its parent merges is retargeted to the initiative branch and becomes a proposal of its own.
 - **No required CI for decision documents.** ADR, amendment and spec proposals carry no required checks.
   Architecture is judged by agreement and the pre-merge gate, not by builds and tests, which would only re-run
-  unchanged code. Implementation PRs do run the configured checks (see below), and the landing PR runs every required check
-  on `main`.
+  unchanged code. Implementation PRs carry a local affected-tests summary instead (see below), the coordinator runs CI on the
+  initiative branch by hand, and the landing PR runs every required check on `main`.
 - **The coordinator merges** proposals into the initiative branch, by squash, after agreement and a clean pre-merge
   gate. Code Review does not merge initiative proposals ([org review and merge rules][org-agents-review]). Each
   accepted proposal is one squash commit, so the branch reads as a decision log. The coordinator also merges
@@ -581,12 +581,14 @@ moves its board row to implementation, recording the branch commit it starts fro
 - The implementer cuts a branch from `origin/initiative/<n>-<slug>` and implements the spec there (Speckit implement),
   so the code is written against the decisions it applies. The implementation PR targets the initiative branch and
   says `Part of #N`. It may be split into several PRs, each naming the spec and its tasks.
-- **It runs the configured checks.** Unlike ADR and spec proposals, an implementation PR changes code, so it runs
-  the same configured CI checks a PR to `main` runs. Its author runs the local review loop on the draft,
-  marks it ready with the evidence, and requests Code Review.
+- **It carries local test evidence.** Unlike ADR and spec proposals, an implementation PR changes code. A PR into an
+  initiative branch starts no CI, so its author runs
+  [`python tools/ci/local_tests.py`](merging.md#local-affected-tests) in the local review loop on the draft and posts
+  its summary with the evidence, then marks the PR ready and requests Code Review.
 - **Code Review reviews, the coordinator merges.** Code Review reviews and approves it as it would a PR to `main`, but
   does not merge it (the [org rule][org-agents-review] for `initiative/*` bases stands). The coordinator merges it
-  into the initiative branch once Code Review approved it and its checks pass. It changes no decision, so it needs
+  into the initiative branch once Code Review approved it and its evidence shows a passing local affected-tests run
+  on its head. It changes no decision, so it needs
   no architecture agreement and no pre-merge gate; if it would change a decision or a requirement, that change goes
   through the spec or ADR as an amendment first. After merging it, the coordinator closes the issues it fixes, as
   above.
@@ -596,7 +598,9 @@ moves its board row to implementation, recording the branch commit it starts fro
   row records the merge commit.
 
 The initiative branch therefore carries code once implementation starts. The coordinator's syncs keep merging `main`
-in, so the code keeps building against current `main`.
+in, so the code keeps building against current `main`. After each sync the coordinator starts CI on the branch by
+hand (`gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=full`) and records the run on the board; a red run
+is fixed on the branch before more implementation PRs merge.
 
 ### Landing
 
@@ -604,7 +608,8 @@ The initiative branch lands on `main` in one PR, with its decisions and the impl
 board row is agreed and merged and every spec on it is implemented:
 
 - The coordinator runs the pre-merge gate against `main` one last time and posts the evidence on the landing PR:
-  every row agreed and merged, no open side track, collision or recheck, and the gate comment.
+  every row agreed and merged, no open side track, collision or recheck, the gate comment, and a green manual CI run
+  on the branch tip.
 - One approver records in a PR comment that it is the agreed set. That **attestation** stands in for the per-PR
   agreement rule, because every decision in it was already agreed on its own PR. It is not a fresh review of each
   decision and not a review approval, so having authored a proposal in it does not bar an approver from giving it.
