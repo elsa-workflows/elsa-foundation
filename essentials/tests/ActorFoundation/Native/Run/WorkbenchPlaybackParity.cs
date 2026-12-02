@@ -51,8 +51,15 @@ internal static partial class WorkbenchPostgresPreview
             $$"""{"NativeStructure":1,"Kind":2,"At":{{i}},"Frame":"w{{i}}","Node":"n","Parent":"{{(i == 0 ? "d2" : "w" + (i - 1))}}"}""")) + "]"
     ];
 
+    // SQLite's length() stops at a NUL, so a node that starts with one is empty there (PostgreSQL's json refuses \u0000 in
+    // text, in the projection SQL as in the audit's oracle, so the entry is SQLite's only).
+    private static string[] Corpus(bool postgres) => postgres ? ParityCorpus
+        : [.. ParityCorpus.Select((row, index) => index != 1 ? row
+            : row.TrimEnd()[..^1] + """, {"NativeStructure":1,"Kind":2,"At":1000,"Frame":"q","Node":"\u0000n"}]""")];
+
     internal static async Task<int> RunPlaybackParityAsync(bool postgres)
     {
+        var corpus = Corpus(postgres);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var token = deadline.Token;
         const string node = "playback-parity";
@@ -97,11 +104,11 @@ internal static partial class WorkbenchPostgresPreview
             // One message per journal row: each is sent once the previous row is in the sequenced journal.
             var expected = 1L;
             await SequencedThroughAsync(expected);
-            for (var index = 0; index < ParityCorpus.Length; index++)
+            for (var index = 0; index < corpus.Length; index++)
             {
-                Require((await ingress.SendAsync(scope, new Target.Ref(probe), $"corpus-{index}", "record", ParityCorpus[index],
+                Require((await ingress.SendAsync(scope, new Target.Ref(probe), $"corpus-{index}", "record", corpus[index],
                     cancellationToken: token)).Outcome == AdmissionOutcome.Accepted, "the probe admits each corpus row");
-                using var rows = System.Text.Json.JsonDocument.Parse(ParityCorpus[index]);
+                using var rows = System.Text.Json.JsonDocument.Parse(corpus[index]);
                 await SequencedThroughAsync(expected += rows.RootElement.GetArrayLength());
             }
             await owner.StopAsync(token);
@@ -115,7 +122,7 @@ internal static partial class WorkbenchPostgresPreview
                     "the corpus writes Playback rows, one invalid mark, and unknown scopes");
                 var clean = await EfStore.AuditRootHistoryAsync(db, 0, long.MaxValue, token);
                 Require(clean.Count == 0, "the audit re-derives exactly the writer's history: " + string.Join("; ", clean));
-                Console.WriteLine($"ok the audit re-derives the writer's history of {1 + ParityCorpus.Length} corpus rows on {(postgres ? "PostgreSQL" : "SQLite")}");
+                Console.WriteLine($"ok the audit re-derives the writer's history of {1 + corpus.Length} corpus rows on {(postgres ? "PostgreSQL" : "SQLite")}");
 
                 // The first corpus row's Playback rows: what the renamed copy below must produce again.
                 var firstRowCandidates = await db.Database.SqlQueryRaw<long>("""
@@ -132,7 +139,7 @@ internal static partial class WorkbenchPostgresPreview
 
                 // Inline promotion's writer (one JSON parameter per statement) on the first corpus row's edge entries, renamed,
                 // as a new journal row of the probe; the revision guard is set aside inside a transaction that rolls back.
-                await using (var transaction = await db.Database.BeginTransactionAsync(token))
+                await using (var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token))
                 {
                     await db.Database.ExecuteSqlRawAsync(postgres
                         ? """ALTER TABLE "Journal" DISABLE TRIGGER kernel_require_root_journal_revision"""
@@ -141,7 +148,7 @@ internal static partial class WorkbenchPostgresPreview
                         SELECT s."Partition", s."Actor", (SELECT MAX(j."Position") FROM "Journal" j WHERE j."Partition" = s."Partition") AS "Position"
                         FROM "FoundationSequencedJournal" s ORDER BY s."Position" DESC LIMIT 1
                         """).SingleAsync(token);
-                    var entries = ParityCorpus[0].Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
+                    var entries = corpus[0].Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
                         .Replace("\"Parent\":\"a\"", "\"Parent\":\"xa\"", StringComparison.Ordinal);
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
                         INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
@@ -238,7 +245,9 @@ internal static partial class WorkbenchPostgresPreview
             }
             finally
             {
-                await db.Database.ExecuteSqlRawAsync(restore, token);
+                // The fixture is restored even after the check's deadline.
+                using var restoring = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                await db.Database.ExecuteSqlRawAsync(restore, restoring.Token);
             }
         }
         await StartOwnerAsync();

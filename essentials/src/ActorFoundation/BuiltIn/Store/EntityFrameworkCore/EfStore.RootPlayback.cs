@@ -156,7 +156,7 @@ public sealed partial class EfStore
             JOIN pg_catalog.pg_class playback ON playback.oid = pg_catalog.to_regclass('"{PlaybackName}"')
                 AND playback.relnamespace = format.relnamespace AND playback.relkind = 'r'
             JOIN pg_catalog.pg_attribute parent ON parent.attrelid = playback.oid AND parent.attname = 'Parent' AND NOT parent.attisdropped
-                AND parent.atttypid = 'pg_catalog.text'::pg_catalog.regtype AND NOT parent.attnotnull
+                AND parent.atttypid = 'pg_catalog.text'::pg_catalog.regtype AND NOT parent.attnotnull AND parent.attgenerated = ''
                 AND parent.attcollation = pg_catalog.to_regcollation('pg_catalog."C"')::oid
             JOIN pg_catalog.pg_class invalid ON invalid.oid = pg_catalog.to_regclass('"{PlaybackInvalidName}"')
                 AND invalid.relnamespace = format.relnamespace AND invalid.relkind = 'r'

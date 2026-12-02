@@ -12,6 +12,11 @@ internal static class HistoryAudit
     {
         var from = window.Length > 0 ? long.Parse(window[0], System.Globalization.CultureInfo.InvariantCulture) : 0;
         var to = window.Length > 1 ? long.Parse(window[1], System.Globalization.CultureInfo.InvariantCulture) : long.MaxValue;
+        if (from > to)
+        {
+            Console.Error.WriteLine("history-audit: the window's first position is after its last.");
+            return 2;
+        }
         var options = postgres
             ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql(store).Options
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder

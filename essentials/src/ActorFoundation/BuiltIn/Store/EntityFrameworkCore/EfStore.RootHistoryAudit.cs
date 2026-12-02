@@ -32,7 +32,13 @@ public sealed partial class EfStore
         var opened = false;
         try
         {
-            if (db.Database.CurrentTransaction is null)
+            if (db.Database.CurrentTransaction is { } caller)
+            {
+                // Expected and actual rows must come from one snapshot: PostgreSQL's Read Committed takes one per statement.
+                if (!sqlite && caller.GetDbTransaction().IsolationLevel is not (IsolationLevel.RepeatableRead or IsolationLevel.Serializable or IsolationLevel.Snapshot))
+                    throw new InvalidOperationException("The history audit needs a Repeatable Read or Serializable transaction.");
+            }
+            else
             {
                 await db.Database.OpenConnectionAsync(token);
                 opened = true;
@@ -135,7 +141,7 @@ public sealed partial class EfStore
 
     // One row with 1 when the range matches its raw journal row: the same actor and a qualifying revision, as many sequences as
     // the row holds entries (a JSON array's length, at least one; one for any other value), its byte count, a birth, and no
-    // gap after the actor's previous retained range. A missing raw row or any difference returns 0.
+    // gap after the actor's previous retained range (by journal position). A missing raw row or any difference returns 0.
     private static string RangeRederived(bool sqlite) => $"""
         SELECT CASE WHEN j."Instance" = s."Actor" AND j."Revision" = s."Revision" AND j."Revision" > 0
             AND s."LastSequence" - s."FirstSequence" + 1 = {(sqlite
@@ -144,8 +150,8 @@ public sealed partial class EfStore
             AND s."EntryBytes" = octet_length(j."Entries")
             AND EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Partition" = s."Partition" AND b."Actor" = s."Actor" AND b."Creation" = 1)
             AND s."FirstSequence" = COALESCE((SELECT e."LastSequence" + 1 FROM "{SequencedJournalName}" e
-                WHERE e."Partition" = s."Partition" AND e."Actor" = s."Actor" AND e."FirstSequence" < s."FirstSequence"
-                ORDER BY e."FirstSequence" DESC LIMIT 1), s."FirstSequence")
+                WHERE e."Partition" = s."Partition" AND e."Actor" = s."Actor" AND e."Position" < s."Position"
+                ORDER BY e."Position" DESC LIMIT 1), s."FirstSequence")
             THEN 1 ELSE 0 END AS "Valid"
         FROM "{SequencedJournalName}" s LEFT JOIN "Journal" j ON j."Partition" = s."Partition" AND j."Position" = s."Position"
         WHERE s."Partition" = NEW."Partition" AND s."Position" = NEW."Position"

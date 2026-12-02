@@ -61,7 +61,9 @@ public sealed partial class EfStore
         if (!fields.TryGetValue("Kind", out var kind) || !IsNumber(kind, sqlite)) return 2;
         if (!fields.TryGetValue("At", out var at) || !IsTimestamp(at, sqlite)) return 2;
         bool Absent(string name) => !fields.TryGetValue(name, out var value) || value.ValueKind == JsonValueKind.Null;
-        bool Text(string name) => fields.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString()!.Length > 0;
+        // A nonempty string; SQLite's length() counts the characters before the first NUL.
+        bool Text(string name) => fields.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String &&
+            value.GetString() is { Length: > 0 } text && !(sqlite && text[0] == '\0');
         var lexeme = Lexeme(kind, sqlite);
         var outcome = lexeme is "2" or "3" or "4" or "5";
         var shaped = lexeme is "0" or "-0" ? Absent("Frame") && Absent("Node") && Absent("Parent")
