@@ -30,7 +30,7 @@ public sealed class InstalledActivityTests
 
         var node = workflow.Nodes["producer"];
         Assert.Equal(typeof(Native.HostedActivity), node.Type);
-        Assert.Equal(new Native.HostedActivityRef(Alias, External: true), node.Hosted);
+        Assert.Equal(new Native.HostedActivityRef(Alias, External: true) { Outcomes = ["Done", "Found"] }, node.Hosted);
         Assert.Equal("cust-7", Assert.IsType<Native.LiteralBinding>(node.Inputs["customerId"]).Value!.GetValue<string>());
     }
 
@@ -184,6 +184,59 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
+    public async Task A_throwing_installed_activity_faults_the_activity_and_the_workflow_handles_it()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "throw", "String"))));
+        var (runner, services) = Runner();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("exception", turn.Output?["Code"]?.GetValue<string>());
+        Assert.Contains("System.InvalidOperationException: The directory is down.", turn.Output?["Message"]?.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Found", false, null)]
+    [InlineData("Found", true, null)]
+    [InlineData("Done", false, "hosted.outcome-undeclared")]
+    [InlineData("empty", true, "hosted.result-missing")]
+    public async Task A_completion_must_fit_the_pinned_contract(string customerId, bool resultRequired, string? faultCode)
+    {
+        var outcomes = customerId == "Done" ? new[] { "Done" } : null;
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", customerId == "Done" ? "cust-1" : customerId, "String"),
+            outcomes: outcomes, resultRequired: resultRequired)));
+        var (runner, services) = Runner();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(faultCode is null ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, turn.Status);
+        if (faultCode is not null) Assert.Equal(faultCode, turn.Output?["Code"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_null_input_faults_a_property_that_does_not_accept_null()
+    {
+        var (runner, services) = Runner();
+
+        var transition = await runner.RunAsync(services, Call(new JsonObject { ["customerId"] = null }), CancellationToken.None);
+
+        Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
+    }
+
+    [Fact]
+    public void A_projection_at_the_result_root_reads_the_whole_result()
+    {
+        var root = Sequence("root", Installed("producer", projectionPath: "$"),
+            WriteLine("projection", Result("text", "producer", "Customer")), WriteLine("member", ResultMember("text", "producer", "Customer", "customer")));
+
+        var workflow = NativeExecutableMapper.Map(Executable(root));
+
+        Assert.Equal(new Native.ResultBinding("producer", ""), Read(workflow, "projection"));
+        Assert.Equal(new Native.ResultBinding("producer", "customer"), Read(workflow, "member"));
+    }
+
+    [Fact]
     public void A_hosted_node_must_name_its_installed_activity()
     {
         Assert.Throws<Native.NativeDefinitionException>(() => new Native.Workflow("w", new Native.Node("n", typeof(Native.HostedActivity))));
@@ -245,15 +298,16 @@ public sealed class InstalledActivityTests
     }
 
     private static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, SideEffectProfile sideEffects = SideEffectProfile.External,
-        ActivityExecutionPlacement placement = ActivityExecutionPlacement.Inline, ActivityInputContract[]? extraInputs = null)
+        ActivityExecutionPlacement placement = ActivityExecutionPlacement.Inline, ActivityInputContract[]? extraInputs = null,
+        string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false)
     {
         var kind = typeof(ClrActivityDescriptor).FullName!;
         var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = Alias });
         var customerId = new ActivityInputContract("customerId", "CustomerId", new ValueTypeDescriptor("String"), false, true, true,
             JsonSerializer.SerializeToElement("cust-1042"), ActivityValuePolicy.Default);
-        var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default,
-            [new ActivityResultProjectionContract("Customer", "customer", new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default)]);
-        var contract = new ActivityContract(Alias, "1.0.0", kind, descriptor, [customerId, .. extraInputs ?? []], result, ["Done", "Found"],
+        var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), resultRequired, ActivityValuePolicy.Default,
+            [new ActivityResultProjectionContract("Customer", projectionPath, new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default)]);
+        var contract = new ActivityContract(Alias, "1.0.0", kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
             new ActivityActivationRequirement(kind, Alias), sideEffects);
         return new(id, id, Alias, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
             input is null ? new Dictionary<string, RuntimeInputBinding>() : new Dictionary<string, RuntimeInputBinding> { [input.InputKey] = input },
@@ -278,10 +332,14 @@ public sealed class InstalledActivityTests
         public string CustomerId { get; set; } = "cust-1042";
 
         protected override ValueTask<ActivityTransition<CustomerResult>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(CustomerId == "missing"
-                ? ActivityTransition.Fault<CustomerResult>(new ActivityFault("customer.missing", "No customer 'missing'."))
-                : ActivityTransition.Complete(new CustomerResult(new Customer(CustomerId, directory.DisplayName, null), context.AttemptId,
-                    context.OperationKey), "Found"));
+            CustomerId switch
+            {
+                "throw" => throw new InvalidOperationException("The directory is down."),
+                "missing" => ValueTask.FromResult(ActivityTransition.Fault<CustomerResult>(new ActivityFault("customer.missing", "No customer 'missing'."))),
+                "empty" => ValueTask.FromResult(ActivityTransition.Complete<CustomerResult>(null!, "Found")),
+                _ => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(new Customer(CustomerId, directory.DisplayName, null), context.AttemptId,
+                    context.OperationKey), "Found")),
+            };
     }
 
     public sealed record CustomerResult(Customer Customer, string Attempt, string OperationKey);

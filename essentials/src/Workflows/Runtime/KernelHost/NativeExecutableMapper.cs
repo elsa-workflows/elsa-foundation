@@ -226,6 +226,10 @@ public static class NativeExecutableMapper
         private static Native.HostedActivityRef? HostedRef(ExecutableNode node) =>
             ClrAlias(node) is { } alias && !Native.NativeActivityCatalog.IsBuiltIn(alias)
                 ? new(alias, External: node.ActivityContract!.SideEffectProfile != SideEffectProfile.ReplaySafe)
+                {
+                    Outcomes = [.. node.ActivityContract.Outcomes],
+                    ResultRequired = node.ActivityContract.Result.IsRequired
+                }
                 : null;
 
         // The type alias of a CLR node whose descriptor, pinned contract and activation agree on it; null for any other node.
@@ -890,8 +894,9 @@ public static class NativeExecutableMapper
                 // The host answers an installed activity's result as its contract serializes it, so a projection reads at the
                 // contract's path, and the whole result at the root.
                 var projections = executable.NodesById[producer].ActivityContract!.Result.Projections;
+                // "$" is the result itself, as the contract's projector and the CLR shape read it.
                 var path = projection == WholeResult ? ""
-                    : projections.TryGetValue(projection, out var declared) ? declared.Path
+                    : projections.TryGetValue(projection, out var declared) ? declared.Path == "$" ? "" : declared.Path
                     : throw NativeMappingRefusedException.Binding(node, input,
                         $"The activity '{producer}' has no result '{projection}'. Read one of its results: {string.Join(", ", projections.Keys.Order(StringComparer.Ordinal))}.");
                 foreach (var segment in segments ?? []) RequireSegment(segment, node, input);

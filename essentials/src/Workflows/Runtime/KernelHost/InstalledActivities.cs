@@ -24,6 +24,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
 {
     private static readonly JsonSerializerOptions ValueJson = ActivityValueJsonProfile.CreateOptions();
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> InputProperties = new();
+    private static readonly ConcurrentDictionary<PropertyInfo, bool> AcceptsNull = new();
 
     /// <summary>Why this host does not run the installed activity registered under <paramref name="activity"/>, or null.</summary>
     public string? Refusal(string activity)
@@ -109,8 +110,8 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         {
             if (!properties.TryGetValue(key, out var property))
                 return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
-            if (value is null && property.PropertyType.IsValueType && Nullable.GetUnderlyingType(property.PropertyType) is null)
-                return Fault("hosted.input-invalid", $"{type.Name}'s input '{key}' takes a {property.PropertyType.Name}, and its value is null.");
+            if (value is null && !AcceptsNull.GetOrAdd(property, AcceptsNullValue))
+                return Fault("hosted.input-invalid", $"{type.Name}'s input '{key}' does not accept null, and its value is null.");
             try
             {
                 property.SetValue(activity, value?.Deserialize(property.PropertyType, ValueJson));
@@ -135,6 +136,12 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         }
         return inputs;
     }
+
+    // As the input hydrator before the kernel read it: a nullable value type, or a reference type whose setter is not
+    // annotated non-null. A NullabilityInfoContext is not thread-safe, so each property gets its own.
+    private static bool AcceptsNullValue(PropertyInfo property) =>
+        Nullable.GetUnderlyingType(property.PropertyType) is not null ||
+        !property.PropertyType.IsValueType && new NullabilityInfoContext().Create(property).WriteState is not NullabilityState.NotNull;
 
     private static ActivityInputAttribute? FindAttribute(PropertyInfo property)
     {

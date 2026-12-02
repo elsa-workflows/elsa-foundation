@@ -229,7 +229,19 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
 /// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
-internal sealed record HostedActivityRef(string Activity, bool External = true);
+internal sealed record HostedActivityRef(string Activity, bool External = true)
+{
+    /// <summary>The outcomes the node's pinned contract declares; a completion on any other faults. Empty to allow any.</summary>
+    public IReadOnlyList<string> Outcomes { get; init; } = [];
+
+    /// <summary>Whether the pinned contract requires a result; a completion without one faults.</summary>
+    public bool ResultRequired { get; init; }
+
+    public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
+        ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal);
+
+    public override int GetHashCode() => HashCode.Combine(Activity, External, ResultRequired, Outcomes.Count);
+}
 
 /// <summary>
 /// Runs a .NET activity the host installs (a node's <c>Hosted</c>) through <see cref="INativeHostedActivities"/>. Its
@@ -237,14 +249,38 @@ internal sealed record HostedActivityRef(string Activity, bool External = true);
 /// </summary>
 internal sealed class HostedActivity : ActivityBase, ILeaf
 {
-    internal string Activity { get; init; } = "";
+    internal HostedActivityRef Ref { get; init; } = new("");
     internal JsonObject Inputs { get; init; } = [];
 
-    ValueTask<Transition> ILeaf.ExecuteAsync(ActivityContext context) => context.Hosted is { } host
-        ? host.ExecuteAsync(new NativeHostedCall(Activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId, context.NodeId,
-            context.Attempt, context.EffectKey), context.CancellationToken)
-        : new(new Transition(TransitionKind.Fault, Fault: new ActivityFault("hosted.unavailable",
-            $"This host runs no installed .NET activities, so '{Activity}' cannot run.")));
+    async ValueTask<Transition> ILeaf.ExecuteAsync(ActivityContext context)
+    {
+        var activity = Ref.Activity;
+        if (context.Hosted is not { } host)
+            return Fault("hosted.unavailable", $"This host runs no installed .NET activities, so '{activity}' cannot run.");
+        Transition transition;
+        try
+        {
+            transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
+                context.NodeId, context.Attempt, context.EffectKey), context.CancellationToken);
+        }
+        // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
+        catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception error)
+        {
+            var cause = error is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : error;
+            var message = cause.GetType().FullName + ": " + cause.Message;
+            return Fault("exception", message[..Math.Min(message.Length, 2048)]);
+        }
+        if (transition.Kind != TransitionKind.Complete) return transition;
+        if (Ref.Outcomes.Count > 0 && !Ref.Outcomes.Contains(transition.Outcome, StringComparer.Ordinal))
+            return Fault("hosted.outcome-undeclared",
+                $"'{activity}' finished on outcome '{transition.Outcome}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
+        if (Ref.ResultRequired && transition.Result is null)
+            return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
+        return transition;
+    }
+
+    private static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
 }
 
 /// <summary>

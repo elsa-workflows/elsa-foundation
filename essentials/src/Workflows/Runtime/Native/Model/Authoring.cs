@@ -285,7 +285,7 @@ internal static class Hydrator
 
     public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate)
     {
-        if (node.Hosted is { } hosted) return new HostedActivity { Activity = hosted.Activity, Inputs = HostedInputs(node, evaluate) };
+        if (node.Hosted is { } hosted) return new HostedActivity { Ref = hosted, Inputs = HostedInputs(node, evaluate) };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
         foreach (var property in Of(node.Type))
             if (node.Inputs.TryGetValue(property.Name, out var binding))
@@ -314,7 +314,7 @@ internal static class Hydrator
 
     public static ActivityBase Create(Node node, JsonObject snapshot)
     {
-        if (node.Hosted is { } hosted) return new HostedActivity { Activity = hosted.Activity, Inputs = (JsonObject)snapshot.DeepClone() };
+        if (node.Hosted is { } hosted) return new HostedActivity { Ref = hosted, Inputs = (JsonObject)snapshot.DeepClone() };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
         foreach (var property in Of(node.Type))
             if (snapshot.TryGetPropertyValue(property.Name, out var value)) property.SetValue(activity, Values.To(value, property.PropertyType));
