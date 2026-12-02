@@ -23,4 +23,16 @@ internal static class Elsa3MigrationToolingCodes
 
     /// <summary>A selected definition that a run-level refusal kept from being applied.</summary>
     public const string RunRefused = "ELS3-MIGRATION-RUN-REFUSED";
+
+    /// <summary>
+    /// Elsa 4 refused to compile the workflow at publish with a message that carries no code; the finding carries that
+    /// message as it is (#6315, spec Q14).
+    /// </summary>
+    public const string CompileRefused = "ELS3-MIGRATION-COMPILE-REFUSED";
+
+    /// <summary>
+    /// The workflow was not published because a workflow it dispatches was not; <c>blockedBy</c> names that one when it
+    /// is a definition of the run (#6315).
+    /// </summary>
+    public const string DispatchTargetNotPublished = "ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED";
 }

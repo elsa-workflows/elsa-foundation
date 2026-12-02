@@ -117,7 +117,8 @@ internal static class ReportBuilder
         var entry = Elsa3MigrationCodeTable.Get(finding.Code);
         var category = Categorize(finding.Code, finding.Severity);
         var componentKind = entry.ComponentKind is { } kind && finding.ComponentName is not null ? KindName(kind) : null;
-        var useFixedText = entry.FixedText is not null;
+        // Elsa 4's own publish message says why, so it wins over a fixed text (#6315, Q14).
+        var useFixedText = entry.FixedText is not null && !finding.Elsa4Message;
 
         return new ReportFinding(
             finding.Code,
@@ -130,7 +131,8 @@ internal static class ReportBuilder
             finding.Path,
             finding.NodeId,
             useFixedText ? entry.FixedText! : finding.Message,
-            useFixedText ? entry.FixedGuidance ?? string.Empty : finding.Guidance ?? string.Empty,
+            useFixedText ? entry.FixedGuidance ?? string.Empty
+                : finding.Guidance ?? (finding.Elsa4Message ? entry.FixedGuidance : null) ?? string.Empty,
             finding.PublishStoppedHere ? true : null,
             entry.Routine ? true : null);
     }
@@ -222,7 +224,10 @@ internal static class ReportBuilder
     private static bool HasOwnError(CollectedDefinition definition) => definition.Findings.Any(finding =>
         finding.Severity == FindingSeverity.Error
         && !string.Equals(finding.Code, Elsa3.Activities.Design.Import.Reconciliation.Models.Elsa3ReconciliationDiagnosticCodes.BlockedByDependency, StringComparison.Ordinal)
-        && !string.Equals(finding.Code, Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.DependencyNotPublished, StringComparison.Ordinal));
+        && !string.Equals(finding.Code, Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.DependencyNotPublished, StringComparison.Ordinal)
+        // A dispatch target the run did not publish is a dependency; publish stopped at it, not here. One outside the
+        // run stopped publish here, so it is an error of this definition's own.
+        && !(string.Equals(finding.Code, Elsa3MigrationToolingCodes.DispatchTargetNotPublished, StringComparison.Ordinal) && !finding.PublishStoppedHere));
 
     private static IEnumerable<ReportFinding> OrderFindings(IEnumerable<ReportFinding> findings) => findings
         .OrderBy(finding => finding.Stage, StringComparer.Ordinal)
