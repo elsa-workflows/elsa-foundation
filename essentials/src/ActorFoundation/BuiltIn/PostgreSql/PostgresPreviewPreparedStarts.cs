@@ -21,7 +21,8 @@ public static partial class PostgresPreviewHosting
             (actor, issuance, token) => HasAcceptedPreparedStartAsync(open, scope, actor, issuance, token),
             (actor, issuance, token) => ConfirmPreparedStartAsync(open, scope, actor, issuance, token),
             (actor, issuance, key, token) => ReadRetainedRootResponseAsync(open, scope, actor, issuance, key, token),
-            (operation, sourceDigest, deliveries, allowNew, token) => requests.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token));
+            (operation, sourceDigest, deliveries, allowNew, token) => requests.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token),
+            (executable, token) => HasLiveExecutableAsync(open, scope, executable, token));
     }
 
     /// <summary>Creates the private PostgreSQL profile for retaining the first response of a prepared root.</summary>
@@ -158,6 +159,30 @@ public static partial class PostgresPreviewHosting
             error is TimeoutException or NpgsqlException { IsTransient: true })
         {
             return false;
+        }
+    }
+
+    /// <summary>Whether a non-retired root of the scope, or a birth not yet turned, carries the executable label; null when a
+    /// transient failure or a changed root source left it unknown.</summary>
+    internal static async Task<bool?> HasLiveExecutableAsync(Func<KernelDb> open, Contract.BoundScope scope, string executable,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(open);
+        ArgumentNullException.ThrowIfNull(scope);
+        try
+        {
+            await using var db = open();
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", cancellationToken);
+            var (_, bind) = await PostgresRootAdmission.PinRootPreparedStartProofAsync(db, cancellationToken);
+            var present = await RootPreparedStarts.HasLiveExecutableAsync(db, scope.Tenant, executable, cancellationToken, bind);
+            await transaction.CommitAsync(cancellationToken);
+            return present;
+        }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
+            error is TimeoutException or NpgsqlException { IsTransient: true })
+        {
+            return null;
         }
     }
 

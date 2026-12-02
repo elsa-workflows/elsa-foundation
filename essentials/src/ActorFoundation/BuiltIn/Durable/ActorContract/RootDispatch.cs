@@ -39,7 +39,7 @@ internal sealed partial class ActorAdapter
         var spec = input.Spec!;
         var (tenant, reference) = roots!.Creator(input.Taken[input.From].Message);
         return new(new(reference), spec.Model, tenant, Contract.ActorStatus.Running, null,
-            RootParent(tenant, spec.Parent, spec.ParentCreation), null, spec.Definition, InitialHeader(spec.Definition).Labels);
+            RootParent(tenant, spec.Parent, spec.ParentCreation), null, spec.Definition, StartLabels.Decode(spec.Labels));
     }
 
     private Contract.ActorHeader RootHeader(Durable.InstanceRow row)

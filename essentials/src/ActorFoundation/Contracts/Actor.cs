@@ -15,12 +15,15 @@ public sealed record ActorHeader(
     string TypeData,
     IReadOnlyDictionary<string, string> Labels);
 
+/// <param name="Labels">The labels the actor's header carries from its birth, within the header's label limit. A root's
+/// <c>executable</c> label is also recorded with its birth, so a store can tell whether an executable still has actors.</param>
 public sealed record StartSpec(
     string Type,
     string TypeData,
     string? Input = null,
     bool Ephemeral = false,
-    History History = History.Full);
+    History History = History.Full,
+    IReadOnlyDictionary<string, string>? Labels = null);
 
 /// <summary>A routing hint. The foundation chooses the address.</summary>
 public enum Placement { WithParent, Spread }

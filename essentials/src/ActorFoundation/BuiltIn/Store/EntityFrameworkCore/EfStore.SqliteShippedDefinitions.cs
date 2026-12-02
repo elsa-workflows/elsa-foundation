@@ -298,6 +298,10 @@ public sealed partial class EfStore
         });
     }
 
+    // The presence read of a root executable (RootPreparedStarts.HasLiveExecutableAsync) seeks births by this index.
+    private const string BirthExecutableIndex = "IX_FoundationRootBirths_Executable";
+    private const string BirthExecutableColumns = """("Tenant", "Executable") WHERE "Executable" IS NOT NULL""";
+
     private static IEnumerable<SqliteDefinition> SqliteRootDefinitions(KernelDb db)
     {
         yield return Table("FoundationRootIssuer", """
@@ -316,10 +320,12 @@ public sealed partial class EfStore
             "Creation" INTEGER NOT NULL,
             "Creator" TEXT NOT NULL,
             "Fingerprint" TEXT NOT NULL,
+            "Executable" TEXT,
             UNIQUE ("Actor", "Creation")
             """;
         yield return Table("FoundationRootBirths", db.UsesRootInlinePromotion
             ? RootInlineBirthRevision.Columns(births, sqlite: true) : births);
+        yield return Index(BirthExecutableIndex, "FoundationRootBirths", BirthExecutableColumns);
         if (db.UsesRootKeyedStarts)
         {
             yield return Table(RootKeyedAdmission.BindingTable, RootKeyedAdmission.BindingColumns(sqlite: true));
