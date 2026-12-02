@@ -102,6 +102,8 @@ internal static class PostgresRootComposedInstallChecks
             UPDATE "Instances" SET "FoundationReference" = 'ref-parked', "FoundationTenant" = {tenant.Tenant}, "FoundationHeader" = {header},
                 "Revision" = 1, "FoundationWriteRevision" = 1 WHERE "Id" = '0/parked';
             """, stop);
+        // On a profile whose writer keeps the list and history (#6350), the seed's raw update is projected the way a writer does.
+        await EfStore.WriteRootListAsync(db, "0/parked", header, stop);
         await ShippedComposition.InstallHistoryAsync(cold, admission, shippedSet, stop);
         Check(true, "reinstalling over roots, history and a retired marker keeps every definition");
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -109,6 +111,7 @@ internal static class PostgresRootComposedInstallChecks
                 "Revision" = 2, "FoundationWriteRevision" = 2, "FoundationParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = '0/parked'
             """, stop);
+        await EfStore.WriteRootListAsync(db, "0/parked", null, stop);
         Check(await cold.ReadRootActorAsync(tenant.Tenant, "ref-parked", stop) is ({ ParkAt: > 0, ParkFault: "parked on purpose", TerminalRevision: null }, > 0),
             "the Park metadata trigger projects a Park made after the reinstall");
         Check((await cold.ReadRootWorkflowHistoryAsync(tenant.Tenant, Model, Definition, null, null, null, null, null, 10, stop)).Items is [{ Reference: "ref-parked" }],

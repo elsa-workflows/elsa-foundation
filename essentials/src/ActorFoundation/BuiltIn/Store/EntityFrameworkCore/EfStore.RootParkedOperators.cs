@@ -92,6 +92,7 @@ public sealed partial class EfStore
                     AND EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Tenant" = {Root.Tenant}
                         AND "Reference" = {Root.Reference} AND "Actor" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Creation" = 1)
                 """, token);
+            if (updated == 1) await WriteRootListAsync(db, Root.Actor, null, token);
             return updated == 1 && await SettleRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), [Command.InboxKey], [Command],
                 Issue, Suspended || WithheldInputs, token);
         }
@@ -503,6 +504,7 @@ public sealed partial class EfStore
                     "FoundationParkCleared" = CASE WHEN {Stops} THEN NULL ELSE "FoundationParkCleared" END
                 WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
                 """, token) != 1) return false;
+            await WriteRootListAsync(db, Root.Actor, null, token);
             if (ProtectionRefusals is { } refusals && !Stops)
             {
                 // Retry the same last page after the backoff. The actor's kept rows never move on an unavailable result.
@@ -614,6 +616,7 @@ public sealed partial class EfStore
                 """;
             if (await db.Database.ExecuteSqlInterpolatedAsync(Ends ? ClearParkJobPins(db, end, job is not null) : advance, token) != 1)
                 return false;
+            await WriteRootListAsync(db, Root.Actor, null, token);
             if (job is { } pinnedJob && (pinnedJob.Live is { } live
                 ? !await DeleteRootTimedRowsAsync(db, new(Root.Actor, 1), live.Ids, token)
                 : !await ClearConsumedRootJobAsync(db, Root.Actor, Root.Partition, pinnedJob.ConsumedId, token))) return false;

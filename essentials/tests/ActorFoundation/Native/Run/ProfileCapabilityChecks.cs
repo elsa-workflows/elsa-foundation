@@ -685,5 +685,6 @@ internal static class ProfileCapabilityChecks
 
     // Since #6350 the writer writes the projections: definitions stamp codec 2 with Playback, 1 with the sequenced journal only, else 0.
     private static bool DefinitionsCodec(KernelDb db) =>
-        StoreDefinitionsRevision.Seed(db)!.JournalCodec == (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0);
+        StoreDefinitionsRevision.Seed(db)!.JournalCodec == (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) +
+            (db.Database.IsNpgsql() && db.UsesRootSequencedJournal ? 2 : 0);
 }

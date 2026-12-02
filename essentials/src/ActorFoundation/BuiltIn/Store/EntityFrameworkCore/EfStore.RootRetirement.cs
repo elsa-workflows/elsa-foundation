@@ -171,6 +171,8 @@ public sealed partial class EfStore
                 "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL,
                 """, StringComparison.Ordinal), retire.GetArguments())).ToListAsync(token);
             if (updated is not [var terminalAt]) return false;
+            // The retired root leaves the actor list (EfStore.RootListWriter.cs).
+            await WriteRootListAsync(db, Root.Actor, null, token);
 
             if (db.UsesRootOperatorReplies)
             {

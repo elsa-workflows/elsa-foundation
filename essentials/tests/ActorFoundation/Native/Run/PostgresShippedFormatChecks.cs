@@ -392,11 +392,12 @@ internal static class PostgresShippedFormatChecks
             await context.Database.ExecuteSqlRawAsync("""
                 DROP INDEX "IX_FoundationRootInbox_Inspectable";
                 ALTER INDEX "ShippedInspectable" RENAME TO "IX_FoundationRootInbox_Inspectable";
-                ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata;
+                ALTER TABLE "FoundationActorList" RENAME TO "HiddenActorList";
                 """, token);
-            await RequireStartupRefusalAsync("same-version startup refuses an inactive Park projection");
+            // Since #6350 the writer projects the list and its Park metadata; startup still requires the list it writes.
+            await RequireStartupRefusalAsync("same-version startup refuses a missing actor list");
             await context.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_park_metadata;
+                ALTER TABLE "HiddenActorList" RENAME TO "FoundationActorList";
                 ALTER TABLE "Messages" DISABLE TRIGGER kernel_root_self_insert;
                 """, token);
             await RequireStartupRefusalAsync("same-version startup refuses an inactive private-inbox trigger");
@@ -516,9 +517,10 @@ internal static class PostgresShippedFormatChecks
                     'kernel_require_root_journal_revision', 'kernel_require_root_outcome_checkpoint')
             ORDER BY p.proname
             """).ToListAsync(token);
-        Require(bodies is ["631edb89241ac99b9413e1101d7eea78", "e7baf78be308c2709f13bfda3a6c4a1e",
+        // Since #6350 no Park metadata projector is installed: the writer projects the list (EfStore.RootListWriter.cs).
+        Require(bodies is ["631edb89241ac99b9413e1101d7eea78",
                 "bcd6ab56c79da3232833fa96c6ddeb76", "32455ab166ed6b45a9ecf861da7d4d74", "dc1bee032b85280076623ff9c5561d04"],
-            $"the installed PostgreSQL Park job protection, projector, checkpoint, journal and deferred outcome functions match their revision ({string.Join(", ", bodies)})");
+            $"the installed PostgreSQL Park job protection, checkpoint, journal and deferred outcome functions match their revision ({string.Join(", ", bodies)})");
     }
 
     private static async Task CheckDefinitionRevisionAsync(Func<KernelDb> open, EfStore store, CancellationToken token)
