@@ -44,7 +44,7 @@ refusal or a warning. The `201`/`409` connections were refused too, until the st
 | 1 | Status-code connections | `ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED` | Yes (fixed) | converter | done |
 | 2a | Computed **String** content may be empty | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change | runtime + converter | S |
 | 2b | Computed **object** content with a JSON content type | same | Yes, with a JSON-string conversion; byte-level escaping may differ (decided: faithful). Needs Elsa 4 to honour the conversion on script and whole-variable inputs and to pass a string value through unchanged | runtime + converter | M |
-| 2c | Object content with text, form, XML or binary content types | same | No for objects and dictionaries, form, XML and binary; JSON element or scalar content under text types, and unlisted media types, left to the spec | author | — |
+| 2c | Object content with text, form or XML content types | same | No for objects and dictionaries, form and XML; JSON element or scalar content under text types, and unlisted media types, left to the spec | author | — |
 | 3 | Header map not literal, or a header with several values | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | Yes, after an Elsa 4 runtime change (mirror of the response-headers fix) | runtime + converter | M |
 | 4 | `HttpHeaders`-declared literal map into Elsa 4 `RequestHeaders` | `VF-IMP-008` | Same fix as 3 | (with 3) | — |
 | 5 | Expected status list cleared or computed | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` (literal null: `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`) | Static `Object` lists: yes (fixed). Cleared or computed lists: no | author | — |
@@ -62,7 +62,7 @@ Sizes: S is up to a day including tests, M is two to four days, L is more than a
 |---|---|---|
 | `Content` | `Input<object?>`; written by the content factory the content type selects | `string?`; sent as `StringContent` |
 | Body sent when | `ContentType != null && Content != null` | `Content` is not null **and not empty** |
-| Content-type header | Exactly as authored for JSON, text and XML (`RawStringContent`, no charset); a content type with parameters (`application/json; charset=utf-8`) faults, because `new MediaTypeHeaderValue(...)` takes no parameters; form and binary use their own `HttpContent` | `StringContent` appends `; charset=utf-8` to a media type without parameters; with parameters it appears to fault too (its `MediaTypeHeaderValue(mediaType, charset)` takes a bare media type; not checked by running it) |
+| Content-type header | Exactly as authored for JSON, text and XML (`RawStringContent`, no charset); a content type with parameters (`application/json; charset=utf-8`) faults, because `new MediaTypeHeaderValue(...)` takes no parameters; form uses its own `HttpContent` (the binary writer exists but a default host does not register it) | `StringContent` appends `; charset=utf-8` to a media type without parameters; with parameters it appears to fault too (its `MediaTypeHeaderValue(mediaType, charset)` takes a bare media type; not checked by running it) |
 | `ContentType` default | none (no body without it) | `text/plain` |
 | `RequestHeaders` | `HttpHeaders` = `Dictionary<string,string[]>`; JSON reads a string or an array per header; added with validation (`Headers.Add`) | `IDictionary<string,string>`; one value per header; added without validation |
 | `Authorization` | `string?`; parsed with `AuthenticationHeaderValue.Parse` unless validation is disabled | removed; credentials come from a bound `Connection` |
@@ -127,15 +127,17 @@ passes a string through: JSON (including the fallback for unlisted media types),
 `ContentType` is a literal of one of those types. A computed `ContentType` stays refused mainly because of values that worked in Elsa 3:
 if it evaluates to null, Elsa 3 sends no body (`contentType != null && content != null`) while Elsa 4 defaults to
 `text/plain` and sends it; if it is blank, Elsa 3 picks the JSON writer and sends `application/json` while Elsa 4 sends
-`text/plain; charset=utf-8`. (It could also be form or binary, where Elsa 3 faulted.) So computed String content
+`text/plain; charset=utf-8`. (It could also be form, where Elsa 3 faulted.) So computed String content
 under a computed `ContentType` stays refused; literal String content there is carried today, and the spec should
 refuse it too. For
-`application/x-www-form-urlencoded` and `application/octet-stream` Elsa 3 faults on a string
-(`FormUrlEncodedHttpContentFactory` deserializes the serialized string into a dictionary; `BinaryContentFactory`
-throws `NotSupportedException`), while Elsa 4 sends it; those stay refused. The same gap applies today to literal
-String content under those two types, which the converter carries; the spec should refuse it there too. This differs from item 9, where only some values
+`application/x-www-form-urlencoded` Elsa 3 faults on a string (`FormUrlEncodedHttpContentFactory` deserializes the
+serialized string into a dictionary), while Elsa 4 sends it; that stays refused. `application/octet-stream` is not
+such a case on a default host: Elsa 3.6.3 registers only the text, JSON, XML and form writers (`HttpFeature`), so
+`BinaryContentFactory` is never selected and octet-stream takes the JSON fallback like any unlisted type (a host that
+registers the binary writer itself faults on a string instead). The same gap applies today to literal
+String content under the form type, which the converter carries; the spec should refuse it there too. This differs from item 9, where only some values
 faulted in Elsa 3 and Elsa 4 is accepted with a warning: here every
-String body under these two types, spelled exactly as Elsa 3's factories list them, faulted (Elsa 3 matched media
+String body under the form type, spelled exactly as Elsa 3's factory lists it, faulted (Elsa 3 matched media
 types by exact, case-sensitive comparison, so another casing appears to behave as an unlisted type and take the JSON
 fallback; the same holds for the text and XML rows in 2c; not checked by running it), so the node never worked in Elsa 3, and refusing it blocks no working
 workflow while keeping Elsa 4 from sending a request Elsa 3 never sent. The converter
@@ -200,16 +202,14 @@ conversion, publish-time check, integration test that posts and compares the rec
 | `text/plain`, `text/richtext`, `text/html` | `content.ToString()`: for a script object (`ExpandoObject`) the text `System.Dynamic.ExpandoObject`; another dictionary gives its CLR type name; a `JsonElement`/`JsonNode` gives its `ToString()` text (raw JSON for an element object or array, indented JSON for a `JsonObject`/`JsonArray` node, the unquoted string for a string value); a scalar (number, boolean, date) gives its `ToString()` text, which for a double or date depends on the server culture | `ExpandoObject` or other dictionary: none needed, a type name is not a usable body; JSON element or scalar: stays refused until the spec decides it |
 | `application/x-www-form-urlencoded` | `FormUrlEncodedContent` built from the object's fields | none; Elsa 4 sends the string as is |
 | `application/xml`, `text/xml`, `application/soap+xml` | `XmlSerializer` of the object (faults for an `ExpandoObject`) | none |
-| `application/octet-stream` | `byte[]` or `Stream` as binary | none; Elsa 4 sends text only |
-| any media type no factory lists (for example `text/csv`, `application/vnd.acme`) | JSON, through the `JsonContentFactory` fallback, as in 2b | 2b's mapping is equally faithful; the spec decides whether to include these types |
+| any media type no registered factory lists (for example `text/csv`, `application/vnd.acme`, and `application/octet-stream` on a default host) | JSON, through the `JsonContentFactory` fallback, as in 2b | 2b's mapping is equally faithful; the spec decides whether to include these types |
 
-**No faithful mapping** for the `ExpandoObject` or dictionary cases of the first row and for the form, XML and binary
+**No faithful mapping** for the `ExpandoObject` or dictionary cases of the first row and for the form and XML
 rows. JSON element and scalar content under text types is undecided (left to the spec). Guidance per case:
 
 - Form: an Elsa 4 step after conversion, because Elsa 3 faults on a string form body: "In the converted workflow, build
   the form body as text in a script, for example `'sku=' + encodeURIComponent(sku) + '&qty=2'`, and keep the content
   type; remove the object content before converting."
-- Binary: "Elsa 4's Send HTTP Request sends text only. Redesign the step (for example, upload through a connector)."
 - Text/XML with an object: "Return the text the receiver expects from the script and declare it String."
 
 The converter can tell these apart only when `ContentType` is literal; with a computed content type, 2b also stays a
@@ -219,7 +219,7 @@ refusal.
 
 Today's guidance, "Set Content to compatible nonempty literal text in the Elsa 3 workflow, or rebuild and review the
 HTTP request in Elsa 4", fits none of these cases well: computed content is rarely replaceable by a literal. Split it:
-String-typed computed content (after 2a: converts), object content with a JSON type (after 2b: converts), form, binary,
+String-typed computed content (after 2a: converts), object content with a JSON type (after 2b: converts), form,
 and computed content type each get their own line as above.
 
 ## 3. Headers must be a literal map
@@ -513,9 +513,9 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body; expression and whole-variable inputs honour an
    authored `JsonString` conversion, which passes a string value through unchanged. Converter: carry
    String-typed computed content under a literal JSON (including unlisted media types, which Elsa 3 sent through its
-   JSON writer), text or XML content type, refuse String content for form and binary types and under a computed content type, and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
+   JSON writer), text or XML content type, refuse String content for the form type and under a computed content type, and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
    for that binding (today the lowerer keeps the Elsa 3 `Object` declaration, which publication refuses); split the
-   refusal guidance for form, binary and computed content types.
+   refusal guidance for form and computed content types.
 3. **Response reading** (item 6, and item 7's narrowing). Capture `ResponseBody` with a `Json` conversion for an
    Object-typed `ParsedContent` capture, with the behaviour warning; sharper `Result` guidance.
 
