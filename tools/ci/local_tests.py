@@ -462,15 +462,16 @@ def stale_lock_projects(output: str, root: str) -> list[str]:
     return sorted(found)
 
 
-def _logged(command: list[str], log_path: str, env: dict | None = None, timeout: float | None = None) -> tuple[int, str, bool]:
+def _logged(command: list[str], log_path: str, env: dict | None = None, timeout: float | None = None,
+            cwd: str | None = None) -> tuple[int, str, bool]:
     """Run a command with its output in a log file. Returns (exit code, output, timed out); a timeout kills the tree."""
-    print("+ " + " ".join(command), flush=True)
+    print("+ " + (f"(in {cwd}) " if cwd else "") + " ".join(command), flush=True)
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
     options = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {"start_new_session": True}
     timed_out = False
     with open(log_path, "w", encoding="utf-8", errors="replace") as log:
         process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                   env={**os.environ, **(env or {})}, **options)
+                                   env={**os.environ, **(env or {})}, cwd=cwd, **options)
         try:
             process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -735,9 +736,10 @@ def run(args: argparse.Namespace) -> int:
                     print(f"\nBuild failed; no test ran. Log: {os.path.join(out, f'build-{index}.log')}")
                     return 1
             if pnpm:
-                # Studio's locked restore: the lock file decides, and is never rewritten.
-                code, output, _ = _logged([*pnpm, "--dir", studio_root, "install", "--frozen-lockfile", "--prefer-offline"],
-                                          os.path.join(out, "pnpm-install.log"), studio_env)
+                # Studio's locked restore: the lock file decides, and is never rewritten. It starts in the Studio root,
+                # because corepack picks the pnpm version from the packageManager of the directory it starts in.
+                code, output, _ = _logged([*pnpm, "install", "--frozen-lockfile", "--prefer-offline"],
+                                          os.path.join(out, "pnpm-install.log"), studio_env, cwd=studio_root)
                 if code != 0:
                     print(_tail(output, 40), flush=True)
                     print(f"\n`pnpm install --frozen-lockfile` failed in {studio_root}/; no test ran. "
@@ -764,9 +766,9 @@ def run(args: argparse.Namespace) -> int:
                 with Slot("test", test_slots, worktree=root):
                     test_started = time.time()
                     _, output, timed_out = _logged(
-                        [*pnpm, "--dir", studio_root, "--filter", entry["package"], "test", "--reporter=default",
+                        [*pnpm, "--filter", entry["package"], "test", "--reporter=default",
                          "--reporter=json", f"--outputFile.json={report}"],
-                        os.path.join(results, "test.log"), studio_env, minutes * 60)
+                        os.path.join(results, "test.log"), studio_env, minutes * 60, cwd=studio_root)
                     seconds = time.time() - test_started
                 counters, failed = vitest_counters(report)
                 last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
