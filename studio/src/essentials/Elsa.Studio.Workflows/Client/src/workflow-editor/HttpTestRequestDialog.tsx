@@ -235,7 +235,7 @@ export function HttpTestRequestDialog({
         workflowExecutionId: response.headers.get("x-elsa-workflow-instance-id")?.trim()
           || (responseMetadata ? readHttpEndpointExecutionId(body) : null),
         acceptedMessage: response.status === 202
-          ? standalone?.mode === "AsyncFanOut" ? "Delivery accepted. Subscriber workflows may still be running." : describeHttpEndpointAcceptedResponse(responseMetadata)
+          ? standalone ? standalone.mode === "AsyncFanOut" ? "Delivery accepted. Subscriber workflows may still be running." : null : describeHttpEndpointAcceptedResponse(responseMetadata)
           : null
       });
     } catch (error) {

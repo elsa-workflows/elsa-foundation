@@ -1,18 +1,19 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Globe } from "lucide-react";
 import { StudioAlert, StudioButton } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { capabilityIds, hasCapabilityLink, resolveCapabilityLink } from "../api/capabilities";
 import { copyTextToClipboard } from "../workflow-editor/editorHelpers";
 import { getWorkflowHttpBasePath, resolveHttpTestEndpointPath } from "../workflow-editor/httpTestRequest";
-import { HttpTestRequestDialog } from "../workflow-editor/HttpTestRequestDialog";
 import { allowed, label, useTriggerLoad } from "./shared";
 import type { TriggerView } from "./types";
+
+const HttpTestRequestDialog = lazy(() => import("../workflow-editor/HttpTestRequestDialog").then(module => ({ default: module.HttpTestRequestDialog })));
 
 export async function resolveStandaloneHttpAddress(context: StudioEndpointContext, route: string) {
   const mount = await getWorkflowHttpBasePath(context);
   const path = resolveHttpTestEndpointPath(context.baseUrl, route, mount);
-  const connectedUrl = new URL(path, context.baseUrl).href;
+  const connectedUrl = new URL(path, new URL(context.baseUrl).origin).href;
   const advertised = await hasCapabilityLink(context, capabilityIds.workflowHttpEndpoints, "workflow-http-address");
   if (!advertised) return { mount, connectedUrl, publicUrl: null };
   const link = await resolveCapabilityLink(context, capabilityIds.workflowHttpEndpoints, "workflow-http-address");
@@ -61,8 +62,8 @@ export function StandaloneHttpEntryPoint({ context, trigger }: { context: Studio
     {result.state === "error" ? <StudioAlert tone="warning">The endpoint address is unavailable. <StudioButton onClick={reload}>Retry</StudioButton></StudioAlert> : null}
     {url ? <p className="wf-trigger-callout-endpoint"><strong>{method}</strong><code className="wf-trigger-code">{url}</code></p> : null}
     {address && !address.publicUrl ? <p className="wf-trigger-muted">Connected backend address. Configure a public HTTP base URL if callers use a different address.</p> : null}
-    {address && address.publicUrl && address.publicUrl !== address.connectedUrl ? <p className="wf-trigger-muted">Try it uses the selected Studio backend connection.</p> : null}
-    <div className="wf-trigger-card-actions">
+    {address && address.publicUrl && address.publicUrl !== address.connectedUrl ? <p className="wf-trigger-muted">Try it sends through the selected Studio backend connection: <code className="wf-trigger-code">{address.connectedUrl}</code>.</p> : null}
+    <div className="wf-trigger-callout-endpoint">
       <StudioButton variant="primary" disabled={!canTry} onClick={() => setTrying(true)}>Try it</StudioButton>
       <StudioButton disabled={!url} onClick={() => void copy("url")}>Copy URL</StudioButton>
       <StudioButton disabled={!url || !supportedMethod} onClick={() => void copy("curl")}>Copy cURL</StudioButton>
@@ -71,8 +72,8 @@ export function StandaloneHttpEntryPoint({ context, trigger }: { context: Studio
     {!canTry && address ? <p className="wf-trigger-muted">{/[{}]/.test(route) ? "Try it requires a concrete route." : "Try it is available when the configured route is enabled and reserved on this backend."}</p> : null}
     <p>{http.mode === "WorkflowResponse" ? "One workflow owns the response" : "Acknowledge and start subscribers"}</p>
     {http.mode === "AsyncFanOut" ? <p className="wf-trigger-muted">{http.admissionPolicy === "AcceptAvailable" ? "Accept available subscribers" : "Require all subscribers"}</p> : null}
-    {trying && canTry && address ? <HttpTestRequestDialog context={context} open artifactId={null} authoredActivityId=""
+    {trying && canTry && address ? <Suspense fallback={<p role="status">Loading request editor…</p>}><HttpTestRequestDialog context={context} open artifactId={null} authoredActivityId=""
       standalone={requestSource}
-      onClose={() => setTrying(false)} /> : null}
+      onClose={() => setTrying(false)} /></Suspense> : null}
   </section>;
 }

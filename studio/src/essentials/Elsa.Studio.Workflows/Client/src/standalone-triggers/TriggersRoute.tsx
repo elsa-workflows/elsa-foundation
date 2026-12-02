@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
 import { Activity, CalendarClock, Workflow, Zap } from "lucide-react";
 import { useStudioRouteLocation, useStudioWorkspaceWhenActive, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import {
@@ -26,13 +26,14 @@ import { serializeTriggerPayload } from "./json";
 import { ChangeReviewDialog } from "./ChangeReview";
 import { CreateTriggerDialog } from "./CreateTriggerDialog";
 import { DeliveriesSection, DeliveryDetails } from "./Deliveries";
-import { StandaloneHttpEntryPoint } from "./HttpEntryPoint";
 import { EditTriggerDialog } from "./EditTriggerDialog";
 import { SubscriptionsSection } from "./Subscriptions";
 import { Findings, Loading, RequestError, ScheduleFailure, actionReason, allowed, label, triggerPath, triggersPath, useTriggerLoad, useTriggerScope } from "./shared";
 import { resolveTriggerTypeSummary, triggerStateTone } from "./triggerTypePresentation";
 import type { ActorView, TriggerCommand, TriggerSchedule, TriggerTypeDescriptor, TriggerView } from "./types";
 import "./styles.css";
+
+const StandaloneHttpEntryPoint = lazy(() => import("./HttpEntryPoint").then(module => ({ default: module.StandaloneHttpEntryPoint })));
 
 export type TriggerRouteView = "list" | "create" | "details" | "delivery";
 export function TriggersRoute({ api, view, navigate }: { api: ElsaStudioModuleApi; view: TriggerRouteView; navigate(path: string): void }) {
@@ -333,7 +334,7 @@ function TriggerDetails({
           </>
         }
       >
-        {trigger ? <div className="wf-trigger-detail-status">
+        {trigger ? <div className="wf-trigger-callout-endpoint">
           {typePresentation && TypeIcon ? <span className="wf-trigger-type-badge" data-accent={typePresentation.accent}>
             <TypeIcon size={15} aria-hidden /><span>{typePresentation.displayName}</span>
           </span> : <span className="wf-trigger-type-badge">{descriptor?.displayName || trigger.typeKey}</span>}
@@ -370,7 +371,7 @@ function TriggerDetails({
             />
             <StudioTabPanel baseId={tabsBaseId} index={0} hidden={activeTab !== "overview"} className="wf-trigger-tab-panel">
               <section className="wf-trigger-card" aria-label="Trigger overview">
-                {trigger.http ? <StandaloneHttpEntryPoint key={`${trigger.id}:${trigger.revision}`} context={api.backend} trigger={trigger} /> : null}
+                {trigger.http ? <Suspense fallback={<Loading label="Loading HTTP entry point" />}><StandaloneHttpEntryPoint key={`${trigger.id}:${trigger.revision}`} context={api.backend} trigger={trigger} /></Suspense> : null}
                 {trigger.schedule ? <ScheduleSummary schedule={trigger.schedule} /> : null}
                 <Findings items={trigger.findings} />
                 <div className="wf-trigger-card-header">

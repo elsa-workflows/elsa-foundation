@@ -223,13 +223,6 @@
 .wf-trigger-picker-card[data-accent="pink"] { --wf-trigger-accent: var(--studio-nav-icon-pink); }
 
 /* Trigger Details & Delivery Details surface cards */
-.wf-trigger-detail-status {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--studio-space-2, 8px);
-  margin-block-start: var(--studio-space-2, 8px);
-}
 .wf-trigger-card {
   display: grid;
   gap: var(--studio-space-3, 12px);
