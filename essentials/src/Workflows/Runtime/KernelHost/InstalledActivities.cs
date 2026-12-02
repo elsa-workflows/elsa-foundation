@@ -59,8 +59,18 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     private static bool IsInstalled(Type type) => typeof(IActivity).IsAssignableFrom(type) && type is { IsAbstract: false, IsInterface: false };
 
     // A trigger waits for its stimulus; a stateful activity suspends. Structure, credential and connection inputs are read from
-    // the same attributes the CLR scanner reads to build the activity's contract.
-    private static InstalledActivityGap? GapOf(Type type) =>
+    // the same attributes the CLR scanner reads to build the activity's contract. A type whose members cannot be reflected
+    // (a property type in an assembly that is not deployed) is skipped, as type registration skips it; a run of it faults.
+    private static InstalledActivityGap? GapOf(Type type)
+    {
+        try { return ReadGap(type); }
+        catch (Exception error) when (error is TypeLoadException or FileNotFoundException or FileLoadException or ReflectionTypeLoadException or BadImageFormatException)
+        {
+            return null;
+        }
+    }
+
+    private static InstalledActivityGap? ReadGap(Type type) =>
         typeof(IStatefulActivity).IsAssignableFrom(type) || type.IsDefined(typeof(TriggerActivityAttribute), inherit: false) ? InstalledActivityGap.Waits
         : type.IsDefined(typeof(ActivityStructureAttribute), inherit: false) || type.IsDefined(typeof(ActivityChildSlotAttribute), inherit: false)
             ? InstalledActivityGap.StructureInput
