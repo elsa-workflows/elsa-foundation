@@ -1694,7 +1694,8 @@ public sealed class Elsa3ExpressionRewriter(
             name switch
             {
                 "DateTime" or "DateTimeOffset" => TimeGuidance,
-                "Guid" or "Random" => UniqueValueGuidance,
+                "Guid" => GuidGuidance,
+                "Random" => UniqueValueGuidance,
                 _ => "Supply the value as a pinned input or compute it in an activity before import.",
             });
 
@@ -1703,6 +1704,88 @@ public sealed class Elsa3ExpressionRewriter(
 
         private const string UniqueValueGuidance =
             "Elsa 4 expressions have no .NET types. Use newGuid() for a GUID, or Math.random() for a random number, in the Elsa 3 workflow before import.";
+
+        private const string GuidGuidance =
+            "Elsa 4 expressions have no .NET types. In the Elsa 3 workflow, use newGuid() or Guid.NewGuid() for a new GUID, " +
+            "Guid.NewGuid().ToString() for its 36-character text, Guid.NewGuid().ToString('N') for its 32 hex digits and parseGuid(text) " +
+            "or Guid.Parse(text) to read one; build another form from that text (for example '{' + newGuidString() + '}'), before import.";
+
+        /// <summary>
+        /// Elsa 3 registered <c>System.Guid</c> as a type, and Jint resolved its members in PascalCase and camelCase (#6311).
+        /// <c>Guid.NewGuid()</c> was the same live .NET Guid Elsa 3's own <c>newGuid()</c> returned, so it becomes
+        /// <c>newGuid()</c>, and every later use is judged as one of <c>newGuid()</c> (spec 1223 FR-016). Likewise
+        /// <c>Guid.Parse(text)</c> becomes <c>parseGuid(text)</c>. <c>Guid.NewGuid().ToString()</c> with no format, "D" or ""
+        /// was the 36-character text, which <c>newGuidString()</c> returns; "N" was that text without its hyphens. .NET reads
+        /// the format letter in either case. Any other format is refused with guidance; any other member stays refused as an
+        /// unavailable global.
+        /// </summary>
+        private bool TryConvertGuidCall(CallExpression call)
+        {
+            if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "ToString" or "toString" }, Object: CallExpression created } &&
+                IsGuidMemberCall(created, "NewGuid", 0))
+            {
+                string? format = call.Arguments.Count switch
+                {
+                    0 => "D",
+                    1 when call.Arguments[0] is Literal { Value: string literal } => literal,
+                    _ => null,
+                };
+                switch (format)
+                {
+                    case "" or "D" or "d":
+                        ConvertGuidCall(call, JavaScriptBuiltInFunctions.NewGuidString, $"{JavaScriptBuiltInFunctions.NewGuidString}()");
+                        return true;
+                    case "N" or "n":
+                        ConvertGuidCall(call, JavaScriptBuiltInFunctions.NewGuidString, $"{JavaScriptBuiltInFunctions.NewGuidString}().replaceAll('-', '')");
+                        return true;
+                    default:
+                        RefusedGlobalNames.Add("Guid");
+                        Issues.Add(new Elsa3ExpressionRewriteIssue(
+                            Elsa3ImportDiagnosticCodes.ForbiddenCapability,
+                            "JavaScript formats a .NET Guid from 'Guid' with a format other than \"D\" or \"N\", which the Elsa 4 JavaScript engine does not provide.",
+                            GuidGuidance));
+                        VisitArguments(call);
+                        return true;
+                }
+            }
+
+            if (IsGuidMemberCall(call, "NewGuid", 0))
+            {
+                ConvertGuidCall(call, JavaScriptBuiltInFunctions.NewGuid, $"{JavaScriptBuiltInFunctions.NewGuid}()");
+                return true;
+            }
+
+            if (IsGuidMemberCall(call, "Parse", 1) && call.Arguments[0] is not SpreadElement)
+            {
+                if (IsDeclared(JavaScriptBuiltInFunctions.ParseGuid))
+                    Issues.Add(AmbiguousGuidBuiltIn(JavaScriptBuiltInFunctions.ParseGuid));
+                else
+                    Edits.Add(new SourceEdit(call.Callee.Start, call.Callee.End, JavaScriptBuiltInFunctions.ParseGuid));
+                VisitArguments(call);
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool IsGuidMemberCall(CallExpression call, string member, int arguments) =>
+            call.Arguments.Count == arguments &&
+            call.Callee is MemberExpression { Computed: false, Object: Identifier { Name: "Guid" }, Property: Identifier property } &&
+            (property.Name == member || property.Name == char.ToLowerInvariant(member[0]) + member[1..]) &&
+            !IsDeclared("Guid");
+
+        private void ConvertGuidCall(CallExpression call, string builtIn, string replacement)
+        {
+            if (IsDeclared(builtIn))
+                Issues.Add(AmbiguousGuidBuiltIn(builtIn));
+            else
+                Edits.Add(new SourceEdit(call.Start, call.End, replacement));
+        }
+
+        private static Elsa3ExpressionRewriteIssue AmbiguousGuidBuiltIn(string builtIn) => new(
+            Elsa3ImportDiagnosticCodes.AmbiguousReference,
+            $"JavaScript declares '{builtIn}', the Elsa 4 built-in the converter gives a use of 'Guid'.",
+            "Rename the declaration before import.");
 
         private const string DataGuidance =
             "Elsa 4 scripts have no streams. Read an uploaded file's bytes as streamToBytes(file.openReadStream()), which converts to fileToBytes(file), or move the conversion into an activity, before import.";
@@ -2587,6 +2670,10 @@ public sealed class Elsa3ExpressionRewriter(
                 CheckIntlLocale(intlConstruction, intlConstructor.Name, intlConstruction.Arguments);
                 return;
             }
+
+            // Elsa 3's System.Guid: the calls whose Elsa 4 built-in gives the same value convert (#6311).
+            if (node is CallExpression guidCall && TryConvertGuidCall(guidCall))
+                return;
 
             if (node is CallExpression { Callee: MemberExpression dateOrLocaleCallee } dateOrLocaleCall &&
                 VisitDateOrLocaleCall(dateOrLocaleCall, dateOrLocaleCallee))
