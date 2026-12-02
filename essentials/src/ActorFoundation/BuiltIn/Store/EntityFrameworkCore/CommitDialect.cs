@@ -320,11 +320,31 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     private static string Throw(int number, string what) => $"THROW {number}, '{what}', 1";
 
     /// <summary>
-    /// An update lock on each row, in the order the ids are listed (ascending, from <see cref="CommitDialect.LockRows"/>): the
-    /// loop join's hint fixes the join order, so the JSON array is the outer input and each row is sought in its turn.
+    /// An update lock on each row, in ascending Id, one seek at a time: the ids go to a table variable keyed by Id, and a
+    /// server-side loop takes the next larger id and locks its row. The order is the loop's, whatever plan the optimizer
+    /// picks for a join (an optimized nested loops join may reorder its outer rows). One id (the UnorderedFenceLocks
+    /// mutation locks row by row in the batch's order) is one seek.
     /// </summary>
-    protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
-        c.Statement($"""SELECT @kernel_locked = COUNT(*) FROM OPENJSON({Json(c, Array(ids.Select(id => (long)id)))}) AS l INNER LOOP JOIN "Partitions" AS p WITH (UPDLOCK, ROWLOCK) ON p."Id" = CAST(l.value AS int); IF @kernel_locked <> {ids.Count} {Throw(FenceMissed, "kernel fence: a partition row is missing")}""");
+    protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids)
+    {
+        if (ids.Count == 1)
+        {
+            c.Statement($"""SELECT @kernel_locked = COUNT(*) FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {Id(c, ids[0])}; IF @kernel_locked <> 1 {Throw(FenceMissed, "kernel fence: a partition row is missing")}""");
+            return;
+        }
+        c.Statement($"""
+            DECLARE @kernel_ids TABLE ("Id" int PRIMARY KEY);
+            INSERT INTO @kernel_ids ("Id") SELECT CAST(value AS int) FROM OPENJSON({Json(c, Array(ids.Select(id => (long)id)))});
+            DECLARE @kernel_id int = (SELECT MIN("Id") FROM @kernel_ids);
+            SET @kernel_locked = 0;
+            WHILE @kernel_id IS NOT NULL
+            BEGIN
+                SELECT @kernel_locked = @kernel_locked + COUNT(*) FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = @kernel_id;
+                SET @kernel_id = (SELECT MIN("Id") FROM @kernel_ids WHERE "Id" > @kernel_id);
+            END;
+            IF @kernel_locked <> {ids.Count} {Throw(FenceMissed, "kernel fence: a partition row is missing")}
+            """);
+    }
 
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
     {
