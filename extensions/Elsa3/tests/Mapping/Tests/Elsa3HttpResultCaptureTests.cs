@@ -154,6 +154,9 @@ public sealed class Elsa3HttpResultCaptureTests
     [InlineData("const e = eval; return e('get' + 'AcmeResponse()');")]
     [InlineData("return (() => 1).constructor('return get' + 'AcmeResponse()')();")]
     [InlineData("const read = get\\u0041cmeResponse; return read();")]
+    [InlineData("const read = get\\u{41}cmeResponse; return read();")]
+    [InlineData("return globalThis['get\\x41cmeResponse']();")]
+    [InlineData("var variables; return variables.AcmeResponse != null;")]
     public async Task A_script_that_can_reach_the_variable_indirectly_is_refused(string body)
     {
         var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal(body)));
@@ -163,6 +166,18 @@ public sealed class Elsa3HttpResultCaptureTests
         Assert.False(result.Succeeded, Describe(result.Diagnostics));
         Assert.Contains(result.Diagnostics, d =>
             d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "node");
+    }
+
+    // The conversion wraps this content script and escapes the quotes of its own message as \u0027.
+    [Fact]
+    public async Task A_script_the_conversion_wraps_still_converts_beside_a_dropped_capture()
+    {
+        var echo = Activity("echo", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri")), ("method", Literal("POST")),
+            ("contentType", Literal("text/plain")), ("content", Expression("JavaScript", "return 'héllo \\u00e9';", "Object")));
+
+        var result = await ConvertAsync(Sequence("root", Call(), echo), Response);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
     }
 
     [Fact]

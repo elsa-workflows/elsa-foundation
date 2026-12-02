@@ -25,9 +25,9 @@ internal static class Elsa3DroppedCaptureReads
     /// <summary>A script construct that can reach a variable without naming it where the conversion can see it.</summary>
     internal static Elsa3ExpressionRewriteIssue IndirectRead(string construct, IReadOnlyList<string> variables) => new(
         Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
-        $"JavaScript uses {construct}, which can reach a variable without naming it, and {string.Join(", ", variables.Select(name => $"'{name}'"))} is captured from a Send HTTP Request's Result. " +
+        $"JavaScript uses '{construct}', which can reach a variable without naming it, and {string.Join(", ", variables.Select(name => $"'{name}'"))} is captured from a Send HTTP Request's Result. " +
         $"{Held}, so a read that reaches it would see another value.",
-        $"In the Elsa 3 workflow, remove the Result capture if nothing needs the response object, or {Outputs}; or rewrite the script without {construct}, before import.");
+        $"In the Elsa 3 workflow, remove the Result capture if nothing needs the response object, or {Outputs}; or rewrite the script without '{construct}', before import.");
 
     internal static Elsa3ExpressionRewriteIssue ComputedRead(IReadOnlyList<string> variables) => new(
         Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,

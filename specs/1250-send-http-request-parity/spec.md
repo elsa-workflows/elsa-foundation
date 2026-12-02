@@ -290,7 +290,10 @@ actually differs.
     `globalThis` or `eval`) is refused where it is read, with guidance to capture `StatusCode`, `ParsedContent` or `ResponseHeaders` into
     variables of their own. A capture into a container variable, into an id declared more than once, or into an
     undeclared slot with the id of a loop's per-pass variable keeps the refusal above, at the capture. A variable
-    declared as `HttpResponseMessage` whose capture is dropped raises no unregistered-type notice.
+    declared as `HttpResponseMessage` whose capture is dropped raises no unregistered-type notice. The script
+    constructs are found by a text scan that is wider than a real read on purpose. It does not find a script that
+    builds a member name at run time to reach run-time code (`x["con" + "structor"](…)`), nor an activity output
+    accessor used as a value; the script conversion misses those for every variable (#6433).
 - **FR-018** (converter): `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is raised only for a `SendHttpRequest` (non-flow) node in
   a Flowchart that has an outgoing connection from its `Done` port.
 
