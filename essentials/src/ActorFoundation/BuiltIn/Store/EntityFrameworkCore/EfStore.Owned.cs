@@ -123,10 +123,10 @@ public sealed partial class EfStore
         // A mark, consume or done in an owned set is bound to the fenced partitions; a mark takes its partition's epoch. Both
         // are parameters the statements of one command share.
         string Bound() => owned ? c.Shared("bound", () =>
-            $""" AND "Partition" IN ({string.Join(", ", epochs.Keys.Order().Select(p => c.P<MessageEntity>("Partition", p)))})""") : "";
+            $""" AND "Partition" IN ({dialect.PartitionSet(c, [.. epochs.Keys.Order()])})""") : "";
         string MarkEpoch() => c.Shared("epoch", () => epochs.Count == 1 ? c.P<MessageEntity>("Seen", batch.Epoch)
-            : $"""CASE "Partition" {string.Join(" ", epochs.Select(e => $"WHEN {c.P<MessageEntity>("Partition", e.Key)} THEN {c.P<MessageEntity>("Seen", e.Value)}"))} END""");
-        var shared = (owned ? epochs.Count : 0) + 2 * epochs.Count;
+            : dialect.EpochOfPartition(c, [.. epochs]));
+        var shared = dialect.SharedParameters(epochs.Count);
         int Home(string instance) => owned ? StoreBatchRules.AddressPartition(instance) ?? batch.Partition : batch.Partition;
         if (!FenceInBatch && c.HasFence) { commands.Add(c); c = new OwnedCommand(dialect, db.Model); }
 

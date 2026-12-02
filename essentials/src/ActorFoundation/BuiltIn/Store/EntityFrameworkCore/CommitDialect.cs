@@ -52,6 +52,9 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
         P(model.FindEntityType(typeof(TEntity))?.FindProperty(column)
             ?? throw new InvalidOperationException($"The kernel model has no column {typeof(TEntity).Name}.{column}."), value);
 
+    /// <summary>Opens every owned commit command, so a plan cache or a statement log shows which commands are the commit's.</summary>
+    public const string Marker = "/* kernel owned commit */\n";
+
     /// <summary>A text built once per command, such as a list of parameters several statements of the command share.</summary>
     public string Shared(string key, Func<string> make) => _shared.TryGetValue(key, out var text) ? text : _shared[key] = make();
 
@@ -69,7 +72,7 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
             ordered.Add((name, value, mapping));
             return name;
         });
-        return (prelude + text, ordered);
+        return (prelude + Marker + text, ordered);
     }
 
     /// <summary>A statement that yields no result set the reader must step over.</summary>
@@ -174,6 +177,21 @@ internal abstract class CommitDialect
         string.Join(", ", rows.Select(r => $"({Id(c, r.Id)}, {Epoch(c, r.Epoch)}, {Position(c, r.Position)}, {Position(c, r.NewPosition)}" +
             (includeBacklog ? ", " + Backlog(c, r.Backlog) : "") + ")"));
 
+    /// <summary>
+    /// The fenced partitions, as the inside of an IN list a statement tests "Partition" against. A dialect whose engine has
+    /// a parameter limit per command sends them as one value.
+    /// </summary>
+    public virtual string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) =>
+        string.Join(", ", partitions.Select(p => c.P<MessageEntity>("Partition", p)));
+
+    /// <summary>The epoch of a message row's partition, for a mark: one value for one partition, else one per partition.</summary>
+    public virtual string EpochOfPartition(OwnedCommand c, IReadOnlyList<KeyValuePair<int, long>> epochs) => epochs.Count == 1
+        ? c.P<MessageEntity>("Seen", epochs[0].Value)
+        : $"""CASE "Partition" {string.Join(" ", epochs.Select(e => $"WHEN {c.P<MessageEntity>("Partition", e.Key)} THEN {c.P<MessageEntity>("Seen", e.Value)}"))} END""";
+
+    /// <summary>The parameters <see cref="PartitionSet"/> and <see cref="EpochOfPartition"/> take together for this many partitions.</summary>
+    public virtual int SharedParameters(int partitions) => 3 * partitions;
+
     /// <summary>The commit window's columns, as parameters.</summary>
     protected static string Window(OwnedCommand c, CommitWindow? window) => window is { } w
         ? $", \"WindowStart\" = {c.P<PartitionEntity>("WindowStart", w.FromInclusive)}, \"WindowEnd\" = {c.P<PartitionEntity>("WindowEnd", w.UntilExclusive)}"
@@ -262,10 +280,28 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     public override string Now => "DATEDIFF_BIG(millisecond, '1970-01-01', SYSUTCDATETIME())";
     public override string True => "1";
     public override string False => "0";
-    /// <summary>2,100 parameters per request; the fence and the prelude need none, the rows at most 16 each.</summary>
+    /// <summary>
+    /// 2,100 parameters per request. The fence, the lock and the marks' bound and epochs take at most one each, whatever the
+    /// number of fenced partitions (each a JSON array); a row takes at most 20.
+    /// </summary>
     public override int ParameterLimit => 2000;
     /// <summary>XACT_ABORT: any error, THROW included, ends the batch and rolls the transaction back; the client never sends COMMIT after one.</summary>
-    public override string Prelude => "SET NOCOUNT ON; SET XACT_ABORT ON;\n";
+    public override string Prelude => "SET NOCOUNT ON; SET XACT_ABORT ON; DECLARE @kernel_locked int;\n";
+
+    /// <summary>A JSON array, as one nvarchar(max) parameter.</summary>
+    private static string Json(OwnedCommand c, string json) => c.P<InstanceEntity>("State", json);
+
+    private static string Array(IEnumerable<long> values) =>
+        "[" + string.Join(",", values.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture))) + "]";
+
+    public override string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) =>
+        $"SELECT CAST(value AS int) FROM OPENJSON({Json(c, Array(partitions.Select(p => (long)p)))})";
+
+    public override string EpochOfPartition(OwnedCommand c, IReadOnlyList<KeyValuePair<int, long>> epochs) => epochs.Count == 1
+        ? c.P<MessageEntity>("Seen", epochs[0].Value)
+        : $"""(SELECT e.epoch FROM OPENJSON({Json(c, "[" + string.Join(",", epochs.Select(e => Array([e.Key, e.Value]))) + "]")}) WITH (id int '$[0]', epoch bigint '$[1]') AS e WHERE e.id = "Messages"."Partition")""";
+
+    public override int SharedParameters(int partitions) => 2;
 
     public override bool NotLanded(Exception e)
     {
@@ -283,9 +319,12 @@ internal sealed class SqlServerCommitDialect : CommitDialect
 
     private static string Throw(int number, string what) => $"THROW {number}, '{what}', 1";
 
-    /// <summary>An update lock on each row; an IN list over the clustered key is one seek in ascending Id, as the take's.</summary>
+    /// <summary>
+    /// An update lock on each row, in the order the ids are listed (ascending, from <see cref="CommitDialect.LockRows"/>): the
+    /// loop join's hint fixes the join order, so the JSON array is the outer input and each row is sought in its turn.
+    /// </summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
-        c.Statement($"""IF (SELECT COUNT(*) FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" IN ({Ids(c, ids)})) <> {ids.Count} {Throw(FenceMissed, "kernel fence: a partition row is missing")}""");
+        c.Statement($"""SELECT @kernel_locked = COUNT(*) FROM OPENJSON({Json(c, Array(ids.Select(id => (long)id)))}) AS l INNER LOOP JOIN "Partitions" AS p WITH (UPDLOCK, ROWLOCK) ON p."Id" = CAST(l.value AS int); IF @kernel_locked <> {ids.Count} {Throw(FenceMissed, "kernel fence: a partition row is missing")}""");
 
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
     {
@@ -301,7 +340,8 @@ internal sealed class SqlServerCommitDialect : CommitDialect
         {
             // k rows: an update lock on each in ascending Id order first, then one UPDATE.
             LockRows(c, rows);
-            matched = $"""UPDATE p SET "Position" = f.np FROM "Partitions" p JOIN (VALUES {Values(c, rows)}) AS f(id, epoch, pos, np) ON p."Id" = f.id WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.epoch AND p.\"Position\" = f.pos")}""";
+            var json = Json(c, "[" + string.Join(",", rows.Select(r => Array([r.Id, r.Epoch, r.Position, r.NewPosition]))) + "]");
+            matched = $"""UPDATE p SET "Position" = f.np FROM OPENJSON({json}) WITH (id int '$[0]', epoch bigint '$[1]', pos bigint '$[2]', np bigint '$[3]') AS f INNER LOOP JOIN "Partitions" AS p ON p."Id" = f.id WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.epoch AND p.\"Position\" = f.pos")}""";
         }
         // The fence's count is checked twice: by the server, which stops the batch, and by the client, which reads it back. The
         // FenceIgnoresCount mutation skips both, else the server's check alone would mask it (COMMIT-SQL.md, the pins).
