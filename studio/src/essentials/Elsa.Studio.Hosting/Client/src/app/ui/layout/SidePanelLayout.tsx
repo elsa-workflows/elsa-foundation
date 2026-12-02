@@ -50,6 +50,7 @@ export function resolveStudioAdaptiveSidePanelLayout({
   maximizedSidePanel,
   responsiveExpandedSide,
   inspectorRequested = false,
+  paletteRequested = false,
   resizePriority,
   palettePresent = true
 }: {
@@ -62,6 +63,8 @@ export function resolveStudioAdaptiveSidePanelLayout({
   responsiveExpandedSide: StudioSidePanel | null;
   /** The inspector was opened in this phone-width session; it is closed otherwise (#4695). */
   inspectorRequested?: boolean;
+  /** The palette, saved as collapsed, was opened for this session in a one-panel-at-a-time layout (#4909). */
+  paletteRequested?: boolean;
   resizePriority?: StudioSidePanel | null;
   palettePresent?: boolean;
 }): StudioAdaptiveSidePanelLayout {
@@ -77,9 +80,8 @@ export function resolveStudioAdaptiveSidePanelLayout({
   // requested for this session, whatever the saved preferences say, and then covers the canvas as a
   // sheet (#4695). At 768px both expanded panels otherwise leave a 260px canvas sliver.
   const inspectorOnRequest = measured && containerWidth <= studioPhoneWorkbenchMaximumWidth && !effectiveMaximizedSidePanel;
-  // On a compact workbench a palette opened for this session counts as wanted, so it takes its turn
-  // beside the inspector without rewriting a saved collapsed preference.
-  const paletteRequested = compact && responsiveExpandedSide === "palette";
+  // A palette opened for this session counts as wanted until the user closes it, without rewriting a
+  // saved collapsed preference.
   const wantsPalette = palettePresent && (!paletteCollapsed || paletteRequested) && effectiveMaximizedSidePanel !== "inspector";
   // A phone request counts as wanting the inspector, so a palette that no longer fits beside it becomes
   // a rail even when the inspector is saved as collapsed.
@@ -191,6 +193,8 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
   const [responsiveExpandedSide, setResponsiveExpandedSide] = useState<StudioSidePanel | null>(null);
   // Session-only: whether the inspector was opened at phone width. The saved preference is not used there.
   const [inspectorRequested, setInspectorRequested] = useState(false);
+  // Session-only: a palette saved as collapsed that the user opened in a one-panel-at-a-time layout.
+  const [paletteRequested, setPaletteRequested] = useState(false);
   const [resizePriority, setResizePriority] = useState<StudioSidePanel | null>(null);
   const containerRef: RefCallback<HTMLDivElement> = useCallback(element => setContainerElement(element), []);
   const layoutInput = {
@@ -202,13 +206,19 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
     maximizedSidePanel: !palettePresent && maximizedSidePanel === "palette" ? null : maximizedSidePanel,
     responsiveExpandedSide,
     inspectorRequested,
+    paletteRequested,
     resizePriority,
     palettePresent
   };
   const adaptiveLayout = resolveStudioAdaptiveSidePanelLayout(layoutInput);
   // Whether asking for the palette here gives it a turn in the one-panel-at-a-time layout, which is
   // session-only, rather than changing the saved collapse preference.
-  const paletteTakesTurn = resolveStudioAdaptiveSidePanelLayout({ ...layoutInput, responsiveExpandedSide: "palette" }).autoCollapsePalette;
+  const paletteTakesTurn = resolveStudioAdaptiveSidePanelLayout({ ...layoutInput, responsiveExpandedSide: "palette", paletteRequested: true }).autoCollapsePalette;
+  // The rendered panel state, read when the width changes; hosts may put the layout classes elsewhere.
+  const renderedCollapsed = useRef({ palette: false, inspector: false });
+  useLayoutEffect(() => {
+    renderedCollapsed.current = { palette: adaptiveLayout.paletteCollapsed, inspector: adaptiveLayout.inspectorCollapsed };
+  });
 
   useLayoutEffect(() => {
     if (!containerElement) return;
@@ -219,10 +229,10 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
       // Narrowing into a compact workbench keeps the side panel the user is working in open.
       if (width > 0 && width <= studioCompactWorkbenchMaximumWidth) {
         const focused = document.activeElement;
-        if (focused && !containerElement.classList.contains("inspector-collapsed") && containerElement.querySelector(panelSelectors.inspector)?.contains(focused)) {
+        if (focused && !renderedCollapsed.current.inspector && containerElement.querySelector(panelSelectors.inspector)?.contains(focused)) {
           setResponsiveExpandedSide("inspector");
           if (width <= studioPhoneWorkbenchMaximumWidth) setInspectorRequested(true);
-        } else if (focused && !containerElement.classList.contains("palette-collapsed") && containerElement.querySelector(panelSelectors.palette)?.contains(focused)) setResponsiveExpandedSide("palette");
+        } else if (focused && !renderedCollapsed.current.palette && containerElement.querySelector(panelSelectors.palette)?.contains(focused)) setResponsiveExpandedSide("palette");
       }
       setContainerWidth(width);
     };
@@ -273,7 +283,10 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
     if (adaptiveLayout.autoCollapsePalette) {
       const sideIsAutoCollapsed = side === "palette" ? adaptiveLayout.paletteCollapsed : adaptiveLayout.inspectorCollapsed;
       if (sideIsAutoCollapsed) setResponsiveExpandedSide(side);
-      else if (side === "palette" || containerWidth <= studioPhoneWorkbenchMaximumWidth) setResponsiveExpandedSide(null);
+      else if (side === "palette") {
+        setResponsiveExpandedSide(null);
+        setPaletteRequested(false);
+      } else if (containerWidth <= studioPhoneWorkbenchMaximumWidth) setResponsiveExpandedSide(null);
       else {
         setResponsiveExpandedSide(null);
         setInspectorCollapsed(true);
@@ -282,8 +295,15 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
       return;
     }
     if (side === "palette" && adaptiveLayout.paletteCollapsed && paletteTakesTurn) {
-      // A palette saved as collapsed takes its turn beside the inspector for this session only.
+      // A palette saved as collapsed opens for this session only, taking its turn in the layout.
+      setPaletteRequested(true);
       setResponsiveExpandedSide("palette");
+      return;
+    }
+    if (side === "palette" && !adaptiveLayout.paletteCollapsed && paletteRequested) {
+      // Closing a palette opened for the session returns to the saved collapsed preference.
+      setPaletteRequested(false);
+      setResponsiveExpandedSide(null);
       return;
     }
     const opening = side === "palette" ? adaptiveLayout.paletteCollapsed : adaptiveLayout.inspectorCollapsed;
@@ -291,7 +311,7 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
     setMaximizedSidePanel(current => current === side ? null : current);
     if (side === "palette") setPaletteCollapsed(current => !current);
     else setInspectorCollapsed(current => !current);
-  }, [adaptiveLayout.autoCollapsePalette, adaptiveLayout.inspectorCollapsed, adaptiveLayout.paletteCollapsed, palettePresent, paletteTakesTurn, containerWidth, maximizedSidePanel]);
+  }, [adaptiveLayout.autoCollapsePalette, adaptiveLayout.inspectorCollapsed, adaptiveLayout.paletteCollapsed, palettePresent, paletteRequested, paletteTakesTurn, containerWidth, maximizedSidePanel]);
 
   const toggleSidePanelMaximized = useCallback((side: StudioSidePanel) => {
     setResponsiveExpandedSide(side);

@@ -43,6 +43,7 @@ export function resolveAdaptiveSidePanelLayout(input: {
   maximizedSidePanel: WorkflowSidePanel | null;
   responsiveExpandedSide: WorkflowSidePanel | null;
   inspectorRequested?: boolean;
+  paletteRequested?: boolean;
   resizePriority?: WorkflowSidePanel | null;
   palettePresent?: boolean;
 }): AdaptiveSidePanelLayout {

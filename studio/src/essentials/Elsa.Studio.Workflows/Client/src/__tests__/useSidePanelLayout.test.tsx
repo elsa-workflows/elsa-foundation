@@ -396,9 +396,10 @@ describe("adaptive workflow side-panel layout", () => {
     expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
     expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
 
+    // Opened again for the session, it stays open on a wide workbench while the saved preference keeps it collapsed.
     flushSync(() => layout.toggleSidePanelCollapsed("palette"));
     flushSync(() => resize?.(1280));
-    expect(layout.paletteCollapsed).toBe(true);
+    expect(layout.paletteExpanded).toBe(true);
     expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
   });
 
@@ -427,16 +428,49 @@ describe("adaptive workflow side-panel layout", () => {
   });
 
   it.each([
-    ["palette", [true, false]],
-    ["inspector", [false, true]]
-  ] as const)("keeps the %s the user is working in open when a wide workbench narrows to 820px", async (side, expected) => {
+    ["palette", 820, [true, false]],
+    ["inspector", 700, [false, true]]
+  ] as const)("keeps the %s the user is working in open when a wide workbench narrows to %spx", async (side, width, expected) => {
     flushSync(() => root.render(<PanelsHarness />));
     await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
     flushSync(() => resize?.(1280));
     expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, true]);
     container.querySelector<HTMLButtonElement>(`.wf-${side} button`)!.focus();
-    flushSync(() => resize?.(820));
+    flushSync(() => resize?.(width));
     expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual(expected);
+  });
+
+  it("does not open a collapsed palette that holds focus when the layout classes sit on an inner element", async () => {
+    flushSync(() => root.render(<PanelsHarness classesOnInnerElement />));
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(1280));
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteCollapsed).toBe(true);
+    container.querySelector<HTMLButtonElement>(".wf-palette button")!.focus();
+    flushSync(() => resize?.(820));
+    flushSync(() => resize?.(810));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+  });
+
+  it.each([
+    ["the palette alone at 360px", 360, true, [502, 700, 820, 1280]],
+    ["the palette beside a requested 700px inspector", 700, false, [769, 820, 900, 1280]]
+  ] as const)("keeps %s opened for the session while the workbench widens, until the user closes it", async (_, width, inspectorSavedCollapsed, wider) => {
+    window.localStorage.setItem(workflowPaletteCollapsedStorageKey, "true");
+    window.localStorage.setItem(workflowInspectorCollapsedStorageKey, String(inspectorSavedCollapsed));
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(width));
+    if (!inspectorSavedCollapsed) flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteExpanded).toBe(true);
+    for (const next of wider) {
+      flushSync(() => resize?.(next));
+      expect(layout.paletteExpanded).toBe(true);
+    }
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteCollapsed).toBe(true);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
   });
 
   it.each([
@@ -598,14 +632,18 @@ function classes() {
   return layout.editorBodyClassName.split(" ");
 }
 
-function PanelsHarness() {
+/** Renders focusable panels; the form designer puts the layout classes on an element inside the measured one. */
+function PanelsHarness({ classesOnInnerElement = false }: { classesOnInnerElement?: boolean }) {
   layout = useSidePanelLayout(undefined, { palettePresent: true });
-  return (
-    <div ref={layout.containerRef} className={layout.editorBodyClassName}>
+  const panels = (
+    <>
       <aside className="wf-palette"><button type="button">Search activities</button></aside>
       <aside className="wf-inspector"><button type="button">Text</button></aside>
-    </div>
+    </>
   );
+  return classesOnInnerElement
+    ? <div ref={layout.containerRef}><div className={layout.editorBodyClassName}>{panels}</div></div>
+    : <div ref={layout.containerRef} className={layout.editorBodyClassName}>{panels}</div>;
 }
 
 function renderLayout(palettePresent = true) {
