@@ -80,8 +80,12 @@ export function resolveStudioAdaptiveSidePanelLayout({
   // a rail even when the inspector is saved as collapsed.
   const wantsInspector = (!inspectorCollapsed || (inspectorOnRequest && inspectorRequested))
     && effectiveMaximizedSidePanel !== "palette";
-  const canFitBothPanels = !palettePresent || !measured || initialPanelSpace >= studioMinPaletteWidth + studioMinInspectorWidth;
-  const autoCollapsePalette = measured && wantsPalette && wantsInspector && !canFitBothPanels;
+  // A compact workbench (900px or less) shows one side panel at a time: beside an open inspector the
+  // palette is a rail until it is asked for. Without the inspector, the palette becomes a rail only
+  // where it would leave the canvas below its minimum (#4909).
+  const paletteFitsBesideCanvas = !palettePresent || !measured
+    || initialPanelSpace >= studioMinPaletteWidth + (wantsInspector ? studioMinInspectorWidth : studioCollapsedSidePanelWidth);
+  const autoCollapsePalette = measured && wantsPalette && (wantsInspector ? compact || !paletteFitsBesideCanvas : !paletteFitsBesideCanvas);
   const phoneLayout = inspectorOnRequest && (autoCollapsePalette || (!palettePresent && wantsInspector));
   const forcePaletteOpen = autoCollapsePalette && responsiveExpandedSide === "palette";
   const effectivePaletteCollapsed = !wantsPalette || (autoCollapsePalette && !forcePaletteOpen);

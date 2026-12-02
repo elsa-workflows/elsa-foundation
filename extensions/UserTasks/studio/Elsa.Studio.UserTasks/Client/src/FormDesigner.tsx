@@ -3,7 +3,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { AdvancedSection, StudioAlert, StudioButton, StudioField, StudioSidePanelActions, StudioSidePanelResizeHandle, StudioTabPanel, StudioTabs, useStudioSidePanelLayout } from "@elsa-workflows/studio-ui";
-import { Copy, GripVertical, MoveDown, MoveUp, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, GripVertical, MoveDown, MoveUp, Plus, Trash2 } from "lucide-react";
 import { ContributedTaskForm } from "./TaskForm";
 import { createFieldRowId, duplicateTaskField, validateTaskFields } from "./formDesignerModel";
 import { builtInTaskFieldControls, listAvailableTaskFieldControls, resolveTaskFieldControl, type TaskFieldControlSource } from "./fieldControls";
@@ -101,6 +101,20 @@ export function FormDesigner({ fields, onFieldsChange, form, onFormChange, descr
     fields: rowFields
   };
   const layout = useStudioSidePanelLayout(formPanelStorageKeys);
+  const propertiesRef = useRef<HTMLElement>(null);
+  const sheetWasOpen = useRef(layout.inspectorSheet);
+  // Opening the sheet hides the control that had focus on the canvas; keyboard users continue at the
+  // sheet's way back rather than at the top of the page.
+  useEffect(() => {
+    const opened = layout.inspectorSheet && !sheetWasOpen.current;
+    sheetWasOpen.current = layout.inspectorSheet;
+    const sheet = propertiesRef.current;
+    if (!opened || !sheet) return;
+    const active = document.activeElement;
+    const designer = sheet.closest(".user-task-designer__layout");
+    if (active && active !== document.body && !(designer?.contains(active) && !sheet.contains(active))) return;
+    sheet.querySelector<HTMLElement>(".user-task-designer__back-button")?.focus();
+  }, [layout.inspectorSheet]);
   const previewSchema = JSON.stringify(rowFields);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -212,8 +226,16 @@ export function FormDesigner({ fields, onFieldsChange, form, onFormChange, descr
     layout.paletteCollapsed ? "palette-collapsed" : "",
     layout.inspectorCollapsed ? "inspector-collapsed" : "",
     layout.maximizedSidePanel === "palette" ? "palette-maximized" : "",
-    layout.maximizedSidePanel === "inspector" ? "inspector-maximized" : ""
+    layout.maximizedSidePanel === "inspector" ? "inspector-maximized" : "",
+    layout.phoneWidth ? "phone-layout" : "",
+    layout.inspectorSheet ? "inspector-sheet" : ""
   ].filter(Boolean).join(" ");
+  // At phone width the open properties panel is a sheet over the whole designer (#6383).
+  const backToCanvasOffered = layout.phoneWidth && layout.inspectorExpanded;
+  const backToCanvas = (designer: HTMLElement | null) => {
+    layout.showCanvas();
+    requestAnimationFrame(() => focusSelectedField(designer));
+  };
   const editorBodyStyle = {
     "--studio-palette-width": `${layout.paletteWidth}px`,
     "--studio-inspector-width": `${layout.inspectorWidth}px`
@@ -245,7 +267,7 @@ export function FormDesigner({ fields, onFieldsChange, form, onFormChange, descr
                 <small>{rows.length} {rows.length === 1 ? "field" : "fields"} in form · {rows.length >= 100 ? "limit reached" : "maximum 100"}</small>
               </div>
             </aside>
-            <StudioSidePanelResizeHandle side="palette" visible={layout.paletteExpanded && !layout.maximizedSidePanel} value={layout.paletteWidth} min={layout.paletteMinimumWidth} max={460} panelLabel="controls" className="user-task-designer__resize-handle"
+            <StudioSidePanelResizeHandle side="palette" visible={layout.paletteExpanded && !layout.maximizedSidePanel && !layout.inspectorSheet} value={layout.paletteWidth} min={layout.paletteMinimumWidth} max={460} panelLabel="controls" className="user-task-designer__resize-handle"
               onPointerDown={event => layout.startSidePanelResize("palette", event)} onKeyDown={event => layout.handleSidePanelResizeKeyDown("palette", event)} />
             <section className="user-task-designer__canvas" aria-label="Form canvas">
               <div className="user-task-designer__section-heading"><h3>Form canvas</h3><span>{rows.length} {rows.length === 1 ? "field" : "fields"}</span></div>
@@ -270,10 +292,16 @@ export function FormDesigner({ fields, onFieldsChange, form, onFormChange, descr
                 {fieldErrors.some(errors => errors.length) ? <ul className="user-task-designer__validation-summary" aria-label="Field validation errors">{fieldErrors.flatMap((errors, index) => errors.map((error, errorIndex) => <li key={`${index}-${errorIndex}`}>Field {index + 1}: {error}</li>))}</ul> : null}
               </div>
             </section>
-            <StudioSidePanelResizeHandle side="inspector" visible={layout.inspectorExpanded && !layout.maximizedSidePanel} value={layout.inspectorWidth} min={layout.inspectorMinimumWidth} max={560} panelLabel="properties" className="user-task-designer__resize-handle"
+            <StudioSidePanelResizeHandle side="inspector" visible={layout.inspectorExpanded && !layout.maximizedSidePanel && !layout.inspectorSheet} value={layout.inspectorWidth} min={layout.inspectorMinimumWidth} max={560} panelLabel="properties" className="user-task-designer__resize-handle"
               onPointerDown={event => layout.startSidePanelResize("inspector", event)} onKeyDown={event => layout.handleSidePanelResizeKeyDown("inspector", event)} />
-            <aside className="user-task-designer__properties" aria-label="Field properties" data-studio-side-panel="inspector">
-              <div className="user-task-designer__panel-heading"><h3>Properties</h3><StudioSidePanelActions side="inspector" panelLabel="properties" collapsed={layout.inspectorCollapsed} maximized={layout.maximizedSidePanel === "inspector"}
+            <aside ref={propertiesRef} className="user-task-designer__properties" aria-label="Field properties" data-studio-side-panel="inspector"
+              onKeyDown={layout.inspectorSheet ? event => {
+                if (!isSheetEscape(event)) return;
+                event.preventDefault();
+                backToCanvas(event.currentTarget.closest<HTMLElement>(".user-task-designer__layout"));
+              } : undefined}>
+              <div className="user-task-designer__panel-heading">{backToCanvasOffered ? <StudioButton variant="ghost" size="sm" className="user-task-designer__back-button" aria-label="Back to canvas"
+                onClick={event => backToCanvas(event.currentTarget.closest<HTMLElement>(".user-task-designer__layout"))}><ArrowLeft aria-hidden="true" />Canvas</StudioButton> : null}<h3>Properties</h3><StudioSidePanelActions side="inspector" panelLabel="properties" collapsed={layout.inspectorCollapsed} maximized={layout.maximizedSidePanel === "inspector"}
                 onToggleCollapsed={() => layout.toggleSidePanelCollapsed("inspector")} onToggleMaximized={() => layout.toggleSidePanelMaximized("inspector")} /></div>
               <div className="user-task-designer__panel-content">
                 {form && onFormChange ? <button type="button" className="user-task-designer__form-settings-toggle" aria-pressed={showFormSettings} disabled={canvasDisabled} onClick={() => setShowFormSettings(true)}>Form settings</button> : null}
@@ -332,4 +360,20 @@ export function FormDesigner({ fields, onFieldsChange, form, onFormChange, descr
       </div>
     </div>
   </section>;
+}
+/**
+ * Escape leaves the phone-width properties sheet unless a control inside it already used the key
+ * (a menu, a popover, a completion list) or the key came from content portalled outside the sheet.
+ */
+function isSheetEscape(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Escape" || event.defaultPrevented) return false;
+  const target = event.target as Element;
+  return event.currentTarget.contains(target) && !target.closest("[role='dialog'], [role='menu'], [role='listbox']");
+}
+
+/** After the sheet closes, focus the selected field, or the control that reopens the properties. */
+function focusSelectedField(designer: HTMLElement | null) {
+  if (!designer) return;
+  const selected = designer.querySelector<HTMLElement>(".user-task-designer__select-field[aria-pressed='true']");
+  (selected ?? designer.querySelector<HTMLElement>(".user-task-designer__properties .studio-side-panel-actions button"))?.focus();
 }
