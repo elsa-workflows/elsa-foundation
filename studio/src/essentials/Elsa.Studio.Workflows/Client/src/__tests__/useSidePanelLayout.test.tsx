@@ -342,6 +342,38 @@ describe("adaptive workflow side-panel layout", () => {
     expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("true");
   });
 
+  it("gives the opened inspector back its place when a 700px workbench widens to 768px and narrows again", async () => {
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(700));
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, false]);
+
+    flushSync(() => resize?.(768));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, true]);
+    flushSync(() => resize?.(700));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+    expect([layout.paletteWidth, layout.inspectorWidth]).toEqual([42, 320]);
+  });
+
+  it.each([
+    ["an opened Test Run panel", (current: Layout) => current.setInspectorCollapsed(false)],
+    ["a maximized and restored inspector", (current: Layout) => current.toggleSidePanelMaximized("inspector")]
+  ] as const)("starts a phone on the canvas after %s on a wider workbench", async (_, step) => {
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(1280));
+    flushSync(() => step(layout));
+    if (layout.maximizedSidePanel) flushSync(() => layout.toggleSidePanelMaximized("inspector"));
+    expect(layout.maximizedSidePanel).toBeNull();
+    expect(layout.inspectorExpanded).toBe(true);
+
+    flushSync(() => resize?.(360));
+    expect(layout.inspectorExpanded).toBe(false);
+    expect(layout.inspectorSheet).toBe(false);
+  });
+
   it.each([false, true])("keeps a phone-opened 768px inspector open while the palette is toggled beside it (palette saved collapsed: %s)", async paletteSavedCollapsed => {
     window.localStorage.setItem(workflowPaletteCollapsedStorageKey, String(paletteSavedCollapsed));
     renderLayout();

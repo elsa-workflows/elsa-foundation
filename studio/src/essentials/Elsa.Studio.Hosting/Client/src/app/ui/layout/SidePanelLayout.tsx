@@ -225,11 +225,11 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
   }, [containerElement, panelSelectors.inspector, panelSelectors.palette]);
 
   useEffect(() => {
-    if (containerWidth > studioPhoneWorkbenchMaximumWidth && !adaptiveLayout.autoCollapsePalette && !maximizedSidePanel && responsiveExpandedSide) setResponsiveExpandedSide(null);
+    if (containerWidth > 0 && !adaptiveLayout.autoCollapsePalette && !maximizedSidePanel && responsiveExpandedSide) setResponsiveExpandedSide(null);
   }, [containerWidth, adaptiveLayout.autoCollapsePalette, maximizedSidePanel, responsiveExpandedSide]);
   useEffect(() => {
-    if (containerWidth > studioPhoneWorkbenchMaximumWidth) setInspectorRequested(false);
-  }, [containerWidth]);
+    if (containerWidth > studioPhoneWorkbenchMaximumWidth && inspectorRequested) setInspectorRequested(false);
+  }, [containerWidth, inspectorRequested]);
   useEffect(() => writeStoredValue(storageKeys.paletteWidth, String(paletteWidth)), [paletteWidth, storageKeys.paletteWidth]);
   useEffect(() => writeStoredValue(storageKeys.inspectorWidth, String(inspectorWidth)), [inspectorWidth, storageKeys.inspectorWidth]);
   useEffect(() => writeStoredValue(storageKeys.paletteCollapsed, String(paletteCollapsed)), [paletteCollapsed, storageKeys.paletteCollapsed]);
@@ -243,7 +243,7 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
   }, [maximizedSidePanel]);
 
   const toggleSidePanelCollapsed = useCallback((side: StudioSidePanel) => {
-    const phoneWidth = containerWidth > 0 && containerWidth <= studioPhoneWorkbenchMaximumWidth;
+    const phoneWidth = isPhoneWorkbenchWidth(containerWidth);
     const effectiveMaximized = !palettePresent && maximizedSidePanel === "palette" ? null : maximizedSidePanel;
     if (side === "inspector" && phoneWidth && effectiveMaximized !== "palette") {
       // Phone sessions open and close the inspector without touching the saved collapse preference.
@@ -276,10 +276,11 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
     if (side === "palette") setPaletteCollapsed(false);
     else {
       setInspectorCollapsed(false);
-      setInspectorRequested(true);
+      // Only a phone-width session records a request, so a wider one still hands phones the canvas.
+      if (isPhoneWorkbenchWidth(containerWidth)) setInspectorRequested(true);
     }
     setMaximizedSidePanel(current => current === side ? null : side);
-  }, []);
+  }, [containerWidth]);
 
   const resizeSidePanel = useCallback((side: StudioSidePanel, delta: number) => {
     setMaximizedSidePanel(null);
@@ -343,10 +344,10 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
 
   const setInspectorPanelCollapsed = useCallback((collapsed: boolean) => {
     setResponsiveExpandedSide(collapsed ? null : "inspector");
-    setInspectorRequested(!collapsed);
+    setInspectorRequested(!collapsed && isPhoneWorkbenchWidth(containerWidth));
     setInspectorCollapsed(collapsed);
     if (!collapsed) setMaximizedSidePanel(current => current === "palette" ? null : current);
-  }, []);
+  }, [containerWidth]);
   /**
    * Leaves a phone-width inspector sheet (or a maximized phone inspector) for the canvas. The saved
    * collapse preference stays as the desktop left it; a maximized inspector is restored, as Restore does.
@@ -359,7 +360,7 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
   const effectiveMaximizedSidePanel = !palettePresent && maximizedSidePanel === "palette" ? null : maximizedSidePanel;
   const paletteExpanded = palettePresent && !adaptiveLayout.paletteCollapsed && effectiveMaximizedSidePanel !== "inspector";
   const inspectorExpanded = !adaptiveLayout.inspectorCollapsed && effectiveMaximizedSidePanel !== "palette";
-  const phoneWidth = Number.isFinite(containerWidth) && containerWidth > 0 && containerWidth <= studioPhoneWorkbenchMaximumWidth;
+  const phoneWidth = isPhoneWorkbenchWidth(containerWidth);
   const inspectorSheet = phoneWidth && inspectorExpanded && !effectiveMaximizedSidePanel;
 
   return {
@@ -384,6 +385,9 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
   };
 }
 
+function isPhoneWorkbenchWidth(width: number) {
+  return Number.isFinite(width) && width > 0 && width <= studioPhoneWorkbenchMaximumWidth;
+}
 function readStoredNumber(key: string, fallback: number, min: number, max: number) {
   const value = Number(getStorage()?.getItem(key));
   return Number.isFinite(value) && getStorage()?.getItem(key) != null ? clamp(value, min, max) : fallback;
