@@ -2,7 +2,8 @@ import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdap
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StudioActivityDescriptor, StudioEndpointContext, StudioExpressionDescriptor } from "@elsa-workflows/studio-sdk";
 import type { ActivityAvailabilityDiagnostics, ActivityCatalogItem, WorkflowDefinitionDetails, WorkflowDraft } from "../workflowTypes";
-import { getDefinition } from "../api/workflowDesign";
+import { getDefinition, getWorkflowDefinitionVersion } from "../api/workflowDesign";
+import { isPublishingActivation, listPublicationSlots } from "../api/publishing";
 import { listActivities, listRecommendedActivityDefinitions } from "../api/activityDesign";
 import { ApiCapabilityUnavailableError } from "../api/capabilities";
 import type { RecommendedActivityDefinition } from "../activityDefinitionTypes";
@@ -24,6 +25,12 @@ interface WorkflowEditorDataParams {
   setError(value: WorkflowErrorInput): void;
 }
 
+export type WorkflowPublicationStatus =
+  | { status: "loading" }
+  | { status: "unavailable"; reason: string }
+  | { status: "empty" }
+  | { status: "active"; slots: { slotName: string; version: string | null }[] };
+
 // Loads (and reloads, after a promote) everything the editor renders around the draft: the definition
 // details, the normalized authoring catalog, and expression metadata. Activity descriptors and
 // availability are projected from that one catalog response. The draft itself
@@ -43,6 +50,12 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
   }>({ context, definitionId, descriptors: [], status: "loading" });
   const expressionRequestGeneration = useRef(0);
   const [descriptorStatus, setDescriptorStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [publicationState, setPublicationState] = useState<{
+    context: StudioEndpointContext;
+    definitionId: string;
+    value: WorkflowPublicationStatus;
+  }>({ context, definitionId, value: { status: "loading" } });
+  const publicationRequestGeneration = useRef(0);
 
   const reloadExpressionDescriptors = useCallback(async () => {
     const generation = ++expressionRequestGeneration.current;
@@ -89,8 +102,51 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     setDescriptorStatus("ready");
   }, []);
 
+  const reloadPublicationStatus = useCallback(async () => {
+    const generation = ++publicationRequestGeneration.current;
+    const update = (value: WorkflowPublicationStatus) => {
+      if (generation === publicationRequestGeneration.current) setPublicationState({ context, definitionId, value });
+    };
+    update({ status: "loading" });
+
+    try {
+      const slotsView = await listPublicationSlots(context, definitionId);
+      if (!slotsView.available) {
+        update({ status: "unavailable", reason: slotsView.reason });
+        return;
+      }
+
+      const activeSlots = slotsView.slots.filter(isPublishingActivation);
+      if (!activeSlots.length) {
+        update({ status: "empty" });
+        return;
+      }
+
+      const versions = new Map<string, Promise<string | null>>();
+      const slots = await Promise.all(activeSlots.map(async slot => {
+        const publication = slot.publication;
+        if (!publication || publication.publicationId !== slot.activeActivationId
+            || publication.definitionId !== definitionId || publication.slotName !== slot.slotName) {
+          throw new Error(`The active publication in ${slot.slotName} could not be verified.`);
+        }
+        let version = versions.get(publication.versionId);
+        if (!version) {
+          version = getWorkflowDefinitionVersion(context, publication.versionId)
+            .then(details => details.version)
+            .catch(() => null);
+          versions.set(publication.versionId, version);
+        }
+        return { slotName: slot.slotName, version: await version };
+      }));
+      update({ status: "active", slots });
+    } catch (error) {
+      update({ status: "unavailable", reason: error instanceof Error ? error.message : String(error) });
+    }
+  }, [context, definitionId]);
+
   const reload = useCallback(async (options?: { shouldLoadDraft(): boolean }) => {
     setError("");
+    if (!documentAdapter) void reloadPublicationStatus();
     const [nextDetails, nextCatalog, nextRecommendedDefinitions] = await Promise.all([
       (documentAdapter?.load ?? getDefinition)(context, definitionId),
       listActivities(context),
@@ -118,7 +174,7 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
       loadDraft(nextDraft);
     }
     applyCatalog(nextCatalog.activities ?? [], nextRecommendedDefinitions);
-  }, [context, definitionId, documentAdapter, resetHistory, loadDraft, markSaved, reloadExpressionDescriptors, setError, applyCatalog]);
+  }, [context, definitionId, documentAdapter, resetHistory, loadDraft, markSaved, reloadExpressionDescriptors, setError, applyCatalog, reloadPublicationStatus]);
 
   // Reloads only the activity catalog, e.g. after a reusable activity was published from this editor. The live
   // draft, its undo history and its save baseline are left as they are.
@@ -145,11 +201,14 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
 
   const expressionStateMatchesAuthority = expressionDescriptorState.context === context
     && expressionDescriptorState.definitionId === definitionId;
+  const publicationStateMatchesAuthority = publicationState.context === context
+    && publicationState.definitionId === definitionId;
 
   return {
     details,
     setDetails,
     refreshCatalog,
+    publicationStatus: publicationStateMatchesAuthority ? publicationState.value : { status: "loading" as const },
     catalog,
     paletteCatalog,
     recommendedDefinitions,

@@ -52,7 +52,7 @@ async function expectToolbarFits(page: Page, info: TestInfo, label: string, stat
   expect(actions.x + actions.width, `actions end inside the toolbar at ${label}`).toBeLessThanOrEqual(bar.x + bar.width + 0.5);
   await expect(page.getByRole("button", { name: "More workflow actions", exact: true })).toBeInViewport({ ratio: 1 });
 
-  // The title's column keeps room for the Draft chip and the start of the name. (In Studio the breadcrumbs move to the
+  // The title's column keeps room for the Working draft chip and the start of the name. (In Studio the breadcrumbs move to the
   // shell header; this fixture renders them in the same column, so the column is measured, not the name.)
   const identity = await box(toolbar.locator(".wf-editor-identity"));
   expect(identity.width, `the title keeps room at ${label}`).toBeGreaterThanOrEqual(Math.min(140, bar.width / 3));

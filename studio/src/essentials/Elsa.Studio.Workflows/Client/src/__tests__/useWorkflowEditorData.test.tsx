@@ -5,11 +5,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { projectRecommendedPalette, useWorkflowEditorData } from "../workflow-editor/useWorkflowEditorData";
 import { clearApiCapabilityCache } from "../api/capabilities";
+import * as publishingApi from "../api/publishing";
+import * as workflowDesignApi from "../api/workflowDesign";
+import { activationSlot, publishedSlot, versionDetails, withoutPublication } from "./fixtures/publicationSlots";
 
 let active: { root: Root; container: HTMLElement } | null = null;
 
 afterEach(() => {
   clearApiCapabilityCache();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   if (!active) return;
   flushSync(() => active!.root.unmount());
@@ -79,6 +83,13 @@ function Probe({ context, shouldLoadDraft }: { context: StudioEndpointContext; s
       <output data-testid="palette">{data.paletteCatalog.map(activity => activity.activityVersionId).join(",")}</output>
       <output data-testid="catalog">
         {data.catalog.map(activity => `${activity.activityVersionId}:${activity.activityDefinitionVersion ?? "-"}`).join(",")}
+      </output>
+      <output data-testid="publication-status" data-status={data.publicationStatus.status}>
+        {data.publicationStatus.status === "active"
+          ? data.publicationStatus.slots.map(({ slotName, version }) => `${slotName}:${version ?? "unknown"}`).join(",")
+          : data.publicationStatus.status === "unavailable"
+            ? data.publicationStatus.reason
+            : data.publicationStatus.status}
       </output>
       <button type="button" onClick={() => void data.reload(shouldLoadDraft ? { shouldLoadDraft } : undefined)}>Reload definition</button>
       <button type="button" onClick={() => void data.reloadExpressionDescriptors()}>Retry descriptors</button>
@@ -404,6 +415,66 @@ describe("useWorkflowEditorData expression descriptor contract", () => {
     expect(projectRecommendedPalette(catalog, [{ ...recommendation, isAvailable: false }])).toEqual([]);
     expect(projectRecommendedPalette(catalog, [{ ...recommendation, versionId: "cleared-version" }])).toEqual([]);
     expect(projectRecommendedPalette(catalog, [{ ...recommendation, activityTypeKey: "Contoso.Other" }])).toEqual([]);
+  });
+});
+
+describe("useWorkflowEditorData publication status", () => {
+  it("loads each active publication and its version independently of the editable draft", async () => {
+    const listSlots = vi.spyOn(publishingApi, "listPublicationSlots").mockResolvedValue({
+      available: true,
+      slots: [publishedSlot("default", { versionId: "version-3" }), publishedSlot("canary", { versionId: "version-canary" })]
+    });
+    const loadVersion = vi.spyOn(workflowDesignApi, "getWorkflowDefinitionVersion")
+      .mockImplementation(async (_, id) => ({ ...versionDetails(id, { version: id === "version-3" ? "3.0.0" : "4.0.0" }), activityPresentation: [] }));
+    const api = createApi([[]]);
+    const container = render(api.context);
+    const status = container.querySelector<HTMLOutputElement>("[data-testid='publication-status']")!;
+
+    await waitFor(() => expect(status.dataset.status).toBe("active"));
+    expect(status.textContent).toBe("default:3.0.0,canary:4.0.0");
+    expect(listSlots).toHaveBeenCalledWith(api.context, "definition-1");
+    expect(loadVersion).toHaveBeenCalledWith(api.context, "version-3");
+    expect(loadVersion).toHaveBeenCalledWith(api.context, "version-canary");
+    expect(callbacks.loadDraft).toHaveBeenCalled();
+  });
+
+  it("reports empty and unavailable separately and excludes foreign activations", async () => {
+    const api = createApi([[]]);
+    const listSlots = vi.spyOn(publishingApi, "listPublicationSlots");
+    const container = render(api.context);
+    const status = container.querySelector<HTMLOutputElement>("[data-testid='publication-status']")!;
+
+    listSlots.mockResolvedValueOnce({ available: true, slots: [withoutPublication(activationSlot("default"))] });
+    flushSync(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Reload definition")!.click());
+    await waitFor(() => expect(status.dataset.status).toBe("empty"));
+
+    listSlots.mockResolvedValueOnce({ available: false, reason: "Slot reads are unavailable" });
+    flushSync(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Reload definition")!.click());
+    await waitFor(() => expect(status.textContent).toBe("Slot reads are unavailable"));
+    expect(status.dataset.status).toBe("unavailable");
+
+    listSlots.mockResolvedValueOnce({ available: true, slots: [
+      withoutPublication(activationSlot("default", { activeActivationId: "artifact-activation", sourceKind: "artifact-reconciliation" }))
+    ] });
+    flushSync(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Reload definition")!.click());
+    await waitFor(() => expect(status.dataset.status).toBe("empty"));
+  });
+
+  it("refreshes the active default version when the editor reloads after publication", async () => {
+    const listSlots = vi.spyOn(publishingApi, "listPublicationSlots")
+      .mockResolvedValueOnce({ available: true, slots: [publishedSlot("default", { versionId: "version-3" })] })
+      .mockResolvedValueOnce({ available: true, slots: [publishedSlot("default", { versionId: "version-4", publicationId: "publication-4" })] });
+    vi.spyOn(workflowDesignApi, "getWorkflowDefinitionVersion")
+      .mockResolvedValueOnce({ ...versionDetails("version-3", { version: "3" }), activityPresentation: [] })
+      .mockResolvedValueOnce({ ...versionDetails("version-4", { version: "4" }), activityPresentation: [] });
+    const api = createApi([[]]);
+    const container = render(api.context);
+    const status = container.querySelector<HTMLOutputElement>("[data-testid='publication-status']")!;
+    await waitFor(() => expect(status.textContent).toBe("default:3"));
+
+    flushSync(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Reload definition")!.click());
+    await waitFor(() => expect(status.textContent).toBe("default:4"));
+    expect(listSlots).toHaveBeenCalledTimes(2);
   });
 });
 

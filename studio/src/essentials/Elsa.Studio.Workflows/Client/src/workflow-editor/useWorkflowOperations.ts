@@ -526,6 +526,10 @@ export function useWorkflowOperations({
     publicationReviewRequest.current += 1;
     setPublicationReview(null);
     setAutosavePaused(false);
+    if (publicationReview?.phase === "success") {
+      setStatus(current => current === `Published to ${publicationReview.published?.slotName}` ? "" : current);
+      return;
+    }
     setStatus(publicationReview?.promotedVersionId
       ? "Publication review closed; the promoted version remains available."
       : publicationReview?.savedDraft
