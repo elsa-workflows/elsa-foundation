@@ -47,6 +47,15 @@ public sealed class Elsa3SendHttpRequestParityTests
     }
 
     [Fact]
+    public async Task A_literal_header_map_with_a_header_named_twice_is_refused_not_thrown()
+    {
+        var result = await ConvertAsync(("requestHeaders", Literal("""{"X-A":"1","X-A":"2"}""", "HttpHeaders")));
+
+        Assert.False(result.Succeeded);
+        Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+    }
+
+    [Fact]
     public async Task A_Liquid_header_map_is_refused()
     {
         var result = await ConvertAsync(("requestHeaders", Expression("Liquid", "{\"X-Acme\":\"{{ Variables.A }}\"}", "HttpHeaders")));

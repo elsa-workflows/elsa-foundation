@@ -163,8 +163,9 @@ public enum Elsa3ValueContract
 
     /// <summary>
     /// WriteHttpResponse and SendHttpRequest headers (#3202, spec 1250): Elsa 3 saves an empty header map, which is no
-    /// Elsa 4 binding; a literal map is bound as an object with an array of values per header, the shape of the Elsa 4
-    /// header dictionary; an expression is carried, because Elsa 4 reads one string or an array per header at run time.
+    /// Elsa 4 binding; a literal map is bound as an object with an array of values per header (a request header with one
+    /// value keeps it as one string), which the Elsa 4 header dictionary reads; a JavaScript request-header map parses a
+    /// string result as Elsa 3 did, a Liquid one is refused, and any other expression is carried.
     /// </summary>
     HttpHeaderMap,
 

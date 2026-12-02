@@ -65,8 +65,8 @@ What Elsa 3 (3.6.3, `SendHttpRequestBase.PrepareRequest`) does:
    and form writers only), so on a default host `application/octet-stream` goes through the JSON fallback like any
    unlisted media type.
 4. `ParsedContent` is the response body parsed by the response content type: JSON is parsed into an object for an
-   `Object` capture (text for a `String` capture), XML and text stay text, other types become a file, an empty body is
-   `null`.
+   `Object` capture (text for a `String` capture), text stays text, XML stays text for a `String` capture and faults
+   for an `Object` capture, other types become a file, an empty body is `null`.
 
 ## User Scenarios & Testing
 

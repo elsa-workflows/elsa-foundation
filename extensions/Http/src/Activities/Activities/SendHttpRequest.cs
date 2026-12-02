@@ -181,7 +181,13 @@ public sealed class SendHttpRequest(
             return;
 
         foreach (var (name, values) in RequestHeaders)
-            request.Headers.TryAddWithoutValidation(name, values);
+        {
+            // A null value is an empty header value, as it was when a header held one string.
+            if (values is null)
+                request.Headers.TryAddWithoutValidation(name, (string?)null);
+            else
+                request.Headers.TryAddWithoutValidation(name, values);
+        }
     }
 
     private void AddContent(HttpRequestMessage request)

@@ -46,6 +46,18 @@ public sealed class SendHttpRequestParityTests
     }
 
     [Fact]
+    public async Task A_null_header_value_is_sent_as_an_empty_value_and_does_not_fault()
+    {
+        await using var harness = NewHarness();
+
+        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(NewSendNode(
+            requestHeaders: new Dictionary<string, string[]> { ["X-Acme-Trace"] = null! })));
+
+        run.AssertOutcomes(NodeId, ActivityOutcomes.Done);
+        Assert.Single(_requests);
+    }
+
+    [Fact]
     public async Task Empty_content_is_sent_as_an_empty_body_with_its_content_type()
     {
         await using var harness = NewHarness();

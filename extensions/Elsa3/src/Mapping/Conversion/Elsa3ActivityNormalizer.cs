@@ -1153,7 +1153,18 @@ internal sealed partial class Elsa3ActivityNormalizer(
         if (node is not JsonObject map)
             return false;
         var multi = new JsonObject();
-        foreach (var (name, header) in map)
+        KeyValuePair<string, JsonNode?>[] entries;
+        try
+        {
+            entries = map.ToArray();
+        }
+        catch (ArgumentException)
+        {
+            // A header name written twice: a JsonObject throws when it reads the duplicate. Elsa 3 faulted on it too.
+            return false;
+        }
+
+        foreach (var (name, header) in entries)
         {
             switch (header)
             {
