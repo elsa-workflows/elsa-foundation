@@ -6378,6 +6378,11 @@ button.wf-reference-select {
     margin-left: 0;
   }
 
+  /* A phone keeps the run actions on one row: Refresh shows its icon, and its aria-label still names it. */
+  .wf-detail-header__optional-label {
+    display: none;
+  }
+
   .wf-page--run-workbench > .wf-toolbar {
     flex-wrap: wrap;
   }
