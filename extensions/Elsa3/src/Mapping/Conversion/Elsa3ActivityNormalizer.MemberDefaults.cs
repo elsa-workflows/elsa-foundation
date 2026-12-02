@@ -194,25 +194,14 @@ internal sealed partial class Elsa3ActivityNormalizer
     {
         if (value.ValueKind == JsonValueKind.Null || !Elsa3TypedValues.TryGetExpression(value, out var syntax, out var expression))
             return value;
-        if (string.Equals(syntax, "Liquid", StringComparison.OrdinalIgnoreCase))
-            return value;
-        if (string.Equals(syntax, "Variable", StringComparison.OrdinalIgnoreCase))
-        {
-            var variable = ReadVariable(context, expression);
-            if (variable is { IsArray: false } && Elsa3TypedValues.SimpleTypeName(variable.TypeName ?? string.Empty).Equals("String", StringComparison.OrdinalIgnoreCase))
-                return value;
-            return Outside(variable is null
-                    ? "reads a variable that is not a workflow variable the conversion can name"
-                    : $"reads variable '{variable.Name}' of type '{variable.TypeName}'; Elsa 3 sent a string as is but wrote any other value through the content type's writer, and the conversion cannot tell which the variable holds",
-                "Read the variable in a JavaScript expression for Content, for example return getVariable('AcmeOrder');, with a JSON content type, before converting.");
-        }
 
+        // The content type picked Elsa 3's writer for every computed value, so it is read first.
         var contentType = context.Activity.AdditionalProperties
             .FirstOrDefault(p => StringComparer.OrdinalIgnoreCase.Equals(p.Key, "ContentType")).Value;
         if (contentType.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null || IsDefaultedInput(contentType) || IsLiteralNullInput(contentType))
             return value; // The ContentType rule refuses bound Content without a content type.
         if (!Elsa3TypedValues.TryGetLiteral(contentType, out var mediaTypeText))
-            return Outside("is computed, and so is its content type; the content type picked how Elsa 3 wrote the value",
+            return Outside("is computed, and so is its content type; the content type decided whether and how Elsa 3 wrote the value",
                 "Set ContentType to a literal media type before converting.");
         if (string.IsNullOrWhiteSpace(mediaTypeText))
             return value; // The ContentType rule refuses a blank content type.
@@ -221,6 +210,25 @@ internal sealed partial class Elsa3ActivityNormalizer
         if (writer == Elsa3ContentWriter.Form)
             return Outside("is computed with a form content type; Elsa 3 built form fields from an object and faulted on text, and Elsa 4 sends text as it is",
                 "Rebuild the request after conversion: compute the form body as text, for example 'sku=' + encodeURIComponent(sku) + '&qty=2', and keep the content type.");
+
+        // A Liquid template renders text, which the JSON, text and XML writers all sent as is. It is declared String, the
+        // Elsa 4 member's type, because Elsa 3 stored every Content as Object.
+        if (string.Equals(syntax, "Liquid", StringComparison.OrdinalIgnoreCase))
+            return expression.ValueKind == JsonValueKind.String
+                ? Elsa3TypedValues.CreateExpression("String", "Liquid", expression.GetString()!)
+                : Outside("is a Liquid expression whose template is not text", "Set Content to a Liquid template or literal text before converting.");
+
+        // A String variable holds text or null: sent as is, or no body. It is read by a String script, as any variable read.
+        if (string.Equals(syntax, "Variable", StringComparison.OrdinalIgnoreCase))
+        {
+            var variable = ReadVariable(context, expression);
+            if (variable is { IsArray: false } && Elsa3TypedValues.SimpleTypeName(variable.TypeName ?? string.Empty).Equals("String", StringComparison.OrdinalIgnoreCase))
+                return Elsa3TypedValues.CreateExpression("String", "JavaScript", $"return getVariable({JsonSerializer.Serialize(variable.Name)});");
+            return Outside(variable is null
+                    ? "reads a variable that is not a workflow variable the conversion can name"
+                    : $"reads variable '{variable.Name}' of type '{variable.TypeName}'; Elsa 3 sent a string as is but wrote any other value through the content type's writer, and the conversion cannot tell which the variable holds",
+                "Read the variable in a JavaScript expression for Content, for example return getVariable('AcmeOrder');, with a JSON content type, before converting.");
+        }
 
         if (TryGetObjectExpression(value, out var text))
             return string.IsNullOrWhiteSpace(text)

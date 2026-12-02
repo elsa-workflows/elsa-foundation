@@ -80,9 +80,11 @@ untyped variable), and narrow two warnings.
 `HttpRequestContent` in `CheckFocusedContract` (`CheckHttpRequestContent`). Elsa 3 stored every Content as `Object`, so the
 declared type is not read; the literal content type picks Elsa 3's writer by exact media type:
 
-- literal (empty included) and Liquid -> carry; a Variable of a String workflow variable -> carry, otherwise refuse;
-- computed content type -> refuse; form -> refuse with its guidance (`application/octet-stream` is the JSON fallback:
+- literal (empty included) -> carry;
+- for every computed value, first: computed content type -> refuse; form -> refuse with its guidance (`application/octet-stream` is the JSON fallback:
   Elsa 3.6.3 never registers its binary writer);
+- Liquid -> the template declared `String`; a Variable of a String workflow variable -> a String script reading it,
+  otherwise refuse;
 - an `Object` expression -> literal String holding the authored text (blank: typed null, no body);
 - JavaScript for the JSON writer (also the fallback) -> String script: a string as is, null/undefined no body, else
   `JSON.stringify`;
@@ -96,8 +98,8 @@ declared type is not read; the literal content type picks Elsa 3's writer by exa
 - `ParsedContent` rule: `ParsedContentCapture("ParsedContent", "ResponseBody")` (the `SemanticsChanged` kind with an Elsa 4
   key). The member pass looks the capturing memory id up among the workflow variables: untyped (`Object`, `Any`,
   `JsonElement`, `JsonNode`, `ExpandoObject`) → re-key to `ResponseBody`, tag the typed value with
-  `"elsa4Conversion": "Json"` and raise new warning `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON`; `String` → re-key, same
-  code with the text wording; other → refuse `MemberSemanticsChanged` with the FR-016 guidance. A capture into anything
+  `"elsa4Conversion": "Json"` and raise new warning `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON`; `String` and any other
+  type → refuse `MemberSemanticsChanged` with the FR-015/FR-016 guidance. A capture into anything
   that is not a workflow variable (container variable, memory slot) is refused with `MemberSemanticsChanged` too.
   Lowering keeps the tag, because `CreateArgument` keeps the typed value's other properties.
 - `Elsa3ActivityToState.TryGetArgument`: when the typed value carries `elsa4Conversion`, set

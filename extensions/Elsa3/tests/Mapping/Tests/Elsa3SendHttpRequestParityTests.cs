@@ -238,7 +238,30 @@ public sealed class Elsa3SendHttpRequestParityTests
         var result = await ConvertAsync(variables, ("content", content), ("contentType", Literal("text/plain")));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Contains(syntax == "Liquid" ? "AcmeNote" : "note-id", JsonSerializer.Serialize(Input(Call(result), "Content").Value.Value));
+        Assert.Contains("AcmeNote", JsonSerializer.Serialize(Input(Call(result), "Content").Value.Value));
+    }
+
+    [Theory]
+    [InlineData("application/x-www-form-urlencoded", false)]
+    [InlineData("text/plain", true)]
+    public async Task Liquid_content_with_a_form_or_computed_content_type_is_refused(string contentType, bool computedType)
+    {
+        var type = computedType ? Expression("JavaScript", "return 'text/plain';") : Literal(contentType);
+        var result = await ConvertAsync(("content", Expression("Liquid", "sku={{ 1 }}", "Object")), ("contentType", type));
+
+        Assert.False(result.Succeeded);
+        Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+    }
+
+    [Fact]
+    public async Task A_ParsedContent_capture_with_a_duplicated_property_does_not_crash()
+    {
+        var variables = new[] { new Elsa3Variable { Id = "AcmeOrderResponse", Name = "AcmeOrderResponse", TypeName = "Object" } };
+        var capture = JsonDocument.Parse("""{"typeName":"Object","memoryReference":{"id":"x"},"memoryReference":{"id":"AcmeOrderResponse"}}""").RootElement.Clone();
+        var result = await ConvertAsync(variables, ("parsedContent", capture));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(AuthoredValueConversionMode.Json, Assert.Single(Call(result).Outputs, output => output.ReferenceKey == "ResponseBody").Conversion?.Mode);
     }
 
     [Theory]

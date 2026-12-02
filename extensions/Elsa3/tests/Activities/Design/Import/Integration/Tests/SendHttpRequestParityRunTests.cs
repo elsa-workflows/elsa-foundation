@@ -89,6 +89,26 @@ public sealed class SendHttpRequestParityRunTests
         Assert.StartsWith("text/plain", request.ContentType);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Liquid_or_String_variable_content_publishes_and_is_sent_as_text(bool liquid)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain", "POST");
+        call["contentType"] = Literal("text/plain");
+        call["content"] = liquid
+            ? new JsonObject { ["typeName"] = "Object", ["expression"] = new JsonObject { ["type"] = "Liquid", ["value"] = "Hello {{ Variables.AcmeNote }}" } }
+            : new JsonObject { ["typeName"] = "Object", ["expression"] = new JsonObject { ["type"] = "Variable", ["value"] = new JsonObject { ["id"] = "note-id", ["name"] = "AcmeNote" } } };
+        var definition = Definition(Sequence(call));
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "note-id", ["name"] = "AcmeNote", ["typeName"] = "String", ["value"] = "Acme" });
+
+        Completed(await host.RunAsync(await ImportPublish(host, definition)));
+
+        Assert.Equal(liquid ? "Hello Acme" : "Acme", Assert.Single(receiver.Requests).Body);
+    }
+
     [Fact]
     public async Task Script_object_content_with_a_text_type_faults_before_any_request()
     {

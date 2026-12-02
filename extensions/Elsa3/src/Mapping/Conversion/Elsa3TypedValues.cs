@@ -121,9 +121,13 @@ internal static class Elsa3TypedValues
     /// <summary>The typed value with <paramref name="marker"/> set to <paramref name="markerValue"/> (true when null).</summary>
     public static JsonElement WithMarker(JsonElement value, string marker, string? markerValue = null)
     {
-        var node = JsonNode.Parse(value.GetRawText())!.AsObject();
-        node[marker] = markerValue is null ? JsonValue.Create(true) : JsonValue.Create(markerValue);
-        return JsonSerializer.SerializeToElement(node, JsonBaseline.Options);
+        // Property by property, the last duplicate winning as JsonElement lookups do; a JsonObject would throw on one.
+        var properties = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        if (value.ValueKind == JsonValueKind.Object)
+            foreach (var property in value.EnumerateObject())
+                properties[property.Name] = property.Value;
+        properties[marker] = JsonSerializer.SerializeToElement(markerValue is null ? (object)true : markerValue, JsonBaseline.Options);
+        return JsonSerializer.SerializeToElement(properties, JsonBaseline.Options);
     }
 
     /// <summary>Whether the typed value carries <paramref name="marker"/>, and its text when it is a string.</summary>

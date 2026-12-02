@@ -238,8 +238,10 @@ actually differs.
   included (as before this spec: Elsa 3's JSON, text and XML writers all sent text as is). Literal empty `Content` now
   converts too (it is no longer refused for being empty). Literal content without a content type stays refused at
   `ContentType`, as before.
-- **FR-010** (converter): Liquid content (always text) and a Variable reading a String workflow variable are carried
-  unchanged, whatever the content type. The declared `typeName` is not used: Elsa 3 always stored `Object`.
+- **FR-010** (converter): Liquid content (always text) and a Variable reading a String workflow variable convert for a
+  literal JSON, text or XML content type (every such writer sent text as is): the template is carried declared
+  `String`, and the variable is read by a String script. The Elsa 3 `typeName` is not used: Elsa 3 always stored
+  `Object`. With a form or computed content type they are refused, as any computed content (FR-013).
 - **FR-011** (converter): JavaScript `Content` with a literal `ContentType` that Elsa 3's JSON writer handles
   (`application/json`, `text/json`, or any media type no other registered Elsa 3 writer claims, matched
   case-sensitively; `application/octet-stream` is one of them) converts
