@@ -259,6 +259,10 @@ public sealed class ReusableActivityCollectionAnalyzer(
     private static IEnumerable<(Elsa3Activity Activity, string Path, bool IsRoot)> EnumerateActivities(Elsa3Activity? root) =>
         Elsa3ActivityTree.Enumerate(root, Elsa.Serialization.Core.JsonBaseline.Options);
 
+    // A listed activity's path is /root followed by /activities/{index} segments only; an embedded one names a property.
+    private static bool IsListedPath(string path) =>
+        System.Text.RegularExpressions.Regex.IsMatch(path, @"^/root(/activities/\d+)*$");
+
     /// <summary>
     /// Built-in activities that start another workflow by its definition id. Their <c>workflowDefinitionId</c> is the
     /// workflow they dispatch, not a reusable activity they run inline, so they convert as Dispatch Workflow and their
@@ -469,7 +473,9 @@ public sealed class ReusableActivityCollectionAnalyzer(
             fields.AddRange(["outcome", outcome]);
         foreach (var property in (source.CustomProperties ?? new Dictionary<string, JsonElement>()).OrderBy(x => x.Key, StringComparer.Ordinal))
             fields.AddRange(["workflow-property", property.Key, property.Value]);
-        foreach (var (activity, _, _) in EnumerateActivities(source.Root))
+        // An embedded activity is already hashed in its container's property, so only listed activities are visited and the
+        // fingerprint of a source with a container body stays what it was before embedded activities were walked (#6309).
+        foreach (var (activity, _, _) in EnumerateActivities(source.Root).Where(entry => IsListedPath(entry.Path)))
         {
             fields.AddRange([
                 "activity", activity.Id, activity.NodeId, activity.Name, activity.Type, activity.Version?.ToString() ?? string.Empty,
