@@ -62,6 +62,11 @@ internal static class Elsa3LoopPassVariables
     public static IReadOnlySet<string> Names { get; } =
         Elsa3LoopVariableReferencesRewrite.PassVariables.Values.SelectMany(names => names.Keys).ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>Whether <paramref name="id"/> is the memory id Elsa 3 gave some loop's per-pass variable.</summary>
+    public static bool IsPassVariableId(string id) => Names.Any(name => StringComparer.Ordinal.Equals(PassVariableId(name), id));
+
+    private static string PassVariableId(string name) => $"{char.ToLowerInvariant(name[0])}{name[1..]}Variable";
+
     /// <summary>What a by-name read of <paramref name="name"/> from <paramref name="read"/> reached.</summary>
     public static Elsa3PassRead Resolve(Elsa3ConversionPlan plan, Elsa3Activity read, string name)
     {
@@ -92,7 +97,7 @@ internal static class Elsa3LoopPassVariables
         if (others.FirstOrDefault(node => IsDescendant(plan, node, owner) && !RunsBefore(plan, read, node, owner)) is { } inner)
             return Ambiguous(name, $"loop '{NodeId(inner)}' in loop '{NodeId(owner)}''s body also declares '{name}' and overwrites the same Elsa 3 variable");
 
-        var variableId = $"{char.ToLowerInvariant(name[0])}{name[1..]}Variable";
+        var variableId = PassVariableId(name);
         if (path.Any(node => IsContainer(node) && ContainerVariables(plan, node).Any(variable => StringComparer.Ordinal.Equals(variable.Id, variableId))) ||
             plan.Definition.Variables.Any(variable => StringComparer.Ordinal.Equals(variable.Id, variableId)))
             return Ambiguous(name, $"a declared variable has the id '{variableId}' that Elsa 3 gave the per-pass variable, so both share one value");

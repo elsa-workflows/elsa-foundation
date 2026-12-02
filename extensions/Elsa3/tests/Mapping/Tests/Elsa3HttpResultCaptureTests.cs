@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Elsa3.Mapping.Conversion;
+using Elsa3.Mapping.Services;
 using Elsa3.Mapping.Tests.Support;
 using Elsa3.Models;
 using Xunit;
@@ -231,6 +232,36 @@ public sealed class Elsa3HttpResultCaptureTests
         var twin = new Elsa3Variable { Id = Response.Id, Name = "AcmeTwin", TypeName = "Object" };
 
         var result = await ConvertAsync(Sequence("root", Call()), Response, twin);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "call");
+    }
+
+    [Theory]
+    [InlineData("HttpResponseMessage")]
+    [InlineData("System.Net.Http.HttpResponseMessage, System.Net.Http")]
+    public async Task A_variable_declared_as_the_response_type_raises_no_unregistered_type_notice(string typeName)
+    {
+        var typed = new Elsa3Variable { Id = Response.Id, Name = Response.Name, TypeName = typeName };
+        var other = new Elsa3Variable { Id = "acme-other", Name = "AcmeOther", TypeName = "Acme.Unregistered, Acme" };
+
+        var result = await ConvertAsync(Sequence("root", Call()), typed, other);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var notice = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ImportDiagnosticCodes.VariableTypeUnregistered);
+        Assert.Equal("AcmeOther", notice.Metadata["VariableName"]);
+    }
+
+    // Elsa 3 kept a loop's per-pass value in a block with this id, which a by-name read of CurrentValue reaches.
+    [Fact]
+    public async Task A_capture_into_an_undeclared_slot_with_a_loops_per_pass_id_stays_refused_at_the_capture()
+    {
+        var call = Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri")), ("result", Captured("currentValueVariable")));
+        var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1]", "Object")));
+        loop.AdditionalProperties["body"] = Port(Sequence("body", call, Write("getVariable('CurrentValue')")));
+
+        var result = await ConvertAsync(Sequence("root", loop));
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, d =>

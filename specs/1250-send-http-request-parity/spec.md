@@ -147,7 +147,8 @@ JSON (fields readable downstream) and one returning an empty body (the capture f
 3. **Given** `ParsedContent` captured into something that is not a workflow variable, **When** converted, **Then** it
    is refused with guidance to capture it into an Object workflow variable.
 4. **Given** `Result` captured, **When** converted, **Then** it stays refused with guidance to read `StatusCode`,
-   `ResponseBody` or `ResponseHeaders` instead and to remove the `Result` capture before converting.
+   `ResponseBody` or `ResponseHeaders` instead and to remove the `Result` capture before converting. *(Amended by
+   #6418, see FR-017: a capture nothing uses is dropped; a use of the captured variable is refused where it is used.)*
 
 ---
 
@@ -286,7 +287,9 @@ actually differs.
     response object, which was never persisted, so such a capture has no effect. Every use of the variable or memory
     slot it was captured into (a direct binding, a JavaScript or Liquid read or write, a computed variable read) is
     refused where it is used, with guidance to capture `StatusCode`, `ParsedContent` or `ResponseHeaders` into
-    variables of their own. A capture into a container variable keeps the refusal above, at the capture.
+    variables of their own. A capture into a container variable, into an id declared more than once, or into an
+    undeclared slot with the id of a loop's per-pass variable keeps the refusal above, at the capture. A variable
+    declared as `HttpResponseMessage` whose capture is dropped raises no unregistered-type notice.
 - **FR-018** (converter): `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is raised only for a `SendHttpRequest` (non-flow) node in
   a Flowchart that has an outgoing connection from its `Done` port.
 
@@ -347,7 +350,7 @@ actually differs.
 ## Out of scope
 
 - Status-code outcomes and status lists (#6306).
-- Form content, cleared or computed status lists, `Result`: these stay with the author, with the sharper guidance
-  above. A host that registered Elsa 3's binary writer itself is not modelled.
+- Form content, cleared or computed status lists, a `Result` that is used (FR-017 as amended by #6418): these stay
+  with the author, with the sharper guidance above. A host that registered Elsa 3's binary writer itself is not modelled.
 - The `charset=utf-8` parameter Elsa 4 adds to the content type, and the extra content headers in `ResponseHeaders`.
 - Retry and resilience strategies.

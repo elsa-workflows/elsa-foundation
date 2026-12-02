@@ -116,15 +116,28 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             };
         }
         // #6418: a dropped capture's slot holds nothing in Elsa 4, so every use of it is refused below. A container
-        // variable's uses resolve through the container's scope, and several declarations of one id are ambiguous: there
-        // the capture itself stays refused.
+        // variable's uses resolve through the container's scope, several declarations of one id are ambiguous, and an
+        // undeclared slot with the id Elsa 3 gave a loop's per-pass variable is read by that per-pass name: there the
+        // capture itself stays refused.
         var dropped = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var capture in plan?.DroppedCaptures ?? [])
         {
-            if (containerVariables.Contains(capture.MemoryId) || variablesById.GetValueOrDefault(capture.MemoryId) is { Length: > 1 })
+            var declared = variablesById.GetValueOrDefault(capture.MemoryId) ?? [];
+            if (containerVariables.Contains(capture.MemoryId) || declared.Length > 1 ||
+                declared.Length == 0 && Elsa3LoopPassVariables.IsPassVariableId(capture.MemoryId))
+            {
                 diagnostics.Add(capture.Refusal);
-            else
-                dropped.TryAdd(capture.MemoryId, capture.NodeId);
+                continue;
+            }
+
+            dropped.TryAdd(capture.MemoryId, capture.NodeId);
+            // A variable declared as the response type can hold nothing else, so the notice that asks for an Elsa 4 feature
+            // to register that type would send the author after a component nothing needs.
+            if (declared is [var variable] && IsHttpResponseType(variable.TypeName))
+                plan!.Diagnostics.RemoveAll(diagnostic =>
+                    diagnostic.Code == Elsa3ImportDiagnosticCodes.VariableTypeUnregistered &&
+                    diagnostic.Metadata.GetValueOrDefault("VariableName") == variable.Name &&
+                    diagnostic.Path?.StartsWith("$.variables[", StringComparison.Ordinal) == true);
         }
         if (dropped.Count > 0)
         {
@@ -1537,6 +1550,10 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         return Elsa3ExpressionParameterResolution.SuccessVariable(
             new VariableExpressionParameterBinding(pass.ScopeNodeId!, loopVariable), loopVariable, Elsa3ScriptValueKinds.Classify(null));
     }
+
+    /// <summary>Whether an Elsa 3 type name is <c>HttpResponseMessage</c>, bare, namespaced or assembly-qualified.</summary>
+    private static bool IsHttpResponseType(string? typeName) =>
+        typeName?.Split(',')[0].Trim() is "HttpResponseMessage" or "System.Net.Http.HttpResponseMessage";
 
     /// <summary>How a refusal names the slot of a dropped capture: its workflow variable, or the bare memory slot.</summary>
     private static string DroppedSubject(string memoryId, IReadOnlyDictionary<string, Elsa3Variable[]> variablesById) =>
