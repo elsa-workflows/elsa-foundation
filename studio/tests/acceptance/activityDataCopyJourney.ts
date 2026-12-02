@@ -399,6 +399,18 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       boundaries.push({ kind: "resource-local", source: created.definition.id, destination: destination.definition.id,
         sameIds: ["producer", "consumer"], clipboardCleared: true, crossResourceTransfer: "future T034/T035 obligation" });
       await capture(page, info, "foreign-resource-clipboard-cleared");
+      // A desktop window can be any width: the warning stays whole and the action group stays reachable.
+      const viewport = page.viewportSize()!;
+      if (viewport.width > 1100) {
+        for (const width of [1280, 1150, 1024, 768]) {
+          await page.setViewportSize({ width, height: viewport.height });
+          await expect.poll(() => refusal.locator("span").evaluate(text => text.scrollWidth <= text.clientWidth),
+            { message: `The refusal is not truncated at ${width}px` }).toBe(true);
+          await expect(page.getByRole("button", { name: "More workflow actions", exact: true })).toBeInViewport({ ratio: 1 });
+          await capture(page, info, `foreign-resource-refusal-${width}`);
+        }
+        await page.setViewportSize(viewport);
+      }
     } else {
       await expect(page.locator(".wf-data-reference-problem")).toContainText("Replace it or clear it");
       const snapshot = () => JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),

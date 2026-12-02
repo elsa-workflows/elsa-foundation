@@ -159,12 +159,17 @@
   border: 0;
 }
 
-/* On one desktop row the action group leaves feedback little room. A warning needs its words more than the title,
-   which the page header and the document tab also show: it takes the width it needs first, and the title keeps a
-   readable minimum. */
-@media (min-width: 1101px) {
-  .wf-workflow-toolbar.wf-editor-top:has(.wf-editor-save-status[data-attention]) {
-    grid-template-columns: minmax(160px, 1fr) minmax(0, max-content) max-content;
+/* Above phone width the status shares a row with the title or the action group, which leave it little room. A
+   warning needs its words, so a status that needs attention takes a full row below them; the actions keep the last
+   column, and neither the title nor the actions change width. */
+@media (min-width: 601px) {
+  .wf-workflow-toolbar.wf-editor-top:has(.wf-editor-save-status[data-attention]) > .wf-editor-actions {
+    grid-column: -2 / -1;
+  }
+
+  .wf-workflow-toolbar.wf-editor-top:has(.wf-editor-save-status[data-attention]) > .wf-editor-metadata {
+    grid-column: 1 / -1;
+    order: 1;
   }
 }
 
