@@ -285,14 +285,16 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         // (#6350); null for every other pin, which stays a per-start pin.
         string? ProtectedArtifact() =>
             test is null && (published is not null || shared?.Authority is not null) &&
-            desired.Values.All(pin => pin.IsolatedTenant is null) &&
             desired.Values.Select(pin => pin.Executable.ArtifactId).Distinct(StringComparer.Ordinal).ToArray() is [var artifact]
                 ? artifact : null;
 
         // A root start of a published activation whose protection row is open writes no pin: the row roots the
-        // material until a release proves no run needs it. The start still locks the exact slot and live source,
-        // then the row, in the order the activation switch writes them. Null when the row is not open (a slot
-        // activated before protection rows existed): the start pins as before, and the next activation opens the row.
+        // material until a release proves no run needs it. The start still locks the exact slot and live source, then
+        // the row. A switch that updates the row before the slot can deadlock with it on PostgreSQL; either side is
+        // retried, and the start then sees the moved slot. Held starts commit their birth after this transaction, as
+        // they did after their pin: the release's grace after supersession outlasts their budget.
+        // Null when the row is not open (a slot activated before protection rows existed): the start pins as before,
+        // and the next activation opens the row.
         // A slot or source that no longer matches also answers null: the pin path then reconciles a start whose pins an
         // earlier attempt committed, or refuses it, as it always did.
         async ValueTask<bool?> TryProtectedAsync(string artifact)

@@ -37,8 +37,8 @@ internal sealed partial class PostgresRootAdmission
         var (header, payload) = EncodeCreator(creator);
         if (!FitsEnvelope(header, payload, null))
             return await ReadDuplicateAsync() ?? throw new MetadataLimitExceeded(nameof(spec), EfStore.RootContentBytes);
-        // Proof of retirement uses the same signed birth identity. The pin and birth become
-        // visible together, so cleanup never observes an orphan pin for an uncommitted preparation.
+        // Proof of retirement uses the same signed birth identity. A pin, when the start writes one (its activation's
+        // protection row is not open, #6350), becomes visible with the birth, so cleanup never observes an orphan pin.
         // The deadline is part of that signed identity only. This path writes no preparation row, so nothing
         // enforces it: the caller's budget bounds the attempt instead.
         var stage = new PreparedRootStart(tenant, reference, actor.Id, actor.Partition, digest, fingerprint,
