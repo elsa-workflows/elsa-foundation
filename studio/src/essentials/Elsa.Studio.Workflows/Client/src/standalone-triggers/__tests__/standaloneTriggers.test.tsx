@@ -660,7 +660,8 @@ describe("review regression cases", () => {
 
     await vi.waitFor(() => expect(container.querySelector('[aria-label="Trigger overview"]')).not.toBeNull());
     expect(container.querySelector('[aria-label="HTTP mode and endpoint"]')).not.toBeNull();
-    expect(container.textContent).toContain("No live associations");
+    // The associations load separately from the overview.
+    await vi.waitFor(() => expect(container.textContent).toContain("No live associations"));
     // Deliveries tab is lazy-loaded when selected.
     const deliveriesTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.includes("Deliveries"))!;
     expect(deliveriesTab).toBeDefined();

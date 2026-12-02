@@ -5903,9 +5903,12 @@ describe("workflows module", () => {
     await click(buttonByText(container, "Delete"));
 
     await vi.waitFor(() => expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "success", title: `Deleted folder ${deletedChild.name}` })));
-    expect(folderItem(deletedChild.id)).toBeUndefined();
-    expect(folderItem(expandableChild.id)?.getAttribute("aria-expanded")).toBe("true");
-    expect(container.textContent).toContain(grandchild.name);
+    // The tree refreshes after the notification.
+    await vi.waitFor(() => {
+      expect(folderItem(deletedChild.id)).toBeUndefined();
+      expect(folderItem(expandableChild.id)?.getAttribute("aria-expanded")).toBe("true");
+      expect(container.textContent).toContain(grandchild.name);
+    });
     await vi.waitFor(() => expect(document.activeElement?.getAttribute("data-folder-id")).toBe(parent.id));
     await unmount();
   });

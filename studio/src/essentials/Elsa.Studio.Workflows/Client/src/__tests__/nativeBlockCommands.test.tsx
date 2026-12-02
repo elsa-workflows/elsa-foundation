@@ -52,12 +52,15 @@ it("allows published block proposals without a separate Start editing action", a
   render(authority);
   expect(container.textContent).not.toContain("Start editing");
   click("Create Sequence block"); name("Published edit"); click("Preview change"); await settle();
-  expect(validate).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(validate).toHaveBeenCalledTimes(1));
   expect(apply).not.toHaveBeenCalled();
   expect(context.document).toEqual(before);
   click("Apply change"); await settle();
-  expect(validate).toHaveBeenCalledTimes(2);
-  expect(apply).toHaveBeenCalledTimes(1);
+  // Validation and apply run after more than one turn.
+  await vi.waitFor(() => {
+    expect(validate).toHaveBeenCalledTimes(2);
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
   expect(container.querySelector("[role=dialog]")).toBeNull();
 });
 
