@@ -156,7 +156,9 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
         {
             if (KernelHttpEdge.SelectStart(serving, route, message, selected) is { } start)
                 (target, kind, payload, respondBeforeCommit) =
-                    (new Contract.Target.Start(WorkflowActor.Start(start.Start, publication)), Contract.Kinds.Start, null, start.RespondBeforeCommit);
+                    // A published route's start carries the definition and executable labels from birth, as Execute's does (#6350).
+                    (new Contract.Target.Start(publication is null ? WorkflowActor.Start(start.Start, null)
+                        : WorkflowActor.StartPublished(start.Start, publication)), Contract.Kinds.Start, null, start.RespondBeforeCommit);
             else if (KernelHttpEdge.Wait(serving, route, message) is { } wait)
                 (target, kind, payload, respondBeforeCommit) = (new Contract.Target.Event(wait.Key), Contract.Kinds.Event, wait.Payload, wait.RespondBeforeCommit);
             else return KernelHttpEdge.NotFound;

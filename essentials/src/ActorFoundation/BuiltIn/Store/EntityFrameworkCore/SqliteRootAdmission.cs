@@ -115,8 +115,8 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
                 if (prepared != expected || !await RootPreparedStarts.ConsumeAsync(db, prepared, ct)) return null;
             }
             RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
-                VALUES ({tenant}, {reference}, {actor.Id}, {actor.Partition}, 1, {creator.InboxKey.Id}, {fingerprint})
+                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+                VALUES ({tenant}, {reference}, {actor.Id}, {actor.Partition}, 1, {creator.InboxKey.Id}, {fingerprint}, {StartLabels.Executable(spec)})
                 """, ct));
             RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
@@ -228,6 +228,10 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             var stage = RootPreparedStarts.Verify(await ReadRootIssuerKeyAsync(db, ct), scope, actor, issuance);
             return stage is not null && await RootPreparedStarts.HasAcceptedBirthAsync(db, stage, ct);
         }, token, readOnly: true);
+
+    internal Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
+        InAdmissionTransactionAsync((db, ct) => RootPreparedStarts.HasLiveExecutableAsync(db, scope.Tenant, executable, ct),
+            token, readOnly: true);
 
     internal Task<RootStartProof> ConfirmHeldStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
         CancellationToken token) =>

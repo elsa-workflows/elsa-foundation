@@ -16,7 +16,7 @@ internal static class RootTerminalHeaderChecks
         var fence = new PartitionFence(0, taken.Epoch, taken.Position);
         var liveLabels = new Dictionary<string, string>();
         var maximalType = new string('\u0001', 16 * 1024);
-        var maximalLabels = Enumerable.Range(1, 4).ToDictionary(index => new string((char)index, 1024), _ => new string('\u0001', 1024));
+        var maximalLabels = Enumerable.Range(1, 5).ToDictionary(index => new string((char)index, 1024), _ => new string('\u0001', 1024));
 
         var calibration = await Admit("calibration");
         Check((await Birth(calibration, "\0")).Landed, "a small escaped state calibrates the storage codec");

@@ -163,7 +163,7 @@ internal sealed partial class ActorAdapter
                 ? InstanceRef.Spread(FormattableString.Invariant($"{Header.Ref.Id}/{_turn.Revision}/{_turn.Ordinal}"), _input.Services.Partitions)
                 : _turn.Actor.Partition;
             var creator = new Durable.StartSpec(spec.Type, spec.TypeData, spec.Input, detached ? null : _row.Id, spec.Ephemeral,
-                (Durable.History)spec.History, ParentCreation: detached ? 0 : _row.Creation);
+                (Durable.History)spec.History, ParentCreation: detached ? 0 : _row.Creation, Labels: StartLabels.Encode(spec.Labels));
             var child = new Durable.CreationAddress(_turn.StartFoundationChild(creator, destination).Id, 1);
             var reference = new Contract.ActorRef(_roots?.ChildReference(Header.Tenant, child) ??
                 Store.ReferenceFor(Header.Tenant, child));
@@ -278,7 +278,7 @@ internal sealed partial class ActorAdapter
             HeaderLimits.ValidateTypeData(typeData);
             if (labels.Count > HeaderLimits.MaxLabels || labels.Any(pair =>
                 Encoding.UTF8.GetByteCount(pair.Key) > HeaderLimits.MaxLabelBytes || Encoding.UTF8.GetByteCount(pair.Value) > HeaderLimits.MaxLabelBytes))
-                throw new ArgumentException("An actor may project four labels of at most 1,024 bytes per key and value.", nameof(labels));
+                throw new ArgumentException("An actor may project five labels of at most 1,024 bytes per key and value.", nameof(labels));
             _header = new(typeData, labels.ToFrozenDictionary(StringComparer.Ordinal));
         }
 
@@ -322,7 +322,7 @@ internal sealed partial class ActorAdapter
             var entries = _input.Pending is List<object> pending ? [.. pending, .. _entries] : _entries;
             var journal = entries.Count > 0 ? Durable.Json.Write(entries) :
                 _row.History == Durable.History.State && State != (_row.FoundationNullState ? null : _row.State) ? "[]" : null;
-            outcome.FoundationHeader = _header ?? _row.FoundationInlineHeader ?? (_input.Row is null ? InitialHeader(Header.TypeData) : null);
+            outcome.FoundationHeader = _header ?? _row.FoundationInlineHeader ?? (_input.Row is null ? InitialHeader(Header.TypeData, _input.Spec?.Labels) : null);
             if (row.FoundationInlineBirth is not null)
             {
                 var until = _input.Unwritten ? _input.Until : InlineUntil();

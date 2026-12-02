@@ -28,13 +28,13 @@ internal sealed class BoundProtectedRootStarts(string actorType,
         ArgumentNullException.ThrowIfNull(spec);
         cancellationToken.ThrowIfCancellationRequested();
         if (spec.Type != actorType || spec.Ephemeral || !Enum.IsDefined(spec.History) ||
-            !FoundationMetadataLimits.IsOutsideMessageId(operationId))
+            !FoundationMetadataLimits.IsOutsideMessageId(operationId) || !TryEncodeLabels(spec, out var labels))
             return new(Contract.AdmissionOutcome.Refused);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(RootPreparedStarts.OneWayBudget);
         try
         {
-            var start = new StartSpec(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History);
+            var start = new StartSpec(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: labels);
             var admission = await admit(operationId, start, budget.Token, cancellationToken);
             // An operation id names one start. A repeat that would start something else must not be told it is the first.
             if (admission is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } first })
@@ -55,6 +55,12 @@ internal sealed class BoundProtectedRootStarts(string actorType,
         }
         catch (RootAdmissionRefused refusal) { return refusal.Admission; }
         catch (MetadataLimitExceeded) { return new(Contract.AdmissionOutcome.Refused); }
+    }
+
+    private static bool TryEncodeLabels(Contract.StartSpec spec, out string? labels)
+    {
+        try { labels = StartLabels.Encode(spec.Labels); return true; }
+        catch (ArgumentException) { labels = null; return false; }
     }
 
     private static Contract.Admission Unavailable() =>
@@ -197,7 +203,7 @@ internal static class RootPreparedStarts
                 /*first-match*/
             """), bindSource)).SingleOrDefaultAsync(token);
 
-    internal static async Task<bool> AdmitInlineBirthAsync(KernelDb db, PreparedRootStart stage, long now, long until,
+    internal static async Task<bool> AdmitInlineBirthAsync(KernelDb db, PreparedRootStart stage, string? executable, long now, long until,
         CancellationToken token, Func<FormattableString, FormattableString>? bindSource, bool requiresPreparation = true)
     {
         if (now >= stage.Deadline || requiresPreparation && !await ConsumeAsync(db, stage, token, bindSource)) return false;
@@ -210,8 +216,8 @@ internal static class RootPreparedStarts
             """, token, bindSource)) return false;
         return await ChangeAsync(db, WithFirstRevision(db, stage, $"""
             WITH source AS MATERIALIZED (/*prepared-start-source*/)
-            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint"/*first-column*/)
-            SELECT {stage.Tenant}, {stage.Reference}, {stage.Actor}, {stage.Partition}, 1, {"root:" + stage.Actor}, {stage.Fingerprint}/*first-value*/
+            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable"/*first-column*/)
+            SELECT {stage.Tenant}, {stage.Reference}, {stage.Actor}, {stage.Partition}, 1, {"root:" + stage.Actor}, {stage.Fingerprint}, {executable}/*first-value*/
             FROM source WHERE "SourceReady"
             """), token, bindSource);
     }
@@ -261,6 +267,23 @@ internal static class RootPreparedStarts
                     AND b."Fingerprint" = {stage.Fingerprint}) AS "Value"
             FROM source
             """), bindSource)).SingleAsync(token);
+
+    /// <summary>
+    /// Whether a root of the tenant born with the executable label is not retired: its birth has no retired Instances row,
+    /// which includes a birth whose creator has not yet turned. Reads the (Tenant, Executable) birth index. Null when the
+    /// pinned root source is not the installed one.
+    /// </summary>
+    internal static Task<bool?> HasLiveExecutableAsync(KernelDb db, string tenant, string executable, CancellationToken token,
+        Func<FormattableString, FormattableString>? bindSource = null) =>
+        db.Database.SqlQuery<bool?>(Bind(db, $"""
+            WITH source AS MATERIALIZED (/*prepared-start-source*/)
+            SELECT CASE WHEN source."SourceReady" THEN EXISTS (
+                SELECT 1 FROM /*prepared-only*/"FoundationRootBirths" b
+                WHERE b."Tenant" = {tenant} AND b."Executable" = {executable}
+                    AND NOT EXISTS (SELECT 1 FROM /*prepared-only*/"Instances" i
+                        WHERE i."Id" = b."Actor" AND i."Partition" = b."Partition" AND i."Retired")) END AS "Value"
+            FROM source
+            """, bindSource)).SingleAsync(token);
 
     internal static async Task<RootStartProof> ReadProofAsync(KernelDb db, PreparedRootStart stage, CancellationToken token,
         Func<FormattableString, FormattableString>? bindSource = null)

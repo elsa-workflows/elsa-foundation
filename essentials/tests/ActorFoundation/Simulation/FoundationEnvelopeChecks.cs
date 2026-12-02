@@ -45,10 +45,10 @@ internal static class FoundationEnvelopeChecks
             "one send above the bound parks the actor and rolls all staged effects back");
 
         var acceptedLabels = await reads.GetAsync(scope, labelsAtCap);
-        check(acceptedLabels is { Header: { Status: Contract.ActorStatus.Running, Labels.Count: 4 } } &&
+        check(acceptedLabels is { Header: { Status: Contract.ActorStatus.Running, Labels.Count: 5 } } &&
             acceptedLabels.Header.Labels.All(pair => System.Text.Encoding.UTF8.GetByteCount(pair.Key) == 1_024 &&
                 System.Text.Encoding.UTF8.GetByteCount(pair.Value) == 1_024),
-            "four labels with 1,024 UTF-8 bytes per name and value commit through the public actor turn");
+            "five labels with 1,024 UTF-8 bytes per name and value commit through the public actor turn");
         foreach (var (scenario, reference) in refused)
         {
             var view = await reads.GetAsync(scope, reference);
@@ -104,7 +104,7 @@ internal static class FoundationEnvelopeChecks
         const int cap = 16_457_728;
         const int headerReserve = 16_384;
         const int maxTypeData = 16_384;
-        const int maxLabelBytes = 8_192;
+        const int maxLabelBytes = 10_240;
         var maxState = cap - headerReserve - maxTypeData - maxLabelBytes - TerminalProbe.ModelType.Length - typeData.Length - growth;
         var fullHeader = new string('é', maxTypeData / 2);
         var oversizedHeader = fullHeader + "x";
@@ -245,10 +245,10 @@ internal static class FoundationEnvelopeChecks
         await Pump();
         check(terminate.Outcome == Contract.AdmissionOutcome.Accepted &&
             (await reads.GetAsync(scope, fit)) is { Header: { Status: Contract.ActorStatus.Cancelled } terminal, Park: null } &&
-            terminal.TypeData == fullHeader && terminal.Labels.Count == 4 &&
+            terminal.TypeData == fullHeader && terminal.Labels.Count == 5 &&
             terminal.Labels.Sum(label => Encoding.UTF8.GetByteCount(label.Key) + Encoding.UTF8.GetByteCount(label.Value)) == maxLabelBytes &&
             Row(fit).State.Length == maxState + growth,
-            "the exact-fit actor terminates with maximum state growth, 16 KiB type data and four maximum-sized labels");
+            "the exact-fit actor terminates with maximum state growth, 16 KiB type data and five maximum-sized labels");
 
         async Task<Contract.ActorRef> Start(string action) =>
             (await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, typeData, action)),
@@ -320,7 +320,7 @@ internal static class FoundationEnvelopeChecks
                         break;
                     case Contract.Kinds.Terminate:
                         turn.State += new string('x', growth);
-                        var labels = Enumerable.Range(0, 4).ToDictionary(index => new string('é', 511) + "x" + index,
+                        var labels = Enumerable.Range(0, 5).ToDictionary(index => new string('é', 511) + "x" + index,
                             _ => new string('é', 512));
                         turn.SetHeader(fullHeader, labels);
                         turn.End(Contract.ActorStatus.Cancelled);
@@ -358,7 +358,7 @@ internal static class FoundationEnvelopeChecks
             {
                 var cap = new string('é', 512);
                 var chars = new string('é', 511);
-                var labels = Enumerable.Range(0, input.Payload == "label-count" ? 5 : 4)
+                var labels = Enumerable.Range(0, input.Payload == "label-count" ? 6 : 5)
                     .ToDictionary(index => chars + "x" + index.ToString(CultureInfo.InvariantCulture), _ => cap);
                 if (input.Payload == "label-name")
                 {
