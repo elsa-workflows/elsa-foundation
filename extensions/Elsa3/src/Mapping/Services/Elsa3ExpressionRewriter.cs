@@ -317,7 +317,7 @@ public sealed class Elsa3ExpressionRewriter(
         // sloppy script Elsa 3 parsed, so it gets the same .NET usage, and the same components, as one without that syntax.
         // That last parse always succeeds: it is the parse RewriteJavaScript already made of the Elsa 3 source, or of the
         // converted source Elsa 4 runs.
-        var analyzed = rewritten.Succeeded ? rewritten.Definition!.Source : source;
+        var analyzed = rewritten.Succeeded ? rewritten.Definition!.Source : ApplyEdits(source, analyzer.GuidAnalysisEdits);
         var context = new JavaScriptDotNetUsageContext(analyzer.KnownDotNetValues);
         var analysis = dotNetUsage.Analyze(analyzed, scriptBody: mode == Elsa3JavaScriptMode.Script, context);
         if (analysis is null && mode != Elsa3JavaScriptMode.Script)
@@ -1530,7 +1530,7 @@ public sealed class Elsa3ExpressionRewriter(
 
         /// <summary>
         /// The global names refused on another ground than a missing custom global: the Elsa 3 globals Elsa 4 does not have
-        /// (<c>DateTime</c>, <c>Guid</c>, ...; <c>Guid</c> also where the converter converts its use, #6311), <c>crypto</c>, and the host functions refused as unknown, unapproved or
+        /// (<c>DateTime</c>, <c>Guid</c>, ...), <c>crypto</c>, and the host functions refused as unknown, unapproved or
         /// built-in where no host function can take them over. A .NET usage rooted in one of them is not refused a second time.
         /// </summary>
         public HashSet<string> RefusedGlobalNames { get; } = new(StringComparer.Ordinal);
@@ -1725,9 +1725,6 @@ public sealed class Elsa3ExpressionRewriter(
             if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "ToString" or "toString" }, Object: CallExpression created } &&
                 (IsGuidMemberCall(created, "NewGuid", 0) || IsGuidParse(created)))
             {
-                // Converted or refused here, a use is never also refused as .NET usage when the script fails for another
-                // reason and the Elsa 3 source is analyzed instead.
-                RefusedGlobalNames.Add("Guid");
                 bool? hyphens = call.Arguments.Count switch
                 {
                     0 => true,
@@ -1737,6 +1734,7 @@ public sealed class Elsa3ExpressionRewriter(
                 };
                 if (hyphens is null)
                 {
+                    RefusedGlobalNames.Add("Guid");
                     Issues.Add(new Elsa3ExpressionRewriteIssue(
                         Elsa3ImportDiagnosticCodes.ForbiddenCapability,
                         "JavaScript formats a .NET Guid from 'Guid' in a way the Elsa 4 JavaScript engine does not provide: only ToString() " +
@@ -1756,13 +1754,9 @@ public sealed class Elsa3ExpressionRewriter(
 
                 // A template literal is text the .NET-usage analysis does not take for the GUID parseGuid returns.
                 var text = created.Arguments[0];
-                if (IsDeclared(JavaScriptBuiltInFunctions.ParseGuid))
-                    Issues.Add(AmbiguousGuidBuiltIn(JavaScriptBuiltInFunctions.ParseGuid));
-                else
-                {
-                    Edits.Add(new SourceEdit(call.Start, text.Start, $"`${{{JavaScriptBuiltInFunctions.ParseGuid}("));
-                    Edits.Add(new SourceEdit(text.End, call.End, $")}}`{suffix}"));
-                }
+                AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid,
+                    new SourceEdit(call.Start, text.Start, $"`${{{JavaScriptBuiltInFunctions.ParseGuid}("),
+                    new SourceEdit(text.End, call.End, $")}}`{suffix}"));
                 Visit(text);
                 return true;
             }
@@ -1770,10 +1764,9 @@ public sealed class Elsa3ExpressionRewriter(
             if (!IsGuidMemberCall(call, "NewGuid", 0) && !IsGuidParse(call))
                 return false;
 
-            RefusedGlobalNames.Add("Guid");
-
             if (!IsGuidTextPosition(call))
             {
+                RefusedGlobalNames.Add("Guid");
                 Issues.Add(new Elsa3ExpressionRewriteIssue(
                     Elsa3ImportDiagnosticCodes.ForbiddenCapability,
                     "JavaScript keeps a .NET Guid from 'Guid' as a value instead of turning it into text at once. Elsa 4 has only the " +
@@ -1789,10 +1782,7 @@ public sealed class Elsa3ExpressionRewriter(
                 return true;
             }
 
-            if (IsDeclared(JavaScriptBuiltInFunctions.ParseGuid))
-                Issues.Add(AmbiguousGuidBuiltIn(JavaScriptBuiltInFunctions.ParseGuid));
-            else
-                Edits.Add(new SourceEdit(call.Callee.Start, call.Callee.End, JavaScriptBuiltInFunctions.ParseGuid));
+            AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid, new SourceEdit(call.Callee.Start, call.Callee.End, JavaScriptBuiltInFunctions.ParseGuid));
             VisitArguments(call);
             return true;
         }
@@ -1826,12 +1816,20 @@ public sealed class Elsa3ExpressionRewriter(
             (property.Name == member || property.Name == char.ToLowerInvariant(member[0]) + member[1..]) &&
             !IsDeclared("Guid");
 
-        private void ConvertGuidCall(CallExpression call, string builtIn, string replacement)
+        private void ConvertGuidCall(CallExpression call, string builtIn, string replacement) =>
+            AddGuidEdits(builtIn, new SourceEdit(call.Start, call.End, replacement));
+
+        /// <summary>
+        /// A converted Guid use. A script that declares the built-in's name itself is ambiguous; either way the edits also
+        /// go to <see cref="GuidAnalysisEdits"/>.
+        /// </summary>
+        private void AddGuidEdits(string builtIn, params SourceEdit[] edits)
         {
+            GuidAnalysisEdits.AddRange(edits);
             if (IsDeclared(builtIn))
                 Issues.Add(AmbiguousGuidBuiltIn(builtIn));
             else
-                Edits.Add(new SourceEdit(call.Start, call.End, replacement));
+                Edits.AddRange(edits);
         }
 
         private static Elsa3ExpressionRewriteIssue AmbiguousGuidBuiltIn(string builtIn) => new(
@@ -2210,6 +2208,13 @@ public sealed class Elsa3ExpressionRewriter(
 
         public Dictionary<string, ExpressionParameterBinding> Parameters { get; } = new(StringComparer.Ordinal);
         public List<SourceEdit> Edits { get; } = [];
+
+        /// <summary>
+        /// The Guid conversions, ambiguous ones included (#6311). When the conversion fails, the .NET-usage analysis reads
+        /// the Elsa 3 source with these applied. A converted Guid use is then not refused again as .NET usage, and a .NET
+        /// use of its result (<c>Guid.NewGuid().ToString().Substring(0, 8)</c>) still is.
+        /// </summary>
+        public List<SourceEdit> GuidAnalysisEdits { get; } = [];
         public List<Elsa3ExpressionRewriteIssue> Issues { get; } = [];
 
         /// <summary>

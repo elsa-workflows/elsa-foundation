@@ -140,6 +140,20 @@ public sealed class Elsa3JavaScriptGuidConversionTests
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DotNetMemberUsage);
     }
 
+    /// <summary>A .NET use of a converted Guid call's result is refused whether or not the script also fails otherwise.</summary>
+    [Theory]
+    [InlineData("Guid.NewGuid().ToString().Substring(0, 8)")]
+    [InlineData("if (true) { Guid.NewGuid().ToString().Substring(0, 8) } else { 'x' }")]
+    [InlineData("if (true) { (function () { const g = Guid.NewGuid().ToString(); return g.Substring(0, 8); })() } else { 'x' }")]
+    [InlineData("'id-' + Guid.NewGuid() + (function (Guid) { return Guid.ToByteArray(); })(1)")]
+    public async Task A_dotnet_use_of_a_converted_guid_result_is_still_refused(string expression)
+    {
+        var result = await ConvertAsync(expression);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DotNetMemberUsage);
+    }
+
     [Fact]
     public async Task A_script_declaring_guid_itself_keeps_its_own()
     {
