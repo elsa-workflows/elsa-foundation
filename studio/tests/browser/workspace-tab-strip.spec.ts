@@ -159,3 +159,22 @@ test("resizing the strip keeps the active workspace tab in view", async ({ page 
   });
   activeTabReadable(await layout(page));
 });
+
+test("resizing preserves the visible keyboard focus on an unselected tab", async ({ page }) => {
+  await open(page, 390, "light", "tabs=many");
+  const list = page.getByRole("tablist", { name: "Open screens", exact: true });
+  const selected = list.getByRole("tab", { name: longTitle, exact: true });
+  const home = list.getByRole("tab", { name: "Home, pinned", exact: true });
+  await selected.press("Home");
+  await expect(home).toBeFocused();
+  await expect(selected).toHaveAttribute("aria-selected", "true");
+
+  await page.setViewportSize({ width: 360, height: 240 });
+  // Measure after resize notifications have been delivered.
+  await page.evaluate(() => new Promise<void>(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+  await expect(home).toBeFocused();
+  await expect(home).toBeInViewport({ ratio: 1 });
+  await expect(selected).toHaveAttribute("aria-selected", "true");
+});

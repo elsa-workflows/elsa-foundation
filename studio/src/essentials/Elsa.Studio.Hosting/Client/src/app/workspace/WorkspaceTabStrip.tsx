@@ -58,9 +58,7 @@ function tabLabel(tab: WorkspaceTabView) {
   return tab.detail ? `${tab.title} · ${tab.detail}` : tab.title;
 }
 
-function scrollTabIntoView(tab: HTMLElement) {
-  const tablist = tab.closest(".studio-workspace-tablist");
-  if (!(tablist instanceof HTMLElement)) return;
+function scrollTabIntoView(tablist: HTMLElement, tab: HTMLElement) {
   const tabBox = tab.getBoundingClientRect();
   const listBox = tablist.getBoundingClientRect();
   if (tabBox.left < listBox.left) tablist.scrollLeft += tabBox.left - listBox.left;
@@ -78,15 +76,20 @@ export function WorkspaceTabStrip({ baseId, tabs, activeId, notice, onDismissNot
   useEffect(() => {
     setFocusedId(activeId);
     const tab = tabRefs.current.get(activeId);
-    if (!tab) return;
+    const tablist = tab?.closest<HTMLElement>(".studio-workspace-tablist");
+    if (!tab || !tablist) return;
     let cancelled = false;
-    const run = () => { if (!cancelled && tab.isConnected) scrollTabIntoView(tab); };
-    run();
+    const run = () => {
+      if (cancelled || !tab.isConnected) return;
+      // Arrow keys can move focus without selecting a tab. Keep that focus visible on reflow.
+      const focusedTab = document.activeElement?.closest("[role='tab'][tabindex='0']")?.parentElement;
+      scrollTabIntoView(tablist, focusedTab?.parentElement === tablist ? focusedTab : tab);
+    };
+    scrollTabIntoView(tablist, tab);
     const frame = requestAnimationFrame(run);
-    const tablist = tab.closest(".studio-workspace-tablist");
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(run);
     observer?.observe(tab);
-    if (tablist instanceof Element) observer?.observe(tablist);
+    observer?.observe(tablist);
     window.addEventListener("resize", run);
     void document.fonts?.ready?.then(run);
     return () => {

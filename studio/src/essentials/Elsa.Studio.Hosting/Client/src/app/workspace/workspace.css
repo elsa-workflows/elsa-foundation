@@ -163,7 +163,6 @@
 }
 
 .studio-workspace-tab-actions {
-  /* Cover tabs that scroll under the All tabs control. */
   position: relative;
   z-index: 1;
   display: flex;
@@ -176,7 +175,6 @@
 }
 
 .studio-workspace-tab-new {
-  /* Cover tabs that scroll under the + control. */
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
