@@ -346,9 +346,10 @@ def _job_name(block: str) -> str:
     return match.group(1).strip().strip('"') if match else ""
 
 
-# Pull requests to main and to an initiative branch run the same jobs and the same tier selection
+# Only pull requests to main start CI by themselves (spec 1251). A pull request into an initiative branch carries the
+# local affected-tests summary instead, and CI is started by hand on the initiative branch
 # (docs/contributing/merging.md#ci-tiers); no other base joins without a change here.
-PR_BASES = ("main", "'initiative/**'")
+PR_BASES = ("main",)
 
 
 def _pr_bases(trigger: str) -> list[str]:
@@ -371,8 +372,8 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
     bases = _pr_bases(ci.split("\njobs:\n", 1)[0] + "\n")
     if sorted(bases) != sorted(PR_BASES):
         problems.append(f"{CI}: `pull_request.branches` must be exactly {', '.join(PR_BASES)} (found "
-                        f"{', '.join(bases) or 'none'}): pull requests to an initiative branch run the CI a pull request "
-                        f"to main runs")
+                        f"{', '.join(bases) or 'none'}): CI starts by itself only for main; an initiative branch is run "
+                        f"by hand")
     build = [block for block in _jobs(ci).values() if _job_name(block) == "Build & test" or "'Build & test'" in _job_name(block)]
     if len(build) != 1:
         problems.append(f"{CI}: expected exactly one job named `Build & test`, found {len(build)}")
@@ -643,7 +644,7 @@ def self_test() -> int:
     check("job entry: keeps only test projects, with forward slashes",
           entry == {"shard": "core-only", "whole": ["t/A/A.Tests.csproj"], "split": []})
 
-    good_ci = ("on:\n  pull_request:\n    branches:\n      - main\n      - 'initiative/**'\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
+    good_ci = ("on:\n  pull_request:\n    branches:\n      - main\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
                "  generated-maps:\n    name: Generated maps\n"
                f"  generated-maps-fresh:\n    name: Generated maps fresh\n    {STUB_IF}\n    steps:\n      - run: echo stub\n"
                "  build-and-test:\n    name: Build & test\n"
@@ -659,8 +660,8 @@ def self_test() -> int:
     good_full = ("on:\n  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review]\njobs:\n  full-tier:\n"
                  f"    name: Full tier\n    {STUB_IF}\n    steps:\n      - run: echo stub\n")
     check("workflows: the real shape passes", not check_workflows(good_ci, good_full))
-    check("workflows: pull requests to an initiative branch must run CI",
-          bool(check_workflows(good_ci.replace("      - 'initiative/**'\n", ""), good_full)))
+    check("workflows: pull requests to an initiative branch must not start CI",
+          bool(check_workflows(good_ci.replace("      - main\n", "      - main\n      - 'initiative/**'\n", 1), good_full)))
     check("workflows: pull requests to main must run CI",
           bool(check_workflows(good_ci.replace("      - main\n", "", 1), good_full)))
     check("workflows: no other pull-request base joins unnoticed",

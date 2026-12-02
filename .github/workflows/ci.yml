@@ -5,8 +5,10 @@ name: CI
 # splitting the required contexts across draft/ready suites can block protected merges (#3708).
 # Focused manual runs select a suite below.
 # Path filters live in tools/ci/workflow-paths.json and are applied by plan-scope.
-# Pull requests to an initiative branch (docs/contributing/initiatives.md) run exactly what a pull request to main runs,
-# diffed against the initiative branch: the same tier selection and the same documentation-only fast path.
+# CI starts by itself only for main: pull requests to it and pushes on it. An initiative branch
+# (docs/contributing/initiatives.md) and the pull requests into it run no CI of their own (spec 1251): those pull
+# requests carry the local affected-tests summary (tools/ci/local_tests.py), and the coordinator starts this workflow
+# by hand on the initiative branch (`gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=full`).
 #
 # Lean CI (owner-approved 20 Nov 2026): a pull request and a push to main run one gate, `Build & test`: the PR-tier
 # shards, Architecture guards, Core-only, Generated maps and, when Studio changed, the Studio frontend checks. Every
@@ -27,7 +29,6 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     branches:
       - main
-      - 'initiative/**'
   push:
     branches:
       - main

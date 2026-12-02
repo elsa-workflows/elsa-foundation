@@ -42,7 +42,7 @@ CI runs in two tiers (spec 263). [`tools/ci/test-tiers.json`](../../tools/ci/tes
   - **Building the solution.** Every PR shard builds the whole solution, which is what catches a compile break (#543). When a PR keeps no PR shard but changes a solution project that neither Architecture guards nor Core-only builds, one PR shard still runs, cut to its quickest project.
   - **Nothing affected still reports.** `Build & test` passes on an explicit `pr_count` of 0 once Architecture guards, Core-only and Generated maps pass. `Generated maps` always runs on a pull request.
   - **The trade-off.** A dependency the selection cannot see, such as a test that builds a path from variables, is missed on the PR. Pushes to `main`, the nightly run and manual runs run every shard; the push run on `main` is where such a miss shows up.
-- **Pull requests to an initiative branch** (`initiative/*`, see [Initiatives](initiatives.md)) run the same CI as a pull request to `main`, with the initiative branch as the base the change is diffed against: the same tier selection and the same documentation-only fast path. A PR stacked on a proposal branch does not target `initiative/*` and runs no CI until it does. `test_tiers.py check-workflows` keeps the pull-request targets at exactly `main` and `initiative/**`.
+- **CI starts by itself only for `main`** (spec 1251): pull requests to it and pushes on it. A pull request to an initiative branch (`initiative/*`, see [Initiatives](initiatives.md)) starts no CI. Its test evidence is the summary of [`python tools/ci/local_tests.py`](#local-affected-tests), posted in its evidence comment. The coordinator starts CI on the initiative branch by hand, with `gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=full`, at each sync and before the branch lands; the landing PR to `main` runs every required check as any PR to `main` does. `test_tiers.py check-workflows` keeps the pull-request target at exactly `main`.
 - **The tier rule.** A test project that reaches Testcontainers, directly or through a referenced test project, is integration tier. So is one that launches a child host (a Workbench host, a child host process, a worker, a probe or the `dotnet-elsa` CLI) and takes 2 minutes or more. Every other project is PR tier. A new test project needs an entry in the manifest; `Generated maps` (and so `Build & test`) fails until it has one. Check locally with `dotnet run --project tools/maps/Elsa.Maps.Generator -- test-tiers-check`.
 
 The heavy source proofs run as jobs in `CI`'s nightly schedule: Studio browser/.NET validation and the composed
@@ -152,8 +152,8 @@ These steps restate [Issue Bus Lite][org-agents-review] for convenience; the org
   not relax the normal Code Review approval and CI requirements on the exact head. A delivery PR that only advances an already agreed spec's lifecycle status follows
   the normal merge path without reopening its architectural agreement.
 - **Initiative branches.** A PR whose base is an `initiative/*` branch, or the branch of a proposal PR stacked on one,
-  is an initiative proposal. It carries no required CI checks (a PR to `initiative/*` still runs CI as a PR to
-  `main` does, see [CI tiers](#ci-tiers)), Code Review does not merge it, and the initiative's
+  is an initiative proposal. It carries no required CI checks and starts no CI (see [CI tiers](#ci-tiers)); an implementation PR's test
+  evidence is its [local affected-tests](#local-affected-tests) summary. Code Review does not merge it, and the initiative's
   coordinator merges it after the agreement rule and the [pre-merge gate](initiatives.md#the-pre-merge-gate) (a
   stacked child is merged into its parent by the parent's author), per the
   [org review and merge rules][org-agents-review]. Its author runs the review loop on the draft as usual, posts the
