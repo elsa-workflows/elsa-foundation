@@ -161,8 +161,9 @@
 
 /* Above phone width the status shares a row with the title or the action group, which leave it little room. A
    warning needs its words, so a status that needs attention takes a full row below them; the actions keep the last
-   column, and neither the title nor the actions change width. */
-@media (min-width: 601px) {
+   column, and neither the title nor the actions change width. The query is the exact complement of the phone layout,
+   so a zoomed width such as 600.5px is covered too. */
+@media not all and (max-width: 600px) {
   .wf-workflow-toolbar.wf-editor-top:has(.wf-editor-save-status[data-attention]) > .wf-editor-actions {
     grid-column: -2 / -1;
   }
