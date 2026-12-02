@@ -155,13 +155,48 @@ test("keeps a row on one line in a wide list", async ({ page }) => {
   expect(toggle.x, "The switch sits after the reason").toBeGreaterThan(reason.x + reason.width);
 });
 
+// Whether the whole row shows: below its category's sticky header and above the list's bottom edge.
+function shownWhole(element: Element) {
+  const box = element.getBoundingClientRect(), list = element.closest(".availability-activity-list")!.getBoundingClientRect();
+  const header = element.closest(".availability-group")!.querySelector(".availability-group-header")!.getBoundingClientRect();
+  return box.top >= header.bottom - 0.5 && box.bottom <= list.bottom + 1;
+}
+
 test("keeps the selected row in view when its details narrow the list", async ({ page }) => {
   await open(page, "light", 1100, 800);
   const row = page.locator(".availability-activity-row").filter({ hasText: "Fixture activity 006" });
   await row.locator(".availability-activity-open").click();
   await expect(page.getByRole("complementary", { name: "Fixture activity 006 details", exact: true })).toBeVisible();
-  await expect.poll(() => row.evaluate(element => {
-    const box = element.getBoundingClientRect(), list = element.closest(".availability-activity-list")!.getBoundingClientRect();
-    return box.top >= list.top && box.bottom <= list.bottom + 1;
-  }), { message: "The whole selected row stays inside the list's visible area" }).toBe(true);
+  await expect.poll(() => row.evaluate(shownWhole), { message: "The whole selected row stays inside the list's visible area" }).toBe(true);
+});
+
+test("brings a selected row out from under its category header", async ({ page }) => {
+  await open(page, "light", 1440, 800);
+  const row = page.locator(".availability-activity-row").filter({ hasText: "Fixture activity 020" });
+  // Scroll the list until the row's top slides under the sticky header, then open it from the part still showing.
+  await row.evaluate(element => {
+    const list = element.closest(".availability-activity-list")!;
+    const header = element.closest(".availability-group")!.querySelector(".availability-group-header")!;
+    list.scrollTop += element.getBoundingClientRect().top - (header.getBoundingClientRect().bottom - 12);
+  });
+  expect(await row.evaluate(shownWhole), "The row starts partly under the header").toBe(false);
+  await row.locator(".availability-activity-open").dispatchEvent("click");
+  await expect(page.getByRole("complementary", { name: "Fixture activity 020 details", exact: true })).toBeVisible();
+  await expect.poll(() => row.evaluate(shownWhole), { message: "The selected row shows below its category header" }).toBe(true);
+});
+
+test("puts search before the Hidden only filter and stacks the mode cards only at phone width", async ({ page }) => {
+  for (const width of [320, 1440]) {
+    await open(page, "light", width, 900, "&short");
+    const search = page.getByPlaceholder("Filter activities…");
+    const hiddenOnly = page.getByRole("button", { name: "Hidden only" });
+    expect(await search.evaluate((element, toggle) => Boolean(element.compareDocumentPosition(toggle!) & Node.DOCUMENT_POSITION_FOLLOWING),
+      await hiddenOnly.elementHandle()), `${width}px: search comes first in the tab order`).toBe(true);
+    const searchBox = (await search.boundingBox())!, toggleBox = (await hiddenOnly.boundingBox())!;
+    expect(toggleBox.y >= searchBox.y + searchBox.height - 1 || toggleBox.x >= searchBox.x + searchBox.width - 1,
+      `${width}px: Hidden only reads after search`).toBe(true);
+    const [allExcept, only] = await page.locator(".availability-mode > button").evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()));
+    if (width === 320) expect(only.top, "The mode cards stack at phone width").toBeGreaterThanOrEqual(allExcept.bottom - 1);
+    else expect(only.top, "The mode cards sit side by side on a desktop").toBeCloseTo(allExcept.top, 0);
+  }
 });

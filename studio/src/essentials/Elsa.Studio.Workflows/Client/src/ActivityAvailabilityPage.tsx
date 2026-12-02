@@ -83,9 +83,14 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
   const [hiddenOnly, setHiddenOnly] = useState(false);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  // Opening details narrows the list, which can stack its rows and move the selected one; keep it in view.
+  // Opening details narrows the list, which can stack its rows and move the selected one; keep it in view, below its
+  // category's header, which sticks over the top of the list.
   useEffect(() => {
-    if (selectedRowId) listRef.current?.querySelector(".availability-activity-row.selected")?.scrollIntoView?.({ block: "nearest" });
+    const row = selectedRowId ? listRef.current?.querySelector<HTMLElement>(".availability-activity-row.selected") : null;
+    if (!row) return;
+    const header = row.closest(".availability-group")?.querySelector<HTMLElement>(".availability-group-header");
+    row.style.scrollMarginTop = `${header?.offsetHeight ?? 0}px`;
+    row.scrollIntoView?.({ block: "nearest" });
   }, [selectedRowId]);
 
   // Reseed the editable draft whenever the persisted settings change (initial load + after save).
