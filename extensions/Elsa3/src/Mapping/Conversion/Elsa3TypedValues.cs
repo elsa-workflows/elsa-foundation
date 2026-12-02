@@ -191,13 +191,13 @@ internal static class Elsa3TypedValues
             !string.Equals(type.GetString(), Literal, StringComparison.OrdinalIgnoreCase) ||
             expression.TryGetProperty("value", out _))
             return false;
-        if (!value.TryGetProperty("memoryReference", out var reference) || reference.ValueKind == JsonValueKind.Null)
-            return true;
-        return reference.ValueKind == JsonValueKind.Object &&
-               reference.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String &&
-               id.GetString() is { } slot &&
-               new[] { activity.Id, activity.NodeId }.Any(owner =>
-                   !string.IsNullOrWhiteSpace(owner) && slot.StartsWith($"{owner}:input-", StringComparison.Ordinal));
+        // A reference without an id names nothing, as no reference does.
+        if (!value.TryGetProperty("memoryReference", out var reference) || reference.ValueKind != JsonValueKind.Object ||
+            !reference.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String ||
+            id.GetString() is not { } slot || string.IsNullOrWhiteSpace(slot))
+            return reference.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Object;
+        return new[] { activity.Id, activity.NodeId }.Any(owner =>
+            !string.IsNullOrWhiteSpace(owner) && slot.StartsWith($"{owner}:input-", StringComparison.Ordinal));
     }
 
     /// <summary>The typed value as a literal holding null, with its declared type and without its memory reference.</summary>

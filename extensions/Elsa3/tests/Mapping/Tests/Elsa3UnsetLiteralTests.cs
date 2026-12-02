@@ -18,9 +18,13 @@ public sealed class Elsa3UnsetLiteralTests
     private static readonly JsonElement LiteralNull = Typed("""{ "type": "Literal", "value": null }""");
 
     [Theory]
-    // The slot Elsa 3 named after the activity's id, numbered or by member name; then no reference at all.
+    // The slot Elsa 3 named after the activity's id, numbered or by member name.
     [InlineData("""{ "id": "subject:input-2" }""")]
     [InlineData("""{ "id": "subject:input-policy" }""")]
+    // A reference that names nothing, then no reference at all.
+    [InlineData("""{ "id": "" }""")]
+    [InlineData("""{ "id": null }""")]
+    [InlineData("{}")]
     [InlineData("null")]
     [InlineData(null)]
     public async Task A_literal_with_no_value_converts_as_a_literal_holding_null(string? reference)
@@ -37,6 +41,51 @@ public sealed class Elsa3UnsetLiteralTests
         Assert.Equal(
             JsonSerializer.Serialize(Subject(holdsNull).Inputs, Elsa.Serialization.Core.JsonBaseline.Options),
             JsonSerializer.Serialize(Subject(unset).Inputs, Elsa.Serialization.Core.JsonBaseline.Options));
+    }
+
+    [Theory]
+    // A member Elsa 3 could not run with null, a member whose null is Elsa 4's default, and one with no declared type.
+    [InlineData("Elsa.ForEach", "items", "Object")]
+    [InlineData("Elsa.If", "condition", "Boolean")]
+    [InlineData("Elsa.WriteHttpResponse", "content", null)]
+    public async Task Each_member_follows_its_own_null_rule(string type, string member, string? typeName)
+    {
+        JsonElement Value(bool holdsNull)
+        {
+            var value = new System.Text.Json.Nodes.JsonObject();
+            if (typeName is not null)
+                value["typeName"] = typeName;
+            var expression = new System.Text.Json.Nodes.JsonObject { ["type"] = "Literal" };
+            if (holdsNull)
+                expression["value"] = null;
+            else
+                value["memoryReference"] = new System.Text.Json.Nodes.JsonObject { ["id"] = "subject:input-1" };
+            value["expression"] = expression;
+            return JsonSerializer.SerializeToElement(value);
+        }
+
+        var unset = await ConvertAsync(Activity("subject", type, (member, Value(holdsNull: false))));
+        var holdsNull = await ConvertAsync(Activity("subject", type, (member, Value(holdsNull: true))));
+
+        Assert.DoesNotContain(unset.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DanglingReference);
+        Assert.Equal(holdsNull.Succeeded, unset.Succeeded);
+        Assert.Equal(holdsNull.Diagnostics.Select(diagnostic => diagnostic.Code), unset.Diagnostics.Select(diagnostic => diagnostic.Code));
+        Assert.Equal(type == "Elsa.ForEach", unset.Diagnostics.Any(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.NullUnconvertible));
+    }
+
+    [Theory]
+    // Embedded in a known activity's property, and under an activity the conversion does not know (the scan goes on).
+    [InlineData("Elsa.If")]
+    [InlineData("Acme.Unknown")]
+    public async Task An_embedded_activity_is_reached(string parent)
+    {
+        var owner = Activity("owner", parent, ("condition", Literal("true", "Boolean")));
+        owner.AdditionalProperties["then"] = Port(Endpoint(Typed("""{ "type": "Literal" }""", """{ "id": "subject:input-2" }""")));
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", owner)));
+
+        Assert.Equal(parent == "Elsa.If", result.Succeeded);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DanglingReference);
     }
 
     [Fact]
