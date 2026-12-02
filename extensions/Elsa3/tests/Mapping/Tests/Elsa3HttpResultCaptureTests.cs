@@ -187,17 +187,35 @@ public sealed class Elsa3HttpResultCaptureTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
     }
 
+    // Wider than a real read on purpose: where a declaration stood in Elsa 3's global script is not known once the
+    // conversion has wrapped the script, so the accessor's name is refused even as a script's own local.
     [Theory]
     [InlineData("return [1].map(function (getAcmeResponse) { return getAcmeResponse + 1; })[0];")]
     [InlineData("return (() => { const getAcmeResponse = () => 1; return getAcmeResponse(); })();")]
-    [InlineData("return (function () { function getAcmeResponse() { return 1; } return getAcmeResponse(); })();")]
-    public async Task A_name_a_function_of_the_script_declares_is_no_use(string body)
+    public async Task A_local_of_the_script_with_the_accessors_name_is_refused_too(string body)
     {
         var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal(body)));
 
         var result = await ConvertAsync(Sequence("root", Call(), script), Response);
 
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.False(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "node");
+    }
+
+    // The conversion wraps a content script in a function of its own; the author's top-level var is then nested.
+    [Fact]
+    public async Task A_top_level_declaration_of_the_accessors_name_in_a_wrapped_script_is_refused()
+    {
+        var echo = Activity("echo", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri")), ("method", Literal("POST")),
+            ("contentType", Literal("application/json")),
+            ("content", Expression("JavaScript", "var getAcmeResponse = getAcmeResponse || function () { return null; }; return getAcmeResponse() == null ? 'none' : 'some';", "Object")));
+
+        var result = await ConvertAsync(Sequence("root", Call(), echo), Response);
+
+        Assert.False(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "echo");
     }
 
     // Elsa 3 ran a script as a global script, where a top-level var kept the generated accessor of that name; Elsa 4
