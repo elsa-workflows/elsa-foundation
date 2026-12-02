@@ -251,21 +251,45 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
     }
 
     /// <summary>
-    /// The header labels the actor writes itself: the definition id, which reads select instances by (the workflow the model
-    /// runs, an artifact on a publishing host, is in the type data), and the migration plan an
+    /// The header labels the actor writes itself: the definition id, which reads select instances by, the executable it runs
+    /// (the workflow, an artifact on a publishing host, also in the type data), and the migration plan an
     /// instance answered, which must outlive a full type data. Any other label is a model's (<see cref="ITurn.SetLabel"/>).
     /// The state version is in the type data only.
     /// </summary>
-    private static bool ActorLabel(string name) => name is "definition" or AnsweredPlanLabel;
+    private static bool ActorLabel(string name) => name is DefinitionLabel or ExecutableLabel or AnsweredPlanLabel;
 
-    /// <summary>The most labels a model holds: the foundation's header holds four, and the actor's own are at most two.</summary>
+    internal const string DefinitionLabel = "definition";
+
+    /// <summary>The executable label, which the Foundation also records with a root's birth.</summary>
+    internal const string ExecutableLabel = "executable";
+
+    /// <summary>The most labels a model holds: the foundation's header holds five, and the actor's own are at most three.</summary>
+    /// <remarks>The actor's own three are the definition, the executable and an answered migration plan.</remarks>
     internal const int MaxModelLabels = 2;
+
+    /// <summary>
+    /// A published root start, with the labels its header carries from birth: the definition and the executable. The
+    /// Foundation records the executable with the birth, so a store can tell whether a publication still has runs.
+    /// </summary>
+    internal static StartSpec StartPublished(WorkflowStart start, WorkflowPublishedStart publishedStart) =>
+        Start(start, publishedStart) with
+        {
+            Labels = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DefinitionLabel] = start.Definition ?? start.Workflow,
+                [ExecutableLabel] = start.Workflow
+            }
+        };
 
     private static void WriteHeader(IActorTurn turn, WorkflowHeader previous, WorkflowHeader next, string? answeredPlan = null,
         IReadOnlyDictionary<string, string>? modelLabels = null)
     {
         if (previous == next && answeredPlan is null && modelLabels is null) return;
-        var labels = new Dictionary<string, string>(StringComparer.Ordinal) { ["definition"] = next.Definition ?? next.Workflow };
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DefinitionLabel] = next.Definition ?? next.Workflow,
+            [ExecutableLabel] = next.Workflow
+        };
         answeredPlan ??= turn.Header.Labels.GetValueOrDefault(AnsweredPlanLabel);
         if (answeredPlan is not null) labels.Add(AnsweredPlanLabel, answeredPlan);
         // A model's labels are kept across the actor's own header writes.
