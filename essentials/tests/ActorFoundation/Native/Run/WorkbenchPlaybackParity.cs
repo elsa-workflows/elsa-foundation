@@ -117,6 +117,12 @@ internal static partial class WorkbenchPostgresPreview
                 Require(clean.Count == 0, "the audit re-derives exactly the writer's history: " + string.Join("; ", clean));
                 Console.WriteLine($"ok the audit re-derives the writer's history of {1 + ParityCorpus.Length} corpus rows on {(postgres ? "PostgreSQL" : "SQLite")}");
 
+                // The first corpus row's Playback rows: what the renamed copy below must produce again.
+                var firstRowCandidates = await db.Database.SqlQueryRaw<long>("""
+                    SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "FoundationJournalPlayback"
+                    WHERE "Position" = (SELECT MIN("Position") FROM "FoundationJournalPlayback" WHERE "Activity" = 'a')
+                    """).SingleAsync(token);
+                Require(firstRowCandidates == 4, "the first corpus row has four first outcomes");
                 await TamperAsync(db, """UPDATE "FoundationJournalPlayback" SET "Observation" = "Observation" || ' ' WHERE "Activity" = 'a'""", "playback");
                 await TamperAsync(db, """DELETE FROM "FoundationJournalPlaybackScopes" WHERE "Activity" = 'w11' AND "Scope" = 'w0'""", "scopes");
                 await TamperAsync(db, """DELETE FROM "FoundationJournalPlaybackInvalid" """, "invalid");
@@ -132,7 +138,8 @@ internal static partial class WorkbenchPostgresPreview
                         ? """ALTER TABLE "Journal" DISABLE TRIGGER kernel_require_root_journal_revision"""
                         : """DROP TRIGGER kernel_require_root_journal_revision""", token);
                     var tail = await db.Database.SqlQueryRaw<ParityTail>("""
-                        SELECT "Partition", "Actor", "Position" FROM "FoundationSequencedJournal" ORDER BY "Position" DESC LIMIT 1
+                        SELECT s."Partition", s."Actor", (SELECT MAX(j."Position") FROM "Journal" j WHERE j."Partition" = s."Partition") AS "Position"
+                        FROM "FoundationSequencedJournal" s ORDER BY s."Position" DESC LIMIT 1
                         """).SingleAsync(token);
                     var entries = ParityCorpus[0].Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
                         .Replace("\"Parent\":\"a\"", "\"Parent\":\"xa\"", StringComparison.Ordinal);
@@ -145,7 +152,7 @@ internal static partial class WorkbenchPostgresPreview
                     var found = await EfStore.AuditRootHistoryAsync(db, 0, long.MaxValue, token);
                     Require(found.Count == 0 && await db.Database.SqlQueryRaw<long>($"""
                             SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "FoundationJournalPlayback" WHERE "Position" = {tail.Position + 1}
-                            """).SingleAsync(token) == 4,
+                            """).SingleAsync(token) == firstRowCandidates,
                         "the audit re-derives inline promotion's history of the edge row: " + string.Join("; ", found));
                     await transaction.RollbackAsync(token);
                 }

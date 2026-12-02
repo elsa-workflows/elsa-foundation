@@ -27,38 +27,39 @@ public sealed partial class EfStore
         var sqlite = !db.Database.IsNpgsql();
         // One snapshot: the caller's transaction, or a read-only one of the audit's own (on SQLite a deferred one, which takes
         // no write lock and works on a read-only file).
+        // The audit's commands carry the transaction themselves; EF's own transaction state is left alone.
         DbTransaction? own = null;
-        if (db.Database.CurrentTransaction is null)
-        {
-            await db.Database.OpenConnectionAsync(token);
-            own = sqlite
-                ? ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true)
-                : await db.Database.GetDbConnection().BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-            await db.Database.UseTransactionAsync(own, token);
-            if (!sqlite) await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", token);
-        }
+        var opened = false;
         try
         {
+            if (db.Database.CurrentTransaction is null)
+            {
+                await db.Database.OpenConnectionAsync(token);
+                opened = true;
+                own = sqlite
+                    ? ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true)
+                    : await db.Database.GetDbConnection().BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+                if (!sqlite)
+                {
+                    await using var readOnly = Command(db.Database.GetDbConnection(), own, "SET TRANSACTION READ ONLY");
+                    await readOnly.ExecuteNonQueryAsync(token);
+                }
+            }
             return await AuditAsync();
         }
         finally
         {
-            if (own is not null)
-            {
-                await db.Database.UseTransactionAsync(null, token);
-                await own.DisposeAsync();
-                await db.Database.CloseConnectionAsync();
-            }
+            if (own is not null) await own.DisposeAsync();
+            if (opened) await db.Database.CloseConnectionAsync();
         }
 
         async Task<IReadOnlyList<RootHistoryMismatch>> AuditAsync()
         {
-            var transaction = db.Database.CurrentTransaction!;
             var connection = db.Database.GetDbConnection();
             // Every journal row that qualifies (a positive revision of a born root) or has a range: a qualified row without
             // history is reported as a range difference.
             var rows = new List<AuditedRow>();
-            await using (var list = Command(connection, transaction.GetDbTransaction(), $"""
+            await using (var list = Command(connection, Transaction(), $"""
                 SELECT j."Partition", j."Position", j."Instance", j."Revision", s."FirstSequence", s."RecordedAt"
                 FROM "Journal" j LEFT JOIN "{SequencedJournalName}" s ON s."Partition" = j."Partition" AND s."Position" = j."Position"
                 WHERE j."Position" BETWEEN @from AND @to AND (s."Position" IS NOT NULL OR j."Revision" > 0 AND EXISTS (
@@ -113,7 +114,7 @@ public sealed partial class EfStore
         // multiset comparison. NEW is the audited row, bound as parameters.
         async Task<List<string>> ReadAsync(string sql, AuditedRow row)
         {
-            await using var command = Command(db.Database.GetDbConnection(), db.Database.CurrentTransaction!.GetDbTransaction(), Bind(sql),
+            await using var command = Command(db.Database.GetDbConnection(), Transaction(), Bind(sql),
                 ("p", row.Partition), ("a", row.Actor), ("q", row.Position), ("r", row.Revision), ("f", row.FirstSequence!.Value), ("t", row.RecordedAt!.Value));
             await using var reader = await command.ExecuteReaderAsync(token);
             var values = new List<string>();
@@ -123,6 +124,8 @@ public sealed partial class EfStore
             values.Sort(StringComparer.Ordinal);
             return values;
         }
+
+        DbTransaction Transaction() => own ?? db.Database.CurrentTransaction!.GetDbTransaction();
 
         static string Bind(string sql) => sql.Replace("NEW.\"Partition\"", "@p", StringComparison.Ordinal)
             .Replace("NEW.\"Actor\"", "@a", StringComparison.Ordinal).Replace("NEW.\"Position\"", "@q", StringComparison.Ordinal)
