@@ -99,12 +99,13 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
             await AssertLandedAsync(pinned: 0, written: 0);
 
             // The row-locked authority form: slot and source are read and share-locked inside the transaction.
-            // A dependency-free root needs no lease: the one transaction is READ COMMITTED.
+            // A dependency-free root needs no lease: after the protection attempt (this slot has no protection row),
+            // the one pin transaction is READ COMMITTED.
             began.Levels.Clear();
             Assert.True(await pins.PinLockedAndAdmitAsync([Pin("one")], Definition, SlotName, source.SourceReferenceId, Matches,
                 (transaction, token) => WriteAsync(transaction, "one", true, token),
                 () => true, CancellationToken.None, CancellationToken.None));
-            Assert.Equal([IsolationLevel.ReadCommitted], began.Levels);
+            Assert.Equal([IsolationLevel.ReadCommitted, IsolationLevel.ReadCommitted], began.Levels);
             await AssertLandedAsync(pinned: 1, written: 1);
 
             // A pin that already exists was committed with its write. The reconciliation does not write again.
@@ -210,6 +211,40 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
             Assert.False(await pins.PinObservedAndAdmitAsync(expired, expiringSlot, expiringSource,
                 (transaction, token) => WriteAsync(transaction, "expired", true, token), null, CancellationToken.None, CancellationToken.None));
             await AssertLandedAsync(pinned: 5, written: 4);
+
+            // A publication whose protection row is open (#6350): the start locks slot, source and row, commits the
+            // caller's write in one READ COMMITTED transaction, and writes no pin.
+            var covered = Artifact("covered");
+            await material.SaveAsync(covered);
+            var coveredSource = await PublishAsync(covered, "activation-p");
+            var coveredSlot = Assert.IsType<WorkflowActivationSlot>(await slots.FindAsync(covered.Identity.DefinitionId, SlotName));
+            db.KernelExecutableProtections.Add(EfRuntimeKernelExecutableProtections.Create(db, tenant.Value, covered.Identity.ArtifactId, Now.UtcTicks));
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            RuntimeKernelExecutablePin Covered(string actor) => new(tenant, tenant.Value, actor, covered.Identity, "issuance-" + actor);
+            began.Levels.Clear();
+            Assert.True(await pins.PinLockedAndAdmitAsync([Covered("covered")], covered.Identity.DefinitionId, SlotName,
+                coveredSource.SourceReferenceId, (_, _) => true, (transaction, token) => WriteAsync(transaction, "covered", true, token),
+                null, CancellationToken.None, CancellationToken.None));
+            Assert.Equal([IsolationLevel.ReadCommitted], began.Levels);
+            await AssertLandedAsync(pinned: 5, written: 5);
+            Assert.True(await pins.PinObservedAndAdmitAsync([Covered("covered-observed")], coveredSlot, coveredSource,
+                (transaction, token) => WriteAsync(transaction, "covered-observed", true, token), null, CancellationToken.None, CancellationToken.None));
+            await AssertLandedAsync(pinned: 5, written: 6);
+            // The caller's refusal and the owner's last look still roll the write back.
+            Assert.False(await pins.PinLockedAndAdmitAsync([Covered("covered-refused")], covered.Identity.DefinitionId, SlotName,
+                coveredSource.SourceReferenceId, (_, _) => true, (transaction, token) => WriteAsync(transaction, "covered-refused", false, token),
+                null, CancellationToken.None, CancellationToken.None));
+            Assert.False(await pins.PinLockedAndAdmitAsync([Covered("covered-late")], covered.Identity.DefinitionId, SlotName,
+                coveredSource.SourceReferenceId, (_, _) => true, (transaction, token) => WriteAsync(transaction, "covered-late", true, token),
+                () => false, CancellationToken.None, CancellationToken.None));
+            await AssertLandedAsync(pinned: 5, written: 6);
+            // A superseded row covers no new start: it pins as before.
+            await db.KernelExecutableProtections.ExecuteUpdateAsync(update => update.SetProperty(row => row.SupersededAtUtcTicks, Now.UtcTicks));
+            Assert.True(await pins.PinLockedAndAdmitAsync([Covered("covered-pinned")], covered.Identity.DefinitionId, SlotName,
+                coveredSource.SourceReferenceId, (_, _) => true, (transaction, token) => WriteAsync(transaction, "covered-pinned", true, token),
+                null, CancellationToken.None, CancellationToken.None));
+            await AssertLandedAsync(pinned: 6, written: 7);
 
             RuntimeKernelExecutablePin Pin(string actor) => new(tenant, tenant.Value, actor, root.Identity, "issuance-" + actor);
 

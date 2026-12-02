@@ -435,8 +435,12 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(canonical.Identity.ArtifactId, await BirthExecutableAsync(completed));
             using var flow = await ExecuteAsync(flowchart.Identity.ArtifactId, new { inputs = new { message = "flowchart-input" } }, tenant: "default");
             await VerifyAsync(flow, flowchart, flowchart.Identity, "default", "flowchart-input");
-            Assert.Equal(new[] { canonical.Identity.ArtifactId, flowchart.Identity.ArtifactId }.Order(StringComparer.Ordinal),
-                (await pins.ListPinnedExecutableArtifactIdsAsync(token)).Order(StringComparer.Ordinal));
+            // The activations' open protection rows cover both published starts (#6350): neither writes a pin, and the
+            // rows keep both executables rooted.
+            Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync(token));
+            var rooted = await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token);
+            Assert.Contains(canonical.Identity.ArtifactId, rooted);
+            Assert.Contains(flowchart.Identity.ArtifactId, rooted);
             await VerifyIdempotencyKeyAsync();
 
             var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();

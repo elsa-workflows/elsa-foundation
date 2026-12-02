@@ -46,8 +46,18 @@ internal sealed partial class PostgresRootAdmission
         var offer = RootPreparedStarts.Offer(stage, spec, issuer.Key);
         var window = (long)ReceiptWindow(deduplicationWindow, null).TotalMilliseconds;
         string? winner = null;
-        var accepted = await protectAndCommit(offer, WriteCreatorAsync, token, caller);
-        if (accepted)
+        bool accepted;
+        try { accepted = await protectAndCommit(offer, WriteCreatorAsync, token, caller); }
+        catch (TimeoutException)
+        {
+            // The protector could not tell whether an attempt committed. A published start whose activation
+            // protects its executable leaves no pin to read back (#6350); the receipt is the readback: this
+            // attempt's own reference names an actor no other attempt can create.
+            if (await ReadReceiptAsync(liveOnly: false, caller) != reference) throw;
+            accepted = true;
+        }
+        // A retry whose earlier attempt committed finds its own receipt.
+        if (accepted || winner == reference)
         {
             attempt?.Committed();
             // After the commit: the creator is a row another transaction wrote into the owner's inbox.
@@ -58,13 +68,16 @@ internal sealed partial class PostgresRootAdmission
         if (await ReadDuplicateAsync() is { } duplicateAfterProtection) return duplicateAfterProtection;
         throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
 
-        async Task<Contract.Admission?> ReadDuplicateAsync()
+        async Task<Contract.Admission?> ReadDuplicateAsync() =>
+            await ReadReceiptAsync(liveOnly: true, token) is { } existing ? new(Contract.AdmissionOutcome.Duplicate, new(existing)) : null;
+
+        // The readback of an unknown outcome uses the caller's token: the attempt's budget has run out by then.
+        async Task<string?> ReadReceiptAsync(bool liveOnly, CancellationToken ct)
         {
             await using var db = create();
-            await using var read = await db.Database.BeginTransactionAsync(token);
-            var current = await PinRootNamespaceAsync(db, loadIssuer: false, token);
-            var existing = await ReadStartReceiptAsync(db, current, tenant, digest, liveOnly: true, token);
-            return existing is null ? null : new(Contract.AdmissionOutcome.Duplicate, new(existing));
+            await using var read = await db.Database.BeginTransactionAsync(ct);
+            var current = await PinRootNamespaceAsync(db, loadIssuer: false, ct);
+            return await ReadStartReceiptAsync(db, current, tenant, digest, liveOnly, ct);
         }
 
         async ValueTask<bool> WriteCreatorAsync(DbTransaction transaction, CancellationToken ct)
