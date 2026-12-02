@@ -1448,7 +1448,10 @@ public sealed class Elsa3ExpressionRewriter(
         /// </summary>
         public string? IndirectVariableAccess { get; private set; }
 
-        /// <summary>Every identifier the script uses as a value or a callee, by its name with escapes resolved (#6418).</summary>
+        /// <summary>
+        /// Every identifier the script uses as a value or a callee and does not declare itself, by its name with escapes
+        /// resolved (#6418).
+        /// </summary>
         public HashSet<string> ValueIdentifiers { get; } = new(StringComparer.Ordinal);
 
         private void RecordOutcomeSetter(CallExpression call, string name)
@@ -2052,10 +2055,13 @@ public sealed class Elsa3ExpressionRewriter(
                     break;
                 // The callee of a call the analysis converts itself (a built-in, say) is not visited as a node of its own.
                 case CallExpression { Callee: Identifier callee }:
-                    ValueIdentifiers.Add(callee.Name);
+                    if (!IsDeclared(callee.Name))
+                        ValueIdentifiers.Add(callee.Name);
                     break;
                 case Identifier identifier when IsValueReference(identifier, parent):
-                    ValueIdentifiers.Add(identifier.Name);
+                    // A name the script declares itself is its own, as in Elsa 3, where it shadowed the global too.
+                    if (!IsDeclared(identifier.Name))
+                        ValueIdentifiers.Add(identifier.Name);
                     var indirect = identifier.Name switch
                     {
                         "globalThis" or "Function" or "eval" or "Reflect" => true,
@@ -4694,7 +4700,7 @@ public sealed class Elsa3ExpressionRewriteResult
     /// </summary>
     internal string? IndirectVariableAccess { get; private init; }
 
-    /// <summary>Every identifier the Elsa 3 script uses as a value or a callee (#6418).</summary>
+    /// <summary>Every identifier the Elsa 3 script uses as a value or a callee and does not declare itself (#6418).</summary>
     internal IReadOnlySet<string> ValueIdentifiers { get; private init; } = new HashSet<string>(StringComparer.Ordinal);
 
     internal Elsa3ExpressionRewriteResult WithConversionNotes(

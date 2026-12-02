@@ -187,6 +187,30 @@ public sealed class Elsa3HttpResultCaptureTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
     }
 
+    [Theory]
+    [InlineData("return [1].map(function (getAcmeResponse) { return getAcmeResponse + 1; })[0];")]
+    [InlineData("function getAcmeResponse() { return 1; } return getAcmeResponse();")]
+    [InlineData("const getAcmeResponse = () => 1; return getAcmeResponse();")]
+    public async Task A_name_the_script_declares_itself_is_no_use(string body)
+    {
+        var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal(body)));
+
+        var result = await ConvertAsync(Sequence("root", Call(), script), Response);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+    }
+
+    [Fact]
+    public async Task A_Set_Variable_into_the_variable_nothing_reads_converts()
+    {
+        var set = Activity("set", "Elsa.SetVariable", ("variable", JsonSerializer.SerializeToElement(new { id = Response.Id, name = Response.Name, typeName = "Object" })),
+            ("value", Literal("acme", "Object")));
+
+        var result = await ConvertAsync(Sequence("root", Call(), set), Response);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+    }
+
     [Fact]
     public async Task A_comment_that_names_the_accessor_is_no_use()
     {
