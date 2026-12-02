@@ -56,6 +56,8 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     value: WorkflowPublicationStatus;
   }>({ context, definitionId, value: { status: "loading" } });
   const publicationRequestGeneration = useRef(0);
+  const publicationAuthority = useRef({ context, definitionId });
+  publicationAuthority.current = { context, definitionId };
 
   const reloadExpressionDescriptors = useCallback(async () => {
     const generation = ++expressionRequestGeneration.current;
@@ -103,9 +105,14 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
   }, []);
 
   const reloadPublicationStatus = useCallback(async () => {
+    const ownsRequest = () => publicationAuthority.current.context === context
+      && publicationAuthority.current.definitionId === definitionId;
+    if (!ownsRequest()) return;
     const generation = ++publicationRequestGeneration.current;
     const update = (value: WorkflowPublicationStatus) => {
-      if (generation === publicationRequestGeneration.current) setPublicationState({ context, definitionId, value });
+      if (ownsRequest() && generation === publicationRequestGeneration.current) {
+        setPublicationState({ context, definitionId, value });
+      }
     };
     update({ status: "loading" });
 
@@ -209,6 +216,7 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     setDetails,
     refreshCatalog,
     publicationStatus: publicationStateMatchesAuthority ? publicationState.value : { status: "loading" as const },
+    reloadPublicationStatus,
     catalog,
     paletteCatalog,
     recommendedDefinitions,

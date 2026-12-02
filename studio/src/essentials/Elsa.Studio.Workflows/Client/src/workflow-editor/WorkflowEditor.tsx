@@ -325,6 +325,7 @@ export function WorkflowEditor({
     setDetails,
     refreshCatalog,
     publicationStatus,
+    reloadPublicationStatus,
     catalog,
     paletteCatalog: availablePaletteCatalog,
     recommendedDefinitions,
@@ -1492,6 +1493,7 @@ export function WorkflowEditor({
           runInputEditors={runInputEditors}
           definitionId={details.definition.id}
           publishedArtifactId={publishedArtifactId}
+          onPublicationChanged={reloadPublicationStatus}
         />
       )
     },
