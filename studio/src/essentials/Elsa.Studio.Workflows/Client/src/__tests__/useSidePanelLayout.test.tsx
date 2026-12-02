@@ -334,8 +334,27 @@ describe("adaptive workflow side-panel layout", () => {
     flushSync(() => layout.toggleSidePanelCollapsed("palette"));
     expect(layout.paletteExpanded).toBe(true);
     expect(layout.inspectorExpanded).toBe(false);
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteCollapsed).toBe(true);
+    expect(layout.inspectorExpanded).toBe(true);
     expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("false");
     expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("true");
+  });
+
+  it.each([false, true])("keeps a phone-opened 768px inspector open while the palette is toggled beside it (palette saved collapsed: %s)", async paletteSavedCollapsed => {
+    window.localStorage.setItem(workflowPaletteCollapsedStorageKey, String(paletteSavedCollapsed));
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(768));
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect(layout.inspectorExpanded).toBe(true);
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteExpanded).toBe(paletteSavedCollapsed);
+    expect(layout.inspectorExpanded).toBe(true);
+    expect([layout.paletteWidth, layout.inspectorWidth]).toEqual(paletteSavedCollapsed ? [207, 281] : [42, 320]);
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
   });
 
   it("keeps canvas priority without a palette and restores an explicitly opened inspector", async () => {
@@ -415,7 +434,8 @@ describe("adaptive workflow side-panel layout", () => {
       paletteCollapsed: false,
       inspectorCollapsed: false,
       maximizedSidePanel: null,
-      responsiveExpandedSide: "inspector"
+      responsiveExpandedSide: "inspector",
+      inspectorRequested: true
     });
 
     const compact = resolve(500);
