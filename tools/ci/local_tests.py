@@ -127,8 +127,10 @@ class Selection:
     untiered: list[str] = field(default_factory=list)   # affected test projects the manifest does not name
 
 
-def select(decision: affected_tests.Decision, manifest: dict, tier: str, containers: bool) -> Selection:
-    """Split the affected test projects by tier. `tier` is "pr" or "full"; `containers` says a runtime is reachable."""
+def select(decision: affected_tests.Decision, manifest: dict, tier: str, containers: bool,
+           solution: set[str] | None = None) -> Selection:
+    """Split the affected test projects by tier. `tier` is "pr" or "full"; `containers` says a runtime is reachable.
+    `solution` holds the server solution's projects: only those must be in the manifest (Studio has its own solution)."""
     selection = Selection(decision.everything, decision.reason)
     suites: dict[str, list[dict]] = {}
     for suite in manifest.get("containerSuites", []):
@@ -157,8 +159,22 @@ def select(decision: affected_tests.Decision, manifest: dict, tier: str, contain
             selection.run.append({"project": project, "tier": entry["tier"], "suite": "", "env": {}})
     if not decision.everything:
         selection.untiered = sorted(project for project in decision.affected
-                                    if "/tests/" in f"/{project}" and project.endswith("Tests.csproj") and project not in named)
+                                    if "/tests/" in f"/{project}" and project.endswith("Tests.csproj") and project not in named
+                                    and (solution is None or project in solution))
     return selection
+
+
+def narrow(selection: Selection, only: list[str] | None) -> None:
+    """Keep the runs whose name holds one of the `--only` texts; the rest move to the skipped list, so they stay visible."""
+    if not only:
+        return
+    kept = []
+    for run in selection.run:
+        if any(text.lower() in _name(run).lower() for text in only):
+            kept.append(run)
+        else:
+            selection.skipped.append({**run, "why": "left out by --only; affected, and not run here"})
+    selection.run = kept
 
 
 def project_minutes(manifest: dict, project: str) -> float:
@@ -662,13 +678,15 @@ def run(args: argparse.Namespace) -> int:
         return 0
     graph = affected_tests.build_graph(affected_tests.Tree.worktree(include_untracked=True))
     decision = affected_tests.decide(paths, graph)
-    selection = select(decision, manifest, args.tier, containers=args.tier == "full" and container_runtime())
+    selection = select(decision, manifest, args.tier, containers=args.tier == "full" and container_runtime(),
+                       solution=graph.solution)
     packages = studio_packages(affected_tests.Tree.worktree(include_untracked=True))
     studio, studio_reason = studio_selection(paths, packages)
     studio_root = next((package["root"] for package in packages.values()), "studio")
     for directory in studio:
         selection.run.append({"project": directory, "tier": "studio", "suite": "", "env": {},
                               "package": packages[directory]["name"]})
+    narrow(selection, args.only)
     print(selection_markdown(base, merge_base, paths, selection), flush=True)
     if studio:
         print(f"- Studio: {studio_reason}.", flush=True)
@@ -827,6 +845,13 @@ def self_test() -> int:
     check("documentation only selects nothing", not nothing.run and not nothing.skipped)
     check("a project timeout overrides the default", project_minutes(manifest, "tests/B/B.Tests.csproj") == 45
           and project_minutes(manifest, "tests/A/A.Tests.csproj") == 15 and project_minutes({}, "x") == DEFAULT_PROJECT_MINUTES)
+    check("a test project outside the server solution needs no tier",
+          select(decision, manifest, "pr", False, solution={"tests/A/A.Tests.csproj"}).untiered == [])
+    narrowed = select(affected_tests.Decision(True, "everything"), manifest, "pr", containers=False)
+    narrow(narrowed, ["d.tests"])
+    check("--only keeps the matching runs and lists the others as affected and not run",
+          [r["project"] for r in narrowed.run] == ["tests/D/D.Tests.csproj"]
+          and any(s["project"] == "tests/A/A.Tests.csproj" and "--only" in s["why"] for s in narrowed.skipped))
     text = selection_markdown("origin/main", "0123456789abcdef", ["a", "b"], select(decision, manifest, "pr", False))
     check("the selection names what runs, what is skipped and why",
           "`A.Tests` (pr)" in text and "`B.Tests`: integration tier; run with --tier full" in text and "2 changed path(s)" in text)
@@ -1025,6 +1050,9 @@ def main() -> int:
     parser.add_argument("--base", help="the branch this work merges into (default: the open PR's base, else origin/main)")
     parser.add_argument("--tier", choices=["pr", "full"], default="pr")
     parser.add_argument("--all", action="store_true", help="confirm a full run when the changes select everything")
+    parser.add_argument("--only", action="append", metavar="TEXT",
+                        help="run only the selected projects whose name contains TEXT (repeatable); the others are "
+                             "listed as affected and not run")
     parser.add_argument("--select-only", action="store_true", help="print the selection and stop")
     parser.add_argument("--update-locks", action="store_true", help="regenerate the lock files a locked restore names as stale")
     parser.add_argument("--configuration", default="Debug")

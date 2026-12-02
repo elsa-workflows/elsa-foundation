@@ -14,6 +14,7 @@ python tools/ci/local_tests.py --self-test
 | `--tier full` | Also run the affected integration-tier projects. Container suites run only when `docker info` succeeds. |
 | `--all` | Confirm a full run when the selection is "everything". Without it the command stops with exit code 2. |
 | `--select-only` | Print the selection and stop. Builds and runs nothing. |
+| `--only <text>` | Run only the selected projects whose name contains the text (repeatable). The others are listed as affected and not run. |
 | `--update-locks` | Regenerate the lock files a locked restore names as stale, then stop. |
 | `--summary <file>` | Also write the Markdown summary to a file. |
 | `--out <dir>` | Results directory. Default `artifacts/local-tests/<UTC timestamp>`. |
