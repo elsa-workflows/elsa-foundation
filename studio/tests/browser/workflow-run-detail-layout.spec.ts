@@ -120,6 +120,14 @@ for (const width of [390, 1440]) {
     if (await expandPanel.count()) await expandPanel.click();
     await expect(details.getByRole("tab", { name: "Identity", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(details.getByRole("button", { name: "Copy Executable ID", exact: true })).toBeVisible();
+    if (width <= 768) {
+      // #4695: the open inspector is a sheet over the whole workbench, with no empty canvas row above it.
+      await expect(canvas).toBeHidden();
+      await expect.poll(async () => {
+        const [sheet, frame] = [(await details.boundingBox())!, (await workbench.boundingBox())!];
+        return Math.round(sheet.y - frame.y) <= 2 && sheet.height >= frame.height - 4;
+      }).toBe(true);
+    }
     const provenance = details.locator(".wf-executable-layout-provenance");
     await expect(provenance).toHaveText("No source reference; automatic layout");
     await expect(provenance).toHaveCSS("white-space", "normal");

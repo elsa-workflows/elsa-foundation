@@ -146,26 +146,26 @@ html:not([data-workspace-style]) .wf-page--executable-inspector > .wf-executable
 }
 
 @media (max-width: 800px) {
-  .wf-executable-workbench:not(.inspector-maximized) {
+  .wf-executable-workbench:not(.inspector-maximized):not(.inspector-sheet) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(24rem, 1fr) auto;
     gap: var(--studio-space-2, .5rem);
     overflow-y: auto;
   }
 
-  .wf-executable-workbench:not(.inspector-maximized) > .wf-executable-canvas {
+  .wf-executable-workbench:not(.inspector-maximized):not(.inspector-sheet) > .wf-executable-canvas {
     grid-column: 1;
     grid-row: 1;
   }
 
-  .wf-executable-workbench:not(.inspector-maximized) > .wf-instance-inspector {
+  .wf-executable-workbench:not(.inspector-maximized):not(.inspector-sheet) > .wf-instance-inspector {
     grid-column: 1;
     grid-row: 2;
     max-height: 18rem;
   }
 
-  .wf-executable-workbench:not(.inspector-maximized) > .wf-side-resize-handle,
-  .wf-executable-workbench:not(.inspector-maximized) > .wf-side-resize-spacer {
+  .wf-executable-workbench:not(.inspector-maximized):not(.inspector-sheet) > .wf-side-resize-handle,
+  .wf-executable-workbench:not(.inspector-maximized):not(.inspector-sheet) > .wf-side-resize-spacer {
     display: none;
   }
 
