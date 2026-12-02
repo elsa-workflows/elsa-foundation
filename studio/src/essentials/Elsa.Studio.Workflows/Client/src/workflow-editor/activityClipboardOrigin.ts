@@ -9,8 +9,9 @@ export { currentActivityClipboardTabId };
 // happened. Every tab of the browser shares the record, so it also reaches tabs opened after the copy, and it counts
 // until a newer copy replaces it: its message stays true however old it is, and an expiry would bring the silent paste
 // back. The latest copy wins: an editor whose own copy is older than the record does not paste it (#6404). The tab ID
-// and its claim live in activityClipboardTab.ts. Like Studio's other stored records, it belongs to one backend and one signed-in principal, so another user never
-// reads it, and the end of a session removes every record once the editor's code has loaded in that page.
+// and its claim live in activityClipboardTab.ts. Like Studio's other stored records, the record belongs to one backend
+// and one signed-in principal, so another user never reads it, and the end of a session removes every record once the
+// editor's code has loaded in that page.
 
 /** The backend and principal a record belongs to. */
 export interface ActivityClipboardScope {

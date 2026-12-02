@@ -95,12 +95,12 @@ const manifest = JSON.parse(await readFile(resolve(outputRoot, ".vite/manifest.j
 // The Saved views breadcrumb adds 0.09 kB to its authenticated closure; retain the usual ~2 kB margin.
 // The activity clipboard's tab-ID claim (#6404) starts with the module so that any Studio page, not only one with the
 // editor open, answers a duplicated browser tab: about 1.2 kB on the entry, which moved the Definitions landing path
-// from 415.04 to 416.24 kB (local build). Raise that budget to 417.5 kB for a ~1.3 kB margin; the entry stays under its
-// budget.
+// from 415.04 to 416.24 kB (local build). Raise that budget to 418.25 kB for the usual ~2 kB margin. The entry and the
+// Activity upgrades path (364.44 kB against 379 kB) stay under their budgets.
 const budgets = {
   entryJavaScript: 127_500,
   stylesheet: 185_000,
-  definitionsLandingTotal: 417_500,
+  definitionsLandingTotal: 418_250,
   upgradeLandingTotal: 379_000,
   individualChunk: 500_000
 };

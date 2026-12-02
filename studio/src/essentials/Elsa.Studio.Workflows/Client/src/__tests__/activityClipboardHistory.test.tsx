@@ -282,6 +282,12 @@ describe("actual resource-local clipboard and history", () => {
     localStorage.setItem(activityCopyOriginKey(), JSON.stringify({ resourceKind: "workflow", definitionId: "definition-b", count: 2, tabId: "another-tab", copyId: "newest" }));
     expect(clipboard.paste()).toBe(false);
     expect(status).toBe("Can't paste activities from another workflow yet.");
+    // A newer copy of this workflow in this tab, from another editor, wins as well.
+    localStorage.setItem(activityCopyOriginKey(), JSON.stringify({ resourceKind: "workflow", definitionId: "definition-a", count: 1,
+      tabId: originModule.currentActivityClipboardTabId(), copyId: "newer-here" }));
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("Can't paste an older copy. Copy the activities again.");
+    expect(editCount).toBe(0);
     // Copying here again makes this editor's copy the latest.
     expect(clipboard.copy()).toBe(true);
     expect(clipboard.paste()).toBe(true);

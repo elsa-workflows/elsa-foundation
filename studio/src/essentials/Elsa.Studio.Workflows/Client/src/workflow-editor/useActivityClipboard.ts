@@ -135,6 +135,10 @@ export function useActivityClipboard({
       const refusal = origin ? refusedPasteStatus(origin, definitionId, resourceKind) : null;
       if (refusal) { setStatus(refusal); return false; }
       if (!snapshot) return false;
+      // The newer copy is of this workflow in this tab, made by another editor, or by a duplicate of this tab before it
+      // took its own ID.
+      setStatus(snapshot.activities.length === 1 ? "Can't paste an older copy. Copy the activity again." : "Can't paste an older copy. Copy the activities again.");
+      return false;
     }
     return applySnapshot(
       snapshot,
