@@ -1796,7 +1796,7 @@ public sealed class Elsa3ExpressionRewriter(
 
         /// <summary>
         /// Where Elsa 3 turned the Guid into its text at once: an operand of <c>+</c>, the value of <c>+=</c>, a template
-        /// literal's expression (not of a tagged template), the argument of <c>String(…)</c>, or the result (a top-level expression statement or
+        /// literal's expression (not of a tagged template), or the result (a top-level expression statement or
         /// return), which leaves the script as JSON text.
         /// </summary>
         private bool IsGuidTextPosition(CallExpression call)
@@ -1808,9 +1808,8 @@ public sealed class Elsa3ExpressionRewriter(
                 AssignmentExpression { Operator: Operator.AdditionAssignment } assignment => ReferenceEquals(assignment.Right, call),
                 // A tagged template hands its values to the tag function as they are.
                 TemplateLiteral => _syntaxParents.Count < 3 || _syntaxParents[^3] is not TaggedTemplateExpression,
-                CallExpression { Callee: Identifier { Name: "String" }, Arguments.Count: 1 } toText =>
-                    ReferenceEquals(toText.Arguments[0], call) && !IsDeclared("String"),
-                ExpressionStatement or ReturnStatement => _functions.Count == 0,
+                // Arrow functions are not in _functions, so the enclosing nodes themselves are checked.
+                ExpressionStatement or ReturnStatement => !_syntaxParents.Any(enclosing => enclosing is IFunction or ClassBody or StaticBlock),
                 _ => false,
             };
         }

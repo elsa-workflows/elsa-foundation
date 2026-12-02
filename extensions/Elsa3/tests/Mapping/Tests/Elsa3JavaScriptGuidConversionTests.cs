@@ -29,7 +29,6 @@ public sealed class Elsa3JavaScriptGuidConversionTests
     [InlineData("Guid.NewGuid().ToString(\"N\")", "newGuidString().replaceAll('-', '')")]
     [InlineData("Guid.newGuid().toString('n')", "newGuidString().replaceAll('-', '')")]
     [InlineData("`id-${Guid.NewGuid()}`", "`id-${newGuid()}`")]
-    [InlineData("String(Guid.NewGuid())", "String(newGuid())")]
     [InlineData("(function () { var s = 'id-'; s += Guid.NewGuid(); return s; })()", "s += newGuid()")]
     [InlineData("var id = Guid.NewGuid().ToString('N'); id.length", "var id = newGuidString().replaceAll('-', '')")]
     [InlineData("(function () { var g = Guid.NewGuid().toString(); return g.toUpperCase(); })()", "var g = newGuidString()")]
@@ -76,6 +75,9 @@ public sealed class Elsa3JavaScriptGuidConversionTests
     [InlineData("({ id: Guid.NewGuid() })")]
     [InlineData("Guid.NewGuid() === 'x'")]
     [InlineData("(function () { return Guid.NewGuid(); })()")]
+    [InlineData("(() => { return Guid.NewGuid(); })().toString('N')")]
+    [InlineData("const f = () => { return Guid.NewGuid(); }; f().toString('N')")]
+    [InlineData("String(Guid.NewGuid())")]
     [InlineData("(function () { function tag(s, g) { return g.toString('N'); } return tag`${Guid.NewGuid()}`; })()")]
     [InlineData("(function () { function tag(s, g) { return g.toString('N'); } return tag`x${Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF')}`; })()")]
     public async Task A_guid_kept_as_a_value_is_refused(string expression)
