@@ -28,6 +28,8 @@ public static class ReusableActivityImportCommitRules
                 throw new ArgumentException("Imported activity definition/version/authoring identities do not align.", nameof(mutation));
             if (string.IsNullOrWhiteSpace(activity.Version.SourceVersionId))
                 throw new ArgumentException("Imported activity versions must identify their Elsa 3 source version.", nameof(mutation));
+            if (!mutation.SourceVersionIds.Contains(activity.Version.SourceVersionId, StringComparer.Ordinal))
+                throw new ArgumentException("Imported activity source identity is not part of the selected source versions.", nameof(mutation));
             if (activity.AuthoringState.HeadVersionId is not null)
                 throw new ArgumentException("An imported activity definition gets its head from the publish phase, never from the commit.", nameof(mutation));
         }
@@ -47,10 +49,6 @@ public static class ReusableActivityImportCommitRules
     public static IReadOnlyList<ReusableActivityImportDefinitionBinding> DefinitionBindings(ReusableActivityImportMutation mutation)
     {
         ArgumentNullException.ThrowIfNull(mutation);
-        var sourceDefinitionsByVersion = mutation.Workflows.ToDictionary(
-            x => x.SourceVersionId,
-            x => x.SourceDefinitionId,
-            StringComparer.Ordinal);
         return mutation.Workflows.Select(workflow => new ReusableActivityImportDefinitionBinding(
                 ReusableActivityImportIdentity.DefinitionBinding(WorkflowDefinitionKind, workflow.Definition.Id),
                 WorkflowDefinitionKind,
@@ -59,21 +57,14 @@ public static class ReusableActivityImportCommitRules
                 workflow.SourceDefinitionId,
                 workflow.Definition.TenantId,
                 workflow.Definition.CreatedAt))
-            .Concat(mutation.Activities.Select(activity =>
-            {
-                if (!sourceDefinitionsByVersion.TryGetValue(activity.Version.SourceVersionId, out var sourceDefinitionId))
-                    throw new ArgumentException(
-                        $"Imported activity source version '{activity.Version.SourceVersionId}' has no matching workflow lineage.",
-                        nameof(mutation));
-                return new ReusableActivityImportDefinitionBinding(
-                    ReusableActivityImportIdentity.DefinitionBinding(ActivityDefinitionKind, activity.Definition.Id),
-                    ActivityDefinitionKind,
-                    activity.Definition.Id,
-                    Elsa3WorkflowDefinitionSourceKind,
-                    sourceDefinitionId,
-                    activity.Definition.TenantId,
-                    activity.Definition.CreatedAt);
-            }))
+            .Concat(mutation.Activities.Select(activity => new ReusableActivityImportDefinitionBinding(
+                ReusableActivityImportIdentity.DefinitionBinding(ActivityDefinitionKind, activity.Definition.Id),
+                ActivityDefinitionKind,
+                activity.Definition.Id,
+                Elsa3WorkflowDefinitionSourceKind,
+                activity.SourceDefinitionId,
+                activity.Definition.TenantId,
+                activity.Definition.CreatedAt)))
             .ToArray();
     }
 
@@ -92,15 +83,18 @@ public static class ReusableActivityImportCommitRules
         var idempotencyKey = mutation.IdempotencyKey ?? throw new ArgumentException("Only a keyed mutation has a receipt.", nameof(mutation));
         var sources = mutation.SourceVersionIds.Order(StringComparer.Ordinal).Select(sourceVersionId =>
         {
-            var workflow = mutation.Workflows.Single(x => StringComparer.Ordinal.Equals(x.SourceVersionId, sourceVersionId));
+            // A reusable imports as its activity only; any other source version as its workflow only.
+            var workflow = mutation.Workflows.SingleOrDefault(x => StringComparer.Ordinal.Equals(x.SourceVersionId, sourceVersionId));
             var activity = mutation.Activities.SingleOrDefault(x => StringComparer.Ordinal.Equals(x.Version.SourceVersionId, sourceVersionId));
+            var sourceDefinitionId = workflow?.SourceDefinitionId ?? activity?.SourceDefinitionId
+                ?? throw new ArgumentException($"Selected source version '{sourceVersionId}' imports neither a workflow nor an activity.", nameof(mutation));
             return new ReusableActivityImportSourceReceipt(
-                workflow.SourceDefinitionId,
+                sourceDefinitionId,
                 sourceVersionId,
-                workflow.Definition.Id,
-                workflow.Version.Id,
-                Disposition(WorkflowVersionKind, workflow.Version.Id),
-                $"/design/workflows/definitions/{Uri.EscapeDataString(workflow.Definition.Id)}/versions/{Uri.EscapeDataString(workflow.Version.Id)}",
+                workflow?.Definition.Id,
+                workflow?.Version.Id,
+                workflow is null ? null : Disposition(WorkflowVersionKind, workflow.Version.Id),
+                workflow is null ? null : $"/design/workflows/definitions/{Uri.EscapeDataString(workflow.Definition.Id)}/versions/{Uri.EscapeDataString(workflow.Version.Id)}",
                 activity?.Definition.Id,
                 activity?.Version.Id,
                 activity is null ? null : Disposition(ActivityDefinitionKind, activity.Definition.Id),

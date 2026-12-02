@@ -102,7 +102,7 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
 
 - **Kind:** replaceable pure analysis strategy.
 - **Default implementation:** `ReusableActivityCollectionAnalyzer`.
-- **Output:** deterministic identities, exact rewrites, direct-start wrapper facts, missing/unsupported diagnostics, and complete cycle paths.
+- **Output:** deterministic identities, exact rewrites, start-trigger facts, dispatch-to-activity refusals, missing/unsupported diagnostics, and complete cycle paths.
 - **Uses:** `IReusableActivityTriggerClassifier` when registered.
 
 ## Authorized HTTP contract

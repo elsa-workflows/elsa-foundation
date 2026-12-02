@@ -645,7 +645,6 @@ export function Elsa3ReusableImportPage({
             <div><dt>Exact source versions</dt><dd>{summary.exactSourceVersions}</dd></div>
             <div><dt>Activity Definitions</dt><dd>{summary.activityDefinitions}</dd></div>
             <div><dt>Activity Definition versions</dt><dd>{summary.activityDefinitionVersions}</dd></div>
-            <div><dt>Wrapper Workflows</dt><dd>{summary.wrapperWorkflows}</dd></div>
             <div><dt>Ordinary Workflows</dt><dd>{summary.ordinaryWorkflows}</dd></div>
             <div><dt>Exact reusable rewrites</dt><dd>{summary.rewrites}</dd></div>
           </dl>
@@ -705,7 +704,7 @@ function SourceVersionRow({
         />
         <span>
           <strong>Source version {item.sourceVersion}</strong>
-          <small>{item.isReusable ? "Reusable source → Activity Definition + wrapper Workflow" : "Ordinary consuming Workflow"}</small>
+          <small>{item.isReusable ? "Reusable source → Activity Definition" : "Ordinary consuming Workflow"}</small>
         </span>
       </label>
       <div className="elsa3-import-row-facts">
@@ -742,8 +741,8 @@ function SourceVersionRow({
       <TechnicalDetails label="Deterministic technical IDs">
         <dl className="elsa3-import-technical-ids">
           <dt>Source version ID</dt><dd><code>{item.sourceVersionId}</code></dd>
-          <dt>Workflow definition ID</dt><dd><code>{item.workflowDefinitionId}</code></dd>
-          <dt>Workflow version ID</dt><dd><code>{item.workflowVersionId}</code></dd>
+          {item.workflowDefinitionId ? <><dt>Workflow definition ID</dt><dd><code>{item.workflowDefinitionId}</code></dd></> : null}
+          {item.workflowVersionId ? <><dt>Workflow version ID</dt><dd><code>{item.workflowVersionId}</code></dd></> : null}
           {item.activityDefinitionId ? <><dt>Activity Definition ID</dt><dd><code>{item.activityDefinitionId}</code></dd></> : null}
           {item.activityDefinitionVersionId ? <><dt>Activity Definition version ID</dt><dd><code>{item.activityDefinitionVersionId}</code></dd></> : null}
           <dt>Source fingerprint</dt><dd><code>{item.sourceFingerprint}</code></dd>
@@ -829,16 +828,18 @@ function ImportReceipt({
             <article key={source.sourceVersionId} className="elsa3-import-row">
               <header className="elsa3-import-split">
                 <strong>{source.sourceDefinitionId} · {source.sourceVersionId}</strong>
-                <span>{importResourceDisposition(source.workflowDisposition)}</span>
+                <span>{importResourceDisposition(source.workflowDisposition ?? source.activityVersionDisposition)}</span>
               </header>
               {publication ? <PublicationState publication={publication} /> : null}
               <div className="elsa3-import-actions">
-                <StudioButton
-                  type="button"
-                  onClick={() => navigate(`/workflows/definitions?definition=${encodeURIComponent(source.workflowDefinitionId)}&version=${encodeURIComponent(source.workflowVersionId)}`)}
-                >
-                  <Network size={14} /> Open {source.activityDefinitionId ? "wrapper " : ""}Workflow
-                </StudioButton>
+                {source.workflowDefinitionId && source.workflowVersionId ? (
+                  <StudioButton
+                    type="button"
+                    onClick={() => navigate(`/workflows/definitions?definition=${encodeURIComponent(source.workflowDefinitionId!)}&version=${encodeURIComponent(source.workflowVersionId!)}`)}
+                  >
+                    <Network size={14} /> Open Workflow
+                  </StudioButton>
+                ) : null}
                 {source.activityDefinitionId && source.activityDefinitionVersionId ? (
                   <StudioButton
                     type="button"
@@ -849,16 +850,18 @@ function ImportReceipt({
                 ) : null}
               </div>
               <small>
-                Workflow: {importResourceDisposition(source.workflowDisposition)}
+                {source.workflowDisposition !== null && source.workflowDisposition !== undefined
+                  ? `Workflow: ${importResourceDisposition(source.workflowDisposition)}`
+                  : ""}
                 {source.activityDefinitionDisposition !== null && source.activityDefinitionDisposition !== undefined
-                  ? ` · Activity Definition: ${importResourceDisposition(source.activityDefinitionDisposition)}`
+                  ? `${source.workflowDisposition !== null && source.workflowDisposition !== undefined ? " · " : ""}Activity Definition: ${importResourceDisposition(source.activityDefinitionDisposition)}`
                   : ""}
                 {source.activityVersionDisposition !== null && source.activityVersionDisposition !== undefined
                   ? ` · Activity Definition version: ${importResourceDisposition(source.activityVersionDisposition)}`
                   : ""}
                 <br />
-                Workflow navigation identity: {source.workflowNavigationIdentity}
-                {source.activityVersionNavigationIdentity ? ` · Activity version navigation identity: ${source.activityVersionNavigationIdentity}` : ""}
+                {source.workflowNavigationIdentity ? `Workflow navigation identity: ${source.workflowNavigationIdentity}` : ""}
+                {source.activityVersionNavigationIdentity ? `${source.workflowNavigationIdentity ? " · " : ""}Activity version navigation identity: ${source.activityVersionNavigationIdentity}` : ""}
               </small>
             </article>
           );

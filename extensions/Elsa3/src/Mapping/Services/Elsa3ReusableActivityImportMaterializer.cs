@@ -19,8 +19,8 @@ using Elsa3.Models;
 namespace Elsa3.Mapping.Services;
 
 /// <summary>
-/// Turns a reviewed Elsa 3 collection plan into Elsa 4 Design documents. Reusable workflow behavior
-/// becomes graph provider source; the original workflow identity becomes a thin direct-start wrapper.
+/// Turns a reviewed Elsa 3 collection plan into Elsa 4 Design documents. A reusable workflow becomes graph provider
+/// source only: no workflow is built for it (running an activity directly is #6325).
 /// Exact reusable references are rewritten to the deterministic activity-version identities from the plan.
 /// </summary>
 public sealed class Elsa3ReusableActivityImportMaterializer(
@@ -155,6 +155,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         }
     }
 
+    /// <summary>The versions a dispatch can start: every version that is not usable as an activity.</summary>
+    private static IEnumerable<Elsa3WorkflowDefinition> DispatchTargets(IEnumerable<Elsa3WorkflowDefinition> sources) =>
+        sources.Where(source => source.Options?.UsableAsActivity != true);
+
     private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
     /// <summary>Structure kinds that complete only with Done or Break, so a wrapping Sequence's Done is theirs.</summary>
@@ -209,8 +213,9 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         var convertedById = new Dictionary<string, Elsa3ConvertedDefinition>(StringComparer.Ordinal);
 
         // A dispatch pins the target's newest published version, and this import publishes the newest selected version of
-        // each workflow, so that is the one a literal input map must fit (#5808).
-        var dispatchTargetInputs = sourceById.Values
+        // each workflow, so that is the one a literal input map must fit (#5808). A reusable has no workflow to dispatch
+        // (#6325), so its versions are never a target.
+        var dispatchTargetInputs = DispatchTargets(sourceById.Values)
             .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
             .ToDictionary(
                 x => x.Key,
@@ -239,17 +244,15 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
 
             warnings.AddRange(conversion.Diagnostics.Where(diagnostic => !diagnostic.IsError));
             var converted = conversion.Value!;
-            var mappedState = converted.State;
             if (item.IsReusable)
             {
                 convertedById[item.SourceVersionId] = converted;
                 var lineage = canonicalByDefinition[source.DefinitionId];
                 activities.Add(BuildActivity(item, source, lineage, await WithInitialOutputsAsync(item, converted, cancellationToken)));
-                workflows.Add(BuildWorkflow(item, source, lineage, await BuildWrapperStateAsync(item, mappedState, cancellationToken)));
             }
             else
             {
-                workflows.Add(BuildWorkflow(item, source, canonicalByDefinition[source.DefinitionId], mappedState));
+                workflows.Add(BuildWorkflow(item, source, canonicalByDefinition[source.DefinitionId], converted.State));
             }
         }
 
@@ -309,7 +312,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             .Concat(involved.Where(x => unorderedIds.Contains(x.SourceVersionId)).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal))
             .Concat(involved.Where(x => !x.IsReusable).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal));
 
-        var dispatchTargetInputs = sourceById.Values
+        var dispatchTargetInputs = DispatchTargets(sourceById.Values)
             .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
             .ToDictionary(
                 x => x.Key,
@@ -474,7 +477,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             CreatedAt = lineage.CreatedAt,
             LastModifiedAt = lineage.CreatedAt
         };
-        return new(definition, version, authoring, converted.State);
+        return new(item.SourceDefinitionId, definition, version, authoring, converted.State);
     }
 
     private static ImportedWorkflow BuildWorkflow(
@@ -483,79 +486,23 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         Elsa3WorkflowDefinition lineage,
         WorkflowDefinitionState state)
     {
+        var definitionId = item.WorkflowDefinitionId!;
         var definition = new WorkflowDefinition
         {
-            Id = item.WorkflowDefinitionId,
+            Id = definitionId,
             Name = lineage.Name,
             Description = lineage.Description,
             CreatedAt = lineage.CreatedAt,
             LastModifiedAt = lineage.CreatedAt
         };
-        var version = new WorkflowDefinitionVersion(item.WorkflowDefinitionId, ReusableActivityImportIdentity.ImportedVersion(source.Version, item.ConverterRevision), sourceCreatedAt: source.CreatedAt)
+        var version = new WorkflowDefinitionVersion(definitionId, ReusableActivityImportIdentity.ImportedVersion(source.Version, item.ConverterRevision), sourceCreatedAt: source.CreatedAt)
         {
-            Id = item.WorkflowVersionId,
+            Id = item.WorkflowVersionId!,
             State = state,
             CreatedAt = source.CreatedAt,
             LastModifiedAt = source.CreatedAt
         };
         return new(item.SourceDefinitionId, item.SourceVersionId, definition, version);
-    }
-
-    /// <summary>
-    /// The direct-start wrapper: the reusable workflow's original identity, running the graph activity. When the
-    /// workflow declares outputs, the wrapper is a Sequence of the graph node and one <c>set-output</c> per output that
-    /// copies the graph node's output into the wrapper's own (spec FR-004e): the node captures each output into a wrapper
-    /// variable (an output capture must target a declared workflow variable) and the Set Output reads that variable.
-    /// </summary>
-    private async ValueTask<WorkflowDefinitionState> BuildWrapperStateAsync(
-        ReusableActivityImportItem item,
-        WorkflowDefinitionState source,
-        CancellationToken cancellationToken)
-    {
-        var state = BuildWrapperState(item, source);
-        if (!state.Outputs.Any())
-            return state;
-
-        var sequenceId = ReusableActivityImportIdentity.Create("wrapper-sequence", item.SourceVersionId);
-        var variables = state.Outputs.Select(output => new VariableDefinition(
-            ReusableActivityImportIdentity.Create("wrapper-variable", $"{item.SourceVersionId}:{output.ReferenceKey}"),
-            output.Name,
-            output.Type,
-            StorageDriverType: null,
-            Default: null)).ToArray();
-        var graphNode = state.RootActivity! with
-        {
-            Outputs = state.Outputs.Zip(variables, (output, variable) =>
-                new ArgumentState(output.ReferenceKey, VariableRead(variable), null, null, null, null)).ToArray()
-        };
-        var children = new List<ActivityNode> { graphNode };
-        foreach (var (output, variable) in state.Outputs.Zip(variables))
-        {
-            children.Add(new ActivityNode(
-                ReusableActivityImportIdentity.Create("wrapper-output", $"{item.SourceVersionId}:{output.ReferenceKey}"),
-                "elsa.intrinsic.set-output@1",
-                [
-                    new ArgumentState("name", ArgumentValue.FromClr(output.ReferenceKey, "Literal"), null, null, null, null),
-                    new ArgumentState("value", VariableRead(variable), null, null, null, null)
-                ],
-                [])
-            {
-                Intrinsic = new AuthoredWorkflowIntrinsic(AuthoredWorkflowIntrinsicKind.SetOutput, output.Type)
-            });
-        }
-
-        var payload = JsonSerializer.SerializeToElement(new { activities = children, variables = Array.Empty<object>() }, options: Elsa3NativeStructureBuilder.PayloadJsonOptions);
-        var sequence = new ActivityNode(
-            sequenceId,
-            await SequenceVersionIdAsync(cancellationToken),
-            [],
-            [],
-            new ActivityNodeStructure(SequenceStructureKind, StructureSchemaVersion, payload));
-        return state with { Variables = variables, RootActivity = sequence };
-
-        static ArgumentValue VariableRead(VariableDefinition variable) => ArgumentValue.FromClr(
-            JsonSerializer.SerializeToElement(new { referenceKey = variable.ReferenceKey, declaringScopeId = VariableReference.WorkflowScopeId }),
-            "Variable");
     }
 
     /// <summary>
@@ -620,28 +567,6 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             .Select(item => item.summary.Id)
             .FirstOrDefault()
             ?? throw new InvalidOperationException($"The activity catalog holds no valid version of '{SequenceTypeKey}'.");
-    }
-
-    private static WorkflowDefinitionState BuildWrapperState(
-        ReusableActivityImportItem item,
-        WorkflowDefinitionState source)
-    {
-        var inputs = source.Inputs.ToArray();
-        var outputs = source.Outputs.ToArray();
-        var wrapperRoot = new ActivityNode(
-            ReusableActivityImportIdentity.Create("wrapper-node", item.SourceVersionId),
-            item.ActivityDefinitionVersionId!,
-            inputs.Select(x => new ArgumentState(
-                x.ReferenceKey,
-                // The wrapper's own workflow request member: Elsa 4 JavaScript has no getInput.
-                ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { memberKey = x.Name }), "WorkflowRequest"),
-                null,
-                null,
-                x.StorageDriverType,
-                null)).ToArray(),
-            // No output captures here: BuildWrapperStateAsync adds them, each into a wrapper variable the Set Outputs read.
-            []);
-        return new([], wrapperRoot, inputs, outputs, null);
     }
 
     /// <summary>

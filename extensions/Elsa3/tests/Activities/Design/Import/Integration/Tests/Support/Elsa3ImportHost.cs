@@ -500,18 +500,109 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         return (await ApplyAsync(handle, planId, idempotencyKey, all), items);
     }
 
+    /// <summary>The Elsa 4 workflow version id of the caller <see cref="CallerOf"/> generates for a reusable version.</summary>
+    public static string CallerVersionId(string reusableSourceVersionId) => $"{reusableSourceVersionId}-caller-v1";
+
+    /// <summary>
+    /// A generated Elsa 3 caller of reusable version <paramref name="reusableSourceVersionId"/> in
+    /// <paramref name="collection"/>: a workflow whose flowchart holds one step <c>call</c>, that reusable, with each of
+    /// <paramref name="inputs"/> bound to a literal of the type the reusable declares. A reusable imports as an activity
+    /// only, so a test runs its body from a workflow that uses it (running an activity directly is #6325).
+    /// </summary>
+    public static JsonObject CallerOf(string reusableSourceVersionId, JsonArray collection, IReadOnlyDictionary<string, string>? inputs = null)
+    {
+        var reusable = collection.Single(definition => Required(definition, "id") == reusableSourceVersionId)!;
+        var declared = (reusable["inputs"]?.AsArray() ?? []).ToDictionary(input => Required(input, "name"), input => Required(input, "type"), StringComparer.Ordinal);
+        var call = Node("call", Required(reusable, "definitionId"));
+        call["version"] = (int)reusable["version"]!;
+        call["workflowDefinitionVersionId"] = reusableSourceVersionId;
+        foreach (var (name, literal) in inputs ?? new Dictionary<string, string>())
+            call[name] = new JsonObject { ["typeName"] = declared[name], ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = literal } };
+        var root = Node("caller-root", "Elsa.Flowchart");
+        root["activities"] = new JsonArray(call);
+        root["connections"] = new JsonArray();
+        var definitionId = $"{reusableSourceVersionId}-caller";
+        return new JsonObject
+        {
+            ["id"] = CallerVersionId(reusableSourceVersionId),
+            ["definitionId"] = definitionId,
+            ["name"] = definitionId,
+            ["createdAt"] = "1970-01-01T00:00:00Z",
+            ["version"] = 1,
+            ["toolVersion"] = "3.6.0",
+            ["variables"] = new JsonArray(),
+            ["inputs"] = new JsonArray(),
+            ["outputs"] = new JsonArray(),
+            ["outcomes"] = new JsonArray(),
+            ["customProperties"] = new JsonObject(),
+            ["isReadonly"] = false,
+            ["isSystem"] = false,
+            ["isLatest"] = true,
+            ["isPublished"] = true,
+            ["options"] = new JsonObject { ["usableAsActivity"] = false },
+            ["root"] = root
+        };
+
+        static JsonObject Node(string id, string type) => new()
+        {
+            ["id"] = id,
+            ["nodeId"] = id,
+            ["name"] = id,
+            ["type"] = type,
+            ["version"] = 1,
+            ["customProperties"] = new JsonObject { ["canStartWorkflow"] = false, ["runAsynchronously"] = false },
+            ["metadata"] = new JsonObject
+            {
+                ["designer"] = new JsonObject
+                {
+                    ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+                    ["size"] = new JsonObject { ["width"] = 100, ["height"] = 50 }
+                }
+            }
+        };
+    }
+
+    /// <summary>
+    /// Imports every source version of the named fixtures together with a generated caller of reusable version
+    /// <paramref name="reusableSourceVersionId"/> (<see cref="CallerOf"/>), then publishes the caller. The items leave the
+    /// caller out.
+    /// </summary>
+    public async Task<(ApplyResponse Apply, IReadOnlyList<JsonNode> Items, PublishedWorkflow Caller)> ImportCalledAsync(
+        string idempotencyKey,
+        string reusableSourceVersionId,
+        IReadOnlyDictionary<string, string>? inputs,
+        params string[] fixtureNames)
+    {
+        var collection = JsonNode.Parse(Collection(fixtureNames))!.AsArray();
+        collection.Add(CallerOf(reusableSourceVersionId, collection, inputs));
+        var handle = await UploadCollectionJsonAsync(collection.ToJsonString());
+        var (planId, items) = await AnalyzeAsync(handle);
+        var all = items.Select(item => Required(item, "sourceVersionId")).ToArray();
+        await SelectAsync(handle, planId, all);
+        var apply = await ApplyAsync(handle, planId, idempotencyKey, all);
+        if ((int)apply.StatusCode >= 300)
+            throw new Xunit.Sdk.XunitException($"The import with the caller of '{reusableSourceVersionId}' was refused: {apply.Body.ToJsonString()}");
+        var caller = await PublishWorkflowAsync(CallerVersionId(reusableSourceVersionId));
+        return (apply, items.Where(item => Required(item, "sourceVersionId") != CallerVersionId(reusableSourceVersionId)).ToArray(), caller);
+    }
+
     /// <summary>
     /// Uploads the named fixtures, analyzes them and applies <paramref name="sourceVersionIds"/> (every analyzed source
     /// version when none are named) under <paramref name="idempotencyKey"/>; <paramref name="beforeApply"/> runs between
-    /// the analysis and the apply.
+    /// the analysis and the apply. With <paramref name="callerOf"/>, the collection also holds the generated caller of that
+    /// reusable version (<see cref="CallerOf"/>).
     /// </summary>
     public async Task<ImportAttempt> ImportSelectionAsync(
         string idempotencyKey,
         string[] fixtureNames,
         string[]? sourceVersionIds = null,
-        Action<IReadOnlyList<JsonNode>>? beforeApply = null)
+        Action<IReadOnlyList<JsonNode>>? beforeApply = null,
+        string? callerOf = null)
     {
-        var handle = await UploadCollectionAsync(fixtureNames);
+        var collection = JsonNode.Parse(Collection(fixtureNames))!.AsArray();
+        if (callerOf is not null)
+            collection.Add(CallerOf(callerOf, collection));
+        var handle = await UploadCollectionJsonAsync(collection.ToJsonString());
         var (planId, items) = await AnalyzeAsync(handle);
         var selection = sourceVersionIds ?? items.Select(item => Required(item, "sourceVersionId")).ToArray();
         beforeApply?.Invoke(items);

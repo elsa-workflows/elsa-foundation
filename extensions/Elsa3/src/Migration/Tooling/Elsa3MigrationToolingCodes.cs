@@ -13,8 +13,8 @@ internal static class Elsa3MigrationToolingCodes
     public const string NoPublishedVersion = "ELS3-MIGRATION-NO-PUBLISHED-VERSION";
 
     /// <summary>
-    /// An older selected workflow version, or the wrapper of an older reusable version: imported for its findings, neither
-    /// published nor exported, as in startup reconciliation (Info).
+    /// An older selected workflow version: imported for its findings, neither published nor exported, as in startup
+    /// reconciliation (Info).
     /// </summary>
     public const string SupersededVersion = "ELS3-MIGRATION-SUPERSEDED-VERSION";
 

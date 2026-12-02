@@ -12,7 +12,7 @@ namespace Elsa3.Activities.Design.Import.Publishing.Services;
 
 /// <summary>
 /// Publishes an imported reusable version the way Studio does: preflight for a review token, then the reviewed
-/// publish, naming the plan's version id so wrappers and callers keep resolving to it (spec 246 R-1, R-2).
+/// publish, naming the plan's version id so callers keep resolving to it (spec 246 R-1, R-2).
 /// </summary>
 internal sealed class PublisherReusableActivityImportPublisher(
     IActivityDefinitionPublisher publisher,

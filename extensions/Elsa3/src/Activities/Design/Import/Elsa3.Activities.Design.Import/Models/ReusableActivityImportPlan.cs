@@ -37,14 +37,16 @@ public sealed record ReusableActivityImportPlan(
     public bool CanApply => Diagnostics.All(x => !x.IsError);
 }
 
+/// <param name="WorkflowDefinitionId">The Elsa 4 workflow definition id; <c>null</c> for a reusable, which imports as its activity only.</param>
+/// <param name="WorkflowVersionId">The Elsa 4 workflow version id; <c>null</c> for a reusable.</param>
 public sealed record ReusableActivityImportItem(
     string SourceDefinitionId,
     string SourceVersionId,
     int SourceVersion,
     string SourceFingerprint,
     bool IsReusable,
-    string WorkflowDefinitionId,
-    string WorkflowVersionId,
+    string? WorkflowDefinitionId,
+    string? WorkflowVersionId,
     string? ActivityDefinitionId,
     string? ActivityDefinitionVersionId,
     string? ActivityTypeKey,
@@ -92,7 +94,7 @@ public sealed record ReusableActivityImportApplyRequest(
 
 /// <param name="Warnings">Conversion warnings of the applied items (runtime differences); the receipt stores them too.</param>
 /// <param name="Publications">The publish phase's states of the reusable versions, also when there is no receipt.</param>
-/// <param name="Workflows">One entry per workflow or wrapper version the mutation holds.</param>
+/// <param name="Workflows">One entry per workflow version the mutation holds; a reusable has none.</param>
 public sealed record ReusableActivityImportApplyResult(
     string PlanId,
     IReadOnlyList<string> AppliedSourceVersionIds,
@@ -102,7 +104,7 @@ public sealed record ReusableActivityImportApplyResult(
     IReadOnlyList<ReusableActivityPublicationState>? Publications = null,
     IReadOnlyList<ReusableActivityImportedWorkflowVersion>? Workflows = null);
 
-/// <summary>A workflow or wrapper version an apply wrote or found already written.</summary>
+/// <summary>A workflow version an apply wrote or found already written.</summary>
 /// <param name="SourceVersionId">The Elsa 3 version id it was converted from.</param>
 /// <param name="Version">Its SemVer, <c>{n}.0.0</c> for Elsa 3 version n.</param>
 public sealed record ReusableActivityImportedWorkflowVersion(
@@ -126,19 +128,22 @@ public sealed record ReusableActivityImportMutation(
     IReadOnlyList<Elsa3MigrationDiagnostic>? Warnings = null);
 
 /// <summary>
-/// One reusable Elsa 3 workflow version mapped to a graph activity. <paramref name="Body"/> is the mapped workflow state
+/// One reusable Elsa 3 workflow version mapped to a graph activity, its only import (no workflow is built for it; running
+/// an activity directly is #6325). <paramref name="Body"/> is the mapped workflow state
 /// the version's graph manifest carries, kept so the import can admit it before the commit. The commit writes the
 /// definition and its authoring state; the version itself is published afterwards through a draft (spec 246 D-1).
 /// </summary>
+/// <param name="SourceDefinitionId">The Elsa 3 definition id the activity's provenance binding names.</param>
 public sealed record ImportedReusableActivity(
+    string SourceDefinitionId,
     ActivityDefinition Definition,
     ImportedReusableActivityVersion Version,
     ActivityDefinitionAuthoringState AuthoringState,
     WorkflowDefinitionState Body);
 
 /// <summary>
-/// What the publish phase publishes for one imported reusable version: the plan's deterministic id, which wrappers and
-/// callers already reference, its SemVer and the draft content.
+/// What the publish phase publishes for one imported reusable version: the plan's deterministic id, which callers
+/// already reference, its SemVer and the draft content.
 /// </summary>
 /// <param name="Version">The SemVer, <c>{n}.{R}.0</c> for Elsa 3 version n at converter revision R (<see cref="ReusableActivityImportIdentity.ImportedVersion"/>).</param>
 /// <param name="GraphManifest">The schema-2 graph manifest the draft carries as its provider payload.</param>
@@ -249,17 +254,23 @@ public sealed record ReusableActivityImportReceipt(
 
 /// <summary>What the commit made or reused for one selected Elsa 3 source version.</summary>
 /// <remarks>
+/// <para>
+/// A reusable source version imports as its activity only, so its workflow members are <c>null</c>; any other source
+/// version has a workflow and no activity.
+/// </para>
+/// <para>
 /// <c>ActivityVersionDisposition</c> describes the commit, not publication: <c>Created</c> means the version was not yet
 /// published when the commit ran, so the publish phase was to publish it. Whether it is published now, and why not, is
 /// the receipt's <c>Publications</c> (spec 246 R-6).
+/// </para>
 /// </remarks>
 public sealed record ReusableActivityImportSourceReceipt(
     string SourceDefinitionId,
     string SourceVersionId,
-    string WorkflowDefinitionId,
-    string WorkflowVersionId,
-    ReusableActivityImportResourceDisposition WorkflowDisposition,
-    string WorkflowNavigationIdentity,
+    string? WorkflowDefinitionId,
+    string? WorkflowVersionId,
+    ReusableActivityImportResourceDisposition? WorkflowDisposition,
+    string? WorkflowNavigationIdentity,
     string? ActivityDefinitionId,
     string? ActivityDefinitionVersionId,
     ReusableActivityImportResourceDisposition? ActivityDefinitionDisposition,
@@ -342,6 +353,13 @@ public static class ReusableActivityImportDiagnosticCodes
     /// first publishes this one on the next apply (spec 246 R-5).
     /// </summary>
     public const string DependencyNotPublished = "ELS3-REUSABLE-DEPENDENCY-NOT-PUBLISHED";
+
+    /// <summary>
+    /// A Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows starts, by literal id, a workflow whose newest
+    /// version in the collection is usable as an activity. That version imports as an activity only, so Elsa 4 has no
+    /// workflow of it to start; running an activity directly is #6325.
+    /// </summary>
+    public const string DispatchTargetIsActivity = "ELS3-REUSABLE-DISPATCH-TARGET-IS-ACTIVITY";
 }
 
 public static class ReusableActivityImportIdentity

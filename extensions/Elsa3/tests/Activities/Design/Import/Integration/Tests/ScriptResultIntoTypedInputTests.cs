@@ -18,11 +18,11 @@ public sealed class ScriptResultIntoTypedInputTests
     public async Task A_boolean_script_result_drives_the_flow_decision_as_in_elsa_3(string fixture, string outcome)
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var (_, items) = await host.ImportAsync($"import-{fixture}", fixture);
+        var sourceVersionId = fixture == "reusable-reads-result" ? "reader-v1" : "reader-false-v1";
+        var (_, items, caller) = await host.ImportCalledAsync($"import-{fixture}", sourceVersionId, null, fixture);
         var reusable = Assert.Single(items);
-        var wrapper = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
 
-        var run = await host.RunAsync(wrapper);
+        var run = await host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         Assert.Empty(run.Incidents);

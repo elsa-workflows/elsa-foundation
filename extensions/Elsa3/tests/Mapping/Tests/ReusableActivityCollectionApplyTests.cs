@@ -70,7 +70,7 @@ public sealed class ReusableActivityCollectionApplyTests
     }
 
     [Fact]
-    public async Task Apply_materializes_dependency_closed_exact_rewrites_and_original_identity_wrappers()
+    public async Task Apply_materializes_dependency_closed_exact_rewrites_and_no_workflow_for_a_reusable()
     {
         var collection = ValidCollection();
         var analyzer = new ReusableActivityCollectionAnalyzer();
@@ -83,12 +83,12 @@ public sealed class ReusableActivityCollectionApplyTests
         Assert.False(result.NoOp);
         var mutation = Assert.IsType<ReusableActivityImportMutation>(command.Mutation);
         Assert.Equal(2, mutation.Activities.Count);
-        Assert.Equal(3, mutation.Workflows.Count);
+        // A reusable imports as its activity only: the consumer is the one workflow (2026-11-29, Joey).
+        Assert.Single(mutation.Workflows);
         var aItem = plan.Items.Single(x => x.SourceVersionId == "a-v1");
         var bItem = plan.Items.Single(x => x.SourceVersionId == "b-v1");
-        var aWrapper = mutation.Workflows.Single(x => x.Version.Id == "a-v1");
-        Assert.Equal("a", aWrapper.Definition.Id);
-        Assert.Equal(aItem.ActivityDefinitionVersionId, aWrapper.Version.State.RootActivity!.ActivityVersionId);
+        Assert.Null(aItem.WorkflowDefinitionId);
+        Assert.Null(aItem.WorkflowVersionId);
         var bGraph = mutation.Activities.Single(x => x.Version.Id == bItem.ActivityDefinitionVersionId);
         Assert.Contains(aItem.ActivityDefinitionVersionId!, bGraph.Version.GraphManifest.GetRawText(), StringComparison.Ordinal);
         var consumer = mutation.Workflows.Single(x => x.Version.Id == "consumer-v1");
@@ -149,7 +149,7 @@ public sealed class ReusableActivityCollectionApplyTests
 
         Assert.Equal(["valid-v1"], result.AppliedSourceVersionIds);
         Assert.Single(command.Mutation!.Activities);
-        Assert.Single(command.Mutation.Workflows);
+        Assert.Empty(command.Mutation.Workflows);
     }
 
     [Fact]

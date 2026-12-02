@@ -12,7 +12,7 @@
   },
   "summary": {
     "definitions": 38,
-    "goesSmoothly": 13,
+    "goesSmoothly": 14,
     "published": 17,
     "exported": 17,
     "blockedByDependency": 1,
@@ -20,7 +20,7 @@
     "byCategory": {
       "mustFix": 31,
       "reconsider": 2,
-      "takeIntoAccount": 39
+      "takeIntoAccount": 38
     },
     "byBucket": {
       "convertAsIs": 16,
@@ -102,7 +102,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/activities/activities.json",
-      "wrapperExportedTo": "migrated/workflows/audit-entry.json",
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -126,7 +125,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -180,7 +178,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/activities/activities.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -191,15 +188,6 @@
           "message": "The converted workflow records DefaultOnNull and UndefinedAsNull.",
           "guidance": "These policies remain pinned when the workflow is exported and imported without the converter.",
           "routine": true
-        },
-        {
-          "code": "ELS3-MIGRATION-SUPERSEDED-VERSION",
-          "severity": "info",
-          "category": "takeIntoAccount",
-          "stage": "publish",
-          "path": null,
-          "message": "A newer version of this definition was selected, so this version\u0027s workflow was imported for its findings only and is neither published nor exported. For a reusable, only its wrapper workflow is superseded: its activity version is still published and exported.",
-          "guidance": "Nothing to do unless this version is the one to migrate."
         }
       ]
     },
@@ -213,7 +201,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/activities/activities.json",
-      "wrapperExportedTo": "migrated/workflows/calculate-discount.json",
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -237,7 +224,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/activities/activities.json",
-      "wrapperExportedTo": "migrated/workflows/close-order.json",
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -261,7 +247,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/activities/activities.json",
-      "wrapperExportedTo": "migrated/workflows/credit-check.json",
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -285,7 +270,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "VF-IMP-007",
@@ -320,7 +304,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-JS-HOST-FUNCTION-MISSING",
@@ -357,7 +340,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-JS-HOST-FUNCTION-MISSING",
@@ -394,7 +376,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-JS-HOST-FUNCTION-MISSING",
@@ -431,7 +412,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/daily-report.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -455,7 +435,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "VF-IMP-012",
@@ -490,7 +469,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/draft-refund.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -523,7 +501,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/activities/activities.json",
-      "wrapperExportedTo": "migrated/workflows/format-address.json",
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -547,7 +524,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "VF-IMP-005",
@@ -582,7 +558,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-RECONCILE-DUPLICATE-INPUT",
@@ -606,7 +581,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-RECONCILE-DUPLICATE-INPUT",
@@ -630,7 +604,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-ACTIVITY-UNMAPPED-TYPE",
@@ -669,7 +642,6 @@
       ],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-JS-HOST-FUNCTION-MISSING",
@@ -716,7 +688,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "VF-IMP-007",
@@ -751,7 +722,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-ACTIVITY-REUSABLE-FINISH-UNSUPPORTED",
@@ -786,7 +756,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "VF-IMP-007",
@@ -821,7 +790,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/loan-application.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -845,7 +813,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/nightly-audit.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -869,7 +836,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/order-archive.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -904,7 +870,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/order-closing.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -928,7 +893,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/order-intake.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -952,7 +916,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-ACTIVITY-UNSUPPORTED-MODE",
@@ -987,7 +950,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1023,7 +985,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/quote-builder.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1047,7 +1008,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-JS-HOST-FUNCTION-MISSING",
@@ -1084,7 +1044,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/return-label.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1108,7 +1067,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/session-cleanup.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1154,7 +1112,6 @@
       "blockedBy": [],
       "published": true,
       "exportedTo": "migrated/workflows/ship-order.json",
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1178,7 +1135,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-ACTIVITY-UNMAPPED-TYPE",
@@ -1215,7 +1171,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-ACTIVITY-UNSUPPORTED-MODE",
@@ -1261,7 +1216,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-ACTIVITY-UNSUPPORTED-MODE",
@@ -1329,7 +1283,6 @@
       "blockedBy": [],
       "published": false,
       "exportedTo": null,
-      "wrapperExportedTo": null,
       "findings": [
         {
           "code": "ELS3-JS-HOST-FUNCTION-MISSING",

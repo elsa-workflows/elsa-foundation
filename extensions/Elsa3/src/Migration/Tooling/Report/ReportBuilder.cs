@@ -184,7 +184,6 @@ internal static class ReportBuilder
             RootsOf(definition, sourceVersions),
             definition.Published,
             definition.ExportedTo,
-            definition.WrapperExportedTo,
             findings);
     }
 

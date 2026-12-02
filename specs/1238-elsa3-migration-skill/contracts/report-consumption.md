@@ -16,7 +16,7 @@ contracts, not worked around here.
 `interviewed` because its finding repeats on every run; a definition whose only findings are routine goes smoothly. |
 | The features the run composed | Check every planned feature is loaded (FR-011). |
 | Dispatched-workflow targets missing from the export | Tell the user (Take into account). |
-| Per definition, the exported file relative to the output folder, and for a reusable also its wrapper workflow's file | Point the user at them under the output folder the skill passed; the handoff names `migrated/`. |
+| Per definition, the exported file relative to the output folder (for a reusable, the activities file; it has no wrapper workflow since 2026-11-29, #6325) | Point the user at them under the output folder the skill passed; the handoff names `migrated/`. |
 | Findings that belong to no definition: input findings (such as an unreadable export file) and run findings (a refusal of the shared import that names no single definition) | Show them first; the run is not finished while one is neither fixed nor accepted (FR-012). |
 
 A JavaScript global used other than as a direct call is listed at inventory as a JavaScript-function component,

@@ -106,8 +106,7 @@ internal static class Elsa3MigrationRun
         var definitions = collected.Definitions
             .Select(definition => definition with
             {
-                ExportedTo = exported.ExportedTo.GetValueOrDefault(definition.SourceVersionId),
-                WrapperExportedTo = exported.WrapperExportedTo.GetValueOrDefault(definition.SourceVersionId)
+                ExportedTo = exported.ExportedTo.GetValueOrDefault(definition.SourceVersionId)
             })
             .ToArray();
         var converted = selection.Selected.Where(item => !collected.ConversionRefused.Contains(item.Definition.Id)).Select(item => item.Definition);
@@ -268,12 +267,12 @@ internal static class Elsa3MigrationRun
                 if (workflow.SupersededBySourceVersionId is not null)
                 {
                     findings.Add(new(Elsa3MigrationToolingCodes.SupersededVersion, FindingSeverity.Info, FindingStage.Publish, null, null,
-                        "A newer version of this definition was published instead; this version was imported but not published.", null));
+                        "A newer version of this definition was selected instead; this version was imported but not published.", null));
                 }
                 else if (workflow.Status is WorkflowPublicationStatus.Published or WorkflowPublicationStatus.AlreadyPublished)
                 {
                     candidateWorkflows.Add(new ExportWorkflow(sourceVersionId, workflow.Workflow.WorkflowDefinitionId, workflow.Workflow.WorkflowVersionId));
-                    published |= planItem is not { IsReusable: true };
+                    published = true;
                 }
                 else
                 {
@@ -293,7 +292,6 @@ internal static class Elsa3MigrationRun
                 planItem?.IsReusable ?? false,
                 published,
                 ExportedTo: null,
-                WrapperExportedTo: null,
                 blockedBy.Distinct(StringComparer.Ordinal).ToArray(),
                 findings));
         }

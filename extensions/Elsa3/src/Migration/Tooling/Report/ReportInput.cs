@@ -48,7 +48,6 @@ internal sealed record CollectedDefinition(
     bool IsReusable,
     bool Published,
     string? ExportedTo,
-    string? WrapperExportedTo,
     IReadOnlyList<string> BlockedBy,
     IReadOnlyList<CollectedFinding> Findings);
 

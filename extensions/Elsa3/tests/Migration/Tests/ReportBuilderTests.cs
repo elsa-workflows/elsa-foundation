@@ -225,7 +225,7 @@ public sealed class ReportBuilderTests
         string? exportedTo = "migrated/workflows/x.json",
         string[]? blockedBy = null,
         CollectedFinding[]? findings = null) =>
-        new(id, id, version, $"{id}-v{version}", false, published, exportedTo, null, blockedBy ?? [], findings ?? []);
+        new(id, id, version, $"{id}-v{version}", false, published, exportedTo, blockedBy ?? [], findings ?? []);
 
     internal static ReportInput Input(CollectedDefinition[] definitions) =>
         new("inventory", "1.0.0-test", false, null, definitions, [], [], [], [], ["Elsa3Mapping"], ["CShells:Shells:default:Features:Elsa3Mapping"], true);

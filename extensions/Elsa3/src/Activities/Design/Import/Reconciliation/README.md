@@ -11,8 +11,8 @@ It runs the Elsa 3 collection import (`Elsa3ImportJsonActivities`) in-process, s
 convert the same way, with the same diagnostics, identities and versions:
 
 - Reusable workflows ("Usable as activity") become graph activities, published dependencies first (spec 246).
-- Every other workflow, and one wrapper per reusable workflow, becomes a published workflow definition that keeps its
-  Elsa 3 definition id. Elsa 3 version n becomes Elsa 4 version `n.0.0`.
+- Every other workflow becomes a published workflow definition that keeps its Elsa 3 definition id. A reusable workflow
+  gets no workflow of its own (running an activity directly is #6325). Elsa 3 version n becomes Elsa 4 version `n.0.0`.
 
 It is its own project because it publishes workflows (Workflows Publishing) and decorates the activity publisher's
 authorization context (Workflows Publishing API), which the import itself must not reference.

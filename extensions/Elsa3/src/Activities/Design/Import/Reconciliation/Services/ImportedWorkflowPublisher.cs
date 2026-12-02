@@ -1,4 +1,4 @@
-﻿using Elsa.Mediator.Core.Contracts;
+using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
@@ -158,6 +158,23 @@ internal sealed class ImportedWorkflowPublisher(
             logger.LogDebug(exception, "Publishing imported workflow version {VersionId} failed, but its slot's journal now holds it.", version.WorkflowVersionId);
             return new(WorkflowPublicationStatus.AlreadyPublished);
         }
+    }
+
+    /// <summary>
+    /// The workflow version id the definition's target slot serves now, whichever import or operator published it;
+    /// <c>null</c> when the slot serves nothing (never published, or retired). A start never takes back a slot, so a
+    /// served version stays live even when a newer source version supersedes it. <paramref name="versionId"/> only
+    /// resolves the slot's publication policy.
+    /// </summary>
+    public async Task<string?> ServedVersionIdAsync(string definitionId, string versionId, CancellationToken cancellationToken)
+    {
+        var slot = await FindTargetSlotAsync(definitionId, versionId, cancellationToken);
+        if (slot?.ActiveActivationId is not { } active)
+            return null;
+        var records = await recordStore.ListBySlotAsync(slot.SlotId, cancellationToken);
+        return records.FirstOrDefault(record =>
+            StringComparer.Ordinal.Equals(record.PublicationId, active) &&
+            record.Status != PublicationStatus.Failed)?.WorkflowDefinitionVersionId;
     }
 
     private async Task<bool> PublishedByAnotherNodeAsync(ReusableActivityImportedWorkflowVersion version, CancellationToken cancellationToken)

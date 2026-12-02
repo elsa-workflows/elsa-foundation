@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Elsa.Activities.Primitives.Activities;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
@@ -18,12 +17,10 @@ public sealed class ReusableBodyWaitTests(ITestOutputHelper output)
     public async Task A_reusable_body_that_waits_resumes_and_completes()
     {
         await using var host = await Elsa3ImportHost.StartAsync(withScheduling: true);
-        var (apply, items) = await host.ImportAsync("import-waits", "reusable-waits");
-        Assert.True((int)apply.StatusCode < 300, apply.Body.ToJsonString());
+        var (_, items, caller) = await host.ImportCalledAsync("import-waits", "waits-v1", null, "reusable-waits");
         var reusable = items.Single(item => (bool?)item["isReusable"] == true);
-        var wrapper = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
 
-        var run = await host.RunAsync(wrapper, new JsonObject());
+        var run = await host.RunAsync(caller);
         foreach (var state in run.Activities)
             output.WriteLine($"{state.Execution.ActivityType} {state.Status} {state.StartedAt:O} -> {state.CompletedAt:O}");
 
@@ -43,13 +40,12 @@ public sealed class ReusableBodyWaitTests(ITestOutputHelper output)
     public async Task A_reusable_body_that_waits_for_an_event_resumes_when_the_event_arrives(string publisherFixture, string? expectedPayload)
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var import = await host.ImportSelectionAsync($"import-waits-event-{publisherFixture}", ["reusable-waits-event", publisherFixture]);
-        Assert.True((int)import.Apply.StatusCode < 300, import.Apply.Body.ToJsonString());
-        var reusable = import.Item("waits-event-v1");
-        var wrapper = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
-        var publisher = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(import.Item($"{publisherFixture}-v1"), "workflowVersionId"));
+        var (_, items, caller) = await host.ImportCalledAsync($"import-waits-event-{publisherFixture}", "waits-event-v1", null, "reusable-waits-event", publisherFixture);
+        var reusable = items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "waits-event-v1");
+        var publisher = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(
+            items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == $"{publisherFixture}-v1"), "workflowVersionId"));
 
-        var waiting = await host.ExecuteAsync(wrapper, new JsonObject());
+        var waiting = await host.ExecuteAsync(caller);
         await host.WaitForAsync(waiting, run => run.Activities.Any(state =>
             PublishEventResumeTests.IsEvent(state) && state.Status == ActivityExecutionStatus.Suspended));
         var published = await host.RunAsync(publisher);
@@ -68,12 +64,10 @@ public sealed class ReusableBodyWaitTests(ITestOutputHelper output)
     public async Task A_reusable_body_that_waits_for_an_http_request_resumes_when_it_arrives()
     {
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
-        var (apply, items) = await host.ImportAsync("import-waits-http", "reusable-waits-http");
-        Assert.True((int)apply.StatusCode < 300, apply.Body.ToJsonString());
+        var (_, items, caller) = await host.ImportCalledAsync("import-waits-http", "waits-http-v1", null, "reusable-waits-http");
         var reusable = Assert.Single(items);
-        var wrapper = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(reusable, "workflowVersionId"));
 
-        var waiting = await host.ExecuteAsync(wrapper, new JsonObject());
+        var waiting = await host.ExecuteAsync(caller);
         await host.WaitForAsync(waiting, run => run.Activities.Any(state =>
             state.Execution.ActivityType.EndsWith(".HttpEndpoint", StringComparison.Ordinal) && state.Status == ActivityExecutionStatus.Suspended));
         // The request resumes the waiting endpoint (202: the reusable body authors no HTTP response).

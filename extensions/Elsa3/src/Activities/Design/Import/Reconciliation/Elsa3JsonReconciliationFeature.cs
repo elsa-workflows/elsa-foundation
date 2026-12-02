@@ -10,8 +10,8 @@ namespace Elsa3.Activities.Design.Import.Reconciliation;
 
 /// <summary>
 /// Imports a folder (or files) of Elsa 3 workflow definitions at engine start through the Elsa 3 collection import,
-/// and publishes them: reusable workflows as graph activities, the other workflows and one wrapper per reusable
-/// workflow as published workflow definitions that keep their Elsa 3 definition ids (spec 235). Opt-in.
+/// and publishes them: reusable workflows as graph activities only, the other workflows as published workflow
+/// definitions that keep their Elsa 3 definition ids (spec 235). Opt-in.
 /// </summary>
 /// <remarks>
 /// Compose it with the import's persistence provider (today <c>Elsa3ImportActivitiesEntityFrameworkCore</c>).

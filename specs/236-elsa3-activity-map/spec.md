@@ -8,6 +8,9 @@
 
 **Issue**: [#2706](https://github.com/elsa-workflows/elsa-foundation/issues/2706)
 
+**Amended 2026-11-29**: a reusable workflow imports as its graph activity only; the direct-start wrapper workflow this
+spec defined (US4 AS5, FR-004e) is gone. *(2026-11-29, Joey: no wrappers; running an activity directly is [#6325](https://github.com/elsa-workflows/elsa-foundation/issues/6325).)*
+
 **Tracking**: ADO 47607. Prerequisite of spec 235 (Elsa3JsonReconciliation, draft PR
 [#2708](https://github.com/elsa-workflows/elsa-foundation/pull/2708), issue #2707). Followed by
 [#2705](https://github.com/elsa-workflows/elsa-foundation/issues/2705) (Flowchart connections), which builds on this map.
@@ -191,7 +194,8 @@ produces for the same definition.
 4. **Given** a collection item, **When** it is materialized, **Then** the caller's collection is not modified.
 5. **Given** a reusable workflow whose body sets its declared output `CustomOutput` with `SetOutput`, **When** the
    collection is applied, **Then** the graph manifest maps `CustomOutput` to a synthesized variable that the converted
-   `SetOutput` node writes, and the wrapper workflow exposes `CustomOutput`.
+   `SetOutput` node writes, ~~and the wrapper workflow exposes `CustomOutput`~~ and the activity's contract declares
+   `CustomOutput`. *(2026-11-29, Joey: no wrappers; running an activity directly is [#6325](https://github.com/elsa-workflows/elsa-foundation/issues/6325).)*
 
 ---
 
@@ -254,8 +258,8 @@ produces for the same definition.
 - **FR-004e**: In a reusable workflow, `SetOutput` naming one of the workflow's declared outputs MUST become a write to
   a synthesized graph variable, and the graph manifest's `outputMappings` MUST map each declared output to its
   variable. *(Superseded by spec 1244 FR-010: it becomes the graph's own Set Output, with no synthesized variable or
-  output mapping.)* The direct-start wrapper MUST carry the graph activity's outputs into its workflow outputs
-  (member-map.md, "SetOutput in reusable workflows"). `Complete` and `End` inside a reusable workflow MUST NOT become
+  output mapping.)* ~~The direct-start wrapper MUST carry the graph activity's outputs into its workflow outputs
+  (member-map.md, "SetOutput in reusable workflows").~~ *(2026-11-29, Joey: no wrappers; running an activity directly is [#6325](https://github.com/elsa-workflows/elsa-foundation/issues/6325).)* `Complete` and `End` inside a reusable workflow MUST NOT become
   the finish intrinsic; their outcome MUST reach the graph activity's boundary outcome. Where Elsa 4 cannot express
   that (several outcomes, or an outcome set by an expression; settled in the plan, D-2), the item is unconvertible
   with `ELS3-ACTIVITY-UNSUPPORTED-MODE`.

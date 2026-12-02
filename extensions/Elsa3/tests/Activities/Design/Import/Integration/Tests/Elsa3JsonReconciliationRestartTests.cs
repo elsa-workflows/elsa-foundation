@@ -33,15 +33,16 @@ public sealed class Elsa3JsonReconciliationRestartTests : IDisposable
         try
         {
             var rows = await host.CountDesignRowsAsync();
-            var records = await PublicationRecordsAsync(host, "caller", "approval", "http-hello");
-            Assert.Contains(host.Warnings.Entries, entry => entry.Contains("1 reusable activities and 3 workflows in place; 3 workflows published by this start; 0 skipped", StringComparison.Ordinal));
+            var records = await PublicationRecordsAsync(host, "caller", "http-hello");
+            // The workflows are caller and http-hello: the approval reusable has no workflow (#6325).
+            Assert.Contains(host.Warnings.Entries, entry => entry.Contains("1 reusable activities and 2 workflows in place; 2 workflows published by this start; 0 skipped", StringComparison.Ordinal));
 
             host = await host.RestartAsync(_folder.FullName);
 
             Assert.Equal(rows, await host.CountDesignRowsAsync());
-            Assert.Equal(records, await PublicationRecordsAsync(host, "caller", "approval", "http-hello"));
+            Assert.Equal(records, await PublicationRecordsAsync(host, "caller", "http-hello"));
             // The publish-once check, not only PublishWorkflow's own short-circuit, kept this start from publishing.
-            Assert.Contains(host.Warnings.Entries, entry => entry.Contains("1 reusable activities and 3 workflows in place; 0 workflows published by this start; 0 skipped", StringComparison.Ordinal));
+            Assert.Contains(host.Warnings.Entries, entry => entry.Contains("1 reusable activities and 2 workflows in place; 0 workflows published by this start; 0 skipped", StringComparison.Ordinal));
         }
         finally
         {

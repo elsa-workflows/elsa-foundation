@@ -303,9 +303,9 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
 
   It collects every diagnostic and skip into the report instead of the log. As in startup reconciliation, the import
   publishes the activity version of every selected reusable version, older pinned ones included, and all of them are
-  exported to `activities.json`. For workflows, wrappers included, only the newest selected version of each
-  definition is published and exported. An older selected workflow version, or the wrapper of an older reusable
-  version, is imported for its findings only and is marked with the Info code `ELS3-MIGRATION-SUPERSEDED-VERSION`.
+  exported to `activities.json`. For workflows, only the newest selected version of each definition is published and
+  exported. An older selected workflow version is imported for its findings only and is marked with the Info code
+  `ELS3-MIGRATION-SUPERSEDED-VERSION`. A reusable has no workflow. *(2026-11-29, Joey: no wrappers; running an activity directly is [#6325](https://github.com/elsa-workflows/elsa-foundation/issues/6325).)*
 
   A refusal that the shared sequence cannot pin on one definition (a plan error that names no item, a refusal that
   covers the whole selection at apply) is not thrown. It becomes a run-level Must fix finding with its code (`ELS3-MIGRATION-IMPORT-REFUSED` when the refusal carries
@@ -401,8 +401,9 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
   - workflows in the JSON workflow reconciliation format, one file per definition under `migrated/workflows/`;
   - reusable activities in the JSON activity reconciliation format, in `migrated/activities/activities.json`,
     dependencies first;
-  - the wrapper workflow that the import publishes for each reusable, under the reusable's definition id, as a workflow
-    file like any other. The reusable's result names both files.
+  - ~~the wrapper workflow that the import publishes for each reusable, under the reusable's definition id, as a workflow
+    file like any other. The reusable's result names both files.~~ *(2026-11-29, Joey: no wrappers; running an activity directly is [#6325](https://github.com/elsa-workflows/elsa-foundation/issues/6325).)* A reusable's result names the
+    activities file only; the report has no `wrapperExportedTo`.
 
   Both always exist: an empty `workflows/` folder, and an `activities.json` holding `[]`, when there is nothing to
   export, because the migration host's readers need both.
