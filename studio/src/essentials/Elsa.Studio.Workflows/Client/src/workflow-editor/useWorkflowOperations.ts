@@ -538,12 +538,10 @@ export function useWorkflowOperations({
   }, [publicationReview, setAutosavePaused, setStatus]);
 
   const openPublishedExecutable = useCallback(() => {
-    publicationReviewRequest.current += 1;
-    setPublicationReview(null);
-    setAutosavePaused(false);
+    cancelPublication();
     setActiveRightPanelId("artifacts");
     setInspectorCollapsed(false);
-  }, [setActiveRightPanelId, setAutosavePaused, setInspectorCollapsed]);
+  }, [cancelPublication, setActiveRightPanelId, setInspectorCollapsed]);
 
   const dispatchTestRun = useCallback(async (
     draftSnapshot: WorkflowDraft,

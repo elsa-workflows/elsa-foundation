@@ -1314,7 +1314,9 @@ export function WorkflowEditor({
         inspectedCatalogItem?.activityTypeKey ?? inspectedNode.activityVersionId))
     : "";
 
-  const visibleStatus = renderedTestRun && status.startsWith("Test run") ? "" : status;
+  const showTestRunStatus = !renderedTestRun || !status.startsWith("Test run");
+  const showPublishFeedback = publicationStatus.status === "unavailable" || !status.startsWith("Published to ");
+  const visibleStatus = showTestRunStatus && showPublishFeedback ? status : "";
   const openWorkflowRun = (workflowExecutionId: string, initialTab?: "issues") => {
     const tabQuery = initialTab ? `?tab=${encodeURIComponent(initialTab)}` : "";
     window.history.pushState({}, "", qualifyStudioBackendPath(`/workflows/instances/${encodeURIComponent(workflowExecutionId)}${tabQuery}`));

@@ -492,7 +492,11 @@ async function waitFor(assertion: () => void) {
 }
 
 describe("useWorkflowEditorData in a background workspace tab", () => {
-  it("keeps the live draft when a hidden tab returns instead of reloading it from the server", async () => {
+  it("refreshes publication status when a hidden tab returns while preserving the live draft", async () => {
+    const slots = vi.spyOn(publishingApi, "listPublicationSlots")
+      .mockResolvedValueOnce({ available: true, slots: [publishedSlot("default")] })
+      .mockResolvedValue({ available: true, slots: [] });
+    vi.spyOn(workflowDesignApi, "getWorkflowDefinitionVersion").mockResolvedValue(versionDetails("version-default"));
     const api = createApi([[]]);
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -500,15 +504,17 @@ describe("useWorkflowEditorData in a background workspace tab", () => {
     active = { root, container };
     const show = (mode: "visible" | "hidden") => flushSync(() => root.render(<React.Activity mode={mode}><Probe context={api.context} /></React.Activity>));
     show("visible");
+    const publication = container.querySelector("[data-testid='publication-status']")!;
+    await waitFor(() => expect(publication.textContent).toBe("default:1.0.0"));
     await waitFor(() => expect(callbacks.loadDraft).toHaveBeenCalledTimes(1));
     const definitionReads = () => api.getJson.mock.calls.filter(([path]) => String(path).endsWith("/definitions/definition-1")).length;
     expect(definitionReads()).toBe(1);
 
     show("hidden");
-    await new Promise(resolve => setTimeout(resolve, 20));
     show("visible");
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await waitFor(() => expect(publication.textContent).toBe("empty"));
 
+    expect(slots).toHaveBeenCalledTimes(2);
     expect(definitionReads()).toBe(1);
     expect(callbacks.loadDraft).toHaveBeenCalledTimes(1);
     expect(callbacks.markSaved).toHaveBeenCalledTimes(1);

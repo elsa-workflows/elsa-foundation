@@ -69,11 +69,12 @@ describe("compact workflow toolbar", () => {
         { slotName: "canary", version: "3.0.0" }
       ] }
     });
-    expect(container.querySelector(".wf-editor-title .studio-status-chip")?.textContent).toBe("Working draft");
-    const status = container.querySelector(".wf-workflow-publication-status[role='status']")!;
-    expect([...status.children].map(element => element.textContent)).toEqual([
+    const status = container.querySelector(".wf-workflow-publication-status[role='status']");
+    expect(status).not.toBeNull();
+    expect([...status!.children].map(element => element.textContent)).toEqual([
       "Version 2.0.0 active in default", "Version 3.0.0 active in canary"
     ]);
+    expect(container.querySelector(".wf-editor-title .studio-status-chip")?.textContent).toBe("Working draft");
     expect(container.querySelector(".wf-workflow-unsaved-status[role='status']")?.textContent).toBe("Unsaved changes");
   });
 

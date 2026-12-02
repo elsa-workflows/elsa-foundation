@@ -53,6 +53,21 @@ describe("workflow publication operations", () => {
     });
   });
 
+  it("clears one-shot publication feedback when opening the published workflow", async () => {
+    const fixture = renderOperations();
+    await prepare(fixture);
+    await publish(fixture);
+    expect(fixture.setStatus).toHaveBeenLastCalledWith("Published to default");
+
+    flushSync(() => fixture.current().openPublishedExecutable());
+
+    expect(fixture.current().publicationReview).toBeNull();
+    expect(fixture.setStatus).toHaveBeenLastCalledWith(expect.any(Function));
+    const clearFeedback = fixture.setStatus.mock.lastCall![0] as (status: string) => string;
+    expect(clearFeedback("Published to default")).toBe("");
+    expect(clearFeedback("Autosaving...")).toBe("Autosaving...");
+  });
+
   it("fails closed when authoritative review data cannot be loaded", async () => {
     const fixture = renderOperations({ failPolicyLoad: true });
 

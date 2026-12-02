@@ -201,10 +201,14 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
   // draft, its undo history and any unsaved edits instead of replacing them with the server copy.
   const loadedReload = useRef<typeof reload | null>(null);
   useEffect(() => {
-    if (loadedReload.current === reload) return;
+    if (loadedReload.current === reload) {
+      // An operator may have changed an activation while this editor was in the background.
+      if (!documentAdapter) void reloadPublicationStatus();
+      return;
+    }
     loadedReload.current = reload;
     void reload().catch(e => setError(describeWorkflowError(e, "Could not load the workflow editor.")));
-  }, [reload, setError]);
+  }, [documentAdapter, reload, reloadPublicationStatus, setError]);
 
   const expressionStateMatchesAuthority = expressionDescriptorState.context === context
     && expressionDescriptorState.definitionId === definitionId;
