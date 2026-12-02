@@ -120,12 +120,14 @@ function WorkflowOutputPicker({ input, outputs, value, disabled, onSelect }: {
     item && typeof item === "object" && readStringField(item, argumentNameKeys).trim() ? [readStringField(item, argumentNameKeys)] : []))];
   const selected = typeof value === "string" ? value : "";
   const missing = Boolean(selected && !names.includes(selected));
-  return <StudioField className="wf-property-row" controlId={id} label={input.displayName || "Output Name"}>
-    <select id={id} className="studio-input" disabled={disabled || !names.length} value={selected} aria-invalid={missing} aria-describedby={`${id}-help`} onChange={event => onSelect(event.target.value)}>
+  const guidance = !names.length ? "Add an output in this editor's Outputs tab, then select it here." : missing ? "Select its current name." : "Assign a value to an output declared in this draft.";
+  // A missing output uses the shared field's error state: danger border, legend and message.
+  return <StudioField className="wf-property-row" controlId={id} label={input.displayName || "Output Name"}
+    description={missing ? undefined : guidance} error={missing ? `This output is no longer defined. ${guidance}` : undefined} errorRole="alert">
+    <select id={id} className="studio-input" disabled={disabled || !names.length} value={selected} aria-invalid={missing} onChange={event => onSelect(event.target.value)}>
       <option value="">Select an output</option>
       {missing && <option value={selected} disabled>{selected} (renamed or removed)</option>}
       {names.map(name => <option key={name} value={name}>{name}</option>)}
     </select>
-    <p id={`${id}-help`} role={missing ? "alert" : undefined}>{missing ? "This output is no longer defined. " : ""}{!names.length ? "Add an output in this editor's Outputs tab, then select it here." : missing ? "Select its current name." : "Assign a value to an output declared in this draft."}</p>
   </StudioField>;
 }
