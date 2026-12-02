@@ -244,6 +244,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var nodePlan = new Elsa3NodePlan(node, jsonPath, parent);
         plan.Nodes[node] = nodePlan;
         node.AdditionalProperties ??= new Dictionary<string, JsonElement>();
+        // #6320: a literal with no value is a literal holding null, as Elsa 3 read it. Its own input slot is dropped
+        // with it, so the slot is not taken for a reference to a variable or to another activity's result.
+        foreach (var (name, value) in node.AdditionalProperties.ToArray())
+            if (Elsa3TypedValues.IsUnsetLiteral(value, node))
+                node.AdditionalProperties[name] = Elsa3TypedValues.AsNullLiteral(value);
 
         if (level > MaxNodeJsonLevel)
         {

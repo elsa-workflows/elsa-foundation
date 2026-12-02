@@ -175,6 +175,41 @@ internal static class Elsa3TypedValues
         expression.TryGetProperty("value", out var literal) &&
         literal.ValueKind == JsonValueKind.Null;
 
+    /// <summary>
+    /// Whether the property is a literal with no value at all, <c>{ expression: { type: "Literal" } }</c>, whose memory
+    /// reference, if it has one, is the input's own slot on <paramref name="activity"/> (#6320). Elsa 3 read such a
+    /// literal as null and gave every input a slot <c>&lt;activity id&gt;:input-…</c> to keep its evaluated value in, so
+    /// the reference names no variable and no other activity's result. A reference to anything else is not this shape.
+    /// </summary>
+    public static bool IsUnsetLiteral(JsonElement value, Elsa3.Models.Elsa3Activity activity)
+    {
+        if (value.ValueKind != JsonValueKind.Object ||
+            !value.TryGetProperty("expression", out var expression) ||
+            expression.ValueKind != JsonValueKind.Object ||
+            !expression.TryGetProperty("type", out var type) ||
+            type.ValueKind != JsonValueKind.String ||
+            !string.Equals(type.GetString(), Literal, StringComparison.OrdinalIgnoreCase) ||
+            expression.TryGetProperty("value", out _))
+            return false;
+        if (!value.TryGetProperty("memoryReference", out var reference) || reference.ValueKind == JsonValueKind.Null)
+            return true;
+        return reference.ValueKind == JsonValueKind.Object &&
+               reference.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String &&
+               id.GetString() is { } slot &&
+               new[] { activity.Id, activity.NodeId }.Any(owner =>
+                   !string.IsNullOrWhiteSpace(owner) && slot.StartsWith($"{owner}:input-", StringComparison.Ordinal));
+    }
+
+    /// <summary>The typed value as a literal holding null, with its declared type and without its memory reference.</summary>
+    public static JsonElement AsNullLiteral(JsonElement value)
+    {
+        var literal = new JsonObject();
+        if (value.TryGetProperty("typeName", out var typeName))
+            literal["typeName"] = JsonNode.Parse(typeName.GetRawText());
+        literal["expression"] = new JsonObject { ["type"] = Literal, ["value"] = null };
+        return JsonSerializer.SerializeToElement(literal, JsonBaseline.Options);
+    }
+
     /// <summary>A typed value bound to an expression of <paramref name="expressionType"/>.</summary>
     public static JsonElement CreateExpression(string typeAlias, string expressionType, string expression) =>
         JsonSerializer.SerializeToElement(new JsonObject
