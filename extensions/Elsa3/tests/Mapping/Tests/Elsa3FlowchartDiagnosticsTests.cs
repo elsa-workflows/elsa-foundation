@@ -143,6 +143,39 @@ public sealed class Elsa3FlowchartDiagnosticsTests
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
         Assert.Equal("$.root.connections[0]", error.Path);
+        Assert.Contains("WaitAll join 'join'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'Default'", error.Guidance, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+    }
+
+    [Fact]
+    public async Task A_dropped_case_variant_connection_still_counts_as_inbound_for_the_start()
+    {
+        // Elsa 3 starts at the first child no connection leads into, so 'fallback' (listed first) is not the start.
+        var chart = Flowchart("root", Write("fallback"), CaseSwitch(), Write("big"));
+        chart.Connections = [Connect("switch", "default", "fallback"), Connect("switch", "big", "big")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("switch", StartNodeId(result.Value!.State.RootActivity!));
+    }
+
+    [Fact]
+    public async Task A_case_variant_of_a_possible_outcome_is_not_declared_dead()
+    {
+        // A script may complete with any name at run time, so 'approved' may have fired in Elsa 3: the refusal stands.
+        var script = Activity("script", "Elsa.RunJavaScript",
+            ("script", Literal("setOutcome('approved')")),
+            ("possibleOutcomes", System.Text.Json.JsonSerializer.SerializeToElement(new { typeName = "String[]", expression = new { type = "Object", value = "[\"Approved\"]" } })));
+        var chart = Flowchart("root", script, Write("next"));
+        chart.Connections = [Connect("script", "approved", "next")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
     }
 
     private static Elsa3Activity CaseSwitch()
