@@ -125,7 +125,7 @@ python tools/ci/local_tests.py
 - **The summary.** It lists the base, the selection reason, each project's executed and listed test counts, its duration, and the projects it skipped. A project that executed fewer tests than it lists fails the run. A failing test on the quarantine list is reported and does not fail the run. Logs and TRX files are under `artifacts/local-tests/`.
 - **Exit codes.** `0` passed or nothing to run, `1` a failure, `2` the run was refused (no base, "everything" without `--all`, stale lock files).
 
-Studio's own tests are not selected: a change only under `studio/` selects no server test, as in CI.
+- **Studio packages.** A change in a Studio workspace package (`studio/pnpm-workspace.yaml`, the extensions' `Client` packages included) also runs `pnpm --filter <package> test` for that package and for every workspace package that depends on it. A shared file in the Studio root, such as `tsconfig.base.json` or `pnpm-lock.yaml`, selects every package. Dependencies are installed with `pnpm install --frozen-lockfile`, through `corepack` when pnpm is not on the path. Studio's browser tests and .NET tests are not run here.
 
 ## Review and merge
 

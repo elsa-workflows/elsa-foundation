@@ -31,6 +31,13 @@
 - [ ] T018 `tools/ci/test_tiers.py` `check-docs` fails when a link is missing; self-test case
 - [ ] T019 `.github/workflows/ci.yml`: run `local_tests.py --self-test`
 
+## Phase 4b: Studio selection (US5) and CI trigger (US6)
+
+- [ ] T024 Workspace packages from `pnpm-workspace.yaml`, owners and dependents, shared root files; self-test
+- [ ] T025 Frozen-lockfile install and `pnpm --filter <package> test` per selected package, vitest JSON counts
+- [ ] T026 `.github/workflows/ci.yml`: pull requests start CI only for `main`; `check-workflows` enforces it
+- [ ] T027 `docs/contributing/merging.md` and `docs/contributing/initiatives.md`: local summary as evidence, manual CI after each sync and before landing
+
 ## Phase 5: Proof
 
 - [ ] T020 Replay PR #6409's diff: the selection equals the spec's seven projects; record the run summary

@@ -13,8 +13,8 @@
 PR #6409 changed one production file, `extensions/Elsa3/src/Mapping/Services/Elsa3ExpressionRewriter.cs`, and three test files in `Elsa3.Mapping.Tests`. It merged on 2026-12-02.
 
 - **No one tool says what "affected" means locally.** Step 5 of `elsa-auto-review-merge` says "re-run affected suites as whole projects", and `docs/skills/catalog.md` says the same, but neither names a tool. Each session therefore picks the test projects itself.
-- **The project graph reaches 17 test projects.** `tools/ci/affected_tests.py` counts 17 test projects behind that one file, because `apps/Elsa.Workbench.Host` references `Elsa3.Mapping`.
-  - Seven are in the PR tier: Elsa3 Mapping, Elsa3 Migration, Elsa3 Import Integration, Elsa3 Import EF, Architecture (with its analyzers), Modularity and Versioning Calculator.
+- **The change reaches 18 test projects.** `tools/ci/affected_tests.py` counts 18 test projects behind that one file, because `apps/Elsa.Workbench.Host` references `Elsa3.Mapping`.
+  - Eight are in the PR tier: Elsa3 Mapping, Elsa3 Migration, Elsa3 Import Integration, Elsa3 Import EF, Architecture, Architecture Analyzers, Modularity and Versioning Calculator.
   - Ten are in the integration tier. They include `Elsa.Workbench.Tests` (about 30 min in CI), `Elsa.Cluster.EntityFrameworkCore.Tests` (about 16 min) and `Elsa.Cli.Tests` (about 6 min). One of the ten is a container suite.
 - **The same project runs for minutes or for hours.** Session transcripts from 2026-12-02 report `Elsa3.Activities.Design.Import.Integration.Tests` at 1 m 37 s, 2 m 25 s, 8 m 32 s and 2 h 20 m. One run of it, in a sibling worktree, started at 13:07 and was still running at 15:35. `Elsa3.Mapping.Tests` took 1 s to 34 s.
   - The spread comes from the machine, not from the test count. Each `dotnet test` starts about 20 MSBuild worker nodes, one per core. Three concurrent sessions had about 60 alive at once.
@@ -49,8 +49,8 @@ Adopting dotnet-affected would add a second definition of "affected" that misses
 
 This spec closes those three gaps. Measured for PR #6409:
 
-- the PR-tier selection is 7 projects, about 10 minutes run one after another by CI's figures;
-- the whole graph is 17 projects, more than 60 minutes;
+- the PR-tier selection is 8 projects, about 10 minutes run one after another by CI's figures;
+- the whole selection is 18 projects, more than 60 minutes;
 - one hand-picked project under contention ran 2 h 20 m.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -65,7 +65,7 @@ An agent (or a human) in a review loop runs one documented command in its worktr
 
 **Acceptance Scenarios**:
 
-1. **Given** a worktree whose diff against its base is PR #6409's, **When** the command runs with defaults, **Then** it selects the seven PR-tier test projects listed in the example above and no integration-tier project. It names the ten integration-tier projects it skipped and says how to run them.
+1. **Given** a worktree whose diff against its base is PR #6409's, **When** the command runs with defaults, **Then** it selects the eight PR-tier test projects listed in the example above and no integration-tier project. It names the ten integration-tier projects it skipped and says how to run them.
 2. **Given** the same diff, **When** the command runs with the full-tier option, **Then** it also runs the integration-tier projects, except container suites when no container runtime is available, which it names as not run.
 3. **Given** a diff that touches a shared input (for example `Directory.Build.props`, `global.json` or `tools/ci/`), **When** the command runs, **Then** it reports "everything" with the same reason CI gives. It asks for an explicit confirmation flag before it starts a full local run.
 4. **Given** a diff that is documentation only, **When** the command runs, **Then** it selects no test project and says so.
@@ -124,12 +124,48 @@ The `elsa-auto-review-merge` skill (step 5), `docs/skills/catalog.md` ("Auto rev
 
 ---
 
+### User Story 5 - Studio changes select Studio tests the same way (Priority: P3)
+
+A change to a Studio workspace package runs the vitest suites it reaches. CI's selector treats the Studio tree as separate and selects no server test for it, so without this a Studio session still picks its suites by hand. Cut at approval and restored on Joey Barten's instruction the same day (#6426).
+
+**Why this priority**: The sessions that hurt today work on the server converter; Studio sessions benefit next.
+
+**Independent Test**: Change one file in a Studio workspace package and confirm the command runs that package's vitest suite and those of the packages that depend on it, and no unrelated server test project.
+
+**Acceptance Scenarios**:
+
+1. **Given** a change inside a Studio workspace package, **When** the command runs, **Then** it runs the vitest suites of that package and of every workspace package that depends on it, directly or through another package.
+2. **Given** a change to a file directly in the Studio root that every package builds with (for example `tsconfig.base.json` or `pnpm-lock.yaml`), **When** the command runs, **Then** it runs every workspace package's suite.
+3. **Given** a Studio path that a server test reads by path, **When** the command runs, **Then** that server test project is also selected, as CI does today.
+4. **Given** Markdown, a browser test or .NET source under the Studio tree, **When** the command runs, **Then** no vitest suite is selected for it.
+5. **Given** a Studio selection, **When** dependencies are installed, **Then** the install follows the lock file and never rewrites it.
+
+---
+
+### User Story 6 - CI starts by itself only for `main` (Priority: P2)
+
+Pull requests into an initiative branch no longer start CI. Their test evidence is the local run's summary. The coordinator starts CI on the initiative branch by hand to prove it before it lands on `main`. Decided by Joey Barten on 2026-12-02 (#6427).
+
+**Why this priority**: Initiative PRs take runner slots for a signal the local run now gives, and CI on those PRs was red for an unrelated reason on 2026-12-02, so nobody could read it.
+
+**Independent Test**: Open a PR into an initiative branch and confirm no `CI` run starts. Start the workflow by hand on the initiative branch and confirm it runs.
+
+**Acceptance Scenarios**:
+
+1. **Given** a PR whose base is an `initiative/*` branch, **When** it is opened or updated, **Then** no `CI` run starts.
+2. **Given** an initiative branch, **When** the coordinator starts `CI` by hand on it, **Then** the full tier runs on the branch tip.
+3. **Given** a PR to `main`, including the landing PR of an initiative, **When** it is opened or updated, **Then** CI runs as before.
+4. **Given** the workflow's pull-request targets, **When** a change adds a base other than `main`, **Then** the workflow guard fails.
+5. **Given** the contributor documentation, **When** an implementer or coordinator reads it, **Then** it says that an implementation PR carries the local run summary, and that the coordinator runs CI by hand after each sync and before landing.
+
+---
+
 ### Edge Cases
 
 - **No base can be found** (a detached worktree with no upstream and no `main`): the command refuses and says which flag supplies the base. It never guesses "everything" silently.
 - **A stacked PR**: the base is the PR's base branch, not `main`, as step 2 of `elsa-auto-review-merge` already requires.
 - **A deleted project**: selects everything, as in CI.
-- **A test project not listed in `test-tiers.json`**: kept and reported, as in CI (`Decision.keeps`).
+- **An affected test project not listed in `test-tiers.json`**: reported with the instruction to add it to a tier, and not run. CI fails on such a project.
 - **A diff only under `prototypes/`**: no server project, as in CI.
 - **The machine-wide slot holder is in another repository clone**: the slot is per machine, not per repository, because the CPU is shared.
 - **A Windows path or a file name with a space or trailing space**: the command reads paths from git with NUL separators and never fails on them. `main` currently holds a root file named " " that Windows cannot check out.
@@ -151,6 +187,8 @@ The `elsa-auto-review-merge` skill (step 5), `docs/skills/catalog.md` ("Auto rev
 - **FR-010**: The run summary MUST list the base commit, the changed paths count, the selection reason, and each selected project with its tier, executed tests, listed tests, outcome and duration. It MUST also list the skipped integration-tier projects. The summary MUST be printable as Markdown for a PR evidence comment.
 - **FR-011**: `elsa-auto-review-merge` step 5, `docs/skills/catalog.md` and `docs/contributing/merging.md` MUST name the command, and a guard MUST fail when one of those links is removed.
 - **FR-012**: The command MUST work on Windows (PowerShell and Git Bash) and Linux, from any worktree of the repository.
+- **FR-014**: For a change in a Studio workspace package, the command MUST run the vitest suites of that package and of its dependents in the workspace. A shared file in the Studio root MUST select every package. Dependencies MUST be installed from the lock file without rewriting it.
+- **FR-015**: `CI` MUST start by itself only for pull requests to `main` and pushes on `main`. A guard MUST fail when another pull-request base is added. The documentation MUST state the manual run on an initiative branch and who starts it.
 - **FR-013**: The selection logic changes MUST be covered by `affected_tests.py --self-test` cases. Any .NET test added for this feature MUST use xUnit only.
 
 ### Key Entities
@@ -163,7 +201,7 @@ The `elsa-auto-review-merge` skill (step 5), `docs/skills/catalog.md` ("Auto rev
 
 ### Measurable Outcomes
 
-- **SC-001**: For PR #6409's diff, a local run selects 7 test projects (not 17). On an otherwise idle machine its test phase takes no more than 15 minutes.
+- **SC-001**: For PR #6409's diff, a local run selects 8 test projects (not 18). On an otherwise idle machine its test phase takes no more than 15 minutes.
 - **SC-002**: With three such runs started at once in three worktrees, the slowest finishes within 3 times a single run's wall-clock time, and all three report the same executed counts as the single run.
 - **SC-003**: No local test run on the machine lasts longer than its hang timeout plus its build time. A run like the observed 2 h 20 m becomes impossible without a reported hang.
 - **SC-004**: Across 10 consecutive review-loop runs on code-only changes, zero `packages.lock.json` files change.
@@ -180,7 +218,7 @@ The `elsa-auto-review-merge` skill (step 5), `docs/skills/catalog.md` ("Auto rev
 
 ## Out of Scope
 
-- Replacing or changing CI's selection, tiers or sharding (spec 263, #3787).
+- Changing CI's selection, tiers or sharding (spec 263, #3787). Only the pull-request trigger changes (User Story 6).
 - Adopting dotnet-affected or any other external selector.
 - Making slow tests faster.
-- Studio tests (vitest and Playwright) in the local mode. A change only under `studio/` selects no server test, as in CI; Studio selection is tracked as a separate issue.
+- Studio browser (Playwright) tests and Studio .NET tests in the local mode.

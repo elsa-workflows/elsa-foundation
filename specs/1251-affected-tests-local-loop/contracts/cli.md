@@ -28,4 +28,6 @@ Exit codes:
 
 `tools/ci/test-tiers.json` gains an optional `localRun` object: `projectTimeoutMinutes` (the default for every project) and `projectTimeouts` (minutes per project path).
 
+Studio: a change in a pnpm workspace package adds that package and its workspace dependents as runs of tier `studio`. Each runs `pnpm --filter <package> test` after one `pnpm install --frozen-lockfile`, under the same slots and time cap. pnpm is started from the path or through `corepack`.
+
 The Markdown summary holds the base ref and merge-base commit, the changed path count, the selection reason, one row per run project (tier, outcome, executed, listed, duration, note), then the skipped projects with the reason.

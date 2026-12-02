@@ -183,7 +183,105 @@ def selection_markdown(base: str, merge_base: str, paths: list[str], selection: 
     return "\n".join(lines)
 
 
+# Studio ------------------------------------------------------------------------------------------------------------
+
+STUDIO_WORKSPACE = re.compile(r"studio/pnpm-workspace\.yaml", re.IGNORECASE)  # `Studio/` before the root restructure
+# Files directly in studio/ that every workspace package builds or tests with.
+STUDIO_SHARED_SUFFIXES = (".json", ".yaml", ".yml", ".ts", ".js", ".mjs", ".cjs")
+
+
+def studio_packages(tree: affected_tests.Tree) -> dict[str, dict]:
+    """The pnpm workspace packages, by directory: {"name", "test" (it has a test script), "uses" (workspace names)}."""
+    workspace = next((path for path in tree.files if STUDIO_WORKSPACE.fullmatch(path)), None)
+    if workspace is None:
+        return {}
+    root = workspace.split("/", 1)[0]
+    globs, listing = [], False
+    for line in tree.read(workspace).splitlines():
+        if re.match(r"^\S", line):
+            listing = line.strip() == "packages:"
+        elif listing and (item := re.match(r"^\s+-\s+['\"]?([^'\"#]+?)['\"]?\s*(?:#.*)?$", line)):
+            globs.append(affected_tests.posixpath.normpath(f"{root}/{item.group(1)}"))
+    manifests = [path for path in tree.files if path.endswith("/package.json") and "/node_modules/" not in path]
+    directories = {path.rsplit("/", 1)[0] for path in manifests}
+    packages = {}
+    members = sorted(directory for directory in directories
+                     if any(_glob_match(directory, pattern) for pattern in globs))
+    for directory, text in zip(members, (tree.read(f"{directory}/package.json") for directory in members)):
+        try:
+            manifest = json.loads(text)
+        except ValueError:
+            continue
+        uses = {name for section in ("dependencies", "devDependencies", "peerDependencies")
+                for name, version in (manifest.get(section) or {}).items() if str(version).startswith("workspace:")}
+        packages[directory] = {"name": manifest.get("name") or directory, "uses": uses, "root": root,
+                               "test": bool((manifest.get("scripts") or {}).get("test"))}
+    return packages
+
+
+def _glob_match(directory: str, pattern: str) -> bool:
+    """pnpm's workspace globs: `*` is one path segment, `**` any number."""
+    expression = "".join("(?:.*)" if part == "**" else "[^/]*" if part == "*" else re.escape(part)
+                         for part in re.split(r"(\*\*|\*)", pattern))
+    return re.fullmatch(expression, directory) is not None
+
+
+def studio_selection(paths: list[str], packages: dict[str, dict]) -> tuple[list[str], str]:
+    """The package directories whose vitest suites the paths reach, and why. Dependents follow `workspace:` versions."""
+    changed, shared = set(), None
+    root = next((package["root"] for package in packages.values()), "studio")
+    for path in paths:
+        owner = max((directory for directory in packages if path.startswith(directory + "/")), key=len, default=None)
+        if owner:
+            if not path.endswith(".md"):
+                changed.add(owner)
+        elif path.startswith(root + "/") and path.count("/") == 1 and path.endswith(STUDIO_SHARED_SUFFIXES):
+            shared = shared or path
+    if shared:
+        return sorted(directory for directory, package in packages.items() if package["test"]), \
+            f"`{shared}` is shared by every Studio package"
+    names = {packages[directory]["name"] for directory in changed}
+    grew = True
+    while grew:
+        grew = False
+        for package in packages.values():
+            if package["name"] not in names and package["uses"] & names:
+                names.add(package["name"])
+                grew = True
+    selected = sorted(directory for directory, package in packages.items() if package["name"] in names and package["test"])
+    return selected, "changed Studio packages and the packages that depend on them" if selected else ""
+
+
+def package_manager() -> list[str] | None:
+    """How to start pnpm here: on the path, or through corepack, which reads studio/package.json's packageManager."""
+    for candidate in (["pnpm"], ["corepack", "pnpm"]):
+        executable = shutil.which(candidate[0])
+        if executable:
+            return [executable, *candidate[1:]]
+    return None
+
+
+def vitest_counters(report: str) -> tuple[dict[str, int], list[str]]:
+    """Counters and failed test names from a vitest JSON report; no file reads as no results."""
+    empty = {"files": 0, "total": 0, "executed": 0, "passed": 0, "failed": 0}
+    try:
+        with open(report, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return empty, []
+    failed = [test.get("fullName") or test.get("title", "?") for suite in data.get("testResults", [])
+              for test in suite.get("assertionResults", []) if test.get("status") == "failed"]
+    # A file that fails to load has no assertion, only a failed suite.
+    failed += [f"{os.path.basename(suite.get('name', '?'))}: {str(suite.get('message', '')).splitlines()[0][:120] if suite.get('message') else 'failed to run'}"
+               for suite in data.get("testResults", []) if suite.get("status") == "failed" and not suite.get("assertionResults")]
+    total, pending = int(data.get("numTotalTests", 0)), int(data.get("numPendingTests", 0)) + int(data.get("numTodoTests", 0))
+    return {"files": 1, "total": total, "executed": total - pending, "passed": int(data.get("numPassedTests", 0)),
+            "failed": max(int(data.get("numFailedTests", 0)), len(failed))}, failed
+
+
 def _name(run: dict) -> str:
+    if run.get("package"):
+        return run["package"]
     name = os.path.basename(run["project"]).removesuffix(".csproj")
     return f"{name} [{run['suite']}]" if run.get("suite") else name
 
@@ -565,7 +663,15 @@ def run(args: argparse.Namespace) -> int:
     graph = affected_tests.build_graph(affected_tests.Tree.worktree(include_untracked=True))
     decision = affected_tests.decide(paths, graph)
     selection = select(decision, manifest, args.tier, containers=args.tier == "full" and container_runtime())
+    packages = studio_packages(affected_tests.Tree.worktree(include_untracked=True))
+    studio, studio_reason = studio_selection(paths, packages)
+    studio_root = next((package["root"] for package in packages.values()), "studio")
+    for directory in studio:
+        selection.run.append({"project": directory, "tier": "studio", "suite": "", "env": {},
+                              "package": packages[directory]["name"]})
     print(selection_markdown(base, merge_base, paths, selection), flush=True)
+    if studio:
+        print(f"- Studio: {studio_reason}.", flush=True)
     if args.select_only:
         return 0
     if selection.everything and not args.all and not args.update_locks:
@@ -577,7 +683,9 @@ def run(args: argparse.Namespace) -> int:
 
     out = args.out or os.path.join(WORK_DIR, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
     os.makedirs(out, exist_ok=True)
-    projects = sorted({entry["project"] for entry in selection.run})
+    projects = sorted({entry["project"] for entry in selection.run if not entry.get("package")})
+    pnpm = package_manager() if studio else None
+    studio_env = {"COREPACK_ENABLE_DOWNLOAD_PROMPT": "0", "CI": "1"}
     filter_json, outside = solution_filter(projects, graph.solution)
     targets = list(outside)
     if filter_json["solution"]["projects"]:
@@ -608,6 +716,15 @@ def run(args: argparse.Namespace) -> int:
                     print(_tail(output, 60), flush=True)
                     print(f"\nBuild failed; no test ran. Log: {os.path.join(out, f'build-{index}.log')}")
                     return 1
+            if pnpm:
+                # Studio's locked restore: the lock file decides, and is never rewritten.
+                code, output, _ = _logged([*pnpm, "--dir", studio_root, "install", "--frozen-lockfile", "--prefer-offline"],
+                                          os.path.join(out, "pnpm-install.log"), studio_env)
+                if code != 0:
+                    print(_tail(output, 40), flush=True)
+                    print(f"\n`pnpm install --frozen-lockfile` failed in {studio_root}/; no test ran. "
+                          f"Log: {os.path.join(out, 'pnpm-install.log')}")
+                    return 1
     finally:
         for target in targets:
             if target.endswith(".slnf") and os.path.exists(target):
@@ -620,6 +737,26 @@ def run(args: argparse.Namespace) -> int:
     for index, entry in enumerate(selection.run):
         results = os.path.join(out, str(index))
         minutes = project_minutes(manifest, entry["project"])
+        if entry.get("package"):
+            report = os.path.abspath(os.path.join(results, "vitest.json"))
+            if pnpm is None:
+                outcome = Outcome(entry, False, note="pnpm is not installed and corepack is not on the path; "
+                                                     "install Node.js with corepack, then run this again")
+            else:
+                with Slot("test", test_slots, worktree=root):
+                    test_started = time.time()
+                    _, output, timed_out = _logged(
+                        [*pnpm, "--dir", studio_root, "--filter", entry["package"], "test", "--reporter=default",
+                         "--reporter=json", f"--outputFile.json={report}"],
+                        os.path.join(results, "test.log"), studio_env, minutes * 60)
+                    seconds = time.time() - test_started
+                counters, failed = vitest_counters(report)
+                last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
+                outcome = judge(entry, counters, None, failed, [], set(), timed_out, minutes, seconds, last_line)
+            print(f"  {'passed' if outcome.passed else 'FAILED'}: {_name(entry)}, {outcome.executed} executed, "
+                  f"{_duration(outcome.seconds)}{'; ' + outcome.note if outcome.note else ''}", flush=True)
+            outcomes.append(outcome)
+            continue
         with Slot("test", test_slots, worktree=root):
             test_started = time.time()
             _, listing, _ = _logged(["dotnet", "test", entry["project"], "-c", args.configuration, "--no-build", "--list-tests",
@@ -811,6 +948,65 @@ def self_test() -> int:
           and "Not in `tools/ci/test-tiers.json`" in summary)
     check("a summary of all passing runs says passed",
           "passed" in summary_markdown("b", "m", [], chosen, [judge(entry, good, 3, [], [], set(), False, 15, 4)], 1, 2).splitlines()[0])
+
+    # Studio.
+    def package(name: str, *uses: str, test: bool = True) -> str:
+        return json.dumps({"name": name, "scripts": {"test": "vitest run"} if test else {},
+                           "dependencies": {use: "workspace:*" for use in uses} | {"react": "19.0.0"}})
+
+    files = {
+        "studio/pnpm-workspace.yaml": 'packages:\n  - "src/Hosting/Sdk"\n  - "src/Hosting/Ui"\n  - "src/Workflows/Client"\n'
+                          '  - "../extensions/*/studio/*/Client"\n  - examples/host # trailing\noverrides:\n  - "not/a/package"\n',
+        "studio/package.json": package("root"),
+        "studio/src/Hosting/Sdk/package.json": package("@x/sdk", test=False),
+        "studio/src/Hosting/Ui/package.json": package("@x/ui", "@x/sdk"),
+        "studio/src/Workflows/Client/package.json": package("@x/workflows", "@x/ui"),
+        "studio/src/Workflows/Client/src/a.test.ts": "",
+        "studio/examples/host/package.json": package("@x/host", "@x/workflows"),
+        "extensions/Etl/studio/Etl/Client/package.json": package("@x/etl", "@x/sdk"),
+        "extensions/Etl/studio/Etl/Client/node_modules/dep/package.json": package("dep"),
+        "extensions/Etl/src/Other/package.json": package("@x/not-a-member"),
+        "studio/not/a/package/package.json": package("@x/override-line"),
+    }
+    tree = affected_tests.Tree(sorted(files), lambda wanted: {path: files.get(path, "") for path in wanted})
+    members = studio_packages(tree)
+    check("workspace members come from the packages list only, an extension's Client included",
+          sorted(members) == ["extensions/Etl/studio/Etl/Client", "studio/examples/host", "studio/src/Hosting/Sdk",
+                              "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
+    check("a tree without the Studio workspace has no packages", studio_packages(affected_tests.Tree([], lambda wanted: {})) == {})
+    picked, why = studio_selection(["studio/src/Hosting/Ui/src/button.tsx"], members)
+    check("a changed package selects itself and its dependents",
+          picked == ["studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"] and "depend" in why)
+    picked, _ = studio_selection(["studio/src/Hosting/Sdk/src/api.ts"], members)
+    check("a package without a test script is not run, its dependents are",
+          picked == ["extensions/Etl/studio/Etl/Client", "studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
+    check("an extension's Client package is selected by its own path",
+          studio_selection(["extensions/Etl/studio/Etl/Client/src/x.ts"], members)[0] == ["extensions/Etl/studio/Etl/Client"])
+    picked, why = studio_selection(["studio/tsconfig.base.json"], members)
+    check("a shared Studio root file selects every package with tests", len(picked) == 4 and "tsconfig.base.json" in why)
+    renamed = {("Studio" + path[6:] if path.startswith("studio/") else path): text for path, text in files.items()}
+    capital = studio_packages(affected_tests.Tree(sorted(renamed), lambda wanted: {path: renamed.get(path, "") for path in wanted}))
+    check("the Studio folder is found under either spelling",
+          "Studio/src/Hosting/Ui" in capital and studio_selection(["Studio/tsconfig.base.json"], capital)[0]
+          and studio_selection(["Studio/src/Hosting/Ui/a.ts"], capital)[0])
+    for path in ("studio/README.md", "studio/src/Hosting/Ui/README.md", "studio/docs/guide.md", "studio/tests/browser/a.spec.ts",
+                 "studio/src/Hosting/Elsa.Studio.Hosting.csproj", "essentials/src/A/A.cs"):
+        check(f"no vitest suite for {path}", studio_selection([path], members) == ([], ""))
+    with tempfile.TemporaryDirectory() as directory:
+        report = os.path.join(directory, "vitest.json")
+        with open(report, "w", encoding="utf-8") as handle:
+            json.dump({"numTotalTests": 5, "numPassedTests": 3, "numFailedTests": 1, "numPendingTests": 1, "testResults": [
+                {"name": "/w/a.test.ts", "status": "failed", "assertionResults": [
+                    {"fullName": "a works", "status": "passed"}, {"fullName": "a breaks", "status": "failed"}]},
+                {"name": "/w/b.test.ts", "status": "failed", "message": "SyntaxError: bad import\n at x", "assertionResults": []}]}, handle)
+        counters, broken = vitest_counters(report)
+        check("vitest counters and failures are read, a file that fails to load included",
+              counters == {"files": 1, "total": 5, "executed": 4, "passed": 3, "failed": 2}
+              and broken == ["a breaks", "b.test.ts: SyntaxError: bad import"])
+        check("a missing vitest report reads as no results", vitest_counters(os.path.join(directory, "none.json"))[0]["files"] == 0)
+    studio_entry = {"project": "studio/src/Hosting/Ui", "tier": "studio", "suite": "", "env": {}, "package": "@x/ui"}
+    check("a Studio run is named by its package", _name(studio_entry) == "@x/ui")
+    check("a Studio run with a failed test fails", not judge(studio_entry, counters, None, broken, [], set(), False, 15, 3).passed)
 
     text = selection_markdown("origin/main", "0123456789abcdef", ["global.json"], everything)
     check("an everything selection prints counts, not every project", "all 2 test project(s)" in text and "A.Tests" not in text)
