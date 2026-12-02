@@ -114,6 +114,41 @@ test("top-facing outcome labels remain clear of selected-node tools at different
   }
 });
 
+async function center(locator: Locator) {
+  const box = (await locator.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+test("connection drag next to a node action toolbar reaches the covered handle", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical&theme=classic");
+  await side(source(page), "bottom");
+  await node(page, "write-two").click();
+  const duplicate = page.getByRole("toolbar", { name: "Actions for Write Line" }).getByRole("button", { name: "Duplicate Write Line" });
+  await expect(duplicate).toBeVisible();
+  const covered = target(page, "write-three");
+  const button = await center(duplicate);
+  const handle = await center(covered);
+  await drag(page, node(page, "write-three").locator(".wf-node-content"), button.x - handle.x, button.y - handle.y);
+  await node(page, "write-two").click();
+  await expect(duplicate).toBeVisible();
+  const drop = await center(covered);
+  expect(await duplicate.evaluate((el, point) => el.contains(document.elementFromPoint(point.x, point.y)), drop)).toBe(true);
+
+  const start = await center(source(page));
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(drop.x, drop.y, { steps: 16 });
+  await expect.poll(() => covered.evaluate((el, point) => el.contains(document.elementFromPoint(point.x, point.y)), drop)).toBe(true);
+  await page.mouse.up();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(2);
+
+  await node(page, "write-two").click();
+  const nodeCount = await page.locator(".react-flow__node").count();
+  await duplicate.click();
+  await expect(page.locator(".react-flow__node")).toHaveCount(nodeCount + 1);
+});
+
 test("draws a new connection from an adaptive handle and retains its logical outcome", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 950 });
   await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical&theme=classic");
