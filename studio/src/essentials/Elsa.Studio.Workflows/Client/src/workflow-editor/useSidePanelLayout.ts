@@ -27,10 +27,12 @@ export type SidePanelEditorBodyStyle = React.CSSProperties & {
 /**
  * Resolves rendered panel sizes from the available workbench width without changing the saved
  * user preferences. On a compact workbench (900px or less) only one side panel is open at a time:
- * beside an open inspector the activity palette is a rail until it is asked for. At phone width
- * (768px or less) the inspector is a rail until it is explicitly opened, and the palette is a rail
- * wherever it would leave the canvas below its minimum. Hosts without a palette allocate that width
- * and its resize handle directly to the canvas and inspector.
+ * while the inspector is wanted (open, or saved open while a phone waits for it to be asked for) the
+ * activity palette is a rail until it is asked for, and asking for it is session-only. At phone width
+ * (768px or less) the inspector is a rail until it is explicitly opened, so with the default
+ * preferences both start as rails; without a wanted inspector the palette is a rail only where it would
+ * leave the canvas below its minimum. Hosts without a palette allocate that width and its resize
+ * handle directly to the canvas and inspector.
  */
 export function resolveAdaptiveSidePanelLayout(input: {
   containerWidth: number;

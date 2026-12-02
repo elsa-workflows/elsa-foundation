@@ -6,7 +6,8 @@ import {
   workflowInspectorCollapsedStorageKey,
   workflowInspectorWidthStorageKey,
   workflowPaletteCollapsedStorageKey,
-  workflowPaletteWidthStorageKey
+  workflowPaletteWidthStorageKey,
+  workflowSidePanelMaximizedStorageKey
 } from "../workflow-editor/constants";
 import { resolveAdaptiveSidePanelLayout, useSidePanelLayout } from "../workflow-editor/useSidePanelLayout";
 
@@ -381,6 +382,63 @@ describe("adaptive workflow side-panel layout", () => {
     expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
   });
 
+  it.each([820, 768, 400])("opens a palette saved as collapsed for the session beside the %spx inspector, without rewriting it", async width => {
+    window.localStorage.setItem(workflowPaletteCollapsedStorageKey, "true");
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(width));
+    if (layout.phoneWidth) flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, false]);
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    flushSync(() => resize?.(1280));
+    expect(layout.paletteCollapsed).toBe(true);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
+  });
+
+  it("saves palette toggles as on main where the palette has the compact workbench to itself", async () => {
+    window.localStorage.setItem(workflowPaletteCollapsedStorageKey, "true");
+    window.localStorage.setItem(workflowInspectorCollapsedStorageKey, "true");
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(820));
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteExpanded).toBe(true);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("false");
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteCollapsed).toBe(true);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
+  });
+
+  it.each([360, 501])("keeps a saved maximized palette maximized and open at %spx", async width => {
+    window.localStorage.setItem(workflowSidePanelMaximizedStorageKey, "palette");
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(width));
+    expect(layout.maximizedSidePanel).toBe("palette");
+    expect(layout.paletteExpanded).toBe(true);
+    expect(classes()).not.toContain("palette-collapsed");
+  });
+
+  it.each([
+    ["palette", [true, false]],
+    ["inspector", [false, true]]
+  ] as const)("keeps the %s the user is working in open when a wide workbench narrows to 820px", async (side, expected) => {
+    flushSync(() => root.render(<PanelsHarness />));
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(1280));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, true]);
+    container.querySelector<HTMLButtonElement>(`.wf-${side} button`)!.focus();
+    flushSync(() => resize?.(820));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual(expected);
+  });
+
   it.each([
     [360, true, [42, 42]],
     [500, true, [42, 42]],
@@ -538,6 +596,16 @@ describe("adaptive workflow side-panel layout", () => {
 
 function classes() {
   return layout.editorBodyClassName.split(" ");
+}
+
+function PanelsHarness() {
+  layout = useSidePanelLayout(undefined, { palettePresent: true });
+  return (
+    <div ref={layout.containerRef} className={layout.editorBodyClassName}>
+      <aside className="wf-palette"><button type="button">Search activities</button></aside>
+      <aside className="wf-inspector"><button type="button">Text</button></aside>
+    </div>
+  );
 }
 
 function renderLayout(palettePresent = true) {

@@ -280,6 +280,12 @@ test("768px tablet inspector is a sheet instead of a 260px canvas sliver", async
   // Focus returns to the selected activity rather than falling to the page.
   await expect(node).toBeFocused();
   await expect.poll(async () => Math.round((await canvas.boundingBox())!.width)).toBeGreaterThan(260);
+  // Escape leaves the sheet the same way (#4909, QA at 768px).
+  await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
+  await expect(back).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(canvas).toBeVisible();
+  await expect(node).toBeFocused();
 
   // Above 768px the saved open inspector docks beside the canvas again, with no sheet. Up to 900px the
   // workbench is compact and keeps one side panel open: the palette is a rail beside the inspector, so

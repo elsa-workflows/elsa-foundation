@@ -374,6 +374,6 @@ function isSheetEscape(event: React.KeyboardEvent<HTMLElement>) {
 /** After the sheet closes, focus the selected field, or the control that reopens the properties. */
 function focusSelectedField(designer: HTMLElement | null) {
   if (!designer) return;
-  const selected = designer.querySelector<HTMLElement>(".user-task-designer__select-field[aria-pressed='true']");
+  const selected = designer.querySelector<HTMLElement>(".user-task-designer__select-field[aria-pressed='true']:not(:disabled)");
   (selected ?? designer.querySelector<HTMLElement>(".user-task-designer__properties .studio-side-panel-actions button"))?.focus();
 }
