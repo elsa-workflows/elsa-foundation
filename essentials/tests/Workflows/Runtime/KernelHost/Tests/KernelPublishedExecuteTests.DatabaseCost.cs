@@ -92,7 +92,9 @@ public sealed partial class KernelPublishedExecuteTests
                 """, token), "Requires track_functions = all and pg_stat_statements.track_planning = on on the measured database (set them server-wide).");
         }
         var shared = new Npgsql.NpgsqlConnectionStringBuilder(database.ConnectionString) { MaxAutoPrepare = 256, AutoPrepareMinUsages = 3 };
-        await using var app = await BuildAtomicHostAsync(shared.ConnectionString, shared.ConnectionString, null, token, firstTurn: true);
+        // As the shipped shells configure it (CacheWorkflowExecutables: true), so the report measures what they pay.
+        await using var app = await BuildAtomicHostAsync(shared.ConnectionString, shared.ConnectionString, null, token, firstTurn: true,
+            cacheExecutables: true);
         var simple = ExecutableOf("cost-simple", "cost-simple", Sequence("sequence",
             WriteLine("one", Literal("text", "one")), WriteLine("two", Literal("text", "two")), WriteLine("three", Literal("text", "three"))));
         var waiting = ExecutableOf("cost-waiting", "cost-waiting", Sequence("sequence",

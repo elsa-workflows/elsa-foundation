@@ -84,8 +84,9 @@ public class RuntimeArtifactsEntityFrameworkCoreFeature : IShellFeature
             Provider = Provider ?? "Sqlite",
             ConnectionString = ConnectionString,
             ConnectionName = ConnectionName, Schema = Schema, Pooling = Pooling,
-            // Executables are immutable under their artifact id, so the cache is on unless a shell turns it off (#6350).
-            WorkflowExecutableCache = new WorkflowExecutableCacheOptions { Enabled = CacheWorkflowExecutables ?? true, Capacity = WorkflowExecutableCacheCapacity }
+            WorkflowExecutableCache = CacheWorkflowExecutables is { } enabled
+                ? new WorkflowExecutableCacheOptions { Enabled = enabled, Capacity = WorkflowExecutableCacheCapacity }
+                : null
         });
         if (!string.IsNullOrWhiteSpace(signingKey))
             services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<RuntimeRecoveryContinuationOptions>>(

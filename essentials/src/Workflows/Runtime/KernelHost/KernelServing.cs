@@ -65,6 +65,9 @@ public sealed class KernelServing
 
     public KernelServedSlot? Find(string slotId) => _state.Slots.GetValueOrDefault(slotId);
 
+    /// <summary>The current snapshot's identity: a new object whenever the served slots change.</summary>
+    internal object Snapshot => _state;
+
     internal (NativeHttpRouteMatch Route, KernelServedSlot? Slot)? MatchHttp(string method, string path)
     {
         var snapshot = _state;

@@ -354,7 +354,8 @@ public sealed partial class KernelPublishedExecuteTests
 
     private static async Task<WebApplication> BuildAtomicHostAsync(string foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
         bool firstTurn = false, int owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
-        Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool atomicAdmission = true)
+        Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool atomicAdmission = true,
+        bool cacheExecutables = false)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -374,7 +375,7 @@ public sealed partial class KernelPublishedExecuteTests
         builder.Services.AddSingleton<IPortableExpressionEvaluator>(new FixtureExpressions());
         builder.Services.AddSingleton(new WorkflowHttpEndpointSettings("/fixture/workflows", TimeSpan.FromSeconds(3), 4096,
             (context, _, _) => { context.Response.StatusCode = 504; return ValueTask.CompletedTask; }));
-        KernelRuntimeFixture.Add(builder.Services, "PostgreSql", runtime);
+        KernelRuntimeFixture.Add(builder.Services, "PostgreSql", runtime, cacheExecutables);
         if (edge is not null)
             builder.Services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(edge, new CommitEdge(edge)));
         var retainedApi = new WorkflowsRuntimeKernelRetainedApiFeature();
