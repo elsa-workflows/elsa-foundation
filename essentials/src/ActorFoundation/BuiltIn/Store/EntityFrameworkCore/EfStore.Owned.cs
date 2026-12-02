@@ -139,7 +139,7 @@ public sealed partial class EfStore
         if (!FenceInBatch && c.HasFence) { commands.Add(c); c = new OwnedCommand(dialect, db.Model); }
 
         var exact = Engine is SqlServerEngine or MySqlEngine;      // keys carry IssuedWire
-        var rows = new RowGroups(dialect, db.Model, exact);
+        var rows = new RowGroups(dialect, db.Model, exact) { SequencedJournal = db.UsesRootSequencedJournal ? db.Database.IsSqlite() ? "sqlite" : "postgres" : null };
 
         // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
         // command when the batch is gathered.
@@ -184,7 +184,8 @@ public sealed partial class EfStore
             {
                 var position = ++next[home];
                 if (root?.WritesJournal(turn.Instance) != true)
-                    rows.Add(RowGroups.Kind.JournalInsert, home, position, turn.Instance, turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0, turn.Journal);
+                    rows.Add(RowGroups.Kind.JournalInsert, home, position, turn.Instance, turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0, turn.Journal,
+                        rows.SequencedJournal is null ? 0L : SequencedJournalEntryCount(turn.Journal));
             }
             // Merge with round 3: the set-based deletes of a terminate and a delete, written last (E1, E9: nothing before the fence held).
             if (turn.Unsubscribe) rows.Add(RowGroups.Kind.UnsubscribeAll, turn.Instance);
@@ -571,6 +572,9 @@ public sealed partial class EfStore
 /// </summary>
 internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
 {
+    /// <summary>The engine ("postgres" or "sqlite") of a Root store whose profile carries the sequenced journal: its journal rows get their ranges (EfStore.RootSequencedJournal.cs); null otherwise.</summary>
+    public string? SequencedJournal { get; init; }
+
     /// <summary>The journal insert, up to its column list.</summary>
     public const string Journal = """INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")""";
 
@@ -651,6 +655,13 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                     var columns = Of<JournalEntity>(["Partition", "Position", "Instance", "Revision", "Entries"]);
                     // In send order: a journal row of an actor follows its earlier ones (the Root journal triggers check it).
                     dialect.Checked(c, $"{Journal} {InsertRows(columns, ordered: true)}", rows.Count);
+                    // Then their sequenced journal ranges, from the entry counts the host counted (row value 5).
+                    if (SequencedJournal is { } engine)
+                    {
+                        SetColumn[] ranges = [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Revision", "Count")];
+                        dialect.Free(c, EfStore.SequencedJournalRanges(dialect.Set(c, "r", ranges, [.. rows.Select(row => new[] { row[0], row[1], row[5] })]),
+                            sqlite: engine == "sqlite"));
+                    }
                     break;
                 }
                 case Kind.Subscribe:

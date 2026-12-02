@@ -16,7 +16,9 @@ internal static class SqliteShippedInstallChecks
     private const int ForeignKeyConstraint = 787;
     private const int TriggerConstraint = 1811;
     private const int DataTypeConstraint = 3091;
-    private const string IncreasingJournalRevisions = "Sequenced journal requires increasing revisions";
+    // Since #6350 the owned writer writes the ranges; a second range at one revision breaks the table's unique key.
+    private const string IncreasingJournalRevisions = "UNIQUE constraint failed: FoundationSequencedJournal.Partition, FoundationSequencedJournal.Actor, FoundationSequencedJournal.Revision";
+    private const int UniqueConstraint = 2067;
 
     internal static async Task<int> RunAsync()
     {
@@ -445,7 +447,7 @@ internal static class SqliteShippedInstallChecks
             await JournalAsync("mixed", revision: 2, terminated);
             if (db.UsesRootSequencedJournal)
                 await RefusedAsync<SqliteException>(() => JournalAsync("mixed", revision: 2, discarded),
-                    "the sequenced journal refuses a second outcome at the paired revision", sqliteMessage: IncreasingJournalRevisions);
+                    "the sequenced journal refuses a second outcome at the paired revision", sqliteCode: UniqueConstraint, sqliteMessage: IncreasingJournalRevisions);
             else
                 await JournalAsync("mixed", revision: 2, discarded);
             Require(await EndParkAsync("mixed", 2, InstanceStatus.Cancelled) == 1,
@@ -537,7 +539,7 @@ internal static class SqliteShippedInstallChecks
                 {
                     if (db.UsesRootSequencedJournal)
                         await RefusedAsync<SqliteException>(() => JournalAsync("projected", revision, duplicate),
-                            "the sequenced journal refuses a duplicate refusal at one revision", sqliteMessage: IncreasingJournalRevisions);
+                            "the sequenced journal refuses a duplicate refusal at one revision", sqliteCode: UniqueConstraint, sqliteMessage: IncreasingJournalRevisions);
                     else
                         await JournalAsync("projected", revision, duplicate);
                 }
@@ -550,8 +552,9 @@ internal static class SqliteShippedInstallChecks
                 revision++;
             }
             if (malformed is not null)
-                await RefusedAsync<SqliteException>(() => JournalAsync("projected", revision, malformed),
-                    "the sequenced journal refuses malformed refusal JSON", sqliteCode: SqliteError, sqliteMessage: "malformed JSON");
+                // Since #6350 the writer counts a row's entries before it writes the range, so it refuses malformed JSON.
+                await RefusedAsync<Kernel.Durable.StoreFormatException>(() => JournalAsync("projected", revision, malformed),
+                    "the sequenced journal's writer refuses malformed refusal JSON");
             await JournalAsync("projected", revision, stopped);
             await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE "Instances" SET "Revision" = {revision}, "FoundationWriteRevision" = {revision}, "FoundationParkClearing" = NULL,
@@ -597,11 +600,34 @@ internal static class SqliteShippedInstallChecks
             FROM "Instances" WHERE "Id" = 'direct'
             """, token);
 
-        Task<int> JournalAsync(string id, long revision, string entries) =>
-            db.Database.ExecuteSqlInterpolatedAsync($"""
+        // A raw journal row, and its sequenced range as the owned writer writes it (#6350): both or neither.
+        async Task<int> JournalAsync(string id, long revision, string entries)
+        {
+            if (!db.UsesRootSequencedJournal) return await InsertAsync();
+            var outer = db.Database.CurrentTransaction;
+            await using var own = outer is null ? await db.Database.BeginTransactionAsync(token) : null;
+            if (outer is not null) await outer.CreateSavepointAsync("raw_journal", token);
+            try
+            {
+                var inserted = await InsertAsync();
+                await db.Database.ExecuteSqlRawAsync(EfStore.SequencedJournalRanges("""
+                    (SELECT 0 AS "vPartition", (SELECT max("Position") FROM "Journal") AS "vPosition", {0} AS "vCount") r
+                    """, sqlite: true), [EfStore.SequencedJournalEntryCount(entries)], token);
+                if (own is not null) await own.CommitAsync(token);
+                else await outer!.ReleaseSavepointAsync("raw_journal", token);
+                return inserted;
+            }
+            catch
+            {
+                if (outer is not null) await outer.RollbackToSavepointAsync("raw_journal", token);
+                throw;
+            }
+
+            Task<int> InsertAsync() => db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
                 VALUES (0, (SELECT coalesce(max("Position"), 0) + 1 FROM "Journal"), {id}, {revision}, {entries})
                 """, token);
+        }
 
         async Task SeedAsync(string id, InstanceStatus status, bool qualified = true, string? jobs = null)
         {

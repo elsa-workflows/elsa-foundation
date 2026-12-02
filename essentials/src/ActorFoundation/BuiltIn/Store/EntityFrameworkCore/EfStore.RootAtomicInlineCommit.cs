@@ -139,6 +139,19 @@ public sealed partial class EfStore
             Column(NpgsqlDbType.Integer, item => (int)item.First.Row.Status)
         ]);
         batch.BatchCommands.Add(bind);
+        if (db.UsesRootSequencedJournal)
+        {
+            // The appended rows' sequenced journal ranges, from the entry counts counted here.
+            var ranges = new NpgsqlBatchCommand(SequencedJournalRanges("""
+                (SELECT * FROM unnest($1::integer[], $2::bigint[], $3::bigint[]) AS r("vPartition", "vPosition", "vCount")) r
+                """, sqlite: false));
+            ranges.Parameters.AddRange((NpgsqlParameter[])[
+                Column(NpgsqlDbType.Integer, item => item.Stage.Partition),
+                Column(NpgsqlDbType.Bigint, item => item.Position),
+                Column(NpgsqlDbType.Bigint, item => SequencedJournalEntryCount(item.Journal))
+            ]);
+            batch.BatchCommands.Add(ranges);
+        }
         if (db.UsesRootPlaybackDescendants)
         {
             // The actor append is complete. Validate it while the Runtime side has yet to acquire

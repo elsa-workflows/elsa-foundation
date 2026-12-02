@@ -676,21 +676,21 @@ internal static class PostgresShippedFormatChecks
         finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
         await PinAsync();
 
-        // A trigger disabled: the journal form of the proof, which a commit relies on.
+        // The sequenced journal's table renamed away: the journal form of the proof, which a commit relies on. (Since #6350
+        // its writer writes the ranges; there is no projector trigger to disable.)
         await store.NodeHeartbeatAsync("proof-cadence", lease, lease, token);
-        await outside.Database.ExecuteSqlRawAsync($"""ALTER TABLE "Journal" DISABLE TRIGGER kernel_project_root_sequenced_journal""", token);
+        await outside.Database.ExecuteSqlRawAsync("""ALTER TABLE "FoundationSequencedJournal" RENAME TO "HiddenSequencedJournal" """, token);
         try
         {
             await PinAsync(writesJournal: true);
-            Require(true, "inside the proof interval a commit's pin relies on the proved journal projection");
+            Require(true, "inside the proof interval a commit's pin relies on the proved sequenced journal");
             await RefusedAsync(() => store.NodeHeartbeatAsync("proof-cadence", lease, lease, token).AsTask(),
-                "the next heartbeat refuses a journal trigger disabled behind the store");
+                "the next heartbeat refuses a sequenced journal table renamed behind the store");
             await RefusedAsync(() => PinAsync(writesJournal: true), "after it a commit's pin proves and is refused");
         }
         finally
         {
-            await outside.Database.ExecuteSqlRawAsync(
-                """ALTER TABLE "Journal" ENABLE TRIGGER kernel_project_root_sequenced_journal""", token);
+            await outside.Database.ExecuteSqlRawAsync("""ALTER TABLE "HiddenSequencedJournal" RENAME TO "FoundationSequencedJournal" """, token);
         }
         await PinAsync(writesJournal: true);
 
