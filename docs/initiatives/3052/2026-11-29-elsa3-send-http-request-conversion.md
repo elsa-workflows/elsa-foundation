@@ -143,7 +143,10 @@ fallback; the same holds for the text and XML rows in 2c; not checked by running
 workflow while keeping Elsa 4 from sending a request Elsa 3 never sent. The converter
 also drops its refusal of a literal
 empty `Content` with a content type ("is empty String content: Elsa 3 attaches an empty body and content type, while
-Elsa 4 omits the body and its headers"), which the runtime change makes wrong.
+Elsa 4 omits the body and its headers"), which the runtime change makes wrong. One case turns the other way: a
+literal empty `Content` with no content type is carried today, and Elsa 3 sent no body for it (no content type, no
+body). After the runtime change Elsa 4 would send an empty `text/plain` body, so the converter must leave `Content`
+unbound (or refuse it) when it is a literal empty string and `ContentType` is absent or null.
 
 **Decided (see Decisions):** an empty but non-null `Content` sends an empty body. The open point for the spec is a
 Studio requirement: clearing the field must leave `Content` unset (null), not `""`, so that a `GET` does not start
@@ -253,7 +256,10 @@ from the code, not checked by running the converter; the response-headers path a
 
 - carries a literal or `Object`-syntax static map unchanged (arrays included), as the response-headers path does;
 - carries a script declared `HttpHeaders` or `Object` and lets Elsa 4 convert the result at run time, as it already
-  does for response headers;
+  does for response headers. Elsa 3 also turned non-string values of an `Object`-declared script map into text
+  (`{ 'X-Acme-Count': 5 }` went out as `X-Acme-Count: 5`), which the existing single-or-array converter appears not
+  to do (not checked by running it); the run-time conversion must do the same, or the spec records it as a known
+  difference;
 - keeps refusing Liquid and Variable sources until the spec decides them (a Variable input is published through a
   different path than a script).
 
@@ -444,7 +450,8 @@ behaves as Elsa 3's header did. The connection still wins when bound. Fold `Auth
   `Authorization` whose `RequestHeaders` is Liquid or Variable, is refused with option B's guidance until a rule
   exists for it. It depends on item 3's
   converter narrowing (accepting a script header map); it needs item 3's runtime change whenever `RequestHeaders` is a
-  script (Elsa 3 accepted arrays and non-string values from a script at run time, which the converter cannot see),
+  script (Elsa 3 accepted arrays and non-string values from a script at run time, which the converter cannot see; see item
+  3 for the non-string precondition),
   and for literal headers when they have several values or are declared `HttpHeaders`.
 
 Byte-level: `AuthenticationHeaderValue.Parse(...).ToString()` normalizes whitespace (`Bearer  abc` → `Bearer abc`);
@@ -513,7 +520,7 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body; expression and whole-variable inputs honour an
    authored `JsonString` conversion, which passes a string value through unchanged. Converter: carry
    String-typed computed content under a literal JSON (including unlisted media types, which Elsa 3 sent through its
-   JSON writer), text or XML content type, refuse String content for the form type and under a computed content type, and drop the literal-empty refusal; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
+   JSON writer), text or XML content type, refuse String content for the form type and under a computed content type, drop the literal-empty refusal, and leave a literal empty `Content` unbound when no content type is set; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
    for that binding (today the lowerer keeps the Elsa 3 `Object` declaration, which publication refuses); split the
    refusal guidance for form and computed content types.
 3. **Response reading** (item 6, and item 7's narrowing). Capture `ResponseBody` with a `Json` conversion for an
