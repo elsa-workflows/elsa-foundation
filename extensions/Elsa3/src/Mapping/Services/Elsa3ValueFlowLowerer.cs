@@ -848,6 +848,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         var isLoopVariable = property.Occurrences.Any(IsLoopVariable);
         if (!isLoopVariable && variablesById.ContainsKey(memoryId))
         {
+            // A conversion the member pass chose (spec 1250: ParsedContent as JSON) rides on the value into the binding.
             property.Activity.AdditionalProperties[property.PropertyName] = CreateArgument(
                 property.Value,
                 "Variable",

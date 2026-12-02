@@ -139,7 +139,6 @@ public enum Elsa3ValueContract
     JsonOnly,
     EnumNameToInt,
     SecretReferenceOnly,
-    SingleHeaderValue,
     LiteralTimeSpanToString,
 
     /// <summary>An HTTP method Elsa 4 sends; PATCH and OPTIONS have no counterpart (R6).</summary>
@@ -163,10 +162,12 @@ public enum Elsa3ValueContract
     HttpResponseContentType,
 
     /// <summary>
-    /// WriteHttpResponse headers (#3202): Elsa 3 saves an empty header map, which is no Elsa 4 binding; a literal map is
-    /// bound as an object with an array of values per header, the shape of the Elsa 4 header dictionary.
+    /// WriteHttpResponse and SendHttpRequest headers (#3202, spec 1250): Elsa 3 saves an empty header map, which is no
+    /// Elsa 4 binding; a literal map is bound as an object with an array of values per header (a request header with one
+    /// value keeps it as one string), which the Elsa 4 header dictionary reads; a JavaScript request-header map parses a
+    /// string result as Elsa 3 did, a Liquid one is refused, and any other expression is carried.
     /// </summary>
-    HttpResponseHeaders,
+    HttpHeaderMap,
 
     /// <summary>
     /// A RunJavaScript body (plan D-16): rewritten in script mode, its Elsa 3 reads bound through the activity's

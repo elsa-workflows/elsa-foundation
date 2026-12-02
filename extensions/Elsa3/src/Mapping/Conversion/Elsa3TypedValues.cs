@@ -95,7 +95,13 @@ internal static class Elsa3TypedValues
             typeName.ValueKind != JsonValueKind.String)
             return null;
 
-        var alias = typeName.GetString() ?? string.Empty;
+        return SimpleTypeName(typeName.GetString() ?? string.Empty);
+    }
+
+    /// <summary>The last segment of an Elsa 3 type name, without generic or assembly suffix.</summary>
+    public static string SimpleTypeName(string typeName)
+    {
+        var alias = typeName;
         var comma = alias.IndexOf(',');
         if (comma >= 0)
             alias = alias[..comma];
@@ -104,6 +110,34 @@ internal static class Elsa3TypedValues
             alias = alias[..tick];
         var dot = alias.LastIndexOf('.');
         return dot >= 0 ? alias[(dot + 1)..] : alias;
+    }
+
+    /// <summary>
+    /// Spec 1250: the authored conversion mode (an <c>AuthoredValueConversionMode</c> name) the Elsa 4 binding carries;
+    /// mapped onto <c>ArgumentState.Conversion</c>.
+    /// </summary>
+    public const string ConversionMarker = "elsa4Conversion";
+
+    /// <summary>The typed value with <paramref name="marker"/> set to <paramref name="markerValue"/> (true when null).</summary>
+    public static JsonElement WithMarker(JsonElement value, string marker, string? markerValue = null)
+    {
+        // Property by property, the last duplicate winning as JsonElement lookups do; a JsonObject would throw on one.
+        var properties = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        if (value.ValueKind == JsonValueKind.Object)
+            foreach (var property in value.EnumerateObject())
+                properties[property.Name] = property.Value;
+        properties[marker] = JsonSerializer.SerializeToElement(markerValue is null ? (object)true : markerValue, JsonBaseline.Options);
+        return JsonSerializer.SerializeToElement(properties, JsonBaseline.Options);
+    }
+
+    /// <summary>Whether the typed value carries <paramref name="marker"/>, and its text when it is a string.</summary>
+    public static bool TryGetMarker(JsonElement value, string marker, out string? markerValue)
+    {
+        markerValue = null;
+        if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(marker, out var element))
+            return false;
+        markerValue = element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+        return true;
     }
 
     /// <summary>A literal-bound typed value of type <paramref name="typeAlias"/>.</summary>

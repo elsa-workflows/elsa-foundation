@@ -115,6 +115,51 @@ public sealed class BlockedDependentFindingsTests
         Assert.Contains((FunctionMissing, "someFunction"), Findings(consumer));
     }
 
+    [Fact]
+    public async Task A_reusable_in_a_ForEach_body_is_a_dependency_not_a_component_to_build()
+    {
+        // #6309: the loop's body is a property of the ForEach, not one of its listed activities.
+        using var host = new TestHostFolder();
+        var loop = $$"""
+            {
+              "id": "Loop", "nodeId": "Workflow1:Loop", "name": "Loop", "type": "Elsa.ForEach", "version": 1,
+              "items": { "typeName": "Object", "expression": { "type": "Literal", "value": "[1]" } },
+              "body": {{ReusableNode("UseRefused", "acme-refused")}}
+            }
+            """;
+        var export = Export(host,
+            ("refused.json", RefusedReusable("acme-refused")),
+            ("consumer.json", Definition("acme-consumer", reusable: false, [loop])));
+
+        using var report = await InventoryAsync(host, export);
+
+        var consumer = Definitions(report.RootElement)["acme-consumer"];
+        Assert.Equal(["acme-refused-v1"], BlockedBy(consumer));
+        Assert.DoesNotContain(Findings(consumer), finding => finding.Code == "ELS3-ACTIVITY-UNMAPPED-TYPE");
+        Assert.DoesNotContain(report.RootElement.GetProperty("components").EnumerateArray(),
+            component => component.GetProperty("name").GetString() == Name("acme-refused"));
+    }
+
+    [Fact]
+    public async Task A_built_in_Delay_converts_and_publishes()
+    {
+        // #6308: the CLI composes the module that provides Delay, so it never fails on catalog availability.
+        using var host = new TestHostFolder();
+        var delay = """
+            {
+              "id": "Wait", "nodeId": "Workflow1:Wait", "name": "Wait", "type": "Elsa.Delay", "version": 1,
+              "timeSpan": { "typeName": "TimeSpan", "expression": { "type": "Literal", "value": "00:00:01" } }
+            }
+            """;
+        var export = Export(host, ("waiter.json", Definition("acme-waiter", reusable: false, [delay])));
+
+        using var report = await InventoryAsync(host, export);
+
+        var waiter = Definitions(report.RootElement)["acme-waiter"];
+        Assert.DoesNotContain(Findings(waiter), finding => finding.Code == "ELS3-ACTIVITY-VERSION-UNAVAILABLE");
+        Assert.True(waiter.GetProperty("published").GetBoolean(), waiter.GetRawText());
+    }
+
     private static void AssertEachFindingOnce(JsonElement root, params (string Component, string DefinitionId)[] expected)
     {
         var components = root.GetProperty("components").EnumerateArray()

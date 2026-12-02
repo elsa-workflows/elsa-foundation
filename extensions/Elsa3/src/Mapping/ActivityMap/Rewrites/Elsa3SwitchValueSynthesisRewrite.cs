@@ -248,34 +248,7 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
             return false;
         }
 
-        var source = expression.GetString() ?? string.Empty;
-        Script parsed;
-        try
-        {
-            parsed = new Parser(new ParserOptions { AllowReturnOutsideFunction = true }).ParseScript(source);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
-        {
-            reason = "could not be parsed as JavaScript";
-            return false;
-        }
-
-        reason = string.Empty;
-        switch (parsed.Body.Count == 0 ? null : parsed.Body[^1])
-        {
-            case null:
-                body = "return undefined;";
-                return true;
-            case ReturnStatement:
-                body = source;
-                return true;
-            case ExpressionStatement last:
-                body = source[..last.Start] + "return " + source[last.Start..];
-                return true;
-            default:
-                reason = "ends with a statement rather than its value";
-                return false;
-        }
+        return Elsa3JavaScriptBodies.TryReturningBody(expression.GetString() ?? string.Empty, out body, out reason);
     }
 
     /// <summary>

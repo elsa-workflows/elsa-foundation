@@ -917,7 +917,7 @@
         {
           "key": "RequestHeaders",
           "name": "RequestHeaders",
-          "type": "String",
+          "type": "Dictionary<String, String[]>",
           "collectionKind": "Dictionary",
           "isRequired": false,
           "isNullable": true,
