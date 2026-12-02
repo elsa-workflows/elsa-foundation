@@ -2,19 +2,21 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    // The deferred re-derivation of each append (kernel_require_root_playback_scope) left the hot path with #6350: the writer
-    // writes the Playback rows, conformance tests prove writer and reader agree, and an audit re-derives them on demand.
+    // The deferred re-derivation of each append left the hot path with #6350: the writer writes the Playback rows, and the
+    // history audit (EfStore.RootHistoryAudit.cs) re-derives them on demand with the projection's own SQL.
 
     // Retiring a raw Journal row must reach both Playback tables and every scoped membership.
     private static readonly string PostgresPlaybackRetirementChain = $"""
         EXISTS (SELECT 1 FROM pg_catalog.pg_class raw_journal
+            JOIN pg_catalog.pg_class sequenced ON sequenced.oid = pg_catalog.to_regclass('"{SequencedJournalName}"')
+                AND sequenced.relnamespace = scopes.relnamespace AND sequenced.relkind = 'r'
             WHERE raw_journal.oid = pg_catalog.to_regclass('"Journal"')
                 AND raw_journal.relnamespace = scopes.relnamespace AND raw_journal.relkind = 'r'
                 AND (SELECT count(*) FROM (VALUES
                         ('{PlaybackScopeActivity}', scopes.oid, playback.oid, ARRAY[1, 2, 4]::smallint[], ARRAY[1, 2, 4]::smallint[]),
-                        ('{PlaybackName}_Partition_Position_fkey', playback.oid, pg_catalog.to_regclass('"FoundationSequencedJournal"'), ARRAY[1, 3]::smallint[], ARRAY[1, 2]::smallint[]),
-                        ('{PlaybackInvalidName}_Partition_Position_fkey', invalid.oid, pg_catalog.to_regclass('"FoundationSequencedJournal"'), ARRAY[1, 3]::smallint[], ARRAY[1, 2]::smallint[]),
-                        ('{SequencedJournalName}_Partition_Position_fkey', pg_catalog.to_regclass('"FoundationSequencedJournal"'), raw_journal.oid, ARRAY[1, 2]::smallint[], ARRAY[1, 2]::smallint[])
+                        ('{PlaybackName}_Partition_Position_fkey', playback.oid, sequenced.oid, ARRAY[1, 3]::smallint[], ARRAY[1, 2]::smallint[]),
+                        ('{PlaybackInvalidName}_Partition_Position_fkey', invalid.oid, sequenced.oid, ARRAY[1, 3]::smallint[], ARRAY[1, 2]::smallint[]),
+                        ('{SequencedJournalName}_Partition_Position_fkey', sequenced.oid, raw_journal.oid, ARRAY[1, 2]::smallint[], ARRAY[1, 2]::smallint[])
                     ) expected(name, source, target, source_key, target_key)
                     JOIN pg_catalog.pg_constraint edge ON edge.conname = expected.name
                         AND edge.conrelid = expected.source AND edge.confrelid = expected.target

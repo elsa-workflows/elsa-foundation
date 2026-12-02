@@ -1,8 +1,6 @@
 using System.Data;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -51,14 +49,9 @@ public sealed partial class EfStore
         FOREIGN KEY ("Partition", "Position") REFERENCES "{SequencedJournalName}" ("Partition", "Position") ON DELETE CASCADE
         """;
 
-    // The Native writer reserves version 1 JSON objects for structural facts. Public authored diagnostics
-    // remain JSON strings. Select one eligible first observation per exact execution in commit order.
-    private static string PlaybackInsert(string entriesSql, bool bounded = false) => $"""
-        INSERT INTO "{PlaybackName}" ("Partition", "Actor", "Position", "Activity", "Ordinal",
-            "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt")
-        {PlaybackFirstRows(entriesSql, bounded)}
-        """;
-
+    // The projection's own SQL, kept as the history audit's oracle (EfStore.RootHistoryAudit.cs): NEW is the sequenced
+    // journal row being checked. The Native writer reserves version 1 JSON objects for structural facts. Public authored
+    // diagnostics remain JSON strings. Select one eligible first observation per exact execution in commit order.
     private static string PlaybackFirstRows(string entriesSql, bool bounded) => $"""
         SELECT NEW."Partition", NEW."Actor", NEW."Position", fresh."Activity",
             COALESCE((SELECT "Ordinal" FROM "{PlaybackName}" prior
@@ -73,11 +66,6 @@ public sealed partial class EfStore
         WHERE fresh."First" = 1 AND NOT EXISTS (
             SELECT 1 FROM "{PlaybackName}" existing WHERE existing."Partition" = NEW."Partition"
                 AND existing."Actor" = NEW."Actor" AND existing."Activity" = fresh."Activity"{(bounded ? """ AND existing."Sequence" < NEW."FirstSequence" """ : "")})
-        """;
-
-    private static string PlaybackInvalidInsert(string observations) => $"""
-        INSERT INTO "{PlaybackInvalidName}" ("Partition", "Actor", "Position", "Sequence")
-        {PlaybackInvalidRows(observations)}
         """;
 
     private static string PlaybackInvalidRows(string observations) => $"""
@@ -168,6 +156,8 @@ public sealed partial class EfStore
             JOIN pg_catalog.pg_class playback ON playback.oid = pg_catalog.to_regclass('"{PlaybackName}"')
                 AND playback.relnamespace = format.relnamespace AND playback.relkind = 'r'
             JOIN pg_catalog.pg_attribute parent ON parent.attrelid = playback.oid AND parent.attname = 'Parent' AND NOT parent.attisdropped
+                AND parent.atttypid = 'pg_catalog.text'::pg_catalog.regtype AND NOT parent.attnotnull
+                AND parent.attcollation = pg_catalog.to_regcollation('pg_catalog."C"')::oid
             JOIN pg_catalog.pg_class invalid ON invalid.oid = pg_catalog.to_regclass('"{PlaybackInvalidName}"')
                 AND invalid.relnamespace = format.relnamespace AND invalid.relkind = 'r'
             WHERE format.oid = {marker}

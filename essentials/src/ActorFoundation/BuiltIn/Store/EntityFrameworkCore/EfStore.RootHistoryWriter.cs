@@ -146,6 +146,11 @@ public sealed partial class EfStore
     /// <paramref name="candidates"/> is a derived table <c>f</c> with "vPartition", "vPosition", "vSlot", "vActivity",
     /// "vObservation" and "vParent". <paramref name="bounded"/>: the descendant profile reads earlier rows by sequence.
     /// </summary>
+    /// <remarks>
+    /// One statement holds at most one qualified journal row per actor: a batch mutates an actor's row once
+    /// (StoreBatchRules), and a qualified row's revision is that row's next one, unique per actor in the sequenced journal.
+    /// The ranges (SequencedJournalRanges) rely on the same rule.
+    /// </remarks>
     internal static string PlaybackRows(string candidates, bool bounded) => $"""
         INSERT INTO "{PlaybackName}" ("Partition", "Actor", "Position", "Activity", "Ordinal",
             "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt", "Parent")
@@ -203,49 +208,35 @@ public sealed partial class EfStore
     /// <summary>
     /// The range and the Playback rows of one journal row just appended through EF's connection (inline promotion, and
     /// fixtures that append raw rows), on a profile with the sequenced journal. Returns the ranges written: 1 for a
-    /// qualified row, 0 otherwise.
+    /// qualified row, 0 otherwise. Each statement reads its rows from one JSON parameter, so its text does not depend on
+    /// the row count and a null parent needs no provider type.
     /// </summary>
     internal static async Task<int> WriteRootHistoryAsync(KernelDb db, int partition, long position, string entries, CancellationToken token)
     {
         if (!db.UsesRootSequencedJournal) return 0;
         var sqlite = !db.Database.IsNpgsql();
-        var args = new List<object?>();
         var written = await db.Database.ExecuteSqlRawAsync(SequencedJournalRanges(
-            Values("r", ["vPartition", "vPosition", "vCount"], [[partition, position, SequencedJournalEntryCount(entries)]], sqlite, args), sqlite),
-            args!, token);
+            JsonRows("r", [("vPartition", "integer"), ("vPosition", "bigint"), ("vCount", "bigint")], sqlite), sqlite),
+            [JsonSerializer.Serialize(new object[] { new object[] { partition, position, SequencedJournalEntryCount(entries) } })], token);
         if (written == 0 || !db.UsesRootPlayback) return written;
         var (candidates, invalid) = ClassifyPlayback(partition, position, entries, sqlite);
         if (candidates.Count != 0)
         {
-            args = [];
-            object?[][] rows = [.. candidates.Select(row => new object?[] { row.Partition, row.Position, row.Slot, row.Activity, row.Observation, row.Parent })];
-            string[] columns = ["vPartition", "vPosition", "vSlot", "vActivity", "vObservation", "vParent"];
-            await db.Database.ExecuteSqlRawAsync(PlaybackRows(Values("f", columns, rows, sqlite, args), db.UsesRootPlaybackDescendants), args!, token);
+            var rows = JsonSerializer.Serialize(candidates.Select(row => new object?[] { row.Partition, row.Position, row.Slot, row.Activity, row.Observation, row.Parent }));
+            (string, string)[] columns = [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer"), ("vActivity", "text"),
+                ("vObservation", "text"), ("vParent", "text")];
+            await db.Database.ExecuteSqlRawAsync(PlaybackRows(JsonRows("f", columns, sqlite), db.UsesRootPlaybackDescendants), [rows], token);
             if (db.UsesRootPlaybackDescendants)
-            {
-                args = [];
-                await db.Database.ExecuteSqlRawAsync(PlaybackScopeRowsFromWriter(Values("f", columns, rows, sqlite, args)), args!, token);
-            }
+                await db.Database.ExecuteSqlRawAsync(PlaybackScopeRowsFromWriter(JsonRows("f", columns, sqlite)), [rows], token);
         }
         if (invalid is not null)
-        {
-            args = [];
-            await db.Database.ExecuteSqlRawAsync(PlaybackInvalidMarks(Values("i", ["vPartition", "vPosition", "vSlot"],
-                [[invalid.Partition, invalid.Position, invalid.Slot]], sqlite, args)), args!, token);
-        }
+            await db.Database.ExecuteSqlRawAsync(PlaybackInvalidMarks(JsonRows("i", [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer")], sqlite)),
+                [JsonSerializer.Serialize(new object[] { new object[] { invalid.Partition, invalid.Position, invalid.Slot } })], token);
         return written;
 
-        // A VALUES derived table over EF raw parameters ({n}), its columns named; SQLite names VALUES columns column1, ...
-        static string Values(string alias, string[] columns, object?[][] rows, bool sqlite, List<object?> args)
-        {
-            var list = string.Join(", ", rows.Select(row => "(" + string.Join(", ", row.Select(value =>
-            {
-                args.Add(value ?? DBNull.Value);
-                return "{" + (args.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
-            })) + ")"));
-            return sqlite
-                ? $"(SELECT {string.Join(", ", columns.Select((name, i) => $"column{i + 1} AS \"{name}\""))} FROM (VALUES {list})) {alias}"
-                : $"(VALUES {list}) AS {alias}({string.Join(", ", columns.Select(name => $"\"{name}\""))})";
-        }
+        // A derived table over the JSON array of row arrays in parameter {0}, its columns named.
+        static string JsonRows(string alias, (string Name, string Type)[] columns, bool sqlite) => sqlite
+            ? $"(SELECT {string.Join(", ", columns.Select((column, i) => $"json_extract(j.value, '$[{i}]') AS \"{column.Name}\""))} FROM json_each({{0}}) AS j) {alias}"
+            : $"(SELECT {string.Join(", ", columns.Select((column, i) => $"(j.value ->> {i})::{column.Type} AS \"{column.Name}\""))} FROM json_array_elements({{0}}::json) AS j(value)) {alias}";
     }
 }

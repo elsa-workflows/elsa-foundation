@@ -40,14 +40,9 @@ public sealed partial class EfStore
         yield return Index(PlaybackUnknownScopeIndex, PlaybackScopesName, PlaybackUnknownScopeColumns);
     }
 
-    // Each first observation commits its immutable path using only earlier observations of the same
-    // actor. An unresolved or overlong path records an unknown self row. A later parent arrival cannot
-    // make an older frozen window appear complete.
-    private static string PlaybackScopeInsert(string expected) => $"""
-        INSERT INTO "{PlaybackScopesName}" ("Partition", "Actor", "Scope", "Activity", "Ordinal", "Sequence", "Known")
-        {expected}
-        """;
-
+    // Each first observation's immutable path, using only earlier observations of the same actor (the audit's oracle, as
+    // above). An unresolved or overlong path records an unknown self row. A later parent arrival cannot make an older
+    // frozen window appear complete.
     private static string PlaybackScopeRows(string initialParent, string ancestorParent) => $"""
         WITH RECURSIVE ancestry ("Activity", "Sequence", "Scope", "AncestorSequence", "Parent", "Depth") AS (
             SELECT p."Activity", p."Sequence", p."Activity", p."Sequence", {initialParent}, 0
@@ -78,11 +73,9 @@ public sealed partial class EfStore
         """(p."Observation"::json->>'Parent') COLLATE "C" """,
         """(parent."Observation"::json->>'Parent') COLLATE "C" """);
 
-    private static string PostgresPlaybackScopeInsert => PlaybackScopeInsert(PostgresPlaybackScopeRows);
-
-    private static readonly string SqlitePlaybackScopeInsert = PlaybackScopeInsert(PlaybackScopeRows(
+    private static readonly string SqlitePlaybackScopeRows = PlaybackScopeRows(
         """json_extract(p."Observation", '$.Parent') COLLATE BINARY""",
-        """json_extract(parent."Observation", '$.Parent') COLLATE BINARY"""));
+        """json_extract(parent."Observation", '$.Parent') COLLATE BINARY""");
 
     private static string PostgresPlaybackScopeReady => $"""
         AND EXISTS (SELECT 1 FROM pg_catalog.pg_class scopes
