@@ -326,7 +326,7 @@ describe("workflow publication operations", () => {
     expect(fixture.postJson.mock.calls.filter(([url]) => url.endsWith("/promote"))).toHaveLength(1);
     expect(fixture.postJson.mock.calls.filter(([url]) => url.endsWith("/publish"))).toHaveLength(1);
     expect(fixture.current().publicationReview).toBeNull();
-    expect(notifySuccess).toHaveBeenCalledExactlyOnceWith("Published to default");
+    expect(notifySuccess.mock.calls).toEqual([["Published to default"]]);
     expect(fixture.setStatus).toHaveBeenLastCalledWith("");
   });
 
