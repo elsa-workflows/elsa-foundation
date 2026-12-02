@@ -204,6 +204,26 @@ describe("actual resource-local clipboard and history", () => {
     } finally { probe.channel.close(); }
   });
 
+  it("moves this page's own unstored copy to the new ID too", async () => {
+    const shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      closePages();
+      await freshClipboardModule();
+      await vi.waitFor(() => expect(probe.received.some(message => message.type === "claim" && message.id === shared)).toBe(true));
+      const claim = probe.received.find(message => message.type === "claim" && message.id === shared)!.claim;
+      remount(); load(initial("definition-b"));
+      const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+      try { expect(clipboard.copy()).toBe(true); } finally { write.mockRestore(); }
+      probe.channel.postMessage({ type: "taken", id: shared, claim });
+      await vi.waitFor(() => expect(originModule.currentActivityClipboardTabId()).not.toBe(shared));
+      // The duplicate's editor reopens on the workflow it copied: its own lost copy stays silent.
+      remount(); load(initial("definition-b")); status = "";
+      expect(clipboard.paste()).toBe(false);
+      expect(status).toBe("");
+    } finally { probe.channel.close(); }
+  });
+
   it("keeps its tab ID across a reload", async () => {
     expect(clipboard.copy()).toBe(true); status = "";
     await reloadThisTab(); remount(); load(initial());

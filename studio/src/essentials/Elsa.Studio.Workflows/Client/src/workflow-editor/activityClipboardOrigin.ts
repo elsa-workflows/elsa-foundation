@@ -51,23 +51,26 @@ function adoptNewTabId() {
   return thisTabId;
 }
 
-// A copy this page made under the ID it gave up moves to the new ID, unless a newer copy has replaced the record.
+// A copy this page made under the ID it gave up moves to the new ID: in memory always, and in the shared record unless a
+// newer copy has replaced it there.
 function restampOwnCopy(previous: string, next: string) {
-  if (!lastInMemory?.stored || lastInMemory.origin.tabId !== previous) return;
-  const { key, origin } = lastInMemory;
+  if (!lastInMemory || lastInMemory.origin.tabId !== previous) return;
+  const { key, origin, stored } = lastInMemory;
   const restamped = { ...origin, tabId: next };
-  try {
-    if (localStorage.getItem(key) === JSON.stringify(origin)) localStorage.setItem(key, JSON.stringify(restamped));
-  } catch { /* Storage is unavailable. */ }
-  lastInMemory = { key, origin: restamped, stored: true };
+  if (stored) {
+    try {
+      if (localStorage.getItem(key) === JSON.stringify(origin)) localStorage.setItem(key, JSON.stringify(restamped));
+    } catch { /* Storage is unavailable. */ }
+  }
+  lastInMemory = { key, origin: restamped, stored };
 }
 
 // The browser's "Duplicate tab" starts a tab with a copy of the original's session, tab ID included. So each page claims
 // its ID on a channel the browser's tabs share: a live tab that holds the ID answers that claim, and only the claimant
 // whose claim it answers takes a new ID. A reload is no duplicate: the old page closes its channel when it goes away,
 // so nothing answers. The first page to claim keeps the ID, so when the original had no channel at the moment of
-// duplication (no editor loaded, or frozen), the two tabs swap roles: harmless, except that each then misreads the
-// other's copy made before the swap.
+// duplication (no editor loaded, or the tab discarded), the two tabs swap roles: harmless, except that each then
+// misreads the other's copy made before the swap. A frozen original answers when it resumes, and an early copy moves.
 const tabChannelName = "elsa.studio.activityClipboard.tabs";
 let tabChannel: BroadcastChannel | null = null;
 let pendingClaim: string | null = null;
