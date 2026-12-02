@@ -24,7 +24,7 @@ internal sealed class MySqlCommitDialect : CommitDialect
             ? $", UNHEX(j.\"v{column.Name}\") AS \"v{column.Name}\""
             : $", j.\"v{column.Name}\""))
         + $" FROM JSON_TABLE({json}, '$[*]' COLUMNS (\"ord\" INT PATH '$[0]'" + string.Concat(columns.Select((column, i) =>
-            $", \"v{column.Name}\" {(Bytes(column) ? "LONGTEXT" : column.Column.GetColumnType())} PATH '$[{i + 1}]'")) + ")) AS j";
+            $", \"v{column.Name}\" {(Bytes(column) || Text(column) ? "LONGTEXT" : column.Column.GetColumnType())} PATH '$[{i + 1}]'")) + ")) AS j";
 
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
     {
@@ -55,12 +55,12 @@ internal sealed class MySqlCommitDialect : CommitDialect
     /// <summary>
     /// INSERT ... SELECT ... ORDER BY inserts the rows in send order, each taking the next AUTO_INCREMENT value, so seq
     /// order is send order (with innodb_autoinc_lock_mode 2 the values of one statement need not be consecutive, so
-    /// LAST_INSERT_ID cannot name them). The seqs are read back by the messages' keys.
+    /// LAST_INSERT_ID cannot name them). The seqs are read back through a set of the messages' keys only.
     /// </summary>
-    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, string key, int count)
+    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count)
     {
         c.Statement($"""INSERT INTO "Messages" ({columns}) SELECT {values} FROM {source} ORDER BY s."ord" """);
-        c.Statement($"""SELECT t."Seq" FROM {source} STRAIGHT_JOIN "Messages" AS t ON {key} ORDER BY t."Seq" """, Expect.Seq, count);
+        c.Statement($"""SELECT t."Seq" FROM {keys()} STRAIGHT_JOIN "Messages" AS t ON {key} ORDER BY t."Seq" """, Expect.Seq, count);
     }
 
     /// <summary>InnoDB seeks the rows in the row set's order (STRAIGHT_JOIN): the rows are locked in ascending Id.</summary>

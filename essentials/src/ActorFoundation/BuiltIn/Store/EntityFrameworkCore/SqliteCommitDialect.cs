@@ -22,7 +22,8 @@ internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDiale
     /// <summary>One writer: the fence rows need no lock statement.</summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) { }
 
-    public override string DeleteJoin(string table, string source, string on) => $"""DELETE FROM "{table}" AS t WHERE EXISTS (SELECT 1 FROM {source} WHERE {on})""";
+    /// <summary>No DELETE ... FROM on SQLite: the rows go by rowid, so the join drives from the set and seeks each row by its key.</summary>
+    public override string DeleteJoin(string table, string source, string on) => $"""DELETE FROM "{table}" WHERE rowid IN (SELECT t.rowid FROM {source} JOIN "{table}" AS t ON {on})""";
 
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
     {

@@ -619,14 +619,17 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 {
                     var columns = Of<MessageEntity>(exact ? [.. MessageColumns, "IssuedWire"] : MessageColumns);
                     var seq = dialect.Seq("s.\"ord\"");
+                    var keys = Of<MessageEntity>(exact ? ["Id", "InboxScope", "IssuedWire"] : ["Id", "InboxScope"]);
+                    var at = keys.Select(key => Array.FindIndex(columns, column => column.Name == key.Name)).ToArray();
                     dialect.InsertMessages(c, Names(columns) + (seq is null ? "" : ", \"Seq\""), Refs(columns) + (seq is null ? "" : ", " + seq),
-                        Source(columns), Key("t"), rows.Count);
+                        Source(columns), () => dialect.Set(c, "s", keys, [.. rows.Select(row => at.Select(i => row[i]).ToArray())]), Key("t"), rows.Count);
                     break;
                 }
                 case Kind.JournalInsert:
                 {
                     var columns = Of<JournalEntity>(["Partition", "Position", "Instance", "Revision", "Entries"]);
-                    dialect.Checked(c, $"{Journal} SELECT {Refs(columns)} FROM {Source(columns)}", rows.Count);
+                    // In send order: a journal row of an actor follows its earlier ones (the Root journal triggers check it).
+                    dialect.Checked(c, $"{Journal} SELECT {Refs(columns)} FROM {Source(columns)} ORDER BY s.\"ord\"", rows.Count);
                     break;
                 }
                 case Kind.Subscribe:

@@ -98,6 +98,19 @@ internal static class CommitTextChecks
             Console.WriteLine("ok a commit and a fence over all 1,024 partitions land");
         }
         var counted = texts.Read();
+        // An actor id longer than SQL Server's (450) and MySQL's (255) key column: the column must refuse it, as it refused a
+        // typed parameter. A row set that read it as the column's own type would cut it short and store the shorter id.
+        var longId = InstanceRef.In(0, new string('L', 600));
+        owner.Post(new Message("long-start", longId, Kinds.Start, Start: Sequence.Spec(1, Sequence.Durable)), fresh: true);
+        var drain = Cost.Drain(owner, poll: false);
+        var drained = await Task.WhenAny(drain, Task.Delay(TimeSpan.FromSeconds(60))) == drain;
+        var stored = await store.LoadAsync([longId.Id, longId.Id[..450], longId.Id[..255]]);
+        if (stored.Any(row => row.Id != longId.Id))
+        {
+            Console.WriteLine($"FAIL a {longId.Id.Length}-character actor id was stored cut short: {string.Join(", ", stored.Select(row => row.Id.Length))} characters");
+            return 1;
+        }
+        Console.WriteLine($"ok a {longId.Id.Length}-character actor id is {(stored.Count == 1 ? "stored whole" : "not stored")} (drain {(drained ? drain.IsFaulted ? "failed" : "ended" : "still retrying after 60 s")})");
         var distinct = counted.Count;
         var once = counted.Count(pair => pair.Value == 1);
         Console.WriteLine($"{provider.Name}: {runs} durable and {runs} balanced ten-activity runs, {bursts} bursts of 1 to 8 three-activity runs, {runs} marks of 1 to 9 messages in each of four partitions: {counted.Values.Sum()} owned commit commands, " +

@@ -142,6 +142,13 @@ internal abstract class CommitDialect
     /// <summary>The SELECT that reads a row set's JSON array of rows (each <c>[ord, v0, v1, ...]</c>).</summary>
     protected abstract string SetSelect(string json, IReadOnlyList<SetColumn> columns);
 
+    /// <summary>
+    /// Whether a column's values are text. A row set reads them as the engine's unbounded text type: a value longer than
+    /// its column is then refused by the column, as a typed parameter was, where a bounded type in the set would cut it.
+    /// </summary>
+    protected static bool Text(SetColumn column) =>
+        (column.Column.GetRelationalTypeMapping().Converter?.ProviderClrType ?? column.Column.ClrType) == typeof(string);
+
     /// <summary>Whether a column's values are bytes, sent as hexadecimal text.</summary>
     protected static bool Bytes(SetColumn column) => column.Column.GetRelationalTypeMapping().Converter?.ProviderClrType == typeof(byte[])
         || column.Column.ClrType == typeof(byte[]);
@@ -149,7 +156,8 @@ internal abstract class CommitDialect
     private static string SetJson(IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
     {
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
-        using (var json = new System.Text.Json.Utf8JsonWriter(buffer))
+        // Relaxed escaping: text outside ASCII is written as itself, so the parameter is not several times the values' size.
+        using (var json = new System.Text.Json.Utf8JsonWriter(buffer, new System.Text.Json.JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
         {
             json.WriteStartArray();
             for (var r = 0; r < rows.Count; r++)
@@ -186,9 +194,10 @@ internal abstract class CommitDialect
 
     /// <summary>
     /// An insert of the messages of a row set (alias <c>s</c>) in send order (<c>ord</c>); the result yields their seqs, ascending
-    /// in send order. <paramref name="key"/> matches a message row <c>t</c> with its set row (MySQL reads the seqs back by key).
+    /// in send order. <paramref name="key"/> matches a message row <c>t</c> with a row of <paramref name="keys"/>, a set of the
+    /// messages' keys only (MySQL reads the seqs back by key).
     /// </summary>
-    public abstract void InsertMessages(OwnedCommand c, string columns, string values, string source, string key, int count);
+    public abstract void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count);
 
     /// <summary>The seq of a sent message, as an expression of its place in send order, where the store assigns it (SQLite); null where the database does.</summary>
     public virtual string? Seq(string ordinal) => null;
@@ -295,7 +304,7 @@ internal abstract class ReturningDialect(string now, string @true, string @false
         $"""UPDATE "{table}" AS t SET {Assignments(set)} FROM {source} WHERE {on}""";
 
     /// <summary>The sets' rows in ord order make the seqs: identity (PostgreSQL) or max + ord (SQLite), assigned row by row.</summary>
-    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, string key, int count) =>
+    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count) =>
         c.Statement($"""INSERT INTO "Messages" ({columns}) SELECT {values} FROM {source} ORDER BY s."ord" RETURNING "Seq" """, Expect.Seq, count);
 
     /// <summary>PostgreSQL: the locking read sorts first, then locks (LockRows above Sort). SQLite has one writer and no lock statement.</summary>
@@ -332,7 +341,7 @@ internal sealed class PgCommitDialect() : ReturningDialect("(extract(epoch from 
     /// <summary>jsonb_array_elements: each element a row, its values cast to the model column's type; bytes from hexadecimal.</summary>
     protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
         "SELECT (j->>0)::integer AS \"ord\"" + string.Concat(columns.Select((column, i) =>
-            $", {(Bytes(column) ? $"decode(j->>{i + 1}, 'hex')" : $"(j->>{i + 1})::{column.Column.GetColumnType()}")} AS \"v{column.Name}\""))
+            $", {(Bytes(column) ? $"decode(j->>{i + 1}, 'hex')" : $"(j->>{i + 1})::{(Text(column) ? "text" : column.Column.GetColumnType())}")} AS \"v{column.Name}\""))
         + $" FROM jsonb_array_elements(CAST({json} AS jsonb)) AS j";
 
     public override string DeleteJoin(string table, string source, string on) => $"""DELETE FROM "{table}" AS t USING {source} WHERE {on}""";
@@ -361,7 +370,7 @@ internal sealed class SqlServerCommitDialect : CommitDialect
             ? $", CONVERT({column.Column.GetColumnType()}, j.\"v{column.Name}\", 2) AS \"v{column.Name}\""
             : $", j.\"v{column.Name}\""))
         + $" FROM OPENJSON({json}) WITH (\"ord\" int '$[0]'" + string.Concat(columns.Select((column, i) =>
-            $", \"v{column.Name}\" {(Bytes(column) ? "nvarchar(max)" : column.Column.GetColumnType())} '$[{i + 1}]'")) + ") AS j";
+            $", \"v{column.Name}\" {(Bytes(column) || Text(column) ? "nvarchar(max)" : column.Column.GetColumnType())} '$[{i + 1}]'")) + ") AS j";
 
     public override bool NotLanded(Exception e)
     {
@@ -441,7 +450,7 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     /// INSERT ... SELECT ... ORDER BY assigns identity values in the ORDER BY's order; OUTPUT yields them, sorted ascending
     /// they are in send order. Messages has no trigger, so OUTPUT needs no INTO.
     /// </summary>
-    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, string key, int count)
+    public override void InsertMessages(OwnedCommand c, string columns, string values, string source, Func<string> keys, string key, int count)
     {
         c.Statement($"""INSERT INTO "Messages" ({columns}) OUTPUT inserted."Seq" SELECT {values} FROM {source} ORDER BY s."ord" """, Expect.Seq, count);
         c.Statement($"IF @@ROWCOUNT <> {Count(c, count)} {Throw(CountMismatch, "kernel commit: a message insert did not match")}");
