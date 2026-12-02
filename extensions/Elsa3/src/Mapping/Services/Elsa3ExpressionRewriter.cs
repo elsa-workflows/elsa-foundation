@@ -1439,8 +1439,8 @@ public sealed class Elsa3ExpressionRewriter(
         public bool DeclaresComplete { get; private set; }
         public bool MayAccessNativeCompletion { get; private set; }
 
-        /// <summary>
         /// The first construct in the script that can reach a variable without naming it where this analysis sees the
+        /// read (#6418): the global object (<c>globalThis</c>, <c>Reflect</c>, a function's <c>this</c>), code built at
         /// run time (<c>eval</c>, <c>Function</c>, a <c>constructor</c> or prototype member), <c>getVariable</c> used
         /// other than as a direct call or declared by the script, or <c>variables</c> used other than for a member or
         /// declared by the script. Null when the script has none.
