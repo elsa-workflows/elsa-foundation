@@ -209,6 +209,16 @@ test("shows a selected row whole in the scrolling area around the list at phone 
   await expect.poll(() => row.evaluate(shownWhole), { message: "The selected row shows whole" }).toBe(true);
 });
 
+test("leaves the list where it is when focus reaches a stuck category header after details were open", async ({ page }) => {
+  await open(page, "light", 1440, 800);
+  await page.locator(".availability-activity-row").filter({ hasText: "Fixture activity 006" }).locator(".availability-activity-open").click();
+  await page.getByRole("complementary", { name: "Fixture activity 006 details", exact: true }).getByRole("button", { name: "Close details", exact: true }).click();
+  const list = page.locator(".availability-activity-list");
+  await list.evaluate(element => { element.scrollTop = 1000; });
+  await page.getByRole("switch", { name: /^Toggle the \d+ listed Primitives activities$/ }).focus();
+  expect(await list.evaluate(element => element.scrollTop), "The stuck header's switch is already in view").toBe(1000);
+});
+
 test("puts search before the Hidden only filter and stacks the mode cards only at phone width", async ({ page }) => {
   for (const width of [320, 1440]) {
     await open(page, "light", width, 900, "&short");

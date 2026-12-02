@@ -84,7 +84,8 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Opening details narrows the list, which can stack its rows and move the selected one; keep it in view. Its category's
-  // header sticks over the top of the list, so the list keeps that much clear; the areas around the list have no header.
+  // header sticks over the top of the list, so for this scroll the list keeps that much clear (the areas around the list
+  // have no header). Left in place, the padding would scroll the list whenever focus reached a stuck header's switch.
   useEffect(() => {
     const list = listRef.current;
     const row = selectedRowId ? list?.querySelector<HTMLElement>(".availability-activity-row.selected") : null;
@@ -92,6 +93,7 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
     const header = row.closest(".availability-group")?.querySelector<HTMLElement>(".availability-group-header");
     list.style.scrollPaddingTop = `${header?.offsetHeight ?? 0}px`;
     row.scrollIntoView?.({ block: "nearest" });
+    list.style.scrollPaddingTop = "";
   }, [selectedRowId]);
 
   // Reseed the editable draft whenever the persisted settings change (initial load + after save).
