@@ -21,7 +21,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// </summary>
 public sealed class InstalledActivityTests
 {
-    private const string Alias = "Tests.Installed.GetCustomer";
+    internal const string Alias = "Tests.Installed.GetCustomer";
 
     [Fact]
     public void An_installed_activity_maps_to_a_hosted_node_with_its_inputs_by_key()
@@ -215,6 +215,49 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
+    public async Task A_unit_activity_finishes_where_its_contract_requires_a_result()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("notify", alias: "Tests.Installed.Notify", outcomes: ["Done"], resultRequired: true)));
+        var runner = new InstalledActivities(new Registry(("Tests.Installed.Notify", typeof(Notify))));
+        var services = new ServiceCollection().BuildServiceProvider();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+    }
+
+    [Fact]
+    public async Task A_completion_without_a_required_projection_faults()
+    {
+        var workflow = NativeExecutableMapper.Map(Executable(Installed("producer", Literal("customerId", "no-customer", "String"), projectionRequired: true)));
+        var (runner, services) = Runner();
+
+        var turn = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions { HostedActivities = new Hook(runner, services) });
+
+        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal("hosted.result-missing", turn.Output?["Code"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public void The_toolbox_hides_each_installed_activity_the_host_does_not_run_in_a_set_that_says_why()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingExtractor, KernelTriggerBindingExtractor>();
+        services.AddSingleton(new InstalledActivities(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
+            ("Tests.Installed.Credential", typeof(CredentialInput)))));
+        Elsa.Workflows.Runtime.KernelHosting.KernelToolbox.Register(services);
+        using var provider = services.BuildServiceProvider();
+
+        var sets = provider.GetServices<RuntimeActivityExclusion>().ToDictionary(set => set.SetName);
+
+        Assert.Equal(["Tests.Installed.Waiting"], sets["kernel-installed-waits"].ActivityTypeKeys);
+        Assert.Equal("This activity waits before it finishes, which this host does not run for installed activities yet.", sets["kernel-installed-waits"].Reason);
+        Assert.Equal(["Tests.Installed.Credential"], sets["kernel-installed-credential-input"].ActivityTypeKeys);
+        Assert.Empty(sets["kernel-installed-structure-input"].ActivityTypeKeys);
+        Assert.DoesNotContain(Alias, sets.Values.SelectMany(set => set.ActivityTypeKeys));
+    }
+
+    [Fact]
     public async Task A_null_input_faults_a_property_that_does_not_accept_null()
     {
         var (runner, services) = Runner();
@@ -297,19 +340,19 @@ public sealed class InstalledActivityTests
         return (new InstalledActivities(new Registry((Alias, typeof(GetCustomer)))), services);
     }
 
-    private static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, SideEffectProfile sideEffects = SideEffectProfile.External,
+    internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, SideEffectProfile sideEffects = SideEffectProfile.External,
         ActivityExecutionPlacement placement = ActivityExecutionPlacement.Inline, ActivityInputContract[]? extraInputs = null,
-        string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false)
+        string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false, bool projectionRequired = false, string alias = Alias)
     {
         var kind = typeof(ClrActivityDescriptor).FullName!;
-        var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = Alias });
+        var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = alias });
         var customerId = new ActivityInputContract("customerId", "CustomerId", new ValueTypeDescriptor("String"), false, true, true,
             JsonSerializer.SerializeToElement("cust-1042"), ActivityValuePolicy.Default);
         var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), resultRequired, ActivityValuePolicy.Default,
-            [new ActivityResultProjectionContract("Customer", projectionPath, new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default)]);
-        var contract = new ActivityContract(Alias, "1.0.0", kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
-            new ActivityActivationRequirement(kind, Alias), sideEffects);
-        return new(id, id, Alias, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
+            [new ActivityResultProjectionContract("Customer", projectionPath, new ValueTypeDescriptor("Object"), projectionRequired, ActivityValuePolicy.Default)]);
+        var contract = new ActivityContract(alias, "1.0.0", kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
+            new ActivityActivationRequirement(kind, alias), sideEffects);
+        return new(id, id, alias, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
             input is null ? new Dictionary<string, RuntimeInputBinding>() : new Dictionary<string, RuntimeInputBinding> { [input.InputKey] = input },
             new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), placement, activityContract: contract);
     }
@@ -337,6 +380,7 @@ public sealed class InstalledActivityTests
                 "throw" => throw new InvalidOperationException("The directory is down."),
                 "missing" => ValueTask.FromResult(ActivityTransition.Fault<CustomerResult>(new ActivityFault("customer.missing", "No customer 'missing'."))),
                 "empty" => ValueTask.FromResult(ActivityTransition.Complete<CustomerResult>(null!, "Found")),
+                "no-customer" => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(null!, context.AttemptId, context.OperationKey), "Found")),
                 _ => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(new Customer(CustomerId, directory.DisplayName, null), context.AttemptId,
                     context.OperationKey), "Found")),
             };
@@ -356,6 +400,12 @@ public sealed class InstalledActivityTests
     public sealed class TriggerOnly : Activity
     {
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed class Notify : Activity
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
     }
 
     [TriggerActivity]
@@ -387,7 +437,7 @@ public sealed class InstalledActivityTests
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
     }
 
-    private sealed class Registry(params (string Alias, Type Type)[] types) : IWellKnownTypeRegistry
+    internal sealed class Registry(params (string Alias, Type Type)[] types) : IWellKnownTypeRegistry
     {
         private readonly Dictionary<string, Type> _types = types.ToDictionary(item => item.Alias, item => item.Type, StringComparer.Ordinal);
 

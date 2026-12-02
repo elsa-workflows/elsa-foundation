@@ -100,8 +100,9 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         }
     }
 
+    // A unit result serializes as {}, as it did before the kernel, so a contract that requires a result reads one.
     private static JsonNode? Result(IActivityCompletionTransition done) =>
-        done.Result is null or ActivityUnit ? null : JsonSerializer.SerializeToNode(done.Result, done.ResultType, ValueJson);
+        done.Result is null ? null : JsonSerializer.SerializeToNode(done.Result, done.ResultType, ValueJson);
 
     private static Native.Transition? Hydrate(IActivity activity, Type type, JsonObject inputs)
     {

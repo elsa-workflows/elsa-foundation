@@ -438,6 +438,26 @@ public sealed class KernelCoordinatorTests
     }
 
     [Fact]
+    public async Task A_restart_serves_an_installed_activity_before_the_shell_registers_its_types()
+    {
+        using var host = new Host(capabilities: KernelHostCapabilities.All with
+        {
+            HostedActivities = new InstalledActivities(new InstalledActivityTests.Registry((InstalledActivityTests.Alias, typeof(InstalledActivityTests.GetCustomer))))
+        });
+        var custom = ExecutableOf("custom@1", "custom", InstalledActivityTests.Installed("producer"));
+        Assert.Equal(WorkflowActivationOutcome.Activated, (await host.ActivateAsync(custom, "custom-1")).Outcome);
+
+        // Publications are restored before the shell's startup tasks fill its type registry.
+        host.Restart(KernelHostCapabilities.All with { HostedActivities = new InstalledActivities(new InstalledActivityTests.Registry()) });
+        var restored = Assert.Single(await host.Coordinator.ServeActiveSlotsAsync());
+        var refused = await host.ActivateAsync(ExecutableOf("other@1", "other", InstalledActivityTests.Installed("producer")), "other-1");
+
+        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, restored.Outcome);
+        Assert.True(host.Serving.Registry.Contains("custom@1"));
+        Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.Mapping), (refused.Outcome, refused.FailedStep));
+    }
+
+    [Fact]
     public async Task Ensure_serving_restores_a_missing_artifact_after_a_restart()
     {
         using var host = new Host();

@@ -38,6 +38,13 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// </summary>
     internal InstalledActivities? HostedActivities { get; init; }
 
+    /// <summary>
+    /// These capabilities for a slot that is already published: without the installed-activity check, which ran when it was
+    /// published. A shell restores its publications before its startup tasks fill the type registry that check reads, so the
+    /// check would refuse them all after a restart. An installed activity that has gone since faults when it runs.
+    /// </summary>
+    internal KernelHostCapabilities Published => HostedActivities is null ? this : this with { HostedActivities = null };
+
     /// <summary>Why a Timer or Cron is refused on a host without schedule actors.</summary>
     public const string SchedulesUnavailable =
         "Timer and Cron triggers don't run on this host yet. Remove the Timer or Cron, or start the workflow from an HTTP endpoint, an event or a Dispatch.";

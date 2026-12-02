@@ -228,7 +228,9 @@ public static class NativeExecutableMapper
                 ? new(alias, External: node.ActivityContract!.SideEffectProfile != SideEffectProfile.ReplaySafe)
                 {
                     Outcomes = [.. node.ActivityContract.Outcomes],
-                    ResultRequired = node.ActivityContract.Result.IsRequired
+                    ResultRequired = node.ActivityContract.Result.IsRequired,
+                    RequiredPaths = [.. node.ActivityContract.Result.Projections.Values.Where(projection => projection.IsRequired)
+                        .OrderBy(projection => projection.Key, StringComparer.Ordinal).Select(projection => projection.Path == "$" ? "" : projection.Path)]
                 }
                 : null;
 

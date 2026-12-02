@@ -237,8 +237,12 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     /// <summary>Whether the pinned contract requires a result; a completion without one faults.</summary>
     public bool ResultRequired { get; init; }
 
+    /// <summary>The paths in the result of the projections the pinned contract requires ("" for the whole result); a completion without a value at one faults.</summary>
+    public IReadOnlyList<string> RequiredPaths { get; init; } = [];
+
     public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
-        ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal);
+        ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
+        RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal);
 
     public override int GetHashCode() => HashCode.Combine(Activity, External, ResultRequired, Outcomes.Count);
 }
@@ -277,6 +281,8 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
                 $"'{activity}' finished on outcome '{transition.Outcome}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
         if (Ref.ResultRequired && transition.Result is null)
             return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
+        if (Ref.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)
+            return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing}'.");
         return transition;
     }
 

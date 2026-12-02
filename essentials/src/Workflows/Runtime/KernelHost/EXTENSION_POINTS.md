@@ -63,8 +63,7 @@ cannot do this itself, since runtime projects take no design reference.
   (schedules, timers, child workflows, self-sends, whether its HTTP edge serves wait routes, and which installed .NET
   activities it runs, through `InstalledActivities`). The coordinator maps with it, so a node that needs more is refused
   as `definition_unsupported`.
-- Installed .NET activities are the shell's registered `IActivity` types (`IWellKnownTypeRegistry`), created with the
-  shell's services. A module adds one by putting an `Activity<TResult>` in its feature assembly; nothing registers it with
-  the kernel. The host passes its runner as `NativeExecutionOptions.HostedActivities` (`INativeHostedActivities`).
+- Installed .NET activities are the shell's registered `IActivity` types, run through the host's
+  `INativeHostedActivities` runner, which the host passes as `NativeExecutionOptions.HostedActivities` ([mapping rules](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules)).
 - The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
   what a definition serves changes.
