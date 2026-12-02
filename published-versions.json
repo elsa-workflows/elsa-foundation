@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "36d77cbfba7a773ecb08e61c526e7ed509962f8f",
+  "last_publish_commit": "571e0607579c4ce5929c599f4228fbb8fbb88813",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -44,13 +44,13 @@
     },
     {
       "package_id": "Elsa.Activities.Design.Api",
-      "version": "4.0.47-preview",
-      "commit": "d6d8b9527e2343d0909d7bceb2ada75f889f099b"
+      "version": "4.0.48-preview",
+      "commit": "571e0607579c4ce5929c599f4228fbb8fbb88813"
     },
     {
       "package_id": "Elsa.Activities.Design.Core",
-      "version": "4.0.35-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.36-preview",
+      "commit": "571e0607579c4ce5929c599f4228fbb8fbb88813"
     },
     {
       "package_id": "Elsa.Activities.Design.Persistence.Core",
@@ -129,8 +129,8 @@
     },
     {
       "package_id": "Elsa.Activities.Runtime.Core",
-      "version": "4.0.39-preview",
-      "commit": "4f7922adc1aa34e1c7c1a6345ca0da1757245d5a"
+      "version": "4.0.40-preview",
+      "commit": "571e0607579c4ce5929c599f4228fbb8fbb88813"
     },
     {
       "package_id": "Elsa.Activities.Runtime.Hosting",
@@ -1244,23 +1244,23 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHost",
-      "version": "4.0.22-preview",
-      "commit": "36d77cbfba7a773ecb08e61c526e7ed509962f8f"
+      "version": "4.0.23-preview",
+      "commit": "571e0607579c4ce5929c599f4228fbb8fbb88813"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHosting",
-      "version": "4.0.25-preview",
-      "commit": "36d77cbfba7a773ecb08e61c526e7ed509962f8f"
+      "version": "4.0.26-preview",
+      "commit": "571e0607579c4ce5929c599f4228fbb8fbb88813"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Activities",
-      "version": "4.0.13-preview",
-      "commit": "22362f31e21f34ddcaa062e964bd240e4dfb0bb3"
+      "version": "4.0.14-preview",
+      "commit": "571e0607579c4ce5929c599f4228fbb8fbb88813"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Model",
-      "version": "4.0.26-preview",
-      "commit": "acf4cbae432f1557dfb978d46c454d6dcacc958b"
+      "version": "4.0.27-preview",
+      "commit": "571e0607579c4ce5929c599f4228fbb8fbb88813"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Persistence",
