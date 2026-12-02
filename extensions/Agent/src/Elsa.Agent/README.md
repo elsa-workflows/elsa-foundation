@@ -1,5 +1,10 @@
 # Elsa.Agent
 
+Agent workflow execution used the classic runner. Use the [pinned Agent execution
+witness](../../../../docs/contributing/classic-runtime-witnesses.md#classic-agent-execution-and-dispatch-checkpoints)
+for that deployment. The runtime registration below is callable in programmatic compositions.
+`AgentInMemoryJournal` remains available independently for development and tests.
+
 Executes published agents through the existing native activity/background-work protocol and
 Microsoft Agent Framework. See [runtime extension points](EXTENSION_POINTS.md) for configured
 providers, protected continuity, journal ownership and the current qualification boundaries.
@@ -54,7 +59,7 @@ their owning contracts remain in the respective Core packages.
 | Workflows.Runtime.Core `IRuntimeCheckpointCommitEnricher` | `AgentCheckpointEnricher` | Scoped enumerable contribution in default phase0; contributes deterministic application/cancellation responsibility, then validates the final checkpoint envelope; no agent-store writes during enrichment |
 | Workflows.Runtime.Core `IRuntimePostCommitDurableSourceIntentHandler` | `AgentSettlementHandler` | Scoped keyed contribution for `elsa.agent.applied/1` and `elsa.agent.cancel/1`, registered through `AddRuntimePostCommitIntentHandler` with a required physical source and retry-until-acknowledged policy; verifies native/receipt authority before idempotent journal metadata settlement |
 
-The last two contributions use the [owning Workflows.Runtime catalog](../../../../essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md).
+The last two contributions use the [checkpoint enricher](../../../../essentials/src/Workflows/Runtime/Core/Contracts/IRuntimeCheckpointCommitEnricher.cs) and [durable source intent handler](../../../../essentials/src/Workflows/Runtime/Core/Contracts/IRuntimePostCommitDurableSourceIntentHandler.cs) contracts.
 Application and cancellation settlement preserve accepted history and distinguish process application
 from journal acceptance. Retained-reader/key/codec and complete independent-process durable
 runtime/outbox qualification remain M3 obligations.
