@@ -11,8 +11,8 @@
 **Amended 2026-11-29**: a reusable workflow imports as its graph activity only; there is no wrapper workflow per
 reusable, so statements below about wrappers are history. Only regular workflows become published workflow
 definitions. When a definition's newest version is usable as an activity, its older regular versions are superseded
-(imported, not published); a version an earlier start already published stays published, since a start never takes
-back a slot, and the start logs a warning to retire it. *(2026-11-29, Joey: no wrappers; running an activity directly is [#6325](https://github.com/elsa-workflows/elsa-foundation/issues/6325).)*
+(imported, not published); a version its slot still serves stays published, since a start never takes back a slot,
+and the start logs a warning to retire it; once retired, it is reported superseded. *(2026-11-29, Joey: no wrappers; running an activity directly is [#6325](https://github.com/elsa-workflows/elsa-foundation/issues/6325).)*
 
 **Input**: User description: "Elsa 3 workflow definitions (JSON) must convert to Elsa 4 automatically at engine
 start, with no HTTP import and no Studio step. We use this to run one engine-neutral JTest suite collection against

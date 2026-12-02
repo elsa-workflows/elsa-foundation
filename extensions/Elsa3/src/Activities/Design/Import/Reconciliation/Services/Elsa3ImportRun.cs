@@ -210,14 +210,15 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         var supersededByReusable = SupersededByReusable(plan, workflows);
         var outcomes = new Dictionary<string, WorkflowPublicationOutcome>(await publisher.PublishWithOutcomesAsync(
             workflows.Where(workflow => !supersededByReusable.ContainsKey(workflow.SourceVersionId)), scope.Value, cancellationToken), StringComparer.Ordinal);
-        // A start never takes back a slot: a superseded version an earlier start published stays published, and is
-        // reported as such, with a warning to retire it if it should no longer run.
-        foreach (var kept in await KeptLiveAsync(publisher, workflows, supersededByReusable, cancellationToken))
+        // A start never takes back a slot: a superseded version the slot still serves stays published, and is reported as
+        // such, with a warning to retire it if it should no longer run. Once retired, it is reported superseded.
+        var logger = services.GetService<ILogger<Elsa3ImportRun>>();
+        foreach (var kept in await KeptLiveAsync(publisher, workflows, supersededByReusable, logger, cancellationToken))
         {
             supersededByReusable.Remove(kept.SourceVersionId);
             outcomes[kept.SourceVersionId] = new(WorkflowPublicationStatus.AlreadyPublished);
-            services.GetService<ILogger<Elsa3ImportRun>>()?.LogWarning(
-                "Elsa 3 workflow '{DefinitionId}' is usable as an activity in its newest version, but version {Version} that an earlier start published stays published: a start never takes back a slot. Retire that publication if it should no longer run.",
+            logger?.LogWarning(
+                "Elsa 3 workflow '{DefinitionId}' is usable as an activity in its newest version, but version {Version}, which its slot still serves, stays published: a start never takes back a slot. Retire that publication if it should no longer run.",
                 kept.WorkflowDefinitionId, kept.Version);
         }
         // A workflow whose publication fails stays imported, and the next start tries again (FR-012); it is reported as
@@ -404,11 +405,12 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         return result;
     }
 
-    /// <summary>Per definition, the newest superseded version its slot published before, if any.</summary>
+    /// <summary>Per definition, the superseded version its slot serves now, if any.</summary>
     private static async Task<IReadOnlyList<ReusableActivityImportedWorkflowVersion>> KeptLiveAsync(
         ImportedWorkflowPublisher publisher,
         IReadOnlyList<ReusableActivityImportedWorkflowVersion> workflows,
         IReadOnlyDictionary<string, string> superseded,
+        ILogger? logger,
         CancellationToken cancellationToken)
     {
         var kept = new List<ReusableActivityImportedWorkflowVersion>();
@@ -417,7 +419,21 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         {
             foreach (var version in definition.OrderByDescending(workflow => Elsa.Primitives.Versioning.SemVer.ToSortKey(workflow.Version), StringComparer.Ordinal))
             {
-                if (!await publisher.WasPublishedBeforeAsync(version, cancellationToken))
+                bool served;
+                try
+                {
+                    served = await publisher.IsServedAsync(version, cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    // A transient read failure must not fail the start; the next start checks again.
+                    logger?.LogWarning(exception,
+                        "Could not read whether the slot of Elsa 3 workflow '{DefinitionId}' still serves version {Version}; this start reports it superseded and the next start checks again.",
+                        version.WorkflowDefinitionId, version.Version);
+                    continue;
+                }
+
+                if (!served)
                     continue;
                 kept.Add(version);
                 break;

@@ -161,11 +161,21 @@ internal sealed class ImportedWorkflowPublisher(
     }
 
     /// <summary>
-    /// Whether the version's target slot published it before (an earlier start, or an operator). A start never takes back
-    /// a slot, so such a version stays published even when a newer source version supersedes it.
+    /// Whether the version's target slot serves it now (an earlier start, or an operator, published it and nothing has
+    /// replaced or retired it). A start never takes back a slot, so such a version stays live even when a newer source
+    /// version supersedes it; a retired one is not live.
     /// </summary>
-    public Task<bool> WasPublishedBeforeAsync(ReusableActivityImportedWorkflowVersion version, CancellationToken cancellationToken) =>
-        PublishedByAnotherNodeAsync(version, cancellationToken);
+    public async Task<bool> IsServedAsync(ReusableActivityImportedWorkflowVersion version, CancellationToken cancellationToken)
+    {
+        var slot = await FindTargetSlotAsync(version.WorkflowDefinitionId, version.WorkflowVersionId, cancellationToken);
+        if (slot?.ActiveActivationId is not { } active)
+            return false;
+        var records = await recordStore.ListBySlotAsync(slot.SlotId, cancellationToken);
+        return records.Any(record =>
+            StringComparer.Ordinal.Equals(record.WorkflowDefinitionVersionId, version.WorkflowVersionId) &&
+            StringComparer.Ordinal.Equals(record.PublicationId, active) &&
+            record.Status != PublicationStatus.Failed);
+    }
 
     private async Task<bool> PublishedByAnotherNodeAsync(ReusableActivityImportedWorkflowVersion version, CancellationToken cancellationToken)
     {
