@@ -165,11 +165,16 @@ public sealed class Elsa3DerivedNodeIdTests
     [InlineData("listed", "")]
     [InlineData("listed", null)]
     [InlineData("embedded", " ")]
+    [InlineData("embedded", null)]
+    [InlineData("embedded", "<missing>")]
     public void A_definition_with_a_blank_id_is_left_alone(string where, string? id)
     {
         var source = Fixture();
         var activity = where == "listed" ? source["root"]!["activities"]![0]! : source["root"]!["activities"]![1]!["body"]!;
-        activity["id"] = id;
+        if (id == "<missing>")
+            activity.AsObject().Remove("id");
+        else
+            activity["id"] = id;
 
         var definition = Read(source);
 

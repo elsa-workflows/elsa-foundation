@@ -84,6 +84,12 @@ internal static class Elsa3NodeIdentity
         if (IsTypedValue(value))
             return true;
 
+        // An embedded activity whose id is null or missing: no node id can be derived for it, so none is derived at all.
+        if (value.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
+            value.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.Number &&
+            (!value.TryGetProperty("id", out var missing) || missing.ValueKind == JsonValueKind.Null))
+            return false;
+
         foreach (var property in value.EnumerateObject())
             if (!CanDerive(property.Value, ids))
                 return false;
