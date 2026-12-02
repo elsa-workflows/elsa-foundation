@@ -90,6 +90,9 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
 }
 
 
+/// <summary>How a dialect writes a batch's waits (<see cref="CommitDialect.Waits"/>).</summary>
+internal enum WaitOrder { Grouped, Loop, InOrderWhenMixed }
+
 /// <summary>A column of a row set: the name its values go by in the set (<c>v</c> + name) and the model column that types them.</summary>
 internal readonly record struct SetColumn(string Name, IProperty Column)
 {
@@ -153,7 +156,7 @@ internal abstract class CommitDialect
     protected static bool Bytes(SetColumn column) => column.Column.GetRelationalTypeMapping().Converter?.ProviderClrType == typeof(byte[])
         || column.Column.ClrType == typeof(byte[]);
 
-    private static string SetJson(IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
+    protected static string SetJson(IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
     {
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
         // Relaxed escaping: text outside ASCII is written as itself, so the parameter is not several times the values' size.
@@ -207,6 +210,19 @@ internal abstract class CommitDialect
 
     /// <summary>Waits that may be there already (set columns Key, Instance, Wait, Partition): each is inserted once.</summary>
     public abstract string SubscribeIfAbsent(string source);
+
+    /// <summary>
+    /// How a batch's waits are written. Two waits of a batch can name one Subscriptions row in spellings that differ where
+    /// the engine compares keys under a case- or accent-insensitive collation (SQL Server, MySQL); their subscribe and
+    /// unsubscribe must then apply in the batch's order, as one statement each did. Grouped: one subscribe set and one
+    /// unsubscribe set (keys compare exactly). Loop: every batch, all waits in one server-side loop in batch order.
+    /// InOrderWhenMixed: a batch that subscribes and unsubscribes writes one statement per wait in batch order.
+    /// </summary>
+    public virtual WaitOrder Waits => WaitOrder.Grouped;
+
+    /// <summary>For <see cref="WaitOrder.Loop"/>: the waits (set columns There, Key, Instance, Wait, Partition) in batch order, each applied by a statement of its own.</summary>
+    public virtual void WaitLoop(OwnedCommand c, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows) =>
+        throw new NotSupportedException("This engine groups its waits.");
 
     /// <summary>Reads one result set as the dialect wrote it: the row count it stands for, and the values it carries (the fence's time, or seqs).</summary>
     public abstract Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken);
@@ -369,8 +385,35 @@ internal sealed class SqlServerCommitDialect : CommitDialect
         "SELECT j.\"ord\"" + string.Concat(columns.Select(column => Bytes(column)
             ? $", CONVERT({column.Column.GetColumnType()}, j.\"v{column.Name}\", 2) AS \"v{column.Name}\""
             : $", j.\"v{column.Name}\""))
-        + $" FROM OPENJSON({json}) WITH (\"ord\" int '$[0]'" + string.Concat(columns.Select((column, i) =>
-            $", \"v{column.Name}\" {(Bytes(column) || Text(column) ? "nvarchar(max)" : column.Column.GetColumnType())} '$[{i + 1}]'")) + ") AS j";
+        + $" FROM OPENJSON({json}) WITH ({Schema(columns)}) AS j";
+
+    /// <summary>The WITH schema of a row: ord, then each column; OPENJSON's text compares under the stored column's collation.</summary>
+    private static string Schema(IReadOnlyList<SetColumn> columns) => "\"ord\" int '$[0]'" + string.Concat(columns.Select((column, i) =>
+        $", \"v{column.Name}\" {(Bytes(column) || Text(column) ? "nvarchar(max)" : column.Column.GetColumnType())} '$[{i + 1}]'"));
+
+    /// <summary>
+    /// Waits in batch order, one at a time: the rows go to a table variable keyed by their place (each as a one-row array,
+    /// which OPENJSON reads with the set's schema), and a loop subscribes or
+    /// unsubscribes each with a statement of its own, so each sees the ones before it, whatever spellings the collation
+    /// takes as one key. The text is the same for every batch.
+    /// </summary>
+    public override WaitOrder Waits => WaitOrder.Loop;
+
+    public override void WaitLoop(OwnedCommand c, IReadOnlyList<SetColumn> columns, IReadOnlyList<object?[]> rows)
+    {
+        var row = $"OPENJSON(w.\"row\") WITH ({Schema(columns)}) AS s";
+        c.Statement($"""
+            DECLARE @kernel_waits TABLE ("ord" int PRIMARY KEY, "row" nvarchar(max));
+            INSERT INTO @kernel_waits ("ord", "row") SELECT CAST(r.[key] AS int), CONCAT(N'[', r.value, N']') FROM OPENJSON({c.P<InstanceEntity>("State", SetJson(columns, rows))}) AS r;
+            DECLARE @kernel_wait int = (SELECT MIN("ord") FROM @kernel_waits);
+            WHILE @kernel_wait IS NOT NULL
+            BEGIN
+                INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT s."vKey", s."vInstance", s."vWait", s."vPartition" FROM @kernel_waits AS w CROSS APPLY {row} WHERE w."ord" = @kernel_wait AND s."vThere" = 1 AND NOT EXISTS (SELECT 1 FROM "Subscriptions" AS x WHERE x."Key" = s."vKey" AND x."Instance" = s."vInstance" AND x."Wait" = s."vWait");
+                DELETE t FROM @kernel_waits AS w CROSS APPLY {row} INNER JOIN "Subscriptions" AS t ON t."Key" = s."vKey" AND t."Instance" = s."vInstance" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" WHERE w."ord" = @kernel_wait AND s."vThere" = 0;
+                SET @kernel_wait = (SELECT MIN("ord") FROM @kernel_waits WHERE "ord" > @kernel_wait);
+            END
+            """);
+    }
 
     public override bool NotLanded(Exception e)
     {

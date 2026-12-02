@@ -16,15 +16,19 @@ internal sealed class MySqlCommitDialect : CommitDialect
     public override string False => "0";
 
     /// <summary>
-    /// JSON_TABLE: each column typed as the model column, bytes from hexadecimal. A string column compares with a stored
-    /// key under the stored column's collation, as a parameter did.
+    /// JSON_TABLE: each column typed as the model column, bytes from hexadecimal. A JSON_TABLE text column has an implicit
+    /// collation, which a key column of another collation refuses to compare with (1267); JSON_UNQUOTE(JSON_QUOTE(...))
+    /// makes it coercible, as a parameter was, so it compares under the stored column's collation and still seeks its key.
     /// </summary>
     protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
         "SELECT j.\"ord\"" + string.Concat(columns.Select(column => Bytes(column)
             ? $", UNHEX(j.\"v{column.Name}\") AS \"v{column.Name}\""
-            : $", j.\"v{column.Name}\""))
+            : Text(column) ? $", JSON_UNQUOTE(JSON_QUOTE(j.\"v{column.Name}\")) AS \"v{column.Name}\"" : $", j.\"v{column.Name}\""))
         + $" FROM JSON_TABLE({json}, '$[*]' COLUMNS (\"ord\" INT PATH '$[0]'" + string.Concat(columns.Select((column, i) =>
             $", \"v{column.Name}\" {(Bytes(column) || Text(column) ? "LONGTEXT" : column.Column.GetColumnType())} PATH '$[{i + 1}]'")) + ")) AS j";
+
+    /// <summary>A batch that subscribes and unsubscribes writes one statement per wait in batch order (CommitDialect.Waits).</summary>
+    public override WaitOrder Waits => WaitOrder.InOrderWhenMixed;
 
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
     {

@@ -182,8 +182,11 @@ public sealed partial class EfStore
             if (turn.Delete) rows.Add(RowGroups.Kind.JournalDelete, home, turn.Instance);
         }
         // FINDINGS 25.2 (M6): a wait that is there stays one wait; removing one that is not there changes nothing. Written once each, however often named.
+        // Grouped, or in batch order where two spellings may name one row (CommitDialect.Waits).
+        var inOrder = dialect.Waits == WaitOrder.Loop || dialect.Waits == WaitOrder.InOrderWhenMixed && waits.Values.Distinct().Count() > 1;
         foreach (var ((key, instance, wait), there) in waits)
-            rows.Add(there ? RowGroups.Kind.Subscribe : RowGroups.Kind.Unsubscribe, key, instance, wait, Home(instance));
+            if (inOrder) rows.Add(RowGroups.Kind.Wait, there, key, instance, wait, Home(instance));
+            else rows.Add(there ? RowGroups.Kind.Subscribe : RowGroups.Kind.Unsubscribe, key, instance, wait, Home(instance));
         foreach (var key in batch.Seen) Keyed(RowGroups.Kind.MessageSeen, key);
         foreach (var key in batch.Trial) Keyed(RowGroups.Kind.MessageTrial, key);
         rows.Flush(c, Bound, MarkEpoch);
@@ -562,7 +565,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
     public const string Journal = """INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")""";
 
     /// <summary>The order statements are written in.</summary>
-    public enum Kind { InstanceDelete, InstanceUpdate, InstanceInsert, AliasCheck, MessageConsume, MessageDone, MessageHeld, MessageSeen, MessageTrial, MessageInsert, JournalInsert, Subscribe, Unsubscribe, UnsubscribeAll, JournalDelete }
+    public enum Kind { InstanceDelete, InstanceUpdate, InstanceInsert, AliasCheck, MessageConsume, MessageDone, MessageHeld, MessageSeen, MessageTrial, MessageInsert, JournalInsert, Subscribe, Unsubscribe, Wait, UnsubscribeAll, JournalDelete }
 
     private static readonly string[] InstanceColumns = ["Id", "Partition", "Model", "Definition", "Status", "State", "Jobs", "CustomHandles", "Revision", "Parent", "Fault", "History", "Suspended", "Children", "StateVersion", "Retired", "NextJobGeneration"];
     private static readonly string[] MessageColumns = ["InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "JobGeneration", "EventMatch"];
@@ -639,6 +642,20 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                     dialect.Free(c, dialect.DeleteJoin("Subscriptions", Source(Of<SubscriptionEntity>(["Key", "Instance", "Wait", "Partition"])),
                         """t."Key" = s."vKey" AND t."Instance" = s."vInstance" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" """));
                     break;
+                case Kind.Wait:
+                {
+                    // Waits in batch order (CommitDialect.Waits): a server-side loop, or one statement per wait.
+                    var columns = Of<SubscriptionEntity>(["Key", "Instance", "Wait", "Partition"]);
+                    if (dialect.Waits == WaitOrder.Loop) dialect.WaitLoop(c, [C<MessageEntity>("Done", "There"), .. columns], rows);
+                    else
+                        foreach (var row in rows)
+                        {
+                            var one = dialect.Set(c, "s", columns, [row[1..]]);
+                            dialect.Free(c, (bool)row[0]! ? dialect.SubscribeIfAbsent(one) : dialect.DeleteJoin("Subscriptions", one,
+                                """t."Key" = s."vKey" AND t."Instance" = s."vInstance" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" """));
+                        }
+                    break;
+                }
                 case Kind.UnsubscribeAll:
                     dialect.Free(c, dialect.DeleteJoin("Subscriptions", Source([C<SubscriptionEntity>("Instance")]), """t."Instance" = s."vInstance" """));
                     break;

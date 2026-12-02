@@ -100,17 +100,40 @@ internal static class CommitTextChecks
         var counted = texts.Read();
         // An actor id longer than SQL Server's (450) and MySQL's (255) key column: the column must refuse it, as it refused a
         // typed parameter. A row set that read it as the column's own type would cut it short and store the shorter id.
+        var bounded = provider.Engine is "sqlserver" or "mysql";
         var longId = InstanceRef.In(0, new string('L', 600));
         owner.Post(new Message("long-start", longId, Kinds.Start, Start: Sequence.Spec(1, Sequence.Durable)), fresh: true);
         var drain = Cost.Drain(owner, poll: false);
-        var drained = await Task.WhenAny(drain, Task.Delay(TimeSpan.FromSeconds(60))) == drain;
-        var stored = await store.LoadAsync([longId.Id, longId.Id[..450], longId.Id[..255]]);
-        if (stored.Any(row => row.Id != longId.Id))
+        if (await Task.WhenAny(drain, Task.Delay(TimeSpan.FromSeconds(60))) != drain)
         {
-            Console.WriteLine($"FAIL a {longId.Id.Length}-character actor id was stored cut short: {string.Join(", ", stored.Select(row => row.Id.Length))} characters");
+            Console.WriteLine("FAIL the long actor id's start did not drain within 60 s");
             return 1;
         }
-        Console.WriteLine($"ok a {longId.Id.Length}-character actor id is {(stored.Count == 1 ? "stored whole" : "not stored")} (drain {(drained ? drain.IsFaulted ? "failed" : "ended" : "still retrying after 60 s")})");
+        await drain;
+        var stored = await store.LoadAsync([longId.Id, longId.Id[..450], longId.Id[..255]]);
+        if (stored.Any(row => row.Id != longId.Id) || stored.Count != (bounded ? 0 : 1))
+        {
+            Console.WriteLine($"FAIL a {longId.Id.Length}-character actor id: stored {stored.Count} rows of {string.Join(", ", stored.Select(row => row.Id.Length))} characters; expected {(bounded ? "none (the key column refuses it)" : "the whole id")}");
+            return 1;
+        }
+        Console.WriteLine($"ok a {longId.Id.Length}-character actor id is {(bounded ? "refused by the key column" : "stored whole")}, never cut short");
+        // Waits apply in the batch's order (FINDINGS 25.2): a turn unsubscribes "Ready" and a later turn subscribes "ready".
+        // Where the key compares case-insensitively both name one row, and the wait must be there at the end.
+        var waitSet = await efStore.TakeAsync([5], "text-waits", TimeSpan.FromHours(1));
+        var waiter = InstanceRef.In(5, "waiter").Id;
+        TurnCommit Waits(IReadOnlyList<SubscriptionRow> subscribed, IReadOnlyList<SubscriptionRow> unsubscribed) =>
+            new(waiter, null, null, [], [], [], subscribed, unsubscribed, null);
+        var first = await store.CommitAsync(CommitBatch.Owned(waitSet.Taken, TimeSpan.FromHours(1), false, [Waits([new("Ready", waiter, "w")], [])], [], []));
+        var ordered = await store.CommitAsync(CommitBatch.Owned(waitSet.Taken, TimeSpan.FromHours(1), false,
+            [Waits([], [new("Ready", waiter, "w")]), Waits([new("ready", waiter, "w")], [])], [], []));
+        var left = (await store.FindSubscriptionsAsync("ready")).Concat(await store.FindSubscriptionsAsync("Ready"))
+            .Where(row => row.Instance == waiter).Select(row => row.Key).Distinct().ToList();
+        if (!first.Landed || !ordered.Landed || left.Count != 1)
+        {
+            Console.WriteLine($"FAIL an unsubscribe of Ready then a subscribe of ready: landed {first.Landed}/{ordered.Landed}, waits left [{string.Join(", ", left)}]");
+            return 1;
+        }
+        Console.WriteLine($"ok an unsubscribe of Ready then a subscribe of ready in one batch leaves the wait ({left[0]})");
         var distinct = counted.Count;
         var once = counted.Count(pair => pair.Value == 1);
         Console.WriteLine($"{provider.Name}: {runs} durable and {runs} balanced ten-activity runs, {bursts} bursts of 1 to 8 three-activity runs, {runs} marks of 1 to 9 messages in each of four partitions: {counted.Values.Sum()} owned commit commands, " +
