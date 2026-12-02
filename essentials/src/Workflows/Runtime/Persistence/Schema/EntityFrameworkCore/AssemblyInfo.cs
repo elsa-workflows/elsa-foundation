@@ -111,6 +111,8 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
     Entities = [typeof(RuntimeKernelExecutablePinEntity), typeof(RuntimeKernelExecutablePinScanEntity)])]
 [assembly: EfSchemaContent(RuntimeKernelExecutablePinEfModule.SchemaFamily, typeof(RuntimeKernelExecutablePinEntity),
     nameof(RuntimeKernelExecutablePinEntity.ContentJson))]
+[assembly: EfSchemaFamily(RuntimeKernelExecutableProtectionEfModule.SchemaFamily, "Workflows.Runtime", RuntimeKernelExecutableProtectionEfModule.SchemaVersion,
+    Entities = [typeof(RuntimeKernelExecutableProtectionEntity)])]
 
 [assembly: EfSchemaFamily(RuntimeHistoryEfModule.SchemaFamily, "Workflows.Runtime", RuntimeHistoryEfModule.SchemaVersion,
     Entities = [typeof(RuntimeHistoryHeadEntity), typeof(RuntimeHistoryEventEntity), typeof(RuntimeHistoryBookmarkEntity),
