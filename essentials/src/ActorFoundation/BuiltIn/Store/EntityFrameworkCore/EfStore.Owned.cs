@@ -33,7 +33,16 @@ public sealed partial class EfStore
     /// <summary>The store's own refusal of a mark, consume or done outside an owned batch's fenced set, after the transaction rolled back.</summary>
     private sealed class OutsideFencedSet(string message) : Exception(message);
 
-    private CommitDialect? Dialect => field ??= PgCommitDialect.For(Engine, postgres);
+    private CommitDialect? Dialect => field ??= ValuesRowsFor(PgCommitDialect.For(Engine, postgres));
+
+    /// <summary>For measurement: row sets of up to this many rows are a VALUES list, larger ones JSON (CommitDialect.ValuesRows); null: the engine's default.</summary>
+    internal int? ValuesRows { get; init; }
+
+    private CommitDialect ValuesRowsFor(CommitDialect dialect)
+    {
+        if (ValuesRows is { } rows) dialect.ValuesRows = rows;
+        return dialect;
+    }
 
     /// <summary>True when this store writes its commits with its own SQL rather than EF's SaveChanges.</summary>
     public bool OwnedCommit => (CommitSql ?? (Dialect is null ? Kernel.EntityFramework.CommitSql.EntityFramework : Kernel.EntityFramework.CommitSql.Owned)) == Kernel.EntityFramework.CommitSql.Owned;
@@ -556,8 +565,9 @@ public sealed partial class EfStore
 /// The rows a commit has gathered, written when flushed in a fixed order (<see cref="Kind"/>: per table deletes, then
 /// updates, then inserts, as EF's SaveChanges ordered them; Instances, then Messages, Journal and Subscriptions). The rows
 /// of one kind are one statement over one row set (<see cref="CommitDialect.Set"/>), checked to affect as many rows as the
-/// set has where the statement has a count. So a flush of n new instances is three statements, not 3n, the order of turns
-/// in the batch does not change the statements, and the text does not depend on how many rows each kind has.
+/// set has where the statement has a count, or, up to the dialect's small-set threshold, plain statements (<see cref="Plain"/>).
+/// So a flush of n new instances is three statements, not 3n, the order of turns in the batch does not change the
+/// statements, and above the threshold the text does not depend on how many rows each kind has.
 /// </summary>
 internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
 {
@@ -594,7 +604,15 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
     {
         foreach (var ((kind, matched), rows) in _rows)
         {
+            if (Plain(c, kind, matched, rows, bound, epoch)) continue;
             string Source(SetColumn[] columns) => dialect.Set(c, "s", columns, rows);
+            // An insert's rows: up to the dialect's VALUES rows a plain VALUES list of exactly the rows, which a database plans
+            // and runs for less than a SELECT from a derived table; above it a SELECT from the row set. In send order either way;
+            // extra is the store-assigned seq of a row's place (SQLite).
+            string InsertRows(SetColumn[] columns, bool ordered, Func<string, string?>? extra = null) => rows.Count <= dialect.ValuesRows
+                ? "VALUES " + string.Join(", ", rows.Select((row, r) => "(" + string.Join(", ", columns.Select((column, i) => c.P(column.Column, row[i])))
+                    + (extra is null ? "" : ", " + extra((r + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))) + ")"))
+                : $"SELECT {Refs(columns)}{(extra is null ? "" : ", " + extra("s.\"ord\""))} FROM {Source(columns)}{(ordered ? " ORDER BY s.\"ord\"" : "")}";
             switch (kind)
             {
                 case Kind.InstanceDelete:
@@ -612,7 +630,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 case Kind.InstanceInsert:
                 {
                     var columns = Of<InstanceEntity>(InstanceColumns);
-                    dialect.Checked(c, $"""INSERT INTO "Instances" ({Names(columns)}) SELECT {Refs(columns)} FROM {Source(columns)}""", rows.Count);
+                    dialect.Checked(c, $"""INSERT INTO "Instances" ({Names(columns)}) {InsertRows(columns, ordered: false)}""", rows.Count);
                     break;
                 }
                 case Kind.AliasCheck:
@@ -621,18 +639,18 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 case Kind.MessageInsert:
                 {
                     var columns = Of<MessageEntity>(exact ? [.. MessageColumns, "IssuedWire"] : MessageColumns);
-                    var seq = dialect.Seq("s.\"ord\"");
+                    var seq = dialect.Seq("s.\"ord\"") is not null;
                     var keys = Of<MessageEntity>(exact ? ["Id", "InboxScope", "IssuedWire"] : ["Id", "InboxScope"]);
                     var at = keys.Select(key => Array.FindIndex(columns, column => column.Name == key.Name)).ToArray();
-                    dialect.InsertMessages(c, Names(columns) + (seq is null ? "" : ", \"Seq\""), Refs(columns) + (seq is null ? "" : ", " + seq),
-                        Source(columns), () => dialect.Set(c, "s", keys, [.. rows.Select(row => at.Select(i => row[i]).ToArray())]), Key("t"), rows.Count);
+                    dialect.InsertMessages(c, Names(columns) + (seq ? ", \"Seq\"" : ""), InsertRows(columns, ordered: true, seq ? dialect.Seq : null),
+                        () => dialect.Set(c, "s", keys, [.. rows.Select(row => at.Select(i => row[i]).ToArray())]), Key("t"), rows.Count);
                     break;
                 }
                 case Kind.JournalInsert:
                 {
                     var columns = Of<JournalEntity>(["Partition", "Position", "Instance", "Revision", "Entries"]);
                     // In send order: a journal row of an actor follows its earlier ones (the Root journal triggers check it).
-                    dialect.Checked(c, $"{Journal} SELECT {Refs(columns)} FROM {Source(columns)} ORDER BY s.\"ord\"", rows.Count);
+                    dialect.Checked(c, $"{Journal} {InsertRows(columns, ordered: true)}", rows.Count);
                     break;
                 }
                 case Kind.Subscribe:
@@ -683,6 +701,83 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
             }
         }
         _rows.Clear();
+    }
+
+    /// <summary>
+    /// Up to the dialect's VALUES rows (<see cref="CommitDialect.ValuesRows"/>), a kind's rows are written as plain statements
+    /// over parameters, as before row sets: one per row where a row is checked on its own (an instance update or delete) and
+    /// the waits in batch order; otherwise one statement with a list of exactly the rows (inserts, message keys, subscribes
+    /// and deletes of waits, journal deletes). PostgreSQL and MySQL parse, plan and run these for less than a
+    /// join with a derived table; their text depends on the row count only up to the threshold. False: write a row set.
+    /// </summary>
+    private bool Plain(OwnedCommand c, Kind kind, bool matched, List<object?[]> rows, Func<string> bound, Func<string> epoch)
+    {
+        if (!dialect.PlainSmallSets || rows.Count > dialect.ValuesRows) return false;
+        string P(SetColumn column, object? value) => c.P(column.Column, value);
+        string Tuple(SetColumn[] columns, object?[] row, int from = 0) => "(" + string.Join(", ", columns.Select((column, i) => P(column, row[from + i]))) + ")";
+        var waitColumns = Of<SubscriptionEntity>(["Key", "Instance", "Wait", "Partition"]);
+        string Subscribe(IEnumerable<object?[]> waits, int from) => dialect.SubscribeRows(string.Join(", ", waits.Select(row => Tuple(waitColumns, row, from))));
+        string Unsubscribe(IEnumerable<object?[]> waits, int from) =>
+            $"""DELETE FROM "Subscriptions" WHERE ("Key", "Instance", "Wait", "Partition") IN {dialect.TupleList(waits.Select(row => Tuple(waitColumns, row, from)))}""";
+        switch (kind)
+        {
+            case Kind.InstanceDelete:
+                foreach (var row in rows)
+                    dialect.Checked(c, $"""DELETE FROM "Instances" WHERE "Id" = {P(C<InstanceEntity>("Id"), row[0])} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[1])}""", 1);
+                return true;
+            case Kind.InstanceUpdate:
+            {
+                var columns = Of<InstanceEntity>(InstanceColumns);
+                foreach (var row in rows)
+                {
+                    var set = string.Join(", ", columns.Skip(1).Select((column, i) => $"\"{column.Name}\" = {P(column, row[i + 1])}"));
+                    var alias = P(columns[0], row[columns.Length]);       // a provider-equal spelling (AliasUpdateGuard), or null; one text either way
+                    var actor = $" AND ({alias} IS NULL OR \"Id\" = {alias})";
+                    dialect.Checked(c, $"""UPDATE "Instances" SET {set} WHERE "Id" = {P(columns[0], row[0])}{actor} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[columns.Length + 1])}""", 1);
+                }
+                return true;
+            }
+            case Kind.InstanceInsert or Kind.MessageInsert or Kind.JournalInsert or Kind.AliasCheck:
+                return false;       // the insert's VALUES list (InsertRows) or the alias check's set
+            case Kind.Subscribe:
+                dialect.Free(c, Subscribe(rows, 0));
+                return true;
+            case Kind.Unsubscribe:
+                dialect.Free(c, Unsubscribe(rows, 0));
+                return true;
+            case Kind.Wait:
+                if (dialect.Waits == WaitOrder.Loop) return false;
+                foreach (var row in rows) dialect.Free(c, (bool)row[0]! ? Subscribe([row], 1) : Unsubscribe([row], 1));
+                return true;
+            case Kind.UnsubscribeAll:
+                dialect.Free(c, $"""DELETE FROM "Subscriptions" WHERE "Instance" IN ({string.Join(", ", rows.Select(row => P(C<SubscriptionEntity>("Instance"), row[0])))})""");
+                return true;
+            case Kind.JournalDelete:
+            {
+                SetColumn[] columns = [C<JournalEntity>("Partition"), C<JournalEntity>("Instance")];
+                dialect.Free(c, $"""DELETE FROM "Journal" WHERE ("Partition", "Instance") IN {dialect.TupleList(rows.Select(row => Tuple(columns, row)))} AND "Revision" > 0""");
+                return true;
+            }
+            default:
+            {
+                // A delete or mark of messages by key, as in RowGroups' set form: not done, the event delivery's match or none.
+                var keys = Of<MessageEntity>(exact ? ["Id", "InboxScope", "IssuedWire"] : ["Id", "InboxScope"]);
+                var where = kind == Kind.MessageHeld ? "" : bound();
+                string Action() => kind switch
+                {
+                    Kind.MessageConsume => "DELETE FROM \"Messages\" AS t",
+                    Kind.MessageDone => $"UPDATE \"Messages\" AS t SET \"Done\" = {dialect.True}",
+                    Kind.MessageHeld => "UPDATE \"Messages\" AS t SET \"Trial\" = 0",
+                    Kind.MessageSeen => $"UPDATE \"Messages\" AS t SET \"Seen\" = {epoch()}",
+                    _ => $"UPDATE \"Messages\" AS t SET \"Seen\" = {epoch()}, \"Trial\" = {epoch()}",
+                };
+                // One statement for the kind's keys, checked to touch as many rows as it names, as the row set is: a key named
+                // twice falls short of its count. An event delivery's key carries its match in the tuple.
+                SetColumn[] tuple = matched ? [.. keys, C<MessageEntity>("EventMatch")] : keys;
+                dialect.Checked(c, $"""{Action()} WHERE t."Done" = {dialect.False}{(matched ? "" : " AND t.\"EventMatch\" IS NULL")} AND ({string.Join(", ", tuple.Select(key => $"t.\"{key.Name}\""))}) IN {dialect.TupleList(rows.Select(row => Tuple(tuple, row)))}{where}""", rows.Count);
+                return true;
+            }
+        }
     }
 
     /// <summary>A message row <paramref name="alias"/> matched with its set row s by key.</summary>
