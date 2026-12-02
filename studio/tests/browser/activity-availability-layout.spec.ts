@@ -155,11 +155,17 @@ test("keeps a row on one line in a wide list", async ({ page }) => {
   expect(toggle.x, "The switch sits after the reason").toBeGreaterThan(reason.x + reason.width);
 });
 
-// Whether the whole row shows: below its category's sticky header and above the list's bottom edge.
+// Whether the whole row shows: below its category's sticky header and inside every area that scrolls it.
 function shownWhole(element: Element) {
-  const box = element.getBoundingClientRect(), list = element.closest(".availability-activity-list")!.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
   const header = element.closest(".availability-group")!.querySelector(".availability-group-header")!.getBoundingClientRect();
-  return box.top >= header.bottom - 0.5 && box.bottom <= list.bottom + 1;
+  if (box.top < header.bottom - 0.5) return false;
+  for (let area = element.parentElement; area; area = area.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(area).overflowY)) continue;
+    const top = area.getBoundingClientRect().top + area.clientTop;
+    if (box.top < top - 0.5 || box.bottom > top + area.clientHeight + 1) return false;
+  }
+  return true;
 }
 
 test("keeps the selected row in view when its details narrow the list", async ({ page }) => {
@@ -183,6 +189,24 @@ test("brings a selected row out from under its category header", async ({ page }
   await row.locator(".availability-activity-open").dispatchEvent("click");
   await expect(page.getByRole("complementary", { name: "Fixture activity 020 details", exact: true })).toBeVisible();
   await expect.poll(() => row.evaluate(shownWhole), { message: "The selected row shows below its category header" }).toBe(true);
+});
+
+test("shows a selected row whole in the scrolling area around the list at phone width", async ({ page }) => {
+  await open(page, "dark", 390, 640, "&extras");
+  const row = page.locator(".availability-activity-row").filter({ hasText: "Fixture activity 003" });
+  // Make the row as tall as a two-line description would, place it clear of the header within the list, and leave its lower
+  // part past the edge of the short area that scrolls around the list, which has no header over it.
+  await row.evaluate(element => {
+    (element as HTMLElement).style.minHeight = "105px";
+    const list = element.closest(".availability-activity-list")!, browser = element.closest(".availability-activity-browser")!;
+    browser.scrollTop = 0;
+    list.scrollTop += element.getBoundingClientRect().top - (list.getBoundingClientRect().top + 54);
+  });
+  expect(await row.evaluate(element => element.getBoundingClientRect().bottom - element.closest(".availability-activity-browser")!.getBoundingClientRect().bottom),
+    "The row starts with its lower part past the area's edge").toBeGreaterThan(10);
+  await row.locator(".availability-activity-open").dispatchEvent("click");
+  await expect(page.getByRole("complementary", { name: "Fixture activity 003 details", exact: true })).toBeVisible();
+  await expect.poll(() => row.evaluate(shownWhole), { message: "The selected row shows whole" }).toBe(true);
 });
 
 test("puts search before the Hidden only filter and stacks the mode cards only at phone width", async ({ page }) => {
