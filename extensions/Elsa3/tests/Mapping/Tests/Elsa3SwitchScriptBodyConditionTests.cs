@@ -136,7 +136,7 @@ public sealed class Elsa3SwitchScriptBodyConditionTests
     }
 
     [Theory]
-    // A trailing statement could carry a value a return cannot reproduce (spec 247 research R-1); no source at all.
+    // A trailing statement could carry a value a return cannot reproduce (spec 247 research R-1); a source that does not parse.
     [InlineData("if (true) { 1 }", "ends with a statement")]
     [InlineData("var a = 1;\nwhile (a < 2) { a++ }", "ends with a statement")]
     [InlineData("return (", "could not be parsed")]
