@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-02
 
-**Status**: Approved — coordinator, 2026-12-02 (PR #6425)
+**Status**: Implemented — PR #6425, 2026-12-02; see [Evidence](#evidence) for what was and was not measured
 
 **Input**: Joey Barten: a spec around the dotnet-affected tool, so that agents' local review loops (and CI) run only the tests a change affects. Background: sessions on the Elsa 3 converter run test suites for hours, several sessions build the same projects at the same time on one machine and collide, and builds regenerate `packages.lock.json` files the change did not touch.
 
@@ -207,6 +207,26 @@ Pull requests into an initiative branch no longer start CI. Their test evidence 
 - **SC-004**: Across 10 consecutive review-loop runs on code-only changes, zero `packages.lock.json` files change.
 - **SC-005**: For 20 recent merged PRs replayed with the local mode against their recorded ranges, the PR-tier selection equals what `Plan tiers` selected for the same range in every case.
 - **SC-006**: After the skill and documentation change, gate evidence comments on new PRs carry the run summary, so a reviewer can see what ran without asking.
+
+## Evidence
+
+Measured on 2026-12-02 on one Windows 11 machine, in a fresh worktree of this branch.
+
+- **Selection (SC-001, selection part).** A one-line edit to `extensions/Elsa3/src/Mapping/Services/Elsa3ExpressionRewriter.cs`, the production file PR #6409 changed, selects the eight PR-tier projects and lists ten integration-tier projects as skipped.
+- **A full run of that selection.** Restore 1.5 minutes, cold build 13 minutes, 67 minutes in total. Four projects passed: Elsa3 Mapping (2,890 executed, 44 s), Elsa3 Import EF (105, 1 m 51 s), Architecture Analyzers (22, 1 m 06 s) and Modularity (338, 1 m 32 s). Four did not, none because of the edit:
+  - Elsa3 Migration: one failing test on the initiative head, `Elsa3MigrationCodeTableTests.Every_emitted_code_has_an_entry`.
+  - Elsa3 Import Integration: stopped at the 15-minute cap; its tests were answering HTTP 408 after about 5 m 50 s each.
+  - Architecture and Versioning Calculator: failures that occur only on Windows (#6431). Architecture was stopped at the cap.
+- **SC-001, time part: not met on this machine.** The test phase took 52 minutes, 30 of them in the two capped projects. The cap did what FR-008 asks: no project ran past 15 minutes.
+- **Lock files (US3, SC-004).** The first run stopped at the locked restore and named two stale lock files that were already on the initiative head. `--update-locks` regenerated exactly those two, and they are committed in this PR. No run changed any other lock file.
+- **Build slot (US2).** Three separate processes took the one build slot in turn. Each waiting process printed whose build it waited for, and no lock file was left behind.
+- **Studio (US5).** A one-line edit in the `studio-backends` package selected that package. The install used the pinned pnpm 11.9.0 from the lock file and changed no file; 4 tests passed; 2 minutes in total.
+- **CI trigger (US6).** `test_tiers.py check-workflows` passes with `main` as the only pull-request base and fails when `initiative/**` is added back.
+
+Not measured:
+
+- **SC-002.** Three full runs at once in three worktrees were not run, because each needs a 13-minute cold build. The slot is proven with three processes, not with three builds.
+- **SC-005.** The replay of 20 merged PRs against `Plan tiers` was not run. The local mode calls the same `decide` function on the same graph code; the difference is the diff range, which adds uncommitted and untracked files.
 
 ## Assumptions
 
