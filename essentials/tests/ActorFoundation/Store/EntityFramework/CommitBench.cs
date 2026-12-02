@@ -26,7 +26,14 @@ internal static class CommitBench
             return at >= 0 && at + 1 < options.Length ? int.Parse(options[at + 1], System.Globalization.CultureInfo.InvariantCulture) : fallback;
         }
         var (batch, rounds, warmup) = (Option("--batch", 32), Option("--rounds", 40), Option("--warmup", 10));
-        var durable = Array.IndexOf(options, "--mode") is var m and >= 0 && m + 1 < options.Length && options[m + 1] == "durable";
+        var m = Array.IndexOf(options, "--mode");
+        var mode = m < 0 ? "balanced" : m + 1 < options.Length ? options[m + 1] : "";
+        if (mode is not ("balanced" or "durable"))
+        {
+            Console.Error.WriteLine($"--mode must be balanced or durable, not '{mode}'");
+            return 2;
+        }
+        var durable = mode == "durable";
         var at = Array.IndexOf(options, "--container");
         var container = at >= 0 && at + 1 < options.Length ? options[at + 1] : null;
         var commands = new Commands();
@@ -55,7 +62,7 @@ internal static class CommitBench
         var databaseUsed = container is null ? 0 : await DatabaseCpuAsync(container) - database;
         var (count, parameters, text) = commands.Read();
         var commits = provided.Store is Kernel.EntityFramework.EfStore ? count : 0;
-        Console.WriteLine($"{provider.Name}: batch {batch}, {rounds} rounds ({rounds * batch} workflows): {count} owned commands, " +
+        Console.WriteLine($"{provider.Name}: {mode}, batch {batch}, {rounds} rounds ({rounds * batch} workflows): {count} owned commands, " +
             $"{(double)parameters / Math.Max(1, count):F0} parameters and {(double)text / Math.Max(1, count) / 1024:F1} KiB of text per command; " +
             $"client CPU {used.TotalMilliseconds / Math.Max(1, commits):F2} ms and wall {clock.Elapsed.TotalMilliseconds / Math.Max(1, commits):F2} ms per command; " +
             $"client CPU {used.TotalMilliseconds / (rounds * batch):F3} ms per workflow" +
