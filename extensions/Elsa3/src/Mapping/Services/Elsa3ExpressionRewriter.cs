@@ -1708,7 +1708,8 @@ public sealed class Elsa3ExpressionRewriter(
         private const string GuidGuidance =
             "Elsa 4 expressions have no .NET types. In the Elsa 3 workflow, take a GUID's text where it is created: " +
             "Guid.NewGuid().ToString() or newGuidString() for the 36-character text, Guid.NewGuid().ToString('N') for its 32 hex digits, " +
-            "Guid.Parse(text).ToString() or parseGuid(text) to read one; build another form from that text (for example '{' + newGuidString() + '}'), before import.";
+            "Guid.Parse(text).ToString() or `${parseGuid(text)}` for a parsed GUID's text (parseGuid(text) itself gave a Guid in Elsa 3). " +
+            "Never keep the Guid itself as a value, and build another form from the text (for example '{' + newGuidString() + '}'), before import.";
 
         /// <summary>
         /// Elsa 3 registered <c>System.Guid</c> as a type, and Jint resolved its members in PascalCase and camelCase (#6311).
@@ -1737,7 +1738,7 @@ public sealed class Elsa3ExpressionRewriter(
                     Issues.Add(new Elsa3ExpressionRewriteIssue(
                         Elsa3ImportDiagnosticCodes.ForbiddenCapability,
                         "JavaScript formats a .NET Guid from 'Guid' in a way the Elsa 4 JavaScript engine does not provide: only ToString() " +
-                        "with no argument, or with the literal format \"D\" or \"N\", converts.",
+                        "with no argument, or with the literal format \"D\", \"N\" (in either case) or \"\", converts.",
                         GuidGuidance));
                     VisitArguments(created);
                     VisitArguments(call);
@@ -1795,7 +1796,7 @@ public sealed class Elsa3ExpressionRewriter(
 
         /// <summary>
         /// Where Elsa 3 turned the Guid into its text at once: an operand of <c>+</c>, the value of <c>+=</c>, a template
-        /// literal's expression, the argument of <c>String(…)</c>, or the result (a top-level expression statement or
+        /// literal's expression (not of a tagged template), the argument of <c>String(…)</c>, or the result (a top-level expression statement or
         /// return), which leaves the script as JSON text.
         /// </summary>
         private bool IsGuidTextPosition(CallExpression call)
@@ -1805,7 +1806,8 @@ public sealed class Elsa3ExpressionRewriter(
             {
                 BinaryExpression { Operator: Operator.Addition } => true,
                 AssignmentExpression { Operator: Operator.AdditionAssignment } assignment => ReferenceEquals(assignment.Right, call),
-                TemplateLiteral => true,
+                // A tagged template hands its values to the tag function as they are.
+                TemplateLiteral => _syntaxParents.Count < 3 || _syntaxParents[^3] is not TaggedTemplateExpression,
                 CallExpression { Callee: Identifier { Name: "String" }, Arguments.Count: 1 } toText =>
                     ReferenceEquals(toText.Arguments[0], call) && !IsDeclared("String"),
                 ExpressionStatement or ReturnStatement => _functions.Count == 0,

@@ -76,6 +76,8 @@ public sealed class Elsa3JavaScriptGuidConversionTests
     [InlineData("({ id: Guid.NewGuid() })")]
     [InlineData("Guid.NewGuid() === 'x'")]
     [InlineData("(function () { return Guid.NewGuid(); })()")]
+    [InlineData("(function () { function tag(s, g) { return g.toString('N'); } return tag`${Guid.NewGuid()}`; })()")]
+    [InlineData("(function () { function tag(s, g) { return g.toString('N'); } return tag`x${Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF')}`; })()")]
     public async Task A_guid_kept_as_a_value_is_refused(string expression)
     {
         var result = await ConvertAsync(expression);
