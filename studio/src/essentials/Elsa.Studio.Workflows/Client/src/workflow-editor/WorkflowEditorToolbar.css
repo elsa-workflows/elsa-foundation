@@ -159,43 +159,97 @@
   border: 0;
 }
 
-/* Above phone width the status shares a row with the title or the action group, which leave it little room. A
-   warning needs its words, so a status that needs attention takes a full row below them; the actions keep the last
-   column, and neither the title nor the actions change width. The query is the exact complement of the phone layout,
-   so a zoomed width such as 600.5px is covered too. */
-@media not all and (max-width: 600px) {
-  .wf-workflow-toolbar.wf-editor-top:has(.wf-editor-save-status[data-attention]) > .wf-editor-actions {
-    grid-column: -2 / -1;
-  }
-
-  .wf-workflow-toolbar.wf-editor-top:has(.wf-editor-save-status[data-attention]) > .wf-editor-metadata {
-    grid-column: 1 / -1;
-    order: 1;
-  }
-}
-
-/* Give feedback its own share of the action row before fallback fonts crowd it. */
+/* The other toolbars built on this frame give feedback its own share of the action row by viewport width. */
 @media (max-width: 1100px) {
-  .wf-editor-toolbar.wf-editor-top {
+  .wf-editor-toolbar.wf-editor-top:not(.wf-workflow-toolbar) {
     grid-template-columns: minmax(0, 1fr) max-content;
   }
 
-  .wf-editor-toolbar .wf-editor-identity {
+  .wf-editor-toolbar:not(.wf-workflow-toolbar) .wf-editor-identity {
     grid-column: 1 / -1;
   }
 }
 
 @media (max-width: 600px) {
-  .wf-editor-toolbar.wf-editor-top {
+  .wf-editor-toolbar.wf-editor-top:not(.wf-workflow-toolbar) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .wf-editor-toolbar .wf-editor-actions {
+  .wf-editor-toolbar:not(.wf-workflow-toolbar) .wf-editor-actions {
     min-width: 0;
     margin-left: 0;
   }
 
-  .wf-editor-toolbar .wf-editor-save-status {
+  .wf-editor-toolbar:not(.wf-workflow-toolbar) .wf-editor-save-status {
     justify-content: flex-start;
+  }
+}
+
+/* The workflow toolbar lays out by the width of the editor that holds it, which the shell's sidebar or an embedding
+   host changes independently of the viewport. Its action group is about 620px wide and never shrinks on one row, so
+   the status keeps a guaranteed share of that row, or a fixed share of the title's row. Its width never depends on
+   its text, so nothing moves as the status changes. A warning always gets a full row, so it is never cut off
+   (#4694, #6391). */
+.wf-editor:has(> .wf-workflow-toolbar) {
+  container: wf-workflow-editor / inline-size;
+}
+
+.wf-workflow-toolbar > .wf-editor-identity {
+  grid-area: identity;
+}
+
+.wf-workflow-toolbar > .wf-editor-metadata {
+  grid-area: status;
+}
+
+.wf-workflow-toolbar > .wf-editor-actions {
+  grid-area: actions;
+}
+
+/* Narrow: title, status and actions stack, and the actions wrap. */
+.wf-workflow-toolbar.wf-editor-top {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "identity" "status" "actions";
+}
+
+.wf-workflow-toolbar .wf-editor-actions {
+  min-width: 0;
+  margin-left: 0;
+}
+
+.wf-workflow-toolbar .wf-editor-save-status {
+  justify-content: flex-start;
+}
+
+/* Medium: the title and the status share the first row in fixed proportions, and the action group takes a row of
+   its own, right-aligned, wrapping rather than running past the edge. */
+@container wf-workflow-editor (min-width: 660px) {
+  .wf-workflow-toolbar.wf-editor-top {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-areas: "identity status" "actions actions";
+  }
+
+  .wf-workflow-toolbar.wf-editor-top:has(.wf-editor-save-status[data-attention]) {
+    grid-template-areas: "identity ." "actions actions" "status status";
+  }
+
+  .wf-workflow-toolbar .wf-editor-actions {
+    margin-left: auto;
+  }
+
+  .wf-workflow-toolbar .wf-editor-save-status {
+    justify-content: flex-end;
+  }
+}
+
+/* Wide: one row, where the status keeps room for a short message and the title truncates first. */
+@container wf-workflow-editor (min-width: 1101px) {
+  .wf-workflow-toolbar.wf-editor-top {
+    grid-template-columns: fit-content(40%) minmax(9rem, 1fr) max-content;
+    grid-template-areas: "identity status actions";
+  }
+
+  .wf-workflow-toolbar.wf-editor-top:has(.wf-editor-save-status[data-attention]) {
+    grid-template-areas: "identity . actions" "status status status";
   }
 }
