@@ -141,11 +141,11 @@ JSON (fields readable downstream) and one returning an empty body (the capture f
 
 1. **Given** `ParsedContent` captured into an `Object` (or untyped) workflow variable, **When** converted, **Then** the
    Elsa 4 node captures `ResponseBody` into that variable with a JSON conversion and the warning above is raised.
-2. **Given** `ParsedContent` captured into a `String` variable, **When** converted, **Then** `ResponseBody` is captured
-   as text, with a warning that an empty body is now empty text where Elsa 3 gave null, and a non-text response is its
-   text where Elsa 3 gave a file.
-3. **Given** `ParsedContent` captured into a variable of any other type, **When** converted, **Then** it stays refused,
-   with guidance that names the Elsa 4 way: capture `ResponseBody` with a JSON conversion after conversion.
+2. **Given** `ParsedContent` captured into a `String` variable, or a variable of any other type, **When** converted,
+   **Then** it stays refused, with guidance that names the Elsa 4 way: capture `ResponseBody` after conversion (as text,
+   or with a JSON conversion) and handle empty responses.
+3. **Given** `ParsedContent` captured into something that is not a workflow variable, **When** converted, **Then** it
+   is refused with guidance to capture it into an Object workflow variable.
 4. **Given** `Result` captured, **When** converted, **Then** it stays refused with guidance to read `StatusCode`,
    `ResponseBody` or `ResponseHeaders` instead and to remove the `Result` capture before converting.
 
@@ -174,8 +174,9 @@ actually differs.
 - `Authorization` from Liquid or an Object expression, or from a Variable whose type cannot be a string (a number,
   boolean, collection or other typed value), or from a variable the conversion cannot name: refused with guidance to
   move the credential to a connection, or to compute it in JavaScript.
-- Header map with its own `Authorization` entry plus a non-blank `authorization` input: Elsa 3 faulted (the header
-  takes one value); the converted request sends the input's value. An improvement on a run that failed in Elsa 3.
+- A literal header map with its own `Authorization` entry plus a computed `authorization` input: refused (Elsa 3
+  faulted whenever the input was not blank: the header takes one value). For a JavaScript header map the converter
+  cannot see the entry; there the converted request sends the input's value when it is not blank.
 - Authorization value with extra white space (`Bearer  abc`): Elsa 3's parse normalized it; Elsa 4 sends it as written.
   Receivers do not distinguish these.
 - A content-type header in `RequestHeaders`: Elsa 3 faulted; Elsa 4 drops it. Unchanged; no working Elsa 3 workflow
@@ -205,6 +206,9 @@ actually differs.
   several values of one request header (comma-separated on one line), and headers are added without validation.
 - **FR-002** (converter): a literal or static `Object`-expression header map is carried: one value stays one string,
   several values an array. An empty literal binds nothing.
+- **FR-002a** (converter): a literal map declared `HttpHeaders` is bound as an `Object` map of the Elsa 4 member's shape,
+  so it raises no `VF-IMP-008` (that finding came from literal maps declared `HttpHeaders` against the old one-string
+  member).
 - **FR-003** (converter): a JavaScript header map declared `HttpHeaders`, `Object` or a compatible dictionary is carried as
   a script that parses a string result as JSON, a blank string as no headers (Elsa 3 converted text to `HttpHeaders`
   and blank text to null); it publishes without
@@ -213,8 +217,9 @@ actually differs.
   `String` or untyped (`Object`), is folded into `RequestHeaders` as one JavaScript expression that
   evaluates the authored headers and the authorization script, and sets `Authorization` (replacing any entry of that
   name, in any letter case) to the authorization value's text when it is neither null, undefined nor blank. Headers may
-  be absent, a literal map, a static Object map or JavaScript; with a Liquid or Variable header map the conversion is
-  refused with guidance.
+  be absent, a literal map, a static Object map or JavaScript; with a Liquid or Variable header map, or a literal map
+  that names `Authorization` itself, the conversion is refused with guidance. A Variable source is composed as a
+  `getVariable` read inside the one script (not a whole-variable input binding), which a run test proves.
 - **FR-005** (converter): the fold raises `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION`, reworded: the credential is
   sent as a request header computed as in Elsa 3 and kept in workflow state; move it to an http connection.
 - **FR-006** (converter): a non-blank literal `Authorization` (or one from an Object or Liquid expression, or a Variable
@@ -266,9 +271,10 @@ actually differs.
   Elsa 4 cannot follow Elsa 3 here: a capture's conversion sees the body text, not the response content type, so the
   conversion cannot choose by it. This is the documented, accepted difference of decision 3; the warning names it so
   the author can check the endpoint's content type (analysis PR #6313, item 6a).
-- **FR-015** (converter): a `ParsedContent` capture into a `String` variable converts to a `ResponseBody` capture as is,
-  with the same warning code worded for text (empty body gives empty text instead of null; a non-text response gives
-  its text instead of a file).
+- **FR-015** (converter): a `ParsedContent` capture into a `String` variable stays refused (decision 3 covers Object
+  captures only: `ResponseBody` as text is exact for JSON, XML and text responses, but Elsa 3 gave null for an empty
+  body and a file for any other content type), with guidance: remove the capture before converting; after conversion,
+  capture `ResponseBody` into the String variable and handle an empty body where a reader expects null.
 - **FR-016** (converter): other `ParsedContent` captures stay refused, with guidance: after conversion, capture
   `ResponseBody` into a variable with a JSON conversion and handle empty responses; remove the `ParsedContent` capture
   before converting.
@@ -302,7 +308,7 @@ actually differs.
   folds it or is refused.
 - **SC-003**: the "Content must be a known literal" refusals drop to the form, computed-type and Variable cases of
   FR-013.
-- **SC-004**: `ParsedContent` refusals drop to captures into variables that are neither `Object`/untyped nor `String`.
+- **SC-004**: `ParsedContent` refusals drop to captures into variables that are not `Object`/untyped.
 - **SC-005**: the two narrowed warnings appear only on nodes matching FR-007 and FR-018.
 - **SC-006**: an integration test shows, for each converted shape (headers with several values, folded authorization,
   empty String body, object JSON body, string returned by an Object script, parsed JSON response, empty response

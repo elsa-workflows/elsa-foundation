@@ -74,8 +74,12 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
     }
 
     // A blank script or template evaluated to null or white space in Elsa 3, which added no header.
+    // A Literal without a value is null, whatever serialized memory reference rides along (Elsa 3 ignores it on an input).
     private static bool IsUnset(JsonElement value) =>
         value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined || Elsa3TypedValues.IsNullLiteral(value) || !Elsa3TypedValues.IsBound(value) ||
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty("expression", out var literal) && literal.ValueKind == JsonValueKind.Object &&
+        literal.TryGetProperty("type", out var literalType) && literalType.ValueKind == JsonValueKind.String && literalType.GetString() == "Literal" &&
+        (!literal.TryGetProperty("value", out var literalValue) || literalValue.ValueKind == JsonValueKind.Null) ||
         Elsa3TypedValues.IsExpression(value) && Elsa3TypedValues.TryGetExpression(value, out _, out var source) &&
         source.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(source.GetString());
 
@@ -155,6 +159,13 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
             {
                 if (JsonNode.Parse(json ?? "{}") is JsonObject map)
                 {
+                    // Elsa 3 set Authorization first and then added the map's own entry, which the header refuses.
+                    if (map.Any(header => StringComparer.OrdinalIgnoreCase.Equals(header.Key, "Authorization")))
+                    {
+                        reason = "names an Authorization header of its own, which Elsa 3 could not send next to the Authorization input";
+                        return false;
+                    }
+
                     source = map.ToJsonString();
                     return true;
                 }

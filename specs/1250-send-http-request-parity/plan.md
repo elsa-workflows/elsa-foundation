@@ -58,8 +58,8 @@ untyped variable), and narrow two warnings.
 
   ```js
   (() => {
-    const $elsa3Headers = <headers>;            // {} | JSON map text | (() => { <headers body> })()
-    const $elsa3Authorization = (() => { <authorization body> })();
+    const $elsa3Authorization = (() => { <authorization body> })();   // first: Elsa 3 declares Authorization before RequestHeaders
+    const $elsa3Headers = <headers>;            // {} | JSON map text | the converted header-map script
     const $elsa3RequestHeaders = Object.assign({}, $elsa3Headers);
     if ($elsa3Authorization !== undefined && $elsa3Authorization !== null && String($elsa3Authorization).trim() !== '') {
       for (const $elsa3Name of Object.keys($elsa3RequestHeaders))

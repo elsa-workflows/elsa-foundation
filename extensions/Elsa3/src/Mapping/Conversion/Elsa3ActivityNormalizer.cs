@@ -759,9 +759,10 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// <summary>
     /// Spec 1250 FR-014 … FR-016: Elsa 3's <c>ParsedContent</c> was the response body parsed by the response content type
     /// and the capture's type. An untyped (Object) capture got parsed JSON for a JSON response, so it becomes a
-    /// <c>ResponseBody</c> capture with a <c>Json</c> conversion; a String capture got the text, so it captures
-    /// <c>ResponseBody</c> as is. Both differ for an empty or non-JSON (or non-text) response, which the warning states. A
-    /// workflow variable of any other type, and a capture into anything that is not a workflow variable, are refused.
+    /// <c>ResponseBody</c> capture with a <c>Json</c> conversion; it differs for an empty or non-JSON response and for a
+    /// JSON body under a non-JSON content type, which the warning states. A workflow variable of any other type (String
+    /// included: decision 3 covers Object captures only), and a capture into anything that is not a workflow variable,
+    /// are refused.
     /// </summary>
     private static JsonElement? ParsedContentCapture(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
@@ -791,11 +792,13 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
         if (!variable.IsArray && declared.Equals("String", StringComparison.OrdinalIgnoreCase))
         {
-            context.Warning(HttpParsedContentJson,
-                $"Output '{propertyName}' is captured into String variable '{variable.Name}' as the response body text. An empty body is now empty text where Elsa 3 returned null, and a response that is neither JSON, XML nor text is its text where Elsa 3 returned a file.",
-                "No action is needed when readers of the variable treat empty text as no body and the endpoint answers with text.",
+            // Decision 3 covers Object captures only: ResponseBody as text is exact for JSON, XML and text responses, but
+            // an empty body gave null and any other content type a file in Elsa 3.
+            context.Error(MemberSemanticsChanged,
+                $"Output '{propertyName}' is captured into String variable '{variable.Name}'. Elsa 3 gave it the body text for a JSON, XML or text response, null for an empty body and a file for any other content type; Elsa 4 returns the response body as text for every response.",
+                "Remove the ParsedContent capture before converting. After conversion, capture ResponseBody into the String variable, and handle an empty body where a reader expects null.",
                 propertyName);
-            return value;
+            return null;
         }
 
         context.Error(MemberSemanticsChanged,

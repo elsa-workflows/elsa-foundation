@@ -336,15 +336,37 @@ public sealed class Elsa3SendHttpRequestParityTests
     }
 
     [Fact]
-    public async Task ParsedContent_captured_into_a_String_variable_captures_ResponseBody_as_text()
+    public async Task ParsedContent_captured_into_a_String_variable_stays_refused_with_guidance()
     {
         var variables = new[] { new Elsa3Variable { Id = "AcmeText", Name = "AcmeText", TypeName = "String" } };
         var result = await ConvertAsync(variables, ("parsedContent", Captured("AcmeText", "String")));
 
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
+        Assert.Contains("capture ResponseBody into the String variable", error.Guidance);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpParsedContentJson);
+    }
+
+    [Fact]
+    public async Task A_null_literal_authorization_with_a_serialized_memory_reference_folds_nothing()
+    {
+        var authorization = JsonDocument.Parse("""{"typeName":"String","expression":{"type":"Literal"},"memoryReference":{"id":"x:input-1"}}""").RootElement.Clone();
+        var result = await ConvertAsync(("authorization", authorization));
+
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var capture = Assert.Single(Call(result).Outputs, output => output.ReferenceKey == "ResponseBody");
-        Assert.Null(capture.Conversion);
-        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpParsedContentJson && d.Message.Contains("empty text", StringComparison.Ordinal));
+        Assert.DoesNotContain(Call(result).Inputs, input => input.ReferenceKey == "RequestHeaders");
+    }
+
+    [Fact]
+    public async Task A_literal_header_map_naming_Authorization_beside_a_script_authorization_is_refused()
+    {
+        var result = await ConvertAsync(
+            ("requestHeaders", Literal("""{"authorization":"Basic acme"}""", "HttpHeaders")),
+            ("authorization", Expression("JavaScript", "return 'Bearer acme';")));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+        Assert.Contains("names an Authorization header of its own", error.Message);
     }
 
     [Fact]

@@ -182,8 +182,8 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string HttpAuthorizationUseConnection = "ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION";
 
     /// <summary>
-    /// SendHttpRequest.ParsedContent captured as ResponseBody: an Object capture parses JSON, so an empty or non-JSON response
-    /// faults where Elsa 3 gave null, text or a file; a String capture gets empty text where Elsa 3 gave null (spec 1250).
+    /// SendHttpRequest.ParsedContent captured into an Object variable as ResponseBody parsed as JSON: an empty or non-JSON
+    /// response faults where Elsa 3 gave null, text or a file, and JSON under a non-JSON content type is parsed (spec 1250).
     /// </summary>
     public const string HttpParsedContentJson = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON";
 
