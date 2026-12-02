@@ -359,7 +359,8 @@ public sealed class Elsa3ExpressionRewriter(
         if (dotNetIssue.Length > 0 || missing.Length > 0)
             return Elsa3ExpressionRewriteResult.Failure(dotNetIssue.Concat(missing));
 
-        return result.WithConversionNotes(analyzer.Warnings, analyzer.AppliedDateInterpretation, analyzer.MayAccessNativeCompletion);
+        return result.WithConversionNotes(analyzer.Warnings, analyzer.AppliedDateInterpretation, analyzer.MayAccessNativeCompletion,
+            analyzer.IndirectVariableAccess, analyzer.ValueIdentifiers);
     }
 
     /// <summary>
@@ -1438,6 +1439,18 @@ public sealed class Elsa3ExpressionRewriter(
         public bool DeclaresComplete { get; private set; }
         public bool MayAccessNativeCompletion { get; private set; }
 
+        /// <summary>
+        /// The first construct in the script that can reach a variable without naming it where this analysis sees the
+        /// read (#6418): the global object (<c>globalThis</c>, <c>Reflect</c>, a function's <c>this</c>), code built at
+        /// run time (<c>eval</c>, <c>Function</c>, a <c>constructor</c> or prototype member), <c>getVariable</c> used
+        /// other than as a direct call, or <c>variables</c> used other than for a member or declared anew. Null when
+        /// the script has none.
+        /// </summary>
+        public string? IndirectVariableAccess { get; private set; }
+
+        /// <summary>Every identifier the script uses as a value or a callee, by its name with escapes resolved (#6418).</summary>
+        public HashSet<string> ValueIdentifiers { get; } = new(StringComparer.Ordinal);
+
         private void RecordOutcomeSetter(CallExpression call, string name)
         {
             CallsOutcomeSetter = true;
@@ -1996,6 +2009,7 @@ public sealed class Elsa3ExpressionRewriter(
                 if (node is ObjectPattern pattern && pattern.Properties.OfType<Property>().Any(property =>
                     MightSelectCompletionCapability(property.Key, property.Computed)))
                     MayAccessNativeCompletion = true;
+                NoteIndirectVariableAccess(node, parent);
                 if (node is MemberExpression member)
                 {
                     var name = member.Computed ? (member.Property as Literal)?.Value as string : (member.Property as Identifier)?.Name;
@@ -2025,6 +2039,48 @@ public sealed class Elsa3ExpressionRewriter(
                 }
                 if (scope is not null)
                     _scopes.RemoveAt(_scopes.Count - 1);
+            }
+        }
+
+        /// <summary>Records <see cref="IndirectVariableAccess"/> and <see cref="ValueIdentifiers"/> for one node.</summary>
+        private void NoteIndirectVariableAccess(Node node, Node? parent)
+        {
+            switch (node)
+            {
+                case ThisExpression:
+                    IndirectVariableAccess ??= "this";
+                    break;
+                case Identifier identifier when IsValueReference(identifier, parent):
+                    ValueIdentifiers.Add(identifier.Name);
+                    var indirect = identifier.Name switch
+                    {
+                        "globalThis" or "Function" or "eval" or "Reflect" => true,
+                        // A direct call is resolved; an alias, an argument or a script's own declaration is not.
+                        "getVariable" => IsDeclared("getVariable") || !(parent is CallExpression call && ReferenceEquals(call.Callee, identifier)),
+                        "variables" => IsDeclared("variables") || !(parent is MemberExpression owner && ReferenceEquals(owner.Object, identifier)),
+                        _ => false
+                    };
+                    if (indirect)
+                        IndirectVariableAccess ??= identifier.Name;
+                    break;
+                case MemberExpression member:
+                    var key = member.Computed ? (member.Property as Literal)?.Value as string : (member.Property as Identifier)?.Name;
+                    if (IsCompletionCapabilityKey(key))
+                        IndirectVariableAccess ??= key;
+                    break;
+                case ObjectPattern pattern:
+                    foreach (var property in pattern.Properties.OfType<Property>())
+                    {
+                        var name = property.Key switch
+                        {
+                            Identifier named when !property.Computed => named.Name,
+                            Literal { Value: string text } => text,
+                            _ => null
+                        };
+                        if (IsCompletionCapabilityKey(name))
+                            IndirectVariableAccess ??= name;
+                    }
+                    break;
             }
         }
 
@@ -4628,9 +4684,22 @@ public sealed class Elsa3ExpressionRewriteResult
 
     internal bool MayAccessNativeCompletion { get; private init; }
 
-    internal Elsa3ExpressionRewriteResult WithConversionNotes(IReadOnlyList<Elsa3ExpressionRewriteIssue> warnings, bool appliedDateInterpretation, bool mayAccessNativeCompletion) =>
+    /// <summary>
+    /// The first construct in the Elsa 3 script that can reach a variable without the conversion seeing the read, such as
+    /// <c>globalThis</c> or <c>eval</c> (#6418); null when the script has none.
+    /// </summary>
+    internal string? IndirectVariableAccess { get; private init; }
+
+    /// <summary>Every identifier the Elsa 3 script uses as a value or a callee (#6418).</summary>
+    internal IReadOnlySet<string> ValueIdentifiers { get; private init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    internal Elsa3ExpressionRewriteResult WithConversionNotes(
+        IReadOnlyList<Elsa3ExpressionRewriteIssue> warnings, bool appliedDateInterpretation, bool mayAccessNativeCompletion,
+        string? indirectVariableAccess, IReadOnlySet<string> valueIdentifiers) =>
         new(Definition, Issues)
         {
+            IndirectVariableAccess = indirectVariableAccess,
+            ValueIdentifiers = valueIdentifiers,
             CompletionValueLost = CompletionValueLost,
             ScriptOutcomes = ScriptOutcomes,
             HasComputedVariableRead = HasComputedVariableRead,

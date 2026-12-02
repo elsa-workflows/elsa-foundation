@@ -155,6 +155,10 @@ public sealed class Elsa3HttpResultCaptureTests
     [InlineData("return (() => 1).constructor('return get' + 'AcmeResponse()')();")]
     [InlineData("const read = get\\u0041cmeResponse; return read();")]
     [InlineData("const read = get\\u{41}cmeResponse; return read();")]
+    [InlineData("const read = get\\u{0000041}cmeResponse; return read();")]
+    [InlineData("return Reflect.get(globalThis, 'getAcmeResponse')();")]
+    [InlineData("return [].map['constructor']('return getAcmeResponse()')();")]
+    [InlineData("return ((variables) => variables)(1);")]
     [InlineData("return globalThis['get\\x41cmeResponse']();")]
     [InlineData("var variables; return variables.AcmeResponse != null;")]
     public async Task A_script_that_can_reach_the_variable_indirectly_is_refused(string body)
@@ -168,14 +172,27 @@ public sealed class Elsa3HttpResultCaptureTests
             d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "node");
     }
 
-    // The conversion wraps this content script and escapes the quotes of its own message as \u0027.
+    // The conversion wraps this content script in one of its own, whose message quotes the node's name. A word in a
+    // name or in a string is no construct of the script.
     [Fact]
     public async Task A_script_the_conversion_wraps_still_converts_beside_a_dropped_capture()
     {
         var echo = Activity("echo", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri")), ("method", Literal("POST")),
-            ("contentType", Literal("text/plain")), ("content", Expression("JavaScript", "return 'héllo \\u00e9';", "Object")));
+            ("contentType", Literal("text/plain")),
+            ("content", Expression("JavaScript", "return 'this Function reads no variables: getAcmeResponse \\u00e9';", "Object")));
+        echo.Name = "Call this Acme Function with variables";
 
         var result = await ConvertAsync(Sequence("root", Call(), echo), Response);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+    }
+
+    [Fact]
+    public async Task A_comment_that_names_the_accessor_is_no_use()
+    {
+        var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal("// getAcmeResponse() used to be read here; this is gone\nreturn 1;")));
+
+        var result = await ConvertAsync(Sequence("root", Call(), script), Response);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
     }

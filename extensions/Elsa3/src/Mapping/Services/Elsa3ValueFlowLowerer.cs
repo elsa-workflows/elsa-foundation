@@ -826,7 +826,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance, $"{property.JsonPath}.expression.value"));
             return;
         }
-        if (DroppedAccessorUse(accessors, expression) is { } accessorUse)
+        if (DroppedAccessorUse(accessors, rewrite) is { } accessorUse)
         {
             diagnostics.Add(CreateDiagnostic(input, property, accessorUse.Code, accessorUse.Message, accessorUse.Guidance, $"{property.JsonPath}.expression.value"));
             return;
@@ -1092,7 +1092,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance, $"{property.JsonPath}.expression.value"));
             return;
         }
-        if (DroppedAccessorUse(accessors, expression) is { } accessorUse)
+        if (DroppedAccessorUse(accessors, rewrite) is { } accessorUse)
         {
             diagnostics.Add(CreateDiagnostic(input, property, accessorUse.Code, accessorUse.Message, accessorUse.Guidance, $"{property.JsonPath}.expression.value"));
             return;
@@ -1569,63 +1569,28 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     }
 
     /// <summary>
-    /// #6418: a script that converted although it still names the generated accessor of a dropped capture's variable. The
-    /// rewriter reports an accessor it resolves as a call; one used as a value (<c>const read = getX;</c>), or one that
-    /// is also an Elsa 3 built-in, or one reached through the global object, passes it without a finding, so the name
-    /// anywhere in the script refuses it, a member of the script's own object of that name included. So does a
-    /// construct that can reach a variable without naming it (<see cref="IndirectAccessPattern"/>). Both scans are
-    /// deliberately wider than a real read: a needless refusal is safe, a missed read is not. A member name built at run
-    /// time to reach run-time code is not found; the script conversion misses that for every variable (#6433).
+    /// #6418: a script that converted although it can still reach a dropped capture's variable. The rewriter reports an
+    /// accessor it resolves as a call; one used as a value (<c>const read = getX;</c>) or one that is also an Elsa 3
+    /// built-in passes it without a finding, and so does a construct that reaches a variable without naming it
+    /// (<see cref="Elsa3ExpressionRewriteResult.IndirectVariableAccess"/>). Both are read from the parsed script, so the
+    /// text of a string, such as a node name in a script the conversion generates, never counts. A member name built at
+    /// run time to reach run-time code is not found; the script conversion misses that for every variable (#6433).
     /// </summary>
-    private static Elsa3ExpressionRewriteIssue? DroppedAccessorUse(AccessorScope accessors, Elsa3Expression expression)
+    private static Elsa3ExpressionRewriteIssue? DroppedAccessorUse(AccessorScope accessors, Elsa3ExpressionRewriteResult rewrite)
     {
-        if (accessors.DroppedVariableNames.Count == 0 || string.IsNullOrEmpty(expression.Value) ||
-            !expression.Type.Equals("JavaScript", StringComparison.OrdinalIgnoreCase) && !expression.Type.Equals("Literal", StringComparison.OrdinalIgnoreCase))
+        if (accessors.DroppedVariableNames.Count == 0)
             return null;
 
-        // An escape can spell an identifier or a name (get\u0041cmeResponse), so the scans read the text with its
-        // escapes resolved. The scripts the conversion generates around an author's script escape quotes this way too.
-        var text = EscapePattern.Replace(expression.Value, Unescape);
-        foreach (System.Text.RegularExpressions.Match match in GeneratedAccessorPattern.Matches(text))
+        foreach (var (accessor, held) in accessors.DroppedAccessors.OrderBy(item => item.Key, StringComparer.Ordinal))
         {
-            if (accessors.DroppedAccessors.TryGetValue(match.Groups[1].Value, out var held))
+            if (rewrite.ValueIdentifiers.Contains($"get{accessor}") || rewrite.ValueIdentifiers.Contains($"set{accessor}"))
                 return Elsa3DroppedCaptureReads.Use($"variable '{held.Variable}'", held.NodeId);
         }
 
-        // A script can also reach a variable without naming it or its accessor where the rewriter can see it: through
-        // the global object, code built at run time, or getVariable or variables used as a value or declared anew.
-        return IndirectAccessPattern.Match(text) is { Success: true } indirect
-            ? Elsa3DroppedCaptureReads.IndirectRead(indirect.Value, accessors.DroppedVariableNames)
+        return rewrite.IndirectVariableAccess is { } construct
+            ? Elsa3DroppedCaptureReads.IndirectRead(construct, accessors.DroppedVariableNames)
             : null;
-
-        static string Unescape(System.Text.RegularExpressions.Match match)
-        {
-            var hex = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Success ? match.Groups[2].Value : match.Groups[3].Value;
-            var code = int.Parse(hex, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
-            return code is <= 0x10FFFF and (< 0xD800 or > 0xDFFF) ? char.ConvertFromUtf32(code) : match.Value;
-        }
     }
-
-    /// <summary>A JavaScript <c>\u{…}</c>, <c>\uXXXX</c> or <c>\xXX</c> escape.</summary>
-    private static readonly System.Text.RegularExpressions.Regex EscapePattern = new(
-        @"\\u\{([0-9A-Fa-f]{1,6})\}|\\u([0-9A-Fa-f]{4})|\\x([0-9A-Fa-f]{2})", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
-    /// <summary>
-    /// The script constructs that can reach a variable indirectly: the global object (<c>globalThis</c>, a function's
-    /// <c>this</c>), code built at run time (<c>eval</c>, <c>Function</c>, <c>constructor</c>), <c>getVariable</c> used
-    /// other than as a direct call, and <c>variables</c> used other than for a member (a value, or a declaration that
-    /// hides Elsa 3's <c>variables</c> from the conversion).
-    /// </summary>
-    private static readonly System.Text.RegularExpressions.Regex IndirectAccessPattern = new(
-        @"(?<![\p{L}\p{Nd}_$])(?:(?:globalThis|this|eval|Function|constructor)(?![\p{L}\p{Nd}_$])|getVariable(?![\p{L}\p{Nd}_$])(?!\s*\()|variables(?![\p{L}\p{Nd}_$])(?!\s*[.\[]))",
-        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
-    /// <summary>
-    /// A whole <c>get{Name}</c> or <c>set{Name}</c> identifier, wherever it stands: Elsa 3 put its accessors on the global
-    /// object, so <c>globalThis.getX</c> and a function's <c>this.getX</c> reach them too.
-    /// </summary>
-    private static readonly System.Text.RegularExpressions.Regex GeneratedAccessorPattern =
-        new(@"(?<![\p{L}\p{Nd}_$])(?:get|set)([\p{L}\p{Nd}_$]+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>Whether an Elsa 3 type name is <c>HttpResponseMessage</c>, bare, namespaced or assembly-qualified.</summary>
     private static bool IsHttpResponseType(string? typeName) =>
