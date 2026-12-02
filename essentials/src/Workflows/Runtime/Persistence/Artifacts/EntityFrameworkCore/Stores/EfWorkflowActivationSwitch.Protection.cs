@@ -59,10 +59,13 @@ public sealed partial class EfWorkflowActivationSwitch
             .Select(x => new { x.ArtifactId, x.ArtifactIdHash })
             .SingleOrDefaultAsync(cancellationToken);
         if (row is null) return null;
-        var artifactId = Decode(row.ArtifactId);
-        return row.ArtifactIdHash == Hash(artifactId)
-            ? artifactId
-            : throw new InvalidDataException("The activation's source reference does not match its artifact identity.");
+        string artifactId;
+        try { artifactId = Decode(row.ArtifactId); }
+        catch (InvalidOperationException error) { throw Mismatch(error); }
+        return row.ArtifactIdHash == Hash(artifactId) ? artifactId : throw Mismatch(null);
+
+        static InvalidDataException Mismatch(Exception? cause) =>
+            new("The activation's source reference does not match its artifact identity.", cause);
     }
 
     /// <summary>

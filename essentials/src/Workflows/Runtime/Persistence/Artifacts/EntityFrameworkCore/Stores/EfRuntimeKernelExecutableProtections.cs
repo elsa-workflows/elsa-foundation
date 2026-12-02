@@ -49,7 +49,7 @@ internal static class EfRuntimeKernelExecutableProtections
             if (!Matches(row, scope)) throw Invalid();
             string artifactId;
             try { artifactId = Decode(row.ArtifactId); }
-            catch (FormatException) { throw Invalid(); }
+            catch (InvalidOperationException) { throw Invalid(); }
             if (row.ArtifactIdHash != Hash(artifactId)) throw Invalid();
             roots.Add(artifactId);
         }
