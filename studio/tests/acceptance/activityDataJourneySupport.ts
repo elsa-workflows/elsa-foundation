@@ -230,6 +230,14 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     await page.getByRole("tab", { name: "Designer", exact: true }).click();
     await expect.poll(() => stored(created)).toEqual(before); await open(created);
   }
+  // An accepted Execute is readable once its first turn commits. Until then the instance reads 404, which the poll waits out;
+  // expect.poll stops at the first callback that throws, so the read must not assert on it.
+  async function runStatus(path: string): Promise<string> {
+    const response = await page.request.fetch(base + path);
+    if (response.status() === 404) return "NotRecordedYet";
+    expect(response.ok(), `GET ${path}: ${response.status()} ${await response.text()}`).toBe(true);
+    return (await response.json() as { instance: { status: string } }).instance.status;
+  }
   async function publishRun(created: Created, expected: string, inputs: unknown = {}, producer = false, authoring: "native" | "expression" = "native") {
     const authoredBinding = await stored(created);
     await page.getByRole("button", { name: "Review & publish", exact: true }).click();
@@ -243,7 +251,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/publications/${activation}`);
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { inputs, sourceReferenceId: publication.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(instance)).instance.status, { timeout: 60_000 }).toBe("Completed");
+    await expect.poll(() => runStatus(instance), { timeout: 60_000 }).toBe("Completed");
     const executions = await api<{ items: { execution: Execution }[] }>(`${instance}/activity-executions`);
     const producers = executions.items.filter(item => item.execution.authoredActivityId === "producer").map(item => item.execution);
     if (producer) { expect(producers).toHaveLength(1); expect(producers[0].status).toBe("Completed"); }
