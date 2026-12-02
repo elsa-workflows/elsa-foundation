@@ -25,7 +25,8 @@ internal delegate ValueTask<InlineStartOutcome> StartPublishedInlineRun(string o
 /// <summary>Admits ordinary published Execute requests through the installed actor foundation.</summary>
 internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, KernelServing serving, PersistenceScope persistence,
     StartPublishedKernelRun start, StartPublishedInlineRun? inline = null, bool fencesPublicationAtAdmission = false,
-    StartPublishedInlineRun? durableInline = null, Func<Workflow, bool>? firstTurnEligible = null) : IWorkflowStartDispatcher
+    StartPublishedInlineRun? durableInline = null, Func<Workflow, bool>? firstTurnEligible = null,
+    KernelPublishedSourceCache? sourceCache = null) : IWorkflowStartDispatcher
 {
     public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
         WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
@@ -44,8 +45,20 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             ?? throw new WorkflowExecutableNotFoundException(request.ArtifactId);
         var sources = new WorkflowExecutableStartSourceResolver(services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(), clock);
         var authority = services.GetRequiredService<IWorkflowActivationAuthority>();
-        var source = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
-        var published = await ReadServedAsync(source);
+        var mode = KernelPersistenceMode.Resolve(services, executable);
+        // Atomic admission re-checks the exact source and slot under FOR SHARE in its commit (#6350): this route takes the
+        // slot from the served snapshot and the source from the cache while that slot is unchanged, and reads neither here.
+        var atomic = fencesPublicationAtAdmission && mode != PersistenceMode.Ephemeral;
+        WorkflowExecutableSourceReference source;
+        KernelServedSlot published;
+        if (atomic && sourceCache?.Find(persistence.Value, request.ArtifactId, request.SourceSelection, serving) is { } cached)
+            (source, published) = (cached, Served(cached));
+        else
+        {
+            source = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
+            published = atomic ? Served(source) : await ReadServedAsync(source);
+            if (atomic) sourceCache?.Remember(persistence.Value, request.ArtifactId, request.SourceSelection, source, published);
+        }
 
         var inputs = WorkflowStartAdmission.ApplyInputContract(executable, request.Inputs,
             services.GetRequiredService<IWorkflowExecutableInputValidator>());
@@ -56,7 +69,6 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
 
         var input = new JsonObject();
         foreach (var (name, value) in inputs) input.Add(name, JsonNode.Parse(value.GetRawText()));
-        var mode = KernelPersistenceMode.Resolve(services, executable);
 
         // Atomic admission rechecks the exact physical source and slot under its commit locks. Inline starts
         // and separate-store admission retain the dispatcher recheck after policy and input work.
@@ -100,7 +112,8 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         return Result(operationId, executable.Identity, provenance, receipt, clock.GetUtcNow(),
             key is not null && receipt.Reason == RefusalReason.Conflict ? KernelStartIdempotency.ConflictReason : null);
 
-        async ValueTask<KernelServedSlot> ReadServedAsync(WorkflowExecutableSourceReference reference)
+        // The served slot a source selects, from the served snapshot alone.
+        KernelServedSlot Served(WorkflowExecutableSourceReference reference)
         {
             if (reference is not { SlotId: { } slotId, ActivationId: { } activation } ||
                 reference.SourceReferenceId != WorkflowActivationReferenceIdentity.Create(activation) ||
@@ -109,10 +122,16 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
                 served.Workflow.Id != executable.Identity.ArtifactId ||
                 NativeExecutableMapper.ReadMaterialSelection(served.Workflow.ExecutableSelection, request.ArtifactId) != executable.Identity)
                 throw Rejected();
+            return served;
+        }
 
+        // The served slot, confirmed against the stored slot: the routes whose commit does not re-check it.
+        async ValueTask<KernelServedSlot> ReadServedAsync(WorkflowExecutableSourceReference reference)
+        {
+            var served = Served(reference);
             var current = await authority.FindAsync(reference.DefinitionId, served.SlotName, cancellationToken);
-            if (current is null || current.SlotId != slotId || current.ActiveActivationId != activation ||
-                current.Revision != served.Revision || serving.Find(slotId) != served)
+            if (current is null || current.SlotId != served.SlotId || current.ActiveActivationId != served.ActivationId ||
+                current.Revision != served.Revision || serving.Find(served.SlotId) != served)
                 throw Rejected();
             return served;
         }

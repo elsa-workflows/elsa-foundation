@@ -233,13 +233,16 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
                     sp.GetRequiredService<KernelShellRuntime>().StandaloneStarts));
         }
         if (storage.TakesPreparedStarts)
+            services.TryAddSingleton<KernelPublishedSourceCache>();
+        if (storage.TakesPreparedStarts)
             services.Replace(ServiceDescriptor.Scoped<IWorkflowExecutionStartService>(sp =>
             {
                 var runtime = sp.GetRequiredService<KernelShellRuntime>();
                 var dispatcher = new KernelPublishedRunDispatcher(sp.GetRequiredService<IServiceScopeFactory>(),
                     sp.GetRequiredService<KernelServing>(), persistenceScope, runtime.StartPublishedAsync,
                     storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null, storage.AtomicPostgresAdmission,
-                    storage.AtomicPostgresFirstTurn ? runtime.StartDurableInlinePublishedAsync : null);
+                    storage.AtomicPostgresFirstTurn ? runtime.StartDurableInlinePublishedAsync : null,
+                    sourceCache: sp.GetRequiredService<KernelPublishedSourceCache>());
                 return new WorkflowExecutionStartService(dispatcher, tenant.Tenant, sp.GetService<IHttpContextAccessor>(),
                     sp.GetService<NormalizedPrincipalValidator>());
             }));
