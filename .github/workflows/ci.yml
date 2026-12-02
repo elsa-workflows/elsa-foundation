@@ -203,6 +203,7 @@ jobs:
           python3 -m unittest discover -s tools/ci -p 'test_run_shard_retry_policy.py'
           python3 tools/ci/test_tiers.py --self-test
           python3 tools/ci/affected_tests.py --self-test
+          python3 tools/ci/local_tests.py --self-test
           python3 tools/ci/test_results.py --self-test
           python3 tools/ci/test_tiers.py check-workflows
           python3 tools/ci/test_tiers.py check-docs

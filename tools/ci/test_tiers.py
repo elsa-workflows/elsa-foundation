@@ -328,6 +328,10 @@ DOCS_ANCHOR = "merging.md#ci-tiers"
 SKILLS = [".claude/skills/elsa-auto-review-merge/SKILL.md", ".claude/skills/elsa-quality-fix/SKILL.md",
           ".claude/skills/speckit-implement/SKILL.md", ".claude/skills/elsa-add-unit-tests/SKILL.md"]
 DISPATCH = "gh workflow run ci.yml --ref <branch> -f tier=full"
+# Spec 1251: the local affected-tests command, its documentation section, and what must point at it.
+LOCAL_COMMAND = "tools/ci/local_tests.py"
+LOCAL_ANCHOR = "merging.md#local-affected-tests"
+LOCAL_POINTERS = [".claude/skills/elsa-auto-review-merge/SKILL.md", "docs/skills/catalog.md"]
 
 
 def _jobs(text: str) -> dict[str, str]:
@@ -451,6 +455,14 @@ def check_docs(read: Callable[[str], str | None]) -> list[str]:
         text = read(skill)
         if text is None or DOCS_ANCHOR not in text:
             problems.append(f"{skill}: no link to docs/contributing/{DOCS_ANCHOR}")
+    if "## Local affected tests" not in merging:
+        problems.append(f"{MERGING}: no `## Local affected tests` section")
+    elif LOCAL_COMMAND not in merging.split("## Local affected tests", 1)[1].split("\n## ", 1)[0]:
+        problems.append(f"{MERGING}#local-affected-tests does not mention `{LOCAL_COMMAND}`")
+    for pointer in LOCAL_POINTERS:
+        text = read(pointer) or ""
+        if LOCAL_COMMAND not in text or LOCAL_ANCHOR not in text:
+            problems.append(f"{pointer}: no `{LOCAL_COMMAND}` with a link to docs/contributing/{LOCAL_ANCHOR}")
     ci = read(CI) or ""
     if not re.search(r"^      tier:\n(?:        .*\n)*?        options: \[full, pr\]", ci, re.M):
         problems.append(f"{CI}: the workflow_dispatch input `tier` with options [full, pr] is what `{DISPATCH}` relies on")
@@ -704,10 +716,14 @@ def self_test() -> int:
 
     docs = {
         MERGING: f"# Merging\n\n## CI tiers\n\nThe PR tier and the full tier, per {MANIFEST}. Open a draft, then "
-                 f"`gh pr ready <n>`. Run `{DISPATCH}`.\n\n## Review and merge\n",
+                 f"`gh pr ready <n>`. Run `{DISPATCH}`.\n\n## Local affected tests\n\nRun `python {LOCAL_COMMAND}`.\n\n"
+                 "## Review and merge\n",
         CI: "      tier:\n        description: Which tier\n        type: choice\n        options: [full, pr]\n",
         **{skill: f"See [CI tiers](../../../docs/contributing/{DOCS_ANCHOR})." for skill in SKILLS},
     }
+    local_pointer = f" Run `python {LOCAL_COMMAND}` ([local affected tests](docs/contributing/{LOCAL_ANCHOR}))."
+    for pointer in LOCAL_POINTERS:
+        docs[pointer] = docs.get(pointer, "") + local_pointer
     check("docs: the real shape passes", not check_docs(docs.get))
     check("docs: a missing skill link fails",
           bool(check_docs(lambda p: "no link" if p == SKILLS[1] else docs.get(p))))
@@ -716,6 +732,15 @@ def self_test() -> int:
     check("docs: a missing section fails", bool(check_docs(lambda p: "# Merging\n" if p == MERGING else docs.get(p))))
     check("docs: a section without the dispatch command fails",
           bool(check_docs(lambda p: docs[MERGING].replace(DISPATCH, "run it by hand") if p == MERGING else docs.get(p))))
+    for pointer in LOCAL_POINTERS:
+        check(f"docs: {pointer} without the local command fails",
+              bool(check_docs(lambda p, gone=pointer: docs[gone].replace(local_pointer, "") if p == gone else docs.get(p))))
+        check(f"docs: {pointer} naming the command without the link fails",
+              bool(check_docs(lambda p, gone=pointer: docs[gone].replace(LOCAL_ANCHOR, "merging.md") if p == gone else docs.get(p))))
+    check("docs: a missing local affected tests section fails",
+          bool(check_docs(lambda p: docs[MERGING].replace("## Local affected tests", "## Local runs") if p == MERGING else docs.get(p))))
+    check("docs: a local section that does not name the command fails",
+          bool(check_docs(lambda p: docs[MERGING].replace(LOCAL_COMMAND, "the script") if p == MERGING else docs.get(p))))
 
     for failure in failures:
         print(f"test_tiers self-test: {failure}", file=sys.stderr)

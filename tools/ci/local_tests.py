@@ -1,0 +1,852 @@
+#!/usr/bin/env python3
+"""Run the test projects a worktree's changes can affect, on a developer machine (spec 1251).
+
+The selection is CI's: affected_tests.py decides which test projects the changed paths reach, and test-tiers.json says
+which of them are PR tier. The changed paths are everything between the merge base with the PR base and the working
+tree: committed, staged, unstaged and untracked.
+
+The run is built for several sessions sharing one machine:
+
+- restore runs in locked mode, as in CI, so it never rewrites a packages.lock.json;
+- the selected projects are built once, through a generated solution filter, while this run holds a machine-wide
+  build slot; other runs wait for it instead of building beside it;
+- each test project then runs with `--no-build` under a machine-wide test slot, with CI's blame hang timeout for a
+  single hung test and a wall-clock cap for the whole project.
+
+Usage:
+  local_tests.py [--base <ref>] [--tier pr|full] [--all] [--select-only] [--update-locks]
+                 [--configuration Debug|Release] [--summary <file>] [--out <dir>]
+  local_tests.py --self-test
+
+See docs/contributing/merging.md#local-affected-tests.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+import xml.etree.ElementTree as ET
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import affected_tests  # noqa: E402
+import test_results  # noqa: E402
+
+MANIFEST = "tools/ci/test-tiers.json"
+SOLUTION = affected_tests.SOLUTION
+WORK_DIR = "artifacts/local-tests"
+HANG_TIMEOUT = "10m"  # run_shard.py's value: one test that makes no progress
+DEFAULT_PROJECT_MINUTES = 15
+LIST_TIMEOUT_SECONDS = 300
+HEARTBEAT_SECONDS = 20
+STALE_SECONDS = 120
+POLL_SECONDS = 5
+NU1004 = re.compile(r"^\s*(?:\d+>)?(.+?\.csproj)\s*:\s*error NU1004", re.MULTILINE)
+TRX_NS = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+
+Run = Callable[..., subprocess.CompletedProcess]
+
+
+class Refused(Exception):
+    """The run cannot start; the message says what to do. Exit code 2."""
+
+
+# Git ---------------------------------------------------------------------------------------------------------------
+
+def _git(*arguments: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *arguments], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          check=check)
+
+
+def _commit(ref: str, git: Run) -> str | None:
+    result = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False)
+    return result.stdout.strip() or None if result.returncode == 0 else None
+
+
+def pr_base() -> str | None:
+    """The base branch of this branch's open pull request, when gh can tell."""
+    if not shutil.which("gh"):
+        return None
+    try:
+        result = subprocess.run(["gh", "pr", "view", "--json", "baseRefName,state", "--jq",
+                                 'select(.state == "OPEN") | .baseRefName'],
+                                capture_output=True, text=True, check=False, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() or None if result.returncode == 0 else None
+
+
+def resolve_base(explicit: str | None, git: Run = _git, find_pr_base: Callable[[], str | None] = pr_base,
+                 fetch: bool = True) -> tuple[str, str]:
+    """(base ref, merge base with HEAD). An explicit base is used as given; otherwise the open PR's base, else main."""
+    if explicit:
+        candidates = [explicit]
+    else:
+        branch = find_pr_base()
+        candidates = ([f"origin/{branch}"] if branch else []) + ["origin/main"]
+        if fetch:
+            # Best effort: a stale remote ref still gives a valid, older merge base.
+            git("fetch", "--quiet", "origin", *(ref.split("/", 1)[1] for ref in candidates), check=False)
+    for ref in candidates:
+        if _commit(ref, git) is None:
+            continue
+        merge_base = git("merge-base", "HEAD", ref, check=False)
+        if merge_base.returncode == 0 and merge_base.stdout.strip():
+            return ref, merge_base.stdout.strip()
+        raise Refused(f"HEAD and `{ref}` share no history; pass --base <ref> with the branch this work will merge into.")
+    raise Refused(f"No base to diff against: {', '.join(f'`{ref}`' for ref in candidates)} "
+                  "does not resolve. Pass --base <ref> with the branch this work will merge into.")
+
+
+def changed_paths(merge_base: str, git: Run = _git) -> list[str]:
+    """Paths that differ between the merge base and the working tree, untracked files included."""
+    tracked = git("diff", "--name-only", "--no-renames", "-z", merge_base).stdout
+    untracked = git("ls-files", "--others", "--exclude-standard", "-z").stdout
+    return sorted({path for path in (tracked + untracked).split("\0") if path})
+
+
+# Selection ---------------------------------------------------------------------------------------------------------
+
+@dataclass
+class Selection:
+    everything: bool
+    reason: str
+    run: list[dict] = field(default_factory=list)       # {project, tier, suite, env}
+    skipped: list[dict] = field(default_factory=list)   # {project, tier, why}
+    untiered: list[str] = field(default_factory=list)   # affected test projects the manifest does not name
+
+
+def select(decision: affected_tests.Decision, manifest: dict, tier: str, containers: bool) -> Selection:
+    """Split the affected test projects by tier. `tier` is "pr" or "full"; `containers` says a runtime is reachable."""
+    selection = Selection(decision.everything, decision.reason)
+    suites: dict[str, list[dict]] = {}
+    for suite in manifest.get("containerSuites", []):
+        suites.setdefault(suite["project"], []).append(suite)
+    secrets = manifest.get("secretsCompositionSuite") or {}
+    named = set()
+    for entry in manifest["projects"]:
+        project = entry["project"]
+        named.add(project)
+        if not decision.keeps(project):
+            continue
+        if entry["tier"] == "pr":
+            selection.run.append({"project": project, "tier": "pr", "suite": "", "env": {}})
+        elif tier != "full":
+            selection.skipped.append({"project": project, "tier": entry["tier"], "why": "integration tier; run with --tier full"})
+        elif project == secrets.get("project"):
+            selection.skipped.append({"project": project, "tier": entry["tier"],
+                                      "why": "needs the PostgreSQL service CI starts; run it in CI"})
+        elif project in suites and not containers:
+            selection.skipped.append({"project": project, "tier": entry["tier"], "why": "container suite; no container runtime is reachable"})
+        elif project in suites:
+            for suite in suites[project]:
+                selection.run.append({"project": project, "tier": entry["tier"], "suite": suite["suite"],
+                                      "env": {suite["require"]: "1"} if suite.get("require") else {}})
+        else:
+            selection.run.append({"project": project, "tier": entry["tier"], "suite": "", "env": {}})
+    if not decision.everything:
+        selection.untiered = sorted(project for project in decision.affected
+                                    if "/tests/" in f"/{project}" and project.endswith("Tests.csproj") and project not in named)
+    return selection
+
+
+def project_minutes(manifest: dict, project: str) -> float:
+    local = manifest.get("localRun") or {}
+    return float((local.get("projectTimeouts") or {}).get(project, local.get("projectTimeoutMinutes", DEFAULT_PROJECT_MINUTES)))
+
+
+def selection_markdown(base: str, merge_base: str, paths: list[str], selection: Selection) -> str:
+    lines = [f"- Base: `{base}`, merge base `{merge_base[:10]}`; {len(paths)} changed path(s).",
+             f"- Selection: {'everything: ' if selection.everything else ''}{selection.reason}."]
+    if selection.everything:
+        # Every project: the counts say it; the run's table lists them.
+        lines.append(f"- To run: all {len(selection.run)} test project(s) of this tier; {len(selection.skipped)} skipped.")
+    else:
+        lines.append(f"- To run ({len(selection.run)}):" if selection.run else "- To run: no test project.")
+        lines += [f"  - `{_name(run)}` ({run['tier']})" for run in selection.run]
+        if selection.skipped:
+            lines.append(f"- Skipped ({len(selection.skipped)}):")
+            lines += [f"  - `{_name(skip)}`: {skip['why']}" for skip in selection.skipped]
+    for project in selection.untiered:
+        lines.append(f"- Not in `{MANIFEST}`, so not run: `{project}`. Add it to a tier.")
+    return "\n".join(lines)
+
+
+def _name(run: dict) -> str:
+    name = os.path.basename(run["project"]).removesuffix(".csproj")
+    return f"{name} [{run['suite']}]" if run.get("suite") else name
+
+
+# Machine-wide slots ------------------------------------------------------------------------------------------------
+
+def lock_dir() -> str:
+    return os.environ.get("ELSA_LOCAL_TESTS_LOCK_DIR") or os.path.join(tempfile.gettempdir(), "elsa-local-tests")
+
+
+def process_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ctypes.GetLastError() == 5  # access denied: it exists, under another account
+        try:
+            code = ctypes.c_ulong()
+            return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+class Slot:
+    """One of `limit` machine-wide leases of a kind ("build", "test"): a lock file its holder keeps touching.
+
+    A lease is stale when its process is gone or it has not been touched for STALE_SECONDS; the next taker removes it.
+    Two takers can both remove one stale lease; each then checks that the file it created still carries its token.
+    """
+
+    def __init__(self, kind: str, limit: int, directory: str | None = None, worktree: str | None = None,
+                 log: Callable[[str], None] = print):
+        self.kind, self.limit = kind, max(1, limit)
+        self.directory = directory or lock_dir()
+        self.worktree = worktree or os.getcwd()
+        self.log = log
+        self.token = uuid.uuid4().hex
+        self.path: str | None = None
+        self._stop = threading.Event()
+        self._beat: threading.Thread | None = None
+
+    def _read(self, path: str) -> dict | None:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            return None
+
+    def _stale(self, path: str) -> bool:
+        try:
+            age = time.time() - os.path.getmtime(path)
+        except OSError:
+            return False  # gone already; the next create decides
+        holder = self._read(path)
+        if holder is None:
+            return age > 5  # empty or half-written: give its creator a moment
+        return age > STALE_SECONDS or not process_alive(int(holder.get("pid", 0)))
+
+    def try_acquire(self) -> bool:
+        os.makedirs(self.directory, exist_ok=True)
+        for index in range(self.limit):
+            path = os.path.join(self.directory, f"{self.kind}-{index}.lock")
+            if os.path.exists(path) and self._stale(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+            try:
+                descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                continue
+            except OSError:
+                continue  # Windows reports a file pending deletion as access denied
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                json.dump({"pid": os.getpid(), "token": self.token, "worktree": self.worktree,
+                           "started": time.strftime("%H:%M:%S")}, handle)
+            time.sleep(0.3)
+            if (self._read(path) or {}).get("token") != self.token:
+                continue  # another taker removed this file as stale and created its own
+            self.path = path
+            self._stop.clear()
+            self._beat = threading.Thread(target=self._heartbeat, daemon=True)
+            self._beat.start()
+            return True
+        return False
+
+    def holders(self) -> list[dict]:
+        found = []
+        for index in range(self.limit):
+            holder = self._read(os.path.join(self.directory, f"{self.kind}-{index}.lock"))
+            if holder:
+                found.append(holder)
+        return found
+
+    def acquire(self) -> None:
+        waited, told = 0.0, ""
+        while not self.try_acquire():
+            holders = "; ".join(f"{h.get('worktree')} (pid {h.get('pid')}, since {h.get('started')})" for h in self.holders())
+            if holders != told or waited % 60 < POLL_SECONDS:
+                self.log(f"Waiting for a {self.kind} slot ({self.limit} on this machine). Held by: {holders or 'unknown'}")
+                told = holders
+            time.sleep(POLL_SECONDS)
+            waited += POLL_SECONDS
+
+    def _heartbeat(self) -> None:
+        while not self._stop.wait(HEARTBEAT_SECONDS):
+            try:
+                os.utime(self.path)
+            except OSError:
+                return
+
+    def release(self) -> None:
+        self._stop.set()
+        if self.path and (self._read(self.path) or {}).get("token") == self.token:
+            try:
+                os.remove(self.path)
+            except OSError:
+                pass
+        self.path = None
+
+    def __enter__(self) -> "Slot":
+        self.acquire()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.release()
+
+
+def _int_env(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.environ.get(name, "")))
+    except ValueError:
+        return default
+
+
+# Restore, build ----------------------------------------------------------------------------------------------------
+
+def solution_filter(projects: list[str], solution_projects: set[str]) -> tuple[dict, list[str]]:
+    """The filter over the selected projects the solution holds, and the selected projects it does not hold."""
+    inside = sorted(project for project in set(projects) if project in solution_projects)
+    outside = sorted(project for project in set(projects) if project not in solution_projects)
+    relative = os.path.relpath(SOLUTION, WORK_DIR).replace("\\", "/")
+    return {"solution": {"path": relative, "projects": inside}}, outside
+
+
+def stale_lock_projects(output: str, root: str) -> list[str]:
+    """Repository-relative projects whose locked-mode restore failed with NU1004."""
+    found = set()
+    for match in NU1004.finditer(output):
+        path = match.group(1).strip()
+        found.add(os.path.relpath(path, root).replace("\\", "/") if os.path.isabs(path) else path.replace("\\", "/"))
+    return sorted(found)
+
+
+def _logged(command: list[str], log_path: str, env: dict | None = None, timeout: float | None = None) -> tuple[int, str, bool]:
+    """Run a command with its output in a log file. Returns (exit code, output, timed out); a timeout kills the tree."""
+    print("+ " + " ".join(command), flush=True)
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    options = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {"start_new_session": True}
+    timed_out = False
+    with open(log_path, "w", encoding="utf-8", errors="replace") as log:
+        process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                   env={**os.environ, **(env or {})}, **options)
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            kill_tree(process)
+        except KeyboardInterrupt:
+            kill_tree(process)
+            raise
+    with open(log_path, encoding="utf-8", errors="replace") as log:
+        return process.returncode if process.returncode is not None else 1, log.read(), timed_out
+
+
+def kill_tree(process: subprocess.Popen) -> None:
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True, check=False)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        process.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def restore_command(target: str) -> list[str]:
+    return ["dotnet", "restore", target, "--locked-mode", "-p:WarningsNotAsErrors=NU1603", "-nologo"]
+
+
+def build_command(target: str, configuration: str, workers: int) -> list[str]:
+    return ["dotnet", "build", target, "--no-restore", "-c", configuration, f"-m:{workers}", "-nodeReuse:false",
+            "-p:WarningsNotAsErrors=NU1603", "-clp:ErrorsOnly;Summary", "-nologo"]
+
+
+def test_command(project: str, configuration: str, results: str) -> list[str]:
+    return ["dotnet", "test", project, "-c", configuration, "--no-build", "-p:WarningsNotAsErrors=NU1603", "-nologo",
+            "--logger", "trx", "--results-directory", results,
+            "--blame-hang-timeout", HANG_TIMEOUT, "--blame-hang-dump-type", "none"]
+
+
+def _tail(text: str, lines: int = 30) -> str:
+    return "\n".join(text.splitlines()[-lines:])
+
+
+# Results -----------------------------------------------------------------------------------------------------------
+
+def listed_count(output: str) -> int | None:
+    """The number of tests `dotnet test --list-tests` printed, or None when it printed no list."""
+    marker = re.search(r"^The following Tests are available:\s*$", output, re.MULTILINE)
+    if marker is None:
+        return None
+    count = 0
+    for line in output[marker.end():].splitlines():
+        if line.startswith("    ") and line.strip():
+            count += 1
+        elif line.strip():
+            break
+    return count
+
+
+def trx_counters(directory: str) -> dict[str, int]:
+    """Sum of the Counters of every TRX under a directory: total, executed, passed, failed."""
+    totals = {"files": 0, "total": 0, "executed": 0, "passed": 0, "failed": 0}
+    for root, _, files in os.walk(directory):
+        for name in files:
+            if not name.endswith(".trx"):
+                continue
+            try:
+                counters = ET.parse(os.path.join(root, name)).getroot().find("t:ResultSummary/t:Counters", TRX_NS)
+            except ET.ParseError:
+                continue
+            if counters is None:
+                continue
+            totals["files"] += 1
+            for key in ("total", "executed", "passed", "failed"):
+                totals[key] += int(counters.get(key, "0"))
+    return totals
+
+
+@dataclass
+class Outcome:
+    run: dict
+    passed: bool
+    executed: int = 0
+    listed: int | None = None
+    seconds: float = 0.0
+    note: str = ""
+
+
+def judge(run: dict, counters: dict[str, int], listed: int | None, failed: list[str], aborted: list[str],
+          quarantine: set[str], timed_out: bool, minutes: float, seconds: float, last_line: str = "") -> Outcome:
+    """The verdict for one project run. Pure, so the self-test covers it."""
+    notes = []
+    real = [test for test in failed if test not in quarantine]
+    quarantined = [test for test in failed if test in quarantine]
+    passed = True
+    if timed_out:
+        passed = False
+        notes.append(f"exceeded its {minutes:g}-minute cap and was stopped" + (f"; last output: {last_line}" if last_line else ""))
+    if aborted:
+        passed = False
+        notes.append("aborted: " + "; ".join(aborted)[:300])
+    if real:
+        passed = False
+        notes.append(f"{len(real)} failed: " + ", ".join(real[:5]) + (" ..." if len(real) > 5 else ""))
+    if quarantined:
+        notes.append(f"{len(quarantined)} quarantined failure(s) ignored")
+    if not timed_out and counters["files"] == 0:
+        passed = False
+        notes.append("no test results were written")
+    if listed is not None and counters["executed"] < listed:
+        passed = False
+        notes.append(f"executed fewer tests ({counters['executed']}) than it lists ({listed})")
+    if not notes and counters["failed"] and not failed:
+        passed = False
+        notes.append(f"{counters['failed']} failed")
+    return Outcome(run, passed, counters["executed"], listed, seconds, "; ".join(notes))
+
+
+def _duration(seconds: float) -> str:
+    minutes, rest = divmod(int(round(seconds)), 60)
+    return f"{minutes} m {rest:02d} s" if minutes else f"{rest} s"
+
+
+def summary_markdown(base: str, merge_base: str, paths: list[str], selection: Selection, outcomes: list[Outcome],
+                     build_seconds: float, total_seconds: float) -> str:
+    verdict = "passed" if outcomes and all(outcome.passed for outcome in outcomes) else "FAILED" if outcomes else "nothing to run"
+    lines = [f"### Local affected tests: {verdict}", "",
+             f"- Base: `{base}`, merge base `{merge_base[:10]}`; {len(paths)} changed path(s).",
+             f"- Selection: {'everything: ' if selection.everything else ''}{selection.reason}.",
+             f"- Build {_duration(build_seconds)}; total {_duration(total_seconds)}.", ""]
+    if outcomes:
+        lines += ["| Test project | Tier | Outcome | Executed | Listed | Duration | Note |", "|---|---|---|---|---|---|---|"]
+        for outcome in outcomes:
+            listed = "?" if outcome.listed is None else str(outcome.listed)
+            lines.append(f"| `{_name(outcome.run)}` | {outcome.run['tier']} | {'passed' if outcome.passed else '**failed**'} "
+                         f"| {outcome.executed} | {listed} | {_duration(outcome.seconds)} | {outcome.note} |")
+        lines.append("")
+    if selection.skipped and selection.everything:
+        lines += [f"Skipped: {len(selection.skipped)} test project(s) of the integration tier or without what they need here.", ""]
+    elif selection.skipped:
+        lines.append(f"Skipped ({len(selection.skipped)}):")
+        lines += [f"- `{_name(skip)}`: {skip['why']}" for skip in selection.skipped]
+        lines.append("")
+    for project in selection.untiered:
+        lines.append(f"Not in `{MANIFEST}`, so not run: `{project}`. Add it to a tier.")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+# The run -----------------------------------------------------------------------------------------------------------
+
+def container_runtime() -> bool:
+    if not shutil.which("docker"):
+        return False
+    try:
+        return subprocess.run(["docker", "info"], capture_output=True, check=False, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _restore(targets: list[str], out: str, root: str) -> list[str]:
+    """Locked-mode restore of every target. Returns the projects whose lock files are stale; raises on another failure."""
+    stale: list[str] = []
+    for index, target in enumerate(targets):
+        code, output, _ = _logged(restore_command(target), os.path.join(out, f"restore-{index}.log"))
+        if code != 0:
+            found = stale_lock_projects(output, root)
+            if not found:
+                print(_tail(output), flush=True)
+                raise RuntimeError(f"restore failed; see {os.path.join(out, f'restore-{index}.log')}")
+            stale += found
+    return sorted(set(stale))
+
+
+def update_locks(stale: list[str], out: str) -> int:
+    for index, project in enumerate(stale):
+        code, output, _ = _logged(["dotnet", "restore", project, "--force-evaluate", "-p:WarningsNotAsErrors=NU1603", "-nologo"],
+                                  os.path.join(out, f"update-locks-{index}.log"))
+        if code != 0:
+            print(_tail(output), flush=True)
+            return 1
+    changed = [path for path in changed_lock_files()]
+    print("Lock files that now differ from HEAD:" if changed else "No lock file changed.")
+    for path in changed:
+        print(f"  {path}")
+    return 0
+
+
+def changed_lock_files(git: Run = _git) -> list[str]:
+    output = git("status", "--porcelain", "-z", "--", "*packages.lock.json").stdout
+    return sorted(entry[3:] for entry in output.split("\0") if entry)
+
+
+def run(args: argparse.Namespace) -> int:
+    started = time.time()
+    root = _git("rev-parse", "--show-toplevel").stdout.strip()
+    os.chdir(root)
+    base, merge_base = resolve_base(args.base, fetch=not args.no_fetch)
+    paths = changed_paths(merge_base)
+    with open(MANIFEST, encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    if not paths:
+        print(f"No change against `{base}` (merge base {merge_base[:10]}): nothing to run.")
+        return 0
+    graph = affected_tests.build_graph(affected_tests.Tree.worktree(include_untracked=True))
+    decision = affected_tests.decide(paths, graph)
+    selection = select(decision, manifest, args.tier, containers=args.tier == "full" and container_runtime())
+    print(selection_markdown(base, merge_base, paths, selection), flush=True)
+    if args.select_only:
+        return 0
+    if selection.everything and not args.all and not args.update_locks:
+        raise Refused("These changes select every test project. Pass --all to run them all here, "
+                      "or leave the full run to CI (`gh workflow run ci.yml --ref <branch>`).")
+    if not selection.run:
+        print("\n" + summary_markdown(base, merge_base, paths, selection, [], 0, time.time() - started))
+        return 0
+
+    out = args.out or os.path.join(WORK_DIR, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
+    os.makedirs(out, exist_ok=True)
+    projects = sorted({entry["project"] for entry in selection.run})
+    filter_json, outside = solution_filter(projects, graph.solution)
+    targets = list(outside)
+    if filter_json["solution"]["projects"]:
+        filter_path = os.path.join(WORK_DIR, f"affected-{os.getpid()}.slnf")
+        with open(filter_path, "w", encoding="utf-8") as handle:
+            json.dump(filter_json, handle, indent=2)
+        targets.insert(0, filter_path)
+
+    workers = _int_env("ELSA_LOCAL_TESTS_BUILD_WORKERS", max(1, (os.cpu_count() or 2) // 2))
+    build_started = time.time()
+    try:
+        with Slot("build", _int_env("ELSA_LOCAL_TESTS_BUILD_SLOTS", 1), worktree=root):
+            build_started = time.time()
+            stale = _restore(targets, out, root)
+            if args.update_locks:
+                if not stale:
+                    print("Every lock file is current; nothing to regenerate.")
+                    return 0
+                return update_locks(stale, out)
+            if stale:
+                raise Refused("These projects' packages.lock.json no longer match their references:\n"
+                              + "\n".join(f"  {project}" for project in stale)
+                              + "\nRegenerate exactly those with: python tools/ci/local_tests.py --update-locks"
+                              + "\nThen commit the lock files that changed and run this command again.")
+            for index, target in enumerate(targets):
+                code, output, _ = _logged(build_command(target, args.configuration, workers), os.path.join(out, f"build-{index}.log"))
+                if code != 0:
+                    print(_tail(output, 60), flush=True)
+                    print(f"\nBuild failed; no test ran. Log: {os.path.join(out, f'build-{index}.log')}")
+                    return 1
+    finally:
+        for target in targets:
+            if target.endswith(".slnf") and os.path.exists(target):
+                os.remove(target)
+    build_seconds = time.time() - build_started
+
+    quarantine = {entry["test"] for entry in manifest.get("quarantine", [])}
+    outcomes = []
+    test_slots = _int_env("ELSA_LOCAL_TESTS_TEST_SLOTS", 2)
+    for index, entry in enumerate(selection.run):
+        results = os.path.join(out, str(index))
+        minutes = project_minutes(manifest, entry["project"])
+        with Slot("test", test_slots, worktree=root):
+            test_started = time.time()
+            _, listing, _ = _logged(["dotnet", "test", entry["project"], "-c", args.configuration, "--no-build", "--list-tests",
+                                     "-p:WarningsNotAsErrors=NU1603", "-nologo"],
+                                    os.path.join(results, "list.log"), entry["env"], LIST_TIMEOUT_SECONDS)
+            _, output, timed_out = _logged(test_command(entry["project"], args.configuration, results),
+                                           os.path.join(results, "test.log"), entry["env"], minutes * 60)
+            seconds = time.time() - test_started
+        trx = test_results.read_trx(results)
+        last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
+        outcome = judge(entry, trx_counters(results), listed_count(listing), trx.failed(), trx.aborted, quarantine,
+                        timed_out, minutes, seconds, last_line)
+        print(f"  {'passed' if outcome.passed else 'FAILED'}: {_name(entry)}, {outcome.executed} executed, "
+              f"{_duration(seconds)}{'; ' + outcome.note if outcome.note else ''}", flush=True)
+        outcomes.append(outcome)
+
+    summary = summary_markdown(base, merge_base, paths, selection, outcomes, build_seconds, time.time() - started)
+    with open(os.path.join(out, "summary.md"), "w", encoding="utf-8") as handle:
+        handle.write(summary)
+    if args.summary:
+        with open(args.summary, "w", encoding="utf-8") as handle:
+            handle.write(summary)
+    print("\n" + summary)
+    print(f"Results and logs: {out}")
+    return 0 if all(outcome.passed for outcome in outcomes) else 1
+
+
+# Self-test ---------------------------------------------------------------------------------------------------------
+
+def self_test() -> int:
+    failures: list[str] = []
+
+    def check(name: str, condition: bool) -> None:
+        if not condition:
+            failures.append(name)
+
+    # Selection by tier.
+    manifest = {"projects": [{"project": "tests/A/A.Tests.csproj", "tier": "pr"},
+                             {"project": "tests/B/B.Tests.csproj", "tier": "integration"},
+                             {"project": "tests/C/C.ProviderTests.csproj", "tier": "integration"},
+                             {"project": "tests/D/D.Tests.csproj", "tier": "pr"},
+                             {"project": "tests/S/S.Tests.csproj", "tier": "integration"}],
+                "containerSuites": [{"suite": "c-native", "project": "tests/C/C.ProviderTests.csproj", "require": "REQUIRE_C"},
+                                    {"suite": "c-plain", "project": "tests/C/C.ProviderTests.csproj"}],
+                "secretsCompositionSuite": {"suite": "secrets", "project": "tests/S/S.Tests.csproj"},
+                "localRun": {"projectTimeoutMinutes": 15, "projectTimeouts": {"tests/B/B.Tests.csproj": 45}}}
+    known = {entry["project"] for entry in manifest["projects"]} | {"tests/New/New.Tests.csproj", "tests/Shared/Shared.csproj"}
+    affected = {"tests/A/A.Tests.csproj", "tests/B/B.Tests.csproj", "tests/C/C.ProviderTests.csproj", "tests/S/S.Tests.csproj",
+                "tests/New/New.Tests.csproj", "tests/Shared/Shared.csproj", "src/A/A.csproj"}
+    decision = affected_tests.Decision(False, "affected projects only", set(), affected, [], set(), known)
+    chosen = select(decision, manifest, "pr", containers=False)
+    check("pr tier runs only the affected PR-tier project", [r["project"] for r in chosen.run] == ["tests/A/A.Tests.csproj"])
+    check("pr tier names the integration projects it skips",
+          [s["project"] for s in chosen.skipped] == ["tests/B/B.Tests.csproj", "tests/C/C.ProviderTests.csproj", "tests/S/S.Tests.csproj"])
+    check("an affected test project the manifest does not name is reported", chosen.untiered == ["tests/New/New.Tests.csproj"])
+    chosen = select(decision, manifest, "full", containers=False)
+    check("full tier without a container runtime skips the container suite",
+          [r["project"] for r in chosen.run] == ["tests/A/A.Tests.csproj", "tests/B/B.Tests.csproj"]
+          and {s["project"] for s in chosen.skipped} == {"tests/C/C.ProviderTests.csproj", "tests/S/S.Tests.csproj"})
+    chosen = select(decision, manifest, "full", containers=True)
+    suites = [(r["suite"], r["env"]) for r in chosen.run if r["project"] == "tests/C/C.ProviderTests.csproj"]
+    check("full tier with a runtime runs each suite with its own required-provider variable",
+          suites == [("c-native", {"REQUIRE_C": "1"}), ("c-plain", {})])
+    check("the Secrets composition suite stays with CI", [s["project"] for s in chosen.skipped] == ["tests/S/S.Tests.csproj"])
+    everything = select(affected_tests.Decision(True, "`global.json` is a shared build input"), manifest, "pr", containers=False)
+    check("everything keeps every PR-tier project", everything.everything and len(everything.run) == 2)
+    nothing = select(affected_tests.Decision(False, "affected projects only", set(), set(), [], set(), known), manifest, "pr", False)
+    check("documentation only selects nothing", not nothing.run and not nothing.skipped)
+    check("a project timeout overrides the default", project_minutes(manifest, "tests/B/B.Tests.csproj") == 45
+          and project_minutes(manifest, "tests/A/A.Tests.csproj") == 15 and project_minutes({}, "x") == DEFAULT_PROJECT_MINUTES)
+    text = selection_markdown("origin/main", "0123456789abcdef", ["a", "b"], select(decision, manifest, "pr", False))
+    check("the selection names what runs, what is skipped and why",
+          "`A.Tests` (pr)" in text and "`B.Tests`: integration tier; run with --tier full" in text and "2 changed path(s)" in text)
+
+    # Base resolution and changed paths, against a scripted git.
+    def scripted(answers: dict[tuple, tuple[int, str]]) -> Run:
+        def git(*arguments: str, check: bool = True) -> subprocess.CompletedProcess:
+            code, out = answers.get(arguments, (1, ""))
+            return subprocess.CompletedProcess(arguments, code, out, "")
+        return git
+
+    git = scripted({("rev-parse", "--verify", "--quiet", "origin/initiative/x^{commit}"): (0, "aaa\n"),
+                    ("merge-base", "HEAD", "origin/initiative/x"): (0, "bbb\n"),
+                    ("rev-parse", "--verify", "--quiet", "origin/main^{commit}"): (0, "ccc\n"),
+                    ("merge-base", "HEAD", "origin/main"): (0, "ddd\n")})
+    check("the open PR's base wins", resolve_base(None, git, lambda: "initiative/x", fetch=False) == ("origin/initiative/x", "bbb"))
+    check("without a PR the base is main", resolve_base(None, git, lambda: None, fetch=False) == ("origin/main", "ddd"))
+    check("an explicit base is used as given", resolve_base("origin/main", git, lambda: "initiative/x", fetch=False)[1] == "ddd")
+    for label, arguments in (("an unknown explicit base", ("nope", git, lambda: None)),
+                             ("no resolvable base", (None, scripted({}), lambda: None))):
+        try:
+            resolve_base(*arguments, fetch=False)
+            check(f"{label} is refused", False)
+        except Refused as refusal:
+            check(f"{label} names --base", "--base" in str(refusal))
+    git = scripted({("diff", "--name-only", "--no-renames", "-z", "bbb"): (0, "src/a b.cs\0 \0docs/x.md\0"),
+                    ("ls-files", "--others", "--exclude-standard", "-z"): (0, "tests/New.cs\0src/a b.cs\0")})
+    check("changed paths join the diff and untracked files, odd names included",
+          changed_paths("bbb", git) == [" ", "docs/x.md", "src/a b.cs", "tests/New.cs"])
+
+    # Slots.
+    with tempfile.TemporaryDirectory() as directory:
+        messages: list[str] = []
+        first = Slot("build", 1, directory, "w-1", messages.append)
+        second = Slot("build", 1, directory, "w-2", messages.append)
+        check("the first taker gets the slot", first.try_acquire())
+        check("a second taker does not", not second.try_acquire())
+        check("the holder's worktree is readable", [h["worktree"] for h in second.holders()] == ["w-1"])
+        first.release()
+        check("a released slot can be taken", second.try_acquire())
+        second.release()
+        check("release removes the lock file", not os.listdir(directory))
+        finished = subprocess.Popen([sys.executable, "-c", "pass"])
+        finished.wait()
+        with open(os.path.join(directory, "build-0.lock"), "w", encoding="utf-8") as handle:
+            json.dump({"pid": finished.pid, "token": "dead", "worktree": "w-dead", "started": "00:00:00"}, handle)
+        check("a slot whose holder is gone is reclaimed", first.try_acquire())
+        first.release()
+        with open(os.path.join(directory, "build-0.lock"), "w", encoding="utf-8") as handle:
+            json.dump({"pid": os.getpid(), "token": "silent", "worktree": "w-silent", "started": "00:00:00"}, handle)
+        check("a live holder's slot is respected", not first.try_acquire())
+        old = time.time() - STALE_SECONDS - 10
+        os.utime(os.path.join(directory, "build-0.lock"), (old, old))
+        check("a slot not touched for too long is reclaimed", first.try_acquire())
+        first.release()
+        two = [Slot("test", 2, directory, f"w-{n}", messages.append) for n in range(3)]
+        check("two test slots admit two takers and no third", two[0].try_acquire() and two[1].try_acquire() and not two[2].try_acquire())
+        for slot in two:
+            slot.release()
+    check("this process is alive and a finished one is not", process_alive(os.getpid()) and not process_alive(finished.pid))
+
+    # Restore and build.
+    filter_json, outside = solution_filter(["tests/A/A.Tests.csproj", "prototypes/P/P.Tests.csproj", "tests/A/A.Tests.csproj"],
+                                           {"tests/A/A.Tests.csproj", "src/A/A.csproj"})
+    check("the filter holds the solution's projects once, relative to the work directory",
+          filter_json == {"solution": {"path": "../../Elsa.Server.slnx", "projects": ["tests/A/A.Tests.csproj"]}})
+    check("a project outside the solution is built by path", outside == ["prototypes/P/P.Tests.csproj"])
+    root = os.path.abspath(os.sep + os.path.join("repo", "w"))
+    absolute = os.path.join(root, "src", "A", "A.csproj")
+    output = (f"  Determining projects to restore...\n{absolute} : error NU1004: The project reference B has changed. [{absolute}]\n"
+              f"     3>src/C/C.csproj : error NU1004: The package reference X version has changed\n"
+              f"{absolute} : error NU1004: again\nsrc/D/D.csproj : error NU1101: Unable to find package\n")
+    check("stale lock files are read from NU1004 only", stale_lock_projects(output, root) == ["src/A/A.csproj", "src/C/C.csproj"])
+    check("restore is locked", "--locked-mode" in restore_command("x.slnf"))
+    command = build_command("x.slnf", "Debug", 6)
+    check("build does not restore and caps its workers", "--no-restore" in command and "-m:6" in command)
+    command = test_command("tests/A/A.Tests.csproj", "Debug", "out/0")
+    check("tests do not build and carry the hang timeout",
+          "--no-build" in command and command[command.index("--blame-hang-timeout") + 1] == HANG_TIMEOUT)
+
+    # Results.
+    listing = ("Test run for A.Tests.dll (.NETCoreApp,Version=v10.0)\nThe following Tests are available:\n"
+               "    A.Tests.One\n    A.Tests.Two(value: 1)\n    A.Tests.Two(value: 2)\n\nDone.\n    not a test\n")
+    check("listed tests are counted", listed_count(listing) == 3 and listed_count("No test is available") is None)
+    with tempfile.TemporaryDirectory() as directory:
+        os.makedirs(os.path.join(directory, "nested"))
+        for name, counters in (("a.trx", 'total="5" executed="4" passed="3" failed="1"'),
+                               (os.path.join("nested", "b.trx"), 'total="2" executed="2" passed="2" failed="0"')):
+            with open(os.path.join(directory, name), "w", encoding="utf-8") as handle:
+                handle.write(f'<TestRun xmlns="{TRX_NS["t"]}"><ResultSummary outcome="Completed"><Counters {counters} />'
+                             "</ResultSummary></TestRun>")
+        with open(os.path.join(directory, "broken.trx"), "w", encoding="utf-8") as handle:
+            handle.write("<TestRun")
+        check("TRX counters are summed", trx_counters(directory) == {"files": 2, "total": 7, "executed": 6, "passed": 5, "failed": 1})
+    entry = {"project": "tests/A/A.Tests.csproj", "tier": "pr", "suite": "", "env": {}}
+    good = {"files": 1, "total": 3, "executed": 3, "passed": 3, "failed": 0}
+    check("a clean run passes", judge(entry, good, 3, [], [], set(), False, 15, 4).passed)
+    check("more executed than listed passes (expanded theories)", judge(entry, {**good, "executed": 5}, 3, [], [], set(), False, 15, 4).passed)
+    short = judge(entry, {**good, "executed": 2}, 3, [], [], set(), False, 15, 4)
+    check("fewer executed than listed fails and says so", not short.passed and "fewer tests (2) than it lists (3)" in short.note)
+    failed = judge(entry, {**good, "failed": 1}, 3, ["A.Tests.One"], [], set(), False, 15, 4)
+    check("a failed test fails the project and is named", not failed.passed and "A.Tests.One" in failed.note)
+    quarantined = judge(entry, {**good, "failed": 1}, 3, ["A.Tests.One"], [], {"A.Tests.One"}, False, 15, 4)
+    check("a quarantined failure is reported and does not fail", quarantined.passed and "quarantined" in quarantined.note)
+    capped = judge(entry, {"files": 0, "total": 0, "executed": 0, "passed": 0, "failed": 0}, 3, [], [], set(), True, 15, 900,
+                   "Passed A.Tests.One [1 s]")
+    check("a capped project fails with the cap and the last output",
+          not capped.passed and "15-minute cap" in capped.note and "A.Tests.One" in capped.note)
+    check("an aborted run fails with its reason",
+          "hung" in judge(entry, good, 3, [], ["a.trx: the test host hung in A.Tests.Two"], set(), False, 15, 4).note)
+    check("a run that wrote no results fails",
+          not judge(entry, {"files": 0, "total": 0, "executed": 0, "passed": 0, "failed": 0}, None, [], [], set(), False, 15, 4).passed)
+    chosen = select(decision, manifest, "pr", containers=False)
+    summary = summary_markdown("origin/main", "0123456789abcdef", ["a"], chosen, [judge(entry, good, 3, [], [], set(), False, 15, 64), short],
+                               30, 100)
+    check("the summary is a Markdown table with counts, the base and the skipped projects",
+          "### Local affected tests: FAILED" in summary and "| `A.Tests` | pr | passed | 3 | 3 | 1 m 04 s |  |" in summary
+          and "merge base `0123456789`" in summary and "`B.Tests`: integration tier" in summary
+          and "Not in `tools/ci/test-tiers.json`" in summary)
+    check("a summary of all passing runs says passed",
+          "passed" in summary_markdown("b", "m", [], chosen, [judge(entry, good, 3, [], [], set(), False, 15, 4)], 1, 2).splitlines()[0])
+
+    text = selection_markdown("origin/main", "0123456789abcdef", ["global.json"], everything)
+    check("an everything selection prints counts, not every project", "all 2 test project(s)" in text and "A.Tests" not in text)
+
+    for failure in failures:
+        print(f"local_tests self-test: {failure}", file=sys.stderr)
+    if failures:
+        return 1
+    print("local_tests self-test: all cases pass")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--base", help="the branch this work merges into (default: the open PR's base, else origin/main)")
+    parser.add_argument("--tier", choices=["pr", "full"], default="pr")
+    parser.add_argument("--all", action="store_true", help="confirm a full run when the changes select everything")
+    parser.add_argument("--select-only", action="store_true", help="print the selection and stop")
+    parser.add_argument("--update-locks", action="store_true", help="regenerate the lock files a locked restore names as stale")
+    parser.add_argument("--configuration", default="Debug")
+    parser.add_argument("--no-fetch", action="store_true", help="do not fetch the default base before diffing")
+    parser.add_argument("--summary", help="also write the Markdown summary to this file")
+    parser.add_argument("--out", help=f"results directory (default {WORK_DIR}/<UTC timestamp>)")
+    args = parser.parse_args()
+    if args.self_test:
+        return self_test()
+    try:
+        return run(args)
+    except Refused as refusal:
+        print(f"\nNot run: {refusal}", file=sys.stderr)
+        return 2
+    except (RuntimeError, subprocess.CalledProcessError, OSError) as error:
+        print(f"\nlocal_tests: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

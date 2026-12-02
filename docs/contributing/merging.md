@@ -14,7 +14,7 @@ When work belongs to a program, the GitHub issue is the public, legible record o
 Every PR carries this evidence. It is what a reviewer checks, not permission to merge.
 
 - The PR body has `Fixes #<n>` and maps each acceptance criterion of the issue to its evidence.
-- The build passes, and the affected suites pass as whole test projects. Compare the executed test count with the `--list-tests` count, because a green summary reports only what ran.
+- The build passes, and the affected suites pass as whole test projects. Run them with [`python tools/ci/local_tests.py`](#local-affected-tests), which selects what CI selects and reports each project's executed and listed test counts; a green summary reports only what ran.
 - The architecture guard passes: run `bash tools/architecture/restore-ci-project-graph.sh`, then `dotnet test Essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj`.
 - The generated-maps check passes: `dotnet run --project tools/maps/Elsa.Maps.Generator -- check`, which compares the committed solution filters. The documentation maps and the dependency map are not committed, so no PR regenerates them. See [Generated maps](generated-maps.md).
 - A PR whose every changed path is documentation, specs or agent files (`docs/**`, `specs/**`, `.specify/**`, `.agents/**`, `.claude/**`, `tools/initiatives/**` (standalone initiative gate scripts; the retired-persistence-family guard over `tools/` then runs only on `main`), root `*.md` other than `EXTENSION_POINTS.md`) gets a fast `Build & test` and `Full tier`: the Python guards and the catalog link check, with no .NET build. Build and test inputs among those paths, such as `specs/*/contracts/**` and MSBuild or analyzer config files, still get the full run, as do pushes to `main`, the nightly schedule and manual runs.
@@ -103,6 +103,29 @@ It runs both tiers, the EF container suites included, and reports in the Actions
 - **Tracking issues.** A PR that adds or changes an entry fails when its issue is missing or closed. `main` and the nightly run check every entry, so closing an issue without removing its entry files `main is red: CI`. Fix the test, then remove the entry and close the issue in the same PR.
 
 **Slow tests.** A PR-tier test that takes more than 10 seconds is reported in its shard's summary. That is a report, not a failure, until the owner switches it on (spec 263, FR-020).
+
+## Local affected tests
+
+Run the tests your changes can affect with one command, from any worktree (spec 1251):
+
+```text
+python tools/ci/local_tests.py
+```
+
+[`tools/ci/local_tests.py`](../../tools/ci/local_tests.py) uses CI's own selection ([`tools/ci/affected_tests.py`](../../tools/ci/affected_tests.py), see [CI tiers](#ci-tiers)), so a local run and `Plan tiers` agree on what a change reaches. Use it for the "affected suites" of the [PR evidence](#pr-evidence) and of the review loop, and paste its summary into the evidence comment.
+
+- **What counts as changed.** Everything between the merge base with the PR base and your working tree: committed, staged, unstaged and untracked files. The base is the open PR's base branch, else `origin/main`; `--base <ref>` overrides it, and a stacked PR needs no flag.
+- **PR tier by default.** It runs the affected PR-tier test projects as whole projects and lists the affected integration-tier projects as skipped. `--tier full` runs those too. A container suite runs only when a container runtime is reachable; the Secrets composition suite stays with CI.
+- **"Everything" asks first.** A change to a shared build input, or to CI tooling, selects every test project. The command then stops and asks for `--all`. A documentation-only change selects nothing.
+- **Look before you run.** `--select-only` prints the selection and the reason, and builds nothing.
+- **One build, then tests.** It restores in locked mode, builds the selected projects once, and runs each test project with `--no-build`.
+- **Sessions queue.** Building holds a machine-wide build slot, so a second session waits and says whose build it waits for, instead of building beside it. Test runs take one of two machine-wide test slots. Set `ELSA_LOCAL_TESTS_BUILD_SLOTS`, `ELSA_LOCAL_TESTS_TEST_SLOTS` or `ELSA_LOCAL_TESTS_BUILD_WORKERS` to change the limits. A slot whose holder died is reclaimed.
+- **Hangs are bounded.** A test that makes no progress for 10 minutes is stopped and named, as in CI. A test project that runs longer than 15 minutes is stopped and reported as failed; `localRun` in [`tools/ci/test-tiers.json`](../../tools/ci/test-tiers.json) raises that for the projects that need more.
+- **Lock files stay as they are.** A locked restore never rewrites a `packages.lock.json`. When your change does alter a `ProjectReference` or a package version, the command stops and names the projects whose lock files are stale. Run `python tools/ci/local_tests.py --update-locks` to regenerate exactly those, commit the lock files that changed, and run the command again.
+- **The summary.** It lists the base, the selection reason, each project's executed and listed test counts, its duration, and the projects it skipped. A project that executed fewer tests than it lists fails the run. A failing test on the quarantine list is reported and does not fail the run. Logs and TRX files are under `artifacts/local-tests/`.
+- **Exit codes.** `0` passed or nothing to run, `1` a failure, `2` the run was refused (no base, "everything" without `--all`, stale lock files).
+
+Studio's own tests are not selected: a change only under `studio/` selects no server test, as in CI.
 
 ## Review and merge
 

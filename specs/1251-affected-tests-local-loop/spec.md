@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-02
 
-**Status**: Draft
+**Status**: Approved — coordinator, 2026-12-02 (PR #6425)
 
 **Input**: Joey Barten: a spec around the dotnet-affected tool, so that agents' local review loops (and CI) run only the tests a change affects. Background: sessions on the Elsa 3 converter run test suites for hours, several sessions build the same projects at the same time on one machine and collide, and builds regenerate `packages.lock.json` files the change did not touch.
 
@@ -124,21 +124,6 @@ The `elsa-auto-review-merge` skill (step 5), `docs/skills/catalog.md` ("Auto rev
 
 ---
 
-### User Story 5 - Studio changes select Studio tests the same way (Priority: P3)
-
-A change under `studio/` runs the affected Studio checks locally. Today `affected_tests.py` treats the Studio tree as separate and selects no server test for it.
-
-**Why this priority**: The current sessions work on the server converter; Studio sessions benefit later.
-
-**Independent Test**: Change one file in a Studio package and confirm the command runs that package's vitest suite and no server test project.
-
-**Acceptance Scenarios**:
-
-1. **Given** a change only under `studio/`, **When** the command runs, **Then** it runs the vitest suites of the changed workspace packages and of the packages that depend on them, and no server test project.
-2. **Given** a change under `studio/` that a server test reads by path, **When** the command runs, **Then** that server test project is also selected, as CI does today.
-
----
-
 ### Edge Cases
 
 - **No base can be found** (a detached worktree with no upstream and no `main`): the command refuses and says which flag supplies the base. It never guesses "everything" silently.
@@ -166,8 +151,7 @@ A change under `studio/` runs the affected Studio checks locally. Today `affecte
 - **FR-010**: The run summary MUST list the base commit, the changed paths count, the selection reason, and each selected project with its tier, executed tests, listed tests, outcome and duration. It MUST also list the skipped integration-tier projects. The summary MUST be printable as Markdown for a PR evidence comment.
 - **FR-011**: `elsa-auto-review-merge` step 5, `docs/skills/catalog.md` and `docs/contributing/merging.md` MUST name the command, and a guard MUST fail when one of those links is removed.
 - **FR-012**: The command MUST work on Windows (PowerShell and Git Bash) and Linux, from any worktree of the repository.
-- **FR-013**: For a change under `studio/`, the command MUST select the vitest suites of the changed workspace packages and their dependents (User Story 5).
-- **FR-014**: The selection logic changes MUST be covered by `affected_tests.py --self-test` cases. Any .NET test added for this feature MUST use xUnit only.
+- **FR-013**: The selection logic changes MUST be covered by `affected_tests.py --self-test` cases. Any .NET test added for this feature MUST use xUnit only.
 
 ### Key Entities
 
@@ -199,4 +183,4 @@ A change under `studio/` runs the affected Studio checks locally. Today `affecte
 - Replacing or changing CI's selection, tiers or sharding (spec 263, #3787).
 - Adopting dotnet-affected or any other external selector.
 - Making slow tests faster.
-- Studio browser (Playwright) tests in the local mode.
+- Studio tests (vitest and Playwright) in the local mode. A change only under `studio/` selects no server test, as in CI; Studio selection is tracked as a separate issue.
