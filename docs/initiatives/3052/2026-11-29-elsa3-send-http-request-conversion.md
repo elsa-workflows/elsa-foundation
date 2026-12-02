@@ -143,10 +143,10 @@ fallback; the same holds for the text and XML rows in 2c; not checked by running
 workflow while keeping Elsa 4 from sending a request Elsa 3 never sent. The converter
 also drops its refusal of a literal
 empty `Content` with a content type ("is empty String content: Elsa 3 attaches an empty body and content type, while
-Elsa 4 omits the body and its headers"), which the runtime change makes wrong. One case turns the other way: a
-literal empty `Content` with no content type is carried today, and Elsa 3 sent no body for it (no content type, no
-body). After the runtime change Elsa 4 would send an empty `text/plain` body, so the converter must leave `Content`
-unbound (or refuse it) when it is a literal empty string and `ContentType` is absent or null.
+Elsa 4 omits the body and its headers"), which the runtime change makes wrong. One refusal must stay: a
+literal empty `Content` with no content type is refused today at `ContentType` (absent, null or literal null while
+`Content` is present), because Elsa 3 sent no body for it. After the runtime change Elsa 4 would send an empty
+`text/plain` body there, so that refusal stays (or the converter leaves `Content` unbound).
 
 **Decided (see Decisions):** an empty but non-null `Content` sends an empty body. The open point for the spec is a
 Studio requirement: clearing the field must leave `Content` unset (null), not `""`, so that a `GET` does not start
@@ -520,7 +520,7 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body; expression and whole-variable inputs honour an
    authored `JsonString` conversion, which passes a string value through unchanged. Converter: carry
    String-typed computed content under a literal JSON (including unlisted media types, which Elsa 3 sent through its
-   JSON writer), text or XML content type, refuse String content for the form type and under a computed content type, drop the literal-empty refusal, and leave a literal empty `Content` unbound when no content type is set; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
+   JSON writer), text or XML content type, refuse String content for the form type and under a computed content type, drop the literal-empty refusal, and keep refusing `Content` (an empty literal included) when no content type is set; bind object content with `JsonString` for literal JSON content types, declaring a result type publication accepts
    for that binding (today the lowerer keeps the Elsa 3 `Object` declaration, which publication refuses); split the
    refusal guidance for form and computed content types.
 3. **Response reading** (item 6, and item 7's narrowing). Capture `ResponseBody` with a `Json` conversion for an
