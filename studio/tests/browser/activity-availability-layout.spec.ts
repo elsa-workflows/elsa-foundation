@@ -260,7 +260,7 @@ test("keeps the selected row in view beside its details' title and reason on a p
 test("keeps a tall selected row's name below its category header when the list box is short", async ({ page }) => {
   await open(page, "light", 390, 844);
   const list = page.locator(".availability-activity-list");
-  // A short box, as a short phone with the bottom panel expanded leaves: shorter than the header and row 002 together.
+  // A short box, as on a phone about 375 px tall (40dvh): shorter than the header and row 002 together.
   await list.evaluate(element => { (element as HTMLElement).style.maxHeight = "150px"; });
   await list.scrollIntoViewIfNeeded();
   const row = page.locator(".availability-activity-row").filter({ hasText: "Fixture activity 002" });

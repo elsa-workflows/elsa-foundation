@@ -657,8 +657,9 @@
     flex-direction: column;
   }
 
-  /* Under half the screen, so the whole list box fits the area that scrolls the page below Studio's top bar and tabs on a
-     phone, and never shorter than a few rows. In Studio that area is .content: the page takes its content's height here. */
+  /* Under half the screen, and never shorter than a few rows. In Studio the page takes its content's height here and
+     .content scrolls it; on a phone with the bottom panel collapsed the whole list box fits .content. A taller open panel
+     can leave less room than the box, and the list still scrolls to every row. */
   .availability-activity-list {
     flex: 0 0 auto;
     max-height: max(8rem, min(40dvh, 480px));
