@@ -255,9 +255,17 @@ public sealed partial class KernelPublishedExecuteTests
         var repeat = false;
         Contract.ActorRef? firstOfRepeated = null;
         InlineStartOutcome? secondOfRepeated = null;
+        // Or offer one operation several times at once, as concurrent attempts of one keyed Execute reach the owner.
+        var copies = 0;
+        InlineStartOutcome[]? together = null;
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, eligible: _ => true,
             inlineRoute: route => async (operation, spec, workflow, ct) =>
             {
+                if (copies > 0)
+                {
+                    together = await Task.WhenAll(Enumerable.Range(0, copies).Select(_ => route(operation, spec, workflow, ct).AsTask()));
+                    return together.FirstOrDefault(copy => copy.Disposition == InlineStartDisposition.Committed, together[0]);
+                }
                 var outcome = await route(operation, spec, workflow, ct);
                 if (!repeat || outcome.Disposition != InlineStartDisposition.Committed) return outcome;
                 firstOfRepeated = outcome.Actor;
@@ -269,6 +277,9 @@ public sealed partial class KernelPublishedExecuteTests
         // Terminal output is outside the one shape the shared commit takes.
         var output = ExecutableOf("recorded-output", "recorded-output", Sequence("sequence",
             SetOutput("output", "message", Literal("value", "recorded by durable admission"))));
+        // A first burst that stops at a Delay commits on the owner with the timer it sends.
+        var waiting = ExecutableOf("recorded-waiting", "recorded-waiting", Sequence("sequence",
+            Node("delay", Types.Delay, [Literal("Duration", "00:00:01", "TimeSpan")])));
         await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
             Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
@@ -278,7 +289,7 @@ public sealed partial class KernelPublishedExecuteTests
         var runtime = stores.GetRequiredService<RuntimeDbContext>();
         await runtime.Database.MigrateAsync(token);
         var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
-        foreach (var executable in new[] { terminal, output })
+        foreach (var executable in new[] { terminal, output, waiting })
         {
             await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
             var id = executable.Identity;
@@ -338,6 +349,28 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(births + 1, await BirthsAsync());
             Assert.Equal("Committed", (await StartAsync(terminal)).PersistenceOutcome);
 
+            // One operation offered four times at once. One copy commits and the others are refused without a reason,
+            // whether they reach the owner's batch together or after it. Two receipts of one operation in one shared
+            // statement would fail the whole batch. The waiting shape sends a timer, so the batch also returns insert
+            // sequences, which a refused copy has none of. The concurrent HTTP case below shows durable admission's answer.
+            foreach (var shape in new[] { terminal, waiting })
+            {
+                births = await BirthsAsync();
+                copies = 4;
+                var raced = await StartAsync(shape);
+                copies = 0;
+                Assert.NotNull(together);
+                var won = Assert.Single(together, copy => copy.Disposition == InlineStartDisposition.Committed);
+                Assert.All(together.Where(copy => copy.Disposition != InlineStartDisposition.Committed), copy =>
+                {
+                    Assert.Equal(InlineStartDisposition.Refused, copy.Disposition);
+                    Assert.Null(copy.RefusalReason);
+                });
+                Assert.Equal("Committed", raced.PersistenceOutcome);
+                Assert.Equal(won.Actor?.Id, raced.WorkflowExecutionId);
+                Assert.Equal(births + 1, await BirthsAsync());
+            }
+
             births = await BirthsAsync();
             using var keyed = await SendAsync(terminal, new { idempotencyKey = "first-turn-key", inputs = new { value = "first" } });
             Assert.Equal(HttpStatusCode.OK, keyed.StatusCode);
@@ -352,6 +385,18 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
             var conflictReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await conflict.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             Assert.Equal("IdempotencyKeyConflict", conflictReceipt.Reason);
+            Assert.Equal(births + 1, await BirthsAsync());
+
+            // Concurrent attempts with one key over HTTP: one run, and every answer names it.
+            births = await BirthsAsync();
+            var racing = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+            {
+                using var response = await SendAsync(terminal, new { idempotencyKey = "first-turn-race", inputs = new { value = "race" } });
+                Assert.True(response.StatusCode == HttpStatusCode.OK, $"Execute returned {response.StatusCode}: {await response.Content.ReadAsStringAsync(token)}");
+                return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            }));
+            Assert.Single(racing.Select(receipt => receipt.WorkflowExecutionId).Distinct());
+            Assert.Single(racing, receipt => receipt.CommandDispatchStatus == nameof(WorkflowExecutionCommandDispatchStatus.Accepted));
             Assert.Equal(births + 1, await BirthsAsync());
 
             async Task<WorkflowExecutionStartDispatchView> StartAsync(WorkflowExecutable executable)

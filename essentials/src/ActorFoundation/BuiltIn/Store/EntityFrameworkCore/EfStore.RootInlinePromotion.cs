@@ -79,8 +79,6 @@ public sealed partial class EfStore
         if (!ReferenceEquals(inline.ScopeFor(scope.Tenant), scope) ||
             held is not null && (!inline.Holds(scope) || held.Tenant != scope.Tenant)) return null;
         var name = scope.Tenant + "_" + Guid.NewGuid().ToString("N");
-        var operation = RootPreparedStarts.InlineOperation(operationId);
-        var digest = FoundationRootCreator.OperationDigest(operation);
         if (worker.TryPlaceQualifiedInlineStart(name, start, material, inline, AdmissionPressure, Bind, held) is not { } selected)
             return null;
         var (creator, receipt) = selected;
@@ -90,7 +88,7 @@ public sealed partial class EfStore
         Message Bind(InstanceRef actor)
         {
             var reference = FoundationRootCreator.ReferenceFor(inline.Key, scope.Tenant, new(actor.Id, 1));
-            return FoundationRootCreator.Create(actor, operation, digest, start, null, held?.Address)
+            return RootPreparedStarts.InlineCreator(actor, operationId, start, held?.Address)
                 with { FoundationRootBinding = (actor.Id, scope.Tenant, reference) };
         }
     }

@@ -540,8 +540,10 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal("IdempotencyKeyConflict", conflict.Reason);
                 Assert.NotEqual(id, conflict.WorkflowExecutionId);
                 // Every attempt with this key carries the same derived operation id.
-                Assert.Equal(repeated.EnvelopeId, conflict.EnvelopeId);
-                Assert.StartsWith("execute-key/1:", repeated.EnvelopeId, StringComparison.Ordinal);
+                var envelope = KernelStartIdempotency.OperationId(Scope.Value, flowchart.Identity.ArtifactId, key);
+                Assert.Equal(envelope, repeated.EnvelopeId);
+                Assert.Equal(envelope, conflict.EnvelopeId);
+                Assert.Equal(envelope, conflict.WorkflowExecutionId);
 
                 foreach (var invalidKey in new[] { "", "has space", new string('k', 129), "naïve" })
                 {

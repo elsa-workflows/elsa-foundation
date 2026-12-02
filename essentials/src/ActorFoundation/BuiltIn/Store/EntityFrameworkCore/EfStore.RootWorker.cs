@@ -604,6 +604,15 @@ public sealed partial class EfStore
             ? new Dictionary<string, ArraySegment<long>>(StringComparer.Ordinal) : null;
         var refusals = prepared is null ? new Dictionary<string, InlineRootResult>(StringComparer.Ordinal)
             : new Dictionary<string, InlineRootResult>(prepared, StringComparer.Ordinal);
+        // Two attempts of one operation can reach one batch, for example a keyed Execute retried while its first attempt
+        // runs. One receipt admits one of them. The others are refused here, without a reason, so durable admission
+        // answers them from that receipt: in one statement the second receipt row would fail the whole batch.
+        var operations = new HashSet<(string, string)>();
+        var kept = new List<InlineRootCheckpoint>(shared.Length);
+        foreach (var command in shared)
+            if (operations.Add((command.Stage.Tenant, command.Stage.Operation))) kept.Add(command);
+            else refusals[command.Stage.Actor] = new(InlineRootDisposition.Refused);
+        if (kept.Count != shared.Length) shared = [.. kept];
         var current = batch;
         Committed? landed = null;
 
@@ -666,7 +675,9 @@ public sealed partial class EfStore
             if (!landed.Landed) return landed;
         }
         if (sequences is not null)
-            landed = landed with { Seqs = [.. submitted.SelectMany(actor => sequences.GetValueOrDefault(actor))] };
+            // A refused start wrote nothing and the owner reads no sequences for it. A default segment cannot be enumerated.
+            landed = landed with { Seqs = [.. submitted.SelectMany(actor =>
+                sequences.TryGetValue(actor, out var written) ? written : ArraySegment<long>.Empty)] };
         return refusals.Count > 0 ? landed with { InlineRefusals = refusals } : landed;
 
         // One sequence per message a turn sent, in the order the step wrote its turns.

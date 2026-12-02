@@ -40,8 +40,9 @@ internal sealed class BoundProtectedRootStarts(string actorType,
             if (admission is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } first })
             {
                 var fingerprint = await readBirthFingerprint(first.Id, budget.Token);
-                if (!StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.OneWayFingerprint(operationId, start)) &&
-                    !StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.CommittedInlineFingerprint(operationId, start)))
+                if (fingerprint is null ||
+                    !StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.OneWayFingerprint(operationId, start)) &&
+                    !StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.CommittedInlineFingerprint(operationId, spec)))
                     return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict);
             }
             if (admission is not null) return admission;
@@ -84,13 +85,23 @@ internal static class RootPreparedStarts
         return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
     }
 
-    internal static string CommittedInlineFingerprint(string operation, StartSpec spec)
+    /// <summary>
+    /// The creation fingerprint a durable start records when its first turn commits on a local owner
+    /// (<see cref="InlineRootRequests.StartCommittedAsync"/>), or null when that route would not take the start.
+    /// It is built from the same spec and creator as that route, so the two cannot drift apart.
+    /// </summary>
+    internal static string? CommittedInlineFingerprint(string operation, Contract.StartSpec spec)
     {
-        var inlineOperation = InlineOperation(operation);
-        var inline = spec with { Ephemeral = true, InlineCommitOperation = OneWayOperationDigest(operation) };
-        var creator = FoundationRootCreator.Create(new InstanceRef("0/fingerprint"), inlineOperation,
-            FoundationRootCreator.OperationDigest(inlineOperation), inline, null, null);
+        if (EfStore.CreateInlineRootSpec(operation, spec with { Ephemeral = true }) is not { } inline) return null;
+        var creator = InlineCreator(new InstanceRef("0/fingerprint"), operation, inline, null);
         return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
+    }
+
+    /// <summary>The creator of a start offered to a local owner, under the operation id the caller gave.</summary>
+    internal static Message InlineCreator(InstanceRef actor, string operation, StartSpec start, string? replyTo)
+    {
+        var inline = InlineOperation(operation);
+        return FoundationRootCreator.Create(actor, inline, FoundationRootCreator.OperationDigest(inline), start, null, replyTo);
     }
 
     // The receipt key of a one-way start: the same value for durable admission and for a first turn committed inline.
