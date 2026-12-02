@@ -151,7 +151,12 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     if (page.viewportSize()!.width <= 600) {
       // At phone width an open inspector is a sheet over the canvas (#4779); leave it before reaching for a node.
       const back = page.getByRole("button", { name: "Back to canvas", exact: true });
-      if (await back.isVisible()) await back.click();
+      if (await back.isVisible()) {
+        await back.click();
+        // Back to canvas moves focus to the canvas selection in the next animation frame (GraphAuthoringWorkbench). A key
+        // pressed on another node before that frame lands on the selection instead, so let the frame pass.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
+      }
       for (const name of ["Collapse inspector panel", "Collapse activities panel"]) {
         const collapse = page.getByRole("button", { name, exact: true });
         // A narrowing layout can collapse the panel itself between the check and the click; then nothing is left to do.
