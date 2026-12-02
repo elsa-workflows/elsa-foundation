@@ -1555,6 +1555,10 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             .Where(value => value.Name.Equals(ambient.Name, StringComparison.OrdinalIgnoreCase) ||
                             value.Id.Equals(ambient.Name, StringComparison.Ordinal))
             .ToArray();
+        // #6418: before the loop branch, which would bind a read in the loop's body to the loop's current value.
+        if (matches.Length == 1 && accessors.DroppedCaptures.TryGetValue(matches[0].Id, out var droppedBy))
+            return Elsa3ExpressionParameterResolution.Failure(Elsa3DroppedCaptureReads.Use($"variable '{matches[0].Name}'", droppedBy));
+
         if (matches.Length == 1 &&
             outputs.FirstOrDefault(output => IsLoopVariable(output) &&
                                              output.MemoryReferenceId.Equals(matches[0].Id, StringComparison.Ordinal)) is { } loop)
@@ -1596,9 +1600,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 $"JavaScript reads workflow variable '{matches[0].Name}', but an enclosing container or loop also declares '{matches[0].Name}', which Elsa 4 would read instead (nearest scope first).",
                 "Rename one of the two variables in the Elsa 3 workflow before import."));
         }
-
-        if (matches.Length == 1 && accessors.DroppedCaptures.TryGetValue(matches[0].Id, out var droppedBy))
-            return Elsa3ExpressionParameterResolution.Failure(Elsa3DroppedCaptureReads.Use($"variable '{matches[0].Name}'", droppedBy));
 
         if (matches.Length == 1 && accessors.WrappedResults.TryGetValue(matches[0].Id, out var capturing))
         {

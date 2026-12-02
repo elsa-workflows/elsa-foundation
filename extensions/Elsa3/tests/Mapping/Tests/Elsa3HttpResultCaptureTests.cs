@@ -54,6 +54,7 @@ public sealed class Elsa3HttpResultCaptureTests
         var result = await ConvertAsync(Sequence("root", call));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Empty(Node(result.Value!.State, "call").Outputs);
     }
 
     [Theory]
@@ -191,6 +192,49 @@ public sealed class Elsa3HttpResultCaptureTests
         var result = await ConvertAsync(Sequence("root", Call(), second), Response);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Empty(Node(result.Value!.State, "call").Outputs);
+        Assert.Empty(Node(result.Value!.State, "second").Outputs);
+    }
+
+    [Fact]
+    public async Task A_use_of_a_variable_two_requests_capture_into_is_refused_once()
+    {
+        var second = Activity("second", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri")), ("result", Captured(Response.Id)));
+
+        var result = await ConvertAsync(Sequence("root", Call(), second, Write("getAcmeResponse()")), Response);
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Equal("node", error.Metadata["ActivityNodeId"]);
+    }
+
+    // A loop's current value captured into the same variable would otherwise bind the read to the loop's item.
+    [Theory]
+    [InlineData("JavaScript", "getAcmeResponse().StatusCode")]
+    [InlineData("JavaScript", "getVariable('AcmeResponse')")]
+    [InlineData("Liquid", "{{ Variables.AcmeResponse }}")]
+    public async Task A_use_in_a_loop_whose_current_value_shares_the_variable_is_refused(string language, string read)
+    {
+        var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1]", "Object")), ("currentValue", Captured(Response.Id)));
+        loop.AdditionalProperties["body"] = Port(Sequence("body", Call(), Activity("node", "Elsa.WriteLine", ("text", Expression(language, read)))));
+
+        var result = await ConvertAsync(Sequence("root", loop), Response);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "node" &&
+            d.Message.Contains("captured its Result into", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_capture_into_an_id_declared_twice_stays_refused_at_the_capture()
+    {
+        var twin = new Elsa3Variable { Id = Response.Id, Name = "AcmeTwin", TypeName = "Object" };
+
+        var result = await ConvertAsync(Sequence("root", Call()), Response, twin);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "call");
     }
 
     private static Elsa3Activity Call(string type = "Elsa.FlowSendHttpRequest") =>
