@@ -126,6 +126,20 @@ public sealed class Elsa3JavaScriptGuidConversionTests
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.AmbiguousReference);
     }
 
+    /// <summary>A Guid use that converts is not also refused as .NET usage when the script fails for another reason.</summary>
+    [Theory]
+    [InlineData("if (true) { Guid.NewGuid() } else { 'x' }", "VF-IMP-006")]
+    [InlineData("if (true) { 'a' + Guid.NewGuid().ToString('N') } else { 'x' }", "VF-IMP-006")]
+    [InlineData("{ let newGuid = 1; 'a' + Guid.NewGuid() }", "VF-IMP-002")]
+    public async Task A_converting_guid_use_is_not_refused_again_when_the_script_fails_otherwise(string expression, string code)
+    {
+        var result = await ConvertAsync(expression);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == code);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DotNetMemberUsage);
+    }
+
     [Fact]
     public async Task A_script_declaring_guid_itself_keeps_its_own()
     {

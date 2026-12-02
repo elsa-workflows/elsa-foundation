@@ -1530,7 +1530,7 @@ public sealed class Elsa3ExpressionRewriter(
 
         /// <summary>
         /// The global names refused on another ground than a missing custom global: the Elsa 3 globals Elsa 4 does not have
-        /// (<c>DateTime</c>, <c>Guid</c>, ...), <c>crypto</c>, and the host functions refused as unknown, unapproved or
+        /// (<c>DateTime</c>, <c>Guid</c>, ...; <c>Guid</c> also where the converter converts its use, #6311), <c>crypto</c>, and the host functions refused as unknown, unapproved or
         /// built-in where no host function can take them over. A .NET usage rooted in one of them is not refused a second time.
         /// </summary>
         public HashSet<string> RefusedGlobalNames { get; } = new(StringComparer.Ordinal);
@@ -1725,6 +1725,9 @@ public sealed class Elsa3ExpressionRewriter(
             if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "ToString" or "toString" }, Object: CallExpression created } &&
                 (IsGuidMemberCall(created, "NewGuid", 0) || IsGuidParse(created)))
             {
+                // Converted or refused here, a use is never also refused as .NET usage when the script fails for another
+                // reason and the Elsa 3 source is analyzed instead.
+                RefusedGlobalNames.Add("Guid");
                 bool? hyphens = call.Arguments.Count switch
                 {
                     0 => true,
@@ -1734,7 +1737,6 @@ public sealed class Elsa3ExpressionRewriter(
                 };
                 if (hyphens is null)
                 {
-                    RefusedGlobalNames.Add("Guid");
                     Issues.Add(new Elsa3ExpressionRewriteIssue(
                         Elsa3ImportDiagnosticCodes.ForbiddenCapability,
                         "JavaScript formats a .NET Guid from 'Guid' in a way the Elsa 4 JavaScript engine does not provide: only ToString() " +
@@ -1768,9 +1770,10 @@ public sealed class Elsa3ExpressionRewriter(
             if (!IsGuidMemberCall(call, "NewGuid", 0) && !IsGuidParse(call))
                 return false;
 
+            RefusedGlobalNames.Add("Guid");
+
             if (!IsGuidTextPosition(call))
             {
-                RefusedGlobalNames.Add("Guid");
                 Issues.Add(new Elsa3ExpressionRewriteIssue(
                     Elsa3ImportDiagnosticCodes.ForbiddenCapability,
                     "JavaScript keeps a .NET Guid from 'Guid' as a value instead of turning it into text at once. Elsa 4 has only the " +
