@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Elsa3.Models;
 
-public sealed class Elsa3WorkflowDefinition
+public sealed class Elsa3WorkflowDefinition : IJsonOnDeserialized
 {
     public string Id { get; set; } = null!;
     public string DefinitionId { get; set; } = null!;
@@ -28,6 +28,11 @@ public sealed class Elsa3WorkflowDefinition
 
     public Elsa3WorkflowOptions Options { get; set; } = new();
     public Elsa3Activity Root { get; set; } = null!;
+
+    /// <summary>
+    /// An older export (toolVersion 3.0) writes no node ids: they are derived as Elsa 3 derived them on load (#6319).
+    /// </summary>
+    void IJsonOnDeserialized.OnDeserialized() => Elsa3NodeIdentity.DeriveWhenAbsent(Root);
 }
 
 public sealed class Elsa3WorkflowArgumentDefinition
