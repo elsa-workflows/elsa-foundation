@@ -79,16 +79,17 @@ public sealed partial class KernelPublishedExecuteTests
         await statistics.OpenAsync(token);
         Skip.IfNot(await ScalarAsync<bool>(statistics, """
             SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
-                AND coalesce(current_setting('pg_stat_statements.track_planning', true), 'off') = 'on'
-            """, token), "Requires pg_stat_statements in the shared database and pg_stat_statements.track_planning = on.");
+            """, token), "Requires pg_stat_statements in the shared database.");
 
         await using var database = await SharedPostgresDatabase.CreateAsync("database_cost", token);
         // The measured database's own setting decides whether its functions are tracked.
         await using (var check = new Npgsql.NpgsqlConnection(database.ConnectionString))
         {
             await check.OpenAsync(token);
-            Skip.IfNot(await ScalarAsync<bool>(check, "SELECT current_setting('track_functions') = 'all'", token),
-                "Requires track_functions = all on the measured database (set it server-wide).");
+            Skip.IfNot(await ScalarAsync<bool>(check, """
+                SELECT current_setting('track_functions') = 'all'
+                    AND coalesce(current_setting('pg_stat_statements.track_planning', true), 'off') = 'on'
+                """, token), "Requires track_functions = all and pg_stat_statements.track_planning = on on the measured database (set them server-wide).");
         }
         var shared = new Npgsql.NpgsqlConnectionStringBuilder(database.ConnectionString) { MaxAutoPrepare = 256, AutoPrepareMinUsages = 3 };
         await using var app = await BuildAtomicHostAsync(shared.ConnectionString, shared.ConnectionString, null, token, firstTurn: true);
@@ -132,6 +133,8 @@ public sealed partial class KernelPublishedExecuteTests
             foreach (var (name, executable) in new[] { ("simple", simple), ("waiting", waiting) })
             {
                 for (var warm = 0; warm < 40; warm++) await RunAsync(executable);
+                // The warm-up's counters must reach the shared statistics before the reset, or they are added later.
+                var warmFlushed = await FlushedAsync(target);
                 await ScalarAsync<object?>(statistics, $"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = '{shared.Database}'), 0)", token);
                 await ScalarAsync<object?>(target, "SELECT pg_stat_reset()", token);
                 var tablesBefore = await TablesAsync(target);
@@ -160,10 +163,11 @@ public sealed partial class KernelPublishedExecuteTests
                     """))
                     report.AppendLine(CultureInfo.InvariantCulture,
                         $"  {PerRun(statement.Values[0]):F2} x, {PerRun(statement.Values[1]):F3} + {PerRun(statement.Values[2]):F3} ms: {statement.Name}");
-                // The statement statistics above are read at once, before the host's idle work adds to them. A backend
-                // reports its function and table counters at most once a second, and pending counters wait for its idle
-                // flush (PGSTAT_IDLE_INTERVAL, 10 s in PostgreSQL 17); wait past it before reading those.
-                await Task.Delay(TimeSpan.FromSeconds(11), token);
+                // The statement statistics above are read at once, before the host's idle work adds to them. The function
+                // and table counters are read once every backend has reported the measured runs' work.
+                var measuredFlushed = await FlushedAsync(target);
+                if (!warmFlushed || !measuredFlushed)
+                    report.AppendLine("function and table counters: a backend did not report within 60 s; they may be incomplete");
                 report.AppendLine("trigger and SQL functions, own time per workflow (ms) and calls per workflow:");
                 foreach (var function in await NamedRowsAsync(target, """
                     SELECT funcname, self_time::float8, calls::float8 FROM pg_stat_user_functions WHERE calls > 0 ORDER BY self_time DESC
@@ -215,6 +219,29 @@ public sealed partial class KernelPublishedExecuteTests
             while (await reader.ReadAsync(token))
                 rows.Add((reader.GetString(0), [.. Enumerable.Range(1, reader.FieldCount - 1).Select(i => reader.IsDBNull(i) ? 0 : reader.GetDouble(i))]));
             return rows;
+        }
+
+        // A backend reports its function and table counters when a transaction ends at least a second after its last report,
+        // or after 10 s idle outside a transaction (PGSTAT_MIN_INTERVAL and PGSTAT_IDLE_INTERVAL, PostgreSQL 17). So every
+        // pending counter from before now has been reported once each other backend of the database is idle and has either
+        // ended a transaction more than a second after now, or been idle for more than 11 s. Waits for that, up to 60 s.
+        async Task<bool> FlushedAsync(Npgsql.NpgsqlConnection connection)
+        {
+            var boundary = await ScalarAsync<DateTime>(connection, "SELECT clock_timestamp()", token);
+            var waited = Stopwatch.StartNew();
+            while (waited.Elapsed < TimeSpan.FromSeconds(60))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1.5), token);
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()
+                        AND backend_type = 'client backend'
+                        AND NOT (state = 'idle' AND (state_change > $1 + interval '1100 milliseconds' OR state_change < clock_timestamp() - interval '11 seconds'))
+                    """;
+                command.Parameters.Add(new Npgsql.NpgsqlParameter { Value = boundary, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.TimestampTz });
+                if ((long)(await command.ExecuteScalarAsync(token))! == 0) return true;
+            }
+            return false;
         }
 
         async Task<long> ContainerCpuAsync(string name)
