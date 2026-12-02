@@ -71,6 +71,7 @@ public sealed partial class KernelPublishedExecuteTests
         var maintenance = Environment.GetEnvironmentVariable(SharedDatabase);
         Skip.If(string.IsNullOrWhiteSpace(maintenance), SharedDatabaseRequired);
         var runs = int.TryParse(Environment.GetEnvironmentVariable("KERNEL_DATABASE_COST_RUNS"), out var count) ? count : 200;
+        Assert.True(runs > 0, "KERNEL_DATABASE_COST_RUNS must be a positive number of measured runs.");
         var container = Environment.GetEnvironmentVariable("KERNEL_DATABASE_COST_CONTAINER");
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(20));
         var token = deadline.Token;
@@ -78,10 +79,17 @@ public sealed partial class KernelPublishedExecuteTests
         await statistics.OpenAsync(token);
         Skip.IfNot(await ScalarAsync<bool>(statistics, """
             SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
-                AND current_setting('track_functions') = 'all'
-            """, token), "Requires pg_stat_statements in the shared database and track_functions = all.");
+                AND coalesce(current_setting('pg_stat_statements.track_planning', true), 'off') = 'on'
+            """, token), "Requires pg_stat_statements in the shared database and pg_stat_statements.track_planning = on.");
 
         await using var database = await SharedPostgresDatabase.CreateAsync("database_cost", token);
+        // The measured database's own setting decides whether its functions are tracked.
+        await using (var check = new Npgsql.NpgsqlConnection(database.ConnectionString))
+        {
+            await check.OpenAsync(token);
+            Skip.IfNot(await ScalarAsync<bool>(check, "SELECT current_setting('track_functions') = 'all'", token),
+                "Requires track_functions = all on the measured database (set it server-wide).");
+        }
         var shared = new Npgsql.NpgsqlConnectionStringBuilder(database.ConnectionString) { MaxAutoPrepare = 256, AutoPrepareMinUsages = 3 };
         await using var app = await BuildAtomicHostAsync(shared.ConnectionString, shared.ConnectionString, null, token, firstTurn: true);
         var simple = ExecutableOf("cost-simple", "cost-simple", Sequence("sequence",
@@ -134,8 +142,6 @@ public sealed partial class KernelPublishedExecuteTests
                 clock.Stop();
                 var cpuUsed = container is null ? 0 : await ContainerCpuAsync(container) - cpu;
                 var walBytes = await ScalarAsync<decimal>(target, $"SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), '{wal}')", token);
-                // Function statistics are flushed by each backend when it goes idle; give the pool a moment.
-                await Task.Delay(1500, token);
                 double PerRun(double value) => value / runs;
                 var databaseCpu = container is null ? "" : string.Create(CultureInfo.InvariantCulture, $"; database CPU {PerRun(cpuUsed) / 1000:F3} ms");
                 report.AppendLine(CultureInfo.InvariantCulture,
@@ -146,6 +152,18 @@ public sealed partial class KernelPublishedExecuteTests
                     """);
                 report.AppendLine(CultureInfo.InvariantCulture,
                     $"statements {PerRun(totals[0][0]):F1}, execution {PerRun(totals[0][1]):F3} ms, planning {PerRun(totals[0][2]):F3} ms per workflow");
+                report.AppendLine("top statements by time (calls per workflow, execution and planning ms per workflow):");
+                foreach (var statement in await NamedRowsAsync(statistics, $"""
+                    SELECT left(regexp_replace(query, '\s+', ' ', 'g'), 140), calls::float8, total_exec_time::float8, total_plan_time::float8
+                    FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}')
+                    ORDER BY total_exec_time + total_plan_time DESC LIMIT 15
+                    """))
+                    report.AppendLine(CultureInfo.InvariantCulture,
+                        $"  {PerRun(statement.Values[0]):F2} x, {PerRun(statement.Values[1]):F3} + {PerRun(statement.Values[2]):F3} ms: {statement.Name}");
+                // The statement statistics above are read at once, before the host's idle work adds to them. A backend
+                // reports its function and table counters at most once a second, and pending counters wait for its idle
+                // flush (PGSTAT_IDLE_INTERVAL, 10 s in PostgreSQL 17); wait past it before reading those.
+                await Task.Delay(TimeSpan.FromSeconds(11), token);
                 report.AppendLine("trigger and SQL functions, own time per workflow (ms) and calls per workflow:");
                 foreach (var function in await NamedRowsAsync(target, """
                     SELECT funcname, self_time::float8, calls::float8 FROM pg_stat_user_functions WHERE calls > 0 ORDER BY self_time DESC
@@ -159,14 +177,6 @@ public sealed partial class KernelPublishedExecuteTests
                     if (rows - rowsBefore <= 0 && bytes - bytesBefore <= 0) continue;
                     report.AppendLine(CultureInfo.InvariantCulture, $"  {table}: {PerRun(rows - rowsBefore):F2} rows, {PerRun(bytes - bytesBefore):F0} bytes");
                 }
-                report.AppendLine("top statements by time (calls per workflow, execution and planning ms per workflow):");
-                foreach (var statement in await NamedRowsAsync(statistics, $"""
-                    SELECT left(regexp_replace(query, '\s+', ' ', 'g'), 140), calls::float8, total_exec_time::float8, total_plan_time::float8
-                    FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}')
-                    ORDER BY total_exec_time + total_plan_time DESC LIMIT 15
-                    """))
-                    report.AppendLine(CultureInfo.InvariantCulture,
-                        $"  {PerRun(statement.Values[0]):F2} x, {PerRun(statement.Values[1]):F3} + {PerRun(statement.Values[2]):F3} ms: {statement.Name}");
             }
         }
         finally { http?.Dispose(); await shell.StopAsync(CancellationToken.None); }
