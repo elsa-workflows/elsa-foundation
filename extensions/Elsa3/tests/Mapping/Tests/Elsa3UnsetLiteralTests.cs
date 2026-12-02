@@ -24,7 +24,10 @@ public sealed class Elsa3UnsetLiteralTests
     // A reference that names nothing, then no reference at all.
     [InlineData("""{ "id": "" }""")]
     [InlineData("""{ "id": null }""")]
+    [InlineData("""{ "id": 5 }""")]
     [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("\"subject\"")]
     [InlineData("null")]
     [InlineData(null)]
     public async Task A_literal_with_no_value_converts_as_a_literal_holding_null(string? reference)
@@ -44,17 +47,14 @@ public sealed class Elsa3UnsetLiteralTests
     }
 
     [Theory]
-    // A member Elsa 3 could not run with null, a member whose null is Elsa 4's default, and one with no declared type.
+    // A member Elsa 3 could not run with null, and a member whose null is Elsa 4's default.
     [InlineData("Elsa.ForEach", "items", "Object")]
     [InlineData("Elsa.If", "condition", "Boolean")]
-    [InlineData("Elsa.WriteHttpResponse", "content", null)]
-    public async Task Each_member_follows_its_own_null_rule(string type, string member, string? typeName)
+    public async Task Each_member_follows_its_own_null_rule(string type, string member, string typeName)
     {
         JsonElement Value(bool holdsNull)
         {
-            var value = new System.Text.Json.Nodes.JsonObject();
-            if (typeName is not null)
-                value["typeName"] = typeName;
+            var value = new System.Text.Json.Nodes.JsonObject { ["typeName"] = typeName };
             var expression = new System.Text.Json.Nodes.JsonObject { ["type"] = "Literal" };
             if (holdsNull)
                 expression["value"] = null;
@@ -89,15 +89,35 @@ public sealed class Elsa3UnsetLiteralTests
     }
 
     [Fact]
-    public async Task The_slot_is_recognised_by_the_node_id_too()
+    public async Task Without_a_declared_type_the_member_stays_unbound_as_Elsa_3_read_no_input()
     {
-        var subject = Endpoint(Typed("""{ "type": "Literal" }""", """{ "id": "Workflow1:root:subject:input-2" }"""));
+        JsonElement Typeless(string rest) => JsonDocument.Parse($$"""{ "expression": { "type": "Literal" }{{rest}} }""").RootElement.Clone();
+
+        var unset = await ConvertAsync(Activity("subject", "Elsa.WriteHttpResponse", ("content", Typeless(""", "memoryReference": { "id": "subject:input-1" }"""))));
+        var bare = await ConvertAsync(Activity("subject", "Elsa.WriteHttpResponse", ("content", Typeless(""))));
+        var absent = await ConvertAsync(Activity("subject", "Elsa.WriteHttpResponse"));
+
+        Assert.True(unset.Succeeded, Describe(unset.Diagnostics));
+        Assert.DoesNotContain(unset.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DanglingReference);
+        var expected = JsonSerializer.Serialize(Subject(absent).Inputs, Elsa.Serialization.Core.JsonBaseline.Options);
+        Assert.Equal(expected, JsonSerializer.Serialize(Subject(bare).Inputs, Elsa.Serialization.Core.JsonBaseline.Options));
+        Assert.Equal(expected, JsonSerializer.Serialize(Subject(unset).Inputs, Elsa.Serialization.Core.JsonBaseline.Options));
+    }
+
+    [Theory]
+    // Elsa 3 named the slot after the activity's id; a newer export's node id is the path of ids down to it.
+    [InlineData("subject:input-2")]
+    [InlineData("Workflow1:root:subject:input-2")]
+    public async Task The_slot_is_recognised_by_the_id_and_by_the_node_id(string slot)
+    {
+        var subject = Endpoint(Typed("""{ "type": "Literal" }""", $$"""{ "id": "{{slot}}" }"""));
         subject.NodeId = "Workflow1:root:subject";
 
         var result = await ConvertAsync(subject);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DanglingReference);
+        Assert.Null(Input(Node(result.Value!.State, "Workflow1:root:subject"), "Policy").Value.Value);
     }
 
     [Theory]

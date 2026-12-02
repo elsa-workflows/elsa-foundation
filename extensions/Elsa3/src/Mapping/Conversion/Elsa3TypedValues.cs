@@ -195,18 +195,23 @@ internal static class Elsa3TypedValues
         if (!value.TryGetProperty("memoryReference", out var reference) || reference.ValueKind != JsonValueKind.Object ||
             !reference.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String ||
             id.GetString() is not { } slot || string.IsNullOrWhiteSpace(slot))
-            return reference.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Object;
+            return true;
         return new[] { activity.Id, activity.NodeId }.Any(owner =>
             !string.IsNullOrWhiteSpace(owner) && slot.StartsWith($"{owner}:input-", StringComparison.Ordinal));
     }
 
-    /// <summary>The typed value as a literal holding null, with its declared type and without its memory reference.</summary>
-    public static JsonElement AsNullLiteral(JsonElement value)
+    /// <summary>
+    /// An unset literal (<see cref="IsUnsetLiteral"/>) without its memory reference. With a declared type it becomes a
+    /// literal holding null, which is what Elsa 3 ran. Without one Elsa 3 read no input at all, so the value stays
+    /// value-less and the member converts as an unbound one.
+    /// </summary>
+    public static JsonElement AsUnset(JsonElement value)
     {
         var literal = new JsonObject();
-        if (value.TryGetProperty("typeName", out var typeName))
-            literal["typeName"] = JsonNode.Parse(typeName.GetRawText());
-        literal["expression"] = new JsonObject { ["type"] = Literal, ["value"] = null };
+        var typed = value.TryGetProperty("typeName", out var typeName) && typeName.ValueKind == JsonValueKind.String;
+        if (typed)
+            literal["typeName"] = typeName.GetString();
+        literal["expression"] = typed ? new JsonObject { ["type"] = Literal, ["value"] = null } : new JsonObject { ["type"] = Literal };
         return JsonSerializer.SerializeToElement(literal, JsonBaseline.Options);
     }
 
