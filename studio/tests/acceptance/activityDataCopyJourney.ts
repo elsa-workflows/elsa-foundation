@@ -427,7 +427,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
           await expect(tab.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
           if (viewport.width <= 600) for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
             const collapse = tab.getByRole("button", { name: label, exact: true });
-            if (await collapse.isVisible()) await collapse.click();
+            if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
           }
           const unchanged = (await s.saved(target)).state;
           await consumer.press("ControlOrMeta+v");

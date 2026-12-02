@@ -137,7 +137,8 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     if (page.viewportSize()!.width <= 600) {
       for (const name of ["Collapse inspector panel", "Collapse activities panel"]) {
         const collapse = page.getByRole("button", { name, exact: true });
-        if (await collapse.isVisible()) await collapse.click();
+        // A narrowing layout can collapse the panel itself between the check and the click; then nothing is left to do.
+        if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
       }
     }
   }

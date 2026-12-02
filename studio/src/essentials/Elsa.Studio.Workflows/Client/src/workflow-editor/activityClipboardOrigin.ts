@@ -78,5 +78,5 @@ export function clearActivityCopyOrigins() {
   } catch { /* Storage is unavailable. */ }
 }
 
-// A stable module-level handler, so a repeated module evaluation registers it once.
+// Registered once per evaluation of this module, which Studio evaluates once per page.
 if (typeof window !== "undefined") window.addEventListener(authSessionEndedEvent, clearActivityCopyOrigins);

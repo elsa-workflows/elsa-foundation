@@ -164,9 +164,8 @@ export function WorkflowTemplatesPage(props: Props) {
 }
 
 
-export function WorkflowTemplatesRoute({ api, navigate, weaver }: { api: ElsaStudioModuleApi; navigate(path: string): void; weaver?: Props["weaver"] }) {
+export function WorkflowTemplatesRoute({ api, navigate, weaver, clipboardScope }: { api: ElsaStudioModuleApi; navigate(path: string): void; weaver?: Props["weaver"]; clipboardScope?: Props["clipboardScope"] }) {
   return <WorkflowTemplatesPage key={`${api.backend.baseUrl}:${api.runtime.identity?.tenantId}:${api.runtime.identity?.subject}`} context={api.backend} ai={api.weaver} weaver={weaver} propertyEditors={api.propertyEditors.list()} expressionEditors={api.expressionEditors.list()}
     runInputEditors={api.workflowRunInputEditors?.list() ?? []} testStimulusEditors={api.workflowTestStimulusEditors?.list() ?? []}
-    workflowDesignerPanels={api.workflowDesigner.panels.list()} navigate={navigate}
-    clipboardScope={{ backend: api.backend.baseUrl || "same-origin", subject: api.runtime.identity?.subject?.trim() || "anonymous", tenantId: api.runtime.identity?.tenantId?.trim() || "default" }} />;
+    workflowDesignerPanels={api.workflowDesigner.panels.list()} navigate={navigate} clipboardScope={clipboardScope} />;
 }
