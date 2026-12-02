@@ -367,7 +367,7 @@ internal static class Elsa3FlowchartGraphBuilder
         /// </summary>
         /// <remarks>
         /// Only for a built-in map entry, whose Elsa 3 outcomes are known: a replacement's or alias's outcomes are Elsa 4
-        /// names. And only when the outcomes are all known: an activity whose input names outcomes without a catch-all
+        /// names. An Elsa 4 name a rule renames another Elsa 3 outcome to is skipped for the same reason. And only when the outcomes are all known: an activity whose input names outcomes without a catch-all
         /// (RunJavaScript's possible outcomes) may complete with any name at run time, so the port may have fired.
         /// </remarks>
         private static string? CaseVariantOutcome(Elsa3ResolvedActivity resolved, Elsa3NodePlan node, string port)
@@ -375,7 +375,12 @@ internal static class Elsa3FlowchartGraphBuilder
             if (resolved.Entry is not { } entry || resolved.Outcomes.Dynamic is { UnmatchedOutcome: null } || EmittedOutcomes(node) is not { } emitted)
                 return null;
 
-            return entry.Outcomes.Select(rule => rule.Elsa3Outcome).Concat(emitted)
+            // An emitted name a rule renames another Elsa 3 outcome to (Dispatch Workflow's Done → Completed) is one Elsa 3
+            // never had; only names Elsa 3 completed with are candidates, so the warning never points at an Elsa 4 port.
+            var renamed = entry.Outcomes
+                .SelectMany(rule => rule.Elsa4Outcomes.Where(outcome => !StringComparer.Ordinal.Equals(outcome, rule.Elsa3Outcome)))
+                .ToHashSet(StringComparer.Ordinal);
+            return entry.Outcomes.Select(rule => rule.Elsa3Outcome).Concat(emitted.Where(outcome => !renamed.Contains(outcome)))
                 .FirstOrDefault(outcome => StringComparer.OrdinalIgnoreCase.Equals(outcome, port));
         }
 

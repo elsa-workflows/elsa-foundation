@@ -178,6 +178,34 @@ public sealed class Elsa3FlowchartDiagnosticsTests
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
     }
 
+    [Fact]
+    public async Task A_case_variant_of_an_Elsa_4_rename_is_not_named_as_an_Elsa_3_outcome()
+    {
+        // Elsa 3's If completes with Done, which Elsa 4 splits into True and False: 'true' is no case variant of an
+        // outcome Elsa 3 had, so the existing refusal stands instead of a warning that points at 'True'.
+        var chart = Flowchart("root", Activity("if", "Elsa.If", ("condition", Literal("true", "Boolean"))), Write("next"));
+        chart.Connections = [Connect("if", "true", "next")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+    }
+
+    [Fact]
+    public async Task A_connection_dropped_from_a_terminal_still_counts_as_inbound_for_the_start()
+    {
+        // 'x' is listed first but End leads into it, so Elsa 3 starts at 'first'.
+        var chart = Flowchart("root", Write("x"), Write("first"), Activity("end", "Elsa.End"));
+        chart.Connections = [Connect("first", "Done", "end"), Connect("end", "Done", "x")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("first", StartNodeId(result.Value!.State.RootActivity!));
+    }
+
     private static Elsa3Activity CaseSwitch()
     {
         var flowSwitch = Activity("switch", "Elsa.FlowSwitch");
