@@ -536,14 +536,40 @@ public sealed class InstalledActivityTests
 
     public sealed class NeedsMissingDependency : Activity
     {
+        [ActivityInput(Key = "value")]
+        public string Value { get; set; } = "";
+
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
     }
 
-    // As a registered type whose property types live in an assembly that is not deployed: reading its members fails.
+    // As a registered type whose input's type lives in an assembly that is not deployed: its properties reflect, and reading
+    // an input's type fails, as the runtime fails it.
     private sealed class Unloadable() : System.Reflection.TypeDelegator(typeof(NeedsMissingDependency))
     {
         public override System.Reflection.PropertyInfo[] GetProperties(System.Reflection.BindingFlags bindingAttr) =>
-            throw new FileNotFoundException("Could not load file or assembly 'Missing.Dependency'.");
+            [.. base.GetProperties(bindingAttr).Select(property => new MissingTypeProperty(property))];
+    }
+
+    private sealed class MissingTypeProperty(System.Reflection.PropertyInfo property) : System.Reflection.PropertyInfo
+    {
+        public override Type PropertyType => throw new FileNotFoundException("Could not load file or assembly 'Missing.Dependency'.");
+        public override System.Reflection.PropertyAttributes Attributes => property.Attributes;
+        public override bool CanRead => property.CanRead;
+        public override bool CanWrite => property.CanWrite;
+        public override string Name => property.Name;
+        public override Type? DeclaringType => property.DeclaringType;
+        public override Type? ReflectedType => property.ReflectedType;
+        public override System.Reflection.MethodInfo[] GetAccessors(bool nonPublic) => property.GetAccessors(nonPublic);
+        public override System.Reflection.MethodInfo? GetGetMethod(bool nonPublic) => property.GetGetMethod(nonPublic);
+        public override System.Reflection.MethodInfo? GetSetMethod(bool nonPublic) => property.GetSetMethod(nonPublic);
+        public override System.Reflection.ParameterInfo[] GetIndexParameters() => property.GetIndexParameters();
+        public override object? GetValue(object? obj, System.Reflection.BindingFlags invokeAttr, System.Reflection.Binder? binder, object?[]? index,
+            System.Globalization.CultureInfo? culture) => property.GetValue(obj, invokeAttr, binder, index, culture);
+        public override void SetValue(object? obj, object? value, System.Reflection.BindingFlags invokeAttr, System.Reflection.Binder? binder,
+            object?[]? index, System.Globalization.CultureInfo? culture) => property.SetValue(obj, value, invokeAttr, binder, index, culture);
+        public override object[] GetCustomAttributes(bool inherit) => property.GetCustomAttributes(inherit);
+        public override object[] GetCustomAttributes(Type attributeType, bool inherit) => property.GetCustomAttributes(attributeType, inherit);
+        public override bool IsDefined(Type attributeType, bool inherit) => property.IsDefined(attributeType, inherit);
     }
 
     internal sealed class Registry(params (string Alias, Type Type)[] types) : IWellKnownTypeRegistry

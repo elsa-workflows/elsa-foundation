@@ -151,6 +151,9 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (property.SetMethod is not { IsPublic: true } || FindAttribute(property) is not { } attribute) continue;
+            // Reading the input's type loads it, so a type in an assembly that is not deployed fails here, where the activity
+            // is refused, rather than when a run sets the input.
+            _ = property.PropertyType;
             inputs.TryAdd(attribute.Key ?? property.Name, property);
         }
         return inputs;
