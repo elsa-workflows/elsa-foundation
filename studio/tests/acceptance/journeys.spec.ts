@@ -948,7 +948,11 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await page.getByRole("button", { name: "New workflow", exact: true }).first().click();
   const create = page.getByRole("dialog", { name: "New workflow", exact: true });
   await create.getByRole("textbox", { name: "Display name", exact: true }).fill(name);
-  await create.getByRole("radio", { name: "Sequence", exact: true }).check();
+  const sequence = create.getByRole("radio", { name: "Sequence", exact: true });
+  await expect(sequence).toBeEnabled();
+  await sequence.focus();
+  await sequence.press("Space");
+  await expect(sequence).toBeChecked();
   const created = page.waitForResponse(response => response.request().method() === "POST"
     && new URL(response.url()).pathname.endsWith("/design/workflows/definitions"));
   await create.getByRole("button", { name: "Create", exact: true }).click();
