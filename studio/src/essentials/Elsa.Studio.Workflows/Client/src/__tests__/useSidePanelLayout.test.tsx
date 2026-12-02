@@ -452,7 +452,11 @@ describe("adaptive workflow side-panel layout", () => {
 
   it.each([
     ["a Maximize", () => layout.toggleSidePanelMaximized("palette")],
-    ["a keyboard resize", () => layout.handleSidePanelResizeKeyDown("palette", { key: "ArrowRight", preventDefault() {} } as unknown as React.KeyboardEvent<HTMLDivElement>)]
+    ["a keyboard resize", () => layout.handleSidePanelResizeKeyDown("palette", { key: "ArrowRight", preventDefault() {} } as unknown as React.KeyboardEvent<HTMLDivElement>)],
+    ["a pointer resize", () => {
+      layout.startSidePanelResize("palette", { clientX: 100, preventDefault() {} } as unknown as React.PointerEvent<HTMLDivElement>);
+      window.dispatchEvent(new Event("pointerup"));
+    }]
   ] as const)("collapses a session-opened palette in one click after %s saved it as open", async (_, step) => {
     window.localStorage.setItem(workflowPaletteCollapsedStorageKey, "true");
     renderLayout();
