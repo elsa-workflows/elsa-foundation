@@ -223,15 +223,38 @@ for (const width of [360, 390]) {
   });
 }
 
-for (const [width, height] of [[360, 640], [390, 844], [768, 1024]] as const) {
-  test(`keeps a long list in a box the page shows whole, scrolling on its own, at ${width}×${height}`, async ({ page }) => {
+for (const [width, height, expanded] of [[320, 568, false], [360, 640, false], [390, 844, false], [390, 844, true], [768, 1024, false]] as const) {
+  test(`keeps a long list in a box the page shows whole, scrolling on its own, at ${width}×${height}${expanded ? " with the bottom panel expanded" : ""}`, async ({ page }) => {
     await open(page, "light", width, height);
+    if (expanded) await page.getByRole("button", { name: "Expand bottom panel", exact: true }).click();
     const list = page.locator(".availability-activity-list");
-    await list.scrollIntoViewIfNeeded();
-    expect(await list.evaluate(inView), "The whole list box fits the page's scroll area").toBe(true);
+    await expect.poll(async () => {
+      await list.scrollIntoViewIfNeeded();
+      return list.evaluate(inView);
+    }, { message: "The whole list box fits the page's scroll area" }).toBe(true);
     expect(await list.evaluate(element => element.scrollHeight > element.clientHeight), "The long list scrolls inside its box").toBe(true);
   });
 }
+
+test("keeps the selected row in view beside its details' title and reason on a phone", async ({ page }) => {
+  await open(page, "light", 360, 640);
+  const list = page.locator(".availability-activity-list");
+  await expect.poll(async () => {
+    await list.scrollIntoViewIfNeeded();
+    return list.evaluate(inView);
+  }).toBe(true);
+  const row = page.locator(".availability-activity-row").filter({ hasText: "Fixture activity 020" });
+  // The row sits just under the category header, at the top of the list box; the details open below the list.
+  await row.evaluate(element => {
+    const list = element.closest(".availability-activity-list")!;
+    const header = element.closest(".availability-group")!.querySelector(".availability-group-header")!;
+    list.scrollTop += element.getBoundingClientRect().top - (header.getBoundingClientRect().bottom + 1);
+  });
+  await row.locator(".availability-activity-open").dispatchEvent("click");
+  const details = page.getByRole("complementary", { name: "Fixture activity 020 details", exact: true });
+  await expect.poll(() => details.locator(".availability-details-status").evaluate(inView), { message: "The details' title and reason show" }).toBe(true);
+  expect(await row.evaluate(shownWhole), "The selected row stays in view").toBe(true);
+});
 
 test("leaves the list where it is when focus reaches a stuck category header after details were open", async ({ page }) => {
   await open(page, "light", 1440, 800);

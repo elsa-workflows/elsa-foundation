@@ -63,8 +63,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
 
     // A trigger waits for its stimulus; a stateful activity suspends. Structure, credential and connection inputs are read from
     // the same attributes the CLR scanner reads to build the activity's contract. A type whose members cannot be reflected
-    // (a property type in an assembly that is not deployed) is left out of the toolbox scan, as type registration leaves it out,
-    // and refused at publish and at run.
+    // (a property type in an assembly that is not deployed) is left out of the toolbox scan, and refused at publish and at run.
     private static (InstalledActivityGap? Gap, Exception? Unloadable) Inspect(Type type)
     {
         try { return (ReadGap(type), null); }

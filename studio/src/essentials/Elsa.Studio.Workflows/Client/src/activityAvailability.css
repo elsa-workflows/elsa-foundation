@@ -657,11 +657,11 @@
     flex-direction: column;
   }
 
-  /* Under half the screen, so the whole list box fits the page's scroll area below Studio's top bar, the page header and
-     an open bottom panel on a portrait phone. */
+  /* The page's scroll area less its vertical padding, so the whole list box fits it (--availability-area is measured by the
+     page; 40dvh until it is), and never shorter than a few rows. */
   .availability-activity-list {
     flex: 0 0 auto;
-    max-height: min(40dvh, 480px);
+    max-height: max(8rem, calc(var(--availability-area, 40dvh) - 32px));
   }
 
   .availability-details {

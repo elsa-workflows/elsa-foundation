@@ -94,12 +94,25 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
     list.style.scrollPaddingTop = `${header?.offsetHeight ?? 0}px`;
     row.scrollIntoView?.({ block: "nearest" });
     list.style.scrollPaddingTop = "";
-    // Stacked at narrow width, the details open below the list: bring their title and reason into view, scrolling no further
-    // than that, so the selected row stays in view where the page allows.
+    // Stacked at narrow width, the details open below the list. Put the row at the foot of the list, next to them, then bring
+    // their title and reason into view: the page scrolls as little as it can, and the row stays in view where there is room.
     const details = list.parentElement?.querySelector<HTMLElement>(":scope > .availability-details");
-    if (details && details.getBoundingClientRect().top >= list.getBoundingClientRect().bottom - 1)
+    if (details && details.getBoundingClientRect().top >= list.getBoundingClientRect().bottom - 1) {
+      list.scrollTop += row.getBoundingClientRect().bottom - (list.getBoundingClientRect().top + list.clientTop + list.clientHeight);
       details.querySelector(".availability-details-status")?.scrollIntoView?.({ block: "nearest" });
+    }
   }, [selectedRowId]);
+
+  // At narrow width the page scrolls and the list keeps its own scroll in a box sized to the page's scroll area, which
+  // Studio's top bar, the page header and a bottom panel make shorter than the screen (--availability-area in the CSS).
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => body.style.setProperty("--availability-area", `${body.clientHeight}px`));
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
 
   // Reseed the editable draft whenever the persisted settings change (initial load + after save).
   useEffect(() => {
@@ -202,7 +215,7 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
           </StudioButton>
         </div></>} />
 
-      <div className="availability-body">
+      <div className="availability-body" ref={bodyRef}>
         {errorMessage && (
           <div className="availability-banner availability-banner-error" role="alert">
             <AlertTriangle size={16} aria-hidden="true" />
