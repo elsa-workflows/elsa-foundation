@@ -127,15 +127,17 @@ passes a string through: JSON (including the fallback for unlisted media types),
 `ContentType` is a literal of one of those types. A computed `ContentType` stays refused mainly because of values that worked in Elsa 3:
 if it evaluates to null, Elsa 3 sends no body (`contentType != null && content != null`) while Elsa 4 defaults to
 `text/plain` and sends it; if it is blank, Elsa 3 picks the JSON writer and sends `application/json` while Elsa 4 sends
-`text/plain; charset=utf-8`. (It could also be form or binary, where Elsa 3 faulted.) So String content, literal or
-computed, under a computed `ContentType` stays refused (the converter
-carries literal String content there today; the spec should refuse it). For
+`text/plain; charset=utf-8`. (It could also be form or binary, where Elsa 3 faulted.) So computed String content
+under a computed `ContentType` stays refused; literal String content there is carried today, and the spec should
+refuse it too. For
 `application/x-www-form-urlencoded` and `application/octet-stream` Elsa 3 faults on a string
 (`FormUrlEncodedHttpContentFactory` deserializes the serialized string into a dictionary; `BinaryContentFactory`
 throws `NotSupportedException`), while Elsa 4 sends it; those stay refused. The same gap applies today to literal
 String content under those two types, which the converter carries; the spec should refuse it there too. This differs from item 9, where only some values
 faulted in Elsa 3 and Elsa 4 is accepted with a warning: here every
-String body under these two types faulted, so the node never worked in Elsa 3, and refusing it blocks no working
+String body under these two types, spelled exactly as Elsa 3's factories list them, faulted (Elsa 3 matched media
+types by exact, case-sensitive comparison, so another casing appears to behave as an unlisted type and take the JSON
+fallback; the same holds for the text and XML rows in 2c; not checked by running it), so the node never worked in Elsa 3, and refusing it blocks no working
 workflow while keeping Elsa 4 from sending a request Elsa 3 never sent. The converter
 also drops its refusal of a literal
 empty `Content` with a content type ("is empty String content: Elsa 3 attaches an empty body and content type, while
@@ -251,7 +253,9 @@ from the code, not checked by running the converter; the response-headers path a
 
 - carries a literal or `Object`-syntax static map unchanged (arrays included), as the response-headers path does;
 - carries a script declared `HttpHeaders` or `Object` and lets Elsa 4 convert the result at run time, as it already
-  does for response headers.
+  does for response headers;
+- keeps refusing Liquid and Variable sources until the spec decides them (a Variable input is published through a
+  different path than a script).
 
 An alternative without a runtime change, joining several values with `", "` in the converter, matches the wire for
 most headers but not for `User-Agent` (space-separated) or `Cookie`, and does nothing for scripts. Not recommended.
@@ -274,9 +278,9 @@ The declared Elsa 3 type (`string[]` values) does not match the Elsa 4 member (`
 fits (the lowerer's type check reads `HttpHeaders` as a dictionary of string arrays, which then matches the member),
 and the finding goes away.
 
-Without that change the guidance is: "Declare the script's type as `Object` and return one string per header, for
-example `return { 'X-Acme-Tenant': getTenant() };`." That converts today only if the normalizer also stops refusing
-non-literal header maps for `Object`-declared scripts, so item 3 is the better fix.
+Without that change the guidance for this finding is: "Declare the literal header map's type as `Object`" (the
+lowerer's type check accepts an untyped declaration). Script header maps are item 3's refusal, not this finding.
+Item 3 is the better fix for both.
 
 **Size:** included in item 3.
 
@@ -350,7 +354,9 @@ until the spec decides them. The Object mapping differs when:
 - the body is JSON but served under a non-JSON content type, or with none (Elsa 3 picked its parser by content type
   and gave the text or an `HttpFile`; Elsa 4's conversion parses the body whatever the content type, so it captures
   the parsed value without a fault);
-- the body is empty (Elsa 3 gave `null`; Elsa 4 gives `""`, and the `Json` conversion of `""` faults).
+- the body is empty (Elsa 3 gave `null`; Elsa 4 gives `""`, and the `Json` conversion of `""` faults);
+- no response arrives (transport failure or timeout): Elsa 3 wrote nothing, so the capture kept its earlier value;
+  Elsa 4 completes with a null `ResponseBody`, and what the capture then does was not traced or checked by running it.
 
 **Decided (see Decisions): convert.** The options were to keep the refusal (strict reading), or convert with the `Json` conversion plus a behaviour warning
 ("the response must be JSON; an empty response or a body that is not valid JSON faults the capture in Elsa 4 where
@@ -502,7 +508,7 @@ One spec, **"Send HTTP Request parity"**, with three parts, in this order:
    `Authorization` into the headers and refuse a literal token, and refuse Liquid or Variable sources with the same
    guidance; refuse a content header (such as `Content-Type`) in `RequestHeaders`; refuse a literal header map that also names
    `Authorization` when a script `Authorization` is folded; narrow the authorization warnings. Largest single reduction in findings
-   (20 + 16, and the two authorization warnings except on nodes with a folded script value, where the warning is kept,
+   (most of the 20 + 16, since Liquid and Variable header sources stay refused, and the two authorization warnings except on nodes with a folded script value, where the warning is kept,
    or a literal token, which becomes a refusal).
 2. **Request body** (item 2). Elsa 4 runtime: empty-but-not-null content sends an empty body; expression and whole-variable inputs honour an
    authored `JsonString` conversion, which passes a string value through unchanged. Converter: carry
