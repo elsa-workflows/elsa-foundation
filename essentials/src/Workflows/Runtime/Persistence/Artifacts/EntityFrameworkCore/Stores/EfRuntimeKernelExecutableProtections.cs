@@ -46,8 +46,11 @@ internal static class EfRuntimeKernelExecutableProtections
         var rows = context.KernelExecutableProtections.AsNoTracking().Where(row => row.ScopeKeyHash == scopeHash && row.ReleasedAtUtcTicks == null);
         await foreach (var row in rows.AsAsyncEnumerable().WithCancellation(cancellationToken))
         {
-            var artifactId = Decode(row.ArtifactId);
-            if (!Matches(row, scope) || row.ArtifactIdHash != Hash(artifactId)) throw Invalid();
+            if (!Matches(row, scope)) throw Invalid();
+            string artifactId;
+            try { artifactId = Decode(row.ArtifactId); }
+            catch (FormatException) { throw Invalid(); }
+            if (row.ArtifactIdHash != Hash(artifactId)) throw Invalid();
             roots.Add(artifactId);
         }
         return roots;

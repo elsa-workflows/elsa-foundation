@@ -52,8 +52,10 @@ public sealed partial class EfWorkflowActivationSwitch
     {
         var referenceId = WorkflowActivationReferenceIdentity.Create(activationId);
         var (scopeHash, scopeKey, idHash, encodedId) = (Hash(scope), Encode(scope), Hash(referenceId), Encode(referenceId));
+        var published = nameof(WorkflowExecutableReferenceScope.Published);
         var row = await _context.WorkflowExecutableSourceReferences.AsNoTracking()
-            .Where(x => x.ScopeKeyHash == scopeHash && x.ScopeKey == scopeKey && x.SourceReferenceIdHash == idHash && x.SourceReferenceId == encodedId)
+            .Where(x => x.ScopeKeyHash == scopeHash && x.ScopeKey == scopeKey && x.SourceReferenceIdHash == idHash &&
+                        x.SourceReferenceId == encodedId && x.Scope == published)
             .Select(x => new { x.ArtifactId, x.ArtifactIdHash })
             .SingleOrDefaultAsync(cancellationToken);
         if (row is null) return null;
