@@ -48,6 +48,12 @@ import type { WorkflowEdgeActions } from "../workflow-editor/contexts";
 import { decorateWorkflowCanvasElements } from "../workflow-editor/workflowAccessibility";
 
 import { emptyGraphElements, graphElementDragDataType, type GraphPaletteElement } from "./graphPaletteElements";
+import { choosePalettePlacement, estimatedNodeHeight, type PalettePlacement, type PlacementRect } from "./palettePlacement";
+import { defaultNodeWidth } from "./nodeWidth";
+import { graphMinimapSize, shouldShowGraphMinimap } from "./graphMinimap";
+
+/** React Flow's default margin around a Panel such as the MiniMap. */
+const reactFlowPanelMargin = 15;
 
 type PaletteDragItem = { kind: "activity"; activity: ActivityCatalogItem } | { kind: "element"; element: GraphPaletteElement };
 /** Selection and React Flow's own measurements; a resize sets attributes and so edits the canvas. */
@@ -623,11 +629,69 @@ export function useGraphCanvasInteractions({
     if (!suppressPaletteClickRef.current) placeElement(element);
   };
 
+  // A palette click names no point, so a flowchart picks a free spot clear of every node's badge,
+  // toolbar and outcome labels and of the floating zoom controls and minimap, inside the visible pane
+  // when one exists, and pans to it otherwise.
+  const choosePaletteNodePlacement = (): PalettePlacement | null => {
+    if (mode !== "flowchart" || !reactFlowInstance) return null;
+    const pane = canvasRef.current?.querySelector<HTMLElement>(".react-flow") ?? canvasRef.current;
+    const toFlowRect = (rect: { left: number; top: number; right: number; bottom: number }) => {
+      const start = reactFlowInstance.screenToFlowPosition({ x: rect.left, y: rect.top });
+      const end = reactFlowInstance.screenToFlowPosition({ x: rect.right, y: rect.bottom });
+      return { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y };
+    };
+    const bounds = pane?.getBoundingClientRect();
+    const measuredPane = bounds && bounds.width > 0 && bounds.height > 0 ? bounds : null;
+    const visible = measuredPane ? toFlowRect(measuredPane) : null;
+    const obstacles = Array.from(pane?.querySelectorAll<HTMLElement>(".react-flow__panel") ?? [])
+      .map(panel => panel.getBoundingClientRect())
+      .filter(rect => rect.width > 0 && rect.height > 0)
+      .map(toFlowRect);
+    const rects = nodes.map(node => {
+      const measured = reactFlowInstance.getInternalNode(node.id)?.measured;
+      return {
+        x: node.position.x,
+        y: node.position.y,
+        width: measured?.width ?? node.measured?.width ?? node.width ?? defaultNodeWidth,
+        height: measured?.height ?? node.measured?.height ?? node.height ?? estimatedNodeHeight
+      };
+    });
+    // The designer minimap shows in the bottom-right corner once the graph overflows the pane
+    // (GraphOverflowMiniMap). While it is hidden, a spot whose node would make it show keeps clear of it.
+    const minimap = measuredPane && !pane?.querySelector(".react-flow__minimap")
+      ? toFlowRect({
+        left: measuredPane.right - reactFlowPanelMargin - graphMinimapSize.width,
+        top: measuredPane.bottom - reactFlowPanelMargin - graphMinimapSize.height,
+        right: measuredPane.right - reactFlowPanelMargin,
+        bottom: measuredPane.bottom - reactFlowPanelMargin
+      })
+      : null;
+    const upcoming = minimap && measuredPane ? (node: PlacementRect) => {
+      const graph = [...rects, node].map(rect => ({ position: { x: rect.x, y: rect.y }, width: rect.width, height: rect.height }));
+      return shouldShowGraphMinimap(graph, { width: measuredPane.width, height: measuredPane.height }) ? [minimap] : [];
+    } : undefined;
+    return choosePalettePlacement(rects, { visible, zoom: reactFlowInstance.getZoom(), obstacles, upcoming });
+  };
+
   const onPaletteClick = (activity: ActivityCatalogItem) => {
     if (suppressPaletteClickRef.current) return;
     if (!canAddActivities || activity.available === false || (isOfferedActivity && !isOfferedActivity(activity))) return;
-    const added = placeActivity(activity);
-    if (added) queueCanvasNodeFocus(added.nodeId);
+    const placement = choosePaletteNodePlacement();
+    const added = placeActivity(activity, placement?.position);
+    if (!added) return;
+    if (placement && !placement.visible && reactFlowInstance) {
+      // Pan just far enough to show the new node, keeping the nodes the user was working on in view;
+      // when that is not possible, centre the node itself.
+      const { position, pan } = placement;
+      const instance = reactFlowInstance;
+      window.requestAnimationFrame(() => {
+        const viewport = instance.getViewport();
+        void (pan
+          ? instance.setViewport({ x: viewport.x - pan.x * viewport.zoom, y: viewport.y - pan.y * viewport.zoom, zoom: viewport.zoom })
+          : instance.setCenter(position.x + defaultNodeWidth / 2, position.y + estimatedNodeHeight / 2, { zoom: viewport.zoom }));
+      });
+    }
+    queueCanvasNodeFocus(added.nodeId);
   };
 
   const onCanvasDragOver = (event: React.DragEvent) => {

@@ -27,8 +27,8 @@ export type SidePanelEditorBodyStyle = React.CSSProperties & {
 /**
  * Resolves rendered panel sizes from the available workbench width without changing the saved
  * user preferences. When both panels no longer fit at their minimum widths, the activity palette
- * becomes a rail first. On phones, both become rails until a tool is explicitly opened,
- * retaining room for the canvas without changing saved preferences. Hosts without a
+ * becomes a rail first. At phone width (768px or less) the inspector is a rail until it is
+ * explicitly opened, and the palette too where both no longer fit, without changing saved preferences. Hosts without a
  * palette allocate that width and its resize handle directly to the canvas and inspector.
  */
 export function resolveAdaptiveSidePanelLayout(input: {
@@ -39,6 +39,7 @@ export function resolveAdaptiveSidePanelLayout(input: {
   inspectorCollapsed: boolean;
   maximizedSidePanel: WorkflowSidePanel | null;
   responsiveExpandedSide: WorkflowSidePanel | null;
+  inspectorRequested?: boolean;
   resizePriority?: WorkflowSidePanel | null;
   palettePresent?: boolean;
 }): AdaptiveSidePanelLayout {
@@ -68,7 +69,9 @@ export function useSidePanelLayout(
     layout.paletteCollapsed ? "palette-collapsed" : "",
     layout.inspectorCollapsed ? "inspector-collapsed" : "",
     layout.maximizedSidePanel === "palette" ? "palette-maximized" : "",
-    layout.maximizedSidePanel === "inspector" ? "inspector-maximized" : ""
+    layout.maximizedSidePanel === "inspector" ? "inspector-maximized" : "",
+    layout.phoneWidth ? "phone-layout" : "",
+    layout.inspectorSheet ? "inspector-sheet" : ""
   ].filter(Boolean).join(" ");
   const editorBodyStyle: SidePanelEditorBodyStyle = {
     "--wf-palette-width": `${layout.paletteWidth}px`,

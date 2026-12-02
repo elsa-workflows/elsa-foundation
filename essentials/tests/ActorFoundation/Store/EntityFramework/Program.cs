@@ -108,6 +108,10 @@ switch (args)
     case ["postgres", var connection, "root-admission"]:
         await new EfProvider("postgres", connection, []).CheckRootAdmissionAsync();
         return 0;
+    case ["sqlite", "commit-texts", .. var options]:
+        return await CommitTextChecks.RunAsync(new EfProvider("sqlite", null, options), options);
+    case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "commit-texts", .. var options]:
+        return await CommitTextChecks.RunAsync(new EfProvider(engine, connection, options), options);
     case ["sqlite", .. var rest]:
         return await Cli.RunAsync(new EfProvider("sqlite", null, rest), rest.Where(a => !flags.Contains(a)).ToArray());
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, .. var rest]:
@@ -342,10 +346,13 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             interceptor => Store(race.CreateAdmin(interceptor), FenceInBatch), (EfStore)race.Store);
     }
 
-    public async Task<ProvidedStore> CreateAsync(int partitions, StoreSetup setup)
+    public Task<ProvidedStore> CreateAsync(int partitions, StoreSetup setup) => CreateAsync(partitions, setup, []);
+
+    // The worker store also gets the extra interceptors.
+    internal async Task<ProvidedStore> CreateAsync(int partitions, StoreSetup setup, IInterceptor[] extra)
     {
         var counter = setup.Counting ? new Counting(Pg) : null;
-        IInterceptor[] interceptors = counter is null ? [] : [counter, counter.Transactions];
+        IInterceptor[] interceptors = [.. counter is null ? [] : new IInterceptor[] { counter, counter.Transactions }, .. extra];
         string worker, outside, admin;
         string? file = null;
         var database = "kconf_" + Guid.NewGuid().ToString("N")[..12];

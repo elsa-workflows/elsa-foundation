@@ -22,7 +22,7 @@ internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDiale
         var columns = backlogColumns ? """, "Backlog" = COALESCE(f.backlog, "Partitions"."Backlog")""" : "";
         var held = unfenced ? "1 = 1" : """ "Partitions"."Epoch" = f.epoch AND "Partitions"."Position" = f.pos """;
         c.Statement($"""
-            WITH f({valuesColumns}) AS (VALUES {Values(rows, backlogColumns)})
+            WITH f({valuesColumns}) AS (VALUES {Values(c, rows, backlogColumns)})
             UPDATE "Partitions" SET "Position" = f.np{columns} FROM f WHERE "Partitions"."Id" = f.id AND ({held})
             RETURNING {Now} AS "Value"
             """, Expect.Fence, rows.Count);

@@ -93,7 +93,7 @@ describe("adaptive workflow side-panel layout", () => {
     expect(layout.paletteWidth + layout.inspectorWidth + 10 + 360).toBeLessThanOrEqual(1204);
   });
 
-  it("collapses the palette to a rail when both minimum panels no longer fit and lets the user temporarily expand either side", async () => {
+  it("starts a 700px tablet on the canvas and sheets an opened inspector without rewriting saved preferences", async () => {
     window.localStorage.setItem(workflowPaletteWidthStorageKey, "460");
     window.localStorage.setItem(workflowInspectorWidthStorageKey, "560");
     renderLayout();
@@ -101,11 +101,9 @@ describe("adaptive workflow side-panel layout", () => {
 
     flushSync(() => resize?.(700));
     await vi.waitFor(() => expect(container.firstElementChild?.className).toContain("palette-collapsed"));
+    expect(classes()).toEqual(expect.arrayContaining(["phone-layout", "palette-collapsed", "inspector-collapsed"]));
     expect(layout.paletteWidth).toBe(42);
-    expect(layout.inspectorWidth).toBe(378);
-    expect(layout.editorBodyStyle["--wf-palette-width"]).toBe("42px");
-    expect(layout.editorBodyStyle["--wf-inspector-width"]).toBe("378px");
-    expect(layout.paletteWidth + layout.inspectorWidth + 20 + 260).toBeLessThanOrEqual(700);
+    expect(layout.inspectorWidth).toBe(42);
 
     flushSync(() => layout.toggleSidePanelCollapsed("palette"));
     expect(container.firstElementChild?.className).toContain("inspector-collapsed");
@@ -114,16 +112,15 @@ describe("adaptive workflow side-panel layout", () => {
     expect(layout.inspectorWidth).toBe(42);
 
     flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
-    expect(container.firstElementChild?.className).toContain("palette-collapsed");
-    expect(container.firstElementChild?.className).not.toContain("inspector-collapsed");
-    expect(layout.paletteWidth + layout.inspectorWidth + 20 + 260).toBeLessThanOrEqual(700);
+    expect(layout.inspectorSheet).toBe(true);
+    expect(classes()).toEqual(expect.arrayContaining(["phone-layout", "inspector-sheet"]));
     expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("false");
     expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
 
-    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
-    expect(container.firstElementChild?.className).not.toContain("palette-collapsed");
-    expect(container.firstElementChild?.className).toContain("inspector-collapsed");
-    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("true");
+    flushSync(() => layout.showCanvas());
+    expect(layout.inspectorSheet).toBe(false);
+    expect(classes()).toContain("inspector-collapsed");
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
     expect(window.localStorage.getItem(workflowPaletteWidthStorageKey)).toBe("460");
     expect(window.localStorage.getItem(workflowInspectorWidthStorageKey)).toBe("560");
   });
@@ -258,6 +255,140 @@ describe("adaptive workflow side-panel layout", () => {
     expect(layout.inspectorExpanded).toBe(true);
   });
 
+  it.each([true, false])("gives a phone inspector the whole workbench as a sheet and returns to the canvas (palette present: %s)", async palettePresent => {
+    renderLayout(palettePresent);
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(360));
+    expect(classes()).toContain("phone-layout");
+    expect(classes()).not.toContain("inspector-sheet");
+
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect(layout.inspectorSheet).toBe(true);
+    expect(classes()).toEqual(expect.arrayContaining(["phone-layout", "inspector-sheet"]));
+
+    flushSync(() => layout.toggleSidePanelMaximized("inspector"));
+    expect(classes()).toContain("inspector-maximized");
+    expect(classes()).not.toContain("inspector-sheet");
+    flushSync(() => layout.toggleSidePanelMaximized("inspector"));
+    expect(classes()).toContain("inspector-sheet");
+
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect(layout.inspectorSheet).toBe(false);
+    expect(classes()).not.toContain("inspector-sheet");
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
+
+    flushSync(() => resize?.(1280));
+    expect(classes()).not.toContain("phone-layout");
+    expect(classes()).not.toContain("inspector-sheet");
+  });
+
+  it("gives a 768px tablet inspector the whole workbench as a sheet so the canvas is not a 260px sliver", async () => {
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(768));
+    expect(classes()).toContain("phone-layout");
+    expect(classes()).not.toContain("inspector-sheet");
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect(layout.inspectorSheet).toBe(true);
+    expect(classes()).toEqual(expect.arrayContaining(["phone-layout", "inspector-sheet"]));
+    flushSync(() => layout.showCanvas());
+    expect(layout.inspectorSheet).toBe(false);
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
+
+    flushSync(() => resize?.(769));
+    expect(classes()).not.toContain("phone-layout");
+    expect(layout.phoneWidth).toBe(false);
+    expect(layout.inspectorExpanded).toBe(true);
+    expect(layout.inspectorSheet).toBe(false);
+  });
+
+  it("collapses a maximized phone inspector to the canvas without saving it as collapsed", async () => {
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(360));
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    flushSync(() => layout.toggleSidePanelMaximized("inspector"));
+    expect(layout.maximizedSidePanel).toBe("inspector");
+
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect(layout.maximizedSidePanel).toBeNull();
+    expect(layout.inspectorExpanded).toBe(false);
+    expect(layout.inspectorSheet).toBe(false);
+    expect(classes()).toContain("inspector-collapsed");
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
+  });
+
+  it("makes the palette a rail beside a phone-opened inspector saved as collapsed, without rewriting either preference", async () => {
+    window.localStorage.setItem(workflowInspectorCollapsedStorageKey, "true");
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(700));
+    expect(layout.paletteExpanded).toBe(true);
+    expect(layout.inspectorExpanded).toBe(false);
+
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect(layout.inspectorExpanded).toBe(true);
+    expect(layout.paletteCollapsed).toBe(true);
+    expect([layout.paletteWidth, layout.inspectorWidth]).toEqual([42, 320]);
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteExpanded).toBe(true);
+    expect(layout.inspectorExpanded).toBe(false);
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteCollapsed).toBe(true);
+    expect(layout.inspectorExpanded).toBe(true);
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("false");
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("true");
+  });
+
+  it("gives the opened inspector back its place when a 700px workbench widens to 768px and narrows again", async () => {
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(700));
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, false]);
+
+    flushSync(() => resize?.(768));
+    expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual([true, true]);
+    flushSync(() => resize?.(700));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+    expect([layout.paletteWidth, layout.inspectorWidth]).toEqual([42, 320]);
+  });
+
+  it.each([
+    ["an opened Test Run panel", (current: Layout) => current.setInspectorCollapsed(false)],
+    ["a maximized and restored inspector", (current: Layout) => current.toggleSidePanelMaximized("inspector")]
+  ] as const)("starts a phone on the canvas after %s on a wider workbench", async (_, step) => {
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(1280));
+    flushSync(() => step(layout));
+    if (layout.maximizedSidePanel) flushSync(() => layout.toggleSidePanelMaximized("inspector"));
+    expect(layout.maximizedSidePanel).toBeNull();
+    expect(layout.inspectorExpanded).toBe(true);
+
+    flushSync(() => resize?.(360));
+    expect(layout.inspectorExpanded).toBe(false);
+    expect(layout.inspectorSheet).toBe(false);
+  });
+
+  it.each([false, true])("keeps a phone-opened 768px inspector open while the palette is toggled beside it (palette saved collapsed: %s)", async paletteSavedCollapsed => {
+    window.localStorage.setItem(workflowPaletteCollapsedStorageKey, String(paletteSavedCollapsed));
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(768));
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect(layout.inspectorExpanded).toBe(true);
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteExpanded).toBe(paletteSavedCollapsed);
+    expect(layout.inspectorExpanded).toBe(true);
+    expect([layout.paletteWidth, layout.inspectorWidth]).toEqual(paletteSavedCollapsed ? [207, 281] : [42, 320]);
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
+  });
+
   it("keeps canvas priority without a palette and restores an explicitly opened inspector", async () => {
     renderLayout(false);
     await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
@@ -275,14 +406,56 @@ describe("adaptive workflow side-panel layout", () => {
     expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
   });
 
-  it("retains an explicitly saved single inspector on phones", async () => {
+  it("starts phones on the canvas even with a saved single inspector, and keeps that preference", async () => {
     window.localStorage.setItem(workflowPaletteCollapsedStorageKey, "true");
     renderLayout();
     await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
     flushSync(() => resize?.(364));
     expect(layout.paletteCollapsed).toBe(true);
-    expect(layout.inspectorExpanded).toBe(true);
+    expect(layout.inspectorExpanded).toBe(false);
+    expect(classes()).not.toContain("inspector-sheet");
     expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
+    flushSync(() => resize?.(1280));
+    expect(layout.inspectorExpanded).toBe(true);
+  });
+
+  it.each([
+    ["a saved collapsed palette", true, { [workflowPaletteCollapsedStorageKey]: "true" }],
+    ["no palette and a saved collapsed palette", false, { [workflowPaletteCollapsedStorageKey]: "true" }],
+    ["a saved collapsed inspector", true, { [workflowInspectorCollapsedStorageKey]: "true" }]
+  ] as const)("opens and leaves the phone inspector sheet with %s without rewriting saved preferences", async (_, palettePresent, saved) => {
+    for (const [key, value] of Object.entries(saved)) window.localStorage.setItem(key, value);
+    const before = { ...window.localStorage };
+    renderLayout(palettePresent);
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(360));
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect(layout.inspectorSheet).toBe(true);
+    flushSync(() => layout.showCanvas());
+    expect(layout.inspectorExpanded).toBe(false);
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    expect(layout.inspectorExpanded).toBe(false);
+    for (const key of [workflowPaletteCollapsedStorageKey, workflowInspectorCollapsedStorageKey]) {
+      expect(window.localStorage.getItem(key) ?? "false").toBe(before[key] ?? "false");
+    }
+  });
+
+  it("leaves a maximized phone inspector for the canvas and restores the desktop panels", async () => {
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(360));
+    flushSync(() => layout.toggleSidePanelCollapsed("inspector"));
+    flushSync(() => layout.toggleSidePanelMaximized("inspector"));
+    expect(layout.maximizedSidePanel).toBe("inspector");
+    flushSync(() => layout.showCanvas());
+    expect(layout.maximizedSidePanel).toBeNull();
+    expect(layout.inspectorExpanded).toBe(false);
+    expect(window.localStorage.getItem(workflowInspectorCollapsedStorageKey)).toBe("false");
+    flushSync(() => resize?.(1280));
+    expect(classes()).not.toContain("inspector-collapsed");
+    expect(layout.inspectorExpanded).toBe(true);
   });
 
   it("preserves the compact inspector minimum by reducing canvas reserve only when needed", () => {
@@ -293,7 +466,8 @@ describe("adaptive workflow side-panel layout", () => {
       paletteCollapsed: false,
       inspectorCollapsed: false,
       maximizedSidePanel: null,
-      responsiveExpandedSide: "inspector"
+      responsiveExpandedSide: "inspector",
+      inspectorRequested: true
     });
 
     const compact = resolve(500);
@@ -314,6 +488,10 @@ describe("adaptive workflow side-panel layout", () => {
     expect(tooNarrow.inspectorMinimumWidth).toBeLessThanOrEqual(tooNarrow.inspectorWidth);
   });
 });
+
+function classes() {
+  return layout.editorBodyClassName.split(" ");
+}
 
 function renderLayout(palettePresent = true) {
   flushSync(() => root.render(<LayoutHarness palettePresent={palettePresent} />));

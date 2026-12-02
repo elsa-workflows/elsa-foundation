@@ -2262,7 +2262,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
               <Play size={14} aria-hidden="true" /> Playback
             </StudioButton>
           ) : null}
-          <StudioButton size="sm" aria-label="Refresh execution" title="Refresh execution" onClick={refreshWorkspace}><RefreshCw size={14} aria-hidden="true" /> Refresh</StudioButton>
+          <StudioButton size="sm" aria-label="Refresh execution" title="Refresh execution" onClick={refreshWorkspace}><RefreshCw size={14} aria-hidden="true" /> <span className="wf-detail-header__optional-label">Refresh</span></StudioButton>
           {currentData && selectedDefinitionCanBeReviewed && selectedDefinitionId ? <StudioButton size="sm"
             onClick={() => openDefinitionDesigner(selectedDefinitionId)}><WorkflowIcon size={14} aria-hidden="true" /> Open definition</StudioButton> : null}
           {currentData && instanceAction ? <OverflowMenu ariaLabel="More run actions" items={[{

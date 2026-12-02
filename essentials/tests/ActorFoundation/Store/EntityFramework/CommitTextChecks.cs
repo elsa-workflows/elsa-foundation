@@ -1,0 +1,129 @@
+using System.Data.Common;
+using System.Text.RegularExpressions;
+using Kernel.Durable;
+using Kernel.EntityFramework;
+using Kernel.Runtime;
+using Kernel.Sim;
+using Kernel.Store.Conformance;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace Kernel.Ef.Conformance;
+
+/// <summary>
+/// The owned commit's statement texts over a fixed workload. An engine that compiles a statement per distinct text (SQL
+/// Server) pays for every new text, so the text of a commit must depend only on the batch's shape, never on its values.
+/// The workload runs ten-activity workflows one after another on one partition, so every commit after the first of a
+/// run has the same shape; then it marks one new message in each of four partitions of an owned set, so each of those
+/// commits fences four partitions (lock, multi-row fence, the marks' bound and their epochs per partition). It prints
+/// how many owned commit commands ran, how many distinct texts they had and how many of those ran once.
+/// <c>--max-distinct N</c> fails the check when there are more than N distinct texts.
+/// </summary>
+internal static class CommitTextChecks
+{
+    // Every owned commit command opens with the marker; EF's own commands (the EF commit path, polls, loads) do not.
+    private static readonly Regex Owned = new(Regex.Escape(Kernel.EntityFramework.OwnedCommand.Marker.Trim()), RegexOptions.CultureInvariant);
+
+    public static async Task<int> RunAsync(EfProvider provider, string[] options)
+    {
+        var runs = 40;
+        int? maximum = null;
+        for (var i = 0; i < options.Length - 1; i++)
+        {
+            if (options[i] == "--runs") runs = int.Parse(options[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+            if (options[i] == "--max-distinct") maximum = int.Parse(options[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+        }
+        var texts = new Texts();
+        await using var provided = await provider.CreateAsync(8, new StoreSetup(), [texts]);
+        var store = provided.Store;
+        var owner = new Worker("owner", 0, store, new WorkflowInstance(Stress.Models()),
+            new WorkerOptions { Lease = TimeSpan.FromHours(1), Partitions = 8 });
+        await new DurableHost([owner]).ActivateAsync(owner.Partition);
+        await owner.PollAsync();
+        texts.Reset();
+        var n = 0;
+        foreach (var mode in new[] { Sequence.Durable, Sequence.Balanced })
+            for (var run = 0; run < runs; run++)
+            {
+                owner.Post(new Message($"m{++n}", InstanceRef.In(0, $"{mode}{n}"), Kinds.Start, Start: Sequence.Spec(10, mode)), fresh: true);
+                await Cost.Drain(owner, poll: false);
+            }
+        // An owned set of four partitions: each commit marks one new message in each of them.
+        var efStore = (Kernel.EntityFramework.EfStore)store;
+        var set = await efStore.TakeAsync([1, 2, 3, 4], "text-set", TimeSpan.FromHours(1));
+        var marked = 0;
+        for (var round = 0; round < runs; round++)
+        {
+            var keys = new List<InboxKey>();
+            foreach (var fence in set.Taken)
+            {
+                var message = new Message($"set-{round}-{fence.Partition}", InstanceRef.In(fence.Partition, $"set{round}"), "ping");
+                await store.AddAsync(message);
+                keys.Add(message.InboxKey);
+            }
+            var landed = await store.CommitAsync(CommitBatch.Owned(set.Taken, TimeSpan.FromHours(1), false, [], keys, []));
+            if (landed.Landed) marked++;
+        }
+        if (marked != runs)
+        {
+            Console.WriteLine($"FAIL {runs - marked} of {runs} owned-set commits did not land");
+            return 1;
+        }
+        // A node that holds every partition fences all of them on an empty flush or a heartbeat: 1,024 rows. The fence, the
+        // lock and the marks over them must stay within every engine's parameter limit.
+        await using (var wide = await provider.CreateAsync(1024, new StoreSetup(), []))
+        {
+            var all = (Kernel.EntityFramework.EfStore)wide.Store;
+            var everything = await all.TakeAsync([.. Enumerable.Range(0, 1024)], "text-wide", TimeSpan.FromHours(1));
+            var mark = new Message("wide-mark", InstanceRef.In(1023, "wide"), "ping");
+            await wide.Store.AddAsync(mark);
+            var empty = await wide.Store.CommitAsync(CommitBatch.Owned(everything.Taken, TimeSpan.FromHours(1), false, [], [], []));
+            var marking = await wide.Store.CommitAsync(CommitBatch.Owned(everything.Taken, TimeSpan.FromHours(1), false, [], [mark.InboxKey], []));
+            var fenced = await all.FenceAsync([.. everything.Taken.Select(f => new FenceRow(f.Partition, f.Epoch, f.Position, f.Position))]);
+            if (everything.Taken.Count != 1024 || !empty.Landed || !marking.Landed || fenced is null)
+            {
+                Console.WriteLine($"FAIL a fence over all 1,024 partitions: taken {everything.Taken.Count}, empty {empty.Landed}, marking {marking.Landed}, fence {fenced is not null}");
+                return 1;
+            }
+            Console.WriteLine("ok a commit and a fence over all 1,024 partitions land");
+        }
+        var counted = texts.Read();
+        var distinct = counted.Count;
+        var once = counted.Count(pair => pair.Value == 1);
+        Console.WriteLine($"{provider.Name}: {runs} durable and {runs} balanced ten-activity runs, {runs} marks over four partitions: {counted.Values.Sum()} owned commit commands, " +
+            $"{distinct} distinct texts, {once} of them used once");
+        if (maximum is { } most && distinct > most)
+        {
+            Console.WriteLine($"FAIL more than {most} distinct owned commit texts");
+            return 1;
+        }
+        return 0;
+    }
+
+    private sealed class Texts : DbCommandInterceptor
+    {
+        private readonly Dictionary<string, int> _seen = new(StringComparer.Ordinal);
+
+        public void Reset() { lock (_seen) _seen.Clear(); }
+        public Dictionary<string, int> Read() { lock (_seen) return new(_seen, StringComparer.Ordinal); }
+
+        private void Count(DbCommand command)
+        {
+            if (!Owned.IsMatch(command.CommandText)) return;
+            lock (_seen) _seen[command.CommandText] = _seen.GetValueOrDefault(command.CommandText) + 1;
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Count(command);
+            return ValueTask.FromResult(result);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Count(command);
+            return ValueTask.FromResult(result);
+        }
+    }
+}
