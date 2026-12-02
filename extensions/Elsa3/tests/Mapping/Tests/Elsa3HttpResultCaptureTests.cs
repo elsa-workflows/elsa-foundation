@@ -1,0 +1,205 @@
+using System.Text.Json;
+using Elsa3.Mapping.Conversion;
+using Elsa3.Mapping.Tests.Support;
+using Elsa3.Models;
+using Xunit;
+using static Elsa3.Mapping.Tests.Elsa3BuiltInConversionTests;
+
+namespace Elsa3.Mapping.Tests;
+
+/// <summary>
+/// #6418: an Elsa 3 Send HTTP Request's <c>Result</c> was the live HTTP response object, which was never persisted and
+/// which Elsa 4 has no output for. A capture nothing uses is dropped, as it changed nothing; every use of the variable
+/// it was captured into is refused where it is used.
+/// </summary>
+public sealed class Elsa3HttpResultCaptureTests
+{
+    private const string Url = "https://api.acme.example/orders";
+
+    private static readonly Elsa3Variable Response = new() { Id = "acme-response", Name = "AcmeResponse", TypeName = "Object" };
+
+    [Theory]
+    [InlineData("Elsa.SendHttpRequest")]
+    [InlineData("Elsa.FlowSendHttpRequest")]
+    public async Task A_capture_nothing_uses_is_dropped(string type)
+    {
+        var result = await ConvertAsync(Sequence("root", Call(type), Write("'done'")), Response);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        var call = Node(result.Value!.State, "call");
+        Assert.DoesNotContain(call.Outputs, output => output.ReferenceKey.Equals("Result", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain("acme-response", JsonSerializer.Serialize(call.Outputs), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_capture_beside_the_outputs_Elsa_4_has_keeps_those()
+    {
+        var status = new Elsa3Variable { Id = "acme-status", Name = "AcmeStatus", TypeName = "Int32" };
+        var call = Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri")),
+            ("result", Captured(Response.Id)), ("statusCode", Captured(status.Id, "Int32")));
+
+        var result = await ConvertAsync(Sequence("root", call, Write("getAcmeStatus()")), Response, status);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var output = Assert.Single(Node(result.Value!.State, "call").Outputs);
+        Assert.Equal("StatusCode", output.ReferenceKey);
+    }
+
+    [Fact]
+    public async Task A_capture_into_a_memory_slot_that_is_no_variable_is_dropped()
+    {
+        var call = Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri")), ("result", Captured("acme-slot")));
+
+        var result = await ConvertAsync(Sequence("root", call));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+    }
+
+    [Theory]
+    [InlineData("JavaScript", "getAcmeResponse()")]
+    [InlineData("JavaScript", "getAcmeResponse().StatusCode")]
+    [InlineData("JavaScript", "`Response: ${getAcmeResponse()}`")]
+    [InlineData("JavaScript", "getVariable('AcmeResponse')")]
+    [InlineData("Liquid", "{{ Variables.AcmeResponse }}")]
+    [InlineData("Liquid", "{{ Variables.AcmeResponse.StatusCode }}")]
+    public async Task An_expression_that_uses_the_variable_is_refused_where_it_is_used(string language, string read)
+    {
+        var reader = Activity("node", "Elsa.WriteLine", ("text", Expression(language, read)));
+
+        var result = await ConvertAsync(Sequence("root", Call(), reader), Response);
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Equal("node", error.Metadata["ActivityNodeId"]);
+        Assert.Contains("variable 'AcmeResponse', which Send HTTP Request 'call' captured its Result into", error.Message);
+        Assert.Contains("capture StatusCode, ParsedContent or ResponseHeaders into variables of their own", error.Guidance);
+    }
+
+    [Fact]
+    public async Task A_use_before_the_request_is_refused_too()
+    {
+        var result = await ConvertAsync(Sequence("root", Write("getAcmeResponse()"), Call()), Response);
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Equal("node", error.Metadata["ActivityNodeId"]);
+    }
+
+    [Fact]
+    public async Task A_run_javascript_body_that_uses_the_variable_is_refused()
+    {
+        var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal("return getAcmeResponse().StatusCode;")));
+
+        var result = await ConvertAsync(Sequence("root", Call(), script), Response);
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Equal("node", error.Metadata["ActivityNodeId"]);
+    }
+
+    [Fact]
+    public async Task A_script_that_writes_the_variable_is_refused_too()
+    {
+        var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal("setAcmeResponse(null);")));
+
+        var result = await ConvertAsync(Sequence("root", Call(), script), Response);
+
+        Assert.False(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "node");
+    }
+
+    [Fact]
+    public async Task A_direct_binding_of_the_variable_is_refused()
+    {
+        var publish = Activity("node", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured(Response.Id)));
+
+        var result = await ConvertAsync(Sequence("root", Call(), publish), Response);
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Equal("node", error.Metadata["ActivityNodeId"]);
+        Assert.Contains("variable 'AcmeResponse'", error.Message);
+    }
+
+    [Fact]
+    public async Task A_variable_expression_of_the_variable_is_refused()
+    {
+        var payload = JsonSerializer.SerializeToElement(new
+        {
+            typeName = "Object",
+            expression = new { type = "Variable", value = new { id = Response.Id, name = Response.Name, typeName = "Object" } }
+        });
+        var publish = Activity("node", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", payload));
+
+        var result = await ConvertAsync(Sequence("root", Call(), publish), Response);
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Equal("node", error.Metadata["ActivityNodeId"]);
+    }
+
+    [Fact]
+    public async Task A_direct_binding_of_a_memory_slot_that_is_no_variable_is_refused()
+    {
+        var call = Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri")), ("result", Captured("acme-slot")));
+        var publish = Activity("node", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("acme-slot")));
+
+        var result = await ConvertAsync(Sequence("root", call, publish));
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Contains("memory slot 'acme-slot'", error.Message);
+    }
+
+    [Fact]
+    public async Task A_computed_read_is_refused_and_names_the_variable()
+    {
+        var name = new Elsa3Variable { Id = "name", Name = "Name", TypeName = "String" };
+
+        var result = await ConvertAsync(Sequence("root", Call(), Write("getVariable(getName())")), Response, name);
+
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Contains("by a computed name, and 'AcmeResponse' is captured from a Send HTTP Request's Result", error.Message);
+    }
+
+    [Fact]
+    public async Task A_computed_read_without_a_Result_capture_still_converts()
+    {
+        var name = new Elsa3Variable { Id = "name", Name = "Name", TypeName = "String" };
+        var call = Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri")));
+
+        var result = await ConvertAsync(Sequence("root", call, Write("getVariable(getName())")), Response, name);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+    }
+
+    [Fact]
+    public async Task A_capture_into_a_container_variable_stays_refused_at_the_capture()
+    {
+        var container = Sequence("scope", Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri")), ("result", Captured("local"))));
+        container.AdditionalProperties["variables"] = JsonSerializer.SerializeToElement(new[] { new { id = "local", name = "local", typeName = "Object" } });
+
+        var result = await ConvertAsync(Sequence("root", container));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Equal("call", error.Metadata["ActivityNodeId"]);
+        Assert.Contains("Read StatusCode, ResponseBody or ResponseHeaders", error.Guidance);
+    }
+
+    [Fact]
+    public async Task Two_requests_capturing_into_one_variable_nothing_uses_are_both_dropped()
+    {
+        var second = Activity("second", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri")), ("result", Captured(Response.Id)));
+
+        var result = await ConvertAsync(Sequence("root", Call(), second), Response);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+    }
+
+    private static Elsa3Activity Call(string type = "Elsa.FlowSendHttpRequest") =>
+        Activity("call", type, ("url", Literal(Url, "Uri")), ("result", Captured(Response.Id)));
+
+    private static Elsa3Activity Write(string script) =>
+        Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", script)));
+
+    private static Task<Elsa3MigrationResult<Elsa3ConvertedDefinition>> ConvertAsync(
+        Elsa3Activity root, params Elsa3Variable[] variables) =>
+        ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root, variables: variables));
+}

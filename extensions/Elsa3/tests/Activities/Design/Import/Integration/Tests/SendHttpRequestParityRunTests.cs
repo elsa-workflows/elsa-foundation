@@ -184,6 +184,28 @@ public sealed class SendHttpRequestParityRunTests
         Assert.False(run.Workflow?.Status == WorkflowExecutionStatus.Completed && run.Incidents.Count == 0 && run.Activities.All(a => a.Fault is null), run.Describe());
     }
 
+    // #6418: Elsa 3's Result was the live response object, never persisted; a capture nothing uses is dropped.
+    [Fact]
+    public async Task A_Result_capture_nothing_uses_publishes_and_the_request_runs()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var fetch = Call(receiver.Url + "/order", id: "fetch");
+        fetch["result"] = new JsonObject { ["typeName"] = "HttpResponseMessage", ["memoryReference"] = new JsonObject { ["id"] = "AcmeHttpResponse" } };
+        fetch["parsedContent"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "AcmeOrderResponse" } };
+        var echo = Call(receiver.Url + "/plain", "POST", id: "echo");
+        echo["contentType"] = Literal("text/plain");
+        echo["content"] = Script("String", "return String(getVariable('AcmeOrderResponse').orderId);");
+        var definition = Definition(Sequence(fetch, echo));
+        definition["variables"] = new JsonArray(
+            new JsonObject { ["id"] = "AcmeHttpResponse", ["name"] = "AcmeHttpResponse", ["typeName"] = "Object" },
+            new JsonObject { ["id"] = "AcmeOrderResponse", ["name"] = "AcmeOrderResponse", ["typeName"] = "Object" });
+
+        Completed(await host.RunAsync(await ImportPublish(host, definition)));
+
+        Assert.Equal("42", receiver.Requests.Single(request => request.Path == "/plain").Body);
+    }
+
     private static async Task<PublishedWorkflow> ImportPublish(Elsa3ImportHost host, JsonNode definition)
     {
         var handle = await host.UploadCollectionJsonAsync(new JsonArray(definition).ToJsonString());

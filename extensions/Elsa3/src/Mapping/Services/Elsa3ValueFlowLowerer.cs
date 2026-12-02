@@ -115,6 +115,25 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     .ToHashSet(StringComparer.OrdinalIgnoreCase)
             };
         }
+        // #6418: a dropped capture's slot holds nothing in Elsa 4, so every use of it is refused below. A container
+        // variable's uses resolve through the container's scope, and several declarations of one id are ambiguous: there
+        // the capture itself stays refused.
+        var dropped = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var capture in plan?.DroppedCaptures ?? [])
+        {
+            if (containerVariables.Contains(capture.MemoryId) || variablesById.GetValueOrDefault(capture.MemoryId) is { Length: > 1 })
+                diagnostics.Add(capture.Refusal);
+            else
+                dropped.TryAdd(capture.MemoryId, capture.NodeId);
+        }
+        if (dropped.Count > 0)
+        {
+            accessors = accessors with
+            {
+                DroppedCaptures = dropped,
+                DroppedVariableNames = dropped.Keys.Where(variablesById.ContainsKey).Select(id => variablesById[id][0].Name).Order(StringComparer.Ordinal).ToArray()
+            };
+        }
         var cyclicMemoryIds = FindCycleMemoryIds(inventory, variablesById, outputsByMemory, diagnostics, input);
         var hasScriptWrites = properties.Any(property => TryReadVariableExpression(property.Value, out _)) &&
             properties.Where(property => isScriptBody?.Invoke(property.Activity, property.PropertyName) == true)
@@ -188,6 +207,17 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             }
 
             if (!RewriteLiteral(input, ref property, diagnostics, activityTypeKeyOf?.Invoke(property.Activity))) continue;
+
+            if (isVariableExpression &&
+                variableDeclaration.ValueKind == JsonValueKind.Object &&
+                variableDeclaration.TryGetProperty("id", out var droppedId) && droppedId.ValueKind == JsonValueKind.String &&
+                accessors.DroppedCaptures.TryGetValue(droppedId.GetString()!, out var droppedBy))
+            {
+                var issue = Elsa3DroppedCaptureReads.Use(DroppedSubject(droppedId.GetString()!, variablesById), droppedBy);
+                diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance,
+                    $"{property.JsonPath}.expression.value.id", droppedId.GetString()));
+                continue;
+            }
 
             if (isVariableExpression &&
                 variableDeclaration.ValueKind == JsonValueKind.Object &&
@@ -265,6 +295,14 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
 
             if (cyclicMemoryIds.Contains(property.MemoryReferenceId))
                 continue;
+
+            if (accessors.DroppedCaptures.TryGetValue(property.MemoryReferenceId, out var capturedBy))
+            {
+                var issue = Elsa3DroppedCaptureReads.Use(DroppedSubject(property.MemoryReferenceId, variablesById), capturedBy);
+                diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance,
+                    $"{property.JsonPath}.memoryReference", property.MemoryReferenceId));
+                continue;
+            }
 
             // A memory slot a synthesized workflow variable stands in for is read through that variable (plan D-13).
             var variableMatches = variablesById.GetValueOrDefault(
@@ -762,6 +800,12 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance, $"{property.JsonPath}.expression.value"));
             return;
         }
+        if (rewrite.HasComputedVariableRead && accessors.DroppedVariableNames.Count > 0)
+        {
+            var issue = Elsa3DroppedCaptureReads.ComputedRead(accessors.DroppedVariableNames);
+            diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance, $"{property.JsonPath}.expression.value"));
+            return;
+        }
 
         if (rewrite.HasComputedVariableRead)
         {
@@ -1014,6 +1058,12 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         if (rewrite.HasComputedVariableRead && accessors.WrappedVariableNames.Count > 0)
         {
             var issue = Elsa3WrappedResultReads.ComputedRead(accessors.WrappedVariableNames);
+            diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance, $"{property.JsonPath}.expression.value"));
+            return;
+        }
+        if (rewrite.HasComputedVariableRead && accessors.DroppedVariableNames.Count > 0)
+        {
+            var issue = Elsa3DroppedCaptureReads.ComputedRead(accessors.DroppedVariableNames);
             diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance, $"{property.JsonPath}.expression.value"));
             return;
         }
@@ -1488,6 +1538,10 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             new VariableExpressionParameterBinding(pass.ScopeNodeId!, loopVariable), loopVariable, Elsa3ScriptValueKinds.Classify(null));
     }
 
+    /// <summary>How a refusal names the slot of a dropped capture: its workflow variable, or the bare memory slot.</summary>
+    private static string DroppedSubject(string memoryId, IReadOnlyDictionary<string, Elsa3Variable[]> variablesById) =>
+        variablesById.GetValueOrDefault(memoryId) is [var variable] ? $"variable '{variable.Name}'" : $"memory slot '{memoryId}'";
+
     /// <summary>A read of a variable the workflow declares, by name or id.</summary>
     private static Elsa3ExpressionParameterResolution ResolveDeclaredVariable(
         Elsa3WorkflowDefinition definition,
@@ -1542,6 +1596,9 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 $"JavaScript reads workflow variable '{matches[0].Name}', but an enclosing container or loop also declares '{matches[0].Name}', which Elsa 4 would read instead (nearest scope first).",
                 "Rename one of the two variables in the Elsa 3 workflow before import."));
         }
+
+        if (matches.Length == 1 && accessors.DroppedCaptures.TryGetValue(matches[0].Id, out var droppedBy))
+            return Elsa3ExpressionParameterResolution.Failure(Elsa3DroppedCaptureReads.Use($"variable '{matches[0].Name}'", droppedBy));
 
         if (matches.Length == 1 && accessors.WrappedResults.TryGetValue(matches[0].Id, out var capturing))
         {
@@ -2332,6 +2389,15 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         /// the capturing node's id. Their reads are rewritten to the Elsa 4 value they stood for.
         /// </summary>
         public IReadOnlyDictionary<string, string> WrappedResults { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Memory slots whose capture of a lost output was dropped (#6418): slot id to the capturing node's id. Elsa 4
+        /// writes nothing into them, so every use is refused.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> DroppedCaptures { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>The names of the workflow variables in <see cref="DroppedCaptures"/>, as declared.</summary>
+        public IReadOnlyList<string> DroppedVariableNames { get; init; } = [];
 
         /// <summary>The names of the variables in <see cref="WrappedResults"/>, as declared.</summary>
         public IReadOnlyList<string> WrappedVariableNames { get; init; } = [];

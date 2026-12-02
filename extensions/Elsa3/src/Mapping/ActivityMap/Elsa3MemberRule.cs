@@ -51,6 +51,13 @@ public sealed record Elsa3MemberRule(
     public string? LostGuidance { get; init; }
 
     /// <summary>
+    /// For a lost output whose Elsa 3 value never outlived a burst of execution (Send HTTP Request's <c>Result</c>): a
+    /// capture that nothing reads has no effect, so it is dropped, and value-flow lowering refuses every use of the
+    /// variable it was captured into (#6418).
+    /// </summary>
+    public bool DropWhenUnread { get; init; }
+
+    /// <summary>
     /// For a carried output: Elsa 3's value wrapped the Elsa 4 output in more members (ExecuteWorkflow's
     /// <c>ExecuteWorkflowResult</c>), so value-flow lowering rewrites every read of the captured variable to the Elsa 4
     /// value it stood for (spec 1245 FR-010).

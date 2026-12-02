@@ -849,15 +849,25 @@ internal sealed partial class Elsa3ActivityNormalizer(
             return;
         }
 
-        context.Error(OutputNotRepresentable,
-            rule.LostMessage is { } message ? string.Format(System.Globalization.CultureInfo.InvariantCulture, message, propertyName)
+        var lostMessage = rule.LostMessage is { } message ? string.Format(System.Globalization.CultureInfo.InvariantCulture, message, propertyName)
             : rule.Projection is null
                 ? $"Output '{propertyName}' is captured, but Elsa 4 activity '{context.Node.Resolved!.ActivityTypeKey}' has no such output."
-                : $"Output '{propertyName}' is captured; in Elsa 4 it is part of output '{rule.Projection.Split('.')[0]}' ({rule.Projection}), which a binding cannot project yet.",
-            rule.LostGuidance ?? (rule.Projection is null
-                ? "Remove the capture, or rebuild the value from the outputs Elsa 4 provides."
-                : $"Capture '{rule.Projection.Split('.')[0]}' and read {rule.Projection} from it in the consuming expression."),
-            propertyName);
+                : $"Output '{propertyName}' is captured; in Elsa 4 it is part of output '{rule.Projection.Split('.')[0]}' ({rule.Projection}), which a binding cannot project yet.";
+        var lostGuidance = rule.LostGuidance ?? (rule.Projection is null
+            ? "Remove the capture, or rebuild the value from the outputs Elsa 4 provides."
+            : $"Capture '{rule.Projection.Split('.')[0]}' and read {rule.Projection} from it in the consuming expression.");
+
+        // #6418: the value never outlived a burst of execution, so a capture nothing reads is dropped. Value-flow lowering
+        // sees every use of the slot and refuses each, or this capture where it cannot.
+        if (rule.DropWhenUnread)
+        {
+            context.Plan.DroppedCaptures.Add(new Elsa3DroppedCapture(
+                value.GetProperty("memoryReference").GetProperty("id").GetString()!, Elsa3ConversionDiagnostics.NodeId(context.Activity),
+                Elsa3ConversionDiagnostics.Error(context.Plan, context.Node, OutputNotRepresentable, lostMessage, lostGuidance, propertyName)));
+            return;
+        }
+
+        context.Error(OutputNotRepresentable, lostMessage, lostGuidance, propertyName);
     }
 
     internal static void CheckRemoved(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)

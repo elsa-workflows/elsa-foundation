@@ -282,6 +282,11 @@ actually differs.
   before converting.
 - **FR-017** (converter): the `Result` refusal's guidance reads: read `StatusCode`, `ResponseBody` or `ResponseHeaders`
   instead of the response object; remove the `Result` capture before converting.
+  - *Amended by #6418:* a `Result` capture that nothing uses is dropped instead of refused. Elsa 3's value was the live
+    response object, which was never persisted, so such a capture has no effect. Every use of the variable or memory
+    slot it was captured into (a direct binding, a JavaScript or Liquid read or write, a computed variable read) is
+    refused where it is used, with guidance to capture `StatusCode`, `ParsedContent` or `ResponseHeaders` into
+    variables of their own. A capture into a container variable keeps the refusal above, at the capture.
 - **FR-018** (converter): `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is raised only for a `SendHttpRequest` (non-flow) node in
   a Flowchart that has an outgoing connection from its `Done` port.
 
