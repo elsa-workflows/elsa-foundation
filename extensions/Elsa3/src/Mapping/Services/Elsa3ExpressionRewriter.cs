@@ -1755,8 +1755,11 @@ public sealed class Elsa3ExpressionRewriter(
                 // A template literal is text the .NET-usage analysis does not take for the GUID parseGuid returns.
                 var text = created.Arguments[0];
                 AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid,
+                [
                     new SourceEdit(call.Start, text.Start, $"`${{{JavaScriptBuiltInFunctions.ParseGuid}("),
-                    new SourceEdit(text.End, call.End, $")}}`{suffix}"));
+                    new SourceEdit(text.End, call.End, $")}}`{suffix}"),
+                    .. GuidTextArgument(text),
+                ]);
                 Visit(text);
                 return true;
             }
@@ -1782,7 +1785,8 @@ public sealed class Elsa3ExpressionRewriter(
                 return true;
             }
 
-            AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid, new SourceEdit(call.Callee.Start, call.Callee.End, JavaScriptBuiltInFunctions.ParseGuid));
+            AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid,
+                [new SourceEdit(call.Callee.Start, call.Callee.End, JavaScriptBuiltInFunctions.ParseGuid), .. GuidTextArgument(call.Arguments[0])]);
             VisitArguments(call);
             return true;
         }
@@ -1807,6 +1811,16 @@ public sealed class Elsa3ExpressionRewriter(
             };
         }
 
+        /// <summary>
+        /// Jint turned any argument of <c>Guid.Parse</c> into text first (an object through its <c>toString</c>), while
+        /// <c>parseGuid</c> takes only text or a number. An argument that is not literal text is wrapped in a template
+        /// literal, which converts it the same way.
+        /// </summary>
+        private static SourceEdit[] GuidTextArgument(Node text) =>
+            text is Literal { Value: string } or TemplateLiteral
+                ? []
+                : [new SourceEdit(text.Start, text.Start, "`${"), new SourceEdit(text.End, text.End, "}`")];
+
         private bool IsGuidParse(CallExpression call) =>
             IsGuidMemberCall(call, "Parse", 1) && call.Arguments[0] is not (SpreadElement or SequenceExpression);
 
@@ -1817,13 +1831,13 @@ public sealed class Elsa3ExpressionRewriter(
             !IsDeclared("Guid");
 
         private void ConvertGuidCall(CallExpression call, string builtIn, string replacement) =>
-            AddGuidEdits(builtIn, new SourceEdit(call.Start, call.End, replacement));
+            AddGuidEdits(builtIn, [new SourceEdit(call.Start, call.End, replacement)]);
 
         /// <summary>
         /// A converted Guid use. A script that declares the built-in's name itself is ambiguous; either way the edits also
         /// go to <see cref="GuidAnalysisEdits"/>.
         /// </summary>
-        private void AddGuidEdits(string builtIn, params SourceEdit[] edits)
+        private void AddGuidEdits(string builtIn, SourceEdit[] edits)
         {
             GuidAnalysisEdits.AddRange(edits);
             if (IsDeclared(builtIn))

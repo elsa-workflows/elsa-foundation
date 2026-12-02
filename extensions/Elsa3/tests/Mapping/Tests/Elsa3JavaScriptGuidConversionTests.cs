@@ -33,6 +33,8 @@ public sealed class Elsa3JavaScriptGuidConversionTests
     [InlineData("var id = Guid.NewGuid().ToString('N'); id.length", "var id = newGuidString().replaceAll('-', '')")]
     [InlineData("(function () { var g = Guid.NewGuid().toString(); return g.toUpperCase(); })()", "var g = newGuidString()")]
     [InlineData("Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF')", "parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF')")]
+    [InlineData("'x' + Guid.Parse(getVariable('Id'))", "'x' + parseGuid(`${variables.Id}`)")]
+    [InlineData("Guid.Parse(getVariable('Id')).ToString('N')", "`${parseGuid(`${variables.Id}`)}`.replaceAll('-', '')")]
     [InlineData("'x' + Guid.parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF')", "'x' + parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF')")]
     [InlineData("Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF').ToString()", "`${parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF')}`")]
     [InlineData("Guid.parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF').toString('N')", "`${parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF')}`.replaceAll('-', '')")]
@@ -57,6 +59,10 @@ public sealed class Elsa3JavaScriptGuidConversionTests
             (await EvaluateAsync("Guid.Parse('{6F9619FF-8B86-D011-B42D-00CF4FC964FF}')")).GetString());
         Assert.Equal("6f9619ff8b86d011b42d00cf4fc964ff",
             (await EvaluateAsync("Guid.Parse('{6F9619FF-8B86-D011-B42D-00CF4FC964FF}').ToString('N')")).GetString());
+        Assert.Equal("x6f9619ff-8b86-d011-b42d-00cf4fc964ff",
+            (await EvaluateAsync("'x' + Guid.Parse({ toString: function () { return '6F9619FF-8B86-D011-B42D-00CF4FC964FF'; } })")).GetString());
+        Assert.Equal("6f9619ff8b86d011b42d00cf4fc964ff",
+            (await EvaluateAsync("Guid.Parse(['6F9619FF-8B86-D011-B42D-00CF4FC964FF']).ToString('N')")).GetString());
         Assert.Equal("6F9619FF-8B86-D011-B42D-00CF4FC964FF",
             (await EvaluateAsync("(function () { var g = Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF').toString(); return g.toUpperCase(); })()")).GetString());
     }
@@ -180,7 +186,8 @@ public sealed class Elsa3JavaScriptGuidConversionTests
     private static Task<Elsa3MigrationResult<Elsa3ConvertedDefinition>> ConvertAsync(string expression) =>
         ConversionServices.ConvertAsync(
             RealActivityCatalog.Create(),
-            ConversionServices.Definition(Sequence("root", Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", expression))))));
+            ConversionServices.Definition(Sequence("root", Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", expression)))),
+                variables: [new Elsa3Variable { Id = "v", Name = "Id", TypeName = "String" }]));
 
     private static async Task<JsonElement> EvaluateAsync(string expression)
     {
