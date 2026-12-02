@@ -16,15 +16,20 @@ public sealed partial class EfStore
     /// <summary>
     /// A header's Type and Labels as the list stores and the readers compare them: its Model and Labels values (the last of a
     /// repeated name, as jsonb keeps), with NUL and backslash escaped as <see cref="EncodeListFilter"/> does, for a jsonb cast.
-    /// A header without Model gives no Type, which the list's NOT NULL refuses.
+    /// A header that is not a JSON object with both is refused, as the list's NOT NULL columns refused the projector's nulls.
     /// </summary>
-    internal static (string? Type, string? Labels) RootListFilter(string header)
+    internal static (string Type, string Labels) RootListFilter(string header)
     {
-        using var document = JsonDocument.Parse(header, new JsonDocumentOptions { MaxDepth = int.MaxValue });
-        var root = document.RootElement;
-        return root.ValueKind != JsonValueKind.Object ? (null, null)
-            : (root.TryGetProperty("Model", out var model) ? EncodeListFilter(model.GetRawText()) : null,
-                root.TryGetProperty("Labels", out var labels) ? EncodeListFilter(labels.GetRawText()) : null);
+        try
+        {
+            using var document = JsonDocument.Parse(header, new JsonDocumentOptions { MaxDepth = int.MaxValue });
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("Model", out var model) &&
+                root.TryGetProperty("Labels", out var labels))
+                return (EncodeListFilter(model.GetRawText()), EncodeListFilter(labels.GetRawText()));
+        }
+        catch (JsonException error) { throw new StoreFormatException("A root header is not valid JSON.", error); }
+        throw new StoreFormatException("A root header has no Model or Labels for the actor list.");
     }
 
     /// <summary>
@@ -50,7 +55,7 @@ public sealed partial class EfStore
         var newPark = string.Concat(park.Select(column => $", excluded.{column.Name}"));
         return $"""
             WITH source AS MATERIALIZED (
-                SELECT i."Id", i."FoundationTenant" AS "Tenant", i."FoundationReference" AS "Reference", i."Status",
+                SELECT i."Id", i."Partition", i."FoundationTenant" AS "Tenant", i."FoundationReference" AS "Reference", i."Status",
                     i."FoundationTerminalAt" AS "EndedAt", i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationHeader" AS "Header",
                     i."Revision", i."Retired", w."vType"::jsonb AS "Type", w."vLabels"::jsonb AS "Labels"{parkValues}
                 FROM {actors} JOIN "Instances" i ON i."Id" = w."vId"
@@ -61,8 +66,8 @@ public sealed partial class EfStore
             ), listed AS (
                 INSERT INTO "FoundationActorList" AS l ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels"{parkColumns})
                 SELECT s."Tenant", s."Reference", s."Status", s."EndedAt", s."TerminalRevision", s."Header",
-                    COALESCE(s."Type", current."Type"), COALESCE(s."Labels", current."Labels"){parkSource}
-                FROM source s LEFT JOIN "FoundationActorList" current ON current."Tenant" = s."Tenant" AND current."Reference" = s."Reference"
+                    COALESCE(s."Type", stored."Type"), COALESCE(s."Labels", stored."Labels"){parkSource}
+                FROM source s LEFT JOIN "FoundationActorList" stored ON stored."Tenant" = s."Tenant" AND stored."Reference" = s."Reference"
                 WHERE NOT s."Retired"
                 ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Status" = excluded."Status", "EndedAt" = excluded."EndedAt",
                     "TerminalRevision" = excluded."TerminalRevision", "Header" = excluded."Header", "Type" = excluded."Type",
@@ -74,7 +79,7 @@ public sealed partial class EfStore
             SELECT s."Tenant", s."Reference", s."Revision", CASE WHEN s."TerminalRevision" = s."Revision" THEN s."EndedAt"
                 ELSE floor(extract(epoch from clock_timestamp()) * 1000)::bigint END
             FROM source s JOIN "FoundationRootBirths" b ON b."Tenant" = s."Tenant" AND b."Reference" = s."Reference"
-                AND b."Actor" = s."Id" AND b."Creation" = 1
+                AND b."Actor" = s."Id" AND b."Partition" = s."Partition" AND b."Creation" = 1
             WHERE NOT s."Retired" AND s."Revision" > 0
             ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Revision" = excluded."Revision", "UpdatedAt" = excluded."UpdatedAt"
             WHERE h."Revision" < excluded."Revision"
@@ -88,7 +93,7 @@ public sealed partial class EfStore
     internal static async Task WriteRootListAsync(KernelDb db, string actor, string? header, CancellationToken token)
     {
         if (!WritesRootList(db)) return;
-        var (type, labels) = header is null ? (null, null) : RootListFilter(header);
+        var (type, labels) = header is null ? ((string?)null, (string?)null) : RootListFilter(header);
         var rows = JsonSerializer.Serialize(new object?[] { new object?[] { actor, type, labels } });
         await db.Database.ExecuteSqlRawAsync(RootListRows(db, """
             (SELECT j.value ->> 0 AS "vId", j.value ->> 1 AS "vType", j.value ->> 2 AS "vLabels" FROM json_array_elements({0}::json) AS j(value)) w

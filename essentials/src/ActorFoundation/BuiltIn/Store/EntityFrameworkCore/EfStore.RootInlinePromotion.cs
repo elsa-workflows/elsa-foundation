@@ -411,14 +411,14 @@ public sealed partial class EfStore
                     AND (NOT {ended || Park is not null} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {Stage.Actor}))
                     AND (SELECT "SourceReady" FROM source)
                 """, origin.Bind), token);
-            if (!(updated == 1 && (Output is null || await Output.BindCheckpointAsync(db, token)) &&
+            if (updated != 1) return false;
+            // The bound root's list and history rows, before the terminal output and Park bindings that read them.
+            await WriteRootListAsync(db, Stage.Actor, First.Header, token);
+            return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
                 (First.ChildEffects is null || await First.ChildEffects.BindAsync(db, Stage.Tenant, token)) &&
                 (Park is null || await BindParkAsync(db, origin, Park, now, token)) &&
-                (Job is null || await VerifyInlineJobAsync(db, Job, now, token))))
-                return false;
-            // The bound root's list and history rows, once its checkpoint and Park are in place.
-            await WriteRootListAsync(db, Stage.Actor, First.Header, token);
-            return await ReadInlineClockAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&
+                (Job is null || await VerifyInlineJobAsync(db, Job, now, token)) &&
+                await ReadInlineClockAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&
                 !(LeaseRemaining?.Invoke() <= TimeSpan.Zero);
         }
 

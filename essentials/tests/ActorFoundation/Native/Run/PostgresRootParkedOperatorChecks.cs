@@ -493,7 +493,7 @@ internal static class PostgresRootParkedOperatorChecks
                             await set.ClearingAsync(root) == new Set.ClearingRow(null, null) &&
                             (await set.InputsAsync(root)).SequenceEqual(beforeInputs) &&
                             (await set.Cold.ReadJournalOfAsync(0, parked.Actor.Id, 0, stop)).SequenceEqual(beforeJournal),
-                            "a missing Park projection rolls back the clearing, input settlement and journal");
+                            "a refused Park projection rolls back the clearing, input settlement and journal");
                     }
                     finally
                     {

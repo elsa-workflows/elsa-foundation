@@ -113,7 +113,7 @@ internal static class PostgresRootComposedInstallChecks
             """, stop);
         await EfStore.WriteRootListAsync(db, "0/parked", null, stop);
         Check(await cold.ReadRootActorAsync(tenant.Tenant, "ref-parked", stop) is ({ ParkAt: > 0, ParkFault: "parked on purpose", TerminalRevision: null }, > 0),
-            "the Park metadata trigger projects a Park made after the reinstall");
+            "the Park metadata projection carries a Park made after the reinstall");
         Check((await cold.ReadRootWorkflowHistoryAsync(tenant.Tenant, Model, Definition, null, null, null, null, null, 10, stop)).Items is [{ Reference: "ref-parked" }],
             "workflow history records the parked root through the reinstalled projector");
 
