@@ -130,14 +130,17 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   }, text);
   expect((await value()).parameters.data2).toEqual({ kind: "WorkflowRequest", memberKey: "suffix", path: null });
   const suffixAfter = await s.stored(created);
-  await expect(expanded.locator(".cm-content")).toBeFocused(); await content().press("ControlOrMeta+z");
+  await expect(expanded.locator(".cm-content")).toBeFocused();
+  // Moving the caret, as an author does, records it in history, so Redo restores it inside the insertion (before Liquid's " }}").
+  await content().press("ArrowLeft"); await content().press("ArrowRight"); await content().press("ControlOrMeta+z");
   await expect.poll(() => s.stored(created)).toEqual(suffixBefore);
   await expect(content()).toHaveText((suffixBefore!.value as Definition).source);
   await content().press(mac ? "Meta+Shift+z" : "Control+y");
   await expect.poll(() => s.stored(created)).toEqual(suffixAfter); await expect(content()).toHaveText(text);
-  // #6386: Redo restores the caret inside the insertion (before Liquid's " }}") and still reveals the insertion's end.
+  // #6386: Redo restores the caret inside the insertion and still reveals the insertion's end. At narrow widths the line
+  // overflows the expanded editor, so there the check depends on the scroll.
   await expect.poll(() => lineEnd(expanded.locator(".cm-content")), { message: "The end of the redone insertion is visible in the expanded editor" })
-    .toMatchObject({ endVisible: true });
+    .toMatchObject(page.viewportSize()!.width < 768 ? { overflows: true, endVisible: true } : { endVisible: true });
   await capture(page, info, "expression-expanded");
   await expanded.getByRole("button", { name: "Close Text editor", exact: true }).click();
   await expect(expanded).toHaveCount(0); await expect(page.getByRole("button", { name: "Open expanded Text editor", exact: true })).toBeFocused();
