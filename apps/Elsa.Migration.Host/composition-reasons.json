@@ -27,6 +27,7 @@
   "ActivitiesRuntime": "JTest suites: the activity runtime every activity executes on",
   "ActivitiesPrimitives": "JTest suites: WriteLine, PublishEvent and the Event trigger (events suite)",
   "ActivitiesControlFlow": "JTest suites: If, Switch, For, ForEach, While and the parallel loops",
+  "ActivitiesScheduling": "built-in Elsa 3 map targets: Delay, and the Timer and Cron start triggers (#6308)",
   "ActivitiesSequence": "JTest suites: Sequence roots",
   "ActivitiesFlowchart": "JTest suites: Flowchart roots and their decision, fork, join and switch nodes",
   "ActivitiesGraphRuntime": "JTest suites: the graph runtime the roots execute on, with Complete and the step intrinsics converted SetVariable, SetOutput, SetName and Correlate become",
