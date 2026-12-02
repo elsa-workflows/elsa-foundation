@@ -317,7 +317,7 @@ public sealed class Elsa3ExpressionRewriter(
         // sloppy script Elsa 3 parsed, so it gets the same .NET usage, and the same components, as one without that syntax.
         // That last parse always succeeds: it is the parse RewriteJavaScript already made of the Elsa 3 source, or of the
         // converted source Elsa 4 runs.
-        var analyzed = rewritten.Succeeded ? rewritten.Definition!.Source : source;
+        var analyzed = rewritten.Succeeded ? rewritten.Definition!.Source : ApplyEdits(source, analyzer.GuidAnalysisEdits);
         var context = new JavaScriptDotNetUsageContext(analyzer.KnownDotNetValues);
         var analysis = dotNetUsage.Analyze(analyzed, scriptBody: mode == Elsa3JavaScriptMode.Script, context);
         if (analysis is null && mode != Elsa3JavaScriptMode.Script)
@@ -1694,7 +1694,8 @@ public sealed class Elsa3ExpressionRewriter(
             name switch
             {
                 "DateTime" or "DateTimeOffset" => TimeGuidance,
-                "Guid" or "Random" => UniqueValueGuidance,
+                "Guid" => GuidGuidance,
+                "Random" => UniqueValueGuidance,
                 _ => "Supply the value as a pinned input or compute it in an activity before import.",
             });
 
@@ -1703,6 +1704,163 @@ public sealed class Elsa3ExpressionRewriter(
 
         private const string UniqueValueGuidance =
             "Elsa 4 expressions have no .NET types. Use newGuid() for a GUID, or Math.random() for a random number, in the Elsa 3 workflow before import.";
+
+        private const string GuidGuidance =
+            "Elsa 4 expressions have no .NET types. In the Elsa 3 workflow, take a GUID's text where it is created: " +
+            "Guid.NewGuid().ToString() or newGuidString() for the 36-character text, Guid.NewGuid().ToString('N') for its 32 hex digits, " +
+            "Guid.Parse(text).ToString() or `${parseGuid(text)}` for a parsed GUID's text (parseGuid(text) itself gave a Guid in Elsa 3). " +
+            "Never keep the Guid itself as a value, and build another form from the text (for example '{' + newGuidString() + '}'), before import.";
+
+        /// <summary>
+        /// Elsa 3 registered <c>System.Guid</c> as a type, and Jint resolved its members in PascalCase and camelCase (#6311).
+        /// <c>Guid.NewGuid()</c> and <c>Guid.Parse(text)</c> gave a live .NET Guid. Its text, the 36-character "D" form,
+        /// is what Elsa 4's <c>newGuidString()</c> and <c>parseGuid(text)</c> give. <c>ToString()</c> with no format, "D"
+        /// or "" was that text, and "N" was that text without its hyphens; .NET reads the format letter in either case. The
+        /// Guid itself converts only where Elsa 3 turned it into text at once (<see cref="IsGuidTextPosition"/>). Elsewhere
+        /// a later use such as <c>g.toString('N')</c> on a <c>var</c> or a parameter, which Jint also ran on the .NET
+        /// Guid, would give different text, so it is refused. Any other format, and any other <c>Guid</c> member, is refused.
+        /// </summary>
+        private bool TryConvertGuidCall(CallExpression call)
+        {
+            if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "ToString" or "toString" }, Object: CallExpression created } &&
+                (IsGuidMemberCall(created, "NewGuid", 0) || IsGuidParse(created)))
+            {
+                bool? hyphens = call.Arguments.Count switch
+                {
+                    0 => true,
+                    1 when call.Arguments[0] is Literal { Value: "" or "D" or "d" } => true,
+                    1 when call.Arguments[0] is Literal { Value: "N" or "n" } => false,
+                    _ => null,
+                };
+                if (hyphens is null)
+                {
+                    RefusedGlobalNames.Add("Guid");
+                    Issues.Add(new Elsa3ExpressionRewriteIssue(
+                        Elsa3ImportDiagnosticCodes.ForbiddenCapability,
+                        "JavaScript formats a .NET Guid from 'Guid' in a way the Elsa 4 JavaScript engine does not provide: only ToString() " +
+                        "with no argument, or with the literal format \"D\", \"N\" (in either case) or \"\", converts.",
+                        GuidGuidance));
+                    VisitArguments(created);
+                    VisitArguments(call);
+                    return true;
+                }
+
+                var suffix = hyphens.Value ? string.Empty : ".replaceAll('-', '')";
+                if (created.Arguments.Count == 0)
+                {
+                    ConvertGuidCall(call, JavaScriptBuiltInFunctions.NewGuidString, $"{JavaScriptBuiltInFunctions.NewGuidString}(){suffix}");
+                    return true;
+                }
+
+                // A template literal is text the .NET-usage analysis does not take for the GUID parseGuid returns.
+                var text = created.Arguments[0];
+                AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid,
+                [
+                    new SourceEdit(call.Start, text.Start, $"`${{{JavaScriptBuiltInFunctions.ParseGuid}("),
+                    new SourceEdit(text.End, call.End, $")}}`{suffix}"),
+                ]);
+                WrapGuidTextArgument(text);
+                return true;
+            }
+
+            if (!IsGuidMemberCall(call, "NewGuid", 0) && !IsGuidParse(call))
+                return false;
+
+            if (!IsGuidTextPosition(call))
+            {
+                RefusedGlobalNames.Add("Guid");
+                Issues.Add(new Elsa3ExpressionRewriteIssue(
+                    Elsa3ImportDiagnosticCodes.ForbiddenCapability,
+                    "JavaScript keeps a .NET Guid from 'Guid' as a value instead of turning it into text at once. Elsa 4 has only the " +
+                    "GUID's text, and a later use of the value, such as toString('N'), would not give the text Elsa 3 gave.",
+                    GuidGuidance));
+                VisitArguments(call);
+                return true;
+            }
+
+            if (call.Arguments.Count == 0)
+            {
+                ConvertGuidCall(call, JavaScriptBuiltInFunctions.NewGuid, $"{JavaScriptBuiltInFunctions.NewGuid}()");
+                return true;
+            }
+
+            AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid, [new SourceEdit(call.Callee.Start, call.Callee.End, JavaScriptBuiltInFunctions.ParseGuid)]);
+            WrapGuidTextArgument(call.Arguments[0]);
+            return true;
+        }
+
+        /// <summary>
+        /// Where Elsa 3 turned the Guid into its text at once: an operand of <c>+</c>, the value of <c>+=</c>, a template
+        /// literal's expression (not of a tagged template), or the result (a top-level expression statement or
+        /// return), which leaves the script as JSON text.
+        /// </summary>
+        private bool IsGuidTextPosition(CallExpression call)
+        {
+            var parent = _syntaxParents.Count >= 2 ? _syntaxParents[^2] : null;
+            return parent switch
+            {
+                BinaryExpression { Operator: Operator.Addition } => true,
+                AssignmentExpression { Operator: Operator.AdditionAssignment } assignment => ReferenceEquals(assignment.Right, call),
+                // A tagged template hands its values to the tag function as they are.
+                TemplateLiteral => _syntaxParents.Count < 3 || _syntaxParents[^3] is not TaggedTemplateExpression,
+                // Arrow functions are not in _functions, so the enclosing nodes themselves are checked.
+                ExpressionStatement or ReturnStatement => !_syntaxParents.Any(enclosing => enclosing is IFunction or ClassBody or StaticBlock),
+                _ => false,
+            };
+        }
+
+        /// <summary>
+        /// Visits the argument of <c>Guid.Parse</c>. Jint turned it into text first (an object through its
+        /// <c>toString</c>), while <c>parseGuid</c> takes only text or a number, so an argument that is not literal text is
+        /// wrapped in a template literal, which converts it the same way. Of the insertions at one offset, ApplyEdits puts
+        /// the one added last leftmost, so the wrap opens after and closes before the argument's own edits are added.
+        /// </summary>
+        private void WrapGuidTextArgument(Node text)
+        {
+            var wrap = text is not (Literal { Value: string } or TemplateLiteral);
+            if (wrap)
+                AddGuidWrapEdit(new SourceEdit(text.End, text.End, "}`"));
+            Visit(text);
+            if (wrap)
+                AddGuidWrapEdit(new SourceEdit(text.Start, text.Start, "`${"));
+        }
+
+        private void AddGuidWrapEdit(SourceEdit edit)
+        {
+            GuidAnalysisEdits.Add(edit);
+            if (!IsDeclared(JavaScriptBuiltInFunctions.ParseGuid))
+                Edits.Add(edit);
+        }
+
+        private bool IsGuidParse(CallExpression call) =>
+            IsGuidMemberCall(call, "Parse", 1) && call.Arguments[0] is not (SpreadElement or SequenceExpression);
+
+        private bool IsGuidMemberCall(CallExpression call, string member, int arguments) =>
+            call.Arguments.Count == arguments &&
+            call.Callee is MemberExpression { Computed: false, Object: Identifier { Name: "Guid" }, Property: Identifier property } &&
+            (property.Name == member || property.Name == char.ToLowerInvariant(member[0]) + member[1..]) &&
+            !IsDeclared("Guid");
+
+        private void ConvertGuidCall(CallExpression call, string builtIn, string replacement) =>
+            AddGuidEdits(builtIn, [new SourceEdit(call.Start, call.End, replacement)]);
+
+        /// <summary>
+        /// A converted Guid use. A script that declares the built-in's name itself is ambiguous; either way the edits also
+        /// go to <see cref="GuidAnalysisEdits"/>.
+        /// </summary>
+        private void AddGuidEdits(string builtIn, SourceEdit[] edits)
+        {
+            GuidAnalysisEdits.AddRange(edits);
+            if (IsDeclared(builtIn))
+                Issues.Add(AmbiguousGuidBuiltIn(builtIn));
+            else
+                Edits.AddRange(edits);
+        }
+
+        private static Elsa3ExpressionRewriteIssue AmbiguousGuidBuiltIn(string builtIn) => new(
+            Elsa3ImportDiagnosticCodes.AmbiguousReference,
+            $"JavaScript declares '{builtIn}', the Elsa 4 built-in the converter gives a use of 'Guid'.",
+            "Rename the declaration before import.");
 
         private const string DataGuidance =
             "Elsa 4 scripts have no streams. Read an uploaded file's bytes as streamToBytes(file.openReadStream()), which converts to fileToBytes(file), or move the conversion into an activity, before import.";
@@ -2075,6 +2233,13 @@ public sealed class Elsa3ExpressionRewriter(
 
         public Dictionary<string, ExpressionParameterBinding> Parameters { get; } = new(StringComparer.Ordinal);
         public List<SourceEdit> Edits { get; } = [];
+
+        /// <summary>
+        /// The Guid conversions, ambiguous ones included (#6311). When the conversion fails, the .NET-usage analysis reads
+        /// the Elsa 3 source with these applied. A converted Guid use is then not refused again as .NET usage, and a .NET
+        /// use of its result (<c>Guid.NewGuid().ToString().Substring(0, 8)</c>) still is.
+        /// </summary>
+        public List<SourceEdit> GuidAnalysisEdits { get; } = [];
         public List<Elsa3ExpressionRewriteIssue> Issues { get; } = [];
 
         /// <summary>
@@ -2587,6 +2752,10 @@ public sealed class Elsa3ExpressionRewriter(
                 CheckIntlLocale(intlConstruction, intlConstructor.Name, intlConstruction.Arguments);
                 return;
             }
+
+            // Elsa 3's System.Guid: the calls whose Elsa 4 built-in gives the same value convert (#6311).
+            if (node is CallExpression guidCall && TryConvertGuidCall(guidCall))
+                return;
 
             if (node is CallExpression { Callee: MemberExpression dateOrLocaleCallee } dateOrLocaleCall &&
                 VisitDateOrLocaleCall(dateOrLocaleCall, dateOrLocaleCallee))

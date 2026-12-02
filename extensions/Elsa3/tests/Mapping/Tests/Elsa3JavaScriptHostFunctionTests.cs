@@ -178,7 +178,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
 
     [Theory]
     [InlineData("DateTime.Now", "DateTime", "Date or Temporal")]
-    [InlineData("Guid.NewGuid()", "Guid", "newGuid()")]
+    [InlineData("Guid.Empty", "Guid", "parseGuid(text)")]
     [InlineData("crypto.randomUUID()", "crypto.randomUUID", "newGuid()")]
     [InlineData("setCorrelationId('x')", "setCorrelationId", "Correlate activity")]
     [InlineData("setWorkflowInstanceName('x')", "setWorkflowInstanceName", "Set Name activity")]
@@ -1201,7 +1201,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
     /// </summary>
     [Theory]
     [InlineData("new Random(1).Next()", "'Random'")]
-    [InlineData("Guid.NewGuid().ToString()", "'Guid'")]
+    [InlineData("Guid.Empty.ToString()", "'Guid'")]
     [InlineData("(() => { const r = new Random(); return r.Next(); })()", "'Random'")]
     [InlineData("moment().Format()", "'moment'")]
     public async Task A_dotnet_use_of_an_already_refused_value_is_not_refused_twice(string expression, string named)
@@ -1218,7 +1218,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
     [Theory]
     [InlineData("return new Random(1).Next();")]
     [InlineData("const r = new Random(); return r.Next();")]
-    [InlineData("return Guid.NewGuid().ToString();")]
+    [InlineData("return Guid.Empty.ToString();")]
     public async Task A_dotnet_use_of_an_already_refused_value_in_a_script_is_not_refused_twice(string script)
     {
         var result = await ConvertScriptAsync(script);
