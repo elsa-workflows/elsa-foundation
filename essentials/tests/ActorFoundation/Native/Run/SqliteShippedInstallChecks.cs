@@ -553,7 +553,7 @@ internal static class SqliteShippedInstallChecks
             }
             if (malformed is not null)
                 // Since #6350 the writer counts a row's entries before it writes the range, so it refuses malformed JSON.
-                await RefusedAsync<System.Text.Json.JsonException>(() => JournalAsync("projected", revision, malformed),
+                await RefusedAsync<Kernel.Durable.StoreFormatException>(() => JournalAsync("projected", revision, malformed),
                     "the sequenced journal's writer refuses malformed refusal JSON");
             await JournalAsync("projected", revision, stopped);
             await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""

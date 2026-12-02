@@ -271,7 +271,7 @@ internal static class ShippedDelayRecoveryChecks
                 if (postgres)
                 {
                     await CheckSourceNamespaceAsync(retaining);
-                    await CheckProjectorRefusalAsync(oversizedActor!.Value);
+                    await CheckSequencedRangesAsync(oversizedActor!.Value);
                 }
             }
             if (postgres && !sequencedJournal)
@@ -379,11 +379,11 @@ internal static class ShippedDelayRecoveryChecks
                 }
             }
 
-            async Task CheckProjectorRefusalAsync(Contract.ActorRef actor)
+            async Task CheckSequencedRangesAsync(Contract.ActorRef actor)
             {
                 // Since #6350 the owned writer writes each qualified journal row's sequenced range in its own commit; there is
                 // no projector trigger left to disable. The actor's committed journal reads back as one gap-free range.
-                var page = await runs.ReadSequencedJournalAsync(actor, 0, null, 100, token);
+                var page = await runs.ReadSequencedJournalAsync(actor, 0, null, 500, token);
                 Check(page is { UpperSequence: > 0 } && page.Items.Select(item => item.Sequence).SequenceEqual(
                         Enumerable.Range(1, page.Items.Count).Select(sequence => (long)sequence)),
                     "the writer's sequenced ranges serve the exact history read without gaps");

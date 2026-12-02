@@ -67,9 +67,15 @@ public sealed partial class EfStore
         """;
 
     /// <summary>The entries a journal row holds in the sequenced journal: a JSON array's length, at least one; one for any other value.</summary>
+    /// <remarks>Nesting is not limited (the databases' own json accepted any depth); invalid JSON is refused as a store format error.</remarks>
     internal static long SequencedJournalEntryCount(string entries)
     {
-        var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(entries));
+        try { return Count(); }
+        catch (JsonException error) { throw new StoreFormatException("A journal row holds invalid JSON.", error); }
+
+        long Count()
+        {
+        var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(entries), new JsonReaderOptions { MaxDepth = int.MaxValue });
         if (!reader.Read()) throw new StoreFormatException("A journal row holds no JSON value.");
         if (reader.TokenType != JsonTokenType.StartArray)
         {
@@ -85,6 +91,7 @@ public sealed partial class EfStore
         }
         if (reader.TokenType != JsonTokenType.EndArray || reader.Read()) throw new StoreFormatException("A journal row holds invalid JSON.");
         return Math.Max(count, 1);
+        }
     }
 
     internal static string PostgresSequencedJournalReady(string physicalMarker) => $"""
@@ -93,7 +100,11 @@ public sealed partial class EfStore
                 AND (SELECT count(*) FROM (VALUES ('"Journal"'), ('"FoundationSequencedJournal"'),
                     ('"Instances"'), ('"FoundationRootBirths"')) named(relation)
                     JOIN pg_catalog.pg_class source ON source.oid = pg_catalog.to_regclass(named.relation)
-                        AND source.relnamespace = selected.relnamespace AND source.relkind = 'r') = 4)
+                        AND source.relnamespace = selected.relnamespace AND source.relkind = 'r') = 4
+                -- The unique key that refuses a second range at one revision.
+                AND EXISTS (SELECT 1 FROM pg_catalog.pg_constraint unique_revision
+                    WHERE unique_revision.conrelid = pg_catalog.to_regclass('"FoundationSequencedJournal"')
+                        AND unique_revision.contype = 'u' AND unique_revision.conkey = ARRAY[1, 3, 4]::smallint[]))
         """;
 
     internal static async Task RequirePostgresSequencedJournalAsync(KernelDb db, CancellationToken token)

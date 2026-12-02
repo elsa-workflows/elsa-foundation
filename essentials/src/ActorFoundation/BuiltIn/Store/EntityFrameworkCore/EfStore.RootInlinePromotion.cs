@@ -394,7 +394,7 @@ public sealed partial class EfStore
             if (journaled != 1) return false;
             if (db.UsesRootSequencedJournal && await db.Database.ExecuteSqlRawAsync(SequencedJournalRanges("""
                     (SELECT {0} AS "vPartition", {1} AS "vPosition", {2} AS "vCount") r
-                    """, sqlite: false), [Stage.Partition, Position, SequencedJournalEntryCount(Journal)], token) != 1)
+                    """, sqlite: !db.Database.IsNpgsql()), [Stage.Partition, Position, SequencedJournalEntryCount(Journal)], token) != 1)
                 return false;
             var ended = Park is null && First.Row.Status != InstanceStatus.Running;
             var updated = await db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, $"""

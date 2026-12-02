@@ -676,7 +676,22 @@ internal static class PostgresShippedFormatChecks
         finally { await outside.Database.ExecuteSqlRawAsync(restore, token); }
         await PinAsync();
 
-        // Since #6350 no trigger projects the sequenced journal (its writer writes the ranges), so there is none to disable.
+        // The sequenced journal's table renamed away: the journal form of the proof, which a commit relies on. (Since #6350
+        // its writer writes the ranges; there is no projector trigger to disable.)
+        await store.NodeHeartbeatAsync("proof-cadence", lease, lease, token);
+        await outside.Database.ExecuteSqlRawAsync("""ALTER TABLE "FoundationSequencedJournal" RENAME TO "HiddenSequencedJournal" """, token);
+        try
+        {
+            await PinAsync(writesJournal: true);
+            Require(true, "inside the proof interval a commit's pin relies on the proved sequenced journal");
+            await RefusedAsync(() => store.NodeHeartbeatAsync("proof-cadence", lease, lease, token).AsTask(),
+                "the next heartbeat refuses a sequenced journal table renamed behind the store");
+            await RefusedAsync(() => PinAsync(writesJournal: true), "after it a commit's pin proves and is refused");
+        }
+        finally
+        {
+            await outside.Database.ExecuteSqlRawAsync("""ALTER TABLE "HiddenSequencedJournal" RENAME TO "FoundationSequencedJournal" """, token);
+        }
         await PinAsync(writesJournal: true);
 
         // No heartbeat: a proof that has aged out is taken again by the next pinned operation.
