@@ -318,9 +318,20 @@ public static partial class SqliteEmbeddedHosting
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
                     (admission, ct) => admission.HasAcceptedPreparedStartAsync(scope, actor, issuance, ct), token), token);
 
-            internal Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.HasLiveExecutableAsync(scope, executable, ct), token), token);
+            // A busy file is retried by the write path; a lookup that stays busy past its bound answers unknown.
+            internal async Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token)
+            {
+                using var bounded = CancellationTokenSource.CreateLinkedTokenSource(token);
+                bounded.CancelAfter(LiveExecutableBound);
+                try
+                {
+                    return await OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
+                        (admission, ct) => admission.HasLiveExecutableAsync(scope, executable, ct), bounded.Token), bounded.Token);
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+            }
+
+            private static readonly TimeSpan LiveExecutableBound = TimeSpan.FromSeconds(5);
 
             internal Task<int> PruneHeldStartsAsync(Contract.BoundScope scope, CancellationToken token) =>
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,

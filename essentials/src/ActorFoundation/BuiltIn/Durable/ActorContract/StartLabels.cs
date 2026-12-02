@@ -17,9 +17,11 @@ internal static class StartLabels
     internal static string? Encode(IReadOnlyDictionary<string, string>? labels)
     {
         if (labels is null || labels.Count == 0) return null;
+        // PostgreSQL text cannot hold NUL, and a label reaches the birth row as text: such a start is refused here.
         if (labels.Count > HeaderLimits.MaxLabels || labels.Any(pair => pair.Key is null || pair.Value is null ||
-                Encoding.UTF8.GetByteCount(pair.Key) > HeaderLimits.MaxLabelBytes || Encoding.UTF8.GetByteCount(pair.Value) > HeaderLimits.MaxLabelBytes))
-            throw new ArgumentException("A start carries at most five labels of at most 1,024 bytes per key and value.", nameof(labels));
+                Encoding.UTF8.GetByteCount(pair.Key) > HeaderLimits.MaxLabelBytes || Encoding.UTF8.GetByteCount(pair.Value) > HeaderLimits.MaxLabelBytes ||
+                pair.Key.Contains('\0') || pair.Value.Contains('\0')))
+            throw new ArgumentException("A start carries at most five labels of at most 1,024 bytes per key and value, without NUL.", nameof(labels));
         return DurableKeyJson.Write(labels.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray());
     }
 
