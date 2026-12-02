@@ -29,6 +29,7 @@ internal static class Elsa3FlowchartGraphBuilder
     private const string MatchPlaceholder = "{match}";
     // Same spelling as Elsa3BuiltInActivityMap.ValueOutcomesPlaceholder: every outcome a node derives from its value input.
     private const string ValueOutcomesPlaceholder = "{valueOutcomes}";
+    private const string FlowSwitchType = "Elsa.FlowSwitch";
     private static readonly HashSet<string> TerminalTypes = new(StringComparer.Ordinal) { "Elsa.Complete", "Elsa.End", "Elsa.Break" };
 
     /// <summary>Whether <paramref name="node"/> converts to the Elsa 4 Flowchart.</summary>
@@ -367,20 +368,19 @@ internal static class Elsa3FlowchartGraphBuilder
         /// </summary>
         /// <remarks>
         /// Only for a built-in map entry, whose Elsa 3 outcomes are known: a replacement's or alias's outcomes are Elsa 4
-        /// names. An Elsa 4 name a rule renames another Elsa 3 outcome to is skipped for the same reason. And only when the outcomes are all known: an activity whose input names outcomes without a catch-all
+        /// names, as is an outcome only the Elsa 4 activity has. And only when the outcomes are all known: an activity whose input names outcomes without a catch-all
         /// (RunJavaScript's possible outcomes) may complete with any name at run time, so the port may have fired.
         /// </remarks>
         private static string? CaseVariantOutcome(Elsa3ResolvedActivity resolved, Elsa3NodePlan node, string port)
         {
-            if (resolved.Entry is not { } entry || resolved.Outcomes.Dynamic is { UnmatchedOutcome: null } || EmittedOutcomes(node) is not { } emitted)
+            if (resolved.Entry is not { } entry || resolved.Outcomes.Dynamic is { UnmatchedOutcome: null } || EmittedOutcomes(node) is null)
                 return null;
 
-            // An emitted name a rule renames another Elsa 3 outcome to (Dispatch Workflow's Done → Completed) is one Elsa 3
-            // never had; only names Elsa 3 completed with are candidates, so the warning never points at an Elsa 4 port.
-            var renamed = entry.Outcomes
-                .SelectMany(rule => rule.Elsa4Outcomes.Where(outcome => !StringComparer.Ordinal.Equals(outcome, rule.Elsa3Outcome)))
-                .ToHashSet(StringComparer.Ordinal);
-            return entry.Outcomes.Select(rule => rule.Elsa3Outcome).Concat(emitted.Where(outcome => !renamed.Contains(outcome)))
+            // Only names Elsa 3 completed with are candidates, so the warning never points at an Elsa 4 port (If's True,
+            // Switch's Break): the map rules' Elsa 3 outcomes, and a FlowSwitch's case labels (3.6.3 FlowSwitch completes
+            // with the matching labels, else Default). A structural Switch completed with Done, whatever its cases.
+            var labels = StringComparer.Ordinal.Equals(entry.Elsa3TypeName, FlowSwitchType) ? SwitchMatches(node) : [];
+            return entry.Outcomes.Select(rule => rule.Elsa3Outcome).Concat(labels)
                 .FirstOrDefault(outcome => StringComparer.OrdinalIgnoreCase.Equals(outcome, port));
         }
 

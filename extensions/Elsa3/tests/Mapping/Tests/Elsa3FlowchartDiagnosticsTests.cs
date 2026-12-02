@@ -193,6 +193,34 @@ public sealed class Elsa3FlowchartDiagnosticsTests
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
     }
 
+    [Theory]
+    [InlineData("big", "switch:big->big")]
+    [InlineData("Big", null)]
+    public async Task A_case_variant_of_a_FlowSwitch_label_is_dead(string port, string? expected)
+    {
+        // 3.6.3's FlowSwitch completes with the matching case labels, so a 'Big' connection on a case labelled 'big' never ran.
+        var chart = Flowchart("root", CaseSwitch(), Write("big"));
+        chart.Connections = [Connect("switch", port, "big")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(expected is null ? [] : [expected], Connections(result.Value!.State.RootActivity!));
+    }
+
+    [Fact]
+    public async Task An_Elsa_4_only_outcome_is_not_named_as_an_Elsa_3_outcome()
+    {
+        // Elsa 4's Switch also emits Break, which Elsa 3's FlowSwitch never did: 'break' keeps the existing refusal.
+        var chart = Flowchart("root", CaseSwitch(), Write("next"));
+        chart.Connections = [Connect("switch", "break", "next")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+    }
+
     [Fact]
     public async Task A_connection_dropped_from_a_terminal_still_counts_as_inbound_for_the_start()
     {
