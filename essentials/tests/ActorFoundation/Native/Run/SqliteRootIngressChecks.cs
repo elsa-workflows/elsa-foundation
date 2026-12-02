@@ -129,9 +129,9 @@ internal static class SqliteRootIngressChecks
             await RefusedAsync<NotSupportedException>(() => foundation.RequestAsync(scope, target, "held", "advance", null, null, new(null, 1), token).AsTask(),
                 "staged SQLite ingress requires the later held-reply slice before it accepts requests");
             var projector = await db.Database.SqlQueryRaw<string>("""
-                SELECT sql AS "Value" FROM main.sqlite_schema WHERE name = 'kernel_project_root_actor_list'
+                SELECT sql AS "Value" FROM main.sqlite_schema WHERE name = 'kernel_physical_retirement'
                 """).SingleAsync(token);
-            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER kernel_project_root_actor_list", token);
+            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER kernel_physical_retirement", token);
             await RefusedAsync<StoreFormatException>(() => StartAsync("after-ddl"),
                 "an already open ingress rechecks the definitions after reacquiring the file");
             await RefusedAsync<StoreFormatException>(() => SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token),

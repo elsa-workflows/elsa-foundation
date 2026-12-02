@@ -10,8 +10,9 @@ namespace Kernel.EntityFramework;
 // revision advanced. No trigger on Instances projects either table, and the database parses no header.
 public sealed partial class EfStore
 {
-    /// <summary>Whether the writer, and no trigger, keeps the actor list and workflow history of this PostgreSQL profile.</summary>
-    internal static bool WritesRootList(KernelDb db) => db.Database.IsNpgsql() && db.UsesRootSequencedJournal;
+    /// <summary>Whether the writer, and no trigger, keeps the actor list and workflow history: a PostgreSQL profile, or a shipped
+    /// SQLite install, with the sequenced journal.</summary>
+    internal static bool WritesRootList(KernelDb db) => db.UsesRootSequencedJournal && (db.Database.IsNpgsql() || db.UsesSqliteShippedInstall);
 
     /// <summary>
     /// A header's Type and Labels as the list stores and the readers compare them: its Model and Labels values (the last of a
@@ -93,12 +94,51 @@ public sealed partial class EfStore
     internal static async Task WriteRootListAsync(KernelDb db, string actor, string? header, CancellationToken token)
     {
         if (!WritesRootList(db)) return;
+        if (!db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlRawAsync(SqliteRootListRows(db), [actor], token);
+            return;
+        }
         var (type, labels) = header is null ? ((string?)null, (string?)null) : RootListFilter(header);
         var rows = JsonSerializer.Serialize(new object?[] { new object?[] { actor, type, labels } });
         await db.Database.ExecuteSqlRawAsync(RootListRows(db, """
             (SELECT j.value ->> 0 AS "vId", j.value ->> 1 AS "vType", j.value ->> 2 AS "vLabels" FROM json_array_elements({0}::json) AS j(value)) w
             """), [rows], token);
     }
+
+    /// <summary>
+    /// SQLite's statements for the root {0}, in one command: the list row from the Instances row (removed once retired) with
+    /// its Park metadata, Type and Labels read from the header with SQLite's <c>-&gt;</c> as the readers compare them, then the
+    /// history row when the revision advanced. SQLite's JSON functions are cheap; the shipped SQLite list always carries the
+    /// Park columns.
+    /// </summary>
+    private static string SqliteRootListRows(KernelDb db) => $$"""
+        DELETE FROM "FoundationActorList" WHERE EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = {0} AND i."Retired"
+            AND i."FoundationTenant" = "FoundationActorList"."Tenant" AND i."FoundationReference" = "FoundationActorList"."Reference");
+        INSERT INTO "FoundationActorList" ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels",
+            "ParkAt", "ParkRevision", "ParkFault", "ParkResolution")
+        SELECT i."FoundationTenant", i."FoundationReference", i."Status", i."FoundationTerminalAt", i."FoundationTerminalRevision",
+            i."FoundationHeader", i."FoundationHeader" -> '$.Model', i."FoundationHeader" -> '$.Labels',
+            i."FoundationParkAt", i."FoundationParkRevision", CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."Fault" END,
+            CASE i."FoundationParkClearingKind" WHEN '{{Kinds.Terminate}}' THEN '{{ParkTerminating}}' WHEN '{{Kinds.Delete}}' THEN '{{ParkDeleting}}' END
+        FROM "Instances" i WHERE i."Id" = {0} AND i."FoundationReference" IS NOT NULL AND NOT i."Retired"
+        ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Status" = excluded."Status", "EndedAt" = excluded."EndedAt",
+            "TerminalRevision" = excluded."TerminalRevision", "Header" = excluded."Header", "Type" = excluded."Type", "Labels" = excluded."Labels",
+            "ParkAt" = excluded."ParkAt", "ParkRevision" = excluded."ParkRevision", "ParkFault" = excluded."ParkFault",
+            "ParkResolution" = excluded."ParkResolution"
+        WHERE "Status" IS NOT excluded."Status" OR "EndedAt" IS NOT excluded."EndedAt" OR "TerminalRevision" IS NOT excluded."TerminalRevision"
+            OR "Header" IS NOT excluded."Header" OR "Type" IS NOT excluded."Type" OR "Labels" IS NOT excluded."Labels"
+            OR "ParkAt" IS NOT excluded."ParkAt" OR "ParkRevision" IS NOT excluded."ParkRevision" OR "ParkFault" IS NOT excluded."ParkFault"
+            OR "ParkResolution" IS NOT excluded."ParkResolution";
+        INSERT INTO "FoundationWorkflowHistory" ("Tenant", "Reference", "Revision", "UpdatedAt")
+        SELECT i."FoundationTenant", i."FoundationReference", i."Revision", CASE WHEN i."FoundationTerminalRevision" = i."Revision"
+            THEN i."FoundationTerminalAt" ELSE {{SqliteCommitDialect.MillisecondClock}} END
+        FROM "Instances" i JOIN "FoundationRootBirths" b ON b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+            AND b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
+        WHERE i."Id" = {0} AND NOT i."Retired" AND i."Revision" > 0
+        ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Revision" = excluded."Revision", "UpdatedAt" = excluded."UpdatedAt"
+        WHERE "FoundationWorkflowHistory"."Revision" < excluded."Revision";
+        """;
 }
 
 internal static class RootListSqlExtensions
