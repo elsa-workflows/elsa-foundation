@@ -196,6 +196,7 @@ public sealed partial class KernelPublishedExecuteTests
             using var keyed = await ExecuteAsync(accepted.Identity.ArtifactId, new { idempotencyKey = "atomic-key", inputs = new { value = "first" } });
             Assert.Equal(HttpStatusCode.OK, keyed.StatusCode);
             var keyedReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await keyed.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), keyedReceipt.CommandDispatchStatus);
             using var duplicate = await ExecuteAsync(accepted.Identity.ArtifactId, new { idempotencyKey = "atomic-key", inputs = new { value = "first" } });
             Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
             var duplicateReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await duplicate.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
