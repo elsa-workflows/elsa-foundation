@@ -134,6 +134,18 @@ internal static class CommitTextChecks
             return 1;
         }
         Console.WriteLine($"ok an unsubscribe of Ready then a subscribe of ready in one batch leaves the wait ({left[0]})");
+        // Two subscribes of one wait in two spellings: a case-insensitive key takes them as one row, which must be inserted
+        // once (a set insert of both broke SQL Server's key); a case-sensitive key keeps both.
+        var twice = await store.CommitAsync(CommitBatch.Owned(waitSet.Taken, TimeSpan.FromHours(1), false,
+            [Waits([new("Again", waiter, "w")], []), Waits([new("again", waiter, "w")], [])], [], []));
+        var again = (await store.FindSubscriptionsAsync("Again")).Concat(await store.FindSubscriptionsAsync("again"))
+            .Where(row => row.Instance == waiter).Select(row => row.Key).Distinct().ToList();
+        if (!twice.Landed || again.Count != (bounded ? 1 : 2))
+        {
+            Console.WriteLine($"FAIL subscribes of Again and again: landed {twice.Landed}, waits [{string.Join(", ", again)}]");
+            return 1;
+        }
+        Console.WriteLine($"ok subscribes of Again and again in one batch land and leave {again.Count} wait{(again.Count == 1 ? "" : "s")}");
         var distinct = counted.Count;
         var once = counted.Count(pair => pair.Value == 1);
         Console.WriteLine($"{provider.Name}: {runs} durable and {runs} balanced ten-activity runs, {bursts} bursts of 1 to 8 three-activity runs, {runs} marks of 1 to 9 messages in each of four partitions: {counted.Values.Sum()} owned commit commands, " +
