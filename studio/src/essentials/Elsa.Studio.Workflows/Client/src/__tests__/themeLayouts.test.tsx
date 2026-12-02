@@ -136,6 +136,41 @@ describe("theme layouts in the designer", () => {
     expect(document.activeElement).toBe(container.querySelector("[aria-label='Collapse inspector panel']"));
   });
 
+  it("leaves a phone inspector sheet with Escape unless a control inside it used the key", async () => {
+    const showCanvas = vi.fn();
+    const render = (phoneWidth: boolean, maximized = false) => flushSync(() => root.render(
+      <GraphAuthoringWorkbench
+        resourceKind="workflow-definition"
+        layout={sidePanelLayout({ phoneWidth, inspectorSheet: phoneWidth && !maximized, maximizedSidePanel: maximized ? "inspector" : null, showCanvas })}
+        canvas={<section className="wf-canvas-shell"><button type="button" className="wf-sequence-step" aria-pressed="true">Write Line</button></section>}
+        inspector={{ ariaLabel: "Inspector panel", tabLabel: "Inspector tabs", activeTabId: "inspector", onSelect: () => {}, tabs: [{ id: "inspector", title: "Inspector", order: 0, icon: null, render: () => (
+          <div>
+            <input aria-label="Name" />
+            <input aria-label="Handled" onKeyDown={event => { if (event.key === "Escape") event.preventDefault(); }} />
+            <div role="menu"><button type="button" role="menuitem">Item</button></div>
+          </div>
+        ) }] }}
+      />
+    ));
+    const pressEscape = (selector: string) => container.querySelector(selector)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+
+    render(false);
+    pressEscape("[aria-label='Name']");
+    // A maximized phone inspector is restored by Escape first (the layout's own handler), not left.
+    render(true, true);
+    pressEscape("[aria-label='Name']");
+    expect(showCanvas).not.toHaveBeenCalled();
+
+    render(true);
+    pressEscape("[aria-label='Handled']");
+    pressEscape("[role='menuitem']");
+    expect(showCanvas).not.toHaveBeenCalled();
+    pressEscape("[aria-label='Name']");
+    expect(showCanvas).toHaveBeenCalledOnce();
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(document.activeElement).toBe(container.querySelector(".wf-sequence-step"));
+  });
+
   it.each([
     ["the selected activity", "wf-sequence-step", true],
     ["the selected compensation step", "wf-compensation-activity", true],

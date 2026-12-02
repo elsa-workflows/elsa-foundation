@@ -61,6 +61,12 @@ export function GraphAuthoringWorkbench({
     sheet.querySelector<HTMLElement>(".wf-panel-back-button")?.focus();
   }, [layout.inspectorSheet]);
 
+  const backToCanvasOffered = layout.phoneWidth && layout.inspectorExpanded;
+  const backToCanvas = (workbench: HTMLElement | null) => {
+    layout.showCanvas();
+    requestAnimationFrame(() => focusCanvasSelection(workbench));
+  };
+
   return (
     <GraphAuthoringWorkspace
       resourceKind={resourceKind}
@@ -113,7 +119,12 @@ export function GraphAuthoringWorkbench({
         />
       )}
       inspector={(
-        <aside ref={inspectorRef} className={["wf-inspector", inspector.className].filter(Boolean).join(" ")} aria-label={inspector.ariaLabel}>
+        <aside ref={inspectorRef} className={["wf-inspector", inspector.className].filter(Boolean).join(" ")} aria-label={inspector.ariaLabel}
+          onKeyDown={layout.inspectorSheet ? event => {
+            if (!isSheetEscape(event)) return;
+            event.preventDefault();
+            backToCanvas(event.currentTarget.closest<HTMLElement>(".wf-editor-body"));
+          } : undefined}>
           <WorkbenchPanelHeader
             side="inspector"
             tabLabel={inspector.tabLabel}
@@ -121,10 +132,7 @@ export function GraphAuthoringWorkbench({
             activeTabId={activeInspector.id}
             collapsed={layout.inspectorCollapsed}
             maximized={layout.maximizedSidePanel === "inspector"}
-            onBackToCanvas={layout.phoneWidth && layout.inspectorExpanded ? workbench => {
-              layout.showCanvas();
-              requestAnimationFrame(() => focusCanvasSelection(workbench));
-            } : undefined}
+            onBackToCanvas={backToCanvasOffered ? backToCanvas : undefined}
             onSelect={inspector.onSelect}
             onToggleCollapsed={() => layout.toggleSidePanelCollapsed("inspector")}
             onToggleMaximized={() => layout.toggleSidePanelMaximized("inspector")}
@@ -189,6 +197,17 @@ function WorkbenchPanelHeader({
       />
     </div>
   );
+}
+
+/**
+ * Escape leaves a phone-width sheet unless a control inside it already used the key (a menu, a
+ * popover, a completion list) or the key came from content portalled outside the sheet. A maximized
+ * inspector is not a sheet: there Escape restores it first, as on wider workbenches.
+ */
+function isSheetEscape(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Escape" || event.defaultPrevented) return false;
+  const target = event.target as Element;
+  return event.currentTarget.contains(target) && !target.closest("[role='dialog'], [role='menu'], [role='listbox']");
 }
 
 /**

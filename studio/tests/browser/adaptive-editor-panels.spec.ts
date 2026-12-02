@@ -240,6 +240,12 @@ for (const width of [360, 390]) for (const layout of ["classic", "floating"]) fo
     // Nothing is selected yet, so focus returns to the control that reopens the inspector.
     await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeFocused();
     await expect.poll(clearOfRails).toMatchObject({ paletteClear: true, inspectorClear: true, nodesReachable: true });
+    // #4909: Escape inside the sheet also returns to the canvas, with focus back on the way in.
+    await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
+    await expect(back).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(canvas).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeFocused();
     await nodes.first().click();
     await expect(nodes.first()).toHaveAttribute(composition === "flowchart" ? "class" : "aria-pressed", composition === "flowchart" ? /selected/ : "true");
     if (composition !== "flowchart") return;
@@ -274,12 +280,25 @@ test("768px tablet inspector is a sheet instead of a 260px canvas sliver", async
   // Focus returns to the selected activity rather than falling to the page.
   await expect(node).toBeFocused();
   await expect.poll(async () => Math.round((await canvas.boundingBox())!.width)).toBeGreaterThan(260);
+  // Escape leaves the sheet the same way (#4909, QA at 768px).
+  await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
+  await expect(back).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(canvas).toBeVisible();
+  await expect(node).toBeFocused();
 
-  // Above 768px the saved open inspector docks beside the canvas again, with no sheet.
+  // Above 768px the saved open inspector docks beside the canvas again, with no sheet. Up to 900px the
+  // workbench is compact and keeps one side panel open: the palette is a rail beside the inspector, so
+  // the canvas is not left a 260px remnant between them (#4909).
   await page.setViewportSize({ width: 820, height: 900 });
   await expect(page.locator(".wf-editor-body")).not.toHaveClass(/phone-layout/);
+  await expect(page.locator(".wf-editor-body")).toHaveClass(/palette-collapsed/);
   await expect(page.getByRole("button", { name: "Collapse inspector panel", exact: true })).toBeVisible();
   await expect(back).toHaveCount(0);
   await expect(canvas).toBeVisible();
   await expect.poll(async () => (await inspector.boundingBox())!.x >= (await canvas.boundingBox())!.x + (await canvas.boundingBox())!.width - 1).toBe(true);
+  await expect.poll(async () => Math.round((await canvas.boundingBox())!.width)).toBeGreaterThan(400);
+  await page.getByRole("button", { name: "Expand activities panel", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeVisible();
+  await expect.poll(async () => Math.round((await canvas.boundingBox())!.width)).toBeGreaterThan(400);
 });
