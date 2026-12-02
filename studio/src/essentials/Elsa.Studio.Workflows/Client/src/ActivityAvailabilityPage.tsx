@@ -1,6 +1,6 @@
 import { StudioSearchInput, TechnicalDetails, StudioPageHeader, StudioButton } from "@elsa-workflows/studio-ui";
 import { getNotifications, useNotificationGuard } from "./workflow-editor/notifications";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertTriangle, EyeOff, Save, Shield, SlidersHorizontal, X } from "lucide-react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import {
@@ -82,6 +82,11 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
   const [search, setSearch] = useState("");
   const [hiddenOnly, setHiddenOnly] = useState(false);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Opening details narrows the list, which can stack its rows and move the selected one; keep it in view.
+  useEffect(() => {
+    if (selectedRowId) listRef.current?.querySelector(".availability-activity-row.selected")?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedRowId]);
 
   // Reseed the editable draft whenever the persisted settings change (initial load + after save).
   useEffect(() => {
@@ -244,6 +249,8 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
           <div className="availability-section-head">
             <h3 className="wf-section-label"><Activity size={14} /> Activities</h3>
             <div className="availability-section-tools">
+              <StudioSearchInput className="availability-search" aria-label="Filter activities" value={search}
+                placeholder="Filter activities…" onChange={event => setSearch(event.target.value)} />
               <StudioButton
                 type="button"
                 className={`availability-filter-toggle${hiddenOnly ? " active" : ""}`}
@@ -254,12 +261,10 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
                 <EyeOff size={13} />
                 Hidden only
               </StudioButton>
-              <StudioSearchInput className="availability-search" aria-label="Filter activities" value={search}
-                placeholder="Filter activities…" onChange={event => setSearch(event.target.value)} />
             </div>
           </div>
           <div className="availability-activity-browser">
-            <div className="availability-activity-list">
+            <div className="availability-activity-list" ref={listRef}>
               {loading && activityEntries.length === 0 && <p className="wf-muted">Loading availability…</p>}
               {!loading && activityEntries.length === 0 && <p className="wf-muted">No availability diagnostics reported.</p>}
               {!loading && activityEntries.length > 0 && filteredEntries.length === 0 && (

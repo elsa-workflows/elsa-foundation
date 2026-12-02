@@ -144,3 +144,24 @@ for (const width of [1440, 320]) {
     expect(lines.cut).toBe(true);
   });
 }
+
+test("keeps a row on one line in a wide list", async ({ page }) => {
+  await open(page, "light", 1440, 900, "&short&installed");
+  await page.getByPlaceholder("Filter activities…").fill("Wait For Approval");
+  const row = page.locator(".availability-activity-row").filter({ hasText: "Wait For Approval" });
+  const reason = (await row.locator(".availability-activity-description").boundingBox())!;
+  const toggle = (await row.getByRole("switch").boundingBox())!;
+  expect(toggle.y, "The switch sits beside the reason, not below it").toBeLessThan(reason.y + reason.height);
+  expect(toggle.x, "The switch sits after the reason").toBeGreaterThan(reason.x + reason.width);
+});
+
+test("keeps the selected row in view when its details narrow the list", async ({ page }) => {
+  await open(page, "light", 1100, 800);
+  const row = page.locator(".availability-activity-row").filter({ hasText: "Fixture activity 006" });
+  await row.locator(".availability-activity-open").click();
+  await expect(page.getByRole("complementary", { name: "Fixture activity 006 details", exact: true })).toBeVisible();
+  await expect.poll(() => row.evaluate(element => {
+    const box = element.getBoundingClientRect(), list = element.closest(".availability-activity-list")!.getBoundingClientRect();
+    return box.top >= list.top && box.bottom <= list.bottom + 1;
+  }), { message: "The whole selected row stays inside the list's visible area" }).toBe(true);
+});
