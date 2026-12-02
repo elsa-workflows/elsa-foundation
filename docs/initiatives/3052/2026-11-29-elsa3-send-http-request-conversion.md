@@ -119,7 +119,7 @@ Example: `content` is the Liquid template `{{ Variables.AcmeNote }}` with conten
 content type (for example one that answers `415 Unsupported Media Type` without it) behaves differently.
 
 **Faithful mapping:** none in the converter alone; the value is only known at run time. One small Elsa 4 runtime
-change makes it exact: send a body when `Content` is not null, even when it is empty (`if (Content is null) return;`).
+change makes body presence exact (the charset parameter under "Other differences" still applies): send a body when `Content` is not null, even when it is empty (`if (Content is null) return;`).
 After that, the converter carries computed `Content` declared String unchanged (provided Elsa 4 turns the script
 result into a string as Elsa 3 did for a String declaration; Elsa 4 converts only a value of the matching kind, so a
 String-declared script that returns a number or object needs confirming) for content types whose Elsa 3 factory
