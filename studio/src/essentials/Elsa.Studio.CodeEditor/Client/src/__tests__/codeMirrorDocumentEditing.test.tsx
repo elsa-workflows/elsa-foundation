@@ -116,7 +116,8 @@ it.each([
   const e = editor(); e.view().dispatch({ selection: { anchor: 1 } });
   expect(e.controller().apply({ expected: e.controller().capture()!, insert: "+args.customer", historyValue: bound,
     selection: { anchor: caret, head: caret } })).toBe(true);
-  // A browser syncs its DOM selection after the insertion. History keeps that caret and Redo restores it.
+  // A selection-only transaction after the insertion (an arrow key, a DOM selection sync) records this caret in history,
+  // and Redo restores it. Without one, Redo puts the caret at the insertion's end.
   flushSync(() => { e.view().dispatch({ selection: { anchor: caret }, userEvent: "select" }); });
   flushSync(() => { expect(undo(e.view())).toBe(true); });
   flushSync(() => { expect(redo(e.view())).toBe(true); });
@@ -125,11 +126,16 @@ it.each([
   expect(pendingScroll(e.view())).toEqual(target);
   expect(e.edits.map(edit => edit.origin)).toEqual(["insertion", "undo", "redo"]);
 });
-it("leaves typing and a redone deletion to CodeMirror's caret scroll", () => {
+it("leaves typing, its Redo and a redone deletion to CodeMirror's caret scroll", () => {
   const e = editor(); e.view().dispatch({ selection: { anchor: 1 } });
   const caretTarget = () => { const head = e.view().state.selection.main.head; return { from: head, to: head, head }; };
-  // Typing that leaves the caret inside its own text, such as an auto-closed "()", reveals the caret only.
+  // Typing that leaves the caret inside its own text, such as an auto-closed "()", reveals the caret only, and so does its Redo.
   flushSync(() => { e.view().dispatch({ changes: { from: 1, insert: "()" }, selection: { anchor: 2 }, scrollIntoView: true, userEvent: "input.type" }); });
+  expect(pendingScroll(e.view())).toEqual({ from: 2, to: 2, head: 2 });
+  flushSync(() => { e.view().dispatch({ selection: { anchor: 2 }, userEvent: "select" }); });
+  flushSync(() => { expect(undo(e.view())).toBe(true); });
+  flushSync(() => { expect(redo(e.view())).toBe(true); });
+  expect(e.view().state.doc.toString()).toBe("a()"); expect(e.view().state.selection.main.head).toBe(2);
   expect(pendingScroll(e.view())).toEqual({ from: 2, to: 2, head: 2 });
   flushSync(() => { e.view().dispatch({ changes: { from: 1, to: 3 }, userEvent: "delete", annotations: isolateHistory.of("full") }); });
   flushSync(() => { expect(undo(e.view())).toBe(true); });
