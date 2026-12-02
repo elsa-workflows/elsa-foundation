@@ -440,16 +440,34 @@ describe("adaptive workflow side-panel layout", () => {
     expect([layout.paletteExpanded, layout.inspectorExpanded]).toEqual(expected);
   });
 
-  it("does not open a collapsed palette that holds focus when the layout classes sit on an inner element", async () => {
+  it("does not open a palette rail that holds focus when the layout classes sit on an inner element", async () => {
     flushSync(() => root.render(<PanelsHarness classesOnInnerElement />));
     await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
-    flushSync(() => resize?.(1280));
-    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
-    expect(layout.paletteCollapsed).toBe(true);
-    container.querySelector<HTMLButtonElement>(".wf-palette button")!.focus();
     flushSync(() => resize?.(820));
+    expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+    container.querySelector<HTMLButtonElement>(".wf-palette button")!.focus();
     flushSync(() => resize?.(810));
     expect([layout.paletteCollapsed, layout.inspectorExpanded]).toEqual([true, true]);
+  });
+
+  it.each([
+    ["a Maximize", () => layout.toggleSidePanelMaximized("palette")],
+    ["a keyboard resize", () => layout.handleSidePanelResizeKeyDown("palette", { key: "ArrowRight", preventDefault() {} } as unknown as React.KeyboardEvent<HTMLDivElement>)]
+  ] as const)("collapses a session-opened palette in one click after %s saved it as open", async (_, step) => {
+    window.localStorage.setItem(workflowPaletteCollapsedStorageKey, "true");
+    renderLayout();
+    await vi.waitFor(() => expect(resize).toBeTypeOf("function"));
+    flushSync(() => resize?.(820));
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteExpanded).toBe(true);
+    flushSync(() => step());
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("false");
+    flushSync(() => resize?.(1280));
+
+    flushSync(() => layout.toggleSidePanelCollapsed("palette"));
+    expect(layout.paletteCollapsed).toBe(true);
+    expect(layout.maximizedSidePanel).toBeNull();
+    expect(window.localStorage.getItem(workflowPaletteCollapsedStorageKey)).toBe("true");
   });
 
   it.each([

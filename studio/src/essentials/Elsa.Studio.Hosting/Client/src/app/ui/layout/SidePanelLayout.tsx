@@ -309,14 +309,19 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
     const opening = side === "palette" ? adaptiveLayout.paletteCollapsed : adaptiveLayout.inspectorCollapsed;
     setResponsiveExpandedSide(phoneWidth && opening ? side : null);
     setMaximizedSidePanel(current => current === side ? null : current);
-    if (side === "palette") setPaletteCollapsed(current => !current);
-    else setInspectorCollapsed(current => !current);
+    // Writing the saved palette preference ends any session request, so the next click acts on it.
+    if (side === "palette") {
+      setPaletteCollapsed(current => !current);
+      setPaletteRequested(false);
+    } else setInspectorCollapsed(current => !current);
   }, [adaptiveLayout.autoCollapsePalette, adaptiveLayout.inspectorCollapsed, adaptiveLayout.paletteCollapsed, palettePresent, paletteRequested, paletteTakesTurn, containerWidth, maximizedSidePanel]);
 
   const toggleSidePanelMaximized = useCallback((side: StudioSidePanel) => {
     setResponsiveExpandedSide(side);
-    if (side === "palette") setPaletteCollapsed(false);
-    else {
+    if (side === "palette") {
+      setPaletteCollapsed(false);
+      setPaletteRequested(false);
+    } else {
       setInspectorCollapsed(false);
       // Only a phone-width session records a request, so a wider one still hands phones the canvas.
       if (isPhoneWorkbenchWidth(containerWidth)) setInspectorRequested(true);
@@ -329,6 +334,7 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
     setResizePriority(side);
     if (side === "palette") {
       setPaletteCollapsed(false);
+      setPaletteRequested(false);
       setPaletteWidth(clamp(adaptiveLayout.paletteWidth + delta, studioMinPaletteWidth, studioMaxPaletteWidth));
     } else {
       setInspectorCollapsed(false);
@@ -339,8 +345,10 @@ export function useStudioSidePanelLayout(storageKeys: StudioSidePanelLayoutStora
   const startSidePanelResize = useCallback((side: StudioSidePanel, event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     setMaximizedSidePanel(null);
-    if (side === "palette") setPaletteCollapsed(false);
-    else setInspectorCollapsed(false);
+    if (side === "palette") {
+      setPaletteCollapsed(false);
+      setPaletteRequested(false);
+    } else setInspectorCollapsed(false);
     const startX = event.clientX;
     const startWidth = side === "palette" ? adaptiveLayout.paletteWidth : adaptiveLayout.inspectorWidth;
     const min = side === "palette" ? studioMinPaletteWidth : studioMinInspectorWidth;
