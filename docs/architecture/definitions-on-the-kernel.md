@@ -124,8 +124,18 @@ sequenceDiagram
 **Activity types** resolve through `NativeActivityCatalog.Resolve`, which takes the catalog key and the declared key a
 compiled node carries. A compiled intrinsic node carries `elsa.intrinsic.{kind}` and skips `Resolve`: the mapper maps
 its `IntrinsicKind` (Set, SetOutput, SetCorrelationId, SetInstanceName, Finish) and its variable target directly.
-Merge, Reduce, Return and Control intrinsics are refused. One of the eight hidden activities, or an unknown type, is
-refused with the node named.
+Merge, Reduce, Return and Control intrinsics are refused. One of the eight hidden activities is refused with the node
+named. Any other CLR node whose descriptor, pinned contract and activation agree on a type alias that no built-in uses is
+an installed .NET activity (owner, 2 December: developers write custom activities as .NET types). It maps to a Native
+`HostedActivity` whose inputs pass by their contract keys and whose result projections read at their contract paths.
+The host (`InstalledActivities`) runs it through `NativeExecutionOptions.HostedActivities`: it creates the registered
+type from a scope of the shell's services, sets its `[ActivityInput]` properties by key, runs it, and answers with its
+result written with the activity value profile. A completion on an undeclared outcome, without a required result, or an
+exception faults the activity. Publishing refuses, with the node named, an installed activity the shell does not
+register, one that waits, one placed in the background, and one with a credential, connection or structure input; the
+shell's toolbox hides such types in a set per reason (`kernel-installed-*`). A slot already published is restored
+without that check, since a shell restores its publications before its startup tasks register its types. Anything else
+is refused as unknown.
 
 **Structures.** Each structure payload maps onto the Native shape:
 - Sequence's child order;

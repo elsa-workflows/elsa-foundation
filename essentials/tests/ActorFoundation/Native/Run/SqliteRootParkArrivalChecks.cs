@@ -236,7 +236,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await CheckParkInboxCatchUpAsync(recoveryOwner);
                 var guardFile = new SqliteConnectionStringBuilder(connection) { DataSource = Path.Combine(directory.FullName, "guard.db") };
                 var guardOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(guardFile.ConnectionString).Options;
-                await using var guards = shipped ? KernelDb.ForSqliteRootShipped(guardOptions)
+                await using var guards = shipped ? KernelDb.ForSqliteRootShipped(guardOptions, publicEventHost: new(fixture, ProtectsStarts: false))
                     : KernelDb.ForSqliteParkRecoveryQualification(guardOptions);
                 await EfStore.InstallSqliteShippedAsync(guards, 1, token);
                 await SqliteShippedInstallChecks.CheckGuardsAsync(guards, token);

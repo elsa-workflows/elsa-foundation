@@ -47,6 +47,7 @@ using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
+using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore;
 using Elsa3.Activities.Design.Import.Publishing;
@@ -207,7 +208,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         bool strict = false,
         bool refuseAllPublications = false,
         DirectoryInfo? existingRoot = null,
-        Func<string, CancellationToken, Task>? beforeAcquireLock = null)
+        Func<string, CancellationToken, Task>? beforeAcquireLock = null,
+        int? converterRevision = null)
     {
         var root = existingRoot ?? Directory.CreateTempSubdirectory("elsa3-import-");
         var warnings = new WarningLog();
@@ -236,6 +238,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             builder.Logging.AddProvider(warnings);
             builder.Configuration.AddConfiguration(configuration);
             builder.Services.AddSingleton<IConfiguration>(configuration);
+            if (converterRevision is { } revision)
+                builder.Services.AddSingleton<IElsa3ConverterRevision>(new FixedConverterRevision(revision));
             builder.Services.AddSingleton<IDistributedLockProvider>(new ProcessLockProvider(beforeAcquireLock));
             // An instance, not a type: a shell copies the host's registrations, and the tests read the one its seam uses.
             builder.Services.AddSingleton(refusals);
@@ -265,6 +269,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(ActivitiesFlowchartFeature).Assembly,
                     typeof(ActivitiesControlFlowFeature).Assembly,
                     typeof(Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature).Assembly,
+                    // The Actor publisher still needs the authored CLR type to pin its activity contract.
+                    typeof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow).Assembly,
                     typeof(GraphActivitiesDesignFeature).Assembly,
                     typeof(GraphActivitiesRuntimeHostingFeature).Assembly,
                     typeof(ActivitiesDesignApiFeature).Assembly,
@@ -758,6 +764,11 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     }
 
     private static string Sqlite(string path) => $"Data Source={path};Pooling=False";
+
+    private sealed class FixedConverterRevision(int revision) : IElsa3ConverterRevision
+    {
+        public int Current => revision;
+    }
 
     /// <summary>A key generated per host: plain hex, at least 32 bytes, so no key material is written into a test.</summary>
     private static string GeneratedKey() => $"{Guid.NewGuid():N}{Guid.NewGuid():N}";

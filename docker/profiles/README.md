@@ -4,7 +4,7 @@ A profile runs `Elsa.Foundation.Host.dll`. `packages.txt` selects the NuGet pack
 
 | Profile | Intended use |
 | --- | --- |
-| [Essentials](essentials/shells.json) | Design, publish and execute a workflow with a small activity set, local identity and SQLite. Actor Foundation serves the runtime API with HTTP, cron and timer triggers switched off. The shell keeps the recurring-schedule projection that publishing requires. |
+| [Essentials](essentials/shells.json) | Design, publish and execute a workflow with a small activity set, local identity and SQLite. Actor Foundation serves the runtime API and enables authored HTTP, Cron and Timer starts. |
 | [Curated Essentials](essentials-curated/README.md) | The published server Essentials composition, including the shared token store, package registry, standard Production overlays, and a writable add-on feed. |
 | [Elsa 3 import](elsa3-import/shells.json) | Analyze and import Elsa 3 reusable activity definitions through the migration API. Includes mapping, publishing, persistence and expressions used by the import path. Native and Flowchart consumers execute on the built-in Actor Foundation. The same image can [run already-converted Elsa 4 files](elsa3-import/migrated-files.md) from a read-only `migrated/` mount. |
 | [Archived Full](full-compatibility.md) | The published classic server composition for deployments that still need the previous runner. Use its exact image and matching deployment data. |
@@ -22,6 +22,40 @@ The helper takes a scratch snapshot of the working tree, including saved staged 
 The default recipe is `essentials` on Linux ARM64. Select the release composition with `--profile essentials-curated` or build an AMD64 image with `--platform linux/amd64`. The helper prints the image tag and a `source` command for loading the scratch directory and image names into the current shell.
 
 For a demo, pass `--output-root` with an existing directory outside the checkout. The helper preserves its source snapshot, local feed, and locks there. You can load `demo.env` and replay the Docker builds using those inputs.
+
+### Try Essentials with Nuplane Image Builder
+
+Run the same helper with `--image-builder` to assemble lean Essentials with
+`nuplane-image`. This path needs Docker with Buildx and Docker API 1.49 or newer
+for platform-specific image inspection. The helper packs the source snapshot,
+builds its Foundation base, and saves `recipe.json` and `recipe.lock.json`
+alongside the shell settings in the lab directory. The recipe uses the lab's
+local feed and base image.
+
+```sh
+python3 tools/docker-profiles/local-server-profile.py --image-builder
+```
+
+The helper prints a command to load `demo.env`. After running that command, use
+the offline acceptance test to discover and execute a CLR activity:
+
+```sh
+python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant essentials
+```
+
+When replaying the saved recipe directly with `nuplane-image`, set
+`RestoreEnablePackagePruning=false` for `plan` and `build`. The helper sets this
+for you so the lock retains the dependencies Nuplane resolves offline.
+
+This candidate reads its shell configuration from `/app/profile/shells.json`.
+Mount a complete shell file at that path to override the baked defaults.
+The candidate discovers CLR activities from the first-party .NET 10 Elsa
+assemblies in lean Essentials. For recipes that add external CLR activity
+packages, use the standalone profile build described below.
+To test the candidate in GitHub Actions, manually dispatch **Docker Images**
+with **image_builder_essentials** and the exact SHA of the selected ref. Both
+native runners use the same local helper and upload the recipe, lock and smoke
+evidence.
 
 ## Use a released profile
 
@@ -118,14 +152,21 @@ image. Keep that image and its volumes for existing run history and rollback. St
 dedicated Actor database and keep its matching control-plane database. Follow the same drain, history and storage
 sequence as [Curated Essentials](essentials-curated/README.md#workflow-execution).
 
-To enable HTTP in a mounted shell, enable `Http`, `KernelActivitiesHttp`, `WorkflowsRuntimeStandaloneHttp`,
-and `StandaloneHttpTriggerAuthoring`.
-To enable standalone Timer and Cron, select `KernelActivitiesScheduling`, `StandaloneScheduleTriggerAuthoring`,
-and `PreparedStandaloneScheduleTriggers`. The host loads these settings from the replacement shell file.
-The existing `WorkflowsRuntimeKernelHosting` selector includes HTTP. Lean Essentials uses
-`WorkflowsRuntimeKernelOptionalHttpHosting` to keep those routes off until the shell selects them.
+Lean Essentials enables authored HTTP endpoints, Cron and Timer by default. The profile bakes the
+`@http-trigger` and `@schedule-trigger` packs and uses `WorkflowsRuntimeKernelOptionalHttpHosting`
+so the mounted shell can switch either trigger family off. To disable HTTP, set `Http`,
+`KernelActivitiesHttp` and `WorkflowsRuntimeStandaloneHttp` to `false`. To disable authored
+Cron and Timer, set `KernelActivitiesScheduling` to `false`.
+
+The standalone trigger management API is disabled by default. Enable `StandaloneTriggersApi`
+to manage standalone triggers. For HTTP, also enable `StandaloneHttpTriggerAuthoring`. For Cron
+and Timer, also enable `StandaloneScheduleTriggerAuthoring` and `PreparedStandaloneScheduleTriggers`.
+Lean Essentials excludes workflow templates by default.
 Before disabling a transport in a shell that keeps its databases, unpublish the active slots that require it.
-On startup the host reloads those publications and requires the transports they use.
+On startup the host reloads those publications and requires the transports they use. An existing Actor
+database is bound to its schedule owner mode. Keep the previous scheduling setting when reusing that
+database. To change the owner mode, settle pending work and start with a fresh Actor database. Keep the
+previous database for run history and rollback.
 
 The Elsa 3 import image keeps `elsa.db` and `elsa-kernel.db` separately under `/app/data`.
 Persist the directory so publication material, executable pins, and Actor state survive together.
@@ -134,7 +175,7 @@ the import profile.
 
 ## Build in GitHub Actions
 
-Use **build_profiles** on a manual **Docker Images** dispatch to build only the profile builder and profiles. The workflow publishes a run-specific Foundation base tag for the build. That mode uses release-specific Foundation tags. It generates one lock set per profile for the native Linux AMD64 and ARM64 builds. Each image runs the profile smoke with networking disabled and an empty Nuplane cache before export. Essentials also runs with mounted shells that enable HTTP and scheduling separately.
+Use **build_profiles** on a manual **Docker Images** dispatch to build only the profile builder and profiles. The workflow publishes a run-specific Foundation base tag for the build. That mode uses release-specific Foundation tags. It generates one lock set per profile for the native Linux AMD64 and ARM64 builds. Each image runs the profile smoke with networking disabled and an empty Nuplane cache before export. Essentials also runs with mounted shells that exercise each trigger family independently.
 
 Artifacts are retained for seven days. Download the artifact for your architecture and run `docker load -i image.tar.gz` to import the tested runtime image. The profile files and both locks are the build context for replay. To replay using the artifact references, load the native builder artifact's `image.tar.gz` too. Use the `builderImage`, `foundationImage` and `platform` values in the profile artifact's `build.json` as the `PROFILE_BUILDER_IMAGE` and `FOUNDATION_IMAGE` build arguments and the `--platform` option.
 

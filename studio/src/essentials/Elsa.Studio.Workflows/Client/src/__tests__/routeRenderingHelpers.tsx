@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, vi } from "vitest";
 import { createWeaverRegistry, StudioWorkspaceTabProvider } from "@elsa-workflows/studio-sdk";
-import type { ElsaStudioModuleApi, StudioContributionRegistry, StudioSlotDefinition, StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
+import type { ElsaStudioModuleApi, StudioBackendAwareContribution, StudioContributionRegistry, StudioSlotDefinition, StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
 import { register } from "../module";
 import { clearApiCapabilityCache } from "../api/capabilities";
 import { workflowInspectorCollapsedStorageKey, workflowInspectorWidthStorageKey, workflowSidePanelMaximizedStorageKey } from "../workflow-editor/constants";
@@ -177,6 +177,7 @@ function copyPlacementMetadata(nav: {
   requiresFeature?: string;
   requiresRole?: string;
   requiresPermission?: string;
+  requiresBackend?: StudioBackendAwareContribution["requiresBackend"];
 }) {
   return {
     ...(nav.placement ? { placement: nav.placement } : {}),
@@ -185,7 +186,8 @@ function copyPlacementMetadata(nav: {
     ...(nav.viewLabel ? { viewLabel: nav.viewLabel } : {}),
     ...(nav.requiresFeature ? { requiresFeature: nav.requiresFeature } : {}),
     ...(nav.requiresRole ? { requiresRole: nav.requiresRole } : {}),
-    ...(nav.requiresPermission ? { requiresPermission: nav.requiresPermission } : {})
+    ...(nav.requiresPermission ? { requiresPermission: nav.requiresPermission } : {}),
+    ...(nav.requiresBackend ? { requiresBackend: nav.requiresBackend } : {})
   };
 }
 

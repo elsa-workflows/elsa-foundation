@@ -27,7 +27,7 @@ internal static partial class SqliteHostLifetimeChecks
             await ExpectFoundationFailureAsync<ArgumentException>(() => SqliteEmbeddedHosting.StartFoundationAsync(path, "invalid",
                 new FoundationLifetimeActor { Type = "" }, _ => { }, cancellationToken: token),
                 "host startup refuses an empty configured actor type before opening the file");
-            await InstallFoundationAsync(path, token);
+            await InstallFoundationAsync(path, FoundationKind, token);
             var scope = EmbeddedTenant.Bind(FoundationKind);
             await CheckWideFoundationFenceAsync(Path.Combine(directory.FullName, "wide.db"), scope, fenceInBatch, token);
             await CheckFoundationDefinitionDriftAsync(Path.Combine(directory.FullName, "definitions.db"), scope, fenceInBatch, token);
@@ -126,7 +126,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             await CheckRetiredReplyLeaseAsync(Path.Combine(directory.FullName, "reply-drain.db"), fenceInBatch, token);
             var deadlinePath = Path.Combine(directory.FullName, "foundation-deadline.db");
-            await InstallFoundationAsync(deadlinePath, token);
+            await InstallFoundationAsync(deadlinePath, FoundationKind, token);
             await RunPeerAsync("foundation-stuck", deadlinePath, fenceInBatch, token);
             await RunPeerAsync("foundation-recover", deadlinePath, fenceInBatch, token);
             return 0;
@@ -184,7 +184,7 @@ internal static partial class SqliteHostLifetimeChecks
     private static async Task CheckWideFoundationFenceAsync(string path, Contract.BoundScope scope, bool fenceInBatch, CancellationToken token)
     {
         const int partitions = 1024;
-        await InstallFoundationAsync(path, token, partitions);
+        await InstallFoundationAsync(path, FoundationKind, token, partitions);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, FoundationKind, cancellationToken: token);
         await using var db = OpenFoundationDb(path);
         var rootCount = 0;
@@ -234,7 +234,7 @@ internal static partial class SqliteHostLifetimeChecks
 
     private static async Task CheckFoundationDefinitionDriftAsync(string path, Contract.BoundScope scope, bool fenceInBatch, CancellationToken token)
     {
-        await InstallFoundationAsync(path, token);
+        await InstallFoundationAsync(path, FoundationKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, FoundationKind, cancellationToken: token);
         var root = await AdmitFoundationStartAsync(ingress, scope, "drift", token);
         var definitions = new SqliteAdmissionDefinitions();
@@ -261,9 +261,10 @@ internal static partial class SqliteHostLifetimeChecks
         await using var db = OpenFoundationDb(path);
         var definitionsToRestore = await db.Database.SqlQueryRaw<string>("""
             SELECT sql AS "Value" FROM main.sqlite_schema
-            WHERE name IN ('kernel_project_root_actor_list', 'kernel_require_root_actor_list')
+            WHERE name IN ('kernel_physical_retirement', 'kernel_job_generation')
             """).ToListAsync(token);
-        Require(definitionsToRestore.Count == 2, "the actor-list projector and its guard are installed");
+        // Since #6350 the writer projects the list, so the drift drops two other installed Instances triggers.
+        Require(definitionsToRestore.Count == 2, "the physical retirement and job generation guards are installed");
 
         drift.Armed = true;
         try
@@ -303,7 +304,7 @@ internal static partial class SqliteHostLifetimeChecks
             if (!Armed) return result;
             Armed = false;
             await using var drop = connection.CreateCommand();
-            drop.CommandText = "DROP TRIGGER kernel_project_root_actor_list; DROP TRIGGER kernel_require_root_actor_list;";
+            drop.CommandText = "DROP TRIGGER kernel_physical_retirement; DROP TRIGGER kernel_job_generation;";
             await drop.ExecuteNonQueryAsync(cancellationToken);
             Changed = true;
             return result;
@@ -363,13 +364,14 @@ internal static partial class SqliteHostLifetimeChecks
         SqliteEmbeddedHostedService.ForFoundation(path, node, actor, endProcess,
             Loops with { DisposeDeadline = TimeSpan.FromSeconds(15) }, fenceInBatch, log);
 
-    private static async Task InstallFoundationAsync(string path, CancellationToken token, int partitions = 1)
+    private static async Task InstallFoundationAsync(string path, string actorType, CancellationToken token, int partitions = 1)
     {
-        await using var db = OpenFoundationDb(path);
+        await using var db = OpenFoundationDb(path, publicEventHost: new(actorType, ProtectsStarts: false));
         await EfStore.InstallSqliteShippedAsync(db, partitions, token);
     }
 
-    private static KernelDb OpenFoundationDb(string path, SqliteAdmissionDefinitions? definitions = null, IInterceptor? interceptor = null)
+    private static KernelDb OpenFoundationDb(string path, SqliteAdmissionDefinitions? definitions = null, IInterceptor? interceptor = null,
+        RootPublicEventHost? publicEventHost = null)
     {
         var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
         {
@@ -377,7 +379,7 @@ internal static partial class SqliteHostLifetimeChecks
         }.ToString());
         if (interceptor is not null) builder.AddInterceptors(interceptor);
         return definitions is not null ? KernelDb.ForSqliteRootRuntime(builder.Options, definitions) :
-            KernelDb.ForSqliteRootShipped(builder.Options, publicEventHost: new(FoundationKind, false));
+            KernelDb.ForSqliteRootShipped(builder.Options, publicEventHost: publicEventHost);
     }
 
     private static async Task<Contract.ActorRef> AdmitFoundationStartAsync(Contract.IIngress ingress, Contract.BoundScope scope, string id,

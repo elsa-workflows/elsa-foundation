@@ -5,11 +5,13 @@ using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Requests;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Activities.Design.Core.Options;
 using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Serialization.Core;
+using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Design.Api.Services;
 
@@ -21,7 +23,8 @@ public sealed class ActivityAuthoringCatalogReader(
     IActivityAvailabilitySettingsStore settingsStore,
     IEnumerable<IBuiltInAuthoringDescriptorProvider> builtInDescriptorProviders,
     IActivityFeatureAttributionResolver featureAttributionResolver,
-    IWellKnownTypeRegistry? wellKnownTypeRegistry = null) : IActivityAuthoringCatalogReader
+    IWellKnownTypeRegistry? wellKnownTypeRegistry = null,
+    IOptions<ActivityAvailabilityOptions>? availability = null) : IActivityAuthoringCatalogReader
 {
     public async Task<ActivityAuthoringCatalogView> ListAsync(ListActivityAuthoringCatalog request, CancellationToken cancellationToken)
     {
@@ -52,7 +55,7 @@ public sealed class ActivityAuthoringCatalogReader(
                 ? await featureAttributionResolver.ResolveProvidingFeatureAsync(item.Definition.ActivityTypeKey, cancellationToken)
                 : null;
             persisted.Add(ToView(item.Version, item.Definition, addableKeys.Contains(item.Definition.ActivityTypeKey), featureId,
-                ResolveDeclaredActivityType(item.Definition.ActivityTypeKey)));
+                ResolveDeclaredActivityType(item.Definition.ActivityTypeKey), availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)));
         }
 
         // Built-in engine intrinsics (Set Variable, Set Output, …) are code-owned and always addable: they
@@ -80,7 +83,8 @@ public sealed class ActivityAuthoringCatalogReader(
         Persistence.Core.Entities.ActivityDefinition definition,
         bool available,
         string? featureId,
-        string? runtimeActivityType)
+        string? runtimeActivityType,
+        string? exclusionReason)
     {
         if (!ActivityStructureDesignFacetReader.TryReadSingle(version.DesignFacets, out var structureFacet))
             throw new InvalidOperationException(
@@ -88,17 +92,22 @@ public sealed class ActivityAuthoringCatalogReader(
         var structure = structureFacet is null
             ? null
             : new ActivityAuthoringStructureView(structureFacet.Kind, structureFacet.SchemaVersion, structureFacet.Payload.Clone());
+        var paletteHints = version.DesignFacets.FirstOrDefault(facet => facet.Kind == "elsa.activity-palette" && facet.SchemaVersion == "1")?.Payload;
+        var displayName = paletteHints is { ValueKind: JsonValueKind.Object } hints &&
+                          hints.TryGetProperty("displayName", out var label) && label.ValueKind == JsonValueKind.String
+            ? label.GetString()
+            : null;
 
         return new ActivityAuthoringDescriptorView(
             version.Id,
             definition.ActivityTypeKey,
             version.Version,
-            definition.DisplayName ?? definition.ActivityTypeKey,
+            string.IsNullOrWhiteSpace(displayName) ? definition.DisplayName ?? definition.ActivityTypeKey : displayName,
             definition.Category,
             definition.Description,
             version.ExecutionType.ToString(),
             available,
-            available ? null : "Excluded by the effective activity availability policy.",
+            available ? null : exclusionReason ?? "Excluded by the effective activity availability policy.",
             version.Inputs.Select(ToView).ToArray(),
             version.Outputs.Select(ToView).ToArray(),
             version.DesignFacets.SelectMany(ToPorts).ToArray(),
@@ -113,7 +122,7 @@ public sealed class ActivityAuthoringCatalogReader(
             IconName: ActivityIconName.ReadFromFacets(version.DesignFacets))
         {
             DesignFacets = version.DesignFacets.Select(facet => new ActivityDesignFacet(facet.Kind, facet.SchemaVersion, facet.Payload.Clone())).ToArray(),
-            PaletteHints = version.DesignFacets.FirstOrDefault(facet => facet.Kind == "elsa.activity-palette" && facet.SchemaVersion == "1")?.Payload.Clone(),
+            PaletteHints = paletteHints?.Clone(),
             RuntimeActivityType = runtimeActivityType
         };
     }

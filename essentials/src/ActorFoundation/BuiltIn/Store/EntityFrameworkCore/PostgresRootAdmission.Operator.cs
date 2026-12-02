@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kernel.Durable;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
 using Contract = Kernel.Foundation.Contracts;
@@ -343,11 +344,67 @@ internal sealed partial class PostgresRootAdmission
         IN ACCESS SHARE MODE
         """;
 
-    internal static Task PinRootNamespaceAsync(KernelDb db, CancellationToken token, bool writesJournal = false) =>
-        PinRootNamespaceAsync(db, false, token, writesJournal);
+    // "prove" takes the catalog proof in this transaction whatever the process has proved before: the node heartbeat
+    // and the take ask for it.
+    internal static Task PinRootNamespaceAsync(KernelDb db, CancellationToken token, bool writesJournal = false,
+        bool genericPlans = false, bool prove = false) => PinRootNamespaceAsync(db, false, token, writesJournal, genericPlans, prove);
 
     internal static async Task<uint?> PinRootCommitNamespaceAsync(KernelDb db, bool writesJournal, CancellationToken token) =>
         (await PinRootNamespaceAsync(db, loadIssuer: false, token, writesJournal))?.Marker;
+
+    internal static async Task<((uint Marker, uint Namespace, long Table) Physical, byte[] Key)> PinSharedInlineCommitSourceAsync(
+        KernelDb db, bool writesJournal, CancellationToken token)
+    {
+        if (!db.UsesRootParkOpening || !db.UsesRootPreparedStarts || !db.UsesRootLiveEventWaits || !db.UsesRootStableBody)
+            throw new StoreFormatException("The first-turn checkpoint requires the prepared stable PostgreSQL root profile.");
+        try
+        {
+            var pin = await PinRootParkSourcesAsync(db, loadIssuer: true, writesJournal, token, pinInlinePreparation: true);
+            return ((pin.Marker, pin.Namespace, pin.PreparedTable!.Value), pin.Issuer!.Key);
+        }
+        catch (PostgresException error) when (IsUnavailableSelectedSchema(error))
+        {
+            throw new StoreFormatException("The qualified first-turn PostgreSQL root source is unreadable.", error);
+        }
+    }
+
+    internal static async Task VerifyEstablishedShippedSourceAsync(KernelDb db, CancellationToken token)
+    {
+        // Pin the physical source. A migration holds the exclusive format lock before this check, which also
+        // binds its subsequent node lease read to the shard's actual namespace.
+        var pin = await PinRootNamespaceAsync(db, loadIssuer: true, token, writesJournal: true, prove: true)
+            ?? throw new StoreFormatException("The task upgrade requires the selected PostgreSQL root source.");
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", token);
+        var bind = await PinAuthoredEventSourceAsync(db, pin.Marker, token);
+        var host = db.PublicEventHost ?? throw new StoreFormatException("The task upgrade requires the configured public Event host.");
+        await RootPublicEventHost.RequireAsync(db, host, bind, token);
+        await RootAuthoredStandaloneEvents.ReadTenantAsync(db, bind, token);
+
+        // Reuse the established installer checks under this exact source and discard the verification DDL. Root
+        // authorities must all exist before verification and their definition twins are temporary to this transaction.
+        var transaction = db.Database.CurrentTransaction!;
+        const string verification = "shipped_root_upgrade_verification";
+        await transaction.CreateSavepointAsync(verification, token);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT pg_catalog.set_config('search_path', pg_catalog.quote_ident(nspname) || ',pg_catalog,pg_temp', true)
+            FROM pg_catalog.pg_namespace WHERE oid::bigint = {(long)pin.Namespace}
+            """, token);
+        var tables = await ReadPersistentTablesAsync();
+        await InstallUnderFormatFenceAsync(db, token, existingAuthoritiesOnly: true);
+        await EfStore.InstallRootWorkflowHistoryUnderFormatFenceAsync(db, token);
+        var verifiedTables = await ReadPersistentTablesAsync();
+        if (!tables.SequenceEqual(verifiedTables))
+            throw new StoreFormatException("The selected PostgreSQL store is missing established root tables.");
+        await transaction.RollbackToSavepointAsync(verification, token);
+
+        Task<long[]> ReadPersistentTablesAsync() => db.Database.SqlQuery<long>($"""
+            SELECT relation.oid::bigint AS "Value"
+            FROM pg_catalog.pg_class relation
+            WHERE relation.relnamespace::bigint = {(long)pin.Namespace}
+                AND relation.relkind IN ('r', 'p') AND relation.relpersistence <> 't'
+            ORDER BY relation.oid
+            """).ToArrayAsync(token);
+    }
 
     internal static Task<uint> PinRetentionPolicySourceAsync(KernelDb db, CancellationToken token)
     {
@@ -372,14 +429,23 @@ internal sealed partial class PostgresRootAdmission
         (await PinRootNamespaceAsync(db, false, token, writesJournal: true))?.Marker
             ?? throw new StoreFormatException("Playback requires a qualified physical root source.");
 
+    // A statement that takes its rows as an array parameter and seeks each by key has one good plan, whatever the array
+    // holds. PostgreSQL still costs a plan by the array it is given: a short array always beats the generic plan, so a
+    // prepared statement of this kind is planned again on every call. A transaction whose work is such statements asks
+    // for generic plans. The setting ends with the transaction. It is not for transactions in general: a generic plan
+    // cannot use a partial index whose predicate names a constant that the statement passes as a parameter. A store
+    // without the Park sources pins another way and does not take the request.
+    internal const string GenericPlans = "pg_catalog.set_config('plan_cache_mode', 'force_generic_plan', true)";
+
     private static async Task<PinnedRootSource?> PinRootNamespaceAsync(KernelDb db, bool loadIssuer, CancellationToken token,
-        bool writesJournal = false)
+        bool writesJournal = false, bool genericPlans = false, bool prove = false)
     {
         EfStore.RefuseSqliteShippedRuntime(db);
         try
         {
             if (db.UsesRootParkOpening)
-                return await PinRootParkSourcesAsync(db, loadIssuer, writesJournal && db.UsesRootSequencedJournal, token);
+                return await PinRootParkSourcesAsync(db, loadIssuer, (writesJournal || prove) && db.UsesRootSequencedJournal, token,
+                    genericPlans: genericPlans, prove: prove);
             await PinRootSourceAsync(db, token);
             return null;
         }
@@ -491,19 +557,27 @@ internal sealed partial class PostgresRootAdmission
         return command;
     }
 
-    private static Task<PinnedRootSource> PinRootParkSourcesAsync(KernelDb db, bool loadIssuer, bool pinSequencedJournal,
-        CancellationToken token, MarkSourceRead? markRead = null)
+    private static async Task<PinnedRootSource> PinRootParkSourcesAsync(KernelDb db, bool loadIssuer, bool pinSequencedJournal,
+        CancellationToken token, MarkSourceRead? markRead = null, bool pinInlinePreparation = false, bool genericPlans = false,
+        bool prove = false)
     {
+        // The table locks and the catalog proof are sent only by a transaction that has to prove. Any other one compares
+        // what it reads with what this process proved (PostgresProvedSources).
+        var keeps = HoldsAdvisoryFormatLock(db);
+        var trusted = prove || !keeps ? null : PostgresProvedSources.Trusted(db, pinSequencedJournal);
+        var forgotten = PostgresProvedSources.Forgotten;
         // Every Park set that admits operator commands, Recover or a composed one, pins their receipts too.
         var receipts = db.UsesRootOperatorProtocol;
         var childLedger = db.UsesRootChildren;
         var lockTables = receipts ? ParkRecoverySources : ParkSources;
+        if (pinInlinePreparation)
+            lockTables = lockTables.Replace("IN ACCESS SHARE MODE", ", \"FoundationPreparedRootStarts\" IN ACCESS SHARE MODE", StringComparison.Ordinal);
         if (childLedger)
             lockTables = lockTables.Replace("IN ACCESS SHARE MODE", ", \"FoundationRootChildCascades\" IN ACCESS SHARE MODE", StringComparison.Ordinal);
 
-        var pin = new NpgsqlBatchCommand("""
+        var pin = new NpgsqlBatchCommand($"""
             SELECT pg_catalog.set_config('search_path', 'pg_catalog,' || pg_catalog.quote_ident(ns.nspname) || ',pg_temp', true),
-                c.oid, c.relnamespace
+                c.oid, c.relnamespace{(genericPlans ? ", " + GenericPlans : "")}
             FROM "KernelStoreVersions" v
             JOIN pg_catalog.pg_class c ON c.oid = v.tableoid
             JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace
@@ -532,10 +606,10 @@ internal sealed partial class PostgresRootAdmission
 
         // Resolve lock targets after setting the local search path. The batch contains only reads and locks.
         // Before sending any business SQL, confirm the locked relations belong to the same physical marker.
-        List<NpgsqlBatchCommand> commands = [pin, new(lockTables)];
-        // Keep the validated lineage table free of user DDL for the whole proof or fenced write.
-        if (db.UsesRootScheduleLineage) commands.Add(new(RootScheduleLineage.PostgresLock));
-        // Keep trigger state stable until the fenced write commits. ROW EXCLUSIVE permits other
+        List<NpgsqlBatchCommand> proof = [new(lockTables)];
+        // Keep the validated lineage table free of user DDL for the whole proof.
+        if (db.UsesRootScheduleLineage) proof.Add(new(RootScheduleLineage.PostgresLock));
+        // Keep trigger state stable while it is proved. ROW EXCLUSIVE permits other
         // writers but conflicts with ALTER TABLE ... ENABLE/DISABLE TRIGGER.
         if (pinSequencedJournal)
         {
@@ -544,21 +618,59 @@ internal sealed partial class PostgresRootAdmission
                 tables += """, "FoundationJournalPlayback", "FoundationJournalPlaybackInvalid" """;
             if (db.UsesRootPlaybackDescendants)
                 tables += """, "FoundationJournalPlaybackScopes" """;
-            commands.Add(new(tables + " IN ROW EXCLUSIVE MODE"));
+            proof.Add(new(tables + " IN ROW EXCLUSIVE MODE"));
         }
-        commands.Add(validate);
-        if (loadIssuer) commands.Add(new("""SELECT issuer."Key", issuer."Partitions", marker.oid """ + RootIssuerSource));
+        proof.Add(validate);
+        List<NpgsqlBatchCommand> commands = [pin];
+        if (trusted is null) commands.AddRange(proof);
+        if (pinInlinePreparation)
+        {
+            commands.Add(new("""SELECT issuer."Key", issuer."Partitions", marker.oid, prepared.oid::bigint """ +
+                RootIssuerSource + """
+
+                JOIN pg_catalog.pg_class prepared ON prepared.oid = pg_catalog.to_regclass('"FoundationPreparedRootStarts"')
+                    AND prepared.relkind = 'r' AND prepared.relnamespace = marker.relnamespace
+                WHERE issuer."Singleton" FOR SHARE OF issuer
+                """));
+        }
+        else if (loadIssuer) commands.Add(new("""SELECT issuer."Key", issuer."Partitions", marker.oid """ + RootIssuerSource));
         if (markRead is not null)
         {
             commands.Add(markRead.Bindings);
             if (markRead.Fence is { } fence) commands.Add(fence);
         }
-        return ReadGuardedAdmissionAsync<PinnedRootSource>(db, commands, async (reader, marker, ct) =>
+        try
         {
-            if (!await reader.ReadAsync(ct) || reader.GetFieldValue<uint>(1) != marker)
-                throw new StoreFormatException("The kernel store version marker schema is unreadable.");
-            var schema = reader.GetFieldValue<uint>(2);
-            if (!await reader.NextResultAsync(ct) || !await reader.ReadAsync(ct) ||
+            var source = await ReadGuardedAdmissionAsync<PinnedRootSource>(db, commands, ReadSourceAsync, token);
+            var generation = db.SampledFormatGeneration ?? 0;
+            if (trusted is not null)
+            {
+                if (trusted.Marker == source.Marker && trusted.Schema == source.Namespace && trusted.Generation == generation)
+                    return source;
+                // Another marker table, another schema or a generation that a migration or an installer wrote: what this
+                // process proved is not about this source. Prove it in this transaction, before any write. The batch
+                // above sent only reads and locks, and what it read is handed on only when the proof holds.
+                PostgresProvedSources.Forget(db);
+                forgotten = PostgresProvedSources.Forgotten;
+                var transaction = (NpgsqlTransaction)db.Database.CurrentTransaction!.GetDbTransaction();
+                await using var batch = new NpgsqlBatch(transaction.Connection, transaction);
+                foreach (var command in proof) batch.BatchCommands.Add(command);
+                if (db.Database.GetCommandTimeout() is { } timeout) batch.Timeout = timeout;
+                await using var reader = await batch.ExecuteReaderAsync(token);
+                await RequireProofAsync(reader, source.Marker, source.Namespace, first: true, token);
+            }
+            if (keeps) PostgresProvedSources.Record(db, source.Marker, source.Namespace, generation, pinSequencedJournal, forgotten);
+            return source;
+        }
+        catch (Exception error) when (error is StoreFormatException || PostgresProvedSources.ShapeError(error))
+        {
+            PostgresProvedSources.Forget(db);
+            throw;
+        }
+
+        async Task RequireProofAsync(NpgsqlDataReader reader, uint marker, uint schema, bool first, CancellationToken ct)
+        {
+            if (!first && !await reader.NextResultAsync(ct) || !await reader.ReadAsync(ct) ||
                 reader.GetFieldValue<uint>(0) != marker || reader.GetFieldValue<uint>(1) != schema || !reader.GetBoolean(2))
                 throw new StoreFormatException(db.UsesRootScheduleLineage
                     ? "The PostgreSQL schedule lineage source or its definitions are incomplete."
@@ -567,6 +679,14 @@ internal sealed partial class PostgresRootAdmission
                     : "Park requires the source tables in the marker schema.");
             if (pinSequencedJournal && !reader.GetBoolean(3))
                 throw new StoreFormatException("The installed sequenced journal projection is incomplete.");
+        }
+
+        async Task<PinnedRootSource> ReadSourceAsync(NpgsqlDataReader reader, uint marker, CancellationToken ct)
+        {
+            if (!await reader.ReadAsync(ct) || reader.GetFieldValue<uint>(1) != marker)
+                throw new StoreFormatException("The kernel store version marker schema is unreadable.");
+            var schema = reader.GetFieldValue<uint>(2);
+            if (trusted is null) await RequireProofAsync(reader, marker, schema, first: false, ct);
             if (markRead is not null)
             {
                 if (!await reader.NextResultAsync(ct) || !await reader.ReadAsync(ct))
@@ -594,8 +714,8 @@ internal sealed partial class PostgresRootAdmission
                 throw new StoreFormatException(RootIssuerMissing);
             if (reader.GetFieldValue<uint>(2) != marker)
                 throw new StoreFormatException("The kernel store version marker changed its physical table.");
-            return new(marker, schema, ReadIssuer(reader));
-        }, token);
+            return new(marker, schema, ReadIssuer(reader), pinInlinePreparation ? reader.GetInt64(3) : null);
+        }
     }
 
     // A candidate read. A subsequent owner must recheck the command and checkpoint at its fence before applying it.

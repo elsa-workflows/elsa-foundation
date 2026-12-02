@@ -25,7 +25,9 @@ internal static class CatalogReaderFixture
         IActivityFeatureAttributionResolver? resolver = null,
         IActivityAvailabilityEvaluator? availabilityEvaluator = null,
         IActivityAvailabilitySettingsStore? settingsStore = null,
-        IWellKnownTypeRegistry? typeRegistry = null) =>
+        IWellKnownTypeRegistry? typeRegistry = null,
+        Microsoft.Extensions.Options.IOptions<Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions>? availability = null,
+        bool includeUnavailable = false) =>
         new ActivityAuthoringCatalogReader(
                 new InMemoryDefinitionStore(definitions),
                 new InMemoryVersionStore(versions),
@@ -33,8 +35,9 @@ internal static class CatalogReaderFixture
                 settingsStore ?? new NullSettingsStore(),
                 [new IntrinsicAuthoringDescriptorProvider()],
                 resolver ?? new NoFeatureAttribution(),
-                typeRegistry)
-            .ListAsync(new ListActivityAuthoringCatalog(), CancellationToken.None);
+                typeRegistry,
+                availability)
+            .ListAsync(includeUnavailable ? new ListActivityAuthoringCatalog(ActivityCatalogAvailability.All) : new ListActivityAuthoringCatalog(), CancellationToken.None);
 
     private sealed class InMemoryDefinitionStore(IReadOnlyList<ActivityDefinition> definitions) : IActivityDefinitionStore
     {

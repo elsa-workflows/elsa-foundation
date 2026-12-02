@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Data.Common;
 using System.Runtime.InteropServices;
 using System.Text;
 using Kernel.Durable;
@@ -8,6 +9,7 @@ using Kernel.Runtime;
 using Kernel.Runtime.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Win32.SafeHandles;
 using Contract = Kernel.Foundation.Contracts;
 
@@ -72,6 +74,32 @@ public static partial class SqliteEmbeddedHosting
         await EfStore.InstallSqliteShippedAsync(db, partitions: 1, cancellationToken);
         await UseWalAsync(db, cancellationToken);
         return file.Path;
+    }
+
+    internal static async Task<bool> UpgradeShippedFormatAsync(string path, RootPublicEventHost? publicEventHost,
+        CancellationToken token)
+    {
+        if (!File.Exists(path)) throw new InvalidOperationException("The previous shipped SQLite file does not exist.");
+        using var file = await AcquireRuntimeFileAsync(path, requests: null, token);
+        KernelDb Previous() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
+            StoreFormat.RootShippedBeforeUserTasks, publicEventHost);
+        var store = new EfStore(Previous, postgres: false);
+        var changed = await store.UpgradeShippedRootFormatAsync(token);
+        await using var current = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
+            publicEventHost: publicEventHost);
+        await EfStore.InstallSqliteShippedAsync(current, partitions: 1, token);
+        return changed;
+    }
+
+    internal static async ValueTask<Contract.CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(string path, Contract.BoundScope scope,
+        Contract.ActorRef actor, RootPublicEventHost? publicEventHost, CancellationToken cancellationToken)
+    {
+        using var file = AcquireFile(path);
+        var store = new EfStore(() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
+            publicEventHost: publicEventHost), postgres: false);
+        return await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken) is { } checkpoint
+            ? new(checkpoint.State, (Contract.ActorStatus)checkpoint.Status, checkpoint.ParkAt is not null)
+            : null;
     }
 
     // A fault or kill may leave work running. Its runtime lease remains held through process exit.
@@ -232,6 +260,33 @@ public static partial class SqliteEmbeddedHosting
             throw new InvalidOperationException("The SQLite kernel database could not enable WAL.");
     }
 
+    // Balanced persistence acknowledges a commit only once it survives power loss. Under WAL that takes
+    // synchronous = FULL, which syncs the WAL at every commit; NORMAL can lose the latest commits. The level is
+    // per connection and a pooled connection keeps whatever a previous user set, so pin it at every open.
+    internal static DbContextOptions<KernelDb> HostingOptions(string connectionString) =>
+        new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).AddInterceptors(FullSynchronousCommits.Instance).Options;
+
+    internal sealed class FullSynchronousCommits : DbConnectionInterceptor
+    {
+        internal static FullSynchronousCommits Instance { get; } = new();
+        private const string Pragma = "PRAGMA synchronous = FULL";
+
+        public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = Pragma;
+            command.ExecuteNonQuery();
+        }
+
+        public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = Pragma;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
+
     private static string ResolveFilePath(string databasePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
@@ -280,7 +335,7 @@ public static partial class SqliteEmbeddedHosting
                         DefaultTimeout = 2,
                         ForeignKeys = true
                     }.ToString();
-                    var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).Options;
+                    var options = HostingOptions(connectionString);
                     file = new(path, connectionString, options, AcquireLock(path + ".host-lock"), identity);
                     ActiveFiles.Add(path, file);
                 }

@@ -157,6 +157,7 @@ import { isHttpEndpointType } from "./httpTestRequest";
 import { useWorkflowEditorSaveCommands } from "./useWorkflowEditorSaveCommands";
 import { createLazyExpressionToolingClient } from "../expression-tooling/lazyExpressionToolingClient";
 import type { ExpressionToolingCacheIdentity } from "../expression-tooling/expressionToolingClient";
+import type { ActivityClipboardScope } from "./activityClipboardOrigin";
 
 const SaveWorkflowTemplateDialog = React.lazy(() => import("./SaveWorkflowTemplateDialog").then(module => ({ default: module.SaveWorkflowTemplateDialog })));
 
@@ -183,6 +184,7 @@ export function WorkflowEditor({
   runRelatedLinks = [],
   expressionTooling,
   expressionToolingIdentity,
+  clipboardScope = expressionToolingIdentity,
   runInputEditors,
   testStimulusEditors,
   workflowDesignerPanels,
@@ -203,6 +205,8 @@ export function WorkflowEditor({
   runRelatedLinks?: StudioWorkflowRunRelatedLinkContribution[];
   expressionTooling?: StudioExpressionToolingClient;
   expressionToolingIdentity?: ExpressionToolingCacheIdentity;
+  /** The backend and principal whose activity copy record this editor uses; defaults to the expression tooling identity. */
+  clipboardScope?: ActivityClipboardScope;
   runInputEditors: StudioWorkflowRunInputEditorContribution[];
   testStimulusEditors: StudioTestStimulusEditorContribution[];
   workflowDesignerPanels: StudioWorkflowDesignerPanelContribution[];
@@ -581,7 +585,7 @@ export function WorkflowEditor({
   const runSelection = useAttachedExecutionSelection({ context, attachmentId: JSON.stringify([testRun?.view.testRunId, testRun?.view.artifactId, testRun?.draftSignature]),
     workflowExecutionId: testRun?.view.workflowExecutionId ?? "", nodeId: inspectedNode?.nodeId ?? null,
     observationRevision: observation.revision, canvasOwnerId: scopeOwner?.nodeId, visibleNodeIds: authoringNodes.map(node => node.data.runtimeNodeId ?? node.id), activityCatalog: catalog,
-    enabled: Boolean(testRun?.snapshot && testRun.endpointContext === context && draft && testRun.draftSignature === getDraftSignature(draft)
+    enabled: Boolean(observation.details && testRun?.snapshot && testRun.endpointContext === context && draft && testRun.draftSignature === getDraftSignature(draft)
       && testRun.view.definitionId === definitionId && testRun.snapshot.definitionId === definitionId) });
   const runScope = [...runSelection.scopes].reverse().find(item => item.execution.authoredActivityId === scopeOwner?.nodeId)?.execution;
   const runCanvas: ReturnType<typeof useEditorRunCanvas> = useEditorRunCanvas({ context, definitionId, testRun, observation, snapshotView: editorDoc.pinned, draftSignature: editableDraft ? getDraftSignature(editableDraft) : "", catalog, nodes: authoringNodes, edges: authoringEdges, mode: scope?.slot.mode, selectedNodeId,
@@ -663,7 +667,8 @@ export function WorkflowEditor({
       select(nodeId);
       if (nodeId) queueCanvasNodeFocus(nodeId);
     },
-    setStatus
+    setStatus,
+    storageScope: clipboardScope
   });
 
   const deleteCanvasNode = useCallback((nodeId: string) => {

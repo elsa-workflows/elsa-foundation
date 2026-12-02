@@ -82,7 +82,7 @@ public sealed class WorkflowExecutionStartService : IWorkflowExecutionStartServi
                 request.ArtifactId,
                 RequestedBy,
                 workflowExecutionId: null,
-                idempotencyKey: null,
+                idempotencyKey: request.IdempotencyKey,
                 metadata: null,
                 variables: variables,
                 inputs: inputs,

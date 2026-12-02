@@ -175,6 +175,12 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
                 services.AddScoped<IWorkflowExecutableStore>(p => p.GetRequiredService<EfWorkflowExecutableStore>());
             else
                 ownedInfrastructure.AddRange(AddExecutableStore(services, cacheOptions));
+            // The pin store's proof of validated root material, whether or not executables are cached: without it every
+            // shared admission reads and validates the locked root's body again (#6350).
+            services.RemoveAll<EfWorkflowExecutableStore.LockedRootMaterialProof>();
+            var proof = ServiceDescriptor.Singleton<EfWorkflowExecutableStore.LockedRootMaterialProof, EfWorkflowExecutableStore.LockedRootMaterialProof>();
+            services.Add(proof);
+            ownedInfrastructure.Add(proof);
             services.AddScoped<IExecutableActivityTemplateStore>(p => p.GetRequiredService<EfExecutableActivityTemplateStore>());
             services.AddScoped<IExecutableActivityTemplateReader>(p => p.GetRequiredService<EfExecutableActivityTemplateStore>());
             services.AddScoped<IExecutableActivityTemplateWriter>(p => p.GetRequiredService<EfExecutableActivityTemplateStore>());

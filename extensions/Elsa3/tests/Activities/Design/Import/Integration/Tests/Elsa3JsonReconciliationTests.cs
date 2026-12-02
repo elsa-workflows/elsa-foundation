@@ -100,8 +100,8 @@ public sealed class Elsa3JsonReconciliationTests(FolderImportFixture fixture) : 
         Assert.NotNull(publication);
         var record = Assert.Single(records);
         Assert.Equal(publication.Value.Workflow.VersionId, record.WorkflowDefinitionVersionId);
-        var v1 = await Host.ReadAsync(services => WorkflowVersionIdAsync(services, "inner", "1.0.0"));
-        var v2 = await Host.ReadAsync(services => WorkflowVersionIdAsync(services, "inner", "2.0.0"));
+        var v1 = await Host.ReadAsync(services => WorkflowVersionIdAsync(services, "inner", "1.1.0"));
+        var v2 = await Host.ReadAsync(services => WorkflowVersionIdAsync(services, "inner", "2.1.0"));
         Assert.NotNull(v1);
         Assert.Equal(v2, record.WorkflowDefinitionVersionId);
     }
@@ -113,12 +113,12 @@ public sealed class Elsa3JsonReconciliationTests(FolderImportFixture fixture) : 
     [InlineData("outer-v1")]
     public async Task Each_reusable_is_a_published_graph_activity_at_its_elsa3_version(string sourceVersionId)
     {
-        var versionId = ReusableActivityImportIdentity.Create("activity-version", sourceVersionId);
+        var versionId = ReusableActivityImportIdentity.ActivityVersion(sourceVersionId, 1);
 
         var version = await Host.ReadAsync(services => services.GetRequiredService<IActivityDefinitionLookup>().FindVersion(versionId));
 
         Assert.NotNull(version);
-        Assert.Equal($"{sourceVersionId[^1]}.0.0", version.Version);
+        Assert.Equal($"{sourceVersionId[^1]}.1.0", version.Version);
     }
 
     [Fact]

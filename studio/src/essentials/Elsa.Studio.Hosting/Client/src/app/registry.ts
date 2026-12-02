@@ -77,6 +77,7 @@ export function createStudioRegistry(
     diagnosticsWidgets: createContributionRegistry<StudioDiagnosticsWidgetContribution>({ slot: studioSlots.diagnosticsWidgets,hostPolicy }),
     panels: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["panels"]>>>({ slot: studioSlots.panels,hostPolicy }),
     toolbarActions: createContributionRegistry({ slot: studioSlots.toolbarActions,hostPolicy }),
+    activityDefinitionCollectionActions: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["activityDefinitionCollectionActions"]>>>({ slot: studioSlots.activityDefinitionCollectionActions, hostPolicy }),
     activityEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["activityEditors"]>>>({ slot: studioSlots.activityEditors,hostPolicy }),
     propertyEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["propertyEditors"]>>>({ slot: studioSlots.propertyEditors,hostPolicy }),
     expressionEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["expressionEditors"]>>>({ slot: studioSlots.expressionEditors,hostPolicy }),

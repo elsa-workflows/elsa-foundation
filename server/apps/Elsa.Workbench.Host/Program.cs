@@ -27,7 +27,6 @@ using Elsa.Weaver.Workflows;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities;
 using Elsa.Attention.Api;
-using Elsa.Attention.Core;
 using Elsa.Caching.Memory;
 using Elsa.Cluster.Hosting;
 using Elsa.Cluster.Readability;
@@ -51,7 +50,6 @@ using Elsa.Locking.Database;
 using Elsa.Locking.FileSystem;
 using Elsa.Mediator;
 using Elsa.Modularity.Api;
-using Elsa.Modularity.Api.Attention;
 using Elsa.Modularity.Api.ModuleManagement;
 using Elsa.Modularity.Core.Contracts;
 using Elsa.Modularity.EntityFramework.Extensions;
@@ -243,7 +241,7 @@ builder.Services.AddShellStartupValidation();
 // Elsa.Foundation.Hosting composes CShells with Nuplane feature discovery, this host's configuration as the blueprint source,
 // the shared activation runner and the optional eager activation (Elsa:Boot:EagerShellActivation:Enabled, off in this host's
 // appsettings.json). The tracker records the eager run's failed attempts for the Attention item below.
-var shellActivation = builder.AddFoundationShellHosting(shells =>
+builder.AddFoundationShellHosting(shells =>
 {
     shells
         .WithHostAssemblies()
@@ -311,6 +309,11 @@ var shellActivation = builder.AddFoundationShellHosting(shells =>
             typeof(WorkflowsDesignReconciliationFeature).Assembly,
             typeof(JsonWorkflowReconciliationFeature).Assembly,
 
+            typeof(Elsa3.Mapping.Elsa3MappingFeature).Assembly,
+            typeof(Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature).Assembly,
+            typeof(Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature).Assembly,
+            typeof(Elsa3.Activities.Design.Import.Publishing.Elsa3ImportActivitiesPublishingFeature).Assembly,
+
             // The bridge: publishing endpoints that construct a live activity from a catalog row.
             typeof(WorkflowsPublishingApiFeature).Assembly,
             typeof(Elsa.Workflows.Publishing.WorkflowsPublishingFeature).Assembly,
@@ -374,7 +377,6 @@ var shellActivation = builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Workflows.Design.Validations.WorkflowDesignValidationsFeature).Assembly,
 
             typeof(ModularityApiFeature).Assembly,
-            typeof(ModularityAttentionFeature).Assembly,
             typeof(SecretsAttentionFeature).Assembly,
             typeof(ConnectionsFeature).Assembly,
             typeof(Elsa.Decisions.DecisionsFeature).Assembly,
@@ -426,8 +428,6 @@ var shellActivation = builder.AddFoundationShellHosting(shells =>
         .ConfigureAllShells(shell => new WorkbenchEfToolingShellDefaults().Configure(shell, configuration));
 });
 
-// Each shell's Attention endpoint lists the shells the eager activation could not activate.
-builder.Services.AddSingleton<IAttentionContributor>(new ShellActivationAttentionContributor(shellActivation));
 
 // Root authentication/authorization services. Registered after AddCShellsAspNetCore so the shell
 // delegating scheme/policy providers (WithAuthenticationAndAuthorization) stay in place — both

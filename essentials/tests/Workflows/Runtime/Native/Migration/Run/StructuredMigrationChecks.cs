@@ -205,6 +205,19 @@ internal static class StructuredMigrationChecks
         check(StructuredMigration.Validate(source, Definition("remove-queued", Wf.Set("tail", "output", 1)), state)
             == StructuredMigrationFinding.LiveNode, "a scheduled child remains live even without a frame");
 
+        // Every installed activity is a HostedActivity node, so a live one may migrate only onto the same installed activity.
+        static Node Hosted(string activity) => new("hosted", typeof(HostedActivity)) { Hosted = new HostedActivityRef(activity) };
+        var hosted = Definition("hosted-source", Hosted("Acme.Activities.Notify"), Wf.Set("tail", "output", 1));
+        await using (var queued = await WaitingActor.StartAsync(hosted, Modes.Durable, singleTurn: true))
+        {
+            var hostedState = Json.Read<NativeState>(queued.Checkpoint());
+            check(hostedState.Agenda.Any(work => work.Node == "hosted") &&
+                StructuredMigration.Validate(hosted, Definition("hosted-same", Hosted("Acme.Activities.Notify"), Wf.Set("tail", "output", 1)), hostedState) is null,
+                "a scheduled installed activity keeps its node onto the same installed activity");
+            check(StructuredMigration.Validate(hosted, Definition("hosted-other", Hosted("Acme.Activities.Escalate"), Wf.Set("tail", "output", 1)), hostedState)
+                == StructuredMigrationFinding.LiveNode, "a scheduled installed activity refuses another installed activity at its node");
+        }
+
         var nested = Wf.Sequence("nested", Wait());
         await CheckUnstarted(nested, Wf.Sequence("nested", Wait(), Prefix()),
             "a scheduled Sequence can append to its unstarted children");

@@ -129,6 +129,8 @@ public sealed class Node(string id, Type type)
     public TimeSpan? JobTimeout { get; init; }
     /// <summary>The exact immutable dependency selected at compilation for this Dispatch Workflow in a Test Run.</summary>
     public TestRunChildSelection? TestRunChild { get; init; }
+    /// <summary>For a <see cref="HostedActivity"/>: the installed .NET activity it runs.</summary>
+    internal HostedActivityRef? Hosted { get; init; }
     internal bool External, Background;
 }
 
@@ -153,7 +155,13 @@ public sealed class Workflow
 
         void Validate(Node node, Node? parent)
         {
-            node.External = node.Type.IsDefined(typeof(ExternalAttribute));
+            if ((node.Type == typeof(HostedActivity)) != (node.Hosted is not null))
+                throw new InvalidOperationException(node.Hosted is null
+                    ? $"Hosted activity '{node.Id}' in '{id}' names no installed activity."
+                    : $"Node '{node.Id}' in '{id}' names an installed activity and is no hosted activity.");
+            if (node.Hosted is { } hosted && string.IsNullOrWhiteSpace(hosted.Activity))
+                throw new InvalidOperationException($"Hosted activity '{node.Id}' in '{id}' names no installed activity.");
+            node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true };
             node.Background = node.Type.IsDefined(typeof(BackgroundAttribute));
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
@@ -277,6 +285,7 @@ internal static class Hydrator
 
     public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate)
     {
+        if (node.Hosted is { } hosted) return new HostedActivity { Ref = hosted, Inputs = HostedInputs(node, evaluate) };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
         foreach (var property in Of(node.Type))
             if (node.Inputs.TryGetValue(property.Name, out var binding))
@@ -292,6 +301,7 @@ internal static class Hydrator
     /// <summary>The materialized inputs of a leaf, for a background job that cannot read variables.</summary>
     public static JsonObject Snapshot(Node node, Func<Binding, JsonNode?> evaluate)
     {
+        if (node.Hosted is not null) return HostedInputs(node, evaluate);
         var snapshot = new JsonObject();
         foreach (var property in Of(node.Type))
             if (node.Inputs.TryGetValue(property.Name, out var binding))
@@ -304,9 +314,22 @@ internal static class Hydrator
 
     public static ActivityBase Create(Node node, JsonObject snapshot)
     {
+        if (node.Hosted is { } hosted) return new HostedActivity { Ref = hosted, Inputs = (JsonObject)snapshot.DeepClone() };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
         foreach (var property in Of(node.Type))
             if (snapshot.TryGetPropertyValue(property.Name, out var value)) property.SetValue(activity, Values.To(value, property.PropertyType));
         return activity;
+    }
+
+    /// <summary>A hosted activity's inputs: every bound input, by the key the node binds it under.</summary>
+    private static JsonObject HostedInputs(Node node, Func<Binding, JsonNode?> evaluate)
+    {
+        var inputs = new JsonObject();
+        foreach (var (name, binding) in node.Inputs.OrderBy(input => input.Key, StringComparer.Ordinal))
+        {
+            try { inputs[name] = evaluate(binding)?.DeepClone(); }
+            catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(name); }
+        }
+        return inputs;
     }
 }

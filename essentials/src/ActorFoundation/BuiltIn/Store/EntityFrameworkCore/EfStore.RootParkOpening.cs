@@ -187,6 +187,7 @@ public sealed partial class EfStore
                 keptInputs.Add((group.Key, ids, pending));
             }
             if (pinsResult && await db.Database.ExecuteSqlInterpolatedAsync(write, cancellationToken) != 1) return false;
+            await WriteRootListAsync(db, Root.Actor, null, cancellationToken);
             if (Publication is { } publication && !await publication.KeepAsync(db, Root, cancellationToken)) return false;
             if (Returned.Length != 0 && await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE "Messages" SET "Seen" = 0
