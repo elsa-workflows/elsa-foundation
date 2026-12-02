@@ -565,8 +565,9 @@ public sealed partial class EfStore
 /// The rows a commit has gathered, written when flushed in a fixed order (<see cref="Kind"/>: per table deletes, then
 /// updates, then inserts, as EF's SaveChanges ordered them; Instances, then Messages, Journal and Subscriptions). The rows
 /// of one kind are one statement over one row set (<see cref="CommitDialect.Set"/>), checked to affect as many rows as the
-/// set has where the statement has a count. So a flush of n new instances is three statements, not 3n, the order of turns
-/// in the batch does not change the statements, and the text does not depend on how many rows each kind has.
+/// set has where the statement has a count, or, up to the dialect's small-set threshold, plain statements (<see cref="Plain"/>).
+/// So a flush of n new instances is three statements, not 3n, the order of turns in the batch does not change the
+/// statements, and above the threshold the text does not depend on how many rows each kind has.
 /// </summary>
 internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
 {
@@ -704,9 +705,9 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
 
     /// <summary>
     /// Up to the dialect's VALUES rows (<see cref="CommitDialect.ValuesRows"/>), a kind's rows are written as plain statements
-    /// over parameters, as before row sets: one per row where a row is checked on its own (an instance update or delete, an
-    /// event delivery's key) and the waits in batch order; otherwise one statement with a list of exactly the rows (inserts,
-    /// keys, subscribes and deletes of waits, journal deletes). PostgreSQL and MySQL parse, plan and run these for less than a
+    /// over parameters, as before row sets: one per row where a row is checked on its own (an instance update or delete) and
+    /// the waits in batch order; otherwise one statement with a list of exactly the rows (inserts, message keys, subscribes
+    /// and deletes of waits, journal deletes). PostgreSQL and MySQL parse, plan and run these for less than a
     /// join with a derived table; their text depends on the row count only up to the threshold. False: write a row set.
     /// </summary>
     private bool Plain(OwnedCommand c, Kind kind, bool matched, List<object?[]> rows, Func<string> bound, Func<string> epoch)
@@ -730,7 +731,8 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 foreach (var row in rows)
                 {
                     var set = string.Join(", ", columns.Skip(1).Select((column, i) => $"\"{column.Name}\" = {P(column, row[i + 1])}"));
-                    var actor = row[columns.Length] is null ? "" : $" AND \"Id\" = {P(columns[0], row[columns.Length])}";       // a provider-equal spelling (AliasUpdateGuard)
+                    var alias = P(columns[0], row[columns.Length]);       // a provider-equal spelling (AliasUpdateGuard), or null; one text either way
+                    var actor = $" AND ({alias} IS NULL OR \"Id\" = {alias})";
                     dialect.Checked(c, $"""UPDATE "Instances" SET {set} WHERE "Id" = {P(columns[0], row[0])}{actor} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[columns.Length + 1])}""", 1);
                 }
                 return true;
@@ -769,11 +771,10 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                     Kind.MessageSeen => $"UPDATE \"Messages\" AS t SET \"Seen\" = {epoch()}",
                     _ => $"UPDATE \"Messages\" AS t SET \"Seen\" = {epoch()}, \"Trial\" = {epoch()}",
                 };
-                if (matched)
-                    foreach (var row in rows)
-                        dialect.Checked(c, $"""{Action()} WHERE {string.Join(" AND ", keys.Select((key, i) => $"t.\"{key.Name}\" = {P(key, row[i])}"))} AND t."EventMatch" = {P(C<MessageEntity>("EventMatch"), row[keys.Length])} AND t."Done" = {dialect.False}{where}""", 1);
-                else
-                    dialect.Checked(c, $"""{Action()} WHERE t."Done" = {dialect.False} AND t."EventMatch" IS NULL AND ({string.Join(", ", keys.Select(key => $"t.\"{key.Name}\""))}) IN {dialect.TupleList(rows.Select(row => Tuple(keys, row)))}{where}""", rows.Count);
+                // One statement for the kind's keys, checked to touch as many rows as it names, as the row set is: a key named
+                // twice falls short of its count. An event delivery's key carries its match in the tuple.
+                SetColumn[] tuple = matched ? [.. keys, C<MessageEntity>("EventMatch")] : keys;
+                dialect.Checked(c, $"""{Action()} WHERE t."Done" = {dialect.False}{(matched ? "" : " AND t.\"EventMatch\" IS NULL")} AND ({string.Join(", ", tuple.Select(key => $"t.\"{key.Name}\""))}) IN {dialect.TupleList(rows.Select(row => Tuple(tuple, row)))}{where}""", rows.Count);
                 return true;
             }
         }
