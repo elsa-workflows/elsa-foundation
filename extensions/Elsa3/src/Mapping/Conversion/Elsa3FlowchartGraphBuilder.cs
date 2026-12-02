@@ -324,6 +324,27 @@ internal static class Elsa3FlowchartGraphBuilder
                     continue;
                 }
 
+                if (resolved.Entry is not null && resolved.Outcomes.Dynamic is { UnmatchedOutcome: not null } valueOutcomes &&
+                    DynamicItems(sourcePlan, valueOutcomes.SourceInputKey) is { } items)
+                {
+                    // #6306: a built-in map entry (FlowSendHttpRequest, whose Elsa 3 and Elsa 4 inputs agree) whose activity has a catch-all (SendHttpRequest's "Unmatched status code") completes only with the
+                    // input's items or the catch-all, so with the items known the port is one Elsa 3 never fired either, or
+                    // the input was refused and its own diagnostic says why; "list them literally" would not help. Without
+                    // a catch-all (RunJavaScript's possible outcomes) the run time may complete with any name, so the
+                    // generic refusal below stays.
+                    EdgeError(GraphOutcomeUnmapped, edge,
+                        $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which its Elsa 4 activity does not emit (it emits {Describe(EmittedOutcomes(sourcePlan))}). " +
+                        (items.Count == 0
+                            ? $"Its outcomes come from input '{valueOutcomes.SourceInputKey}', which names none after conversion (when it was refused, its own diagnostic says why)."
+                            : $"Its outcomes come from input '{valueOutcomes.SourceInputKey}', which does not name '{edge.Port}', so Elsa 3 never fired this connection either."),
+                        items.Count == 0
+                            ? $"Name '{edge.Port}' in '{valueOutcomes.SourceInputKey}' (or resolve that input's diagnostic), or remove the connection, before converting."
+                            : int.TryParse(edge.Port, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)
+                                ? $"Add '{edge.Port}' to '{valueOutcomes.SourceInputKey}' so the activity can complete with it, or remove the connection, before converting."
+                                : "Remove the connection, or reconnect it from an outcome the activity has, before converting.");
+                    continue;
+                }
+
                 EdgeError(GraphOutcomeUnmapped, edge,
                     $"Connection {edge.Index} leaves '{NodeId(edge.Source)}' on '{edge.Port}', which its Elsa 4 activity does not emit (it emits {Describe(EmittedOutcomes(sourcePlan))}).",
                     "Connect from an outcome the activity has. When its outcomes come from an input (status codes, possible outcomes), list them literally.");
@@ -712,8 +733,10 @@ internal static class Elsa3FlowchartGraphBuilder
         {
             foreach (var child in _children.Where(child => child.CustomProperties?.CanStartWorkflow == true && !ReferenceEquals(child, start)))
             {
-                // A non-trigger never fires, so its flag only took part in choosing the start node.
-                if (Construct(child) is not null || Elsa3ActivityNormalizer.IsNonTrigger(plan.Find(child)) ||
+                // A non-trigger never fires, so its flag only took part in choosing the start node. An unresolved node
+                // already refuses the definition with its own finding (#6312).
+                if (Construct(child) is not null || plan.Find(child)?.Resolved is null ||
+                    Elsa3ActivityNormalizer.IsNonTrigger(plan.Find(child)) ||
                     !edges.Any(edge => ReferenceEquals(edge.Target, child)))
                     continue;
 

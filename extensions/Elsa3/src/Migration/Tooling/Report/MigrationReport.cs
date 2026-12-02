@@ -27,7 +27,11 @@ internal sealed record MigrationReport(
 
 internal sealed record ReportTool(string Name, string Version);
 
-internal sealed record ReportOptions(bool AllVersions);
+/// <param name="AllVersions"><c>--all-versions</c>.</param>
+/// <param name="SourceTimeZone"><c>--source-time-zone</c>, the IANA zone the converter read Elsa 3 local dates in; absent when not given.</param>
+internal sealed record ReportOptions(
+    bool AllVersions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceTimeZone = null);
 
 internal sealed record ReportSummary(
     int Definitions,

@@ -10,8 +10,8 @@ writes a redacted report, and writes the published result as a `migrated/` folde
 Run from a clone, at the repository root:
 
 ```bash
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> [--out <dir>] [--all-versions]
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <export> [--out <dir>] [--all-versions]
+dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>]
+dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>]
 ```
 
 - `<export>` is an Elsa 3 export: a folder, searched recursively for `*.json`, or a `.zip`.
@@ -20,6 +20,11 @@ dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <exp
   inside `--out` and moves them into place last.
 - `--all-versions` converts every version. Without it, each definition converts its latest published version (its
   latest version when none is published), plus every version a reusable reference pins.
+- `--source-time-zone <iana-zone>` (for example `Europe/Amsterdam`) is the Elsa 3 server's time zone. Elsa 3 evaluated
+  local date and time in its server's zone; Elsa 4 evaluates in UTC, so without this option the converter refuses a
+  script that parses date text without an offset. With it, the converter writes that zone into the converted code
+  (date interpretation `SourceTimeZone`). It is a converter setting: it applies to this run only, the migration host
+  never sees it, and the report records it as `options.sourceTimeZone`. An ID that is not an IANA zone exits 2.
 
 Exit codes: `0` the report has no Must fix or Reconsider finding, `1` it has, `2` the run was refused, `3` it stopped on
 an unexpected error, `130` it was cancelled. On `0` and `1`
@@ -65,11 +70,15 @@ execution starts. Data Protection is replaced with an ephemeral key ring.
 
 The report names identities only: definition ids and names, version ids, codes, paths, node ids, feature names and
 component names (activity types, function names, variable types, storage drivers). It never copies a literal, a script,
-a variable value or a setting value (`report.redacted` is always `true`):
+a variable value or a setting value (`report.redacted` is always `true`), except in the Elsa 4 message of a publish
+finding (below):
 
 - converter messages are written without input text;
 - a code the converter does not own (an Elsa 4 publication code, for example) gets the code table's fixed text instead
   of its message;
+- publish findings are the exception: a publication diagnostic and a compilation refusal carry Elsa 4's own message,
+  because that message is what says why publication failed (spec Q14). A compilation refusal's leading code
+  (`VF-ACT-014: …`) is the finding's code; without one the code is `ELS3-MIGRATION-COMPILE-REFUSED`;
 - skips and run-level refusals are reported by their codes, never by their cause or exception message;
 - `run.settingKeys` lists the keys under the host's shell section and `ConnectionStrings`, never their values.
 

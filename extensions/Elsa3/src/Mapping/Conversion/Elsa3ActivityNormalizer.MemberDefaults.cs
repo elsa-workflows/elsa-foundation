@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Elsa3.Mapping.ActivityMap;
 using Elsa3.Mapping.ActivityMap.Rewrites;
 using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
@@ -9,7 +10,10 @@ namespace Elsa3.Mapping.Conversion;
 
 internal sealed partial class Elsa3ActivityNormalizer
 {
-    private const string StatusListGuidance = "Set a nonempty ExpectedStatusCodes list in Elsa 3 and review its Done/status connections before converting.";
+    /// <summary>The declared type of a converted status list: a list of Int32, the Elsa 4 member's element.</summary>
+    private const string StatusListAlias = "List<Int32>";
+
+    private const string StatusListGuidance = "Set a nonempty ExpectedStatusCodes list in Elsa 3 and review its Done/status connections before converting. If every response should continue on one path, list the codes the endpoint returns and connect them all to that path.";
 
     private static bool HasSourceCorrections(Elsa3MemberRule rule) =>
         rule.OnAbsent is not null || rule.OnBlank is not null || rule.OnLiteralNull is not null ||
@@ -80,6 +84,8 @@ internal sealed partial class Elsa3ActivityNormalizer
                 ApplyNull(context, rule, absent, property, result, boundBy, "a defaulted empty input");
             return true;
         }
+        if (rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes && RefuseMisspelledStatusSyntax(context, property, source))
+            return true;
         if (IsLiteralNullInput(source))
         {
             if ((rule.OnLiteralNull ?? rule.OnNull) is { } literalNull)
@@ -88,7 +94,11 @@ internal sealed partial class Elsa3ActivityNormalizer
                 ApplyRule(context, rule, property, JsonNull, result, boundBy);
             return true;
         }
-        if (source.ValueKind == JsonValueKind.Object && !HasLowerableExpressionShape(source))
+        // #6306: Elsa 3 reads a Json-typed status list (raw array or text) with its Object handler; the status contract decides
+        // it. Without a typeName Elsa 3's input converter yields no input (default [200]), so that shape keeps this refusal.
+        if (source.ValueKind == JsonValueKind.Object && !HasLowerableExpressionShape(source) &&
+            !(rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes && source.TryGetProperty("typeName", out _) &&
+              Elsa3TypedValues.TryGetExpression(source, out var sourceSyntax, out _) && sourceSyntax == "Json"))
         {
             context.Error(ValueOutsideContract, $"Member '{property}' has unsupported input/expression metadata; a serialized memory reference alone is not an Elsa 3 input expression.",
                 $"Set a compatible expression for '{property}' in Elsa 3; use a Variable expression naming its declaration id for a variable read.", property);
@@ -119,8 +129,13 @@ internal sealed partial class Elsa3ActivityNormalizer
         switch (rule.Contract)
         {
             case Elsa3ValueContract.NonemptyHttpStatusCodes:
-                if (!literal || !TryNonemptyStatusList(text))
-                    fitted = Outside("must be a nonempty literal status list: Elsa 3 selects Done for every response when cleared, while Elsa 4 selects Failed for non-2xx responses",
+                if (RefuseMisspelledStatusSyntax(context, property, value))
+                    fitted = null;
+                else if (TryNonemptyStatusList(value) is { } codes)
+                    fitted = Elsa3TypedValues.CreateLiteral(StatusListAlias, new JsonArray(codes.Select(code => (JsonNode?)JsonValue.Create(code)).ToArray()));
+                else
+                    fitted = Outside("is not a nonempty list of integer status codes in a 'Literal' (numbers) or 'Object' (numbers or quoted integers) value, " +
+                        "so the conversion cannot reproduce the codes Elsa 3 routed on; Elsa 4 routes on a fixed list of codes",
                         StatusListGuidance);
                 return true;
             case Elsa3ValueContract.PositiveLiteralTimeSpan:
@@ -161,19 +176,74 @@ internal sealed partial class Elsa3ActivityNormalizer
             p.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) &&
             !IsDefaultedInput(p.Value) && !IsLiteralNullInput(p.Value));
 
-    private static bool TryNonemptyStatusList(string? text)
+    /// <summary>
+    /// #6306: Elsa 3 matches expression types case-sensitively, so a status list whose type is <c>literal</c> or
+    /// <c>object</c> deserialized to no input and ran with the default <c>[200]</c>, whatever value it holds (blank and
+    /// null included). Refused, reporting that, rather than read as the authored codes.
+    /// </summary>
+    private static bool RefuseMisspelledStatusSyntax(Elsa3RewriteContext context, string property, JsonElement value)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("expression", out var expression) ||
+            expression.ValueKind != JsonValueKind.Object || !expression.TryGetProperty("type", out var typeElement) ||
+            typeElement.ValueKind != JsonValueKind.String || typeElement.GetString() is not { } syntax ||
+            syntax is "Literal" or "Object" or "Json" ||
+            !(syntax.Equals("Literal", StringComparison.OrdinalIgnoreCase) || syntax.Equals("Object", StringComparison.OrdinalIgnoreCase) ||
+              syntax.Equals("Json", StringComparison.OrdinalIgnoreCase)))
             return false;
+
+        context.Error(ValueOutsideContract,
+            $"Input '{property}' has expression type '{syntax}', which Elsa 3 does not recognise because its expression types are case-sensitive, so Elsa 3 ran the default [200].",
+            "Spell the expression type as Elsa 3 does ('Literal' or 'Object') in the Elsa 3 workflow, and check which status codes the workflow should route on, before converting.",
+            property);
+        return true;
+    }
+
+    /// <summary>
+    /// #6306: the distinct codes of a nonempty status list as Elsa 3.6 evaluated it, or null when it holds none or only an
+    /// expression decides it. A literal holds JSON numbers (Elsa 3's default converter reads no quoted integers); an
+    /// <c>Object</c> value (or the obsolete <c>Json</c> type, the same Elsa 3 handler; expression types are matched case-sensitively, as
+    /// Elsa 3's descriptor registry does) is read with Elsa 3's <c>IntegerJsonConverter</c>, which also parses quoted integers, as its
+    /// Studio stores them (<c>["200","201"]</c>). The declared type (<c>Int32[]</c>, <c>List&lt;Int32&gt;</c>) does not
+    /// matter: Elsa 3 converts to the member's <c>ICollection&lt;int&gt;</c>. Each code names one outcome, so the list
+    /// is stored canonically as <see cref="StatusListAlias"/> numbers.
+    /// </summary>
+    private static int[]? TryNonemptyStatusList(JsonElement value)
+    {
+        string? text;
+        bool quotedItems;
+        // A bare value (no typed wrapper): Elsa 3 converted its text with the default converter, so numbers only.
+        if (value.ValueKind == JsonValueKind.Array)
+            (text, quotedItems) = (value.GetRawText(), false);
+        else if (value.ValueKind != JsonValueKind.Object && Elsa3TypedValues.TryGetLiteral(value, out var bare))
+            (text, quotedItems) = (bare, false);
+        else if (Elsa3TypedValues.TryGetExpression(value, out var type, out var expression) && type is "Literal" or "Object" or "Json")
+            (text, quotedItems) = (expression.ValueKind == JsonValueKind.String ? expression.GetString() : expression.GetRawText(), type != "Literal");
+        else
+            return null;
+
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
         try
         {
             using var json = JsonDocument.Parse(text);
-            return json.RootElement.ValueKind == JsonValueKind.Array && json.RootElement.GetArrayLength() > 0 &&
-                   json.RootElement.EnumerateArray().All(v => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out _));
+            if (json.RootElement.ValueKind != JsonValueKind.Array || json.RootElement.GetArrayLength() == 0)
+                return null;
+            var codes = new List<int>();
+            foreach (var item in json.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var number))
+                    codes.Add(number);
+                else if (quotedItems && item.ValueKind == JsonValueKind.String &&
+                         int.TryParse(item.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+                    codes.Add(parsed);
+                else
+                    return null;
+            }
+            return codes.Distinct().ToArray();
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
     }
 }

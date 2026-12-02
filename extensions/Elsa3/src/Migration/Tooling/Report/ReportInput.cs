@@ -21,7 +21,8 @@ internal enum FindingStage
 /// A finding as the pipeline collected it, before the report builder classifies it. <see cref="Message"/> and
 /// <see cref="Guidance"/> are the emitted texts; the builder keeps them only for codes the code table lets through and
 /// otherwise writes the code table's fixed text (FR-019). <see cref="ComponentName"/> comes only from the diagnostic's
-/// <c>ComponentName</c> metadata (FR-016a).
+/// <c>ComponentName</c> metadata (FR-016a). <see cref="Elsa4Message"/> marks a publish finding whose message is Elsa 4's
+/// own (a publication diagnostic or a compilation refusal); the builder keeps it, whatever the code (#6315, Q14).
 /// </summary>
 internal sealed record CollectedFinding(
     string Code,
@@ -32,7 +33,8 @@ internal sealed record CollectedFinding(
     string Message,
     string? Guidance,
     string? ComponentName = null,
-    bool PublishStoppedHere = false);
+    bool PublishStoppedHere = false,
+    bool Elsa4Message = false);
 
 /// <summary>One converted or refused definition version, as the run left it.</summary>
 /// <param name="BlockedBy">
@@ -58,6 +60,7 @@ internal sealed record ReportInput(
     string Command,
     string ToolVersion,
     bool AllVersions,
+    string? SourceTimeZone,
     IReadOnlyList<CollectedDefinition> Definitions,
     IReadOnlyList<ReportVersionReference> NotConverted,
     IReadOnlyList<ReportMissingTarget> MissingTargets,

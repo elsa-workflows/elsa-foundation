@@ -5,20 +5,24 @@
 The commands run from a clone of this repository, through the console project `Elsa3.Migration.Cli`:
 
 ```text
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> [--out <dir>] [--all-versions]
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <export> [--out <dir>] [--all-versions]
+dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>]
+dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>]
 ```
 
 `inventory` composes the migration host's committed composition plus the Elsa 3 addition list. `assess` adds the
 host's local configuration sources (`shells.Local.json`, user secrets, environment variables), in the host's order
-(spec FR-008). Neither command takes a host, package or settings option: the engineer's own features come in as
-project references on the migration host, and their settings through the host's configuration sources.
+(spec FR-008). Neither command takes a host or package option: the engineer's own features come in as project
+references on the migration host, and their settings through the host's configuration sources. The one exception is a
+converter setting, which belongs to the CLI's own `Elsa3Mapping` feature that the migration host never composes:
+`--source-time-zone` (amended 2026-11-29, coordinator). Putting it in the host's configuration sources would make the
+host refuse to start.
 
 | Argument | Rule |
 |---|---|
 | `<export>` | A folder (searched recursively for `*.json`) or a `.zip`. Anything else exits 2. Relative paths resolve against the current directory. |
 | `--out` | Default `elsa3-migration-out` in the current directory, created if it is missing. Only `report.json`, `report.html` and `migrated/` are replaced. |
 | `--all-versions` | Converts every version instead of the FR-012 selection. |
+| `--source-time-zone <iana-zone>` | The Elsa 3 server's IANA time zone, for example `Europe/Amsterdam`. Sets the run's converter to the date interpretation `SourceTimeZone` in that zone; the migration host never sees it. Recorded as `options.sourceTimeZone`. Not an IANA ID this machine knows: exits 2 with `arguments`. |
 
 ## Exit codes
 
