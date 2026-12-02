@@ -110,6 +110,14 @@ public static class NativeActivityCatalog
     /// <summary>The engine intrinsics the palette offers, by their intrinsic keys, to the Native types that run them.</summary>
     public static IReadOnlyDictionary<string, Type> Intrinsics => IntrinsicTypes;
 
+    /// <summary>
+    /// Whether a key names one of Elsa's own activities or intrinsics, run or hidden. Any other key a host may install as a
+    /// .NET activity of its own (<see cref="HostedActivity"/>).
+    /// </summary>
+    public static bool IsBuiltIn(string activityType) =>
+        Runs.ContainsKey(activityType) || Declared.ContainsKey(activityType) || IntrinsicTypes.ContainsKey(activityType) ||
+        Unsupported.Contains(activityType, StringComparer.Ordinal);
+
     /// <summary>The Native type that runs a designer activity or intrinsic, by its catalog, declared or intrinsic key; a hidden or unknown one is refused, naming the node.</summary>
     public static Type Resolve(string activityType, string node)
     {

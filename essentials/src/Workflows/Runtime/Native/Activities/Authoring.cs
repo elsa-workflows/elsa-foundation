@@ -204,6 +204,47 @@ public class ActivityContext
 
     internal INativeDecisions? Decisions { get; init; }
     internal NativeDecisionSource? ExactDecisionSource { get; init; }
+
+    /// <summary>The host's runner for <see cref="HostedActivity"/>: the .NET activities a host or module installs.</summary>
+    internal INativeHostedActivities? Hosted { get; init; }
+}
+
+/// <summary>
+/// The host's runner for the .NET activities a host or module installs. The model evaluates a hosted node's inputs and
+/// hands them over by the activity's own input keys; the host creates the activity, runs it once and answers with its
+/// transition: Complete with the result as JSON and the outcome, Fault, or Cancel. A hosted activity does not wait. An
+/// exception faults the activity, unless the token is cancelled, which abandons the turn.
+/// </summary>
+public interface INativeHostedActivities
+{
+    ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// One run of a hosted activity: the host's key for it, its inputs by key, and where it runs. <see cref="EffectKey"/> is
+/// the same whenever this activation runs again, so the activity can hand it to a partner to drop a repeat.
+/// </summary>
+public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey);
+
+/// <summary>A .NET activity a host or module installs, as a node names it.</summary>
+/// <param name="Activity">The host's key for the activity.</param>
+/// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
+public sealed record HostedActivityRef(string Activity, bool External = true);
+
+/// <summary>
+/// Runs a .NET activity the host installs (a node's <c>Hosted</c>) through <see cref="INativeHostedActivities"/>. Its
+/// inputs are the node's, by key, whatever they are named; its result is the JSON the host answers.
+/// </summary>
+public sealed class HostedActivity : ActivityBase, ILeaf
+{
+    internal string Activity { get; init; } = "";
+    internal JsonObject Inputs { get; init; } = [];
+
+    ValueTask<Transition> ILeaf.ExecuteAsync(ActivityContext context) => context.Hosted is { } host
+        ? host.ExecuteAsync(new NativeHostedCall(Activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId, context.NodeId,
+            context.Attempt, context.EffectKey), context.CancellationToken)
+        : new(new Transition(TransitionKind.Fault, Fault: new ActivityFault("hosted.unavailable",
+            $"This host runs no installed .NET activities, so '{Activity}' cannot run.")));
 }
 
 /// <summary>

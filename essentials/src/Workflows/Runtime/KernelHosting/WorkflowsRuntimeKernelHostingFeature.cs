@@ -175,6 +175,7 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         }
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, ActivityOutputIntrinsicCapability>());
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync));
+        services.AddSingleton(sp => new InstalledActivities(sp.GetService<Elsa.Serialization.Core.IWellKnownTypeRegistry>()));
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
         var httpSelection = new KernelHttpEndpointSelection(RequiresHttp);
@@ -190,7 +191,8 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
                 {
                     HttpEndpoints = httpSelection.IsSelected(sp),
                     UserTaskWaits = storage.TakesUserTaskWaits,
-                    Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions))
+                    Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions)),
+                    HostedActivities = sp.GetRequiredService<InstalledActivities>()
                 },
                 publicationScope: persistenceScope)
             {
