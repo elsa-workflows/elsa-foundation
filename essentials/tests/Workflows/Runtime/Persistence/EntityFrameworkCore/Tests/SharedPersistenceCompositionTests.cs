@@ -66,7 +66,9 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
         await admission.AssertOpenAsync(test, now);
 
         var executable = CreateExecutable(now);
-        var materials = Assert.IsType<EfWorkflowExecutableStore>(services.GetRequiredService<IWorkflowExecutableStore>());
+        // The executable cache is on by default (#6350); the ordinary scoped surface is the caching decorator over the EF store.
+        var materials = Assert.IsType<Elsa.Workflows.Runtime.Services.Executables.CachingWorkflowExecutableStore>(
+            services.GetRequiredService<IWorkflowExecutableStore>());
         await materials.SaveAsync(executable);
         var pins = services.GetRequiredService<IRuntimeKernelExecutablePinStore>();
         Assert.True(await pins.TryPinAsync([new(tenant, tenant.Value, "actor", executable.Identity, "issuance")]));

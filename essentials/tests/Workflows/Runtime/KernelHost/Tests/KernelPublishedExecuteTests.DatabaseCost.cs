@@ -155,11 +155,13 @@ public sealed partial class KernelPublishedExecuteTests
                     """);
                 report.AppendLine(CultureInfo.InvariantCulture,
                     $"statements {PerRun(totals[0][0]):F1}, execution {PerRun(totals[0][1]):F3} ms, planning {PerRun(totals[0][2]):F3} ms per workflow");
+                // KERNEL_DATABASE_COST_TOP lists more statements (default 15), for attributing a path's statements.
+                var top = int.TryParse(Environment.GetEnvironmentVariable("KERNEL_DATABASE_COST_TOP"), out var listed) && listed > 0 ? listed : 15;
                 report.AppendLine("top statements by time (calls per workflow, execution and planning ms per workflow):");
                 foreach (var statement in await NamedRowsAsync(statistics, $"""
-                    SELECT left(regexp_replace(query, '\s+', ' ', 'g'), 140), calls::float8, total_exec_time::float8, total_plan_time::float8
+                    SELECT left(regexp_replace(query, '\s+', ' ', 'g'), 200), calls::float8, total_exec_time::float8, total_plan_time::float8
                     FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}')
-                    ORDER BY total_exec_time + total_plan_time DESC LIMIT 15
+                    ORDER BY total_exec_time + total_plan_time DESC LIMIT {top}
                     """))
                     report.AppendLine(CultureInfo.InvariantCulture,
                         $"  {PerRun(statement.Values[0]):F2} x, {PerRun(statement.Values[1]):F3} + {PerRun(statement.Values[2]):F3} ms: {statement.Name}");
@@ -181,6 +183,22 @@ public sealed partial class KernelPublishedExecuteTests
                     if (rows - rowsBefore <= 0 && bytes - bytesBefore <= 0) continue;
                     report.AppendLine(CultureInfo.InvariantCulture, $"  {table}: {PerRun(rows - rowsBefore):F2} rows, {PerRun(bytes - bytesBefore):F0} bytes");
                 }
+                // The executable pin a start writes, by part: heap and indexes per row, and the average stored column sizes.
+                var pins = await RowsAsync(target, """
+                    SELECT count(*)::float8, pg_relation_size('"RuntimeKernelExecutablePins"')::float8,
+                        pg_indexes_size('"RuntimeKernelExecutablePins"')::float8, coalesce(avg(pg_column_size(p.*)), 0)::float8,
+                        coalesce(avg(octet_length(p."ContentJson")), 0)::float8, coalesce(avg(octet_length(p."ScopeKey")), 0)::float8,
+                        coalesce(avg(octet_length(p."ArtifactId")), 0)::float8
+                    FROM "RuntimeKernelExecutablePins" p
+                    """);
+                if (pins[0][0] > 0)
+                    report.AppendLine(CultureInfo.InvariantCulture,
+                        $"executable pins: {pins[0][0]:F0} rows; heap {pins[0][1] / pins[0][0]:F0} and indexes {pins[0][2] / pins[0][0]:F0} bytes per row; average row {pins[0][3]:F0} bytes, ContentJson {pins[0][4]:F0}, ScopeKey {pins[0][5]:F0}, ArtifactId {pins[0][6]:F0}");
+                if (pins[0][0] > 0)
+                    foreach (var sample in await NamedRowsAsync(target, """
+                        SELECT "ContentJson", 0::float8 FROM "RuntimeKernelExecutablePins" ORDER BY "InsertionOrdinal" DESC LIMIT 1
+                        """))
+                        report.AppendLine("  a pin's ContentJson: " + sample.Name);
             }
         }
         finally { http?.Dispose(); await shell.StopAsync(CancellationToken.None); }
