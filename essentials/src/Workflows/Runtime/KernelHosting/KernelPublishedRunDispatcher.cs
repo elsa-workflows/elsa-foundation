@@ -35,6 +35,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         if (requiredScope != WorkflowExecutableReferenceScope.Published || request.RunKind != WorkflowRunKind.PublishedRun ||
             (request.TenantId ?? PersistenceScope.DefaultValue) != persistence.Value)
             throw new InvalidOperationException("The kernel execute dispatcher requires a published request bound to this shell.");
+        KernelStartIdempotency.Validate(request.IdempotencyKey);
 
         await using var scope = await scopes.CreateAsyncScopeAsync(persistence);
         var services = scope.ServiceProvider;
@@ -72,12 +73,14 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         var publication = KernelSourceStamp.Published(source, published, subjectId);
         var spec = WorkflowActor.Start(NativeExecutionModel.Start(published.Workflow, mode.ToString(), input), publication);
 
-        var operationId = Guid.NewGuid().ToString("N");
+        var key = request.IdempotencyKey;
+        var operationId = key is null ? Guid.NewGuid().ToString("N") : KernelStartIdempotency.OperationId(persistence.Value, request.ArtifactId, key);
         var provenance = WorkflowExecutableSourceProvenance.From(source);
         if (mode == PersistenceMode.Ephemeral)
         {
-            if (inline is null) return Result(operationId, executable.Identity, provenance, new(AdmissionOutcome.Refused), clock.GetUtcNow(),
-                "EphemeralPublishedStartUnavailable");
+            // An inline start keeps no durable receipt, so it cannot honour a key.
+            if (inline is null || key is not null) return Result(operationId, executable.Identity, provenance, new(AdmissionOutcome.Refused),
+                clock.GetUtcNow(), key is null ? "EphemeralPublishedStartUnavailable" : KernelStartIdempotency.RequiresDurableStartReason);
             var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
@@ -94,7 +97,8 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
                 return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
         var receipt = await start(operationId, spec, cancellationToken);
-        return Result(operationId, executable.Identity, provenance, receipt, clock.GetUtcNow());
+        return Result(operationId, executable.Identity, provenance, receipt, clock.GetUtcNow(),
+            receipt.Reason == RefusalReason.Conflict ? KernelStartIdempotency.ConflictReason : null);
 
         async ValueTask<KernelServedSlot> ReadServedAsync(WorkflowExecutableSourceReference reference)
         {

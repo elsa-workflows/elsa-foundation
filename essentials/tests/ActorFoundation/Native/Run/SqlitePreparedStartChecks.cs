@@ -70,6 +70,9 @@ internal static class SqlitePreparedStartChecks
             Require(await oneWay.StartAsync(oneWayOperation, oneWaySpec, token) is
                     { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } replay } && replay == oneWayOffer.Actor,
                 "one-way duplicate returns its exact durable receipt without repinning");
+            Require(await oneWay.StartAsync(oneWayOperation, oneWaySpec with { TypeData = "one-way-changed" }, token) is
+                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict, Actor: null },
+                "a one-way repeat that would start something else is a conflict, never the first birth");
             Require(await oneWay.StartAsync("one-way-wrong-type", oneWaySpec with { Type = "other-model" }, token) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Actor: null }, "one-way start is bound to the configured actor type");
             Require(calls == 1, "the one-way receipt and wrong-type refusal make no additional protection offers");

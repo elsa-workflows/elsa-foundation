@@ -193,10 +193,24 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(HttpStatusCode.InternalServerError, unsettled.StatusCode);
             Assert.Equal(new AtomicRows(3, 3, 0), await RowsAsync());
 
-            async Task<HttpResponseMessage> ExecuteAsync(string artifact)
+            using var keyed = await ExecuteAsync(accepted.Identity.ArtifactId, new { idempotencyKey = "atomic-key", inputs = new { value = "first" } });
+            Assert.Equal(HttpStatusCode.OK, keyed.StatusCode);
+            var keyedReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await keyed.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            using var duplicate = await ExecuteAsync(accepted.Identity.ArtifactId, new { idempotencyKey = "atomic-key", inputs = new { value = "first" } });
+            Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
+            var duplicateReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await duplicate.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Duplicate), duplicateReceipt.CommandDispatchStatus);
+            Assert.Equal(keyedReceipt.WorkflowExecutionId, duplicateReceipt.WorkflowExecutionId);
+            using var conflict = await ExecuteAsync(accepted.Identity.ArtifactId, new { idempotencyKey = "atomic-key", inputs = new { value = "second" } });
+            Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+            var conflictReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await conflict.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            Assert.Equal("IdempotencyKeyConflict", conflictReceipt.Reason);
+            Assert.Equal(new AtomicRows(4, 4, 0), await RowsAsync());
+
+            async Task<HttpResponseMessage> ExecuteAsync(string artifact, object? body = null)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{artifact}/execute")
-                    { Content = JsonContent.Create(new { }) };
+                    { Content = JsonContent.Create(body ?? new { }) };
                 request.Headers.Add("X-Fixture-Subject", "accepted");
                 return await http.SendAsync(request, token);
             }
