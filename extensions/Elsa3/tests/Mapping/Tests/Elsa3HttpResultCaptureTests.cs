@@ -114,6 +114,8 @@ public sealed class Elsa3HttpResultCaptureTests
     [InlineData("const read = getAcmeResponse; return read();")]
     [InlineData("return [1].map(getAcmeResponse);")]
     [InlineData("return getAcmeResponse.call(null);")]
+    [InlineData("return globalThis.getAcmeResponse ? globalThis.getAcmeResponse().StatusCode : 0;")]
+    [InlineData("return (function () { return this.getAcmeResponse(); })();")]
     public async Task A_script_that_uses_the_generated_accessor_as_a_value_is_refused(string body)
     {
         var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal(body)));
@@ -143,9 +145,25 @@ public sealed class Elsa3HttpResultCaptureTests
     }
 
     [Fact]
-    public async Task A_member_of_another_object_named_like_the_accessor_is_no_use()
+    public async Task An_accessor_of_a_variable_with_a_non_ASCII_name_used_as_a_value_is_refused()
     {
-        var result = await ConvertAsync(Sequence("root", Call(), Write("typeof ({}).getAcmeResponse")), Response);
+        var held = new Elsa3Variable { Id = "acme-held", Name = "AcmeRéponse", TypeName = "Object" };
+        var call = Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri")), ("result", Captured(held.Id)));
+        var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal("const read = getAcmeRéponse; return read();")));
+
+        var result = await ConvertAsync(Sequence("root", call, script), held);
+
+        Assert.False(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Message.Contains("variable 'AcmeRéponse'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_longer_identifier_that_starts_with_the_accessor_name_is_no_use()
+    {
+        var script = Activity("node", "Elsa.RunJavaScript", ("script", Literal("const getAcmeResponseTime = () => 1; return getAcmeResponseTime();")));
+
+        var result = await ConvertAsync(Sequence("root", Call(), script), Response);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
     }

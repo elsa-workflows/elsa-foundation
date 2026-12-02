@@ -1571,7 +1571,8 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// <summary>
     /// #6418: a script that converted although it still names the generated accessor of a dropped capture's variable. The
     /// rewriter reports an accessor it resolves as a call; one used as a value (<c>const read = getX;</c>), or one that
-    /// is also an Elsa 3 built-in, passes it without a finding, so the name anywhere in the script refuses it.
+    /// is also an Elsa 3 built-in, or one reached through the global object, passes it without a finding, so the name
+    /// anywhere in the script refuses it, a member of the script's own object of that name included.
     /// </summary>
     private static Elsa3ExpressionRewriteIssue? DroppedAccessorUse(AccessorScope accessors, Elsa3Expression expression)
     {
@@ -1588,9 +1589,12 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         return null;
     }
 
-    /// <summary>A <c>get{Name}</c> or <c>set{Name}</c> identifier that is no member of another object.</summary>
+    /// <summary>
+    /// A whole <c>get{Name}</c> or <c>set{Name}</c> identifier, wherever it stands: Elsa 3 put its accessors on the global
+    /// object, so <c>globalThis.getX</c> and a function's <c>this.getX</c> reach them too.
+    /// </summary>
     private static readonly System.Text.RegularExpressions.Regex GeneratedAccessorPattern =
-        new(@"(?<![\w$.])(?:get|set)([A-Za-z0-9_$]+)(?![\w$])", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        new(@"(?<![\p{L}\p{Nd}_$])(?:get|set)([\p{L}\p{Nd}_$]+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>Whether an Elsa 3 type name is <c>HttpResponseMessage</c>, bare, namespaced or assembly-qualified.</summary>
     private static bool IsHttpResponseType(string? typeName) =>
