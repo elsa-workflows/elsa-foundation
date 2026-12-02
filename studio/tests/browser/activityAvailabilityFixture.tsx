@@ -18,12 +18,40 @@ const items: ActivityAvailabilityDiagnosticEntry[] = Array.from({ length: parame
   referenceKind: "ActivityType",
   reason: index === 0 ? "Blocked by host policy." : "Available in new workflows."
 }));
+// An installed activity the host does not run: no description, so the row shows its reason, and a host set holds it.
+const installedKey = "Elsa.Workbench.ActivityDataSelectionProof.WaitForApproval";
+const longKey = "Elsa.Workbench.ActivityDataSelectionProof.SendApprovalReminderEmailActivity";
+if (parameters.has("installed")) items.push({
+  activityDefinitionId: "definition-installed",
+  activityTypeKey: installedKey,
+  displayName: "Wait For Approval",
+  category: "Host",
+  state: "BlockedByHostBaseline",
+  layer: "HostBaseline",
+  referenceKind: "ActivityType",
+  reason: "This activity waits before it finishes, which this host does not run for installed activities yet."
+}, {
+  activityDefinitionId: "definition-installed-long",
+  activityTypeKey: longKey,
+  displayName: "Send Approval Reminder Email",
+  category: "Host",
+  state: "BlockedByHostBaseline",
+  layer: "HostBaseline",
+  referenceKind: "ActivityType",
+  reason: "This activity takes child activities (a structure input), which this host does not run for installed activities yet."
+});
+const unresolvedKey = "Elsa.Workbench.ActivityDataSelectionProof.WaitForApprovalRemovedSince";
 const extras = parameters.has("extras");
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 client.setQueryData(activityDesignKeys.availabilitySettings, { scope: "host-default", mode: "AllExcept", rules: { activityTypes: [], sets: [] } });
 client.setQueryData(activityDesignKeys.availabilityDiagnostics, {
-  items: extras ? [...items, { state: "UnresolvedReference", layer: "ManagementSettings", referenceKind: "ActivitySet", referenceName: "Unknown set", reason: "Set not found." }] : items,
-  sets: extras ? [{ name: "Core", activityTypeKeys: ["Fixture.Activity2"] }] : []
+  items: [...items,
+    ...(extras ? [{ state: "UnresolvedReference", layer: "ManagementSettings", referenceKind: "ActivitySet", referenceName: "Unknown set", reason: "Set not found." }] : []),
+    ...(parameters.has("installed") ? [{ state: "UnresolvedReference", layer: "ManagementSettings", referenceKind: "ActivityType", referenceName: unresolvedKey,
+      reason: "Referenced activity type key is not present in the activity catalog." }] : [])],
+  sets: [...(extras ? [{ name: "Core", activityTypeKeys: ["Fixture.Activity2"] }] : []),
+    ...(parameters.has("installed") ? [{ name: "kernel-installed-waits", activityTypeKeys: [installedKey] },
+      { name: "kernel-installed-structure-input", activityTypeKeys: [longKey] }] : [])]
 });
 client.setQueryData(activityDesignKeys.catalog, items.map(item => ({ ...writeLine,
   activityVersionId: `${item.activityDefinitionId}-v1`, activityTypeKey: item.activityTypeKey, displayName: item.displayName

@@ -1,6 +1,6 @@
 import { StudioSearchInput, TechnicalDetails, StudioPageHeader, StudioButton } from "@elsa-workflows/studio-ui";
 import { getNotifications, useNotificationGuard } from "./workflow-editor/notifications";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertTriangle, EyeOff, Save, Shield, SlidersHorizontal, X } from "lucide-react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import {
@@ -82,6 +82,30 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
   const [search, setSearch] = useState("");
   const [hiddenOnly, setHiddenOnly] = useState(false);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Opening details narrows the list, which can stack its rows and move the selected one; keep it in view. Its category's
+  // header sticks over the top of the list, so for this scroll the list keeps that much clear (the areas around the list
+  // have no header). Left in place, the padding would scroll the list whenever focus reached a stuck header's switch.
+  useEffect(() => {
+    const list = listRef.current;
+    const row = selectedRowId ? list?.querySelector<HTMLElement>(".availability-activity-row.selected") : null;
+    if (!list || !row) return;
+    const header = row.closest(".availability-group")?.querySelector<HTMLElement>(".availability-group-header");
+    list.style.scrollPaddingTop = `${header?.offsetHeight ?? 0}px`;
+    row.scrollIntoView?.({ block: "nearest" });
+    list.style.scrollPaddingTop = "";
+    // Stacked at narrow width, the details open below the list. Move the row toward the foot of the list, next to them, but
+    // never its top under the category header; then bring their title and reason into view. The page scrolls as little as
+    // it can, and the row stays in view where there is room.
+    const details = list.parentElement?.querySelector<HTMLElement>(":scope > .availability-details");
+    if (details && details.getBoundingClientRect().top >= list.getBoundingClientRect().bottom - 1) {
+      const box = list.getBoundingClientRect(), place = row.getBoundingClientRect();
+      const toFoot = place.bottom - (box.top + list.clientTop + list.clientHeight);
+      const toHeader = place.top - (box.top + list.clientTop + (header?.offsetHeight ?? 0));
+      list.scrollTop += Math.min(toFoot, toHeader);
+      details.querySelector(".availability-details-status")?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [selectedRowId]);
 
   // Reseed the editable draft whenever the persisted settings change (initial load + after save).
   useEffect(() => {
@@ -244,6 +268,8 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
           <div className="availability-section-head">
             <h3 className="wf-section-label"><Activity size={14} /> Activities</h3>
             <div className="availability-section-tools">
+              <StudioSearchInput className="availability-search" aria-label="Filter activities" value={search}
+                placeholder="Filter activities…" onChange={event => setSearch(event.target.value)} />
               <StudioButton
                 type="button"
                 className={`availability-filter-toggle${hiddenOnly ? " active" : ""}`}
@@ -254,12 +280,10 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
                 <EyeOff size={13} />
                 Hidden only
               </StudioButton>
-              <StudioSearchInput className="availability-search" aria-label="Filter activities" value={search}
-                placeholder="Filter activities…" onChange={event => setSearch(event.target.value)} />
             </div>
           </div>
           <div className="availability-activity-browser">
-            <div className="availability-activity-list">
+            <div className="availability-activity-list" ref={listRef}>
               {loading && activityEntries.length === 0 && <p className="wf-muted">Loading availability…</p>}
               {!loading && activityEntries.length === 0 && <p className="wf-muted">No availability diagnostics reported.</p>}
               {!loading && activityEntries.length > 0 && filteredEntries.length === 0 && (
@@ -316,7 +340,8 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
                                 <strong>{activityName}</strong>
                                 {activityTypeLabel && <code title={entry.activityTypeKey ?? undefined}>{activityTypeLabel}</code>}
                               </span>
-                              {activityDescription && <span className="availability-activity-description" title={activityDescription}>{activityDescription}</span>}
+                              {activityDescription && <span className={`availability-activity-description${entry.description?.trim() ? "" : " availability-activity-reason"}`}
+                                title={activityDescription}>{activityDescription}</span>}
                             </span>
                           </StudioButton>
                           {state !== "Available" && (

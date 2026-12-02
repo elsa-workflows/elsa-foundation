@@ -176,6 +176,8 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
         foreach (var exclusion in exclusions.Where(exclusion => exclusion.ActivityTypeKeys.Count > 0))
         {
             options.Sets[exclusion.SetName] = [.. exclusion.ActivityTypeKeys];
+            if (!string.IsNullOrWhiteSpace(exclusion.Reason))
+                options.SetReasons[exclusion.SetName] = exclusion.Reason;
             if (!options.Exclude.Sets.Contains(exclusion.SetName, StringComparer.Ordinal))
                 options.Exclude.Sets = [.. options.Exclude.Sets, exclusion.SetName];
         }
@@ -188,6 +190,8 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
 
         if (source.Sets is { Count: > 0 })
             target.Sets = new Dictionary<string, string[]>(source.Sets, StringComparer.Ordinal);
+        if (source.SetReasons is { Count: > 0 })
+            target.SetReasons = new Dictionary<string, string>(source.SetReasons, StringComparer.Ordinal);
 
         ApplyRuleSet(source.Include, target.Include);
         ApplyRuleSet(source.Exclude, target.Exclude);

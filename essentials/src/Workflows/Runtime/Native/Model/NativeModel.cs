@@ -113,6 +113,8 @@ public class NativeExecutionOptions
     public INativeDecisions? Decisions { get; init; }
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
+    /// <summary>The host's runner for the .NET activities it installs (<see cref="HostedActivity"/>); null where it runs none.</summary>
+    public INativeHostedActivities? HostedActivities { get; init; }
 
     /// <summary>Validates a present value against an authored reusable activity output's pinned type.</summary>
     public Func<GraphOutputAssignment, JsonNode, bool>? ValidateGraphOutput { get; init; }
@@ -587,7 +589,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Decisions = options.Decisions,
             ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
                 ? turn.ExactDecisionSource : null,
-            ConsoleOutput = options.ConsoleOutput
+            ConsoleOutput = options.ConsoleOutput,
+            Hosted = options.HostedActivities
         };
     }
 

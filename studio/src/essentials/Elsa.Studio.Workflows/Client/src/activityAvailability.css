@@ -145,13 +145,16 @@
 
 .availability-mode {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Side by side while both fit; stacked at phone width, so the page never scrolls sideways (#6407). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 10px;
 }
 
 .availability-mode button {
   display: flex;
   align-items: flex-start;
+  /* Content starts at the card's edge, so stacked cards line up. */
+  justify-content: flex-start;
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--wf-border);
@@ -224,6 +227,7 @@
 .availability-section-head {
   display: flex;
   flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -236,7 +240,10 @@
 
 .availability-section-tools {
   display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   min-width: 0;
 }
@@ -269,7 +276,10 @@
 }
 
 .availability-search {
-  width: min(260px, 100%);
+  /* Wide enough for a typed name beside the clear button; at phone width it takes its own line. */
+  flex: 1 1 200px;
+  max-width: 260px;
+  min-width: 0;
 }
 
 .availability-set-list {
@@ -312,6 +322,8 @@
 
 /* One container slab; rows are flat with hairline dividers (mirrors .studio-data-grid). */
 .availability-activity-list {
+  /* Rows lay out by the list's own width, which details beside it can make as narrow as a phone. */
+  container-type: inline-size;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -373,6 +385,12 @@
   color: var(--wf-text);
 }
 
+/* The state and the switch keep their size while the name and reason wrap beside them. */
+.availability-activity-row > .availability-state,
+.availability-activity-row > .wf-switch-input {
+  flex-shrink: 0;
+}
+
 .availability-group:last-child .availability-activity-row:last-child {
   border-bottom: 0;
 }
@@ -386,8 +404,9 @@
   box-shadow: inset 2px 0 0 var(--wf-accent);
 }
 
-.availability-activity-row.disabled {
-  opacity: 0.72;
+/* A locked row dims its icon only: its name, type key and the reason it is unavailable stay fully legible. */
+.availability-activity-row.disabled .wf-activity-icon {
+  opacity: 0.6;
 }
 
 /* The icon + text block is the click target that opens the details inspector. */
@@ -406,6 +425,11 @@
   cursor: pointer;
 }
 
+/* A row reads from its start: the shared button centres its content, which a wrapped or stacked row must not. */
+.availability-activity-row .availability-activity-open {
+  justify-content: flex-start;
+}
+
 .availability-activity-main {
   display: flex;
   flex-direction: column;
@@ -415,40 +439,47 @@
 
 .availability-activity-title-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   min-width: 0;
 }
 
+/* The name and the reason wrap rather than truncate, so a row says why at any width (#6407). */
 .availability-activity-title-line strong {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--studio-body-size);
 }
 
 .availability-activity-title-line code {
   flex: 0 1 auto;
+  max-width: 100%;
   min-width: 0;
   font-size: var(--studio-label-size);
   color: color-mix(in srgb, var(--wf-muted-text) 82%, transparent);
   background: color-mix(in srgb, var(--wf-panel-muted-tone) 52%, transparent);
   border: 1px solid color-mix(in srgb, var(--wf-border) 58%, transparent);
-  border-radius: var(--studio-radius-pill);
-  overflow: hidden;
+  /* The key can wrap to several lines, so the chip takes the control radius rather than a pill. */
+  border-radius: var(--studio-radius);
+  overflow-wrap: anywhere;
   padding: 1px 6px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .availability-activity-description {
+  overflow-wrap: anywhere;
   color: var(--wf-muted-text);
   font-size: var(--studio-label-size);
   line-height: 1.35;
+}
+
+/* A long description stops after four lines (the details show it whole); a reason why an activity is unavailable never does. */
+.availability-activity-description:not(.availability-activity-reason) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Details inspector for the selected activity. */
@@ -478,9 +509,7 @@
   min-width: 0;
   margin: 0;
   font-size: var(--studio-body-size);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* Compact variant of the shared .wf-icon-button. */
@@ -596,14 +625,44 @@
   border-radius: var(--studio-radius);
 }
 
-@media (max-width: 960px) {
-  .availability-activity-browser {
-    flex-direction: column;
-    overflow-y: auto;
+/* In a phone-narrow list the name and reason take the whole row; the state and the switch move to a line of their own. */
+@container (max-width: 480px) {
+  .availability-activity-row {
+    flex-wrap: wrap;
   }
 
+  .availability-activity-open {
+    flex-basis: 100%;
+  }
+
+  .availability-activity-row > .availability-state,
+  .availability-activity-row > .wf-switch-input {
+    margin-left: auto;
+  }
+
+  .availability-activity-row > .availability-state + .wf-switch-input {
+    margin-left: 0;
+  }
+}
+
+/* Stacked: the page scrolls, the list keeps its own scroll at a usable height, and details follow it whole. A small
+   scroll box inside the scrolling page cut rows and details short (#6407). */
+@media (max-width: 960px) {
+  .availability-section-grow {
+    flex: 0 0 auto;
+  }
+
+  .availability-activity-browser {
+    flex: 0 0 auto;
+    flex-direction: column;
+  }
+
+  /* Under half the screen, and never shorter than a few rows. In Studio the page takes its content's height here and
+     .content scrolls it; on a phone with the bottom panel collapsed the whole list box fits .content. A taller open panel
+     can leave less room than the box, and the list still scrolls to every row. */
   .availability-activity-list {
-    flex: 1 0 220px;
+    flex: 0 0 auto;
+    max-height: max(8rem, min(40dvh, 480px));
   }
 
   .availability-details {
@@ -660,7 +719,13 @@
   font-size: var(--studio-label-size);
 }
 
+.availability-unresolved-list strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .availability-unresolved-list em {
+  flex-shrink: 0;
   font-style: normal;
   color: var(--wf-warning-text);
   font-weight: 600;

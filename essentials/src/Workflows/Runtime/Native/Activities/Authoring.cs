@@ -204,6 +204,100 @@ public class ActivityContext
 
     internal INativeDecisions? Decisions { get; init; }
     internal NativeDecisionSource? ExactDecisionSource { get; init; }
+
+    /// <summary>The host's runner for <see cref="HostedActivity"/>: the .NET activities a host or module installs.</summary>
+    internal INativeHostedActivities? Hosted { get; init; }
+}
+
+/// <summary>
+/// The host's runner for the .NET activities a host or module installs. The model evaluates a hosted node's inputs and
+/// hands them over by the activity's own input keys; the host creates the activity, runs it once and answers with its
+/// transition: Complete with the result as JSON and the outcome, Fault, or Cancel. A hosted activity does not wait. An
+/// exception faults the activity, unless the token is cancelled, which abandons the turn.
+/// </summary>
+public interface INativeHostedActivities
+{
+    ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// One run of a hosted activity: the host's key for it, its inputs by key, and where it runs. <see cref="Node"/> with
+/// <see cref="IterationPath"/> names this occurrence of the node however a replay numbers its frames, and
+/// <see cref="EffectKey"/> is the same whenever this activation runs again, so the activity can hand it to a partner to
+/// drop a repeat.
+/// </summary>
+public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
+    string IterationPath = "");
+
+/// <summary>A .NET activity a host or module installs, as a node names it.</summary>
+/// <param name="Activity">The host's key for the activity.</param>
+/// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
+internal sealed record HostedActivityRef(string Activity, bool External = true)
+{
+    /// <summary>The outcomes the node's pinned contract declares; a completion on any other faults. Empty to allow any.</summary>
+    public IReadOnlyList<string> Outcomes { get; init; } = [];
+
+    /// <summary>Whether the pinned contract requires a result; a completion without one faults.</summary>
+    public bool ResultRequired { get; init; }
+
+    /// <summary>The paths in the result of the projections the pinned contract requires ("" for the whole result); a completion without a value at one faults.</summary>
+    public IReadOnlyList<string> RequiredPaths { get; init; } = [];
+
+    public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
+        ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
+        RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal);
+
+    public override int GetHashCode() => HashCode.Combine(Activity, External, ResultRequired, Outcomes.Count);
+}
+
+/// <summary>
+/// Runs a .NET activity the host installs (a node's <c>Hosted</c>) through <see cref="INativeHostedActivities"/>. Its
+/// inputs are the node's, by key, whatever they are named; its result is the JSON the host answers.
+/// </summary>
+internal sealed class HostedActivity : ActivityBase, ILeaf
+{
+    internal HostedActivityRef Ref { get; init; } = new("");
+    internal JsonObject Inputs { get; init; } = [];
+
+    async ValueTask<Transition> ILeaf.ExecuteAsync(ActivityContext context)
+    {
+        var activity = Ref.Activity;
+        if (context.Hosted is not { } host)
+            return Fault("hosted.unavailable", $"This host runs no installed .NET activities, so '{activity}' cannot run.");
+        Transition transition;
+        try
+        {
+            transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
+                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath), context.CancellationToken);
+        }
+        // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
+        catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception error)
+        {
+            var cause = error is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : error;
+            var message = cause.GetType().FullName + ": " + cause.Message;
+            return Fault("exception", message[..Math.Min(message.Length, 2048)]);
+        }
+        // A host answers Complete, Fault or Cancel and sends nothing: anything else would wait without a trigger or run an
+        // effect the mapper never checked.
+        if (transition.Effects is { Count: > 0 })
+            return Fault("hosted.transition-invalid", $"The host answered '{activity}' with effects, which an installed activity cannot send.");
+        if (transition.Kind == TransitionKind.Suspend)
+            return Fault("hosted.suspend-unsupported", $"'{activity}' did not finish when it ran, and this host does not run installed activities that wait yet.");
+        if (transition.Kind is TransitionKind.Fault or TransitionKind.Cancel && transition.Fault is null)
+            return Fault("hosted.transition-invalid", $"The host answered '{activity}' with a {transition.Kind} that names no fault.");
+        if (transition.Kind != TransitionKind.Complete) return transition;
+        if (Ref.Outcomes.Count > 0 && !Ref.Outcomes.Contains(transition.Outcome, StringComparer.Ordinal))
+            return Fault("hosted.outcome-undeclared",
+                $"'{activity}' finished on outcome '{transition.Outcome}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
+        if (Ref.ResultRequired && transition.Result is null)
+            return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
+        if (Ref.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)
+            return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing}'.");
+        return transition;
+    }
+
+    private static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
 }
 
 /// <summary>

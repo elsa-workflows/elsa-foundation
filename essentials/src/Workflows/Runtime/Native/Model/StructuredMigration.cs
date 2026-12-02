@@ -45,7 +45,7 @@ internal static class StructuredMigration
         foreach (var id in live.Order(StringComparer.Ordinal))
         {
             if (!source.Nodes.TryGetValue(id, out var before) || !target.Nodes.TryGetValue(id, out var after) ||
-                before.Type != after.Type)
+                before.Type != after.Type || before.Hosted != after.Hosted)
                 return StructuredMigrationFinding.LiveNode;
             if (source.Parents.GetValueOrDefault(id)?.Id != target.Parents.GetValueOrDefault(id)?.Id)
                 return StructuredMigrationFinding.LiveParent;

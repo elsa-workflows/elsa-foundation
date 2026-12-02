@@ -126,6 +126,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             Scripts = new ScopedScripts(scopes),
             Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
+            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope),
             UserTaskJobs = userTasks,
             ConsoleOutput = Console.Out,
             Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
@@ -565,6 +566,16 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
                 return new("Refused", null, new("decisions.invalid-pin", "The decision invocation belongs to another tenant."));
             await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
             return await scope.ServiceProvider.GetRequiredService<INativeDecisions>().EvaluateAsync(invocation, cancellationToken);
+        }
+    }
+
+    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does.
+    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope) : INativeHostedActivities
+    {
+        public async ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken)
+        {
+            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunAsync(scope.ServiceProvider, call, cancellationToken);
         }
     }
 

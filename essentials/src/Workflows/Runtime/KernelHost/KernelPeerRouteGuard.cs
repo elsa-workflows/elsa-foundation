@@ -44,7 +44,7 @@ internal sealed class KernelPeerRouteGuard(
             await executables.FindAsync(source.ArtifactId, cancellationToken) is not { } executable)
             throw new InvalidDataException($"Activation '{slot.ActivationId}' does not name an exact executable for slot '{slot.SlotId}'.");
 
-        var workflow = NativeExecutableMapper.Map(executable, serving.Capabilities, slot.DefinitionId);
+        var workflow = NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.DefinitionId);
         return (new(slot.SlotId, slot.DefinitionId, slot.SlotName, slot.ActivationId, workflow, slot.Revision), source);
     }
 }

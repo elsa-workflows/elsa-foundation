@@ -205,6 +205,8 @@ public static class NativeExecutableMapper
             {
                 if (!unsupported.Hidden && MappedClrAlias(node) is { } mapped)
                     return mapped;
+                if (!unsupported.Hidden && HostedRef(node) is not null)
+                    return typeof(Native.HostedActivity);
 
                 var type = node.ActivityType[(node.ActivityType.LastIndexOf('.') + 1)..];
                 throw NativeMappingRefusedException.Activity(id, unsupported.Hidden
@@ -215,7 +217,25 @@ public static class NativeExecutableMapper
 
         // A reconciled catalog may give a built-in a different key. Only its pinned CLR contract can
         // select an alias already handled by the Native mapper.
-        private static Type? MappedClrAlias(ExecutableNode node)
+        private static Type? MappedClrAlias(ExecutableNode node) =>
+            ClrAlias(node) is { } alias ? Native.NativeActivityCatalog.Supported.GetValueOrDefault(alias) : null;
+
+        // A .NET activity a host or module installs: a CLR node whose pinned contract names its type by an alias that is no
+        // built-in's. The host runs it (Native.HostedActivity); which aliases it runs is the host's to say where it maps
+        // (KernelHostCapabilities.HostedActivities).
+        private static Native.HostedActivityRef? HostedRef(ExecutableNode node) =>
+            ClrAlias(node) is { } alias && !Native.NativeActivityCatalog.IsBuiltIn(alias)
+                ? new(alias, External: node.ActivityContract!.SideEffectProfile != SideEffectProfile.ReplaySafe)
+                {
+                    Outcomes = [.. node.ActivityContract.Outcomes],
+                    ResultRequired = node.ActivityContract.Result.IsRequired,
+                    RequiredPaths = [.. node.ActivityContract.Result.Projections.Values.Where(projection => projection.IsRequired)
+                        .OrderBy(projection => projection.Key, StringComparer.Ordinal).Select(projection => projection.Path == "$" ? "" : projection.Path)]
+                }
+                : null;
+
+        // The type alias of a CLR node whose descriptor, pinned contract and activation agree on it; null for any other node.
+        private static string? ClrAlias(ExecutableNode node)
         {
             var kind = typeof(ClrActivityDescriptor).FullName;
             if (node.DescriptorType != WellKnownRuntimeActivityConsumers.ClrActivity ||
@@ -226,11 +246,11 @@ public static class NativeExecutableMapper
                 node.DescriptorPayload.ValueKind != JsonValueKind.Object ||
                 node.DescriptorPayload.EnumerateObject().Count() != 1 ||
                 !node.DescriptorPayload.TryGetProperty("typeAlias", out var value) ||
-                value.ValueKind != JsonValueKind.String || value.GetString() is not { } alias ||
+                value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 } alias ||
                 contract.Activation.Capability != alias || !JsonElement.DeepEquals(contract.DescriptorPayload, node.DescriptorPayload))
                 return null;
 
-            return Native.NativeActivityCatalog.Supported.GetValueOrDefault(alias);
+            return alias;
         }
 
         // ---- nodes -----------------------------------------------------------------------------------------------
@@ -247,7 +267,12 @@ public static class NativeExecutableMapper
                     { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.True }))
                 throw NativeMappingRefusedException.Activity(id,
                     "A Test Run can dispatch only an exactly pinned child with Wait for completion enabled.");
-            var node = new Native.Node(id, type) { TestRunChild = child };
+            if (type == typeof(Native.HostedActivity)) RequireHostedShape(source);
+            var node = new Native.Node(id, type)
+            {
+                TestRunChild = child,
+                Hosted = type == typeof(Native.HostedActivity) ? HostedRef(source) : null
+            };
             if (source.IntrinsicKind is not null)
             {
                 if (source.ChildSlots.Any(slot => slot.Activities.Count != 0))
@@ -263,6 +288,27 @@ public static class NativeExecutableMapper
             }
             MapCaptures(source, node, scope);
             return node;
+        }
+
+        // This host runs installed activities that run once and finish, inline. What else the pinned contract or the node asks
+        // for is refused here, naming the node, until the host runs it; the host refuses a type that waits where it maps.
+        private static void RequireHostedShape(ExecutableNode source)
+        {
+            var id = source.ExecutableNodeId;
+            if (source.ExecutionPlacement != ActivityExecutionPlacement.Inline)
+                throw NativeMappingRefusedException.Activity(id,
+                    "This node runs in the background, which this host does not run for installed activities yet. Turn off running it in the background.");
+            foreach (var input in source.ActivityContract!.Inputs.Values.OrderBy(input => input.Key, StringComparer.Ordinal))
+            {
+                var gap = input.IsStructureInput ? InstalledActivityGap.StructureInput
+                    : input.IsCredential ? InstalledActivityGap.CredentialInput
+                    : input.ConnectionType is not null ? InstalledActivityGap.ConnectionInput
+                    : (InstalledActivityGap?)null;
+                if (gap is { } needed)
+                    throw NativeMappingRefusedException.Binding(id, input.Key,
+                        $"This activity {InstalledActivities.Describe(needed)} ('{input.Key}'), which this host does not run for installed activities yet. " +
+                        "Remove the node, or replace it with an activity this host runs.");
+            }
         }
 
         private static void RequireDecisionBindings(ExecutableNode source, Scope scope)
@@ -611,6 +657,18 @@ public static class NativeExecutableMapper
         private void MapInputs(ExecutableNode source, Native.Node node, IReadOnlySet<string> consumed, Scope scope)
         {
             var id = source.ExecutableNodeId;
+            if (node.Hosted is not null)
+            {
+                // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
+                foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                {
+                    if (consumed.Contains(key) || MapBinding(binding, id, key, scope) is not { } mapped) continue;
+                    if (!node.Inputs.TryAdd(key, mapped))
+                        throw NativeMappingRefusedException.Binding(id, key,
+                            $"Two inputs of this activity are named '{key}' apart from case, which this host does not tell apart. Rename one of them.");
+                }
+                return;
+            }
             var shape = NativeActivityShape.For(node.Type);
             var decision = node.Type == typeof(Native.EvaluateDecision);
             var verifiedDecisionInputs = decision && source.InputBindings.Values.Any(IsWorkflowRequest) &&
@@ -833,6 +891,19 @@ public static class NativeExecutableMapper
         {
             if (!_types.TryGetValue(producer, out var type))
                 throw NativeMappingRefusedException.Binding(node, input, $"The result of '{producer}', which is not a node of this workflow, is read. Read the result of one of its activities.");
+            if (type == typeof(Native.HostedActivity))
+            {
+                // The host answers an installed activity's result as its contract serializes it, so a projection reads at the
+                // contract's path, and the whole result at the root.
+                var projections = executable.NodesById[producer].ActivityContract!.Result.Projections;
+                // "$" is the result itself, as the contract's projector and the CLR shape read it.
+                var path = projection == WholeResult ? ""
+                    : projections.TryGetValue(projection, out var declared) ? declared.Path == "$" ? "" : declared.Path
+                    : throw NativeMappingRefusedException.Binding(node, input,
+                        $"The activity '{producer}' has no result '{projection}'. Read one of its results: {string.Join(", ", projections.Keys.Order(StringComparer.Ordinal))}.");
+                foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
+                return Join(path, segments) ?? "";
+            }
             var shape = NativeActivityShape.For(type);
             if (shape.Results.TryGetValue(projection, out var mapped))
             {
