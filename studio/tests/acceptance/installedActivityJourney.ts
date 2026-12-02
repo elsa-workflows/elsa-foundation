@@ -46,4 +46,13 @@ export async function hiddenInstalledActivityJourney(page: Page, info: TestInfo,
   await expect(page.getByRole("switch", { name: "Activities in the kernel-installed-waits set available in new workflows", exact: true })).toBeVisible();
   await row.scrollIntoViewIfNeeded();
   await capture(page, info, "installed-hidden-availability");
+
+  // The row's details give the whole reason at any width.
+  await row.locator(".availability-activity-open").click();
+  const details = page.getByRole("complementary", { name: `${waiting!.displayName} details`, exact: true });
+  await expect(details).toBeVisible();
+  await expect(details.locator(".availability-details-status")).toContainText("Host blocked");
+  await expect(details.locator(".availability-details-status")).toContainText(reason);
+  await details.scrollIntoViewIfNeeded();
+  await capture(page, info, "installed-hidden-details");
 }
