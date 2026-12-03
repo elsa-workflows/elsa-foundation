@@ -151,8 +151,9 @@ internal static class KernelExecutableProtectionContract
         var page1 = await protections.ListReleasableAsync(scope, clock.GetUtcNow(), null, 1);
         var page2 = await protections.ListReleasableAsync(scope, clock.GetUtcNow(), Assert.IsType<string>(page1.Next), 1);
         Assert.Null(page2.Next);
-        Assert.Equal(new[] { first.Identity.ArtifactId, second.Identity.ArtifactId }.Order(StringComparer.Ordinal),
-            page1.Items.Concat(page2.Items).Select(item => item.ArtifactId).Order(StringComparer.Ordinal));
+        var inKeyOrder = new[] { first.Identity.ArtifactId, second.Identity.ArtifactId }
+            .OrderBy(EfRuntimeOperationalStoreSupport.Hash, StringComparer.Ordinal).ToArray();
+        Assert.Equal(inKeyOrder, page1.Items.Concat(page2.Items).Select(item => item.ArtifactId));
         var forged = EfRuntimeOperationalStoreSupport.Encode("forged-artifact");
         await context.KernelExecutableProtections.ExecuteUpdateAsync(rows => rows.SetProperty(row => row.ArtifactId, forged));
         await Assert.ThrowsAsync<InvalidDataException>(() => materials.ListMaterialRetentionRootIdsAsync().AsTask());

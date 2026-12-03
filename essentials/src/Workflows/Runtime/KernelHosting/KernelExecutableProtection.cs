@@ -376,28 +376,33 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     /// </summary>
     internal async Task ReleaseProtectionsAsync(CancellationToken token, bool sweepNow = false)
     {
-        if (_presenceUnavailable) return;
+        if (_presenceUnavailable || _releaseCursor is null && !sweepNow && clock.GetUtcNow() < _nextReleaseSweep ||
+            _presence is null && clock.GetUtcNow() < _presenceRetryAt) return;
         try
         {
             using var bounded = Limit(token);
             await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
             if (runtime.ServiceProvider.GetService<IRuntimeKernelExecutableProtectionStore>() is not { } protections) return;
-            if (_releaseCursor is null && !sweepNow && clock.GetUtcNow() < _nextReleaseSweep) return;
             var (candidates, next) = await protections.ListReleasableAsync(scope, clock.GetUtcNow() - ReleaseGrace, _releaseCursor,
                 PageSize, bounded.Token);
             if (next is null) _nextReleaseSweep = clock.GetUtcNow() + ReleaseSweepCadence;
-            if (candidates.Count == 0 || Presence() is not { } presence)
-            {
-                _releaseCursor = next;
-                return;
-            }
-            foreach (var (artifactId, revision) in candidates)
-            {
-                token.ThrowIfCancellationRequested();
-                if (await presence.HasLiveExecutableAsync(artifactId, bounded.Token) != false) continue;
-                if (await protections.TryReleaseAsync(scope, artifactId, revision, clock.GetUtcNow(), bounded.Token))
-                    logger.LogDebug("Released the protection of executable {Artifact} for tenant {Tenant}.", artifactId, actors.Tenant);
-            }
+            if (candidates.Count > 0 && Presence() is null && !_presenceUnavailable) return; // Keep the cursor for the retry.
+            if (_presence is { } presence)
+                foreach (var (artifactId, revision) in candidates)
+                {
+                    token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        if (await presence.HasLiveExecutableAsync(artifactId, bounded.Token) != false) continue;
+                        if (await protections.TryReleaseAsync(scope, artifactId, revision, clock.GetUtcNow(), bounded.Token))
+                            logger.LogDebug("Released the protection of executable {Artifact} for tenant {Tenant}.", artifactId, actors.Tenant);
+                    }
+                    catch (Exception error) when (!token.IsCancellationRequested && error is not OperationCanceledException)
+                    {
+                        // The row waits for the next sweep and holds back no later row.
+                        logger.LogWarning(error, "The protection of executable {Artifact} stays for tenant {Tenant}.", artifactId, actors.Tenant);
+                    }
+                }
             _releaseCursor = next;
         }
         catch (Exception error) when (!token.IsCancellationRequested)
