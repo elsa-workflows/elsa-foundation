@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Globe } from "lucide-react";
 import { StudioAlert, StudioButton } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
@@ -28,7 +28,7 @@ export async function resolveStandaloneHttpAddress(context: StudioEndpointContex
   return { mount, connectedUrl, publicUrl: url.href };
 }
 
-export function StandaloneHttpEntryPoint({ context, trigger }: { context: StudioEndpointContext; trigger: TriggerView }) {
+export function StandaloneHttpEntryPoint({ context, trigger, onRequestOpenChange }: { context: StudioEndpointContext; trigger: TriggerView; onRequestOpenChange?(open: boolean): void }) {
   const http = trigger.http!;
   const route = http.reservedEndpoint ?? http.proposedEndpoint ?? "";
   const method = typeof trigger.configuration.method === "string" ? trigger.configuration.method : "";
@@ -36,13 +36,17 @@ export function StandaloneHttpEntryPoint({ context, trigger }: { context: Studio
   const { result, reload } = useTriggerLoad(() => resolveStandaloneHttpAddress(context, route), `${context.baseUrl}:${trigger.id}:${trigger.revision}:${route}`);
   const [trying, setTrying] = useState(false);
   const [feedback, setFeedback] = useState("");
+  useEffect(() => () => onRequestOpenChange?.(false), [onRequestOpenChange]);
   const address = result.state === "loaded" ? result.value : null;
-  const url = address ? address.publicUrl ?? address.connectedUrl : "";
+  const isTemplate = /[{}]/.test(route);
+  const showAddress = (value: string) => isTemplate ? value.replace(/%7B/gi, "{").replace(/%7D/gi, "}") : value;
+  const url = address ? showAddress(address.publicUrl ?? address.connectedUrl) : "";
   const canTry = Boolean(address && supportedMethod && trigger.effectiveState === "Enabled" && http.reservationState === "Reserved" &&
-    http.reservedEndpoint === http.proposedEndpoint && !/[{}]/.test(route) && context.http.requestResponse);
+    http.reservedEndpoint && !isTemplate && context.http.requestResponse);
   const readDeliveries = allowed(trigger.actions, "ReadDeliveries");
   const requestSource = useMemo(() => address ? { route, method, mount: address.mount, mode: http.mode, readDeliveries } : undefined,
     [address, route, method, http.mode, readDeliveries]);
+  function changeTrying(open: boolean) { setTrying(open); onRequestOpenChange?.(open); }
   async function copy(kind: "url" | "curl") {
     try {
       const auth = trigger.configuration.sourceAccess === "Authenticated" ? " --header 'Authorization: Bearer <ACCESS_TOKEN>'" : "";
@@ -57,23 +61,23 @@ export function StandaloneHttpEntryPoint({ context, trigger }: { context: Studio
   return <section className="wf-trigger-callout" aria-label="HTTP mode and endpoint">
     <div className="wf-trigger-callout-header"><span className="wf-trigger-callout-title"><Globe size={15} aria-hidden /><h3>HTTP entry point</h3></span></div>
     {http.reservationState !== "Reserved" ? <p className="wf-trigger-muted">Reservation: {label(http.reservationState)}. {http.reservationState === "Unreserved" ? "Enable requires an endpoint reservation." : "Review the trigger findings."}</p> : null}
-    {http.reservedEndpoint && http.reservedEndpoint !== http.proposedEndpoint ? <p className="wf-trigger-muted">Proposed route: {http.proposedEndpoint || "Unavailable"}</p> : null}
+    {http.reservationState !== "Reserved" && http.reservedEndpoint && http.reservedEndpoint !== http.proposedEndpoint ? <p className="wf-trigger-muted">Proposed route: {http.proposedEndpoint || "Unavailable"}</p> : null}
     {result.state === "loading" ? <p role="status">Resolving endpoint address…</p> : null}
     {result.state === "error" ? <StudioAlert tone="warning">The endpoint address is unavailable. <StudioButton onClick={reload}>Retry</StudioButton></StudioAlert> : null}
     {url ? <p className="wf-trigger-callout-endpoint"><strong>{method}</strong><code className="wf-trigger-code">{url}</code></p> : null}
     {address && !address.publicUrl ? <p className="wf-trigger-muted">Connected backend address. Configure a public HTTP base URL if callers use a different address.</p> : null}
-    {address && address.publicUrl && address.publicUrl !== address.connectedUrl ? <p className="wf-trigger-muted">Try it sends through the selected Studio backend connection: <code className="wf-trigger-code">{address.connectedUrl}</code>.</p> : null}
+    {address && address.publicUrl && address.publicUrl !== address.connectedUrl ? <p className="wf-trigger-muted">Try it sends through the selected Studio backend connection: <code className="wf-trigger-code">{showAddress(address.connectedUrl)}</code>.</p> : null}
     <div className="wf-trigger-callout-endpoint">
-      <StudioButton variant="primary" disabled={!canTry} onClick={() => setTrying(true)}>Try it</StudioButton>
-      <StudioButton disabled={!url} onClick={() => void copy("url")}>Copy URL</StudioButton>
-      <StudioButton disabled={!url || !supportedMethod} onClick={() => void copy("curl")}>Copy cURL</StudioButton>
+      <StudioButton variant="primary" disabled={!canTry} onClick={() => changeTrying(true)}>Try it</StudioButton>
+      <StudioButton disabled={!url} onClick={() => void copy("url")}>{isTemplate ? "Copy URL template" : "Copy URL"}</StudioButton>
+      <StudioButton disabled={!url || !supportedMethod || isTemplate} onClick={() => void copy("curl")}>Copy cURL</StudioButton>
     </div>
     {feedback ? <p role="status">{feedback}</p> : null}
-    {!canTry && address ? <p className="wf-trigger-muted">{/[{}]/.test(route) ? "Try it requires a concrete route." : "Try it is available when the configured route is enabled and reserved on this backend."}</p> : null}
+    {!canTry && address ? <p className="wf-trigger-muted">{isTemplate ? "This URL is a template. Replace route placeholders with actual values before use." : "Try it is available when the configured route is enabled and reserved on this backend."}</p> : null}
     <p>{http.mode === "WorkflowResponse" ? "One workflow owns the response" : "Acknowledge and start subscribers"}</p>
     {http.mode === "AsyncFanOut" ? <p className="wf-trigger-muted">{http.admissionPolicy === "AcceptAvailable" ? "Accept available subscribers" : "Require all subscribers"}</p> : null}
     {trying && canTry && address ? <Suspense fallback={<p role="status">Loading request editor…</p>}><HttpTestRequestDialog context={context} open artifactId={null} authoredActivityId=""
       standalone={requestSource}
-      onClose={() => setTrying(false)} /></Suspense> : null}
+      onClose={() => changeTrying(false)} /></Suspense> : null}
   </section>;
 }

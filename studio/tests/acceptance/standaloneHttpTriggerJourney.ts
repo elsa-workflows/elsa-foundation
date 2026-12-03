@@ -17,6 +17,7 @@ export async function standaloneHttpTriggerJourney(page: Page, info: TestInfo, c
   for (const method of ["GET", "POST"]) {
     const route = `studio-trigger-proof-${stamp}-${method.toLowerCase()}`;
     const sync = method === "POST";
+    const authoredPath = sync ? route : `/${route.toUpperCase()}/`;
     const type = sync ? "Elsa.Activities.Http.Activities.WriteHttpResponse" : "Elsa.Activities.Primitives.Activities.WriteLine";
     const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(type)}`);
     const version = catalog.items.find(item => item.definition.activityTypeKey === type)?.definition.headVersionId;
@@ -26,7 +27,7 @@ export async function standaloneHttpTriggerJourney(page: Page, info: TestInfo, c
       name: route, state: { rootActivity: { nodeId: "root", activityVersionId: version, inputs: Object.entries(inputs).map(([referenceKey, value]) => ({ referenceKey, value: { expressionType: "Literal", value } })), outputs: [] }, variables: [], inputs: [], outputs: [] }
     });
     await api(`/publishing/workflows/${definition.version.id}/publish`, {});
-    const resource = await api<Trigger>("/runtime/standalone-triggers", { requestId: crypto.randomUUID(), name: route, typeKey: "http", schemaVersion: "1", configuration: { method, path: route, sourceAccess: "Authenticated" }, http: { mode: sync ? "WorkflowResponse" : "AsyncFanOut", ...(sync ? {} : { admissionPolicy: "RequireAll" }) } });
+    const resource = await api<Trigger>("/runtime/standalone-triggers", { requestId: crypto.randomUUID(), name: route, typeKey: "http", schemaVersion: "1", configuration: { method, path: authoredPath, sourceAccess: "Authenticated" }, http: { mode: sync ? "WorkflowResponse" : "AsyncFanOut", ...(sync ? {} : { admissionPolicy: "RequireAll" }) } });
     const path = `/runtime/standalone-triggers/${resource.id}`;
     async function change(command: unknown) {
       const current = await api<Trigger>(path);
@@ -38,7 +39,7 @@ export async function standaloneHttpTriggerJourney(page: Page, info: TestInfo, c
     await page.goto(studioBackendLink(page, `/workflows/triggers/${resource.id}`));
     const entry = page.getByRole("region", { name: "HTTP mode and endpoint" });
     await expect(entry.getByRole("button", { name: "Try it", exact: true })).toBeDisabled();
-    await expect(entry).toContainText(route);
+    await expect(entry).toContainText(sync ? route : route.toUpperCase());
     if (!sync) await capture(page, info, "trigger-paused");
     await change({ kind: "EnableTrigger" });
     await page.reload();
@@ -51,10 +52,15 @@ export async function standaloneHttpTriggerJourney(page: Page, info: TestInfo, c
     await entry.getByRole("button", { name: "Copy URL", exact: true }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`https://workflows.example.invalid/hooks/${route}`);
     await entry.getByRole("button", { name: "Copy cURL", exact: true }).click();
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(`https://workflows.example.invalid/hooks/${route}`);
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(`curl --request ${method} 'https://workflows.example.invalid/hooks/${route}'`);
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toContain("Bearer <ACCESS_TOKEN>");
+    if (sync) expect(copied).toContain("<REQUEST_BODY>");
+    else expect(copied).not.toContain("--data");
     const deliveries = () => api<{ items: unknown[] }>(`/runtime/standalone-trigger-deliveries?triggerId=${resource.id}`);
     expect((await deliveries()).items).toHaveLength(0);
-    await tryIt.click();
+    await tryIt.focus();
+    await tryIt.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Try HTTP trigger" });
     await expect(dialog).toContainText("live request");
     expect((await deliveries()).items).toHaveLength(0);
@@ -72,7 +78,9 @@ export async function standaloneHttpTriggerJourney(page: Page, info: TestInfo, c
       await capture(page, info, "trigger-delivery");
     } else {
       await dialog.getByRole("button", { name: "Close", exact: true }).click();
-      await page.getByRole("tab", { name: "Configuration", exact: true }).click();
+      await page.getByRole("tab", { name: "Overview", exact: true }).focus();
+      await page.getByRole("tab", { name: "Overview", exact: true }).press("End");
+      await expect(page.getByRole("tab", { name: "Configuration", exact: true })).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("region", { name: "Saved trigger configuration" })).toBeVisible();
       await capture(page, info, "trigger-configuration");
     }

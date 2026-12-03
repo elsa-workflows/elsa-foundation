@@ -271,6 +271,7 @@ function TriggerDetails({
 }) {
   const { result, reload } = useTriggerLoad(async signal => { const [trigger, types] = await Promise.all([client.read(id, signal), client.types(signal)]); return { trigger, types }; }, id);
   const [editing, setEditing] = useState(initialEdit);
+  const [requestOpen, setRequestOpen] = useState(false);
   const [command, setCommand] = useState<TriggerCommand>();
   const [activeTab, setActiveTab] = useState<"overview" | "subscriptions" | "deliveries" | "configuration">(initialEdit ? "configuration" : "overview");
   const tabsBaseId = useId();
@@ -310,6 +311,7 @@ function TriggerDetails({
           label: "Refresh",
           onRefresh: reload,
           refreshing: result.state === "loading",
+          active: !requestOpen && !editing && !command,
           autoRefresh: true
         }}
         actions={
@@ -371,7 +373,7 @@ function TriggerDetails({
             />
             <StudioTabPanel baseId={tabsBaseId} index={0} hidden={activeTab !== "overview"} className="wf-trigger-tab-panel">
               <section className="wf-trigger-card" aria-label="Trigger overview">
-                {trigger.http ? <Suspense fallback={<Loading label="Loading HTTP entry point" />}><StandaloneHttpEntryPoint key={`${trigger.id}:${trigger.revision}`} context={api.backend} trigger={trigger} /></Suspense> : null}
+                {trigger.http ? <Suspense fallback={<Loading label="Loading HTTP entry point" />}><StandaloneHttpEntryPoint key={`${trigger.id}:${trigger.revision}`} context={api.backend} trigger={trigger} onRequestOpenChange={setRequestOpen} /></Suspense> : null}
                 {trigger.schedule ? <ScheduleSummary schedule={trigger.schedule} /> : null}
                 <Findings items={trigger.findings} />
                 <div className="wf-trigger-card-header">

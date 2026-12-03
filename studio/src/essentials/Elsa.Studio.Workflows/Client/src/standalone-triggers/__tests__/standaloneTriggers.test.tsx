@@ -64,12 +64,19 @@ describe("standalone trigger API and literal handling", () => {
       mount: "/tenant/workflows/http", connectedUrl: "https://backend.example/tenant/workflows/http/kick", publicUrl: "https://public.example/hooks/kick"
     });
     const resource = { ...trigger(), configuration: { method: "GET", path: "kick" },
-      http: { mode: "AsyncFanOut" as const, proposedEndpoint: "kick", reservedEndpoint: "kick", reservationState: "Reserved" as const } };
+      http: { mode: "AsyncFanOut" as const, proposedEndpoint: "/Kick/", reservedEndpoint: "kick", reservationState: "Reserved" as const } };
     const { container, render } = mount(<StandaloneHttpEntryPoint context={context} trigger={resource} />);
     await vi.waitFor(() => expect(container.textContent).toContain("https://public.example/hooks/kick"));
     expect(button(container, "Try it").disabled).toBe(true);
     render(<StandaloneHttpEntryPoint context={context} trigger={{ ...resource, desiredState: "Enabled", effectiveState: "Enabled" }} />);
     expect(button(container, "Try it").disabled).toBe(false);
+    expect(container.textContent).not.toContain("Proposed route:");
+    render(<StandaloneHttpEntryPoint context={context} trigger={{ ...resource, revision: 2, desiredState: "Enabled", effectiveState: "Enabled", http: { ...resource.http, proposedEndpoint: "orders/{id}", reservedEndpoint: "orders/{id}" } }} />);
+    await vi.waitFor(() => expect(container.textContent).toContain("https://public.example/hooks/orders/{id}"));
+    expect(button(container, "Try it").disabled).toBe(true);
+    expect(button(container, "Copy URL template").disabled).toBe(false);
+    expect(button(container, "Copy cURL").disabled).toBe(true);
+    expect(container.textContent).toContain("Replace route placeholders");
     expect(http.requestResponse).not.toHaveBeenCalled();
   });
 

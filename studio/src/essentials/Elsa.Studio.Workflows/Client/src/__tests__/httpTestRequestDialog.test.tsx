@@ -91,6 +91,8 @@ describe("HTTP test request dialog", () => {
     const container = await renderDialog(undefined, { standalone: { route: "kick", method: "GET", mount: "/workflows/http", mode: "AsyncFanOut", readDeliveries: true } });
     await waitFor(() => expect(container.querySelector("input[aria-label='Endpoint path']")).not.toBeNull());
     expect(container.querySelector<HTMLInputElement>("input[aria-label='Endpoint path']")!.readOnly).toBe(true);
+    expect(container.textContent).not.toContain("Request content type");
+    expect(container.textContent).not.toContain("Request body");
     expect(requestResponse).not.toHaveBeenCalled();
     await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
     await waitFor(() => expect(container.textContent).toContain("Delivery accepted."));

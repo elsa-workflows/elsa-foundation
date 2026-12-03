@@ -319,6 +319,7 @@ export function HttpTestRequestDialog({
 
             <HttpRequestHeadersEditor rows={requestHeaders} disabled={isSending} onChange={setRequestHeaders} />
 
+            {standalone && bodyDisabled ? <p className="wf-http-test-hint">GET and HEAD requests do not send a body.</p> : <>
             <EditableCombobox
                 className="wf-form-field wf-http-test-content-type"
                 label="Request content type"
@@ -339,6 +340,7 @@ export function HttpTestRequestDialog({
               />
               {bodyDisabled ? <small>GET and HEAD requests do not send a body.</small> : <small>You can edit this example to test your own request.</small>}
             </div>
+            </>}
           </form>
         ) : null}
 

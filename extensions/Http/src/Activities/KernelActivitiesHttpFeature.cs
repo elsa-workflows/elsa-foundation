@@ -2,6 +2,7 @@ using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Capabilities;
+using Elsa.Activities.Http.Endpoints;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
 using Elsa.Activities.Http.Middleware;
@@ -10,9 +11,6 @@ using Elsa.Activities.Http.Services;
 using Elsa.Activities.Http.StandaloneTriggers;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities.Extensions;
-using Elsa.Api.Capabilities.Authorization;
-using Elsa.Foundation.Identity.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Elsa.Http.Core;
 using Elsa.Http.Core.Contracts;
@@ -59,6 +57,7 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
 
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddElsaEndpoints();
         services.AddSingleton<KernelWorkflowHttpActivities>();
 
         var basePath = BasePath;
@@ -133,9 +132,7 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment) =>
-        endpoints.MapGet("/_elsa/workflow-http-address", (IOptions<HttpEndpointOptions> options) =>
-            Results.Ok(new { publicBaseUrl = HttpWorkflowEndpointsCapabilitySource.GetPublicBaseUrl(options.Value.PublicBaseUrl) }))
-            .RequirePermission(ApiCapabilitiesPermissions.Read);
+        HttpActivitiesApi.Map(endpoints);
 
     public void UseMiddleware(IApplicationBuilder app, IHostEnvironment? environment)
     {
