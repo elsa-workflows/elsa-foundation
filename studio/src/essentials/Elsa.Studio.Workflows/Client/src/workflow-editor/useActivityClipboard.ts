@@ -58,11 +58,14 @@ export function useActivityClipboard({
   storageScope
 }: ActivityClipboardParams) {
   const clipboardRef = useRef<ActivityClipboardSnapshot | null>(null);
+  // The copy ID of this editor's snapshot, to tell whether a newer copy was made elsewhere since.
+  const copyIdRef = useRef<string | undefined>(undefined);
   const originKey = activityCopyOriginKey(storageScope);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeIds: string[] } | null>(null);
 
   useEffect(() => {
     clipboardRef.current = null;
+    copyIdRef.current = undefined;
     setContextMenu(null);
   }, [definitionId]);
 
@@ -116,7 +119,7 @@ export function useActivityClipboard({
     const snapshot = snapshotFrom(selectedNodeIds);
     if (!snapshot) return false;
     clipboardRef.current = snapshot;
-    rememberActivityCopyOrigin(originKey, { resourceKind, definitionId, count: snapshot.activities.length, tabId: currentActivityClipboardTabId() });
+    copyIdRef.current = rememberActivityCopyOrigin(originKey, { resourceKind, definitionId, count: snapshot.activities.length, tabId: currentActivityClipboardTabId() }).copyId;
     setStatus(snapshot.activities.length === 1 ? "Copied 1 activity." : `Copied ${snapshot.activities.length} activities.`);
     return true;
   }, [definitionId, originKey, resourceKind, selectedNodeIds, setStatus, snapshotFrom]);
@@ -124,10 +127,17 @@ export function useActivityClipboard({
   const paste = useCallback(() => {
     const snapshot = clipboardRef.current;
     if (disabled) return false;
-    if (!snapshot) {
-      const origin = readActivityCopyOrigin(originKey);
+    const origin = readActivityCopyOrigin(originKey);
+    // The latest copy wins, as with the system clipboard: this editor's own copy no longer counts once a newer copy was
+    // made in another workflow or tab (#6404). A record without a copy ID cannot be told apart, so the snapshot stands.
+    const newerElsewhere = !!origin?.copyId && origin.copyId !== copyIdRef.current;
+    if (!snapshot || newerElsewhere) {
       const refusal = origin ? refusedPasteStatus(origin, definitionId, resourceKind) : null;
-      if (refusal) setStatus(refusal);
+      if (refusal) { setStatus(refusal); return false; }
+      if (!snapshot) return false;
+      // The newer copy is of this workflow in this tab, made by another editor, or by a duplicate of this tab before it
+      // took its own ID.
+      setStatus(snapshot.activities.length === 1 ? "Can't paste an older copy. Copy the activity again." : "Can't paste an older copy. Copy the activities again.");
       return false;
     }
     return applySnapshot(
@@ -140,7 +150,7 @@ export function useActivityClipboard({
     const snapshot = snapshotFrom(nodeIds);
     if (!snapshot) return false;
     clipboardRef.current = snapshot;
-    rememberActivityCopyOrigin(originKey, { resourceKind, definitionId, count: snapshot.activities.length, tabId: currentActivityClipboardTabId() });
+    copyIdRef.current = rememberActivityCopyOrigin(originKey, { resourceKind, definitionId, count: snapshot.activities.length, tabId: currentActivityClipboardTabId() }).copyId;
     return applySnapshot(
       snapshot,
       snapshot.activities.length === 1 ? "Duplicated 1 activity." : `Duplicated ${snapshot.activities.length} activities.`,

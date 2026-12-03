@@ -124,12 +124,16 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
   }
   async function selectPair() {
     await s.canvas();
-    if (sequencePairs) {
-      await node("producer").press("Enter"); await node("consumer").press("ControlOrMeta+Enter");
-    } else {
-      await node("producer").click(); await node("consumer").click({ modifiers: ["ControlOrMeta"] });
-    }
-    await expect(page.locator(sequencePairs ? '.wf-sequence-step[aria-pressed="true"]' : ".wf-canvas .react-flow__node.selected")).toHaveCount(2);
+    const selected = page.locator(sequencePairs ? '.wf-sequence-step[aria-pressed="true"]' : ".wf-canvas .react-flow__node.selected");
+    const isSelected = (nodeId: string) => sequencePairs
+      ? expect(node(nodeId)).toHaveAttribute("aria-pressed", "true")
+      : expect(node(nodeId)).toHaveClass(/(^|\s)selected(\s|$)/);
+    // Extend the selection only once the first pick has rendered: a modifier key read against the earlier selection
+    // (after Undo and Redo, the duplicated consumer) extends that one instead.
+    if (sequencePairs) await node("producer").press("Enter"); else await node("producer").click();
+    await isSelected("producer"); await expect(selected).toHaveCount(1);
+    if (sequencePairs) await node("consumer").press("ControlOrMeta+Enter"); else await node("consumer").click({ modifiers: ["ControlOrMeta"] });
+    await expect(selected).toHaveCount(2); await isSelected("producer"); await isSelected("consumer");
   }
   async function navigateSequenceSource(created: Created, role: "whole" | "member", stage: "copied" | "reopened", consumerId: string, producerId: string) {
     await s.select(consumerId);
@@ -450,6 +454,11 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const tabIdKey = "elsa.studio.activityClipboard.tabId";
       const sharedTabId = await page.evaluate(key => sessionStorage.getItem(key), tabIdKey);
       expect(sharedTabId, "this tab has a clipboard tab ID").toBeTruthy();
+      const destinationUrl = page.url();
+      // The original shows the definitions list when it is duplicated, so no editor is loaded in it. Studio's tab module
+      // still answers the duplicate's claim (#6404).
+      await s.settleContext(); await page.goto(studioBackendLink(page, "/workflows/definitions"));
+      await expect(page.getByRole("button", { name: "New workflow", exact: true }).first()).toBeVisible();
       const duplicate = await page.context().newPage();
       const duplicateErrors: string[] = [];
       duplicate.on("pageerror", error => duplicateErrors.push(error.message));
@@ -484,6 +493,36 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       await expect(duplicateRefusal).toHaveAttribute("data-attention", "true");
       expect((await s.saved(created)).state).toEqual(sourceBefore);
       await capture(page, info, "duplicate-tab-refusal");
+      // The latest copy wins (#6404): this tab copies here, another tab then copies in another workflow, and this tab's
+      // older copy no longer pastes; the refusal names the newer copy's workflow.
+      await s.select("consumer"); await s.canvas(); await node("consumer").press("ControlOrMeta+c");
+      await expect(page.locator(".wf-editor-save-status")).toHaveText("Copied 1 activity.");
+      const newer = await page.context().newPage();
+      const newerErrors: string[] = [];
+      newer.on("pageerror", error => newerErrors.push(error.message));
+      try {
+        await newer.setViewportSize(viewport);
+        await newer.goto(destinationUrl);
+        const newerConsumer = newer.locator('.wf-sequence-step[data-id="consumer"],.wf-canvas .react-flow__node[data-id="consumer"]').first();
+        await expect(newerConsumer).toBeAttached();
+        await expect(newer.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+        if (viewport.width <= 600) for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
+          const collapse = newer.getByRole("button", { name: label, exact: true });
+          if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
+        }
+        await newerConsumer.press("Enter");
+        await newerConsumer.press("ControlOrMeta+c");
+        await expect(newer.locator(".wf-editor-save-status")).toHaveText("Copied 1 activity.");
+      } finally {
+        await newer.close();
+      }
+      expect(newerErrors, "page errors in the tab that copied later").toEqual([]);
+      const sourceBeforeLatest = (await s.saved(created)).state;
+      await s.canvas(); await node("consumer").press("ControlOrMeta+v");
+      await expect(duplicateRefusal).toHaveText("Can't paste an activity from another workflow yet.");
+      await expect(duplicateRefusal).toHaveAttribute("data-attention", "true");
+      expect((await s.saved(created)).state).toEqual(sourceBeforeLatest);
+      await capture(page, info, "latest-copy-wins-refusal");
     } else {
       await expect(page.locator(".wf-data-reference-problem")).toContainText("Replace it or clear it");
       const snapshot = () => JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),

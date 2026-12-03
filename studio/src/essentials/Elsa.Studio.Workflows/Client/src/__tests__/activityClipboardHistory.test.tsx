@@ -270,6 +270,81 @@ describe("actual resource-local clipboard and history", () => {
     } finally { probe.channel.close(); }
   });
 
+  it("lets the latest copy win over this editor's own older copy", () => {
+    expect(clipboard.copy()).toBe(true);
+    // Another tab copies one activity of this same workflow later; its record replaces this editor's.
+    localStorage.setItem(activityCopyOriginKey(), JSON.stringify({ resourceKind: "workflow", definitionId: "definition-a", count: 1, tabId: "another-tab", copyId: "newer" }));
+    const before = structuredClone(doc.state.draft);
+    expect(clipboard.paste()).toBe(false);
+    expect(doc.state.draft).toEqual(before);
+    expect(editCount).toBe(0);
+    expect(status).toBe("Can't paste across browser tabs. Copy the activity here.");
+    localStorage.setItem(activityCopyOriginKey(), JSON.stringify({ resourceKind: "workflow", definitionId: "definition-b", count: 2, tabId: "another-tab", copyId: "newest" }));
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("Can't paste activities from another workflow yet.");
+    // A newer copy of this workflow in this tab, from another editor, wins as well.
+    localStorage.setItem(activityCopyOriginKey(), JSON.stringify({ resourceKind: "workflow", definitionId: "definition-a", count: 1,
+      tabId: originModule.currentActivityClipboardTabId(), copyId: "newer-here" }));
+    expect(clipboard.paste()).toBe(false);
+    expect(status).toBe("Can't paste an older copy. Copy the activities again.");
+    expect(editCount).toBe(0);
+    // Copying here again makes this editor's copy the latest.
+    expect(clipboard.copy()).toBe(true);
+    expect(clipboard.paste()).toBe(true);
+    expect(editCount).toBe(1);
+  });
+
+  it("pastes its own copy when the latest record cannot be told apart", () => {
+    expect(clipboard.copy()).toBe(true);
+    localStorage.setItem(activityCopyOriginKey(), JSON.stringify({ resourceKind: "workflow", definitionId: "definition-b", count: 2, tabId: "another-tab" }));
+    expect(clipboard.paste()).toBe(true);
+    expect(editCount).toBe(1);
+  });
+
+  it("is answered by a page that has only Studio's tab module, without the editor", async () => {
+    const shared = originModule.currentActivityClipboardTabId();
+    // The original page shows no editor: only the module Studio starts on every page is loaded.
+    closePages();
+    vi.resetModules();
+    const editorless = await import("../workflow-editor/activityClipboardTab");
+    editorless.startActivityClipboardTabs();
+    expect(editorless.currentActivityClipboardTabId()).toBe(shared);
+    await duplicateThisTab();
+    expect(editorless.currentActivityClipboardTabId(), "the original keeps its ID").toBe(shared);
+    expect(originModule.currentActivityClipboardTabId(), "the duplicate takes a new one").not.toBe(shared);
+  });
+
+  it("is not disturbed by a copy of the tab module that another Studio module bundles", async () => {
+    const shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      // Weaver Workflows bundles its own copy of the Workflows module's code, so a page evaluates the tab module twice.
+      // Nothing starts the second copy; started, it would claim this tab's ID and this page would answer it.
+      vi.resetModules();
+      await import("../workflow-editor/activityClipboardTab");
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(probe.received, "the copy claims nothing").toEqual([]);
+      expect(sessionStorage.getItem(tabIdKey)).toBe(shared);
+      expect(originModule.currentActivityClipboardTabId()).toBe(shared);
+    } finally { probe.channel.close(); }
+  });
+
+  it("reopens its channel when the page comes back from the back/forward cache", async () => {
+    const shared = originModule.currentActivityClipboardTabId();
+    const probe = tabChannelProbe();
+    try {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      probe.channel.postMessage({ type: "claim", id: shared, claim: "while-cached" });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(probe.received, "a cached page does not answer").not.toContainEqual(expect.objectContaining({ type: "taken" }));
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+      // Restored, it claims its ID again and answers a claim on it.
+      await vi.waitFor(() => expect(probe.received).toContainEqual(expect.objectContaining({ type: "claim", id: shared })));
+      probe.channel.postMessage({ type: "claim", id: shared, claim: "after-restore" });
+      await vi.waitFor(() => expect(probe.received).toContainEqual({ type: "taken", id: shared, claim: "after-restore" }));
+    } finally { probe.channel.close(); }
+  });
+
   it("keeps its tab ID across a reload", async () => {
     expect(clipboard.copy()).toBe(true); status = "";
     await reloadThisTab(); remount(); load(initial());
