@@ -175,9 +175,11 @@ internal static class Elsa3MigrationRun
         var reusableSources = planItems.Values
             .Where(item => item is { IsReusable: true, ActivityDefinitionId: not null })
             .GroupBy(item => item.ActivityDefinitionId!, StringComparer.Ordinal)
+            // Elsa 4 keeps one definition id for every version of a reusable, so the newest selected version names it.
+            .Select(group => (group.Key, Newest: group.OrderByDescending(item => item.SourceVersion).First()))
             .ToDictionary(
-                group => group.Key,
-                group => new ReusableSource(group.First().SourceDefinitionId, sourceNames.GetValueOrDefault(group.First().SourceVersionId)),
+                entry => entry.Key,
+                entry => new ReusableSource(entry.Newest.SourceDefinitionId, sourceNames.GetValueOrDefault(entry.Newest.SourceVersionId)),
                 StringComparer.Ordinal);
         // Warnings of applied items, and the conversion diagnostics of items the apply refused or left out for a refused
         // dependency (their plan items carry none).
