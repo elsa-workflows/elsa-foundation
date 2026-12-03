@@ -118,12 +118,11 @@ public sealed class KernelShellHeldExecutableTests
                     published.Slot.SlotName, published.Slot.Revision),
                     (selected.SourceReferenceId, selected.ActivationId, selected.SlotId, selected.SlotName, selected.SlotRevision));
                 Assert.Equal(KernelSourceStamp.Digest(publishedSource), selected.SourceDigest);
+                // The activation's open protection row covers the held start (#6350): it writes no pin, and the
+                // row keeps the selected material rooted.
                 var pins = stores.GetRequiredService<IRuntimeKernelExecutablePinStore>();
-                var tail = await pins.ReadOpenTailAsync(Persistence, token);
-                Assert.NotNull(tail);
-                var pin = Assert.Single((await pins.ListOpenAsync(Persistence, null, tail, 16, token)).Items);
-                Assert.Equal((actor.Id, identity), (pin.ActorReference, pin.Executable));
-                Assert.True(PendingRootStart.OwnsIssuance(pin.Issuance));
+                Assert.Null(await pins.ReadOpenTailAsync(Persistence, token));
+                Assert.Contains(identity.ArtifactId, await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token));
 
                 unavailable.FailWrites = true;
                 var shortRequest = new KernelHttpRequestHandler(services.GetRequiredService<KernelServing>(), shell.IngressAsync,
@@ -220,7 +219,7 @@ public sealed class KernelShellHeldExecutableTests
                 Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync(token));
                 var materials = stores.GetRequiredService<IWorkflowExecutableStore>();
                 // The slot still serves the activation, so its executable protection row (#6350) keeps the material
-                // rooted after the birth's pin is gone.
+                // rooted after the run is retired.
                 Assert.Contains(identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync(token));
             }
             finally { await StopAsync(shell); }

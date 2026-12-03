@@ -1,6 +1,9 @@
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 using static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfRuntimeOperationalStoreSupport;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
@@ -54,6 +57,34 @@ internal static class EfRuntimeKernelExecutableProtections
             roots.Add(artifactId);
         }
         return roots;
+    }
+
+    /// <summary>
+    /// Whether the scope's row for <paramref name="artifactId"/> is open (neither superseded nor released), read in the
+    /// caller's transaction. With <paramref name="shareLock"/> (PostgreSQL) the row is share-locked through the commit, so
+    /// no switch or release changes it before then.
+    /// </summary>
+    internal static async ValueTask<bool> IsOpenAsync(RuntimeDbContext context, string scope, string artifactId, bool shareLock,
+        CancellationToken cancellationToken)
+    {
+        var (scopeHash, artifactHash) = (Hash(scope), Hash(artifactId));
+        var rows = shareLock ? ShareLocked(context, scopeHash, artifactHash) : context.KernelExecutableProtections.AsNoTracking()
+            .Where(row => row.ScopeKeyHash == scopeHash && row.ArtifactIdHash == artifactHash);
+        var row = await rows.SingleOrDefaultAsync(cancellationToken);
+        if (row is null) return false;
+        if (row.ArtifactId != Encode(artifactId) || !Matches(row, scope)) throw Invalid();
+        return row is { SupersededAtUtcTicks: null, ReleasedAtUtcTicks: null };
+    }
+
+    private static IQueryable<RuntimeKernelExecutableProtectionEntity> ShareLocked(RuntimeDbContext context, string scopeHash, string artifactHash)
+    {
+        var entity = context.Model.FindEntityType(typeof(RuntimeKernelExecutableProtectionEntity))!;
+        var store = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
+        var sql = context.GetService<ISqlGenerationHelper>();
+        string Column(string property) => sql.DelimitIdentifier(entity.FindProperty(property)!.GetColumnName(store)!);
+        return context.KernelExecutableProtections.FromSqlRaw(
+            $"SELECT * FROM {sql.DelimitIdentifier(store.Name, store.Schema)} WHERE {Column(nameof(RuntimeKernelExecutableProtectionEntity.ScopeKeyHash))} = {{0}} " +
+            $"AND {Column(nameof(RuntimeKernelExecutableProtectionEntity.ArtifactIdHash))} = {{1}} FOR SHARE", scopeHash, artifactHash).AsNoTracking();
     }
 
     private static bool Matches(RuntimeKernelExecutableProtectionEntity row, string scope) =>

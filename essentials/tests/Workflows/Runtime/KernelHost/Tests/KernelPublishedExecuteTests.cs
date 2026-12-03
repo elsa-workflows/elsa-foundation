@@ -435,8 +435,12 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(canonical.Identity.ArtifactId, await BirthExecutableAsync(completed));
             using var flow = await ExecuteAsync(flowchart.Identity.ArtifactId, new { inputs = new { message = "flowchart-input" } }, tenant: "default");
             await VerifyAsync(flow, flowchart, flowchart.Identity, "default", "flowchart-input");
-            Assert.Equal(new[] { canonical.Identity.ArtifactId, flowchart.Identity.ArtifactId }.Order(StringComparer.Ordinal),
-                (await pins.ListPinnedExecutableArtifactIdsAsync(token)).Order(StringComparer.Ordinal));
+            // The activations' open protection rows cover both published starts (#6350): neither writes a pin, and the
+            // rows keep both executables rooted.
+            Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync(token));
+            var rooted = await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token);
+            Assert.Contains(canonical.Identity.ArtifactId, rooted);
+            Assert.Contains(flowchart.Identity.ArtifactId, rooted);
             await VerifyIdempotencyKeyAsync();
 
             var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
@@ -629,7 +633,9 @@ public sealed partial class KernelPublishedExecuteTests
                     Assert.Equal(nameof(PersistenceMode.Ephemeral), details.PersistenceMode);
                     Assert.Equal("boundary-level", details.InspectionGranularity);
                 }
-                Assert.Contains(slow.Identity.ArtifactId, await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
+                // The activation's open protection row covers the promoted start (#6350): no pin, and the material stays rooted.
+                Assert.DoesNotContain(slow.Identity.ArtifactId, await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
+                Assert.Contains(slow.Identity.ArtifactId, await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token));
                 while ((row = (await read.GetAsync(scope, actor, token))!).Header.Status == Contract.ActorStatus.Running)
                     await Task.Delay(25, token);
                 Assert.Equal(Contract.ActorStatus.Finished, row.Header.Status);
@@ -643,7 +649,8 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted), parked.CommandDispatchStatus);
                 var parkedActor = new Contract.ActorRef(Assert.IsType<string>(parked.WorkflowExecutionId));
                 Assert.True(await read.GetAsync(scope, parkedActor, token) is { Header: { Status: Contract.ActorStatus.Faulted, EndedAt: null } });
-                Assert.Contains(initialFault.Identity.ArtifactId, await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
+                Assert.DoesNotContain(initialFault.Identity.ArtifactId, await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
+                Assert.Contains(initialFault.Identity.ArtifactId, await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token));
 
                 try
                 {

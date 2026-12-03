@@ -51,7 +51,7 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
-/// <summary>Atomic PostgreSQL first turn: an eligible published Balanced start runs its first burst and commits it with its pin.</summary>
+/// <summary>Atomic PostgreSQL first turn: an eligible published Balanced start runs its first burst and commits it in one transaction, covered by its activation's protection row.</summary>
 public sealed partial class KernelPublishedExecuteTests
 {
     [Theory]
@@ -143,7 +143,8 @@ public sealed partial class KernelPublishedExecuteTests
             var view = await reads.GetAsync(bound, new(Assert.IsType<string>(first.WorkflowExecutionId)), token);
             Assert.Equal(Contract.ActorStatus.Finished, view?.Header.Status);
 
-            // One transaction wrote the receipt, the birth, the checkpoint, its history and the pin. The starts are
+            // One transaction wrote the receipt, the birth, the checkpoint and its history, and no pin: the activation's
+            // open protection row covers the start (#6350). The starts are
             // sequential, so each commit holds one start and the join finds exactly its rows. The loop runs until every
             // owner committed at least one start.
             var committed = 0;
@@ -163,8 +164,8 @@ public sealed partial class KernelPublishedExecuteTests
                     JOIN "FoundationRootReceipts" receipt ON receipt."Reference" = birth."Reference" AND receipt."Tenant" = birth."Tenant" AND receipt.xmin = birth.xmin
                     JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
                     JOIN "Journal" journal ON journal."Instance" = birth."Actor" AND journal."Partition" = birth."Partition" AND journal.xmin = birth.xmin
-                    JOIN "RuntimeKernelExecutablePins" pin ON pin.xmin = birth.xmin
                     WHERE birth."Reference" = {next.WorkflowExecutionId} AND instance."Revision" = 1
+                        AND NOT EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
                     """).SingleAsync(token));
                 // The owner of the start's partition, read right after its commit was acknowledged. It counts as the
                 // committing owner only when the partition's epoch is still the one of that read at the end of the loop.
@@ -534,13 +535,14 @@ public sealed partial class KernelPublishedExecuteTests
             // Every eligible start committed on the owner, whatever else its batch held.
             Assert.All(eligible, receipt => Assert.Equal("Committed", receipt.PersistenceOutcome));
 
-            // Each of them was written by one transaction: checkpoint, birth and a pin share it.
+            // Each of them was written by one transaction: checkpoint and birth share it, with no pin (the activation's
+            // protection row covers them, #6350).
             var committed = eligible.Select(receipt => receipt.WorkflowExecutionId!).ToArray();
             Assert.Equal(committed.Length, await runtime.Database.SqlQuery<int>($"""
                 SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
                 JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
                 WHERE birth."Reference" = ANY({committed})
-                    AND EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
+                    AND NOT EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
                 """).SingleAsync(token));
             // The two kinds of work alternated on the owner: in some partition the journal row just before a shared
             // start's row belongs to one of the durable runs and was written by another transaction.
@@ -706,7 +708,7 @@ public sealed partial class KernelPublishedExecuteTests
 
             // A first burst that stops at one Delay commits on the owner. Execute answers long before the 5 seconds are
             // over. The timer row the test then reads was written by the transaction that wrote the birth, the waiting
-            // checkpoint, the history row and a pin, and Execute answers after that transaction, so the row was there
+            // checkpoint and the history row (no pin: the protection row covers it), and Execute answers after that transaction, so the row was there
             // before the answer.
             var asked = System.Diagnostics.Stopwatch.GetTimestamp();
             var delayed = await StartAsync(waiting);
@@ -724,7 +726,7 @@ public sealed partial class KernelPublishedExecuteTests
                 JOIN "Journal" history ON history."Instance" = birth."Actor" AND history."Partition" = birth."Partition" AND history.xmin = birth.xmin
                 WHERE birth."Reference" = {actor.Id} AND instance."Revision" = 1 AND instance."FoundationTerminalRevision" IS NULL
                     AND timer."Due" > 0 AND timer."Sender" = birth."Actor" AND timer."Seen" > 0
-                    AND EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
+                    AND NOT EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
                 """).SingleAsync(token));
             Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(5), "The test read the timer row too late to tell.");
             while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })
