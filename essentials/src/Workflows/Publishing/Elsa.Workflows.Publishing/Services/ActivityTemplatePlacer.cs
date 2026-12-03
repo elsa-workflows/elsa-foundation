@@ -402,7 +402,8 @@ public sealed class ActivityTemplatePlacer(
                     dependency.ChildSlotName,
                     dependency.ChildIndex,
                     dependency.OccurrenceOverlay,
-                    frame.InClosedScope || IsClosedScope(frame.Template.Root.Descriptor)));
+                    frame.InClosedScope || IsClosedScope(frame.Template.Root.Descriptor),
+                    frame));
                 continue;
             }
 
@@ -552,12 +553,24 @@ public sealed class ActivityTemplatePlacer(
                 activityContract?.AccessesWorkflowState == true &&
                 (!metadata.TryGetValue("accessesWorkflowState", out var access) || access != "false") &&
                 (structural || !indirectStateOnly))
-                throw Rejected(current.Node.AuthoredActivityId, "VF-STATE-002", structural
+            {
+                // #6477: the refusal names the step as its author knows it. A step of a reusable activity is placed as
+                // an occurrence of its own template, whose root carries that template's id ('root' when the step's
+                // template is source-owned), so the step is the occurrence and its owner the activity that holds it.
+                var (owner, step) = isBoundary && frame.Parent is { } holder
+                    ? (holder.Publication, frame.OccurrenceId!)
+                    : (frame.Publication, current.Node.AuthoredActivityId);
+                // The step is not a node of the workflow being published, and its id may equal one of that workflow's
+                // own nodes. The message names the step; the path names the workflow's node that uses the activity.
+                var usingNode = structural ? null
+                    : rootRequest.InvocationOrigin.Segments.LastOrDefault(x => x.Kind == ActivityInvocationOriginSegmentKind.AuthoredNode)?.Id;
+                throw Rejected(usingNode ?? step, "VF-STATE-002", structural
                     ? "Workflow outputs and identity require an inline leaf outside a closed reusable graph. Known read-only scripts remain supported."
-                    : "A step inside a reusable activity cannot use the workflow's outputs, correlation ID or instance name. " +
-                      "A script step is placed there only when its script is a literal that does not name workflowState, eval, Function, globalThis, this, " +
+                    : $"Step '{step}' of reusable activity '{owner.DefinitionId}' cannot use the workflow's outputs, correlation ID or instance name. " +
+                      "A script step is placed in a reusable activity only when its script is a literal that does not name workflowState, eval, Function, globalThis, this, " +
                       "Reflect or a property descriptor reader and has no with block, because publication cannot otherwise tell that it leaves them alone. " +
-                      "Change the script, or do that work in the workflow that uses the activity.");
+                      "Change the script of that step, or do that work in the workflow that uses the activity.");
+            }
             inputBindingCompiler.ValidateTemplateLiteralNulls(current.Node, inputBindings, activityContract);
             var placed = new ExecutableNode(
                 nodeIds[current.Node.ExecutableNodeId],
@@ -1119,7 +1132,8 @@ public sealed class ActivityTemplatePlacer(
         string childSlotName,
         int childIndex,
         ExecutableActivityTemplateOccurrenceOverlay? occurrenceOverlay,
-        bool inClosedScope = false)
+        bool inClosedScope = false,
+        PlacementFrame? parent = null)
     {
         public ActivityDefinitionVersionPublication Publication { get; } = publication;
         public ExecutableActivityTemplate Template { get; } = template;
@@ -1133,6 +1147,8 @@ public sealed class ActivityTemplatePlacer(
         public ExecutableActivityTemplateOccurrenceOverlay? OccurrenceOverlay { get; } = occurrenceOverlay;
         /// <summary>This occurrence is a body node of a closed-scope graph.</summary>
         public bool InClosedScope { get; } = inClosedScope;
+        /// <summary>The frame of the activity this occurrence is a step of; none for the placement's root.</summary>
+        public PlacementFrame? Parent { get; } = parent;
         public ExecutableActivityTemplateDependency[] Dependencies { get; } = template.DirectDependencies
             .OrderBy(x => x.OccurrenceId, StringComparer.Ordinal)
             .ThenBy(x => x.DefinitionVersionId, StringComparer.Ordinal)

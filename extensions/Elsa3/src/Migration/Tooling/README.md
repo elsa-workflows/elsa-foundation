@@ -78,7 +78,9 @@ finding (below):
   of its message;
 - publish findings are the exception: a publication diagnostic and a compilation refusal carry Elsa 4's own message,
   because that message is what says why publication failed (spec Q14). A compilation refusal's leading code
-  (`VF-ACT-014: …`) is the finding's code; without one the code is `ELS3-MIGRATION-COMPILE-REFUSED`;
+  (`VF-ACT-014: …`) is the finding's code; without one the code is `ELS3-MIGRATION-COMPILE-REFUSED`.
+  Where a data reference refusal names a reusable activity by its Elsa 4 definition id, the finding names the Elsa 3
+  reusable workflow it was imported from instead (`reusable workflow 'AcmeBuilder' (definition 'acme-builder')`);
 - skips and run-level refusals are reported by their codes, never by their cause or exception message;
 - `run.settingKeys` lists the keys under the host's shell section and `ConnectionStrings`, never their values.
 
