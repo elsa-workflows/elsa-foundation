@@ -84,6 +84,18 @@ internal sealed partial class Elsa3ActivityNormalizer(
     }
 
     /// <summary>
+    /// The guidance of <see cref="Elsa3ActivityDiagnosticCodes.InputDefaultRequired"/>. It names no default to declare: an Elsa 3.6.3 input has no default and no required flag, and held null
+    /// when it was not supplied (<c>WorkflowDefinitionActivity.CopyInputOutputToVariablesAsync</c> sets the input's variable
+    /// to the evaluated input or to null). Elsa 4 refuses an optional member of such a type without a declared default
+    /// (ADR 0045, ADR 0089 decision 8), so no conversion keeps the null and the type (#6466).
+    /// </summary>
+    internal const string InputDefaultRequiredGuidance =
+        "Elsa 3 held null when this input was not supplied. Elsa 4 needs a declared default for an optional input of this type, " +
+        "and an Elsa 3 input cannot declare one. To keep null, type the input Object in Elsa 3 before converting: it converts " +
+        "as Any, which accepts null. A script that reads it then gets the value as its caller passed it, not converted to this " +
+        "type, so review the scripts that read the input.";
+
+    /// <summary>
     /// A workflow variable's starting value converts by Elsa 3's rule or is refused here, before mapping, so a converted
     /// definition never carries a starting value that fails at publish (spec 264 D-4).
     /// </summary>
@@ -98,7 +110,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 wellKnownTypeRegistry.TryGetTypeOrDefault(type.Alias, out var clrType) && !NullPolicyDefaults.TryGetTypeDefault(clrType, out _))
                 plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
                     Elsa3ActivityDiagnosticCodes.InputDefaultRequired, $"Optional input '{input.Name}' of type '{type.Alias}' has no supported implicit default.",
-                    "Declare a default or type the member String / Any before converting.", $"$.inputs[{index}]"));
+                    InputDefaultRequiredGuidance, $"$.inputs[{index}]"));
             index++;
         }
     }
