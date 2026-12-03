@@ -129,12 +129,13 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
                     direct = true;
             }
             // A descriptor reader named as a property key (`const { getOwnPropertyDescriptor: read } = Object`) is direct too.
-            if (node is Property { Computed: false, Key: Identifier { Name: "getOwnPropertyDescriptor" or "getOwnPropertyDescriptors" } or
-                    Literal { Value: "getOwnPropertyDescriptor" or "getOwnPropertyDescriptors" } })
+            if (node is Property keyed && (keyed is { Computed: false, Key: Identifier { Name: "getOwnPropertyDescriptor" or "getOwnPropertyDescriptors" } } ||
+                    ConstantKey(keyed.Key) is "getOwnPropertyDescriptor" or "getOwnPropertyDescriptors"))
                 direct = true;
             if (node is Identifier { Name: "Object" or "Reflect" } intrinsic && !IsShadowed(intrinsic.Name) && IsReference(intrinsic, parent) &&
                 !(parent is MemberExpression accessMember && ReferenceEquals(accessMember.Object, intrinsic) ||
-                  parent is CallExpression invocation && ReferenceEquals(invocation.Callee, intrinsic) || parent is NewExpression))
+                  parent is CallExpression invocation && ReferenceEquals(invocation.Callee, intrinsic) ||
+                  parent is NewExpression creation && ReferenceEquals(creation.Callee, intrinsic)))
             {
                 access = true;
                 opaque = true;
@@ -252,7 +253,17 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
         Identifier name when !computed => name.Name == "constructor",
         Literal { Value: string name } => name == "constructor",
         Literal => false,
+        // A template without substitutions is a constant key: a descriptor reader spelled that way stays direct.
+        TemplateLiteral when ConstantKey(key) is "getOwnPropertyDescriptor" or "getOwnPropertyDescriptors" => false,
         _ => computed
+    };
+
+    // The text of a key the source spells out: a string literal, or a template without substitutions.
+    private static string? ConstantKey(Node key) => key switch
+    {
+        Literal { Value: string name } => name,
+        TemplateLiteral { Expressions.Count: 0 } template => template.Quasis[0].Value.Cooked,
+        _ => null
     };
 
     private static bool DeclaresRoot(Node node, bool scriptBody)
