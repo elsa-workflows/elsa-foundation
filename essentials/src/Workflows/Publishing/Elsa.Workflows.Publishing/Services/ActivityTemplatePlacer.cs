@@ -546,7 +546,7 @@ public sealed class ActivityTemplatePlacer(
                 : current.Node.Structure;
             // Spec 1234 FR-011 as amended (#6468): a leaf body in a closed reusable graph whose every possible access is
             // indirect (a run-time member key, the constructor member, Object as a value) is placed; the capability it
-            // is given there refuses every call. A structural node keeps the full refusal.
+            // is given there refuses every read and write of outputs and identity. A structural node keeps the full refusal.
             var structural = placedStructure is not null || childSlots.Any(slot => slot.Activities.Count > 0);
             if ((frame.InClosedScope || closedScopeId is not null || structural) &&
                 activityContract?.AccessesWorkflowState == true &&
@@ -555,8 +555,9 @@ public sealed class ActivityTemplatePlacer(
                 throw Rejected(current.Node.AuthoredActivityId, "VF-STATE-002", structural
                     ? "Workflow outputs and identity require an inline leaf outside a closed reusable graph. Known read-only scripts remain supported."
                     : "A step inside a reusable activity cannot use the workflow's outputs, correlation ID or instance name. " +
-                      "A script there cannot name workflowState, eval, Function, globalThis, this, Reflect or a property descriptor reader, " +
-                      "because publication cannot tell that it leaves them alone. Remove that use from the script, or do it in the workflow that uses the activity.");
+                      "A script step is placed there only when its script is a literal that does not name workflowState, eval, Function, globalThis, this, " +
+                      "Reflect or a property descriptor reader, because publication cannot otherwise tell that it leaves them alone. " +
+                      "Change the script, or do that work in the workflow that uses the activity.");
             inputBindingCompiler.ValidateTemplateLiteralNulls(current.Node, inputBindings, activityContract);
             var placed = new ExecutableNode(
                 nodeIds[current.Node.ExecutableNodeId],

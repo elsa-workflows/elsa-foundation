@@ -13,7 +13,7 @@ namespace Elsa.Activities.Behavioral;
 /// <summary>
 /// Spec 1234 FR-011 as amended (#6468): a script in a reusable activity's body that may reach workflow state only
 /// indirectly (a member by a run-time key, the constructor member, Object as a value) runs there with a capability that
-/// refuses every call. A body pinned any other way is still refused before it starts.
+/// refuses every read and write of outputs and identity. A body pinned any other way is still refused before it starts.
 /// </summary>
 public sealed class GraphBodyWorkflowStateTests
 {
@@ -45,7 +45,9 @@ public sealed class GraphBodyWorkflowStateTests
 
         var state = run.State("node-js");
         Assert.Equal(ActivityExecutionStatus.Faulted, state.Status);
-        Assert.Contains("VF-STATE-002", state.Fault!.Message, StringComparison.Ordinal);
+        // The script started and the capability refused its call; it was not refused before it started.
+        Assert.Contains("VF-STATE-002: Workflow state requires a declared inline leaf body outside closed graph scopes.", state.Fault!.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("unavailable inside a closed reusable graph", state.Fault.Message, StringComparison.Ordinal);
         Assert.Null(run.WorkflowState!.CorrelationId);
         Assert.NotEqual(WorkflowExecutionStatus.Completed, run.WorkflowState.Status);
     }

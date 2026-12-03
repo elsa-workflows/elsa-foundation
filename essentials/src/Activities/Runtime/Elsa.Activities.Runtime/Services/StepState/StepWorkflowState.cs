@@ -180,7 +180,7 @@ internal sealed class StepWorkflowState : IStepWorkflowState
                 includeCurrentIteration: true, includeOwnContainer: false, cancellationToken, durableValues);
             allowed = frames.ClosedScopeBoundary is null;
             // A body pinned as read-only, or as reaching state only indirectly (spec 1234 FR-011 as amended), runs with
-            // a capability that refuses every call; any other body is refused before it starts.
+            // a capability that refuses every read and write of outputs and identity; any other body is refused before it starts.
             if (!allowed && (activity is not IStepWorkflowStateConsumer ||
                 !(node.Metadata.TryGetValue("accessesWorkflowState", out var access) && access == "false" || PinnedIndirectOnly(node.Metadata))))
                 throw new InvalidOperationException("VF-STATE-002: Workflow-state access is unavailable inside a closed reusable graph.");

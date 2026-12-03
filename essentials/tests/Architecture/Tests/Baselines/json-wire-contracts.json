@@ -1951,7 +1951,7 @@
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Expressions.Core.Models.ExpressionValueMember": "1c1c5285db95afc1e973643b6cb5ac051479bc530634315ea5784c277bd146dd",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Expressions.Core.Models.ExpressionValueShape": "9a9ba54d227e0fedbdef67d9967d46fa068c15e20f52e5b8349d02c124797f46",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Expressions.Core.Models.LiteralExpressionParameterBinding": "8429e8b63fccd783347880597afcb36a917f3b4fd3e5324e62656be2592663c7",
-  "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects": "33d56743ec37bf400aa7d4bc20f369216a18f543628f1bf7c7344c1f2047a092",
+  "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects": "73c9f4af7b16fef67fa2da70b9f2f38b71b537d92eb1b8efbd947512c903ef54",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Expressions.Core.Models.VariableDefinition": "61180a2cb01d642b6c0a1e2724b3c61b0b02a4df6a0bd1c763eeaf9853ed0980",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Expressions.Core.Models.VariableExpressionParameterBinding": "677f1d078c2f125e1a0007468ee27b14ffcdd2aff73d3f9780590b61de9bff60",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Expressions.Core.Models.VariableReadCandidate": "d9be661d1715b9d87cf96fbf7801bcf8814ddd21bf1ce6b2831573b2ce9933d8",

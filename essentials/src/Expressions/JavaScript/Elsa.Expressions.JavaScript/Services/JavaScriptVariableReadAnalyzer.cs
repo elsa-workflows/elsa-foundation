@@ -128,6 +128,10 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
                 if (!IsIndirectStateMember(dynamicMember.Property, dynamicMember.Computed) || dynamicMember.Object is Identifier { Name: "Reflect" } && !IsShadowed("Reflect"))
                     direct = true;
             }
+            // A descriptor reader named as a property key (`const { getOwnPropertyDescriptor: read } = Object`) is direct too.
+            if (node is Property { Computed: false, Key: Identifier { Name: "getOwnPropertyDescriptor" or "getOwnPropertyDescriptors" } or
+                    Literal { Value: "getOwnPropertyDescriptor" or "getOwnPropertyDescriptors" } })
+                direct = true;
             if (node is Identifier { Name: "Object" or "Reflect" } intrinsic && !IsShadowed(intrinsic.Name) && IsReference(intrinsic, parent) &&
                 !(parent is MemberExpression accessMember && ReferenceEquals(accessMember.Object, intrinsic) ||
                   parent is CallExpression invocation && ReferenceEquals(invocation.Callee, intrinsic) || parent is NewExpression))
