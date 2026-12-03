@@ -219,7 +219,9 @@ public sealed class KernelShellHeldExecutableTests
                 await WaitAsync(() => pins.ReadOpenTailAsync(Persistence, token), cursor => cursor is null, token);
                 Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync(token));
                 var materials = stores.GetRequiredService<IWorkflowExecutableStore>();
-                Assert.DoesNotContain(identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync(token));
+                // The slot still serves the activation, so its executable protection row (#6350) keeps the material
+                // rooted after the birth's pin is gone.
+                Assert.Contains(identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync(token));
             }
             finally { await StopAsync(shell); }
         }

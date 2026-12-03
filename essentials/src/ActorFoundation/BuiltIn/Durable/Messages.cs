@@ -15,8 +15,12 @@ public enum History { Full, State, Minimal }
 /// <summary>What a message needs to create its target when the target does not exist.</summary>
 public sealed record CreationStart(long Generation, long Previous, string Intent);
 
+/// <param name="Labels">The birth labels in the canonical text <see cref="StartLabels.Encode"/> writes, or null for none. A
+/// label-free start serializes without the member, so its creation fingerprint is the one it had before labels existed.</param>
 public sealed record StartSpec(string Model, string Definition, string? Input = null, string? Parent = null, bool Ephemeral = false, History History = History.Full,
-    CreationStart? Creation = null, long ParentCreation = 0, TimeSpan? ShortWait = null)
+    CreationStart? Creation = null, long ParentCreation = 0, TimeSpan? ShortWait = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Labels = null)
 {
     internal string? FoundationInlineTenant { get; init; }
     // Set for a durable start whose first turn commits inline: the receipt key of the same operation on durable

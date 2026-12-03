@@ -582,7 +582,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         result.Journal = pending is List<object> entries
             ? Durable.Json.Write((object[])[.. entries, "parked"])
             : Durable.Json.Write(new[] { "parked" });
-        result.FoundationHeader = next.FoundationInlineHeader ?? (row is null ? InitialHeader(next.Definition) : null);
+        result.FoundationHeader = next.FoundationInlineHeader ?? (row is null ? InitialHeader(next.Definition, spec!.Labels) : null);
         if (roots is { RecoversInlineInitialRoots: true })
         {
             if (row is null && taken is [{ Durable: false, Message: { FoundationRootBinding: { } binding } }]
@@ -615,7 +615,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     public Durable.TurnOutcome Write(Durable.InstanceRow row, object? state, object? pending) => new(row.Id)
     {
         Row = row, State = state ?? (row.FoundationNullState ? null : row.State), Status = row.Status, Revision = row.Revision,
-        FoundationHeader = row.FoundationInlineHeader ?? InitialHeader(row.Definition),
+        FoundationHeader = row.FoundationInlineHeader ?? InitialHeader(row.Definition, null),
         Journal = PendingJournal(pending)
     };
 
@@ -645,7 +645,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         var tenant = spec.FoundationInlineTenant ?? store.FoundationIdentity(input.Actor, input.Creation).Tenant;
         var reference = store.ReferenceFor(tenant, new(input.Actor, input.Creation));
         return new(new(reference), spec.Model, tenant, Contract.ActorStatus.Running, null,
-            Ref(tenant, spec.Parent, spec.ParentCreation), null, spec.Definition, InitialHeader(spec.Definition).Labels);
+            Ref(tenant, spec.Parent, spec.ParentCreation), null, spec.Definition, StartLabels.Decode(spec.Labels));
     }
 
     private Contract.ActorRef? Ref(string tenant, string? id, long creation) =>
@@ -660,8 +660,9 @@ internal sealed partial class ActorAdapter : Durable.IActorType
             FoundationInlineBirth = spec.FoundationInlineTenant is { } tenant ? (tenant, creator.InboxKey) : null
         };
 
-    private static Durable.FoundationHeaderChange InitialHeader(string typeData) =>
-        new(typeData, System.Collections.Frozen.FrozenDictionary<string, string>.Empty);
+    // A new actor's header: its type data and the labels its start gave it.
+    private static Durable.FoundationHeaderChange InitialHeader(string typeData, string? labels) =>
+        new(typeData, StartLabels.Decode(labels));
 
     private static Durable.Message Notice(Durable.InstanceRow row, string? output, bool final) =>
         Durable.FoundationChildNotice.Create(row, output, final);

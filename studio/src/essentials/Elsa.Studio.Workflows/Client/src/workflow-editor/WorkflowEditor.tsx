@@ -324,6 +324,8 @@ export function WorkflowEditor({
     details,
     setDetails,
     refreshCatalog,
+    publicationStatus,
+    reloadPublicationStatus,
     catalog,
     paletteCatalog: availablePaletteCatalog,
     recommendedDefinitions,
@@ -345,7 +347,7 @@ export function WorkflowEditor({
   const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun, setPublishedArtifact } = editorDoc;
   // Debounced metadata saves still belong to the editable definition.
   const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta } = useDefinitionMetadata({ context, documentAdapter, details, setDetails, setStatus });
-  useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : "Draft");
+  useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : undefined);
   const updateDefinitionMeta: typeof updateEditableDefinitionMeta = (...args) => { if (editorDoc.canEdit()) updateEditableDefinitionMeta(...args); };
 
   // Resolve the current scope + selection (designer mode, selected activity, descriptor/availability,
@@ -1491,6 +1493,7 @@ export function WorkflowEditor({
           runInputEditors={runInputEditors}
           definitionId={details.definition.id}
           publishedArtifactId={publishedArtifactId}
+          onPublicationChanged={reloadPublicationStatus}
         />
       )
     },
@@ -1534,11 +1537,16 @@ export function WorkflowEditor({
     }
   };
 
+  const hasUnsavedChanges = !documentAdapter && !!editableDraft && !!persistedDraft
+    && getDraftSignature(editableDraft) !== getDraftSignature(persistedDraft);
+
   return (
     <section ref={editorRootRef} className="wf-editor" data-studio-workflow-editor="" data-studio-workspace-backdrop="none" inert={templateNavigationPending} aria-busy={templateNavigationPending}>
       <WorkflowEditorToolbar
         templateMode={!!documentAdapter}
         name={details.definition.name}
+        publicationStatus={publicationStatus}
+        hasUnsavedChanges={hasUnsavedChanges}
         status={visibleStatus}
         saving={saving}
         busy={busy}

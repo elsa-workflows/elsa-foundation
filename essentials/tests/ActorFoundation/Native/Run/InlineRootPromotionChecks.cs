@@ -550,8 +550,13 @@ internal static class InlineRootPromotionChecks
                 finally { WriteLine.Out = originalTrace; }
 
                 (Contract.ActorRef Reference, Task<InlineRootResult> Outcome) Queue(string operation, Workflow selected, Worker? target = null, JsonObject? values = null) =>
-                    physical.QueueInlineRoot(target ?? owner, operation, WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral, values)),
+                    physical.QueueInlineRoot(target ?? owner, operation, WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral, values))
+                        with { Labels = BirthLabels(selected) },
                         model.CaptureInlineMaterial(selected)) ?? throw new InvalidOperationException("Could not queue an inline workflow.");
+
+                // A published start's birth labels (WorkflowActor.StartPublished): promotion records the executable with the birth.
+                static Dictionary<string, string> BirthLabels(Workflow selected) =>
+                    new(StringComparer.Ordinal) { ["definition"] = selected.Definition, ["executable"] = selected.Id };
 
                 (Contract.ActorRef Reference, Task<InlineRootResult> Outcome) QueueExpected(string operation, Workflow selected, long revision)
                 {
@@ -580,6 +585,15 @@ internal static class InlineRootPromotionChecks
                         await physical.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("committed terminal", StringComparison.Ordinal),
                         $"the first durable terminal checkpoint records its output and terminal time in the same commit ({disposition}, row status {row?.Status}, prepared {checkpoint?.Row?.Status})");
+                    await using var births = Open();
+                    var executable = await births.Database.SqlQuery<string>($"""
+                        SELECT "Executable" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {queued.Reference.Id}
+                        """).SingleAsync(token);
+                    var present = await PresentAsync(terminal.Id);
+                    var header = (await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token))?.Labels;
+                    Check(executable == terminal.Id && present is true && header is not null &&
+                        header.GetValueOrDefault("executable") == terminal.Id && header.GetValueOrDefault("definition") == terminal.Definition,
+                        $"a promoted birth records its executable label, and a finished root that is not retired keeps it present ({executable}, {present})");
                 }
 
                 async Task<Contract.ActorRef> QualifyEarlierTimerAsync()
@@ -1023,6 +1037,15 @@ internal static class InlineRootPromotionChecks
                 var wait = new SubscriptionRow(scope.Tenant + "_event", address.Id, "resume", Creation: 1) { FoundationTenant = scope.Tenant };
                 return (creator, new(address.Id, row, null, [], [], [], [wait], [], """["start","waiting"]""")
                     { FoundationHeader = header });
+            }
+
+            // The presence read of an executable: the PostgreSQL host's, or the shared read inside a SQLite transaction.
+            async Task<bool?> PresentAsync(string executable)
+            {
+                if (postgres) return await Kernel.Foundation.Postgres.PostgresPreviewHosting.HasLiveExecutableAsync(Open, scope, executable, token);
+                await using var db = Open();
+                await using var transaction = await db.Database.BeginTransactionAsync(token);
+                return await RootPreparedStarts.HasLiveExecutableAsync(db, scope.Tenant, executable, token);
             }
 
             async Task<int> CountAsync(Message message, string table, string column, CancellationToken ct)

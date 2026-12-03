@@ -11,6 +11,7 @@ public sealed partial class EfWorkflowExecutableStore
         var births = await EfRuntimeKernelExecutablePinStore.ReadPinnedExecutableIdsAsync(context, scope, cancellationToken);
         var occurrences = await EfRuntimeKernelScheduleOccurrenceStore.ReadPinnedExecutableIdsAsync(context, scope.Value, cancellationToken);
         var eventStarts = await EfRuntimeKernelEventPublicationStore.ReadPinnedExecutableIdsAsync(context, scope, cancellationToken);
-        return [.. births, .. occurrences, .. eventStarts];
+        var publications = await EfRuntimeKernelExecutableProtections.ReadUnreleasedArtifactIdsAsync(context, scope.Value, cancellationToken);
+        return [.. births, .. occurrences, .. eventStarts, .. publications];
     }
 }

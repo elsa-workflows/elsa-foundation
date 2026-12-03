@@ -9178,6 +9178,7 @@ static Elsa.Workflows.Runtime.Core.Models.WithheldValue.operator !=(Elsa.Workflo
 static Elsa.Workflows.Runtime.Core.Models.WithheldValue.operator ==(Elsa.Workflows.Runtime.Core.Models.WithheldValue? left, Elsa.Workflows.Runtime.Core.Models.WithheldValue? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationCommand.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationCommand? left, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationCommand? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationCommand.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationCommand? left, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationCommand? right) -> bool
+static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationReferenceIdentity.ActivationIdOf(string! sourceReferenceId) -> string?
 static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationReferenceIdentity.Create(string! activationId) -> string!
 static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult? left, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult? left, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult? right) -> bool

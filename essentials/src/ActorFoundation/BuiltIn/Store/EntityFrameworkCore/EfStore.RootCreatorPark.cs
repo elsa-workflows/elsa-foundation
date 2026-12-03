@@ -31,7 +31,7 @@ public sealed partial class EfStore
         var initial = new InstanceRow(root.Actor, start.Model, start.Definition, InstanceStatus.Faulted, "null", 1, start.Parent,
             Fault: fault, History: start.History, Creation: 1, StartIntent: root.Fingerprint,
             ParentCreation: start.ParentCreation) { FoundationNullState = true };
-        if (row != initial || header.TypeData != start.Definition || header.Labels.Count != 0 ||
+        if (row != initial || header.TypeData != start.Definition || !StartLabels.Match(header.Labels, start.Labels) ||
             postgres && _ordinaryRoots?.PublishesAuthoredEvents != true && (!creator.BindFoundationChild || start.Parent is null))
             throw RootShape();
         RootChildEffects? effects = null;

@@ -67,18 +67,14 @@ RUN test -f studio/src/essentials/Elsa.Studio.Hosting/wwwroot/studio/index.html
 
 # Restore and publish only the web host; project references are pulled in transitively.
 #
-# WarningsNotAsErrors=NU1603 keeps the repo's TreatWarningsAsErrors intact while
-# tolerating a restore-only warning that appears in a clean environment: a transitive
-# preview dependency (ConsoleLogStreaming.AspNetCore preview.13) is no longer on the
-# feed and NuGet resolves the newer stable version instead.
+# The Studio props allow NU1603 when a transitive preview dependency is unavailable
+# and NuGet resolves a newer version.
 RUN dotnet restore studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj \
         --configfile studio/NuGet.config \
-        -p:WarningsNotAsErrors=NU1603 \
         -p:Version=$STUDIO_VERSION
 RUN dotnet publish studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj \
         -c Release \
         --no-restore \
-        -p:WarningsNotAsErrors=NU1603 \
         -p:Version=$STUDIO_VERSION \
         -o /app/publish
 

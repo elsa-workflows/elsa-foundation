@@ -25,7 +25,7 @@ def pack_source(profile, output, version):
     output.mkdir()
     for package_id in [*package_ids, "Elsa.Studio.Etl"]:
         subprocess.run([
-            "dotnet", "pack", projects[package_id], "-c", "Release", "-p:WarningsNotAsErrors=NU1603",
+            "dotnet", "pack", projects[package_id], "-c", "Release",
             f"-p:RestoreConfigFile={restore_config}", f"-p:Version={version}",
             f"-p:PackageOutputPath={output.resolve()}",
         ], check=True)

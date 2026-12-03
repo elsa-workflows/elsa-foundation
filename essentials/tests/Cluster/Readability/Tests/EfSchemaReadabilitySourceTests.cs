@@ -42,6 +42,7 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
         new("RuntimeHistory", Runtime, ["1.0.0"]),
         new("RuntimeKernelEventPublication", Runtime, ["1.0.0"]),
         new("RuntimeKernelExecutablePin", Runtime, ["1.0.0"]),
+        new("RuntimeKernelExecutableProtection", Runtime, ["1.0.0"]),
         new("RuntimeKernelScheduleControl", Runtime, ["1.0.0", "1.1.0"]),
         new("RuntimeKernelScheduleOccurrence", Runtime, ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]),
         // Model state/input is a separately versioned family; keep this expectation independent of discovery.

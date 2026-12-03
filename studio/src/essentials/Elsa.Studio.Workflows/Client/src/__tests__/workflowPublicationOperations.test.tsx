@@ -9,6 +9,7 @@ import type { WorkflowActivationSlot } from "../api/runtime";
 import type { PromotionPreflightAssessment } from "../api/workflowDesign";
 import type { ActivityCatalogItem, ValidationError, WorkflowDefinitionDetails, WorkflowDraft } from "../workflowTypes";
 import { publicationBaselineFor, publicationChangesFor, publicationIntentForChannel } from "../workflow-editor/publicationReview";
+import * as notifications from "../workflow-editor/notifications";
 import { useWorkflowOperations } from "../workflow-editor/useWorkflowOperations";
 import { collectContributionDraftValidation, contributionDraftValidationCollectors } from "../contributionDraftValidation";
 import {
@@ -24,6 +25,7 @@ type Operations = ReturnType<typeof useWorkflowOperations>;
 let mounted: { root: ReturnType<typeof createRoot>; container: HTMLDivElement } | null = null;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   clearApiCapabilityCache();
   if (!mounted) return;
   flushSync(() => mounted!.root.unmount());
@@ -51,6 +53,29 @@ describe("workflow publication operations", () => {
         canActivate: true
       }
     });
+  });
+
+  it("clears one-shot publication feedback when opening the published workflow", async () => {
+    const fixture = renderOperations();
+    await prepare(fixture);
+    await publish(fixture);
+    expect(fixture.setStatus).toHaveBeenLastCalledWith("Published to default");
+
+    flushSync(() => fixture.current().openPublishedExecutable());
+
+    expect(fixture.current().publicationReview).toBeNull();
+    expect(fixture.setStatus).toHaveBeenLastCalledWith(expect.any(Function));
+    const clearFeedback = fixture.setStatus.mock.lastCall![0] as (status: string) => string;
+    expect(clearFeedback("Published to default")).toBe("");
+    expect(clearFeedback("Autosaving...")).toBe("Autosaving...");
+  });
+
+  it("opens Artifacts from a recovery action without reporting a cancelled review", () => {
+    const fixture = renderOperations();
+
+    flushSync(() => fixture.current().openPublishedExecutable());
+
+    expect(fixture.setStatus).not.toHaveBeenCalled();
   });
 
   it("fails closed when authoritative review data cannot be loaded", async () => {
@@ -286,7 +311,8 @@ describe("workflow publication operations", () => {
     expect(fixture.current().publicationReview).toMatchObject({ phase: "review", validationWarnings: [] });
   });
 
-  it("prevents duplicate quick publication preparation in the same tick", async () => {
+  it("reports quick publication once without leaving stale toolbar feedback", async () => {
+    const notifySuccess = vi.spyOn(notifications, "notifySuccess");
     const fixture = renderOperations();
 
     const first = fixture.current().preparePublication("publish");
@@ -300,6 +326,8 @@ describe("workflow publication operations", () => {
     expect(fixture.postJson.mock.calls.filter(([url]) => url.endsWith("/promote"))).toHaveLength(1);
     expect(fixture.postJson.mock.calls.filter(([url]) => url.endsWith("/publish"))).toHaveLength(1);
     expect(fixture.current().publicationReview).toBeNull();
+    expect(notifySuccess.mock.calls).toEqual([["Published to default"]]);
+    expect(fixture.setStatus).toHaveBeenLastCalledWith("");
   });
 
   it("waits for a pending editor save before quick publication preflight", async () => {
@@ -467,7 +495,7 @@ describe("workflow publication operations", () => {
     expect(reloadOptions.shouldLoadDraft()).toBe(false);
     expect(fixture.currentDraft()).toBe(newerDraft);
     expect(fixture.currentDraft()?.state.rootActivity?.nodeId).toBe("root-with-newer-edits");
-    expect(fixture.setStatus).toHaveBeenLastCalledWith("Published to default; newer edits remain in your draft.");
+    expect(fixture.setStatus).toHaveBeenLastCalledWith("Newer edits remain in your draft.");
     expect(fixture.setAutosavePaused).toHaveBeenLastCalledWith(false);
     expect(fixture.current().publicationReview).toBeNull();
   });
@@ -497,7 +525,7 @@ describe("workflow publication operations", () => {
 
     expect(fixture.currentDraft()).toBe(newerDraft);
     expect(fixture.currentDraft()?.state.rootActivity?.nodeId).toBe("root-with-newer-edits");
-    expect(fixture.setStatus).toHaveBeenLastCalledWith("Published to default; newer edits remain in your draft.");
+    expect(fixture.setStatus).toHaveBeenLastCalledWith("Newer edits remain in your draft.");
     expect(fixture.setAutosavePaused).toHaveBeenLastCalledWith(false);
   });
 
