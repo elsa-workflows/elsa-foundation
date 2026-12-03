@@ -625,6 +625,8 @@ internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, 
 
 internal sealed class InstallSharedKernelStore(KernelShellRuntime runtime) : IShellInitializer
 {
+    internal const int PrepareOrder = -40;
+
     public Task InitializeAsync(CancellationToken cancellationToken) => runtime.InstallSharedStoreFirstAsync(cancellationToken);
 }
 

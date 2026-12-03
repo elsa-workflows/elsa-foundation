@@ -283,8 +283,9 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         KernelToolbox.Register(services);
 
         services.AddShellInitializer<PrepareKernelShell>(LifecyclePhase.Prepare, order: -100);
-        // Before the EF modules migrate (order 0): a kernel sharing the Runtime store's database installs its store first.
-        services.AddShellInitializer<InstallSharedKernelStore>(LifecyclePhase.Prepare, order: -50);
+        // Before the EF modules migrate (order 0) and after the composition validators (-100 to -49): a kernel sharing the
+        // Runtime store's database installs its store first.
+        services.AddShellInitializer<InstallSharedKernelStore>(LifecyclePhase.Prepare, order: InstallSharedKernelStore.PrepareOrder);
         // Prepare-phase migrations make committed slots readable before the startup tasks reconcile new publications.
         services.AddShellInitializer<PrepareKernelPublications>(LifecyclePhase.Start, order: -1);
         // Start the owner after the task initializer has completed.

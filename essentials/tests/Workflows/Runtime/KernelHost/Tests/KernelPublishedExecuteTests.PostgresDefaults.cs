@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using CShells.Lifecycle;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Api.Models;
@@ -22,6 +23,18 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// <summary>PostgreSQL defaults (#6350): one connection string gives the atomic path with no settings; separate databases fall back.</summary>
 public sealed partial class KernelPublishedExecuteTests
 {
+    [Fact]
+    public void A_shared_kernel_store_installs_in_the_prepare_phase_before_the_ef_modules_migrate()
+    {
+        var services = new ServiceCollection();
+        new WorkflowsRuntimeKernelHostingFeature { Provider = "PostgreSql" }.ConfigureServices(services);
+        var registration = Assert.Single(services.Select(descriptor => descriptor.ImplementationInstance).OfType<ShellInitializerRegistration>(),
+            candidate => candidate.InitializerType == typeof(InstallSharedKernelStore));
+        Assert.Equal(LifecyclePhase.Prepare, registration.Phase);
+        // After the composition validators (-100 to -49) and before EfModuleMigrator (0).
+        Assert.InRange(registration.Order, -48, -1);
+    }
+
     [SkippableFact]
     public async Task PostgreSql_one_connection_string_takes_the_atomic_path_with_no_settings()
     {

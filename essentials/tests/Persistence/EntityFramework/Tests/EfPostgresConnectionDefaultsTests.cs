@@ -34,6 +34,7 @@ public sealed class EfPostgresConnectionDefaultsTests
     [InlineData("Maximum Pool Size=2")]
     [InlineData("Max Pool Size=3")]
     [InlineData("MaxPoolSize=1")]
+    [InlineData("Maximum Pool Size=20;Max Pool Size=2")]
     public void A_pool_capped_below_the_default_minimum_gets_no_minimum(string maximum)
     {
         var applied = EfPostgresConnectionDefaults.Apply(Plain + ";" + maximum);
