@@ -556,7 +556,7 @@ public sealed class ActivityTemplatePlacer(
                     ? "Workflow outputs and identity require an inline leaf outside a closed reusable graph. Known read-only scripts remain supported."
                     : "A step inside a reusable activity cannot use the workflow's outputs, correlation ID or instance name. " +
                       "A script step is placed there only when its script is a literal that does not name workflowState, eval, Function, globalThis, this, " +
-                      "Reflect or a property descriptor reader, because publication cannot otherwise tell that it leaves them alone. " +
+                      "Reflect or a property descriptor reader and has no with block, because publication cannot otherwise tell that it leaves them alone. " +
                       "Change the script, or do that work in the workflow that uses the activity.");
             inputBindingCompiler.ValidateTemplateLiteralNulls(current.Node, inputBindings, activityContract);
             var placed = new ExecutableNode(

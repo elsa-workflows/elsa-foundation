@@ -86,7 +86,7 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
         var instanceName = false;
         var invalid = false;
         var referencesCapability = false;
-        // A form that names the capability or a way to run text as code; every other conservative form is indirect.
+        // A form that names the capability, a way to run text as code or a descriptor reader, or a with block; every other conservative form is indirect.
         var direct = false;
         string[] roots = ["workflowState", "eval", "Function", "globalThis", "Object", "Reflect"];
         int DeclaredBindings(Node scope, Node? owner)
