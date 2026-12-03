@@ -242,6 +242,8 @@ public sealed class FlowchartChildResultFactsTests : IDisposable
         Assert.False(facts.MayRunConcurrently);
     }
 
+    // Fails on the initiative branch: the payload is PascalCase and the structure owner now matches member names
+    // exactly. Whether it should read another casing is undecided (#6479).
     [Fact]
     public void Authored_property_casing_and_connection_defaults_are_read_by_the_structure_owner()
     {
@@ -269,6 +271,6 @@ public sealed class FlowchartChildResultFactsTests : IDisposable
                 children.Select(id => new ActivityNode(id, "test@1", [], [])).ToArray(),
                 edges.Select((edge, index) => new FlowchartConnection(new(edge.Source), new(edge.Target), $"edge-{index}")).ToArray(),
                 start),
-            // Written as a stored definition is: the structure owner reads member names exactly (ADR 0091).
+            // Written with the options the structure owner reads with, so member names match.
             Elsa.Serialization.Core.JsonBaseline.Options)));
 }

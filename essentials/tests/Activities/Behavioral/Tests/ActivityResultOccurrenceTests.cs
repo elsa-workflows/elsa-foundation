@@ -590,7 +590,7 @@ public sealed class ActivityResultOccurrenceTests
         structure: new ExecutableActivityStructure(
             FlowchartActivity.StructureKind,
             FlowchartActivity.StructureSchemaVersion,
-            JsonSerializer.SerializeToElement(new FlowchartStructure(connections, startNodeId, nodeMetadata))));
+            JsonSerializer.SerializeToElement(new FlowchartStructure(connections, startNodeId, nodeMetadata), Elsa.Serialization.Core.JsonBaseline.Options)));
 
     public sealed record ReadResult([property: Output(Key = "Value", Path = "value")] object? Value);
 
