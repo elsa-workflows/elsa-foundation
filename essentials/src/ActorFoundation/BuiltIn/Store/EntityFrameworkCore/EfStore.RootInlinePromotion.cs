@@ -284,7 +284,7 @@ public sealed partial class EfStore
             if (priorDeadline <= now) return null;
             if (priorDeadline is { } prior) preparation = preparation with { Deadline = prior };
             var pending = RootPreparedStarts.Offer(preparation, spec, origin.Key);
-            if (priorDeadline is null && !await RootPreparedStarts.RecordAsync(db, preparation, ct, origin.Bind))
+            if (priorDeadline is null && !await RootPreparedStarts.RecordAsync(db, preparation, StartLabels.Executable(spec), ct, origin.Bind))
                 throw new StoreFormatException("The inline root preparation no longer names the selected store.");
             await transaction.CommitAsync(ct);
             return (preparation, pending, origin.Postgres, TimeSpan.FromMilliseconds(preparation.Deadline - now));

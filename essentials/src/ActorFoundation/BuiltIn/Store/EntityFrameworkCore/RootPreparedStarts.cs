@@ -171,12 +171,16 @@ internal static class RootPreparedStarts
         FoundationRootCreator.IsGeneratedReference(fingerprint[3..]) &&
         FoundationRootCreator.ReferenceFor(key, stage.Tenant, new(stage.Actor, 1)) == stage.Reference;
 
-    internal static Task<bool> RecordAsync(KernelDb db, PreparedRootStart stage, CancellationToken token,
+    /// <summary>
+    /// Records the preparation with the <c>executable</c> label of the start it prepares (#6350), so that
+    /// <see cref="HasLiveExecutableAsync"/> sees a start that selected the executable before its birth commits.
+    /// </summary>
+    internal static Task<bool> RecordAsync(KernelDb db, PreparedRootStart stage, string? executable, CancellationToken token,
         Func<FormattableString, FormattableString>? bindSource = null) =>
         ChangeAsync(db, WithFirstRevision(db, stage, $$"""
             WITH source AS MATERIALIZED (/*prepared-start-source*/)
-            INSERT INTO "FoundationPreparedRootStarts" ("Tenant", "Reference", "Actor", "Partition", "Operation", "Fingerprint", "Deadline"/*first-column*/)
-            SELECT {{stage.Tenant}}, {{stage.Reference}}, {{stage.Actor}}, {{stage.Partition}}, {{stage.Operation}}, {{stage.Fingerprint}}, {{stage.Deadline}}/*first-value*/
+            INSERT INTO "FoundationPreparedRootStarts" ("Tenant", "Reference", "Actor", "Partition", "Operation", "Fingerprint", "Executable", "Deadline"/*first-column*/)
+            SELECT {{stage.Tenant}}, {{stage.Reference}}, {{stage.Actor}}, {{stage.Partition}}, {{stage.Operation}}, {{stage.Fingerprint}}, {{executable}}, {{stage.Deadline}}/*first-value*/
             WHERE (SELECT "SourceReady" FROM source)
             """), token, bindSource);
 
@@ -281,7 +285,9 @@ internal static class RootPreparedStarts
                 SELECT 1 FROM /*prepared-only*/"FoundationRootBirths" b
                 WHERE b."Tenant" = {tenant} AND b."Executable" = {executable}
                     AND NOT EXISTS (SELECT 1 FROM /*prepared-only*/"Instances" i
-                        WHERE i."Id" = b."Actor" AND i."Partition" = b."Partition" AND i."Retired")) END AS "Value"
+                        WHERE i."Id" = b."Actor" AND i."Partition" = b."Partition" AND i."Retired"))
+                OR EXISTS (SELECT 1 FROM /*prepared-only*/"FoundationPreparedRootStarts" p
+                    WHERE p."Tenant" = {tenant} AND p."Executable" = {executable}) END AS "Value"
             FROM source
             """, bindSource)).SingleAsync(token);
 
@@ -342,6 +348,7 @@ internal static class RootPreparedStarts
             "Partition" integer NOT NULL REFERENCES "Partitions" ("Id"),
             "Operation" {{text}} NOT NULL CHECK (length("Operation") = 64),
             "Fingerprint" {{text}} NOT NULL CHECK (length("Fingerprint") = 67),
+            "Executable" {{text}},
             "Deadline" {{deadline}} NOT NULL CHECK ("Deadline" > 0){{firstRevision}}
             """;
     }

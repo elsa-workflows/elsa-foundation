@@ -37,6 +37,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private HttpClient? _client;
     private KernelShellFoundation? _foundation;
     private KernelExecutableProtection? _protection;
+    internal KernelExecutableProtection? Protection => _protection;
     private (KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar)? _schedules;
     private bool _prepared;
     private IProtectedRootStarts? _publishedStarts;
