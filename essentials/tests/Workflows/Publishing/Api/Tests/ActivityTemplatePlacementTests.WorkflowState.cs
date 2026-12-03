@@ -116,6 +116,9 @@ public sealed partial class ActivityTemplatePlacementTests
     [InlineData("var box = new Array(Object); return box[0].keys({ a: 1 });")]
     [InlineData("var payload = { a: 1 }; return payload[`a`];")]
     [InlineData("var payload = { a: 1 }; return Object.keys(payload).map(function (key) { return payload[key]; });")]
+    [InlineData("var Reflect = {}; var key = 'a'; return Reflect[key];")]
+    [InlineData("var payload = { a: 1 }; var key = 'a'; const { [key]: value } = payload; return value;")]
+    [InlineData("const { constructor: make } = {}; return make === Array;")]
     public async Task Closed_graph_places_a_script_body_whose_state_access_is_only_indirect(string script)
     {
         var (placer, request) = await ClosedGraphWithScript(script);
@@ -156,6 +159,10 @@ public sealed partial class ActivityTemplatePlacementTests
     [InlineData("const { [`getOwnPropertyDescriptors`]: read } = Object; return read({});")]
     [InlineData("return Object[`getOwnPropertyDescriptor`]({}, 'a');")]
     [InlineData("var key = 'a'; var box = new Array(Reflect); var payload = {}; payload[key] = 1; return box[0].ownKeys(payload);")]
+    [InlineData("const { constructor: make } = {}; const { getOwnPropertyDescriptor: read } = make; return read({}, 'a');")]
+    [InlineData("return ({ Reflect }).Reflect;")]
+    [InlineData("return Object?.getOwnPropertyDescriptor({}, 'a');")]
+    [InlineData("return Reflect?.ownKeys({});")]
     [InlineData("return workflowState.getCorrelationId();")]
     [InlineData("var state = workflowState; return 1;")]
     [InlineData("var key = 'getCorrelationId'; return workflowState[key]();")]

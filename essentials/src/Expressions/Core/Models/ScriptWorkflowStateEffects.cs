@@ -24,7 +24,7 @@ public sealed record ScriptWorkflowStateEffects
     /// <c>constructor</c> member, or <c>Object</c> used as a value. The script names neither the <c>workflowState</c>
     /// capability nor <c>eval</c>, <c>Function</c>, <c>globalThis</c>, <c>this</c>, <c>Reflect</c> or a property
     /// descriptor reader (as a member or a property key). Such a body is placed in a closed reusable graph, where the
-    /// capability refuses every read and write of outputs and identity (spec 1234 FR-011 as amended, #6468). Written only when true, so other bodies keep their pinned metadata.
+    /// capability refuses every read and write of outputs and identity (spec 1234 FR-011 as amended, #6468). Written only when true, so a body that is not indirect-only keeps its pinned metadata.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool IndirectOnly { get; init; }

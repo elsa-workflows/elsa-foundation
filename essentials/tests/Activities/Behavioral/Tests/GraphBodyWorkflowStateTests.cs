@@ -37,6 +37,10 @@ public sealed class GraphBodyWorkflowStateTests
     [InlineData("var c = 'constructor'; var state = ({})[c][c]('return workflowState')(); try { state.setCorrelationId('changed'); } catch (e) { } return 1;")]
     [InlineData("var state = ({}).constructor.constructor('return workflowState')(); try { state.setOutput('Total', 1); } catch (e) { } return 1;")]
     [InlineData("var c = 'constructor'; return ({})[c][c]('return workflowState')().getCorrelationId();")]
+    [InlineData("var c = 'constructor'; return ({})[c][c]('return workflowState')().getInstanceName();")]
+    [InlineData("var c = 'constructor'; return ({})[c][c]('return workflowState')().getOutput('Total');")]
+    [InlineData("var c = 'constructor'; var state = ({})[c][c]('return workflowState')(); try { state.setInstanceName('changed'); } catch (e) { } return 1;")]
+    [InlineData("const { constructor: make } = function () { }; var state = make('return workflowState')(); try { state.setCorrelationId('changed'); } catch (e) { } return 1;")]
     public async Task A_body_script_that_reaches_workflow_state_through_a_run_time_key_is_refused_when_it_runs(string script)
     {
         await using var harness = GraphBodyStepWriteTests.NewHarness();
