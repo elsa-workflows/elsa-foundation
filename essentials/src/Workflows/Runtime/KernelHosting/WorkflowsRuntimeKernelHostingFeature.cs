@@ -80,9 +80,9 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         Category = "Persistence")]
     public bool? AtomicPostgresFirstTurn { get; set; }
 
-    /// <summary>One to four. Unset: min(4, processors) with the atomic first turn, else one. More than one requires the atomic first turn.</summary>
+    /// <summary>One to four. Unset: four with the atomic first turn, else one. More than one requires the atomic first turn.</summary>
     [ManifestSetting(DisplayName = "Atomic first-turn local owners",
-        Description = "Run several independent PostgreSQL owners in this host for the atomic first turn. Unset runs one per processor, at most four, with the atomic first turn.",
+        Description = "Run several independent PostgreSQL owners in this host for the atomic first turn. Unset runs four with the atomic first turn, one without it.",
         Category = "Performance")]
     public int? AtomicPostgresFirstTurnOwners { get; set; }
 
