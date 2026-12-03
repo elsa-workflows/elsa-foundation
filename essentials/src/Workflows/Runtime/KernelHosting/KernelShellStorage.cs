@@ -413,7 +413,8 @@ internal abstract class KernelShellStorage
         internal override bool IsPostgres => true;
 
         internal override Task InstallBeforeMigrationsAsync(CancellationToken token) => _profile == Profile.Shipped && !_upgradeActorStoreFormat
-            ? PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope, token)
+            ? PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
+                sharedDatabase: true, token)
             : Task.CompletedTask;
 
         internal override bool BindRuntimeConnection(string connectionString)
@@ -487,7 +488,10 @@ internal abstract class KernelShellStorage
                     if (_upgradeActorStoreFormat)
                         await PostgresPreviewHosting.UpgradeShippedFormatAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope, token);
                     else
-                        await PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope, token);
+                        // A store that shares the Runtime database installs beside the tables other modules (or host-owned
+                        // migrations such as OpenIddict's) created before the shell started (#6350).
+                        await PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
+                            sharedDatabase: SharesRuntimeConnection, token);
                     break;
             }
             if (TakesPreparedStarts)

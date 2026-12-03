@@ -43,6 +43,13 @@ public sealed partial class KernelPublishedExecuteTests
         await using var database = await SharedPostgresDatabase.CreateAsync("defaults_shared", deadline.Token);
         await using var app = await BuildAtomicHostAsync(null, database.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: null);
+        // A host-owned migration (OpenIddict's, say) can create its tables before the shell starts: the kernel still installs.
+        await using (var foreign = new Npgsql.NpgsqlConnection(database.ConnectionString))
+        {
+            await foreign.OpenAsync(deadline.Token);
+            await using var create = new Npgsql.NpgsqlCommand("""CREATE TABLE "HostOwnedBeforeTheShell" ("Id" text PRIMARY KEY)""", foreign);
+            await create.ExecuteNonQueryAsync(deadline.Token);
+        }
         var storage = await RunDefaultsAsync(app, deadline.Token);
         Assert.True(storage.AtomicPostgresAdmission);
         Assert.True(storage.AtomicPostgresFirstTurn);
