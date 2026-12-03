@@ -699,12 +699,21 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     /// partitions (K1 slice 7), each with its own fence row, on a server database and on SQLite. Opening a database that
     /// has its rows already checks the count, and refuses another (definite).
     /// </summary>
-    public async Task CreateAsync(int? partitions = null)
+    public Task CreateAsync(int? partitions = null) => CreateAsync(partitions, sharedDatabase: false);
+
+    /// <summary>
+    /// <paramref name="sharedDatabase"/>: the database already holds other modules' tables and none of this store's (#6350).
+    /// EnsureCreated creates no table in a database that has any, so the store's tables are created explicitly.
+    /// </summary>
+    internal async Task CreateAsync(int? partitions, bool sharedDatabase)
     {
         var count = partitions ?? (postgres ? Defaults.ServerPartitions : Defaults.SqlitePartitions);
         await using var db = create();
         RefuseSqliteShippedRuntime(db);
-        await db.Database.EnsureCreatedAsync();
+        if (sharedDatabase)
+            await db.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalDatabaseCreator>().CreateTablesAsync();
+        else
+            await db.Database.EnsureCreatedAsync();
         await RequireStoreVersionsAsync(db, CancellationToken.None);
         await PhysicalRetirement.InstallAsync(db, Engine, postgres);
         await InstallJobGenerationGuard(db, CancellationToken.None);

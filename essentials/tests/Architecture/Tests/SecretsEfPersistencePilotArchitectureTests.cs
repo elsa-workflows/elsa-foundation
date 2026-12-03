@@ -55,6 +55,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
     [
         "essentials/src/Persistence/EntityFramework/AssemblyInfo.cs",
         "essentials/src/Persistence/EntityFramework/EfConnectionDefaults.cs",
+        "essentials/src/Persistence/EntityFramework/EfPostgresConnectionDefaults.cs",
         "essentials/src/Persistence/EntityFramework/EfDatabaseMigrator.cs",
         "essentials/src/Persistence/EntityFramework/EfHostConfigurationReader.cs",
         "essentials/src/Persistence/EntityFramework/EfHostStoreOptions.cs",
@@ -261,6 +262,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
         "essentials/tests/Persistence/EntityFramework/Tests/EfPayloadCompressionSettingsTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfPersistenceCommandTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfPostMigrationActionsTests.cs",
+        "essentials/tests/Persistence/EntityFramework/Tests/EfPostgresConnectionDefaultsTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfProviderBindingValidatorTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfProviderGuardTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfRelationalExceptionClassifierTests.cs",

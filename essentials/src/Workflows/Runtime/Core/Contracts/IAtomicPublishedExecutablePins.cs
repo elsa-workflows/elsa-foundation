@@ -21,6 +21,10 @@ internal interface IAtomicPublishedExecutablePins
 {
     bool CanShareTransaction(string connectionString);
 
+    /// <summary>The Runtime store's PostgreSQL connection string, or null on another provider. A PostgreSQL kernel configured
+    /// without a connection string of its own shares this one (#6350).</summary>
+    string? PostgresConnectionString { get; }
+
     bool HasPhysicalPublicationAuthority(IWorkflowActivationAuthority slots, IWorkflowExecutableSourceReferenceStore sources);
 
     ValueTask<bool> TryPinAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,

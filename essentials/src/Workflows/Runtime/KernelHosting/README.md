@@ -28,9 +28,9 @@ A published start that is admitted durably is a row the request edge writes into
 
 ## Atomic PostgreSQL admission
 
-`AtomicPostgresAdmission` is off by default. When it is on, a published Execute start commits its executable pin, its start receipt, its actor birth and its creator message in one PostgreSQL transaction. Without it, the pin commits in its own transaction before the birth, and a cleanup pass releases the pin of a start that never became a birth.
+`AtomicPostgresAdmission` is on by default when Runtime and the kernel share one PostgreSQL connection string, and off otherwise (see [PostgreSQL tuning](../../../../../docs/postgresql-tuning.md)). When it is on, a published Execute start commits its start receipt, its actor birth and its creator message in one PostgreSQL transaction, together with its executable protection. Without it, the protection commits in its own transaction before the birth.
 
-The setting needs the PostgreSQL provider, and Runtime and the kernel must use the same connection string. Composition refuses the setting on SQLite. Startup refuses it when the two connection strings differ or when the Runtime store is not PostgreSQL; by then the kernel store is already installed. Install order matters for a shared database: the Actor Foundation installs only into an empty database, so install it first and let Runtime migrate afterwards.
+The setting needs the PostgreSQL provider, and Runtime and the kernel must use the same connection string. A kernel with no `PostgresConnectionString` takes the Runtime store's. Composition refuses an explicit `true` on SQLite, and startup refuses it when the two connection strings differ. A kernel that shares the Runtime store's database installs its store in the Prepare phase, before the EF modules migrate, and installs beside tables that other modules or host-owned migrations created earlier; it refuses only a database that already holds one of its own tables without its store marker. A dedicated kernel database must be empty or hold the kernel's own store.
 
 The exact publication is checked inside that transaction: the activation slot row and the source reference row are read with row share locks. An executable without dependencies is protected by a share lock on its coordination row. An executable with dependencies takes the existing root-write leases and a SERIALIZABLE transaction instead, and still commits everything together. A publication replaced or retracted before those locks are taken refuses the start, and nothing is written.
 
@@ -38,7 +38,7 @@ When storage fails around COMMIT and the outcome cannot be read back within the 
 
 ## Atomic PostgreSQL first turn
 
-`AtomicPostgresFirstTurn` is off by default and needs `AtomicPostgresAdmission`. When it is on, Execute runs the first burst of an eligible published Balanced workflow on an owner in the receiving host and commits the result in one transaction: executable pin, start receipt, actor birth, first checkpoint and Full history, and the timer row when the burst ends at a wait. Execute answers after that COMMIT, and the receipt carries the committed status of the run.
+`AtomicPostgresFirstTurn` follows `AtomicPostgresAdmission` by default and needs it. When it is on, Execute runs the first burst of an eligible published Balanced workflow on an owner in the receiving host and commits the result in one transaction: executable pin, start receipt, actor birth, first checkpoint and Full history, and the timer row when the burst ends at a wait. Execute answers after that COMMIT, and the receipt carries the committed status of the run.
 
 A workflow is eligible when its first burst has no effect outside the rows of its own commit and is statically known to end or to stop at a timer of its own. The rule: at most 32 nodes, every activity type declares `[EffectFree]` or `[TimerWait]`, and every input is a literal of at most 4,096 characters. `Sequence`, `Parallel` and `WriteLine` declare `[EffectFree]`; `Delay` declares `[TimerWait]`, so its duration must be a literal. Loops, other waits (events, schedules, jobs), output, scripts, expressions and anything that sends, publishes or calls out are not eligible. Any other workflow takes durable admission as before, and so does an eligible one when no owner in this host holds a partition with room: nothing has run at that point.
 
@@ -56,7 +56,7 @@ The owner commits a batch in steps under the same fences. Everything that is not
 
 The first burst runs before the run is recorded, and it runs a second time when durable admission takes the start over. That is why only bursts without external effects are eligible: a console line can be printed twice, or for a start that is then refused.
 
-`AtomicPostgresFirstTurnOwners` (1 to 4, default 1) runs that many independent owners in the host. Each is a node of its own, with its own name, lease, partitions and admission limits; eligible starts rotate over them, so a tenant's inline start rate is counted per owner.
+`AtomicPostgresFirstTurnOwners` (1 to 4; by default min(4, processor count) with the atomic first turn, otherwise 1) runs that many independent owners in the host. Each is a node of its own, with its own name, lease, partitions and admission limits; eligible starts rotate over them, so a tenant's inline start rate is counted per owner.
 
 ## Ephemeral Execute qualification
 

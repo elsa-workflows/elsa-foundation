@@ -34,6 +34,9 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         return TryPinPublicationAsync([pin], slot, source, cancellationToken);
     }
 
+    string? IAtomicPublishedExecutablePins.PostgresConnectionString =>
+        context.Database.ProviderName == EfProviderNames.PostgreSql ? context.Database.GetConnectionString() : null;
+
     bool IAtomicPublishedExecutablePins.CanShareTransaction(string connectionString) =>
         context.Database.ProviderName == EfProviderNames.PostgreSql &&
         string.Equals(context.Database.GetConnectionString(), connectionString, StringComparison.Ordinal);

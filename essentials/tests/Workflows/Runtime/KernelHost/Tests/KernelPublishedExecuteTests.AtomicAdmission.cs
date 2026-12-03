@@ -342,9 +342,10 @@ public sealed partial class KernelPublishedExecuteTests
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
-    private static async Task<WebApplication> BuildAtomicHostAsync(string foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
-        bool firstTurn = false, int owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
-        Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool atomicAdmission = true,
+    // A null foundation shares the Runtime store's connection; a null setting leaves it to the host's defaults (#6350).
+    private static async Task<WebApplication> BuildAtomicHostAsync(string? foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
+        bool? firstTurn = false, int? owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
+        Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool? atomicAdmission = true,
         bool cacheExecutables = false)
     {
         var builder = WebApplication.CreateBuilder();
