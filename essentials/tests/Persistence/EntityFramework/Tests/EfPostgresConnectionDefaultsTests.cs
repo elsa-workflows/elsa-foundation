@@ -1,0 +1,41 @@
+using Elsa.Persistence.EntityFramework;
+using Xunit;
+
+namespace Elsa.Persistence.EntityFramework.Tests;
+
+public sealed class EfPostgresConnectionDefaultsTests
+{
+    private const string Plain = "Host=db;Database=elsa;Username=elsa;Password=secret";
+
+    [Fact]
+    public void A_string_without_the_settings_gets_every_default()
+    {
+        var applied = EfPostgresConnectionDefaults.Apply(Plain);
+        Assert.StartsWith(Plain + ";", applied, StringComparison.Ordinal);
+        Assert.Contains("Max Auto Prepare=256;", applied, StringComparison.Ordinal);
+        Assert.Contains("Auto Prepare Min Usages=2;", applied, StringComparison.Ordinal);
+        Assert.Contains("Minimum Pool Size=4;", applied, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Max Auto Prepare=0", "Max Auto Prepare=256")]
+    [InlineData("maxautoprepare=10", "Max Auto Prepare=256")]
+    [InlineData("MinPoolSize=1", "Minimum Pool Size=4")]
+    [InlineData("Min Pool Size=0", "Minimum Pool Size=4")]
+    [InlineData("AUTO PREPARE MIN USAGES=5", "Auto Prepare Min Usages=2")]
+    public void A_setting_the_string_names_under_any_spelling_is_kept(string explicitSetting, string notAdded)
+    {
+        var applied = EfPostgresConnectionDefaults.Apply(Plain + ";" + explicitSetting);
+        Assert.Contains(explicitSetting, applied, StringComparison.Ordinal);
+        Assert.DoesNotContain(notAdded, applied, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Applying_twice_gives_the_same_string_and_a_complete_string_is_unchanged()
+    {
+        var once = EfPostgresConnectionDefaults.Apply(Plain);
+        Assert.Equal(once, EfPostgresConnectionDefaults.Apply(once));
+        var complete = Plain + ";Max Auto Prepare=8;Auto Prepare Min Usages=3;Minimum Pool Size=0";
+        Assert.Same(complete, EfPostgresConnectionDefaults.Apply(complete));
+    }
+}

@@ -87,6 +87,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     internal async Task PreparePublicationsAsync(CancellationToken token)
     {
         if (_prepared) return;
+        await storage.ResolveAtomicModeAsync(scopes, persistenceScope, logs.CreateLogger<KernelShellRuntime>(), token);
 
         if (preparedStandaloneStarts)
         {
