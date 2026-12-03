@@ -117,7 +117,10 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     | the whole value bound into another input | a JavaScript expression that builds that object |
 
     JavaScript reads convert in every row, through `getV()`, `variables.V` or a literal `getVariable('V')`, in dot,
-    literal-bracket or optional-chaining form. Liquid converts only `.Output` and `.Output.X`. The node-output rows bind
+    literal-bracket or optional-chaining form. A JavaScript member written directly on the read of `V` matches as
+    Elsa 3's script engine matched it: the case of its first letter is ignored and the rest must match, so
+    `getV().output.X` converts as `getV().Output.X` and `.OUTPUT` is another member (#6465). Liquid converts only `.Output` and `.Output.X`,
+    spelled exactly. The node-output rows bind
     to the capturing node, which must run before the read in the same container (`VF-IMP-003`,
     `VF-IMP-004` otherwise); `.Status` keeps the same two checks. A node-output read where the node may not have run
     is refused at publish (`ValueFlow/UnavailableProducer`). A `.Status` read binds nothing, so on a path where the
@@ -141,6 +144,10 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     - after a waited child that suspended, Elsa 3 set an Execute Workflow `Result` to the bare output dictionary, where
       `.Output.X` and `.SubStatus` read `undefined`; the converted reads return the child's value and `"Finished"`;
     - an output read must match the output name's case; Elsa 3's dictionary ignored case;
+    - a member read with a lower-case first letter (`getV().output.X`) returns the same value as `.Output.X`; Elsa 3
+      read `undefined` there once the parent had itself suspended and resumed between the capture and the read;
+    - a script that copies the whole value and reads a member with a lower-case first letter
+      (`const r = getV(); r.output`) reads `undefined`, because the rebuilt object has Elsa 3's keys spelled exactly;
     - a `.Status` read on a path where the node may not have run (after a branch that skips it) reads `"Finished"`,
       where Elsa 3 read `V`'s earlier value.
 - **Variable starting values** (spec 264). Elsa 3 stored a variable's starting value as text and converted it to the

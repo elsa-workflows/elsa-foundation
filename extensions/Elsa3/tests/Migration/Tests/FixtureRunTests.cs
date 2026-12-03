@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Elsa3.Migration.Tests.Support;
 using Elsa3.Migration.Tooling;
 
@@ -72,9 +73,17 @@ public sealed class FixtureRunTests
     {
         using var host = new TestHostFolder();
         var hostFolderBefore = Entries(host.HostFolder);
-        var runFoldersBefore = RunFolders();
+        string? runFolder = null;
+        var wiring = host.Wiring with
+        {
+            AddServices = builder =>
+            {
+                runFolder ??= RunFolderOf(builder.Configuration);
+                host.Wiring.AddServices(builder);
+            }
+        };
 
-        var (result, output) = await FixtureRun.RunAsync(host);
+        var (result, output) = await FixtureRun.RunAsync(host, wiring: wiring);
 
         Assert.Null(result.Refusal);
         Assert.DoesNotContain(Sentinel, File.ReadAllText(Path.Combine(output, "report.json")), StringComparison.Ordinal);
@@ -82,8 +91,9 @@ public sealed class FixtureRunTests
         Assert.Equal(hostFolderBefore, Entries(host.HostFolder));
         Assert.Equal(["host", "out"], Directory.EnumerateFileSystemEntries(host.Root).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Equal(["migrated", "report.html", "report.json"], Directory.EnumerateFileSystemEntries(output).Select(Path.GetFileName).Order(StringComparer.Ordinal));
-        // Only what appeared during this run: another process may hold run folders of its own.
-        Assert.Empty(RunFolders().Except(runFoldersBefore));
+        // This run's own folder only: other runs, in this process or another, may hold run folders of their own (#6440).
+        Assert.NotNull(runFolder);
+        Assert.False(Directory.Exists(runFolder));
         Assert.False(Directory.Exists(Path.Combine(Environment.CurrentDirectory, "App_Data")));
     }
 
@@ -157,12 +167,20 @@ public sealed class FixtureRunTests
     private static string[] Codes(JsonElement definition) =>
         definition.GetProperty("findings").EnumerateArray().Select(finding => finding.GetProperty("code").GetString()!).ToArray();
 
-    /// <summary>The composition's run-scoped temporary folders (<c>elsa3-migration-&lt;guid&gt;</c>).</summary>
-    private static string[] RunFolders() =>
-        Directory.EnumerateDirectories(Path.GetTempPath(), "elsa3-migration-*")
-            .Where(folder => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(folder), "^elsa3-migration-[0-9a-f]{32}$"))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
+    /// <summary>
+    /// The run-scoped temporary folder (<c>elsa3-migration-&lt;guid&gt;</c>) this run's configuration points its workflow
+    /// folder, activities file and locks into.
+    /// </summary>
+    private static string RunFolderOf(IConfiguration configuration)
+    {
+        var temp = Path.TrimEndingDirectorySeparator(Path.GetTempPath());
+        return Assert.Single(configuration.AsEnumerable()
+            .Select(setting => setting.Value is { Length: > 0 } value ? Path.GetDirectoryName(value) : null)
+            .OfType<string>()
+            .Where(folder => string.Equals(Path.GetDirectoryName(folder), temp, StringComparison.OrdinalIgnoreCase)
+                             && System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(folder), "^elsa3-migration-[0-9a-f]{32}$"))
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+    }
 
     private static string[] Entries(string folder) =>
         Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(folder, path)).Order(StringComparer.Ordinal).ToArray();

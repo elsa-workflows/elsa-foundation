@@ -368,6 +368,14 @@ faults.
     optional chaining (`getV()?.Output?.X`) rewrite the same way as the dot form. A bracket with a computed name is an
     unknown member. In Liquid only `.Output` and `.Output.X` convert: the Liquid rewrite edits
     one member, and it has no inline form for the other rows.
+  - In JavaScript a member read written directly on the read of `V` is matched as Elsa 3 matched it: the case of its
+    first letter is ignored and the rest must match exactly. So `getV().output.X` converts as `getV().Output.X`, and `.workflowInstanceId`, `.status`,
+    `.subStatus`, `.correlationId` and `.workflowDefinitionVersionId` convert as their rows. `.OUTPUT` and `.outPut`
+    are other members. Elsa 3's script engine (Jint) finds a .NET member this way, so on the result object both
+    spellings read the same property; on the bare dictionary, which ignores case, they also read the same entry
+    (research R-1). Added after the implementation (#6465); Liquid keeps the exact spelling. A member read through a
+    copy of the whole value (`const r = getV(); r.output`) is not rewritten: it reads the rebuilt object, which has
+    Elsa 3's keys spelled exactly (FR-011).
   - Four cases are refused with `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE`. The lost-output rule takes per-rule text for
     them, and the guidance names the read and the reason:
     - `V` has another writer, so its reads would see two shapes. A writer is any of these:
@@ -378,8 +386,8 @@ faults.
       - a script that calls `setV`, calls `setVariable('V', …)` with the literal name, or assigns to `V` or one of its
         members;
       - a computed-name write (`setVariable(expr, …)`) while `V` is in scope;
-    - a read of any other member `X` of `V`. Elsa 3 had that only in its bare-dictionary shape, after a child that
-      suspended, so the intent is ambiguous;
+    - a read of any other member `X` of `V`. Elsa 3's result had no such member: the read gave a value only in the
+      bare-dictionary shape, after a child that suspended, so the intent is ambiguous;
     - a Liquid read of `V` other than `.Output` or `.Output.X`, and a Liquid read of the node's result through the
       `Output` root (`Output.<node>.Result`);
     - a script that reads a variable by a computed name (`getVariable(expr)`, `variables[expr]`), when `V` is in its
@@ -416,6 +424,12 @@ faults.
     `getV().Output.X` and `.SubStatus` read `undefined`. The converted reads return the child's value and
     `"Finished"`.
   - An output read must match the output name's case.
+  - A member read spelled with a lower-case first letter (`getV().output.X`) returns the same value as the upper-case
+    spelling. Elsa 3 read `undefined` there once the parent had itself suspended and resumed between the capture and
+    the read: the variable then held the stored JSON of the result, whose keys match case exactly (#6465).
+  - A script that copies the whole value and then reads a member with a lower-case first letter
+    (`const r = getV(); r.output`) reads `undefined`: the rebuilt object has Elsa 3's keys spelled exactly. Elsa 3 read
+    the member there while the variable held the result object.
   - A `.Status` read binds no node output, so publish cannot refuse it on a path where the node may not have run (after
     a branch that skips it). It reads `"Finished"` there, where Elsa 3 read `V`'s earlier value (added in the
     implementation, PR #5999).
