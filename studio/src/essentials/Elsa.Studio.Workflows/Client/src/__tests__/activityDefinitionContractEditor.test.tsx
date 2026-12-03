@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import type { StudioExpressionDescriptor } from "@elsa-workflows/studio-sdk";
+import type { StudioActivityPropertyEditorContribution, StudioExpressionDescriptor } from "@elsa-workflows/studio-sdk";
 import { ActivityDefinitionContractEditor } from "../ActivityDefinitionContractEditor";
 import type { ActivityAuthoringCapabilities, ActivityContract } from "../activityDefinitionTypes";
 
@@ -102,13 +102,13 @@ describe("ActivityDefinitionContractEditor", () => {
     const basicFields = input.querySelector<HTMLElement>(".ad-contract-fields")!;
     const basicLabels = [...basicFields.querySelectorAll(":scope label > span, :scope .ad-readonly-fact > span")].map(label => label.textContent?.trim());
     expect(basicLabels).toEqual(expect.arrayContaining(["Description", "Default"]));
-    expect(basicLabels).not.toContain("Name");
-    expect(basicLabels).not.toContain("Type");
-    expect(basicLabels).not.toContain("Required");
+    expect(basicLabels).toContain("Name");
+    expect(basicFields.querySelector("[data-contract-field='type.alias']")).toBeTruthy();
+    expect(basicLabels).toContain("Required");
     expect(basicLabels).not.toContain("Capability type");
     expect([...basicFields.querySelector<HTMLSelectElement>("[data-contract-field='default']")!.options].map(option => ({ text: option.textContent, value: option.value }))).toEqual([
-      { text: "No default", value: "none" },
-      { text: "Value", value: "literal" },
+      { text: "No default (clear)", value: "none" },
+      { text: "Set value", value: "literal" },
       { text: "Null", value: "null" },
       { text: "Expression", value: "expression" }
     ]);
@@ -151,6 +151,70 @@ describe("ActivityDefinitionContractEditor", () => {
       displayName: "Friendly value",
       storageDriverKey: "elsa.memory"
     });
+  });
+
+  it("offers only registered applicable editor hints and preserves an unknown stored hint until deliberately replaced", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    mountedRoots.push({ root, container });
+    const editor: StudioActivityPropertyEditorContribution = {
+      id: "test.hints", supports: () => true, component: () => null,
+      authoringUiHints: [
+        { value: "multiline", label: "Multiline text", defaultEditors: ["text"] },
+        { value: "checkbox", label: "Checkbox", defaultEditors: ["boolean"] },
+        { value: "custom-editor", label: "Extension editor" }
+      ]
+    };
+    let committed: ActivityContract | undefined;
+    function Harness() {
+      const [contract, setContract] = React.useState(() => {
+        const initial = contractWithDefault("hello");
+        initial.inputs[0].uiHint = "retired-editor";
+        return initial;
+      });
+      return <ActivityDefinitionContractEditor contract={contract} capabilities={capabilities()}
+        propertyEditors={[editor]} expressions={[]} providerRequiredOutcomes={[]}
+        baselineUnavailable={false} readOnly={false} capabilitiesUnavailable={false}
+        onChange={next => { committed = next; setContract(next); }} onLocalValidityChange={() => undefined} />;
+    }
+    flushSync(() => root.render(<Harness />));
+    const row = container.querySelector("tr[data-contract-row-kind='input']")!;
+    expect(row.querySelector("input, select")).toBeNull();
+    expect(row.textContent).toContain("Edit input");
+    openMemberDetails(container, "input", "value");
+    click(buttonByText(container, "Presentation"));
+    const select = container.querySelector<HTMLSelectElement>("[data-contract-field='uiHint']")!;
+    expect(select.value).toBe("retired-editor");
+    expect([...select.options].map(option => option.value)).toEqual(["", "retired-editor", "multiline", "custom-editor"]);
+    changeInput(container.querySelector<HTMLInputElement>("input[type='search']")!, "multiline");
+    expect([...select.options].map(option => option.value)).toEqual(["", "retired-editor", "multiline"]);
+    expect(committed).toBeUndefined();
+    changeSelect(select, "multiline");
+    expect(committed?.inputs[0].uiHint).toBe("multiline");
+    changeSelect(select, "");
+    expect(committed?.inputs[0].uiHint).toBeNull();
+  });
+
+  it("discards invalid literal text without saving or confusing a missing default with null", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    mountedRoots.push({ root, container });
+    const catalog = capabilities();
+    catalog.types[0].defaultEditor = "json";
+    const contract = contractWithDefault({ saved: true });
+    let committed = false;
+    flushSync(() => root.render(<ActivityDefinitionContractEditor contract={contract} capabilities={catalog}
+      expressions={[]} providerRequiredOutcomes={[]} baselineUnavailable={false}
+      readOnly={false} capabilitiesUnavailable={false} onChange={() => { committed = true; }}
+      onLocalValidityChange={() => undefined} />));
+    openMemberDetails(container, "input", "value");
+    change(controlByLabel<HTMLTextAreaElement>(container, "Value (JSON)"), "{");
+    click(buttonByText(container, "Discard default changes"));
+    expect(controlByLabel<HTMLTextAreaElement>(container, "Value (JSON)").value).toContain('"saved": true');
+    expect((buttonByText(container, "Apply default") as HTMLButtonElement).disabled).toBe(true);
+    expect(committed).toBe(false);
   });
 
   it("keeps the warning for a stored type missing from the current capability catalog", () => {

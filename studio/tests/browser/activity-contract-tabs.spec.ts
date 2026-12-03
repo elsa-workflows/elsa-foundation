@@ -31,7 +31,8 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
       await name.press("Enter");
       const referenceKey = kind === "input" ? "text" : "suggestions";
       const row = contractEditor.locator(`tr[data-contract-row-kind="${kind}"][data-contract-reference-key="${referenceKey}"]`);
-      await expect(row.locator("input[data-contract-field='name']")).toHaveValue(kind === "input" ? "Text" : "Suggestions");
+      if (kind === "input") await expect(row).toContainText("Text");
+      else await expect(row.locator("input[data-contract-field='name']")).toHaveValue("Suggestions");
       const toggle = row.locator(".ad-contract-details-toggle");
       if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
       const pane = contractEditor.locator(`.ad-contract-workbench-member[data-contract-kind="${kind}"][data-contract-reference-key="${referenceKey}"]`);
@@ -73,7 +74,7 @@ test("invalid defaults survive empty tabs and keep revision-sensitive actions bl
   const detailsToggle = quantityRow.locator(".ad-contract-details-toggle");
   if (await detailsToggle.getAttribute("aria-expanded") !== "true") await detailsToggle.click();
   const quantity = page.locator(".ad-contract-workbench-member[data-contract-kind='input'][data-contract-reference-key='quantity']");
-  await quantityRow.getByRole("combobox", { name: "Type", exact: true }).selectOption("Decimal");
+  await quantity.getByRole("combobox", { name: "Type", exact: true }).selectOption("Decimal");
   await quantity.getByRole("combobox", { name: /^Default/ }).selectOption("literal");
   const value = quantity.getByRole("textbox", { name: "Value", exact: true });
   await value.fill("2x");
