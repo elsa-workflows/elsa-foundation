@@ -288,5 +288,7 @@ public sealed class FlowchartChildTimeRelationTests : IDisposable
                 children.Select(id => new ActivityNode(id, "test@1", [], [])).ToArray(),
                 edges.Select((edge, index) => new FlowchartConnection(new(edge.Source, edge.Port), new(edge.Target), $"edge-{index}")).ToArray(),
                 start,
-                metadata))));
+                metadata),
+            // Written with the baseline naming the structure owner reads with, so member names match.
+            Elsa.Serialization.Core.JsonBaseline.Options)));
 }

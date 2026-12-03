@@ -177,6 +177,39 @@ public sealed partial class ActivityTemplatePlacementTests
         await RefusesState(placer, request);
     }
 
+    // #6477: the refusal names the step that holds the script and the reusable activity that step is in.
+    [Fact]
+    public async Task Closed_graph_refusal_names_the_step_and_the_reusable_activity_that_holds_the_script()
+    {
+        var (placer, request) = await ClosedGraphWithScript("return Reflect.ownKeys({});");
+
+        var error = await Assert.ThrowsAsync<ActivityDataSelectionRejectedException>(() => placer.PlaceAsync(request).AsTask());
+
+        var finding = Assert.Single(error.Findings);
+        Assert.Equal(("VF-STATE-002", "compute/variables"), (finding.Type, finding.Path));
+        Assert.StartsWith("Step 'compute' of reusable activity 'definition-graph' cannot use", finding.Message, StringComparison.Ordinal);
+    }
+
+    // The step is not a node of the workflow that uses the activity, so the path names the node that uses it.
+    [Fact]
+    public async Task Closed_graph_refusal_is_located_at_the_workflow_node_that_uses_the_reusable_activity()
+    {
+        var (placer, request) = await ClosedGraphWithScript("return Reflect.ownKeys({});");
+        var used = request with
+        {
+            InvocationOrigin = new ActivityInvocationOrigin([
+                new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-version"),
+                new(ActivityInvocationOriginSegmentKind.AuthoredNode, "use-graph"),
+                new(ActivityInvocationOriginSegmentKind.TemplateBoundary, "version-graph")])
+        };
+
+        var error = await Assert.ThrowsAsync<ActivityDataSelectionRejectedException>(() => placer.PlaceAsync(used).AsTask());
+
+        var finding = Assert.Single(error.Findings);
+        Assert.Equal(("VF-STATE-002", "use-graph/variables"), (finding.Type, finding.Path));
+        Assert.StartsWith("Step 'compute' of reusable activity 'definition-graph' cannot use", finding.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Closed_graph_refuses_a_native_state_declaration_beside_an_indirect_script()
     {

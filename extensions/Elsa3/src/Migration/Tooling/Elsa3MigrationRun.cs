@@ -167,6 +167,20 @@ internal static class Elsa3MigrationRun
                     .First().Definition.Id,
                 StringComparer.Ordinal);
         var dispatchBlockers = DispatchBlockers(workflows, sourceOfWorkflowDefinition);
+        // Elsa 4 names a reusable activity by the definition id the import gave it; a finding names the Elsa 3 reusable
+        // workflow it was imported from (#6477).
+        var sourceNames = selection.Selected
+            .GroupBy(item => item.Definition.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Definition.Name, StringComparer.Ordinal);
+        var reusableSources = planItems.Values
+            .Where(item => item is { IsReusable: true, ActivityDefinitionId: not null })
+            .GroupBy(item => item.ActivityDefinitionId!, StringComparer.Ordinal)
+            // Elsa 4 keeps one definition id for every version of a reusable, so the newest selected version names it.
+            .Select(group => (group.Key, Newest: group.OrderByDescending(item => item.SourceVersion).First()))
+            .ToDictionary(
+                entry => entry.Key,
+                entry => new ReusableSource(entry.Newest.SourceDefinitionId, sourceNames.GetValueOrDefault(entry.Newest.SourceVersionId)),
+                StringComparer.Ordinal);
         // Warnings of applied items, and the conversion diagnostics of items the apply refused or left out for a refused
         // dependency (their plan items carry none).
         var versionDiagnostics = results.SelectMany(result => result.Warnings.Concat(result.ApplyDiagnostics).Concat(result.BlockedDiagnostics)).ToArray();
@@ -207,7 +221,7 @@ internal static class Elsa3MigrationRun
             if (dispatchTarget is not null)
                 blockedBy.Add(dispatchTarget);
             var failureFindings = publishFailure is null ? []
-                : PublishFindings(publishFailure, dispatchTarget is not null || targetOutsideRun ? unpublishedTarget : null, dispatchTarget is not null).ToArray();
+                : PublishFindings(publishFailure, dispatchTarget is not null || targetOutsideRun ? unpublishedTarget : null, dispatchTarget is not null, reusableSources).ToArray();
             reusables.TryGetValue(sourceVersionId, out var reusableState);
             var notPublished = planItem is { IsReusable: true } && reusableState is not null
                                && reusableState.Status is not (ReusableActivityPublicationStatus.Published or ReusableActivityPublicationStatus.AlreadyPublished);
@@ -417,10 +431,12 @@ internal static class Elsa3MigrationRun
     /// <param name="unpublishedTarget">The unpublished target in <paramref name="failure"/>'s chain, when it is reported as
     /// a dependency; otherwise <c>null</c>, and the refusal is reported by its own message.</param>
     /// <param name="targetInRun">Whether that target is a definition of this run, which <c>blockedBy</c> then names.</param>
+    /// <param name="reusableSources">The Elsa 3 reusable workflow each imported reusable activity definition id came from.</param>
     private static IEnumerable<CollectedFinding> PublishFindings(
         Exception failure,
         WorkflowExecutableTargetNotPublishedException? unpublishedTarget,
-        bool targetInRun)
+        bool targetInRun,
+        IReadOnlyDictionary<string, ReusableSource> reusableSources)
     {
         if (unpublishedTarget is not null)
         {
@@ -442,11 +458,12 @@ internal static class Elsa3MigrationRun
                     var stopsHere = isError && !stoppedAtError;
                     stoppedAtError |= stopsHere;
                     var node = finding.Path.Split('/', 2)[0];
+                    var message = NameReusableSources(finding.Message, reusableSources);
                     yield return new(string.IsNullOrWhiteSpace(finding.Type) ? Elsa3MigrationToolingCodes.CompileRefused : finding.Type,
                         isError ? FindingSeverity.Error : FindingSeverity.Warning, FindingStage.Publish, null,
                         // '$activity' and 'root' name the workflow or activity as a whole, not a node of the definition.
                         node.Length == 0 || node.StartsWith('$') || node == "root" ? null : node,
-                        string.IsNullOrWhiteSpace(finding.Path) ? finding.Message : $"{finding.Message} (Elsa 4 path: {finding.Path})",
+                        string.IsNullOrWhiteSpace(finding.Path) ? message : $"{message} (Elsa 4 path: {finding.Path})",
                         CompileRefusalGuidance, PublishStoppedHere: stopsHere, Elsa4Message: true);
                 }
 
@@ -506,6 +523,22 @@ internal static class Elsa3MigrationRun
     /// </summary>
     private static bool IsElsa4Code(string code) =>
         !ImportCodes.Contains(code) && code != ReusableActivityImportPublishPhase.PublicationFailed;
+
+    /// <summary>The Elsa 3 reusable workflow an imported reusable activity came from.</summary>
+    private sealed record ReusableSource(string DefinitionId, string? Name);
+
+    /// <summary>
+    /// An Elsa 4 message names a reusable activity by its Elsa 4 definition id, which the import derived; the author of
+    /// the Elsa 3 source knows it as a reusable workflow, so the finding names that workflow in its place (#6477).
+    /// </summary>
+    private static string NameReusableSources(string message, IReadOnlyDictionary<string, ReusableSource> reusableSources)
+    {
+        foreach (var (activityDefinitionId, source) in reusableSources)
+            message = message.Replace($"reusable activity '{activityDefinitionId}'", string.IsNullOrWhiteSpace(source.Name)
+                ? $"reusable workflow '{source.DefinitionId}'"
+                : $"reusable workflow '{source.Name}' (definition '{source.DefinitionId}')", StringComparison.Ordinal);
+        return message;
+    }
 
     /// <summary>The activity data selection refusal a compilation refusal wraps, when it wraps one.</summary>
     private static ActivityDataSelectionRejectedException? DataSelectionRejection(Exception failure)

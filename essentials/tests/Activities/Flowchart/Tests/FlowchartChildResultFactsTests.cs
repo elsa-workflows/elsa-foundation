@@ -235,13 +235,15 @@ public sealed class FlowchartChildResultFactsTests : IDisposable
     {
         var children = new[] { new ActivityNode("left", "test@1", [], []), new ActivityNode("right", "test@1", [], []) };
         var flow = new ActivityNode("flow", "flow@1", [], [], new(FlowchartActivity.StructureKind,
-            FlowchartActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(new { Activities = children })));
+            FlowchartActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(new { activities = children }, Elsa.Serialization.Core.JsonBaseline.Options)));
         var facts = _structures.AssessChildResult(flow, "left", "right");
         Assert.Equal(ActivityChildResultAvailability.Unavailable, facts.Availability);
         Assert.True(facts.AreMutuallyExclusive);
         Assert.False(facts.MayRunConcurrently);
     }
 
+    // Fails on the initiative branch: the payload is PascalCase and the structure owner now matches member names
+    // exactly. Whether it should read another casing is undecided (#6479).
     [Fact]
     public void Authored_property_casing_and_connection_defaults_are_read_by_the_structure_owner()
     {
@@ -268,5 +270,7 @@ public sealed class FlowchartChildResultFactsTests : IDisposable
             JsonSerializer.SerializeToElement(new FlowchartAuthoredStructure(
                 children.Select(id => new ActivityNode(id, "test@1", [], [])).ToArray(),
                 edges.Select((edge, index) => new FlowchartConnection(new(edge.Source), new(edge.Target), $"edge-{index}")).ToArray(),
-                start))));
+                start),
+            // Written with the baseline naming the structure owner reads with, so member names match.
+            Elsa.Serialization.Core.JsonBaseline.Options)));
 }
