@@ -23,6 +23,12 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     private static readonly TimeSpan CleanupCadence = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan OperationBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan HeldRetryDelay = TimeSpan.FromMilliseconds(200);
+    // A superseded protection row is released no earlier than this after its supersession (#6350). It outlasts the
+    // budget of a start that passed its check just before the switch, and a prepared start that selected the executable
+    // stays visible to the presence read through its preparation row until its birth or its deadline.
+    internal static readonly TimeSpan ReleaseGrace = TimeSpan.FromHours(1);
+    private IPreparedRootStartHandoff? _presence;
+    private bool _presenceUnavailable;
     private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, Func<bool>? CanCommit, CancellationToken Caller);
 
     internal async Task RequireAsync(CancellationToken token)
@@ -345,12 +351,57 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 {
                     logger.LogWarning(error, "Executable pin cleanup will retry for tenant {Tenant}.", actors.Tenant);
                 }
+                await ReleaseProtectionsAsync(token);
             } while (await timer.WaitForNextTickAsync(token));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error)
         {
             logger.LogError(error, "Executable pin cleanup stopped for tenant {Tenant}.", actors.Tenant);
+        }
+    }
+
+    /// <summary>
+    /// Releases superseded executable protection rows (#6350) once nothing can still need their executable: the row
+    /// was superseded at least <see cref="ReleaseGrace"/> ago, and the Foundation answers a definite "no" to whether a
+    /// root that is not retired, or a preparation, carries the executable label. Any other answer waits for a later pass.
+    /// A row an activation reopened in between keeps its new revision and is not released.
+    /// </summary>
+    internal async Task ReleaseProtectionsAsync(CancellationToken token)
+    {
+        if (_presenceUnavailable) return;
+        try
+        {
+            using var bounded = Limit(token);
+            await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
+            if (runtime.ServiceProvider.GetService<IRuntimeKernelExecutableProtectionStore>() is not { } protections) return;
+            var candidates = await protections.ListReleasableAsync(scope, clock.GetUtcNow() - ReleaseGrace, PageSize, bounded.Token);
+            if (candidates.Count == 0) return;
+            if (Presence() is not { } presence) return;
+            foreach (var (artifactId, revision) in candidates)
+            {
+                token.ThrowIfCancellationRequested();
+                if (await presence.HasLiveExecutableAsync(artifactId, bounded.Token) != false) continue;
+                if (await protections.TryReleaseAsync(scope, artifactId, revision, clock.GetUtcNow(), bounded.Token))
+                    logger.LogDebug("Released the protection of executable {Artifact} for tenant {Tenant}.", artifactId, actors.Tenant);
+            }
+        }
+        catch (Exception error) when (!token.IsCancellationRequested)
+        {
+            logger.LogWarning(error, "Executable protection release will retry for tenant {Tenant}.", actors.Tenant);
+        }
+
+        IPreparedRootStartHandoff? Presence()
+        {
+            if (_presence is not null) return _presence;
+            try { return _presence = foundation.BindPreparedStartQualification(actors); }
+            catch (Exception error) when (error is InvalidOperationException or NotSupportedException or ArgumentException)
+            {
+                // Without the presence read nothing proves a release; the rows stay retention roots.
+                _presenceUnavailable = true;
+                logger.LogInformation(error, "Executable protections are not released for tenant {Tenant}: the Foundation store cannot read live executables.", actors.Tenant);
+                return null;
+            }
         }
     }
 

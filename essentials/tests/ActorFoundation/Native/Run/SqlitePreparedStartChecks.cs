@@ -33,8 +33,12 @@ internal static class SqlitePreparedStartChecks
             var allowOneWay = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var calls = 0;
+            // The presence read during a labelled start's protection, when only its preparation row exists (#6350).
+            bool? preparedPresence = null;
+            SqliteEmbeddedFoundation? presenceReader = null;
             var path = Path.Combine(folder.FullName, "held.db");
             var foundation = OpenFoundation();
+            presenceReader = foundation;
             StoreFormat? format = shipped ? null : StoreFormat.RootPreparedStartsQualification;
             await foundation.InstallShippedAsync(token);
             if (!shipped) await CheckDeadlineAfterEnqueueAsync(path, foundation, scope, token);
@@ -110,6 +114,8 @@ internal static class SqlitePreparedStartChecks
                 Require(birth is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"a labelled one-way start is admitted ({kind})");
                 labelled.Add(kind, birth.Actor!.Value);
             }
+            Require(preparedPresence == true,
+                "a prepared start that selected an executable is present while only its preparation exists, before its birth");
             Require(await BirthExecutableAsync(path, format, labelled["finish"].Id, token) == "exe-finish" &&
                     await BirthExecutableAsync(path, format, oneWayOffer.Actor.Id, token) is null &&
                     await foundation.HasLiveExecutableAsync(scope, "exe-finish", token) == true &&
@@ -238,7 +244,12 @@ internal static class SqlitePreparedStartChecks
 
             async ValueTask<bool> ProtectAsync(PendingRootStart start, CancellationToken ct)
             {
-                if (start.TypeData.StartsWith("labelled-", StringComparison.Ordinal)) return true;
+                if (start.TypeData.StartsWith("labelled-", StringComparison.Ordinal))
+                {
+                    if (start.TypeData == "labelled-finish" && presenceReader is { } reader)
+                        preparedPresence = await reader.HasLiveExecutableAsync(scope, "exe-finish", ct);
+                    return true;
+                }
                 Interlocked.Increment(ref calls);
                 if (start.TypeData == "one-way")
                 {

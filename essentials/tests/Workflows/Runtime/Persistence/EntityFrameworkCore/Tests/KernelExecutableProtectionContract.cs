@@ -116,9 +116,28 @@ internal static class KernelExecutableProtectionContract
         // Every row not yet released is a retention root, open and superseded alike.
         var protectedIds = new[] { first, second, shared }.Select(material => material.Identity.ArtifactId).Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(protectedIds, (await materials.ListMaterialRetentionRootIdsAsync()).Distinct().Order(StringComparer.Ordinal));
-        await context.KernelExecutableProtections.Where(row => row.ArtifactIdHash == EfRuntimeOperationalStoreSupport.Hash(shared.Identity.ArtifactId))
-            .ExecuteUpdateAsync(rows => rows.SetProperty(row => row.ReleasedAtUtcTicks, clock.GetUtcNow().UtcTicks));
+
+        // The release store lists only superseded rows at or before the cutoff, and releases one at the revision it read.
+        var protections = new EfRuntimeKernelExecutableProtectionStore(context, access);
+        var scope = access.Current.RequireScope();
+        Assert.Empty(await protections.ListReleasableAsync(scope, clock.GetUtcNow().AddTicks(-1), 10));
+        var (candidate, revision) = Assert.Single(await protections.ListReleasableAsync(scope, clock.GetUtcNow(), 10));
+        Assert.Equal(shared.Identity.ArtifactId, candidate);
+        // A row that changed since it was read (an activation reopened it) is not released.
+        Assert.False(await protections.TryReleaseAsync(scope, candidate, revision - 1, clock.GetUtcNow()));
+        Assert.Null((await RowAsync(shared))!.ReleasedAtUtcTicks);
+        Assert.True(await protections.TryReleaseAsync(scope, candidate, revision, clock.GetUtcNow()));
+        Assert.Equal(clock.GetUtcNow().UtcTicks, (await RowAsync(shared))!.ReleasedAtUtcTicks);
+        Assert.False(await protections.TryReleaseAsync(scope, candidate, revision, clock.GetUtcNow()));
+        Assert.Empty(await protections.ListReleasableAsync(scope, clock.GetUtcNow(), 10));
         Assert.DoesNotContain(shared.Identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync());
+        // An open row is never listed, and activating a released artifact again reopens its row as a root.
+        var threeSlot = Assert.IsType<WorkflowActivationSlot>(await authority.FindAsync("three", "default"));
+        var threeAgain = await Coordinator().ActivateMaterialAsync(Command("three", shared, "three-again", threeSlot.Revision));
+        Assert.True(threeAgain.Succeeded);
+        Assert.Equal((null, null), ((await RowAsync(shared))!.SupersededAtUtcTicks, (await RowAsync(shared))!.ReleasedAtUtcTicks));
+        Assert.Contains(shared.Identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync());
+        Assert.Empty(await protections.ListReleasableAsync(scope, clock.GetUtcNow(), 10));
         var forged = EfRuntimeOperationalStoreSupport.Encode("forged-artifact");
         await context.KernelExecutableProtections.ExecuteUpdateAsync(rows => rows.SetProperty(row => row.ArtifactId, forged));
         await Assert.ThrowsAsync<InvalidDataException>(() => materials.ListMaterialRetentionRootIdsAsync().AsTask());

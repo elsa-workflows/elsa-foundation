@@ -166,7 +166,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
 
             var stage = new PreparedRootStart(tenant, FoundationRootCreator.ReferenceFor(key, tenant, new(actor.Id, 1)),
                 actor.Id, actor.Partition, digest, CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!, deadline);
-            if (!await RootPreparedStarts.RecordAsync(db, stage, ct))
+            if (!await RootPreparedStarts.RecordAsync(db, stage, StartLabels.Executable(spec), ct))
                 throw new StoreFormatException("The SQLite root preparation was not recorded.");
             return (null, stage, RootPreparedStarts.Offer(stage, spec, key));
         }, token, attempt);
