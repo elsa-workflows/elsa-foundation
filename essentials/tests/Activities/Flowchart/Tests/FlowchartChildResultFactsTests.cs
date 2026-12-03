@@ -271,6 +271,6 @@ public sealed class FlowchartChildResultFactsTests : IDisposable
                 children.Select(id => new ActivityNode(id, "test@1", [], [])).ToArray(),
                 edges.Select((edge, index) => new FlowchartConnection(new(edge.Source), new(edge.Target), $"edge-{index}")).ToArray(),
                 start),
-            // Written with the options the structure owner reads with, so member names match.
+            // Written with the baseline naming the structure owner reads with, so member names match.
             Elsa.Serialization.Core.JsonBaseline.Options)));
 }

@@ -331,7 +331,7 @@ public sealed class BulkDispatchWorkflowsDrive : IActivityDrive
         var run = await harness.ReadRunAsync(parentWorkflowExecutionId);
         recorder.Record(ActivityType, run, BulkNodeId);
         run.AssertOutcomes(BulkNodeId, ActivityOutcomes.Done);
-        // One Dispatch pass and one ChildCompleted pass per item, so Done is the end of real passes, not a short-circuit.
+        // One Dispatch pass and one ChildCompleted pass per item; none when there are no items.
         Assert.Equal(items.Length, run.States(DispatchNodeId).Count(state => state.Status == ActivityExecutionStatus.Completed));
         Assert.Equal(items.Length, run.States(CompletedSlotNodeId).Count(state => state.Status == ActivityExecutionStatus.Completed));
     }

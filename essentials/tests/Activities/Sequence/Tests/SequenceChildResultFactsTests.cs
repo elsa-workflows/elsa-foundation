@@ -63,7 +63,7 @@ public sealed class SequenceChildResultFactsTests : IDisposable
         Assert.Null(facts.MayRunConcurrently);
     }
 
-    // Written with the options the structure owner reads with, so member names match.
+    // Written with the baseline naming the structure owner reads with, so member names match.
     private static ActivityNode Sequence(params string[] children) =>
         new("sequence", "sequence@1", [], [], new ActivityNodeStructure(
             SequenceActivity.StructureKind,
