@@ -334,6 +334,9 @@ public sealed class MemberReadPublicationRunTests
             var structures = _scope.ServiceProvider.GetRequiredService<IActivityStructureService>();
             var analyzer = _scope.ServiceProvider.GetRequiredService<IActivityDataSelectionAnalyzer>();
             var registry = ClrConstruction.RegistryFor([typeof(SequenceActivity), typeof(FlowchartActivity), typeof(AddressProducer), typeof(MemberReader), .. extraVersions.Select(extra => extra.Type)]);
+            // A host seeds these aliases at startup (SeedWellKnownTypesStartupTask); an alias the registry does not know
+            // resolves to object, so a declared String[] would compile as object[].
+            registry.RegisterType(typeof(string), "String");
             registry.RegisterType(typeof(int), "Int32");
             registry.RegisterType(typeof(bool), "Boolean");
             registry.RegisterType(typeof(JsonElement), "Any");

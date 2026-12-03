@@ -222,16 +222,41 @@ public sealed class WriteHttpResponseDrive : IActivityDrive
 
 /// <summary>
 /// HttpEndpoint as a trigger delivery: the run carries a real HttpRequestModel on the stimulus channel, which is
-/// what populates the Request, RouteData and ParsedContent outputs. Driving it any other way suspends instead,
-/// and the outputs would read as dead.
+/// what populates the Request, RouteData and ParsedContent outputs, and Files and File for an upload. Driving it any
+/// other way suspends instead, and the outputs would read as dead.
 /// </summary>
 public sealed class HttpEndpointDrive : IActivityDrive
 {
+    private const string NodeId = "node-endpoint";
+
     public Type ActivityType => typeof(HttpEndpoint);
 
     public async Task DriveAsync(ActivityDriveRecorder recorder)
     {
-        const string nodeId = "node-endpoint";
+        // A JSON body: ParsedContent is derived from the raw body and the Content-Type header.
+        await RunAsync(recorder, new HttpRequestModel(
+            Path: "/orders/7",
+            Method: "POST",
+            Headers: new Dictionary<string, string[]> { ["Content-Type"] = ["application/json"] },
+            Query: new Dictionary<string, string[]> { ["verbose"] = ["true"] },
+            Body: """{"total":42}""",
+            RouteData: new Dictionary<string, string> { ["id"] = "7" }));
+
+        // A multipart upload, as the request middleware delivers it: no raw body, the form fields and the file with its
+        // bytes inline. This is the only request shape that populates File.
+        await RunAsync(recorder, new HttpRequestModel(
+            Path: "/orders/7",
+            Method: "POST",
+            Headers: new Dictionary<string, string[]> { ["Content-Type"] = ["multipart/form-data; boundary=drive"] },
+            Query: new Dictionary<string, string[]>(),
+            Body: null,
+            RouteData: new Dictionary<string, string> { ["id"] = "7" },
+            Form: new Dictionary<string, string[]> { ["note"] = ["attached"] },
+            Files: [WorkflowFile.FromBytes("attachment", "order.txt", "text/plain", "total: 42"u8)]));
+    }
+
+    private async Task RunAsync(ActivityDriveRecorder recorder, HttpRequestModel request)
+    {
         await using var harness = WorkflowExecutionHarness.Create()
             .WithFeature(services => new SerializationFeature().ConfigureServices(services))
             .WithFeature(services => new ActivitiesPrimitivesFeature().ConfigureServices(services))
@@ -241,24 +266,20 @@ public sealed class HttpEndpointDrive : IActivityDrive
             .WithFeature(services => services.AddSingleton<Elsa.Http.Core.Contracts.IHttpRequestBodyParser, Elsa.Http.Services.HttpRequestBodyParser>())
             .Build("actexec-endpoint");
 
-        var node = Nodes.Leaf(nodeId, typeof(HttpEndpoint), new Dictionary<string, object?>
+        var node = Nodes.Leaf(NodeId, typeof(HttpEndpoint), new Dictionary<string, object?>
         {
             ["Path"] = "/orders/{id}",
             ["CanStartWorkflow"] = true
         });
 
-        var request = JsonSerializer.SerializeToElement(new HttpRequestModel(
-            Path: "/orders/7",
-            Method: "POST",
-            Headers: new Dictionary<string, string[]> { ["Content-Type"] = ["application/json"] },
-            Query: new Dictionary<string, string[]> { ["verbose"] = ["true"] },
-            Body: """{"total":42}""",
-            RouteData: new Dictionary<string, string> { ["id"] = "7" }));
+        // Serialized as the request middleware serializes the stimulus (HttpEndpointMiddleware), so the endpoint reads
+        // the same member names a real request delivers.
+        var stimulus = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(request);
 
-        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(node), request, triggerNodeId: nodeId);
+        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(node), stimulus, triggerNodeId: NodeId);
 
-        recorder.Record(ActivityType, run, nodeId);
-        run.AssertOutcomes(nodeId, ActivityOutcomes.Done);
-        Assert.Equal(ActivityExecutionStatus.Completed, run.State(nodeId).Status);
+        recorder.Record(ActivityType, run, NodeId);
+        run.AssertOutcomes(NodeId, ActivityOutcomes.Done);
+        Assert.Equal(ActivityExecutionStatus.Completed, run.State(NodeId).Status);
     }
 }

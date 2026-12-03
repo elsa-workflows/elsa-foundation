@@ -58,7 +58,8 @@ public static class Nodes
             structure: new ExecutableActivityStructure(
                 structureKind,
                 structureSchemaVersion,
-                JsonSerializer.SerializeToElement(structurePayload)));
+                // Written with the options every structure reader uses, so member names match whatever the payload type.
+                JsonSerializer.SerializeToElement(structurePayload, Elsa.Serialization.Core.JsonBaseline.Options)));
 
     /// <summary>Binds every entry as an inline literal, inferring the value-type alias from the CLR value.</summary>
     private static IReadOnlyDictionary<string, RuntimeInputBinding> Literals(IReadOnlyDictionary<string, object?>? inputs)

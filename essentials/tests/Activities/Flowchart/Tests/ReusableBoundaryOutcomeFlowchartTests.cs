@@ -69,7 +69,7 @@ public sealed class ReusableBoundaryOutcomeFlowchartTests
             descriptor: new RuntimeActivityDescriptor(
                 WellKnownRuntimeActivityConsumers.GraphActivity,
                 RuntimeActivityDescriptor.InitialSchemaVersion,
-                JsonSerializer.SerializeToElement(descriptor)),
+                JsonSerializer.SerializeToElement(descriptor, Elsa.Serialization.Core.JsonBaseline.Options)),
             inputBindings: new Dictionary<string, RuntimeInputBinding>(),
             outputCaptures: new Dictionary<string, RuntimeOutputCapture>(),
             metadata: new Dictionary<string, string>(),
@@ -89,7 +89,7 @@ public sealed class ReusableBoundaryOutcomeFlowchartTests
             "reusable-decision",
             "1.0.0",
             WellKnownRuntimeActivityConsumers.GraphActivity,
-            JsonSerializer.SerializeToElement(descriptor),
+            JsonSerializer.SerializeToElement(descriptor, Elsa.Serialization.Core.JsonBaseline.Options),
             [],
             new ActivityResultContract(
                 new ValueTypeDescriptor("Object"),
