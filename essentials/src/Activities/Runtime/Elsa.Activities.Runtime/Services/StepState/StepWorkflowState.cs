@@ -151,6 +151,19 @@ internal sealed class StepWorkflowState : IStepWorkflowState
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
     private static bool Protected(ValueProtectionPolicy policy) => policy.IsSensitive || policy.RequiresEncryption || !string.IsNullOrWhiteSpace(policy.RedactionMode);
 
+    private static bool PinnedIndirectOnly(IReadOnlyDictionary<string, string> metadata)
+    {
+        if (!metadata.TryGetValue("workflowStateEffects", out var raw))
+            return false;
+        try
+        {
+            using var effects = JsonDocument.Parse(raw);
+            return effects.RootElement.ValueKind == JsonValueKind.Object &&
+                   effects.RootElement.TryGetProperty("indirectOnly", out var indirect) && indirect.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException) { return false; }
+    }
+
     internal static async ValueTask<StepWorkflowState> CreateAsync(IServiceProvider services,
         RuntimeContainerScopeService scopes, IActivity activity, ExecutableNode node,
         ActivityExecutionState invocation, IReadOnlyCollection<DurableValueState> durableValues,
@@ -166,8 +179,10 @@ internal sealed class StepWorkflowState : IStepWorkflowState
             var frames = await scopes.BuildVisibleFramesAsync(invocation.Execution.WorkflowExecutionId, invocation,
                 includeCurrentIteration: true, includeOwnContainer: false, cancellationToken, durableValues);
             allowed = frames.ClosedScopeBoundary is null;
+            // A body pinned as read-only, or as reaching state only indirectly (spec 1234 FR-011 as amended), runs with
+            // a capability that refuses every call; any other body is refused before it starts.
             if (!allowed && (activity is not IStepWorkflowStateConsumer ||
-                !node.Metadata.TryGetValue("accessesWorkflowState", out var access) || access != "false"))
+                !(node.Metadata.TryGetValue("accessesWorkflowState", out var access) && access == "false" || PinnedIndirectOnly(node.Metadata))))
                 throw new InvalidOperationException("VF-STATE-002: Workflow-state access is unavailable inside a closed reusable graph.");
         }
         var outputs = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);

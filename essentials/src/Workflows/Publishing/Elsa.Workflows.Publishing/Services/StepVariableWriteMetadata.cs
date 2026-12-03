@@ -62,7 +62,7 @@ internal static class StepVariableWriteMetadata
             var effects = scriptBody?.WorkflowState;
             // A native declaration also covers C# behavior outside its optional analyzed script.
             if (explicitlyAccessesState)
-                effects = (effects ?? new ScriptWorkflowStateEffects()) with { AccessesState = true, Conservative = true };
+                effects = (effects ?? new ScriptWorkflowStateEffects()) with { AccessesState = true, Conservative = true, IndirectOnly = false };
             metadata["accessesWorkflowState"] = (effects?.AccessesState ?? true) ? "true" : "false";
             metadata["workflowStateEffects"] = JsonSerializer.Serialize(effects ?? new Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects
                 { AccessesState = true, Conservative = true }, SerializerOptions);

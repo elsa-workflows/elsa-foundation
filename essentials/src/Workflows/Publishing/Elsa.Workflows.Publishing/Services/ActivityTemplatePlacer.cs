@@ -535,7 +535,7 @@ public sealed class ActivityTemplatePlacer(
                     frame.Publication.Version,
                     frame.OccurrenceOverlay?.InputContracts, frame.OccurrenceOverlay?.Structure)
                 : current.Node.ActivityContract;
-            PinOccurrenceWorkflowState(current.Node, inputBindings, metadata);
+            var indirectStateOnly = PinOccurrenceWorkflowState(current.Node, inputBindings, metadata);
             var scriptType = typeRegistry is null ? null : BackgroundEligibilitySubject.ForPinnedNode(current.Node, typeRegistry).ActivityType;
             var scriptKey = scriptType?.GetCustomAttribute<Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey
                 ?? metadata.GetValueOrDefault(RuntimeMetadataKeys.ScriptResultInputKey);
@@ -544,11 +544,19 @@ public sealed class ActivityTemplatePlacer(
             var placedStructure = isBoundary && frame.OccurrenceOverlay is not null
                 ? frame.OccurrenceOverlay.Structure
                 : current.Node.Structure;
-            if ((frame.InClosedScope || closedScopeId is not null || placedStructure is not null || childSlots.Any(slot => slot.Activities.Count > 0)) &&
+            // Spec 1234 FR-011 as amended (#6468): a leaf body in a closed reusable graph whose every possible access is
+            // indirect (a run-time member key, the constructor member, Object as a value) is placed; the capability it
+            // is given there refuses every call. A structural node keeps the full refusal.
+            var structural = placedStructure is not null || childSlots.Any(slot => slot.Activities.Count > 0);
+            if ((frame.InClosedScope || closedScopeId is not null || structural) &&
                 activityContract?.AccessesWorkflowState == true &&
-                (!metadata.TryGetValue("accessesWorkflowState", out var access) || access != "false"))
-                throw Rejected(current.Node.AuthoredActivityId, "VF-STATE-002",
-                    "Workflow outputs and identity require an inline leaf outside a closed reusable graph. Known read-only scripts remain supported.");
+                (!metadata.TryGetValue("accessesWorkflowState", out var access) || access != "false") &&
+                (structural || !indirectStateOnly))
+                throw Rejected(current.Node.AuthoredActivityId, "VF-STATE-002", structural
+                    ? "Workflow outputs and identity require an inline leaf outside a closed reusable graph. Known read-only scripts remain supported."
+                    : "A step inside a reusable activity cannot use the workflow's outputs, correlation ID or instance name. " +
+                      "A script there cannot name workflowState, eval, Function, globalThis, this, Reflect or a property descriptor reader, " +
+                      "because publication cannot tell that it leaves them alone. Remove that use from the script, or do it in the workflow that uses the activity.");
             inputBindingCompiler.ValidateTemplateLiteralNulls(current.Node, inputBindings, activityContract);
             var placed = new ExecutableNode(
                 nodeIds[current.Node.ExecutableNodeId],
@@ -715,7 +723,8 @@ public sealed class ActivityTemplatePlacer(
             .ToArray();
     }
 
-    private void PinOccurrenceWorkflowState(ExecutableNode source, IReadOnlyDictionary<string, RuntimeInputBinding> inputs,
+    /// <summary>Pins the occurrence's workflow-state effects; true when every access its literal script may make is indirect.</summary>
+    private bool PinOccurrenceWorkflowState(ExecutableNode source, IReadOnlyDictionary<string, RuntimeInputBinding> inputs,
         Dictionary<string, string> metadata)
     {
         var type = typeRegistry is null ? null : BackgroundEligibilitySubject.ForPinnedNode(source, typeRegistry).ActivityType;
@@ -723,18 +732,19 @@ public sealed class ActivityTemplatePlacer(
             source.ActivityContract?.AccessesWorkflowState != true)
             throw Rejected(source.AuthoredActivityId, "VF-STATE-002", "The activity's workflow-state capability must be independently pinned.");
         if (source.ActivityContract?.AccessesWorkflowState != true)
-            return;
+            return false;
         var effects = new ScriptWorkflowStateEffects { AccessesState = true, Conservative = true };
         if (type is not null &&
                  type.GetCustomAttribute<Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey is { } key &&
                  inputs.TryGetValue(key, out var binding) && binding.LiteralValue is { ValueKind: JsonValueKind.String } script)
             effects = scriptVariableReadResolver?.Analyze("JavaScript", script.GetString()!, scriptBody: true)?.WorkflowState ?? effects;
         if (type is not null && Elsa.Activities.Runtime.Core.Attributes.AccessesWorkflowStateAttribute.IsDeclaredBy(type))
-            effects = effects with { AccessesState = true, Conservative = true };
+            effects = effects with { AccessesState = true, Conservative = true, IndirectOnly = false };
         if (effects.HasInvalidLiteralCall)
             throw Rejected(source.AuthoredActivityId, "VF-STATE-001", "A workflow-state call has invalid literal arguments or an undefined payload.");
         metadata["accessesWorkflowState"] = effects.AccessesState ? "true" : "false";
         metadata["workflowStateEffects"] = JsonSerializer.Serialize(effects, OccurrenceSerializerOptions);
+        return effects.IndirectOnly;
     }
 
     private void EnsureTemplateNodeBackgroundEligible(ExecutableNode node)
