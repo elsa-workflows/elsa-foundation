@@ -235,6 +235,13 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
     await info.attach("set-output-proof.json", { path, contentType: "application/json" });
   }
   await page.goto(studioBackendLink(page, `/workflows/instances/${started.workflowExecutionId}`));
+  // A phone opens the Timeline by default; deliberately select Diagram before keyboard
+  // activation of the exact callable activity and inspection of the workflow result.
+  if (viewport.width < 600) {
+    const diagram = page.getByRole("tablist", { name: "Run workspace views", exact: true }).getByRole("tab", { name: "Diagram", exact: true });
+    await diagram.click();
+    await expect(diagram).toHaveAttribute("aria-selected", "true");
+  }
   await expect(page.getByRole("region", { name: "Workflow run canvas", exact: true })).toBeVisible();
   await page.locator('.wf-sequence-step[data-id="call"], .react-flow__node[data-id="call"]').first().press("Enter");
   await page.getByRole("tab", { name: "Details", exact: true }).click();
