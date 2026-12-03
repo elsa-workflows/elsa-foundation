@@ -38,6 +38,24 @@ public sealed class ReusableScriptMemberKeyTests
         Assert.DoesNotContain(Errors(definitions["acme-api"]), error => error.GetProperty("code").GetString() == "VF-STATE-002");
     }
 
+    // #6477: a script the reusable publishes with and its caller is refused for is reported on the caller, and the
+    // finding names the reusable workflow and the activity that holds the script.
+    [Fact]
+    public async Task A_caller_refused_for_a_script_in_a_reusable_names_the_reusable_and_the_activity()
+    {
+        using var report = await AssessAsync("return Reflect.ownKeys({});");
+
+        var definitions = Definitions(report.RootElement);
+        Assert.True(definitions["acme-builder"].GetProperty("published").GetBoolean(), definitions["acme-builder"].GetRawText());
+        var api = definitions["acme-api"];
+        Assert.False(api.GetProperty("published").GetBoolean(), api.GetRawText());
+        var finding = Assert.Single(Errors(api), error => error.GetProperty("code").GetString() == "VF-STATE-002");
+        Assert.Equal("Workflow1:Script", finding.GetProperty("nodeId").GetString());
+        Assert.StartsWith("Step 'Workflow1:Script' of reusable workflow 'AcmeBuilder' (definition 'acme-builder') cannot use the workflow's outputs, correlation ID or instance name.",
+            finding.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("(Elsa 4 path: Workflow1:Script/variables)", finding.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
     private static async Task<JsonDocument> AssessAsync(string script)
     {
         using var host = new TestHostFolder();
