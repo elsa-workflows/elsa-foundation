@@ -4,7 +4,8 @@ Status: accepted (2026-07-16; ratified through an architect grilling session). �
 D-15): expressions no longer need to be deterministic. §2 amended (accepted 2026-11-12; decisions D-10 and
 D-11): null, omitted values and `undefined`. §6 amended (accepted 2026-11-12;
 decisions D-4 and D-14): activities select their outcomes explicitly, several per completion. §6 amendment
-proposed (2026-11-16, PR #4658): no multi-outcome declaration; every activity may select several outcomes.
+proposed (2026-11-16, PR #4658): no multi-outcome declaration; every activity may select several outcomes. §2
+amendment proposed (2026-12-03): an authored member accepts null whatever its type.
 
 **Amendment accepted (2026-11-12, decision D-2).** The [execution contract](#d-2-execution-contract) below refines
 §3–§6. It is agreed and not yet implemented.
@@ -109,10 +110,18 @@ a visible policy, never through where it came from.
   decisions 3 and 8).
 - **Requiredness and nullability are separate properties** of an activity input and of a workflow-request member. A
   member can be required and nullable, or optional and non-nullable.
+- **An authored member accepts `null` whatever its type.** Authored members are variables, workflow inputs and
+  outputs, and the members of an activity definition's contract. The type says what a value looks like; `null` says
+  there is none. An author sees one `Date/Time` type and one `Integer` type, never a second, nullable form of each,
+  and never has to know which .NET types are value types. An input of a .NET activity is not authored: it keeps the
+  nullability of its C# declaration (`int` versus `int?`, `string` versus `string?`). Non-nullable targets therefore
+  exist only on .NET activities.
 - **Explicit `null` is a value, not an absence.** It is accepted for every nullable target: activity inputs,
   variables, workflow outputs and the values of the `Set` / `SetOutput` intrinsics. The intrinsics' current refusal of
   an explicit null for a nullable target is a defect to fix.
-- **`null` for a non-nullable target** fails with `VF-ACT-004`, unless an explicit *default-on-null* policy applies.
+- **`null` for a non-nullable target** (a .NET activity input declared non-nullable) fails with `VF-ACT-004`, unless
+  an explicit *default-on-null* policy applies. For example, an `Integer` variable that holds `null` and is bound to
+  an input declared `int` fails, or reads `0` under the policy.
   That policy is **workflow-level** and substitutes the target's **type default**, independently of any declared
   default, instead of failing. A nullable target always preserves explicit null; a non-nullable target without a
   usable type default rejects it (below). The policy is visible in the workflow and pinned in the executable.
@@ -122,9 +131,13 @@ a visible policy, never through where it came from.
 - **An omitted member.** Requiredness is checked first: an omitted *required* member fails even when a declared
   default exists — a declared default never satisfies a required member. Declared defaults apply only to omitted
   *optional* members, which take their declared default first.
-  - An optional member without a declared default materializes as `null` when its type is nullable, and otherwise as
-    its type's default. This is defined behaviour from the contract, not a silent fallback. A non-nullable type
-    without a non-null default needs a declared default; publication refuses the member without one (`VF-ACT-003`).
+  - An optional authored member without a declared default materializes as `null`, whatever its type. For example,
+    an optional workflow input `ExpiresAt` of type `Date/Time` that the caller leaves out reads `null`, and so does
+    an optional `RetryCount` of type `Integer`; neither reads a date of year 1 or `0`.
+  - An optional .NET activity input without a declared default materializes as `null` when its declaration is
+    nullable, and otherwise as its type's default. This is defined behaviour from the contract, not a silent
+    fallback. A non-nullable declaration without a non-null default needs a declared default; publication refuses
+    the input without one (`VF-ACT-003`).
   - An omitted required activity input still fails publication (`VF-ACT-003`).
   - An omitted required workflow-request member is refused when the workflow instance is admitted, before the start
     checkpoint, on every start path, not when a later step reads it. A rejected request executes no activities and
@@ -859,6 +872,34 @@ the committed typed `HttpResponseInstruction` after the inline drain instead of 
 `HttpContext` or request-scoped sink into the activity attempt.
 
 ## Alternatives considered
+
+### Let the type decide whether an authored member accepts null (§2)
+
+The first form of the §2 amendment took nullability from the type, as .NET does: `String`, JSON and collections
+accepted `null`; a Boolean or a number did not and read `false` or zero when omitted; a date, time, duration or `Guid`
+did not either and had to declare a default, or publication refused the member. It was not kept, for three reasons.
+The split between the three groups is the .NET split between reference types and value types, which a workflow author
+has no reason to know. An optional date had no honest form: the author had to invent a date to publish. And an Elsa 3
+workflow could not be converted exactly, because Elsa 3 holds `null` in an input that was not supplied, whatever its
+type, and a script can test for that.
+
+The cost that was accepted: a number or Boolean that nobody set is `null`, not zero or `false`. Scripts mostly do not
+notice (`null + 1` is `1` in JavaScript, and `null` is falsy), but such a value now fails with `VF-ACT-004` when it
+reaches a .NET activity input declared non-nullable, at run time, unless the workflow selects default-on-null. A
+declared default avoids it.
+
+Narrower forms were weighed as well:
+
+- **Nullable forms as separate types** (`Date/Time?` beside `Date/Time`). Exact, and no rule changes for the existing
+  types. Rejected: the type list doubles, and the difference between the two entries only means something to a .NET
+  developer.
+- **Null only for the types without a type default** (dates, times, durations, `Guid`), with zero and `false` kept for
+  numbers and Booleans. The smallest change, and it removes the refusal. Rejected: it keeps two kinds of types for the
+  author to learn, and an unset Elsa 3 number or Boolean still converts to a different value.
+- **A per-member *Allow null* setting.** Rejected before, because it is one more setting on every member and its
+  stored value could not be trusted; with every authored member accepting null it has nothing left to say.
+- **Doing nothing.** The refusal for an optional date without a default stays, and each such Elsa 3 input has to be
+  retyped by hand before conversion.
 
 ### Declare which activities may select several outcomes (§6, amendment of 2026-11-16)
 

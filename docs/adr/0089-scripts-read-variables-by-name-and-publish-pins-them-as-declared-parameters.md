@@ -1,6 +1,7 @@
 # Scripts Read Variables By Name And Publish Pins Them As Declared Parameters
 
-Status: accepted (2026-11-17), amended by the run-time fallback below. It does not wait for a stricter reading of
+Status: accepted (2026-11-17), amended by the run-time fallback below. Decision 8 amendment proposed (2026-12-03):
+a declared variable without a declared default starts at null, whatever its type. It does not wait for a stricter reading of
 [ADR 0045 §5](0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md#5-make-expressions-serialized-explicit-and-pure);
 this ADR changes with §5 if §5 is read more strictly.
 [ADR 0090](0090-activities-change-variables-as-a-unit-of-work-committed-with-the-step.md) is accepted, so the read
@@ -94,11 +95,11 @@ the same variable both ways; publish refuses that as ambiguous. (Exposing pinned
 root distinct from `args`, through a per-parameter surface flag, may make this refusal unnecessary; the implementing
 spec decides.)
 
-**8. A declared variable starts from its declared default or its type's supported initial value.** Without a
-declared default, a Boolean starts at `false`, a number or enum at its zero value, and a type that accepts null at
-JSON `null`. A non-nullable type without a supported type default (dates, times, `TimeSpan` and `Guid`) must declare
-a default, or publication refuses the declaration. A declared default of `null` for a non-nullable variable is
-refused too; default-on-null does not reinterpret an authored default.
+**8. A declared variable starts from its declared default, or at JSON `null`.** A variable accepts `null` whatever
+its type ([ADR 0045 §2](0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md#2-compile-role-specific-input-bindings)),
+so no type supplies a starting value of its own and no type has to declare a default. A `Counter` of type `Integer`
+without a declared default starts at `null`, not `0`; an author who wants `0` declares it. A declared default of
+`null` is allowed for every type.
 
 A name that resolves to a declared variable reads that initialized value, never `undefined`. A pinned variable
 parameter is therefore never an absent required parameter in spec 095's sense. A computed name that resolves to
@@ -217,10 +218,12 @@ beyond variable reads. This ADR covers **variable** reads. `input.X` and `workfl
 
 ## Alternatives considered
 
-**JSON null for every unset declared variable.** Preserves the original unset-variable rule, but conflicts with a
-non-nullable variable's type contract. Supported value types instead start at their type default. Refusing their
-first read would defer a predictable initialization error to a potentially rare execution path. Dates, times,
-`TimeSpan` and `Guid` require a declared default because their CLR zero values look like intentional values.
+**A type-supplied starting value for value types.** A Boolean started at `false` and a number or enum at zero,
+because their variables did not accept `null`; dates, times, `TimeSpan` and `Guid` had to declare a default, because
+their .NET zero values look like intentional values. Not kept once every variable accepts `null` (ADR 0045 §2,
+*Alternatives considered*): JSON `null` then conflicts with no type contract, and it is the one starting value that
+is the same for every type. What this gives up is the guarantee that an unset number is usable everywhere: it fails
+when it reaches a .NET activity input declared non-nullable, on the execution path that reads it.
 
 **Declared parameters only (`args.X`).** Exact and already canonical. Authors, or Studio on their behalf, must
 declare every read, which is more ceremony and unlike Elsa 3. Rejected as the authoring surface, kept as the
