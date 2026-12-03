@@ -22,6 +22,16 @@ internal static class Elsa3WrappedResultReads
     internal static readonly string[] Elsa3Members =
         ["WorkflowDefinitionVersionId", "WorkflowInstanceId", "CorrelationId", "Status", "SubStatus", "Output"];
 
+    /// <summary>
+    /// The Elsa 3 member a script's member name read, or null when it read none (#6465). Elsa 3 evaluated JavaScript with
+    /// Jint, which finds a .NET member ignoring the case of its first letter and matching the rest exactly, so
+    /// <c>.output</c> read <c>Output</c> and <c>.OUTPUT</c> read nothing.
+    /// </summary>
+    internal static string? Elsa3Member(string member) => Elsa3Members.FirstOrDefault(candidate =>
+        candidate.Length == member.Length &&
+        char.ToLowerInvariant(candidate[0]) == char.ToLowerInvariant(member[0]) &&
+        candidate.AsSpan(1).SequenceEqual(member.AsSpan(1)));
+
     /// <summary>The argument names a rewritten read binds the capturing node's outputs under.</summary>
     internal static string InstanceIdArgument(string variableName) => $"{variableName}_{ChildWorkflowExecutionIdOutput}";
 
@@ -49,8 +59,8 @@ internal static class Elsa3WrappedResultReads
         Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
         member is null
             ? $"JavaScript reads a computed member of variable '{variable}', {Holds}, and a computed member has no Elsa 4 counterpart."
-            : $"JavaScript reads '{member}' of variable '{variable}', {Holds}. Elsa 3 had '{member}' only in the bare output dictionary it set after a child that suspended, so what the read means is ambiguous.",
-        $"Read the child's output as .Output.<name>, or one of {string.Join(", ", Elsa3Members)}, with a literal member name in the Elsa 3 workflow, before import.");
+            : $"JavaScript reads '{member}' of variable '{variable}', {Holds}. Elsa 3's result had no member '{member}': the read gave a value only after a child that suspended, when Elsa 3 set the variable to the child's bare output dictionary, so what the read means is ambiguous.",
+        $"Read the child's output as .Output.<name>, or one of {string.Join(", ", Elsa3Members)} (the first letter in either case), with a literal member name in the Elsa 3 workflow, before import.");
 
     internal static Elsa3ExpressionRewriteIssue LiquidRead(string variable) => new(
         Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,

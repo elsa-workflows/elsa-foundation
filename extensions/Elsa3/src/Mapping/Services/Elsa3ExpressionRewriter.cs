@@ -3555,7 +3555,8 @@ public sealed class Elsa3ExpressionRewriter(
         /// which holds the dispatch's Output; <c>.WorkflowInstanceId</c> and <c>.SubStatus</c> read the capturing node's
         /// <c>ChildWorkflowExecutionId</c> and <c>Status</c> outputs; <c>.Status</c> is "Finished", with the same frame and order checks;
         /// <c>.CorrelationId</c> and <c>.WorkflowDefinitionVersionId</c> are null; the whole value is rebuilt with Elsa 3's
-        /// keys. Any other member is refused.
+        /// keys. A member is matched as Elsa 3's script engine matched it, ignoring the case of its first letter (#6465).
+        /// Any other member is refused.
         /// </summary>
         private void AddWrappedResultEdit(Node node, Elsa3WrappedResultRead wrapped, string variableName, VariableExpressionParameterBinding variable)
         {
@@ -3574,6 +3575,9 @@ public sealed class Elsa3ExpressionRewriter(
                     Issues.Add(Elsa3WrappedResultReads.UnknownMember(variableName, null));
                     return;
                 }
+
+                // Elsa 3 read a result member whatever the case of its first letter (#6465): .output is .Output.
+                member = Elsa3WrappedResultReads.Elsa3Member(member) ?? member;
             }
 
             string? text = member switch
