@@ -50,10 +50,11 @@ public sealed class ReusableScriptMemberKeyTests
         var api = definitions["acme-api"];
         Assert.False(api.GetProperty("published").GetBoolean(), api.GetRawText());
         var finding = Assert.Single(Errors(api), error => error.GetProperty("code").GetString() == "VF-STATE-002");
-        Assert.Equal("Workflow1:Script", finding.GetProperty("nodeId").GetString());
+        // The finding is located at the caller's activity that uses the reusable; its message names the reusable's activity.
+        Assert.Equal("Workflow1:Use", finding.GetProperty("nodeId").GetString());
         Assert.StartsWith("Step 'Workflow1:Script' of reusable workflow 'AcmeBuilder' (definition 'acme-builder') cannot use the workflow's outputs, correlation ID or instance name.",
             finding.GetProperty("message").GetString(), StringComparison.Ordinal);
-        Assert.EndsWith("(Elsa 4 path: Workflow1:Script/variables)", finding.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("(Elsa 4 path: Workflow1:Use/variables)", finding.GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
     private static async Task<JsonDocument> AssessAsync(string script)

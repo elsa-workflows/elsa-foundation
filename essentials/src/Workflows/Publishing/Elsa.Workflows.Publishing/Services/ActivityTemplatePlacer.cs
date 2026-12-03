@@ -560,7 +560,11 @@ public sealed class ActivityTemplatePlacer(
                 var (owner, step) = isBoundary && frame.Parent is { } holder
                     ? (holder.Publication, frame.OccurrenceId!)
                     : (frame.Publication, current.Node.AuthoredActivityId);
-                throw Rejected(step, "VF-STATE-002", structural
+                // The step is not a node of the workflow being published, and its id may equal one of that workflow's
+                // own nodes. The message names the step; the path names the workflow's node that uses the activity.
+                var usingNode = structural ? null
+                    : rootRequest.InvocationOrigin.Segments.LastOrDefault(x => x.Kind == ActivityInvocationOriginSegmentKind.AuthoredNode)?.Id;
+                throw Rejected(usingNode ?? step, "VF-STATE-002", structural
                     ? "Workflow outputs and identity require an inline leaf outside a closed reusable graph. Known read-only scripts remain supported."
                     : $"Step '{step}' of reusable activity '{owner.DefinitionId}' cannot use the workflow's outputs, correlation ID or instance name. " +
                       "A script step is placed in a reusable activity only when its script is a literal that does not name workflowState, eval, Function, globalThis, this, " +
