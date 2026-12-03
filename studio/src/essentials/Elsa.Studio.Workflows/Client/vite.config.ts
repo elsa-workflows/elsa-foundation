@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineModuleConfig } from "../../../../vite.module.base";
 import { mergeConfig } from "vite";
 
@@ -8,6 +9,8 @@ export default mergeConfig(
     extraExternals: ["@tanstack/react-query"]
   }),
   {
+    // Appended to the shared Studio setup: a longer default for vi.waitFor in this module's tests only.
+    test: { setupFiles: [resolve(__dirname, "src/testing/waitForDefault.setup.ts")] },
     build: {
       manifest: true,
       cssCodeSplit: true,

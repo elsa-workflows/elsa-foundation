@@ -4872,7 +4872,7 @@ describe("workflows module", () => {
       title: "Moved 2 workflow definitions",
       link: { label: "Open folder", path: "/workflows/definitions?folderId=folder-root" }
     })));
-    expect(container.querySelector(".wf-status-line")).toBeNull();
+    await vi.waitFor(() => expect(container.querySelector(".wf-status-line")).toBeNull());
     await vi.waitFor(() => expect(container.querySelector(".wf-selection-bar")).toBeNull());
     expect(document.activeElement).toBe(buttonByText(container, "Refresh"));
     await unmount();
