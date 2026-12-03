@@ -56,7 +56,7 @@ The owner commits a batch in steps under the same fences. Everything that is not
 
 The first burst runs before the run is recorded, and it runs a second time when durable admission takes the start over. That is why only bursts without external effects are eligible: a console line can be printed twice, or for a start that is then refused.
 
-`AtomicPostgresFirstTurnOwners` (1 to 4; by default min(4, processor count) with the atomic first turn, otherwise 1) runs that many independent owners in the host. Each is a node of its own, with its own name, lease, partitions and admission limits; eligible starts rotate over them, so a tenant's inline start rate is counted per owner.
+`AtomicPostgresFirstTurnOwners` (1 to 4; by default 4 with the atomic first turn, otherwise 1) runs that many independent owners in the host. Each is a node of its own, with its own name, lease, partitions and admission limits; eligible starts rotate over them, so a tenant's inline start rate is counted per owner.
 
 ## Ephemeral Execute qualification
 

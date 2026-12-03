@@ -53,7 +53,7 @@ public sealed partial class KernelPublishedExecuteTests
         var storage = await RunDefaultsAsync(app, deadline.Token);
         Assert.True(storage.AtomicPostgresAdmission);
         Assert.True(storage.AtomicPostgresFirstTurn);
-        Assert.Equal(KernelShellStorage.DefaultOwners, storage.AtomicPostgresFirstTurnOwners);
+        Assert.Equal(4, storage.AtomicPostgresFirstTurnOwners);
         // The kernel took the Runtime store's string, which carries the shared Npgsql defaults.
         await using var runtime = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
         var connection = runtime.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.GetConnectionString();

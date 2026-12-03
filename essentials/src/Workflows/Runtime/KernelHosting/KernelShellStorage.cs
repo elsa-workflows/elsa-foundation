@@ -90,7 +90,7 @@ internal abstract class KernelShellStorage
     /// <summary>
     /// Decides the PostgreSQL kernel's connection and atomic mode once, before the store is installed (#6350). A kernel without
     /// a connection string of its own binds the Runtime store's. When the two share one connection string, atomic admission
-    /// and the atomic first turn are on and the host runs min(4, processors) owners; otherwise published starts take the
+    /// and the atomic first turn are on and the host runs four owners; otherwise published starts take the
     /// two-step path. An explicit setting wins, and an explicit true that cannot hold is refused.
     /// </summary>
     internal async Task ResolveAtomicModeAsync(IServiceScopeFactory scopes, Elsa.Workflows.Runtime.Core.Models.PersistenceScope scope,
@@ -131,8 +131,11 @@ internal abstract class KernelShellStorage
         _resolved = true;
     }
 
-    /// <summary>The owners a host runs for the atomic first turn by default: one per processor, at most four.</summary>
-    internal static int DefaultOwners => Math.Clamp(Environment.ProcessorCount, 1, 4);
+    /// <summary>
+    /// The owners a host runs for the atomic first turn by default: four, whatever the core count. Measured on two-core
+    /// hosts (#6350), fewer owners lose tail latency under load, and four match the tuned configuration.
+    /// </summary>
+    internal const int DefaultOwners = 4;
 
     public static KernelShellStorage CreateBuiltIn(string provider, string? sqlitePath, string? postgresConnectionString,
         BoundScope? publisherScope = null, bool actorUserTaskWaits = false, bool upgradeActorStoreFormat = false) =>
