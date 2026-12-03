@@ -41,6 +41,19 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   const views = page.getByRole("tablist", { name: "Activity Definition authoring views" });
   const row = () => page.locator('.wf-sequence-step[data-id="set-sum"]');
   const target = () => page.getByRole("combobox", { name: "Output Name", exact: true });
+  // Author a real reusable input default, then deliberately omit this input in the caller.
+  await views.getByRole("tab", { name: /^Inputs/ }).click();
+  await page.getByRole("button", { name: "Edit input A", exact: true }).click();
+  const input = page.locator("section[data-contract-kind='input'][data-contract-reference-key='a']");
+  await input.getByRole("checkbox", { name: "A required", exact: true }).uncheck();
+  await input.getByRole("combobox", { name: "Default", exact: true }).selectOption("literal");
+  await input.getByRole("textbox", { name: "Value", exact: true }).fill("19.25");
+  await input.getByRole("button", { name: "Apply default", exact: true }).click();
+  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  await capture(page, info, "set-output-input-default");
+  const inputSaved = await api<{ contract: { inputs: unknown[] } }>(`/design/activities/drafts/${created.draft.draftId}`);
+  expect(inputSaved.contract.inputs).toContainEqual(expect.objectContaining({ referenceKey: "a", isRequired: false, default: expect.objectContaining({ syntax: "Literal", value: 19.25 }) }));
+  await views.getByRole("tab", { name: "Designer", exact: true }).click();
   await row().click();
   await expect(target()).toBeDisabled();
   await expect(page.getByText("Add an output in this editor's Outputs tab, then select it here.", { exact: true })).toBeVisible();
@@ -164,7 +177,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   const caller = await api<{ definition: { id: string }; draft: { id: string } }>("/design/workflows/definitions", "POST", {
     name: `Caller ${info.project.name} ${Date.now()}`,
     initialState: { variables: [{ referenceKey: "captured", name: "Captured", type, storageDriverType: "elsa.json", isNullable: false }], inputs: [], outputs: [{ referenceKey: "caller-sum", name: "CallerSum", type, isNullable: false }], rootActivity: root([
-      { nodeId: "call", activityVersionId: publication.outcome.definitionVersionId, inputs: [literal("a", 19.25), literal("b", 23.25)], outputs: [{ referenceKey: sumKey, value: { expressionType: "Variable", value: variable } }] },
+      { nodeId: "call", activityVersionId: publication.outcome.definitionVersionId, inputs: [literal("b", 23.25)], outputs: [{ referenceKey: sumKey, value: { expressionType: "Variable", value: variable } }] },
       { ...set, nodeId: "caller-output", inputs: [literal("name", "CallerSum"), { referenceKey: "value", value: { expressionType: "Variable", value: variable } }] }
     ]) }, layout: [], activityPresentation: []
   });

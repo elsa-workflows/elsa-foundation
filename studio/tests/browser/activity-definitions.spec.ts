@@ -217,7 +217,7 @@ for (const theme of ["light", "dark"]) {
       const centerContent = canvas.locator(".ad-graph-center-content");
       const centerView = canvas.locator(".ad-graph-authoring-view-host");
       const designerPanel = centerContent.getByRole("tabpanel", { name: "Designer" });
-      const paletteSearch = page.getByRole("searchbox", { name: "Search activity palette" });
+      const paletteSearch = page.getByRole("searchbox", { name: "Search activity palette", includeHidden: true });
       const palette = page.locator(".wf-palette");
       const inspector = page.locator(".wf-inspector");
       await expect(palette).toHaveCount(1);

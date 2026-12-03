@@ -1,5 +1,5 @@
 import { Fragment, forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronRight, X } from "lucide-react";
 import { AdvancedSection, TechnicalDetails, StudioFactList, StudioTabs, StudioTabPanel, StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioActivityPropertyEditorContribution, StudioExpressionDescriptor } from "@elsa-workflows/studio-sdk";
 import type {
@@ -349,7 +349,7 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
         const removable = !(entry.kind === "outcome" && requiredOutcomeKeys.has(entry.member.referenceKey));
         const name = entry.member.name || `Unnamed ${entry.kind}`;
         const defaultStatus = invalidDefaults.has(entry.id) ? "Correction needed" : pendingDefaults.has(entry.id) ? "Apply default" : null;
-        const detailToggle = <button type="button" className="ad-contract-details-toggle" aria-label={`${selected ? "Close" : readOnly ? "View" : "Edit"} ${entry.kind} ${name}`} aria-expanded={selected} data-member-kind={entry.kind} data-member-reference-key={entry.member.referenceKey} onClick={() => toggleMember(entry)}>{selected ? "Close" : readOnly ? "View" : "Edit"} {entry.kind}</button>;
+        const detailToggle = <button type="button" className="ad-contract-details-toggle" aria-label={entry.kind === "input" ? `${selected ? "Close" : readOnly ? "View" : "Edit"} input ${name}` : `${selected ? "Hide" : "Show"} ${entry.kind} details for ${name}`} aria-expanded={selected} data-member-kind={entry.kind} data-member-reference-key={entry.member.referenceKey} onClick={() => toggleMember(entry)}>{entry.kind === "input" ? `${selected ? "Close" : readOnly ? "View" : "Edit"} input` : selected ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}</button>;
         const onRemove = () => requestRemoval(entry.kind, entry.member);
         const row = entry.kind === "input" ? <tr key={`${entry.id}-row`} data-contract-row-kind="input" data-contract-kind="input" data-contract-index={entry.index} data-contract-reference-key={entry.member.referenceKey}>
           <td data-label="Name"><div className="ad-contract-name-cell"><strong>{name}</strong>{detailToggle}</div></td>
