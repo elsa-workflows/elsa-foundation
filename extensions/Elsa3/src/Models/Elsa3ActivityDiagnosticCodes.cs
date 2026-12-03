@@ -21,7 +21,7 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>Info: the null and undefined policies the converted workflow records (DefaultOnNull, UndefinedAsNull) or that it keeps Elsa 4's native rules.</summary>
     public const string NullPolicies = "ELS3-NULL-POLICIES";
 
-    /// <summary>An optional workflow input whose type has no supported implicit default: refused.</summary>
+    /// <summary>An optional workflow input whose type has no supported implicit default and no nullable form: refused.</summary>
     public const string InputDefaultRequired = "ELS3-INPUT-DEFAULT-REQUIRED";
 
     /// <summary>The node's type is not in the built-in map, not claimed by a replaced-type alias and not a catalog key.</summary>

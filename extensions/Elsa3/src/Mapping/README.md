@@ -51,7 +51,9 @@ Nothing throws for input or catalog content. Every cause is a diagnostic:
 - `ELS3-JS-HOST-FUNCTION-MISSING` (an error) is a script's call or value reference of a global that a registered host
   function could provide but none does (spec 1237 FR-016a);
 - `ELS3-NULL-POLICIES` (an info) records the null and undefined policies of the converted workflow, and
-  `ELS3-INPUT-DEFAULT-REQUIRED` (an error) is an optional input whose type has no supported implicit default.
+  `ELS3-INPUT-DEFAULT-REQUIRED` (an error) is an optional input whose type has no supported implicit default and no
+  nullable form. A date/time, TimeSpan or Guid input converts as its nullable form (`DateTime?`) instead, as Elsa 3
+  held null in an input that was not supplied (#6466).
 
 The codes are constants in `Elsa3.Models.Elsa3ActivityDiagnosticCodes` and `Elsa3ImportDiagnosticCodes`; no code is
 emitted as an inline literal.

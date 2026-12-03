@@ -20,9 +20,15 @@ for a nullable target, or a supported Boolean/numeric/enum target when default-o
 targets are refused with `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`.
 
 Variables of date/time, TimeSpan or Guid types without a starting value report
-`ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE`; optional workflow inputs without a supported default report
-`ELS3-INPUT-DEFAULT-REQUIRED`. Declare a starting default or type the member String / Any before converting. Elsa 3
-3.6.3 has no required/default metadata on workflow inputs, so its inputs convert as optional.
+`ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE`. Declare a starting default or type the variable String / Any before
+converting.
+
+Elsa 3 3.6.3 has no required/default metadata on workflow inputs, so its inputs convert as optional, and an input that
+is not supplied held null there. A workflow input of a date/time, TimeSpan or Guid type therefore converts as the
+nullable form of its type (`DateTime` becomes `DateTime?`): left out it is null, as in Elsa 3, and supplied it is the
+same typed value. A Boolean, numeric or enum input keeps its type and starts at `false` or zero. Only an input whose
+type has neither a nullable form nor a supported default reports `ELS3-INPUT-DEFAULT-REQUIRED`; type it String / Any
+before converting.
 
 A variable of a custom type Elsa 4 does not register converts as Any and reports the info
 `ELS3-VARIABLE-TYPE-UNREGISTERED`; to keep the type, register it in an Elsa 4 feature and convert again. Every Elsa 3

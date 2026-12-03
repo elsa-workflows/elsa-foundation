@@ -12,6 +12,7 @@ using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa3.Mapping.ActivityMap;
 using Elsa3.Mapping.ActivityMap.Rewrites;
+using Elsa3.Mapping.Mappings;
 using Elsa3.Mapping.Resolution;
 using Elsa3.Mapping.Services;
 using Elsa3.Models;
@@ -84,8 +85,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
     }
 
     /// <summary>
-    /// A workflow variable's starting value converts by Elsa 3's rule or is refused here, before mapping, so a converted
-    /// definition never carries a starting value that fails at publish (spec 264 D-4).
+    /// An optional workflow input whose converted type neither accepts null nor has a supported implicit default is
+    /// refused here, before mapping, so a converted definition never carries an input that fails at publish (VF-ACT-003).
     /// </summary>
     private void CheckWorkflowInputs(Elsa3ConversionPlan plan)
     {
@@ -93,12 +94,15 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var index = 0;
         foreach (var input in plan.Definition.Inputs ?? [])
         {
-            var type = ResolveType(input.Type);
+            // The type the input converts to: a date/time, duration or Guid as its nullable companion, which needs no default.
+            var type = TypeReferenceFactory.FromClrType(
+                Elsa3ArgumentDefinitionToInputOutput.WidenOptionalInput(LegacyClrTypeResolver.Resolve(wellKnownTypeRegistry, input.Type), wellKnownTypeRegistry, typeDescriptors),
+                wellKnownTypeRegistry.GetAliasOrDefault);
             if (type.CollectionKind == CollectionKind.Single && !NullPolicyDefaults.AcceptsNull(type, wellKnownTypeRegistry, typeDescriptors) &&
                 wellKnownTypeRegistry.TryGetTypeOrDefault(type.Alias, out var clrType) && !NullPolicyDefaults.TryGetTypeDefault(clrType, out _))
                 plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
                     Elsa3ActivityDiagnosticCodes.InputDefaultRequired, $"Optional input '{input.Name}' of type '{type.Alias}' has no supported implicit default.",
-                    "Declare a default or type the member String / Any before converting.", $"$.inputs[{index}]"));
+                    "Type the input String / Any before converting.", $"$.inputs[{index}]"));
             index++;
         }
     }
