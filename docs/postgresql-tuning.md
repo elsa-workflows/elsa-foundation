@@ -16,11 +16,11 @@ The kernel then shares the Runtime store's connection. With a shared connection,
 - **Atomic admission.** A published start writes its birth in the same transaction that checks its publication and the executable's protection.
 - **The atomic first turn.** An eligible published workflow runs its first turn on a local owner and commits it in that same transaction. The code decides which workflows are eligible (effect-free first bursts); there is no setting for it.
 
-At startup the host logs one line that names the path it chose. On an empty database, the kernel installs its store before the other modules create their tables. A deployment that migrates the modules out of process (the persistence tool, or the `Validate` migration policy) must start the host once, or install the kernel store, before it migrates: the kernel installs only into an empty database or its own store.
+At startup the host logs one line that names the path it chose. In a database it shares with the Runtime store, the kernel installs its store beside the tables other modules and host-owned migrations created, in any order. It refuses only a database that already holds one of its own tables without its store marker.
 
 ## A separate kernel database
 
-Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different database and the kernel uses it. The reference compose stack in `docker/compose` still uses a separate `elsa_actors` database this way. Published starts then take the two-step path: the start checks its publication and protection in the Runtime database, then commits its birth in the kernel database. Workflows run the same way, with more statements per start and without the atomic first turn. Startup does not refuse this setup.
+Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different database and the kernel uses it. The reference compose stack in `docker/compose` still uses a separate `elsa_actors` database this way. Published starts then take the two-step path: the start checks its publication and protection in the Runtime database, then commits its birth in the kernel database. Workflows run the same way, with more statements per start and without the atomic first turn. Startup does not refuse this setup. A dedicated kernel database must be empty or hold the kernel's own store.
 
 ## Defaults
 

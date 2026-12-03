@@ -62,6 +62,26 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     [SkippableFact]
+    public async Task PostgreSql_a_shared_database_with_a_kernel_table_but_no_store_marker_is_refused()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var database = await SharedPostgresDatabase.CreateAsync("defaults_stale", deadline.Token);
+        await using (var foreign = new Npgsql.NpgsqlConnection(database.ConnectionString))
+        {
+            await foreign.OpenAsync(deadline.Token);
+            // A kernel table its install creates by DDL of its own, left without the store marker.
+            await using var create = new Npgsql.NpgsqlCommand("""CREATE TABLE "FoundationRootBirths" ("Id" text PRIMARY KEY)""", foreign);
+            await create.ExecuteNonQueryAsync(deadline.Token);
+        }
+        await using var app = await BuildAtomicHostAsync(null, database.ConnectionString, null, deadline.Token,
+            firstTurn: null, owners: null, atomicAdmission: null);
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            app.Services.GetRequiredService<KernelShellRuntime>().InstallSharedStoreFirstAsync(deadline.Token));
+        Assert.Contains("FoundationRootBirths", refused.Message, StringComparison.Ordinal);
+    }
+
+    [SkippableFact]
     public async Task PostgreSql_explicit_settings_override_the_defaults_on_one_connection_string()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);

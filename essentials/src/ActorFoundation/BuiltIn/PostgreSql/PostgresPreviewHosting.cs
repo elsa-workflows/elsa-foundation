@@ -258,14 +258,17 @@ public static partial class PostgresPreviewHosting
 
     // The objects in the database's own schemas, described, apart from PostgreSQL extensions and what they own: none means
     // the database is empty, so nothing is refused.
-    // The store's own tables (from its model) that already exist in the search path.
+    // The store's own tables that already exist in its schema: those of its model, and every "Foundation…" relation its
+    // install creates by DDL of its own (FoundationRootBirths, FoundationActorList, …). No other module uses that prefix.
     private static async Task<List<string>> OwnTablesAsync(KernelDb database, CancellationToken cancellationToken)
     {
-        var own = new List<string>();
-        foreach (var table in database.Model.GetEntityTypes().Select(entity => entity.GetTableName()).OfType<string>().Distinct(StringComparer.Ordinal))
-            if (await database.Database.SqlQuery<bool>($"""SELECT to_regclass({'"' + table + '"'}) IS NOT NULL AS "Value" """).SingleAsync(cancellationToken))
-                own.Add(table);
-        return own;
+        var model = database.Model.GetEntityTypes().Select(entity => entity.GetTableName()).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        return await database.Database.SqlQuery<string>($"""
+            SELECT c.relname AS "Value" FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = pg_catalog.current_schema() AND c.relkind IN ('r', 'p', 'v', 'm')
+                AND (c.relname = ANY({model}) OR c.relname LIKE 'Foundation%')
+            ORDER BY 1
+            """).ToListAsync(cancellationToken);
     }
 
     private static Task<List<string>> ObjectsAsync(KernelDb database, CancellationToken cancellationToken) =>
