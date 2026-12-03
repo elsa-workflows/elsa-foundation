@@ -29,7 +29,7 @@ export async function activityDefinitionTitleJourney(page: Page, info: TestInfo,
     return { x: box.x, y: box.y, width: box.width, height: box.height, padding: style.padding, margin: style.margin,
       buttons: Array.from(element.querySelectorAll("button"), button => {
         const bounds = button.getBoundingClientRect();
-        return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+        return { x: bounds.x - box.x + element.scrollLeft, y: bounds.y, width: bounds.width, height: bounds.height };
       }) };
   });
   const designerGeometry = await geometry();
@@ -40,6 +40,11 @@ export async function activityDefinitionTitleJourney(page: Page, info: TestInfo,
     const target = views.locator(`[data-tab-id="${id}"]`);
     await target.click();
     await expect(target).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => target.evaluate(button => {
+      const viewport = button.closest('[role="tablist"]')!.getBoundingClientRect();
+      const bounds = button.getBoundingClientRect();
+      return bounds.left >= viewport.left - 1 && bounds.right <= viewport.right + 1;
+    })).toBe(true);
     await expect(graph).toHaveAttribute("data-interface-journey", "mounted");
     if (id === "designer") {
       expect(await geometry()).toEqual(designerGeometry);
