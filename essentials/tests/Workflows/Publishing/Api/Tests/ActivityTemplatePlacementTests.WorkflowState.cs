@@ -104,6 +104,99 @@ public sealed partial class ActivityTemplatePlacementTests
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>()));
     }
 
+    // Spec 1234 FR-011 as amended (#6468): a closed graph's leaf body that may reach workflow state only indirectly is
+    // placed, and pinned as such for the run-time check.
+    [Theory]
+    [InlineData("var payload = {}; var key = 'a'; payload[key] = 1; return payload;")]
+    [InlineData("var payload = { a: 1 }; var key = 'a'; return payload[key];")]
+    [InlineData("var payload = { a: 1 }; var key = 'a'; delete payload[key]; return payload;")]
+    [InlineData("var payload = {}; return payload.constructor === Array;")]
+    [InlineData("var payload = {}; return payload['constructor'].name;")]
+    [InlineData("var make = Object; return make.keys({ a: 1 });")]
+    [InlineData("var box = new Array(Object); return box[0].keys({ a: 1 });")]
+    [InlineData("var payload = { a: 1 }; return payload[`a`];")]
+    [InlineData("var payload = { a: 1 }; return Object.keys(payload).map(function (key) { return payload[key]; });")]
+    [InlineData("var Reflect = {}; var key = 'a'; return Reflect[key];")]
+    [InlineData("var payload = { a: 1 }; var key = 'a'; const { [key]: value } = payload; return value;")]
+    [InlineData("const { constructor: make } = {}; return make === Array;")]
+    public async Task Closed_graph_places_a_script_body_whose_state_access_is_only_indirect(string script)
+    {
+        var (placer, request) = await ClosedGraphWithScript(script);
+
+        var placed = await placer.PlaceAsync(request);
+
+        var body = placed.Root.DescendantsAndSelf().Single(node => node.Metadata.ContainsKey("workflowStateEffects"));
+        Assert.Equal("true", body.Metadata["accessesWorkflowState"]);
+        Assert.Contains("\"conservative\":true", body.Metadata["workflowStateEffects"], StringComparison.Ordinal);
+        Assert.Contains("\"indirectOnly\":true", body.Metadata["workflowStateEffects"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Closed_graph_places_a_read_only_script_body_without_the_indirect_pin()
+    {
+        var (placer, request) = await ClosedGraphWithScript("return 1;");
+
+        var placed = await placer.PlaceAsync(request);
+
+        var body = placed.Root.DescendantsAndSelf().Single(node => node.Metadata.ContainsKey("workflowStateEffects"));
+        Assert.Equal("false", body.Metadata["accessesWorkflowState"]);
+        Assert.DoesNotContain("indirectOnly", body.Metadata["workflowStateEffects"], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("return eval('1');")]
+    [InlineData("return Function('return 1')();")]
+    [InlineData("return new Function('return 1')();")]
+    [InlineData("return globalThis.total;")]
+    [InlineData("return this;")]
+    [InlineData("return Reflect.ownKeys({});")]
+    [InlineData("var reflect = Reflect; return 1;")]
+    [InlineData("return Object.getOwnPropertyDescriptor({}, 'a');")]
+    [InlineData("return Object['getOwnPropertyDescriptors']({});")]
+    [InlineData("const { getOwnPropertyDescriptor: read } = Object; return read({}, 'a');")]
+    [InlineData("var getOwnPropertyDescriptors; ({ getOwnPropertyDescriptors } = Object); return 1;")]
+    [InlineData("const { ['getOwnPropertyDescriptor']: read } = Object; return read({}, 'a');")]
+    [InlineData("const { [`getOwnPropertyDescriptors`]: read } = Object; return read({});")]
+    [InlineData("return Object[`getOwnPropertyDescriptor`]({}, 'a');")]
+    [InlineData("var key = 'a'; var box = new Array(Reflect); var payload = {}; payload[key] = 1; return box[0].ownKeys(payload);")]
+    [InlineData("const { constructor: make } = {}; const { getOwnPropertyDescriptor: read } = make; return read({}, 'a');")]
+    [InlineData("return ({ Reflect }).Reflect;")]
+    [InlineData("return Object?.getOwnPropertyDescriptor({}, 'a');")]
+    [InlineData("return Reflect?.ownKeys({});")]
+    // A `with` block resolves a bare name on its object, so the name of a descriptor reader would go unseen.
+    [InlineData("with (Object) { return getOwnPropertyDescriptor({ a: 1 }, 'a').value; }")]
+    [InlineData("return workflowState.getCorrelationId();")]
+    [InlineData("var state = workflowState; return 1;")]
+    [InlineData("var key = 'getCorrelationId'; return workflowState[key]();")]
+    // One direct form beside an indirect one keeps the refusal.
+    [InlineData("var payload = {}; var key = 'a'; payload[key] = eval('1'); return payload;")]
+    [InlineData("var payload = {}; var key = 'a'; payload[key] = workflowState.getOutput('a'); return payload;")]
+    public async Task Closed_graph_refuses_a_script_body_that_names_the_capability_or_runs_text_as_code(string script)
+    {
+        var (placer, request) = await ClosedGraphWithScript(script);
+        await RefusesState(placer, request);
+    }
+
+    [Fact]
+    public async Task Closed_graph_refuses_a_native_state_declaration_beside_an_indirect_script()
+    {
+        var node = await new WorkflowExecutableCompilerTests().NativeStateScriptNodeAsync();
+        var (placer, request) = ClosedScopeGraph("closed", includeGraphContract: true, computeRoot: node,
+            computeInputs: ScriptInput("var payload = {}; var key = 'a'; payload[key] = 1; return payload;"),
+            readResolver: WorkflowExecutableCompilerTests.StateReadResolver(), registry: WorkflowExecutableCompilerTests.StateScriptTypes());
+        await RefusesState(placer, request);
+    }
+
+    private static async Task<(ActivityTemplatePlacer Placer, ActivityTemplatePlacementRequest Request)> ClosedGraphWithScript(string script)
+    {
+        var node = await new WorkflowExecutableCompilerTests().EngineStateScriptNodeAsync();
+        return ClosedScopeGraph("closed", includeGraphContract: true, computeRoot: node, computeInputs: ScriptInput(script),
+            readResolver: WorkflowExecutableCompilerTests.StateReadResolver(), registry: WorkflowExecutableCompilerTests.StateScriptTypes());
+    }
+
+    private static string ScriptInput(string script) => System.Text.Json.JsonSerializer.Serialize(
+        new[] { new { referenceKey = "script", value = new { expressionType = "Literal", value = script } } });
+
     private static async Task RefusesState(ActivityTemplatePlacer placer, ActivityTemplatePlacementRequest request, string code = "VF-STATE-002")
     {
         var error = await Assert.ThrowsAsync<ActivityDataSelectionRejectedException>(() => placer.PlaceAsync(request).AsTask());

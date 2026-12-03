@@ -487,6 +487,8 @@ export interface ScriptWorkflowStateEffects {
   writesCorrelationId: boolean;
   writesInstanceName: boolean;
   conservative: boolean;
+  // Present only when true: every possible access is indirect (spec 1234 FR-011 as amended).
+  indirectOnly?: boolean;
 }
 
 export interface ScriptBodyWriteSet {

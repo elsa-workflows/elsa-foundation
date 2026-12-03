@@ -86,6 +86,8 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
         var instanceName = false;
         var invalid = false;
         var referencesCapability = false;
+        // A form that names the capability, a way to run text as code or a descriptor reader, or a with block; every other conservative form is indirect.
+        var direct = false;
         string[] roots = ["workflowState", "eval", "Function", "globalThis", "Object", "Reflect"];
         int DeclaredBindings(Node scope, Node? owner)
         {
@@ -110,20 +112,40 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
             {
                 access = true;
                 referencesCapability = true;
+                direct = true;
                 if (parent is not MemberExpression { Object: Identifier { Name: "workflowState" }, Computed: false })
                     opaque = true;
             }
-            if (node is Identifier { Name: "eval" or "Function" or "globalThis" } global && !IsShadowed(global.Name) && IsReference(global, parent) || node is ThisExpression)
-            { access = true; opaque = true; }
+            if (node is Identifier { Name: "eval" or "Function" or "globalThis" } global && !IsShadowed(global.Name) && IsReference(global, parent) || node is ThisExpression || node is WithStatement)
+            { access = true; opaque = true; direct = true; }
             if (node is MemberExpression dynamicMember &&
                 dynamicMember.Object is not Identifier { Name: "variables" or "args" } &&
                 dynamicMember.Object is not CallExpression { Callee: Identifier { Name: "getVariable" } } &&
                 (IsOpaqueStateMember(dynamicMember.Property, dynamicMember.Computed) || dynamicMember.Object is Identifier { Name: "Reflect" } && !IsShadowed("Reflect")))
-            { access = true; opaque = true; }
+            {
+                access = true;
+                opaque = true;
+                if (!IsIndirectStateMember(dynamicMember.Property, dynamicMember.Computed) || dynamicMember.Object is Identifier { Name: "Reflect" } && !IsShadowed("Reflect"))
+                    direct = true;
+            }
+            // A destructuring key reads a member just as a member access does: `const { constructor: make } = value`.
+            if (node is Property keyed && parent is ObjectPattern && IsOpaqueStateMember(keyed.Key, keyed.Computed))
+            {
+                access = true;
+                opaque = true;
+                if (!IsIndirectStateMember(keyed.Key, keyed.Computed))
+                    direct = true;
+            }
             if (node is Identifier { Name: "Object" or "Reflect" } intrinsic && !IsShadowed(intrinsic.Name) && IsReference(intrinsic, parent) &&
                 !(parent is MemberExpression accessMember && ReferenceEquals(accessMember.Object, intrinsic) ||
-                  parent is CallExpression invocation && ReferenceEquals(invocation.Callee, intrinsic) || parent is NewExpression))
-            { access = true; opaque = true; }
+                  parent is CallExpression invocation && ReferenceEquals(invocation.Callee, intrinsic) ||
+                  parent is NewExpression creation && ReferenceEquals(creation.Callee, intrinsic)))
+            {
+                access = true;
+                opaque = true;
+                if (intrinsic.Name != "Object")
+                    direct = true;
+            }
             if (!IsShadowed("workflowState") && node is MemberExpression { Object: Identifier { Name: "workflowState" } } member)
             {
                 if (member.Computed || member.Property is not Identifier method || parent is not CallExpression call || !ReferenceEquals(call.Callee, member))
@@ -165,7 +187,8 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
         }
         Visit(parsed, null, 0);
         return new ScriptWorkflowStateEffects { AccessesState = access, OutputNames = names.Order(StringComparer.Ordinal).ToArray(),
-            WritesCorrelationId = correlation, WritesInstanceName = instanceName, Conservative = opaque, HasInvalidLiteralCall = invalid, ReferencesCapability = referencesCapability };
+            WritesCorrelationId = correlation, WritesInstanceName = instanceName, Conservative = opaque, HasInvalidLiteralCall = invalid, ReferencesCapability = referencesCapability,
+            IndirectOnly = access && !direct };
     }
 
     // Track lexical ownership of the capability root and conservative globals; local lookalikes are ordinary data.
@@ -225,6 +248,26 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
         Literal { Value: string name } => name is "constructor" or "getOwnPropertyDescriptor" or "getOwnPropertyDescriptors",
         Literal => false,
         _ => computed
+    };
+
+    // Of the opaque members, the ones a closed reusable graph's body may hold (spec 1234 FR-011 as amended): a key
+    // only known at run time, and the constructor member. The descriptor readers stay direct.
+    private static bool IsIndirectStateMember(Node key, bool computed) => key switch
+    {
+        Identifier name when !computed => name.Name == "constructor",
+        Literal { Value: string name } => name == "constructor",
+        Literal => false,
+        // A template without substitutions is a constant key: a descriptor reader spelled that way stays direct.
+        TemplateLiteral when ConstantKey(key) is "getOwnPropertyDescriptor" or "getOwnPropertyDescriptors" => false,
+        _ => computed
+    };
+
+    // The text of a key the source spells out: a string literal, or a template without substitutions.
+    private static string? ConstantKey(Node key) => key switch
+    {
+        Literal { Value: string name } => name,
+        TemplateLiteral { Expressions.Count: 0 } template => template.Quasis[0].Value.Cooked,
+        _ => null
     };
 
     private static bool DeclaresRoot(Node node, bool scriptBody)
