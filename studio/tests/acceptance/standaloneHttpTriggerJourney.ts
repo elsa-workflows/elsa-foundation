@@ -21,7 +21,7 @@ export async function standaloneHttpTriggerJourney(page: Page, info: TestInfo, c
     const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(type)}`);
     const version = catalog.items.find(item => item.definition.activityTypeKey === type)?.definition.headVersionId;
     expect(version).toBeTruthy();
-    const inputs = sync ? { StatusCode: 200, Body: "studio-trigger-proof", ContentType: "text/plain" } : { Text: "studio-trigger-proof" };
+    const inputs = sync ? { StatusCode: 200, Body: "studio-trigger-proof", ContentType: "text/plain" } : { text: "studio-trigger-proof" };
     const definition = await api<{ definition: { id: string }; version: { id: string } }>("/design/workflows/definitions/submit", {
       name: route, state: { rootActivity: { nodeId: "root", activityVersionId: version, inputs: Object.entries(inputs).map(([referenceKey, value]) => ({ referenceKey, value: { expressionType: "Literal", value } })), outputs: [] }, variables: [], inputs: [], outputs: [] }
     });
@@ -47,6 +47,11 @@ export async function standaloneHttpTriggerJourney(page: Page, info: TestInfo, c
     await expect(entry).toContainText(method);
     await expect(entry).toContainText(`https://workflows.example.invalid/hooks/${route}`);
     await capture(page, info, `trigger-${method.toLowerCase()}-overview`);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await entry.getByRole("button", { name: "Copy URL", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`https://workflows.example.invalid/hooks/${route}`);
+    await entry.getByRole("button", { name: "Copy cURL", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(`https://workflows.example.invalid/hooks/${route}`);
     const deliveries = () => api<{ items: unknown[] }>(`/runtime/standalone-trigger-deliveries?triggerId=${resource.id}`);
     expect((await deliveries()).items).toHaveLength(0);
     await tryIt.click();

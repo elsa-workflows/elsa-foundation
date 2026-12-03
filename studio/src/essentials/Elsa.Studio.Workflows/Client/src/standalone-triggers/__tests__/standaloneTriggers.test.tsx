@@ -679,7 +679,7 @@ describe("review regression cases", () => {
     const { container } = mount(<TriggersRoute api={apiStub(context)} view="details" navigate={vi.fn()} />);
 
     await vi.waitFor(() => expect(container.querySelector('[aria-label="Trigger overview"]')).not.toBeNull());
-    expect(container.querySelector('[aria-label="HTTP mode and endpoint"]')).not.toBeNull();
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="HTTP mode and endpoint"]')).not.toBeNull());
     expect(container.textContent).toContain("No live associations");
     // Deliveries tab is lazy-loaded when selected.
     const deliveriesTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.includes("Deliveries"))!;
