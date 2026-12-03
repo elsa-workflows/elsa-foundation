@@ -22,6 +22,26 @@ Paths are relative to `src/modules/Elsa.Workflows.Runtime`.
 - Both activities add `ParentInstanceId` to the child's input (`ExecuteWorkflow.cs:103`, `DispatchWorkflow.cs:123`).
 - The output dictionary the parent resumes with ignores case (`WorkflowExecutionContext` input), so a read with other
   casing also worked.
+- A script's member name on the captured variable (#6465). Elsa 3 evaluates JavaScript with Jint 4.4.2
+  (`Elsa.Expressions.JavaScript`), which leaves Jint's member matching at its default: a .NET member is found ignoring
+  the case of its first letter, with the rest compared exactly (`TypeResolver.MemberNameComparer`). What `V` held, and
+  what each spelling read:
+
+  | Case | `V` held | `getV().Output` | `getV().output` |
+  |---|---|---|---|
+  | The child finished inline (or `WaitForCompletion` was false), read in the same run | the `ExecuteWorkflowResult` object | the child's output dictionary | the same dictionary |
+  | The same, read after the parent itself suspended and resumed | the stored JSON of that object, a `JsonObject` with the key `Output` | the child's output dictionary | `undefined` |
+  | The parent waited for a child that suspended, read in the same run | the bare output dictionary, which ignores case | the child's output named `output` in any casing | the same |
+  | The same, read after the parent suspended and resumed again | the stored JSON of that dictionary | the child's output named exactly `Output` | the child's output named exactly `output` |
+
+  - A variable is kept in memory during a run and loaded from its storage when a run starts
+    (`Middleware/Workflows/PersistentVariablesMiddleware.cs`). The Workflow Instance storage writes it with the
+    default `JsonSerializer`, which keeps the .NET property names, and reads an `Object`-typed variable back as the
+    JSON node itself (`Elsa.Workflows.Core/VariableStorageDrivers/WorkflowInstanceStorageDriver.cs`). A JSON object's
+    keys match case exactly.
+  - So `.output` never read a value that `.Output` did not also read in the first three rows; where they differ, it
+    read `undefined`. Only the last row tells the spellings apart, and there `.Output.X` is already an accepted
+    difference (FR-011).
 
 **Dispatch Workflow** (`Activities/DispatchWorkflow.cs`) is an `Activity<object>`.
 
