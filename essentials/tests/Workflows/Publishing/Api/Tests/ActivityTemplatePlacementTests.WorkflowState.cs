@@ -163,6 +163,8 @@ public sealed partial class ActivityTemplatePlacementTests
     [InlineData("return ({ Reflect }).Reflect;")]
     [InlineData("return Object?.getOwnPropertyDescriptor({}, 'a');")]
     [InlineData("return Reflect?.ownKeys({});")]
+    // A `with` block resolves a bare name on its object, so the name of a descriptor reader would go unseen.
+    [InlineData("with (Object) { return getOwnPropertyDescriptor({ a: 1 }, 'a').value; }")]
     [InlineData("return workflowState.getCorrelationId();")]
     [InlineData("var state = workflowState; return 1;")]
     [InlineData("var key = 'getCorrelationId'; return workflowState[key]();")]

@@ -116,7 +116,7 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
                 if (parent is not MemberExpression { Object: Identifier { Name: "workflowState" }, Computed: false })
                     opaque = true;
             }
-            if (node is Identifier { Name: "eval" or "Function" or "globalThis" } global && !IsShadowed(global.Name) && IsReference(global, parent) || node is ThisExpression)
+            if (node is Identifier { Name: "eval" or "Function" or "globalThis" } global && !IsShadowed(global.Name) && IsReference(global, parent) || node is ThisExpression || node is WithStatement)
             { access = true; opaque = true; direct = true; }
             if (node is MemberExpression dynamicMember &&
                 dynamicMember.Object is not Identifier { Name: "variables" or "args" } &&
