@@ -117,6 +117,17 @@ public sealed class Elsa3ExecuteWorkflowResultTests
     [InlineData("getCredit().CorrelationId", "(null)")]
     [InlineData("getCredit().WorkflowDefinitionVersionId", "(null)")]
     [InlineData("getCredit().WorkflowInstanceId", "args.Credit_ChildWorkflowExecutionId")]
+    // #6465: Elsa 3's script engine found a result member whatever the case of its first letter.
+    [InlineData("getCredit().output.Decision", "variables.Credit.Decision")]
+    [InlineData("getCredit().output", "variables.Credit")]
+    [InlineData("variables.Credit.output.Decision", "variables.Credit.Decision")]
+    [InlineData("getVariable('Credit').output.Decision", "variables.Credit.Decision")]
+    [InlineData("getCredit()['output'].Decision", "variables.Credit.Decision")]
+    [InlineData("getCredit()?.output?.Decision", "variables.Credit?.Decision")]
+    [InlineData("getCredit().status", "(\"Finished\")")]
+    [InlineData("getCredit().correlationId", "(null)")]
+    [InlineData("getCredit().workflowDefinitionVersionId", "(null)")]
+    [InlineData("getCredit().workflowInstanceId", "args.Credit_ChildWorkflowExecutionId")]
     public async Task A_javascript_read_becomes_the_elsa4_value_it_stood_for(string read, string expected)
     {
         var result = await ConvertAsync(Sequence("root", Execute(), Write(read)), Credit);
@@ -129,6 +140,8 @@ public sealed class Elsa3ExecuteWorkflowResultTests
     [Theory]
     [InlineData("getCredit().WorkflowInstanceId", "Credit_ChildWorkflowExecutionId", "ChildWorkflowExecutionId")]
     [InlineData("getCredit().SubStatus", "Credit_Status", "Status")]
+    [InlineData("getCredit().workflowInstanceId", "Credit_ChildWorkflowExecutionId", "ChildWorkflowExecutionId")]
+    [InlineData("getCredit().subStatus", "Credit_Status", "Status")]
     public async Task A_node_output_read_binds_to_the_capturing_node(string read, string parameter, string output)
     {
         var result = await ConvertAsync(Sequence("root", Execute(), Write(read)), Credit);
@@ -295,6 +308,11 @@ public sealed class Elsa3ExecuteWorkflowResultTests
     [Theory]
     [InlineData("getCredit().Decision")]
     [InlineData("getCredit()[name]")]
+    // #6465: only the first letter's case was ignored; the rest of the name had to match.
+    [InlineData("getCredit().OUTPUT.Decision")]
+    [InlineData("getCredit().outPut.Decision")]
+    [InlineData("getCredit().substatus")]
+    [InlineData("getCredit()[''].Decision")]
     public async Task Another_member_is_refused(string read)
     {
         var result = await ConvertAsync(Sequence("root", Execute(), Write($"(() => {{ const name = 'x'; return {read}; }})()")), Credit);
@@ -303,9 +321,21 @@ public sealed class Elsa3ExecuteWorkflowResultTests
                                                           diagnostic.Message.Contains("Execute Workflow result", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Another_member_refusal_names_the_read_and_the_spellings_that_convert()
+    {
+        var result = await ConvertAsync(Sequence("root", Execute(), Write("getCredit().decision")), Credit);
+
+        var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Contains("JavaScript reads 'decision' of variable 'Credit'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("Elsa 3's result had no member 'decision'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("the first letter in either case", diagnostic.Guidance, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("{{ Variables.Credit.SubStatus }}")]
     [InlineData("{{ Variables.Credit }}")]
+    [InlineData("{{ Variables.Credit.output.Decision }}")]
     [InlineData("{{ Output.execute }}")]
     public async Task Another_liquid_read_is_refused(string read)
     {
