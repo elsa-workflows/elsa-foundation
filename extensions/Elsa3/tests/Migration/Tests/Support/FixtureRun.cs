@@ -15,11 +15,12 @@ internal static class FixtureRun
         MigrationCommand command = MigrationCommand.Inventory,
         string? export = null,
         bool allVersions = false,
-        string? output = null)
+        string? output = null,
+        HostWiring? wiring = null)
     {
         output ??= Path.Combine(host.Root, "out");
         var request = new MigrationRequest(command, export ?? ExportFolder, output, allVersions, "0.0.0-test");
-        var result = await Elsa3MigrationRun.RunAsync(request, host.Wiring, CancellationToken.None);
+        var result = await Elsa3MigrationRun.RunAsync(request, wiring ?? host.Wiring, CancellationToken.None);
         return (result, output);
     }
 
