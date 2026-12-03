@@ -84,11 +84,10 @@ variable reads; the Elsa 3 converter option; the stored representation of explic
 **Admission**: "admission" in this spec is #3731's input-contract step in `WorkflowStartDispatcher`. It already
 delivers FR-008 for an omitted required input and the declared-default half of FR-006 for workflow inputs, on every
 native start path. S-2 extends this normalization as follows:
-- an omitted optional input without a declared default materializes as `null` when nullable, otherwise as its type
-  default (FR-006, FR-009);
-- workflow-input nullability is derived from the input's type using the existing pinned contract. Normalization
-  applies the executable's default-on-null policy and reports `runtime.input.null-not-allowed` if a non-nullable
-  null remains (FR-001a, FR-005, FR-008, FR-013);
+- an omitted optional input without a declared default materializes as `null`, whatever its type (FR-006, FR-009);
+- a workflow input accepts `null` whatever its type, and the executable's input contract pins that. Normalization
+  reports `runtime.input.null-not-allowed` only for an input contract that pins a non-nullable member (FR-001a,
+  FR-005, FR-008);
 - a workflow input declared both required and with a default is refused at publication, so admission never meets
   one (FR-034);
 - FR-008's "before the start checkpoint" holds for these new outcomes too: they are decided where #3731 decides, before
@@ -282,8 +281,11 @@ input left unbound, and one workflow input supplied as `null`. After resume the 
 - The default-on-null policy applies to a `null` produced by any source: a literal, a variable, an expression, or a
   request member.
 - A required and nullable input accepts an explicit `null`; requiredness concerns presence, not value.
-- A non-nullable type without a type default (a .NET activity's non-nullable `string` or JSON object; dates, times,
-  `TimeSpan`, `Guid`) gets nothing substituted, under omission or under default-on-null (FR-001b, FR-006, FR-013).
+- A non-nullable .NET activity input whose type has no type default (a non-nullable `string` or JSON object; a
+  date, time, `TimeSpan` or `Guid`) gets nothing substituted, under omission or under default-on-null (FR-001b,
+  FR-006, FR-013).
+- An `Integer` variable that holds `null` and is bound to a .NET activity input declared `int` fails with
+  `VF-ACT-004`, or reads `0` under default-on-null. A declared default on the variable avoids it.
 - An undeclared request member is not an omitted optional member. Today's refusal of unknown keys stays.
 - A workflow edited after conversion keeps its recorded policies until the author changes them.
 - Under undefined-as-null, a `null` that then reaches a non-nullable input still fails unless default-on-null is also
@@ -300,59 +302,54 @@ input left unbound, and one workflow input supplied as `null`. After resume the 
 - **FR-001**: The system MUST accept an explicit `null` for every nullable target: activity inputs, variables, workflow
   outputs and the `value` of the `Set` / `SetOutput` intrinsics, whether it comes from a literal, a variable or an
   expression.
-- **FR-001a**: Whether a member accepts `null` comes from its type, as in .NET (Q8), and the *Allow null* flag is
-  retired everywhere it is authored: workflow inputs, workflow outputs and activity definition contracts. Studio
-  neither shows nor sends it, and the backend derives nullability from the type for these members instead of reading
-  it. For variables, workflow inputs and outputs and authored activity definitions, the type registry's existing
-  *supports null* column decides: `String` and `Any` (every JSON alias) accept `null`; `Boolean`, the number types,
-  `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan` and `Guid` do not. A collection (a list or
-  dictionary of any element type) accepts `null` and has no type default. A .NET
-  activity's input follows its C# declaration (`TimeSpan` versus `TimeSpan?`, `string` versus `string?`).
+- **FR-001a**: An authored member MUST accept `null` whatever its type (Q8, ADR 0045 §2): a variable, a workflow
+  input, a workflow output and a member of an activity definition's contract. `Int32`, `Boolean`, `DateTime` and
+  `Guid` accept `null` as `String` and `Any` do, and so does every contributed type. No *Allow null* flag is
+  authored: Studio neither shows nor sends one, and the backend pins these members as nullable. The type list holds
+  one entry per type, never a second, nullable form. A .NET activity's input follows its C# declaration (`TimeSpan`
+  versus `TimeSpan?`, `string` versus `string?`), so a non-nullable target exists only there.
 - **FR-001b**: Only `Boolean` (`false`), the number types (`0`) and enums (their zero value) have a type default
-  (Q10). Dates, times, `TimeSpan` and `Guid` have none, because their zero value (`0001-01-01`, `00:00:00`, an empty
-  GUID) looks like a real value. For a non-nullable type without a type default, `null` is refused under any policy
-  (`VF-ACT-004`; at admission `runtime.input.null-not-allowed`), and an omitted optional member needs a declared default (`VF-ACT-003`). A value that cannot be
-  parsed into the type (for example the text `"tomorrow"` for a `DateTime`, which arrives as a string) is refused by
-  the normal conversion (ADR 0046).
-- **FR-001c**: A declared variable that was never assigned MUST read its type default when its type has one
-  (`false`, `0`, an enum's zero value), as a .NET field does, and `null` when its type accepts `null` (Q11). A variable
-  whose type has neither (a date, a time, `TimeSpan`, `Guid`) MUST declare a default, or publication refuses it
-  (`VF-ACT-003`). This amends spec 1222 FR-006 for value-type variables.
+  (Q10). A type default serves a non-nullable .NET activity input only: when it is omitted (FR-006) and under
+  default-on-null (FR-013). An authored member never takes one. Dates, times, `TimeSpan` and `Guid` have none,
+  because their zero value (`0001-01-01`, `00:00:00`, an empty GUID) looks like a real value. For a non-nullable
+  .NET activity input of such a type, `null` is refused under any policy (`VF-ACT-004`), and an omitted optional one
+  needs a declared default (`VF-ACT-003`). A value that cannot be parsed into the type (for example the text
+  `"tomorrow"` for a `DateTime`, which arrives as a string) is refused by the normal conversion (ADR 0046).
+- **FR-001c**: A declared variable that was never assigned MUST read `null`, whatever its type (Q11). No variable
+  has to declare a default, and a declared default of `null` is allowed for every type. This is spec 1222 FR-006
+  without an exception for value-type variables.
 - **FR-002**: An intrinsic's `value` input MUST take the nullability of its target variable or output, instead of
   always being non-nullable.
 - **FR-003**: Without the default-on-null policy, `null` for a non-nullable target MUST fail with `VF-ACT-004`: at
   publication for a literal, at run time otherwise.
 - **FR-004**: The Elsa 3 converter MUST emit a typed literal `null` for a null `SetVariable.Value` or
-  `SetOutput.OutputValue` whose target is nullable, and MUST keep refusing when the target is non-nullable and either
-  no default-on-null policy is recorded or the target type has no type default (FR-001b).
+  `SetOutput.OutputValue`, whatever the target's type: the target is a variable or an output, which accepts `null`
+  (FR-001a).
 
 **Omitted members (D-10)**
 - **FR-005**: Requiredness and nullability MUST be separate properties of an activity input and of a workflow input:
-  requiredness is declared, a workflow input's nullability comes from its type (FR-001a). A workflow input's
+  requiredness is declared, and a workflow input accepts `null` whatever its type (FR-001a). A workflow input's
   nullability MUST be pinned in the executable's input contract and its hash.
-- **FR-006**: An omitted member MUST take its declared default; an optional member without one MUST read `null` when
-  nullable, and otherwise its type's default. A workflow input is completed at admission (`ExplicitNull` or the type
-  default); an omitted nullable activity input stays `Absent`, which the activity reads as `null`. A non-nullable type without a type default (FR-001b:
-  dates, times, `TimeSpan`, `Guid`, or a non-nullable `string` on a .NET activity) has none to give: such an optional
-  member needs a declared default, or publication refuses it (`VF-ACT-003`). Today publication pins the CLR zero
-  value for an omitted optional value-type activity input (`0001-01-01` for a `DateTime`); S-2 replaces that with the
-  type default of FR-001b.
+- **FR-006**: An omitted member MUST take its declared default. An optional authored member without one MUST read
+  `null`, whatever its type: an optional workflow input `ExpiresAt` of type `DateTime` that the caller leaves out
+  reads `null`, and so does an optional `RetryCount` of type `Int32`. A workflow input is completed at admission
+  with `ExplicitNull`. An omitted nullable .NET activity input stays `Absent`, which the activity reads as `null`;
+  an omitted non-nullable one takes its type default (FR-001b). A non-nullable .NET activity input without a type
+  default (a date, time, `TimeSpan`, `Guid`, or a non-nullable `string`) has none to give: it needs a declared
+  default, or publication refuses it (`VF-ACT-003`).
 - **FR-007**: An omitted required activity input MUST fail publication (`VF-ACT-003`).
 - **FR-034**: A member declared both required and with a default (an activity input, an authored activity
   definition's input, a workflow input) MUST fail publication with `VF-ACT-014`, naming the member and saying to set
   *Required* off, because a required member always receives a value and its default could never be used (Q9). Built-in
   activity inputs declared that way are fixed at their source: declared optional. Where Studio lets an author set a
   default (the activity definition contract editor), setting a default turns *Required* off.
-- **FR-008**: An omitted required workflow input, and an explicit `null` for a non-nullable workflow input without the
-  default-on-null policy or whose type has no type default, MUST be refused at admission, before the start checkpoint, with a diagnostic naming the
-  member. No step runs and no work item is scheduled. This holds on every native workflow start path (API, triggers,
+- **FR-008**: An omitted required workflow input MUST be refused at admission, before the start checkpoint, with a
+  diagnostic naming the member. An explicit `null` is accepted for every workflow input (FR-001a);
+  `runtime.input.null-not-allowed` remains for an input contract that pins a non-nullable member. No step runs and no work item is scheduled. This holds on every native workflow start path (API, triggers,
   BPMN native workers, test runs, child workflows). #3731 already does this for the omitted required input. The
-  reconciled validator already rejects explicit null for non-nullable inputs. S-2 derives nullability from the type,
-  applies the pinned default-on-null policy, and uses `runtime.input.null-not-allowed` when null is still refused,
-  at the same admission boundary.
+  validator reads the pinned nullability of each input at the same admission boundary.
 - **FR-009**: After admission, every declared workflow input MUST have a value, so a later read never fails because a
-  member was omitted. #3731 fills declared defaults; S-2 adds `null` or the type default for an optional input without
-  one (FR-006).
+  member was omitted. #3731 fills declared defaults; S-2 adds `null` for an optional input without one (FR-006).
 
 **Null and absent representation (ADR 0091 decision 8)**
 - **FR-010**: Declared members MUST keep explicit null and absent distinct by reusing `ValueEnvelope`'s existing
@@ -370,7 +367,9 @@ input left unbound, and one workflow input supplied as `null`. After resume the 
   the policy is visible on the workflow. A literal `null` is substituted at run time, not pinned at publication, so it
   is recorded the same way. A target type without a type default (FR-001b) still fails with `VF-ACT-004` (at
   admission `runtime.input.null-not-allowed`). Requiredness is checked before any default applies (FR-008).
-- **FR-014**: The policy MUST never replace a `null` for a nullable target.
+- **FR-014**: The policy MUST never replace a `null` for a nullable target. Every variable and workflow output is
+  one (FR-001a), so a `null` written by a `Set` / `SetOutput` value, a step write or an output capture is kept under
+  either policy and records no `VF-NULL-001`; the policy acts on a non-nullable .NET activity input.
 
 **`undefined` at the JavaScript boundary (D-11)**
 - **FR-015**: By default, a binding result of `undefined` MUST stay an error with the ADR 0083 guidance, for both
@@ -490,28 +489,28 @@ the coordinator's review. All are accepted. The requirements follow the answers.
   naming the variable; `null` under undefined-as-null (FR-030). The rule judges the assigned value, so
   `variables.discount = order.discount` with no `order.discount` faults the same way. Rejected: writing nothing (the
   assignment silently keeps the old value) and always writing `null` (hides the bug in native workflows).
-- **Q8 — Where does nullability come from?** **Accepted: from the type, as in .NET** (FR-001a), using the type
-  registry's *supports null* column. The *Allow null* flag is retired for workflow inputs, workflow outputs (so
-  `SetOutput` too) and activity definition contracts; a .NET activity follows its C# declaration. Rejected: a per-member flag (Studio
-  stores `false` for it on every new input and output today, so trusting it would refuse `null` even for a `String`
-  output).
+- **Q8 — Where does nullability come from?** **Accepted: an authored member accepts `null` whatever its type**
+  (FR-001a, ADR 0045 §2); a .NET activity input follows its C# declaration. The *Allow null* flag is retired for
+  workflow inputs, workflow outputs (so `SetOutput` too) and activity definition contracts. Rejected: nullability
+  from the type, as in .NET (an author has to know which types are value types, and an optional date has no honest
+  form); a second, nullable form of each type in the type list; a per-member flag (Studio stored `false` for it on
+  every new input and output, so trusting it would refuse `null` even for a `String` output).
 - **Q9 — A member declared both required and with a default.** **Accepted: refuse at publication** (`VF-ACT-014`):
   "a default is set but *Required* is on; set *Required* off". A required member always receives a value, so its
   default could never be used. In Studio, setting a default turns *Required* off. Built-in activity inputs declared
   that way become optional (FR-034). This is the strict form of ADR 0045 §2 (a declared default never satisfies a
   required member): the pair never reaches run time. Rejected: letting the default satisfy the requirement (what the
   code does today, so *required* means nothing).
-- **Q10 — Which types have a type default?** **Accepted: only `Boolean`, numbers and enums** (FR-001b). Dates,
-  times, `TimeSpan` (`Delay.Duration` is one) and `Guid` have none: their zero value looks real (an omitted
-  `dueDate` reading `0001-01-01` makes `dueDate < now` true without a warning). So `null` for them is refused, even
-  under default-on-null, and an omitted optional one needs a declared default. Dates and times arrive as strings and
-  go through the normal parser; a string that does not parse is refused. Rejected: the zero value, which Elsa 3
-  produced.
-- **Q11 — A `Boolean` or number variable that was never assigned.** **Accepted: it starts at its type default**, as a
-  .NET field does (`false`, `0`) (FR-001c). A date, `TimeSpan` or `Guid` variable needs a declared default, refused at
-  publication otherwise. A `String` or `Any` variable still reads `null` until assigned. This amends spec 1222
-  FR-006 for value-type variables. Rejected: faulting the step on reading an unassigned value-type variable (the
-  error would appear only at run time, possibly on a rarely taken path).
+- **Q10 — Which types have a type default?** **Accepted: only `Boolean`, numbers and enums** (FR-001b), and only
+  for a non-nullable .NET activity input. Dates, times, `TimeSpan` (`Delay.Duration` is one) and `Guid` have none:
+  their zero value looks real (an omitted `dueDate` reading `0001-01-01` makes `dueDate < now` true without a
+  warning). So `null` for such an input is refused, even under default-on-null, and an omitted optional one needs a
+  declared default. Dates and times arrive as strings and go through the normal parser; a string that does not parse
+  is refused. Rejected: the zero value, which Elsa 3 produced.
+- **Q11 — A `Boolean` or number variable that was never assigned.** **Accepted: it reads `null`**, as a variable of
+  any other type does (FR-001c), and no variable has to declare a default. An author who wants `0` or `false`
+  declares it. Rejected: starting at the type default, as a .NET field does (it makes the starting value depend on
+  whether the type is a .NET value type, and forces a date, `TimeSpan` or `Guid` variable to declare a default).
 
 ## Success Criteria *(mandatory)*
 

@@ -2013,7 +2013,7 @@ Elsa.Activities.Design.Core.Services.ActivityAccessProfileFingerprint
 Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator
 Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator.ActivityContractAuthoringValidator(Elsa.Activities.Design.Core.Contracts.IActivityContractCapabilityCatalog! catalog) -> void
 Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator.Validate(Elsa.Activities.Design.Core.Models.ActivityContract! contract, Elsa.Activities.Design.Core.Models.ActivityDiagnosticSubject! subject) -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
-Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator.ValidateTypeReference(Elsa.Primitives.Models.TypeReference! type, string! storageDriverKey, Elsa.Activities.Design.Core.Models.ActivityDiagnosticSubject! subject, string! jsonPointer, string! referenceKey, bool hasNullValue = false) -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
+Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator.ValidateTypeReference(Elsa.Primitives.Models.TypeReference! type, string! storageDriverKey, Elsa.Activities.Design.Core.Models.ActivityDiagnosticSubject! subject, string! jsonPointer, string! referenceKey) -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
 Elsa.Activities.Design.Core.Services.ActivityDiagnosticOrderer
 Elsa.Activities.Design.Core.Services.ActivityDraftValidator
 Elsa.Activities.Design.Core.Services.ActivityDraftValidator.ActivityDraftValidator(Elsa.Activities.Design.Core.Contracts.IActivityProviderRegistry! providers, Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator! contractAuthoringValidator, System.TimeProvider! timeProvider) -> void
@@ -2629,4 +2629,3 @@ Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet
 const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.Kind = "elsa.workflow-state" -> string!
 const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.SchemaVersion = "1" -> string!
 static Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.AccessesWorkflowState(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>? facets) -> bool
-Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator.AllowsNull(Elsa.Primitives.Models.TypeReference! type) -> bool

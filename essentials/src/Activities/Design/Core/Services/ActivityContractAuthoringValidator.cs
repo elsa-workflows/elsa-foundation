@@ -3,14 +3,12 @@ using Elsa.Activities.Design.Core.Models;
 
 namespace Elsa.Activities.Design.Core.Services;
 
-/// <summary>Admits mutable public contracts only through the activated capability catalog.</summary>
+/// <summary>
+/// Admits mutable public contracts only through the activated capability catalog. An authored contract member accepts
+/// null whatever its type (ADR 0045 §2), so nullability is not a capability this validator checks.
+/// </summary>
 public sealed class ActivityContractAuthoringValidator(IActivityContractCapabilityCatalog catalog)
 {
-    /// <summary>Authored nullability follows the activated type capability, including collection types.</summary>
-    public bool AllowsNull(Elsa.Primitives.Models.TypeReference type) =>
-        type.CollectionKind != Elsa.Primitives.Models.CollectionKind.Single ||
-        catalog.Types.FirstOrDefault(capability => capability.Alias == type.Alias)?.SupportsNull == true;
-
     public IReadOnlyList<ActivityDiagnostic> Validate(
         ActivityContract contract,
         ActivityDiagnosticSubject subject)
@@ -20,23 +18,16 @@ public sealed class ActivityContractAuthoringValidator(IActivityContractCapabili
         for (var index = 0; index < contract.Inputs.Count; index++)
         {
             var input = contract.Inputs[index];
-            ValidateMember(input.ReferenceKey, input.Type, AllowsNull(input.Type), input.StorageDriverKey, $"/contract/inputs/{index}", subject, capabilities, diagnostics);
+            ValidateMember(input.ReferenceKey, input.Type, input.StorageDriverKey, $"/contract/inputs/{index}", subject, capabilities, diagnostics);
             if (input.IsRequired && input.Default is not null)
                 diagnostics.Add(Diagnostic("VF-ACT-014", "A member with a default is optional.", subject,
                     $"/contract/inputs/{index}/isRequired", input.ReferenceKey));
-            if (input.Default?.Value.ValueKind == System.Text.Json.JsonValueKind.Null && !AllowsNull(input.Type))
-                diagnostics.Add(Diagnostic(
-                    "activity.contract.null-default-not-allowed",
-                    "A null default requires the contract member to allow null.",
-                    subject,
-                    $"/contract/inputs/{index}/default/value",
-                    input.ReferenceKey));
         }
 
         for (var index = 0; index < contract.Outputs.Count; index++)
         {
             var output = contract.Outputs[index];
-            ValidateMember(output.ReferenceKey, output.Type, AllowsNull(output.Type), output.StorageDriverKey, $"/contract/outputs/{index}", subject, capabilities, diagnostics);
+            ValidateMember(output.ReferenceKey, output.Type, output.StorageDriverKey, $"/contract/outputs/{index}", subject, capabilities, diagnostics);
         }
 
         return ActivityDiagnosticOrderer.Order(diagnostics);
@@ -47,26 +38,17 @@ public sealed class ActivityContractAuthoringValidator(IActivityContractCapabili
         string storageDriverKey,
         ActivityDiagnosticSubject subject,
         string jsonPointer,
-        string referenceKey,
-        bool hasNullValue = false)
+        string referenceKey)
     {
         var capabilities = catalog.Types.ToDictionary(x => x.Alias, StringComparer.Ordinal);
         var diagnostics = new List<ActivityDiagnostic>();
-        ValidateMember(referenceKey, type, false, storageDriverKey, jsonPointer, subject, capabilities, diagnostics);
-        if (hasNullValue && capabilities.GetValueOrDefault(type.Alias) is { SupportsNull: false })
-            diagnostics.Add(Diagnostic(
-                "activity.contract.null-default-unsupported",
-                "The selected type does not support a null value.",
-                subject,
-                $"{jsonPointer}/initialValue/value",
-                referenceKey));
+        ValidateMember(referenceKey, type, storageDriverKey, jsonPointer, subject, capabilities, diagnostics);
         return ActivityDiagnosticOrderer.Order(diagnostics);
     }
 
     private static void ValidateMember(
         string referenceKey,
         Elsa.Primitives.Models.TypeReference type,
-        bool isNullable,
         string storageDriverKey,
         string pointer,
         ActivityDiagnosticSubject subject,
@@ -90,13 +72,6 @@ public sealed class ActivityContractAuthoringValidator(IActivityContractCapabili
                 "The selected collection kind is not supported for this type.",
                 subject,
                 $"{pointer}/type/collectionKind",
-                referenceKey));
-        if (isNullable && type.CollectionKind == Elsa.Primitives.Models.CollectionKind.Single && !capability.SupportsNull)
-            diagnostics.Add(Diagnostic(
-                "activity.contract.nullability-unavailable",
-                "The selected type does not support nullable contract members.",
-                subject,
-                $"{pointer}/isNullable",
                 referenceKey));
         if (!capability.SupportsDurability || !capability.CompatibleStorageDriverKeys.Contains(storageDriverKey))
             diagnostics.Add(Diagnostic(

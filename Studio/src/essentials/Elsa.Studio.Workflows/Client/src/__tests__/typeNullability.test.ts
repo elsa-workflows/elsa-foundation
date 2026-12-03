@@ -4,19 +4,17 @@ import { parseActivityTestRunInputs } from "../activityDefinitionTestRuns";
 import { canonicalizeAuthoredContract } from "../activityContractAuthoring";
 import type { ActivityInputContract } from "../activityDefinitionTypes";
 
-describe("type-derived nullability", () => {
+describe("authored nullability", () => {
   it.each([
-    ["String", "Single", true], ["Elsa.Any", "Single", true], ["Int32", "Single", false],
-    ["Boolean", "Single", false], ["DateTime", "Single", false], ["Guid", "Single", false],
-    ["Int32", "Array", true], ["System.Text.Json.JsonElement", "Single", true],
-    ["System.Text.Json.Nodes.JsonNode", "Single", true]
-  ])("derives %s %s without an authored flag", (alias, collectionKind, expected) => {
-    expect(typeAllowsNull({ alias: alias as string, collectionKind: collectionKind as string })).toBe(expected);
+    ["String", "Single"], ["Elsa.Any", "Single"], ["Int32", "Single"], ["Boolean", "Single"], ["DateTime", "Single"],
+    ["Guid", "Single"], ["Int32", "Array"], ["System.Text.Json.JsonElement", "Single"], ["Acme.Order", "Single"]
+  ])("accepts null for an authored %s %s member", (alias, collectionKind) => {
+    expect(typeAllowsNull({ alias: alias as string, collectionKind: collectionKind as string })).toBe(true);
   });
 
-  it("uses activated contributed types and preserves pinned CLR annotations", () => {
-    const types = [{ alias: "ConnectionReference", supportsNull: true }, { alias: "String", supportsNull: true }];
-    expect(typeAllowsNull({ alias: "ConnectionReference", collectionKind: "Single" }, types)).toBe(true);
+  it("ignores the type catalog and preserves pinned CLR annotations", () => {
+    const types = [{ alias: "Int32", supportsNull: false }];
+    expect(typeAllowsNull({ alias: "Int32", collectionKind: "Single" }, types)).toBe(true);
     expect(typeAllowsNull({ alias: "String", collectionKind: "Single", supportsNull: false }, types)).toBe(false);
   });
 

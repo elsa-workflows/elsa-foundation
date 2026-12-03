@@ -22,7 +22,7 @@ public sealed class RuntimeOutputCaptureNullPolicyTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public async Task Captures_apply_the_pinned_policies_before_either_durable_write(
+    public async Task Captures_keep_null_for_every_target_type_and_refuse_only_a_missing_result(
         string target, bool encrypted, bool noValue, bool policy, string alias)
     {
         var graph = target == "graph";
@@ -69,37 +69,25 @@ public sealed class RuntimeOutputCaptureNullPolicyTests
         async Task<RuntimeOutputCaptureProjection> Project() => await projector.ProjectAsync("workflow", "invocation", node,
             (IActivityCompletionTransition)transition, completion, DateTimeOffset.UnixEpoch, closedScopeBoundary: graph ? boundary : null);
 
-        if (!policy && (noValue || alias == "Int32"))
+        // A missing result is still refused unless undefined-as-null is selected (VF-UNDEF-001).
+        if (!policy && noValue)
         {
             var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(Project);
-            Assert.Contains(noValue ? "VF-UNDEF-001" : "VF-ACT-004", exception.Message);
+            Assert.Contains("VF-UNDEF-001", exception.Message);
             var safe = Assert.IsAssignableFrom<Elsa.Expressions.Core.Contracts.IValueFreeExpressionFailure>(exception).ValueFreeMessage;
             using var masking = new ActivityFaultMasking(new DefaultRuntimeSecretMask(), "invocation");
             masking.ProtectWorkflowStateReads(() => true);
             Assert.Equal(safe, masking.Mask(exception).Message);
-            Assert.Contains(noValue ? "return a value, remove the result binding" : "Assign a non-null value", safe);
+            Assert.Contains("return a value, remove the result binding", safe);
             return;
         }
-        if (encrypted && alias == "Int32")
-        {
-            if (frame) Assert.NotNull(Assert.Single((await Project()).WorkflowVariableWrites).Value.Withheld);
-            else await Assert.ThrowsAnyAsync<InvalidOperationException>(Project);
-            Assert.Equal("VF-NULL-001", Assert.Single(warnings.Warnings).Code);
-            return;
-        }
+        // A capture target is a variable or an output, which accepts null whatever its type (ADR 0045 section 2): the null is
+        // kept under either policy, with no VF-ACT-004 refusal and no VF-NULL-001 substitution.
         var projection = await Project();
         var value = frame ? Assert.Single(projection.WorkflowVariableWrites).Value.InlineValue!.Value
             : Assert.Single(projection.DurableValues).State!.InlineValue!.Value;
-        if (alias == "Int32")
-        {
-            Assert.Equal(0, value.GetInt32());
-            Assert.Equal("VF-NULL-001", Assert.Single(warnings.Warnings).Code);
-        }
-        else
-        {
-            Assert.Equal(JsonValueKind.Null, value.ValueKind);
-            Assert.Empty(warnings.Warnings);
-        }
+        Assert.Equal(JsonValueKind.Null, value.ValueKind);
+        Assert.Empty(warnings.Warnings);
     }
 
     private sealed record ScriptResult([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Value);

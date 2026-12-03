@@ -521,7 +521,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         CancellationToken cancellationToken)
     {
         var state = converted.State;
-        var nullable = state.Outputs.Where(output => NullPolicyDefaults.AcceptsNull(output.Type, _types, _typeDescriptors)).ToArray();
+        // Every output accepts null whatever its type (ADR 0045 §2).
+        var nullable = state.Outputs.ToArray();
         if (nullable.Length == 0 || state.RootActivity is not { Structure.Kind: { } kind } root || !DoneCompletingStructureKinds.Contains(kind))
             return converted;
 

@@ -27,18 +27,8 @@ internal sealed class ActivityDataSelectionAnalyzer(
     IEnumerable<IActivitySerializedShapeSource> shapeSources,
     IInlineEventPublisher events,
     IOptions<WorkflowDesignValidatorOptions> options,
-    IActivityBindingConversionPreviewer? conversionPreviewer = null, IVariableTypeDescriptorCatalog? typeDescriptors = null, IWellKnownTypeRegistry? types = null) : IActivityDataSelectionAnalyzer
+    IActivityBindingConversionPreviewer? conversionPreviewer = null) : IActivityDataSelectionAnalyzer
 {
-    private bool AuthoredAllowsNull(TypeReference type)
-    {
-        if (type.CollectionKind != CollectionKind.Single) return true;
-        var canonicalAlias = types?.TryGetTypeOrDefault(type.Alias, out var clrType) == true ? types.GetAliasOrDefault(clrType) : type.Alias;
-        return typeDescriptors?.GetDescriptors().FirstOrDefault(descriptor => StringComparer.OrdinalIgnoreCase.Equals(descriptor.Alias, type.Alias) ||
-                StringComparer.OrdinalIgnoreCase.Equals(descriptor.Alias, canonicalAlias))?.SupportsNull
-            ?? (TypeAliasConvention.IsAny(type.Alias) || type.Alias is "String" or "System.String" or
-                "JsonElement" or "System.Text.Json.JsonElement" or "JsonNode" or "System.Text.Json.Nodes.JsonNode");
-    }
-
     public async ValueTask<ActivityDataSelectionAnalysis> AnalyzeAsync(
         ActivityDataSelectionDocument document,
         ActivityDataSelectionTarget? target = null,
@@ -272,7 +262,7 @@ internal sealed class ActivityDataSelectionAnalyzer(
                 type = context.Document.Outputs.FirstOrDefault(output => StringComparer.Ordinal.Equals(output.Name, name))?.Type ?? type;
             }
             definition = new("value", "Value", type, StorageDriverType: null, DisplayName: "Value", Category: null,
-                IsNullable: AuthoredAllowsNull(type), IsRequired: true);
+                IsNullable: true, IsRequired: true);
         }
         if (definition is null) return null;
         var constraints = new List<ActivityDataInputConstraint>();
@@ -338,7 +328,7 @@ internal sealed class ActivityDataSelectionAnalyzer(
                     : ArgumentValue.FromClr(new VariableReference(input.ReferenceKey), "Input")
                 : RequestRead(context.WorkflowBoundary ? input.Name : input.ReferenceKey, binding, memberOfInput);
             return new($"input:{input.ReferenceKey}", input.DisplayName, null, value,
-                ActivityChildResultAvailability.Definite, input.Type, null, null, context.WorkflowBoundary ? AuthoredAllowsNull(input.Type) : input.IsNullable, input.IsSensitive, input.IsCredential,
+                ActivityChildResultAvailability.Definite, input.Type, null, null, context.WorkflowBoundary || input.IsNullable, input.IsSensitive, input.IsCredential,
                 binding.Path is null ? null : "LegacyRequestPath")
             { ParameterSource = context.WorkflowBoundary ? new WorkflowRequestExpressionParameterBinding(input.Name, binding.Path) : null };
         }

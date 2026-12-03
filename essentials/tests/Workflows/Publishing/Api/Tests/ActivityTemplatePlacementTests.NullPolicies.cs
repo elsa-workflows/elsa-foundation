@@ -44,7 +44,7 @@ public sealed partial class ActivityTemplatePlacementTests
     }
 
     [Fact]
-    public void Neutral_templates_retain_supported_nulls_but_never_default_a_variable_declaration()
+    public void Neutral_templates_retain_nulls_and_a_variable_declaration_keeps_a_null_default_whatever_its_type()
     {
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
         var port = (IActivityTemplateInputBindingCompiler)compiler;
@@ -56,7 +56,9 @@ public sealed partial class ActivityTemplatePlacementTests
         Assert.Equal(ValuePresence.ExplicitNull, neutral["value"].Literal!.Presence);
         var variable = new Elsa.Expressions.Core.Models.VariableDefinition("count", "Count", new("Int32"), null,
             new Elsa.Expressions.Core.Models.ArgumentValue(Json("null"), "Literal"));
-        var exception = Assert.Throws<ArgumentException>(() => port.CompileGraphVariables("scope", [variable]));
-        Assert.Contains("VF-ACT-004", exception.Message);
+        // A variable accepts null whatever its type (ADR 0045 section 2): the null default is kept, not refused or replaced by 0.
+        Assert.Equal(1, port.CompileGraphVariables("scope", [variable]).GetArrayLength());
+        var declaration = compiler.CompileVariableDeclaration("scope", variable);
+        Assert.Equal(ValuePresence.ExplicitNull, declaration.InitialBinding!.Literal!.Presence);
     }
 }

@@ -18,10 +18,10 @@ internal static class Elsa3ImportedActivityContract
     public static ActivityContract Build(Elsa3ConvertedDefinition converted, IWellKnownTypeRegistry? types = null, IVariableTypeDescriptorCatalog? descriptors = null) => new(
         "1",
         converted.State.Inputs
-            .Select(input => new ActivityInputContract(input.ReferenceKey, input.Name, input.Type, false, NullPolicyDefaults.AcceptsNull(input.Type, types, descriptors), null, input.StorageDriverType ?? DefaultStorageDriver))
+            .Select(input => new ActivityInputContract(input.ReferenceKey, input.Name, input.Type, false, true, null, input.StorageDriverType ?? DefaultStorageDriver))
             .ToArray(),
         converted.State.Outputs
-            .Select(output => new ActivityOutputContract(output.ReferenceKey, output.Name, output.Type, false, NullPolicyDefaults.AcceptsNull(output.Type, types, descriptors), output.StorageDriverType ?? DefaultStorageDriver))
+            .Select(output => new ActivityOutputContract(output.ReferenceKey, output.Name, output.Type, false, true, output.StorageDriverType ?? DefaultStorageDriver))
             .ToArray(),
         converted.BoundaryOutcomes.ToArray());
 }

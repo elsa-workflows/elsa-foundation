@@ -155,14 +155,15 @@ internal static class BpmnAuthoredDirectProjection
         return value.TryGetProperty("claimRequired", out var required) && required.ValueKind == JsonValueKind.True;
     }
 
-    internal static WorkflowExecutableInputContract InputContract(WorkflowDefinitionVersion version, IWellKnownTypeRegistry? types = null, IVariableTypeDescriptorCatalog? descriptors = null)
+    internal static WorkflowExecutableInputContract InputContract(WorkflowDefinitionVersion version)
     {
         var inputs = ReadState(version)?.Inputs ?? throw new BpmnModelValidationException("The authored workflow inputs are missing.");
         return new(WorkflowExecutableInputContract.CurrentVersion, inputs.Select(input =>
         {
             if (!string.IsNullOrWhiteSpace(input.DefaultSyntax) && input.DefaultSyntax != "Literal")
                 throw new BpmnModelValidationException($"Workflow input '{input.Name}' supports only a literal default.");
-            return new WorkflowDeclaredInput(input.Name, input.Type, input.IsRequired, input.DefaultValue, NullPolicyDefaults.AcceptsNull(input.Type, types, descriptors));
+            // A workflow input is authored: it accepts null whatever its type (ADR 0045 §2).
+            return new WorkflowDeclaredInput(input.Name, input.Type, input.IsRequired, input.DefaultValue, isNullable: true);
         }).ToArray());
     }
 

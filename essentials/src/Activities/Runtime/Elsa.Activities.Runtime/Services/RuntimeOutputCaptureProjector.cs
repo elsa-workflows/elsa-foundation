@@ -23,24 +23,12 @@ public sealed class RuntimeOutputCaptureProjector
 {
     private readonly IRuntimeDurableValueStorageDriverRegistry _storageDrivers;
     private readonly IRuntimeValueConversionExecutor _valueConversionExecutor;
-    private readonly IWellKnownTypeRegistry? _types;
-    private readonly IRuntimeTypeNullability? _typeDescriptors;
     private WorkflowValuePolicies _policies = WorkflowValuePolicies.Off;
     private IExecutionWarningSink? _warnings;
 
-    public RuntimeOutputCaptureProjector(
-        IRuntimeDurableValueStorageDriverRegistry storageDrivers,
-        IRuntimeValueConversionExecutor valueConversionExecutor,
-        IWellKnownTypeRegistry types,
-        IRuntimeTypeNullability typeDescriptors) : this(storageDrivers, valueConversionExecutor)
-    {
-        _types = types;
-        _typeDescriptors = typeDescriptors;
-    }
-
     // Projectors are registered as singletons. Policy and warning state belongs to this invocation's clone.
     internal RuntimeOutputCaptureProjector WithValuePolicies(WorkflowValuePolicies policies, IExecutionWarningSink? warnings) =>
-        new(_storageDrivers, _valueConversionExecutor, _types!, _typeDescriptors!)
+        new(_storageDrivers, _valueConversionExecutor)
         {
             _policies = policies,
             _warnings = warnings
@@ -336,9 +324,8 @@ public sealed class RuntimeOutputCaptureProjector
         var targetType = capture.ConversionPlan?.TargetType.ToTypeReference()
             ?? capture.Type.Schema?.Deserialize<TypeReference>(new JsonSerializerOptions(JsonSerializerDefaults.Web))
             ?? new TypeReference(capture.Type.Kind);
-        return NullPolicyDefaults.NormalizeNull(converted.Retype(ValueTypeDescriptor.FromTypeReference(targetType)),
-            NullPolicyDefaults.AcceptsNull(targetType, _types, _typeDescriptors), _policies,
-            $"Output capture '{capture.OutputName}'", _types, _warnings);
+        // A capture target is a variable, and a variable accepts null whatever its type (ADR 0045 §2).
+        return converted.Retype(ValueTypeDescriptor.FromTypeReference(targetType));
     }
 
     private static object? CaptureValue(RuntimeOutputCapture capture, ActivityResultProjectionContract projection,

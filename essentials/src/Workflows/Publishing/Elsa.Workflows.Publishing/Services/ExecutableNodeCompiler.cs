@@ -631,7 +631,7 @@ public sealed class ExecutableNodeCompiler(
                     StorageDriverType: null,
                     DisplayName: input.Key,
                     Category: null,
-                    IsNullable: input.Key == WorkflowIntrinsicInputKeys.Value && inputBindingCompiler.AuthoredAllowsNull(input.Value) ||
+                    IsNullable: input.Key == WorkflowIntrinsicInputKeys.Value ||
                                 computedFinish && input.Key == WorkflowIntrinsicInputKeys.Outcome,
                     IsRequired: true),
                 authoredInputs[input.Key]),

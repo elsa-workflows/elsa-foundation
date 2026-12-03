@@ -30,7 +30,8 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         var cases = new[]
         {
             new Case("nullable", "String", "return null;", "null", "null"),
-            new Case("scalar", "Int32", "return null;", null, "0", "VF-ACT-004", ["VF-NULL-001"]),
+            // A captured null is kept for an Int32 variable under either policy: a variable accepts null whatever its type (ADR 0045 section 2).
+            new Case("scalar", "Int32", "return null;", "null", "null"),
             new Case("undefined", "Any", "return undefined;", null, "null", "VF-UNDEF-001"),
             new Case("partial", "Any", "if (false) return 1;", null, "null", "VF-UNDEF-001", ImportBody: "return undefined;", EditConvertedBody: true),
             new Case("deep", "Any", "return {customer:{order:{discount:undefined}}};", "{\"customer\":{\"order\":{}}}", "{\"customer\":{\"order\":{\"discount\":null}}}", OnWarnings: [], OffWarnings: ["VF-UNDEF-002"]),
@@ -45,7 +46,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
             new Case("missing-member-write", "String", "const order = {}; variables.captured = order.discount; return 1;", null, "null", "VF-UNDEF-001", Setter: true,
                 ImportBody: "const order = {}; setVariable('captured', order.discount); return 1;"),
             new Case("undefined-write", "String", "variables.captured = undefined; return 1;", null, "null", "VF-UNDEF-001", Setter: true),
-            new Case("null-write", "Int32", "variables.captured = null; return 1;", null, "0", "VF-ACT-004", ["VF-NULL-001"], Setter: true)
+            new Case("null-write", "Int32", "variables.captured = null; return 1;", "null", "null", Setter: true)
         };
         foreach (var item in cases)
         {
@@ -246,7 +247,8 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     {
         await using var source = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var item = new Case("portable-null", "Int32", "return null;", null, "0", "VF-ACT-004", ["VF-NULL-001"]);
+        // A missing result is the case whose outcome still depends on the recorded policies; a null for an Int32 variable no longer does.
+        var item = new Case("portable-undefined", "Any", "return undefined;", null, "null", "VF-UNDEF-001");
         var convertedVersion = await ImportedVersion(source, item, enabled);
         var original = await source.RunAsync(await source.PublishWorkflowAsync(convertedVersion));
         var version = await source.ReadAsync(services => services.GetRequiredService<Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore>().GetAsync(convertedVersion));
@@ -262,7 +264,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         Assert.Equal(enabled ? WorkflowExecutionStatus.Completed : WorkflowExecutionStatus.Faulted, replay.Workflow.Status);
         var left = original.Workflow.RootVariableFrame!.Values["captured"]; var right = replay.Workflow.RootVariableFrame!.Values["captured"];
         Assert.Equal(left.Presence, right.Presence);
-        if (enabled) Assert.Equal(0, right.InlineValue!.Value.GetInt32());
+        if (enabled) Assert.Equal(ValuePresence.ExplicitNull, right.Presence);
         Assert.Equal(Diagnostics(original), Diagnostics(replay));
     }
 

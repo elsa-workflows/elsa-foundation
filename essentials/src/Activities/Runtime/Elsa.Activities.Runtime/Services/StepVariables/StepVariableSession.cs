@@ -42,8 +42,6 @@ internal sealed class StepVariableSession : IStepVariableSession
     private readonly IReadOnlyDictionary<(string ScopeId, string Key), bool> _bound;
     private readonly bool _engineConsumer;
     private readonly WorkflowValuePolicies _valuePolicies;
-    private readonly IWellKnownTypeRegistry? _registry;
-    private readonly IRuntimeTypeNullability? _typeDescriptors;
     private IExecutionWarningSink? _warnings;
     internal void SetWarnings(IExecutionWarningSink warnings) => _warnings = warnings;
     private readonly Dictionary<(string ScopeId, string Key), VariableSessionRead> _reads = new();
@@ -70,8 +68,6 @@ internal sealed class StepVariableSession : IStepVariableSession
         bool suspends = false,
         IReadOnlyDictionary<(string ScopeId, string Key), bool>? boundReferences = null,
         bool engineConsumer = false,
-        IWellKnownTypeRegistry? registry = null,
-        IRuntimeTypeNullability? typeDescriptors = null,
         IExecutionWarningSink? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
@@ -91,8 +87,6 @@ internal sealed class StepVariableSession : IStepVariableSession
         _engineConsumer = engineConsumer;
         _warnings = warnings;
         _valuePolicies = executable.ValuePolicies;
-        _registry = registry;
-        _typeDescriptors = typeDescriptors;
         AttemptId = attemptId
                     ?? invocation.Attempts?.LastOrDefault(attempt => attempt.EndedAt is null)?.AttemptId
                     ?? invocation.Attempts?.LastOrDefault()?.AttemptId
@@ -357,10 +351,7 @@ internal sealed class StepVariableSession : IStepVariableSession
             _readOrder.Add(read);
         }
 
-        if (envelope.Presence == ValuePresence.Absent &&
-            !NullPolicyDefaults.AcceptsNull(envelope.Type.ToTypeReference(), _registry, _typeDescriptors) &&
-            NullPolicyDefaults.TryGetTypeDefault(envelope.Type.Alias, _registry, out var typeDefault))
-            return ValueEnvelope.Inline(envelope.Type, JsonSerializer.SerializeToElement(typeDefault, typeDefault!.GetType(), JsonBaseline.Options), envelope.Policy);
+        // A variable left without a value reads as null, whatever its type (ADR 0045 §2): there is no type default.
         return envelope;
     }
 
@@ -424,16 +415,6 @@ internal sealed class StepVariableSession : IStepVariableSession
         var envelope = json is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } inline
             ? ValueEnvelope.Inline(declared.Type, inline, declared.Policy)
             : ValueEnvelope.Null(declared.Type, declared.Policy);
-        try
-        {
-            envelope = NullPolicyDefaults.NormalizeNull(envelope,
-                NullPolicyDefaults.AcceptsNull(declared.Type.ToTypeReference(), _registry, _typeDescriptors), _valuePolicies,
-                $"Variable '{variable.Name}'", _registry, _warnings);
-        }
-        catch (InvalidOperationException exception)
-        {
-            throw Fault(exception);
-        }
         Validate(variable, envelope);
 
         var writeBase = _reads.TryGetValue(variable.Address, out var read)

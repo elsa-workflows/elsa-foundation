@@ -15,19 +15,14 @@ in the API response; this page is the checklist, the response is the authority f
 
 The [portable null policies](workflow-definition-values.md) are recorded by the converter's explicit
 `ApplyElsa3NullPolicies` option, on by default. Export/import keeps the recorded behavior. Turning the option off
-uses native rules; the conversion report always identifies the choice. SetVariable/SetOutput literal null is retained
-for a nullable target, or a supported Boolean/numeric/enum target when default-on-null is recorded. Other non-nullable
-targets are refused with `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`.
+uses native rules; the conversion report always identifies the choice. A SetVariable/SetOutput literal null is
+retained whatever the target's type, because a variable and an output accept null.
 
-Variables of date/time, TimeSpan or Guid types without a starting value report
-`ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE`. Declare a starting default or type the variable String / Any before
-converting.
+A variable without a starting value converts as it is and starts at null, whatever its type.
 
 Elsa 3 3.6.3 has no required/default metadata on workflow inputs, so its inputs convert as optional. An input that was
-not supplied held null there. Elsa 4 needs a declared default for an optional input of a date/time, TimeSpan or Guid
-type, and an Elsa 3 input cannot declare one, so such an input reports `ELS3-INPUT-DEFAULT-REQUIRED` (#6466). To keep
-null, type the input Object in Elsa 3 before converting: it converts as Any, which accepts null. A script that reads
-the input then gets the value as its caller passed it, not converted to the date type, so review those scripts.
+not supplied held null there, and it reads null in Elsa 4 too, whatever its type: an optional `DateTime` input keeps
+its type and a script can still test it for null.
 
 A variable of a custom type Elsa 4 does not register converts as Any and reports the info
 `ELS3-VARIABLE-TYPE-UNREGISTERED`; to keep the type, register it in an Elsa 4 feature and convert again. Every Elsa 3

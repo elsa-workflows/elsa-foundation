@@ -27,47 +27,29 @@ public sealed partial class StepVariableSessionUnitTests
     private static readonly ValueTypeDescriptor Int32Type = VariableLifecycleTestGraph.Int32Type;
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Registered_unassigned_enums_read_zero_in_CLR_and_script_body_sessions(bool script)
+    [InlineData("Acme.Status", false)]
+    [InlineData("Acme.Status", true)]
+    [InlineData("Int32", false)]
+    [InlineData("Int32", true)]
+    [InlineData("Boolean", false)]
+    [InlineData("Boolean", true)]
+    public void Unassigned_value_typed_variables_read_null_in_CLR_and_script_body_sessions_without_assigning_the_frame(string alias, bool script)
     {
-        var registry = SerializationServices.TypeRegistry(); registry.RegisterType(typeof(UnassignedStatus), "Acme.Status");
-        var type = new ValueTypeDescriptor("Acme.Status");
-        var session = Session(Root((CountKey, ValueEnvelope.Absent(type, ValueProtectionPolicy.InstanceInline))),
-            engineConsumer: script, registry: registry, countType: type);
-        if (script)
-        {
-            Assert.True(session.TryResolve("count", out var target));
-            Assert.Equal(0, session.ReadJson(target)!.GetValue<int>());
-        }
-        else Assert.Equal((UnassignedStatus)0, session.Get(new VariableReference<UnassignedStatus>("count", "workflow", CountKey)));
-        Assert.Empty(session.Intents);
-        Assert.Null(session.PendingFault);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Activated_nullable_unassigned_enum_reads_null_without_assigning_the_frame(bool script)
-    {
-        var registry = SerializationServices.TypeRegistry(); registry.RegisterType(typeof(UnassignedStatus), "Acme.Status");
-        var type = new ValueTypeDescriptor("Acme.Status");
+        // A variable left without a value reads as null, whatever its type (ADR 0045 section 2): no type default is substituted.
+        var type = new ValueTypeDescriptor(alias);
         var frame = Root((CountKey, ValueEnvelope.Absent(type, ValueProtectionPolicy.InstanceInline)));
-        var session = Session(frame, engineConsumer: script, registry: registry, countType: type, descriptors: new NullableEnumCatalog());
+        var session = Session(frame, engineConsumer: script, countType: type);
         if (script)
         {
             Assert.True(session.TryResolve("count", out var target));
             Assert.Null(session.ReadJson(target));
         }
-        else Assert.Null(session.Get(new VariableReference<UnassignedStatus?>("count", "workflow", CountKey)));
+        else if (alias == "Acme.Status") Assert.Null(session.Get(new VariableReference<UnassignedStatus?>("count", "workflow", CountKey)));
+        else if (alias == "Int32") Assert.Null(session.Get(new VariableReference<int?>("count", "workflow", CountKey)));
+        else Assert.Null(session.Get(new VariableReference<bool?>("count", "workflow", CountKey)));
         Assert.Equal(ValuePresence.Absent, frame.Values[CountKey].Presence);
         Assert.Empty(session.Intents);
         Assert.Null(session.PendingFault);
-    }
-
-    private sealed class NullableEnumCatalog : IRuntimeTypeNullability
-    {
-        public bool TryGetSupportsNull(string alias, out bool value) { value = true; return StringComparer.OrdinalIgnoreCase.Equals(alias, "Acme.Status"); }
     }
 
     private enum UnassignedStatus { First = 1 }
@@ -77,28 +59,18 @@ public sealed partial class StepVariableSessionUnitTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void Script_and_CLR_null_writes_use_the_pinned_target_policy(bool policy, bool script)
+    public void Script_and_CLR_null_writes_to_a_value_typed_variable_are_kept_as_null_under_either_policy(bool policy, bool script)
     {
         var session = Session(Root((CountKey, Int(3))), engineConsumer: script, policies: new(policy, false));
         var warnings = new ExecutionWarningCollector();
         session.SetWarnings(warnings);
-        void Write()
-        {
-            if (script) { Assert.True(session.TryResolve("count", out var target)); session.WriteJson(target, null); }
-            else session.Set(new VariableReference<object?>("count", "workflow", CountKey), null);
-        }
-        if (!policy)
-        {
-            Assert.Contains("VF-ACT-004", Assert.ThrowsAny<InvalidOperationException>(Write).Message);
-            Assert.NotNull(session.PendingFault);
-            Assert.Empty(session.Intents);
-        }
-        else
-        {
-            Write();
-            Assert.Equal(0, Assert.Single(session.Intents).Value.InlineValue!.Value.GetInt32());
-            Assert.Equal("VF-NULL-001", Assert.Single(warnings.Warnings).Code);
-        }
+        if (script) { Assert.True(session.TryResolve("count", out var target)); session.WriteJson(target, null); }
+        else session.Set(new VariableReference<object?>("count", "workflow", CountKey), null);
+
+        // A variable accepts null whatever its type: no VF-ACT-004 refusal and no VF-NULL-001 substitution.
+        Assert.Null(session.PendingFault);
+        Assert.Equal(ValuePresence.ExplicitNull, Assert.Single(session.Intents).Value.Presence);
+        Assert.Empty(warnings.Warnings);
     }
 
     [Fact]
@@ -302,9 +274,9 @@ public sealed partial class StepVariableSessionUnitTests
         Dictionary<(string, string), bool>? bound = null,
         bool suspends = false,
         bool engineConsumer = false,
-        WorkflowValuePolicies? policies = null, IWellKnownTypeRegistry? registry = null, ValueTypeDescriptor? countType = null, IRuntimeTypeNullability? descriptors = null,
+        WorkflowValuePolicies? policies = null, ValueTypeDescriptor? countType = null,
         IWorkflowExecutableInputValidator? validator = null) =>
-        Session([root], mode, bound, suspends, engineConsumer, policies, registry, countType, descriptors, validator);
+        Session([root], mode, bound, suspends, engineConsumer, policies, countType, validator);
 
     private static StepVariableSession Session(
         VariableFrameState[] frames,
@@ -312,7 +284,7 @@ public sealed partial class StepVariableSessionUnitTests
         Dictionary<(string, string), bool>? bound = null,
         bool suspends = false,
         bool engineConsumer = false,
-        WorkflowValuePolicies? policies = null, IWellKnownTypeRegistry? registry = null, ValueTypeDescriptor? countType = null, IRuntimeTypeNullability? descriptors = null,
+        WorkflowValuePolicies? policies = null, ValueTypeDescriptor? countType = null,
         IWorkflowExecutableInputValidator? validator = null)
     {
         var node = StepVariableTestGraph.CountLeaf("node-root", typeof(SessionIncrementActivity), mode: mode);
@@ -331,6 +303,6 @@ public sealed partial class StepVariableSessionUnitTests
         return new StepVariableSession(new RuntimeVisibleVariableFrames(frames), executable, invocation, node, validator,
             attemptId: "attempt-1", suspends: suspends,
             boundReferences: bound ?? new Dictionary<(string, string), bool> { [("workflow", CountKey)] = true },
-            engineConsumer: engineConsumer, registry: registry, typeDescriptors: descriptors);
+            engineConsumer: engineConsumer);
     }
 }

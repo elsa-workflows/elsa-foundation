@@ -37,13 +37,13 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Theory]
-    [InlineData("String", false, false, "Literal")]
-    [InlineData("Int32", false, true, "Literal")]
-    [InlineData("Int32", true, false, "Literal")]
-    [InlineData("String", false, false, "literal")]
-    [InlineData("Int32", false, true, "literal")]
-    [InlineData("Int32", true, false, "LITERAL")]
-    public async Task SetOutput_uses_the_declared_output_type_instead_of_the_authored_fallback(string alias, bool policy, bool refused, string syntax)
+    [InlineData("String", false, "Literal")]
+    [InlineData("Int32", false, "Literal")]
+    [InlineData("Int32", true, "Literal")]
+    [InlineData("String", false, "literal")]
+    [InlineData("Int32", false, "literal")]
+    [InlineData("Int32", true, "LITERAL")]
+    public async Task SetOutput_uses_the_declared_output_type_and_keeps_a_null_literal_whatever_that_type(string alias, bool policy, string syntax)
     {
         var root = new ActivityNode("set", "", [
             new("name", ArgumentValue.FromClr("count", syntax), null, null, null, null),
@@ -53,17 +53,10 @@ public sealed partial class WorkflowExecutableCompilerTests
         version.State = version.State! with { Outputs = [new("count", "count", new(alias), null, "Count", null, false)],
             StrategyOptions = new() { NullHandling = new() { DefaultOnNull = policy } } };
         var compiler = TestCompiler.Create(new FakeVersionStore(version), new FakeActivityVersionStore([]), _activityStructureService, TestWellKnownTypeRegistry.Create());
-        if (refused)
-        {
-            var error = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
-            Assert.Contains("VF-ACT-004", error.Message);
-        }
-        else
-        {
-            var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-            Assert.Equal(alias, executable.RootActivity.InputBindings["value"].TargetType.Alias);
-            Assert.Equal(ValuePresence.ExplicitNull, executable.RootActivity.InputBindings["value"].Literal!.Presence);
-        }
+        // An output accepts null whatever its type (ADR 0045 section 2): an Int32 output keeps the null literal under either policy.
+        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+        Assert.Equal(alias, executable.RootActivity.InputBindings["value"].TargetType.Alias);
+        Assert.Equal(ValuePresence.ExplicitNull, executable.RootActivity.InputBindings["value"].Literal!.Presence);
     }
 
     [Fact]

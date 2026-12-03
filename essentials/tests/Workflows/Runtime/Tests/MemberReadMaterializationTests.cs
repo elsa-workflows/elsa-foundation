@@ -350,26 +350,28 @@ public sealed class MemberReadMaterializationTests
     }
 
     [Theory]
-    [InlineData(true, false, false, null)]
+    [InlineData(true, false, true, null)]
     [InlineData(false, false, true, null)]
-    [InlineData(false, true, false, "VF-SEL-001")]
+    [InlineData(true, true, false, "VF-SEL-002")]
     [InlineData(false, false, false, "VF-SEL-002")]
-    public async Task An_absent_or_null_source_that_requires_encryption_reports_as_absent_or_null(bool absent, bool required, bool nullable, string? code)
+    public async Task An_unassigned_or_null_source_that_requires_encryption_reports_as_null(bool unassigned, bool required, bool nullable, string? code)
     {
-        // Parity with the whole-value read: an absent or null source has no member, so its protection does not turn
-        // it into VF-SEL-003; only a source holding a value is refused for requiring encryption.
+        // Parity with the whole-value read: an unassigned or null source has no member, so its protection does not turn
+        // it into VF-SEL-003; only a source holding a value is refused for requiring encryption. An unassigned variable
+        // reads null whatever its type (ADR 0045 section 2), so it reports as a null one does.
         var encrypted = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true, requiresEncryption: true);
-        var source = absent || required ? ValueEnvelope.Absent(Customer, encrypted) : ValueEnvelope.Null(Customer, encrypted);
+        var source = unassigned ? ValueEnvelope.Absent(Customer, encrypted) : ValueEnvelope.Null(Customer, encrypted);
         var context = new RuntimeInputBindingResolutionContext("workflow", "invocation-1",
             variableEnvelopes: new Dictionary<RuntimeVariableValueAddress, ValueEnvelope> { [new("workflow", "customer")] = source });
 
         if (code is null)
         {
-            var snapshot = await MaterializeAsync(Member("variable", ["customerId"]), context, Store(), required: false, nullable: true);
-            Assert.Equal(absent ? ValuePresence.Absent : ValuePresence.ExplicitNull, snapshot.Values["message"].Presence);
+            var snapshot = await MaterializeAsync(Member("variable", ["customerId"]), context, Store(), required, nullable);
+            Assert.Equal(ValuePresence.ExplicitNull, snapshot.Values["message"].Presence);
             return;
         }
 
+        // A non-nullable .NET activity input still refuses the null it is handed.
         var exception = await Assert.ThrowsAsync<RuntimeReadSelectionException>(() =>
             MaterializeAsync(Member("variable", ["customerId"]), context, Store(), required, nullable).AsTask());
         Assert.Equal(code, exception.Code);

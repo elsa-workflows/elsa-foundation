@@ -152,7 +152,7 @@ public sealed partial class WorkflowIntrinsicAssignmentConversionTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task Null_boundary_diagnostics_identify_the_variable_or_output(bool output, bool policy)
+    public async Task A_null_literal_for_an_Int32_variable_or_output_is_kept_as_null_under_either_policy(bool output, bool policy)
     {
         var bindings = new Dictionary<string, RuntimeInputBinding> { ["value"] = new("value", IntType, ValueProtectionPolicy.InstanceInline,
             RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Null(IntType, ValueProtectionPolicy.InstanceInline)) };
@@ -161,18 +161,13 @@ public sealed partial class WorkflowIntrinsicAssignmentConversionTests
         var node = new ExecutableNode("set-null", "set-null", "test.intrinsic", "1", "intrinsic", JsonSerializer.SerializeToElement(new { }), bindings,
             new Dictionary<string, string>(), intrinsicKind: output ? WorkflowIntrinsicKind.SetOutput : WorkflowIntrinsicKind.Set,
             intrinsicVariable: output ? null : new("counter", "workflow"));
-        var target = output ? "amount" : "counter";
-        if (!policy)
-        {
-            var error = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => ExecuteAsync(node, 0, false, policies: WorkflowValuePolicies.Off).AsTask());
-            Assert.Contains("VF-ACT-004", error.Message); Assert.Contains(target, error.Message);
-        }
+        // A variable and an output accept null whatever their type (ADR 0045 section 2): no VF-ACT-004, no VF-NULL-001.
+        var commit = await ExecuteAsync(node, 0, false, policies: policy ? new(true, false) : WorkflowValuePolicies.Off);
+        Assert.Empty(Assert.Single(commit.StateChanges.ActivityExecutions).State!.Warnings ?? []);
+        if (output)
+            Assert.Equal(JsonValueKind.Null, Assert.Single(commit.StateChanges.DurableValues).State!.InlineValue!.Value.ValueKind);
         else
-        {
-            var commit = await ExecuteAsync(node, 0, false, policies: new(true, false));
-            var warning = Assert.Single(Assert.Single(commit.StateChanges.ActivityExecutions).State!.Warnings!);
-            Assert.Equal("VF-NULL-001", warning.Code); Assert.Contains(target, warning.Message);
-        }
+            Assert.Equal(ValuePresence.ExplicitNull, commit.StateChanges.WorkflowExecution!.State.RootVariableFrame!.Values["counter"].Presence);
     }
 
     private static ExecutableNode Node(string source, string alias = "Int32", ValueConversionPlan? plan = null, CollectionKind collectionKind = CollectionKind.Single)

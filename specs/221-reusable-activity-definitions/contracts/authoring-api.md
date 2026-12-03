@@ -531,7 +531,7 @@ Rules:
   metadata. The source draft is unchanged.
 - Every input and output member carries required boolean `isNullable`; omission is a malformed
   canonical request rather than an implicit default. Requiredness and nullability remain independent.
-- Every mutable contract write accepts only activated catalog aliases, canonical collection-kind names, compatible storage drivers, nullability, and durability. `isNullable: true` is admitted only when the selected type advertises `supportsNull: true`; a null default additionally requires `isNullable: true`. Unsupported facts return `422 activity.contract.capability-rejected`; immutable historical reads remain exact.
+- Every mutable contract write accepts only activated catalog aliases, canonical collection-kind names, compatible storage drivers, nullability, and durability. Every contract member accepts null whatever its type (ADR 0045 §2), so a null default is admitted for every type. Unsupported facts return `422 activity.contract.capability-rejected`; immutable historical reads remain exact.
 
 ### Presentation-label update
 

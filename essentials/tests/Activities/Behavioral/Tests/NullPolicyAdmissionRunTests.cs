@@ -23,11 +23,12 @@ namespace Elsa.Activities.Behavioral;
 public sealed class NullPolicyAdmissionRunTests
 {
     [Theory]
-    [InlineData("String", true)]
-    [InlineData("Elsa.Any", true)]
-    [InlineData("Int32", false)]
-    [InlineData("Boolean", false)]
-    public async Task Omitted_optional_inputs_reach_JavaScript_as_null_or_their_type_default(string alias, bool isNull)
+    [InlineData("String")]
+    [InlineData("Elsa.Any")]
+    [InlineData("Int32")]
+    [InlineData("Boolean")]
+    [InlineData("DateTime")]
+    public async Task Omitted_optional_inputs_reach_JavaScript_as_null_whatever_their_type(string alias)
     {
         using var publication = new MemberReadPublicationRunTests.Publication(false, false,
             (typeof(BooleanReader), "boolean-reader", [ReaderInput()]));
@@ -44,7 +45,8 @@ public sealed class NullPolicyAdmissionRunTests
             tenantId: WorkflowExecutionHarness.Partition.Value);
         var run = await harness.ReadRunAsync(WorkflowExecutionHarness.WorkflowExecutionId);
         run.AssertWorkflowCompleted();
-        Assert.Equal(isNull, run.AssertCompleted("reader").Completion!.Result.InlineValue!.Value.GetBoolean());
+        // A workflow input is authored, so it has no type default: Int32, Boolean and DateTime read null as String does.
+        Assert.True(run.AssertCompleted("reader").Completion!.Result.InlineValue!.Value.GetBoolean());
     }
 
     [Theory]
@@ -83,23 +85,20 @@ public sealed class NullPolicyAdmissionRunTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_real_script_null_write_to_Int32_uses_the_pinned_policy_and_invocation_warning(bool policy)
+    public async Task A_real_script_null_write_to_Int32_is_kept_as_null_under_either_policy(bool policy)
     {
         var run = await RunScript("variables.count = null; return 1;", "Int32", "count", false, policy);
-        var stored = run.WorkflowState!.RootVariableFrame!.Values["count"];
-        if (policy)
-        {
-            run.AssertWorkflowCompleted();
-            Assert.Equal(0, stored.InlineValue!.Value.GetInt32());
-            Assert.Contains(run.AssertCompleted("script").Warnings!, warning => warning.Code == "VF-NULL-001");
-        }
-        else { Assert.Equal(ActivityExecutionStatus.Faulted, run.State("script").Status); Assert.Contains("VF-ACT-004", run.State("script").Fault!.Message); Assert.Equal(3, stored.InlineValue!.Value.GetInt32()); }
+        run.AssertWorkflowCompleted();
+        // A variable accepts null whatever its type: no VF-ACT-004 refusal and no VF-NULL-001 substitution.
+        Assert.Equal(ValuePresence.ExplicitNull, run.WorkflowState!.RootVariableFrame!.Values["count"].Presence);
+        Assert.DoesNotContain(run.AssertCompleted("script").Warnings ?? [], warning => warning.Code == "VF-NULL-001");
     }
 
     [Theory]
     [InlineData("String")]
     [InlineData("Any")]
-    public async Task Unassigned_nullable_direct_Set_reads_null_without_assigning_source(string alias)
+    [InlineData("Int32")]
+    public async Task Unassigned_direct_Set_reads_null_whatever_the_type_without_assigning_source(string alias)
     {
         using var publication = new MemberReadPublicationRunTests.Publication(false, false);
         var read = new ArgumentState("value", new ArgumentValue(JsonSerializer.SerializeToElement(new { referenceKey = "source", declaringScopeId = "workflow" }), "Variable"), null, null, null, null);
@@ -168,6 +167,7 @@ public sealed class NullPolicyAdmissionRunTests
     {
         var registry = SerializationServices.TypeRegistry();
         registry.RegisterType(typeof(int), "Int32");
+        registry.RegisterType(typeof(DateTime), "DateTime");
         registry.RegisterType(typeof(bool), "Boolean");
         registry.RegisterType(typeof(string), "String");
         registry.RegisterType(typeof(JsonElement), "Any");

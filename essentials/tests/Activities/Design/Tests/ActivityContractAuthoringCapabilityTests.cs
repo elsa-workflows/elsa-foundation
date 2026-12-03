@@ -16,7 +16,7 @@ namespace Elsa.Activities.Design.Tests;
 public sealed class ActivityContractAuthoringCapabilityTests
 {
     [Fact]
-    public void Mutable_contract_validation_uses_type_nullability_and_rejects_unavailable_types_collection_kinds_and_drivers()
+    public void Mutable_contract_validation_accepts_null_for_every_type_and_rejects_unavailable_types_collection_kinds_and_drivers()
     {
         var validator = new ActivityContractAuthoringValidator(new Catalog([
             new(
@@ -53,9 +53,9 @@ public sealed class ActivityContractAuthoringCapabilityTests
 
         var diagnostics = validator.Validate(contract, subject);
 
+        // A nullable Int32 member and a null default on one are admitted: an authored member accepts null whatever its type.
         Assert.Equal([
             "activity.contract.collection-kind-unavailable",
-            "activity.contract.null-default-not-allowed",
             "activity.contract.storage-driver-unavailable",
             "activity.contract.type-unavailable"
         ], diagnostics.Select(x => x.Code).Order(StringComparer.Ordinal));

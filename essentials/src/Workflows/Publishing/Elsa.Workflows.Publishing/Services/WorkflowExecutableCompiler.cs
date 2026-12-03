@@ -636,11 +636,8 @@ public sealed class WorkflowExecutableCompiler(
 
             if (input.IsRequired && input.DefaultValue.HasValue)
                 throw new ArgumentException($"VF-ACT-014: Workflow input '{input.Name}' has a default but Required is on; set Required off.");
-            var isNullable = inputBindingCompiler.AuthoredAllowsNull(input.Type);
-            if (!input.IsRequired && !input.DefaultValue.HasValue && !isNullable &&
-                !inputBindingCompiler.TryAuthoredDefault(input.Type, out _))
-                throw new ArgumentException($"VF-ACT-003: Optional workflow input '{input.Name}' requires Required on or a declared default through the API or JSON.");
-            return new WorkflowDeclaredInput(input.Name, input.Type, input.IsRequired, input.DefaultValue, isNullable);
+            // A workflow input is authored: it accepts null whatever its type, and is null when left out (ADR 0045 §2).
+            return new WorkflowDeclaredInput(input.Name, input.Type, input.IsRequired, input.DefaultValue, isNullable: true);
         }).ToArray();
 
         return new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, declarations);

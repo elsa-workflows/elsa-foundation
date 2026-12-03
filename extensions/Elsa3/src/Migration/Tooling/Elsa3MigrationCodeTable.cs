@@ -107,7 +107,6 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime] = Patch,
         // The null-policy record the converter adds to every definition: routine, so a definition can still go smoothly.
         [Elsa3ActivityDiagnosticCodes.NullPolicies] = new(PatchDefinition, Routine: true),
-        [Elsa3ActivityDiagnosticCodes.InputDefaultRequired] = Patch,
 
         // Mapping: Elsa3ImportDiagnosticCodes (VF-IMP-*, ELS3-*).
         [Elsa3ImportDiagnosticCodes.DanglingReference] = Patch,

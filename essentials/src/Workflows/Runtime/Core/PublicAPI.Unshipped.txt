@@ -13415,9 +13415,7 @@ static Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies.operator !=(Elsa
 static Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies? left, Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies? right) -> bool
 static Elsa.Workflows.Runtime.Core.Services.NullPolicyDefaults.TryGetTypeDefault(System.Type! type, out object? value) -> bool
 static Elsa.Workflows.Runtime.Core.Services.NullPolicyDefaults.TryGetTypeDefault(string! alias, out object? value) -> bool
-static Elsa.Workflows.Runtime.Core.Services.NullPolicyDefaults.AcceptsNull(Elsa.Primitives.Models.TypeReference! type, Elsa.Serialization.Core.IWellKnownTypeRegistry? registry = null) -> bool
 static Elsa.Workflows.Runtime.Core.Services.NullPolicyDefaults.NormalizeNull(Elsa.Workflows.Runtime.Core.Models.ValueEnvelope! value, bool acceptsNull, Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies! policies, string! target, Elsa.Serialization.Core.IWellKnownTypeRegistry? registry = null, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings = null) -> Elsa.Workflows.Runtime.Core.Models.ValueEnvelope!
-static Elsa.Workflows.Runtime.Core.Services.NullPolicyDefaults.AcceptsNull(Elsa.Primitives.Models.TypeReference! type, Elsa.Serialization.Core.IWellKnownTypeRegistry? registry, Elsa.Expressions.Core.Contracts.IVariableTypeDescriptorCatalog? descriptors) -> bool
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.TriggerTargetDescription.ValuePolicies.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.TriggerTargetDescription.ValuePolicies.init -> void
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ScriptBodyWithoutReturn = "runtime.script.without-return" -> string!
@@ -13437,7 +13435,6 @@ const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.RetryAbsentBound
 static Elsa.Workflows.Runtime.Core.Services.DurableValuePolicies.ApplyMinimum(Elsa.Workflows.Runtime.Core.Models.DurableValueState! row, Elsa.Workflows.Runtime.Core.Models.ValueProtectionPolicy! minimum, string! target) -> Elsa.Workflows.Runtime.Core.Models.DurableValueState!
 static Elsa.Workflows.Runtime.Core.Services.DurableValuePolicies.Read(Elsa.Workflows.Runtime.Core.Models.DurableValueState! row) -> Elsa.Workflows.Runtime.Core.Models.ValueProtectionPolicy!
 static Elsa.Workflows.Runtime.Core.Services.NullPolicyDefaults.TryGetTypeDefault(string! alias, Elsa.Serialization.Core.IWellKnownTypeRegistry? registry, out object? value) -> bool
-static Elsa.Workflows.Runtime.Core.Services.NullPolicyDefaults.AcceptsNull(Elsa.Primitives.Models.TypeReference! type, Elsa.Serialization.Core.IWellKnownTypeRegistry? registry, Elsa.Serialization.Core.IRuntimeTypeNullability? nullability) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowOutputSource.ReadValuesAsync(string! workflowExecutionId, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.RuntimeStateChange<Elsa.Workflows.Runtime.Core.Models.DurableValueState!>!>? pendingDurableValueChanges = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowOutputValues!>
 Elsa.Workflows.Runtime.Core.Models.WorkflowOutputValues
 Elsa.Workflows.Runtime.Core.Models.WorkflowOutputValues.Values.get -> System.Text.Json.JsonElement
