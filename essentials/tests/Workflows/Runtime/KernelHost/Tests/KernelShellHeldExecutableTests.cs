@@ -221,6 +221,21 @@ public sealed class KernelShellHeldExecutableTests
                 // The slot still serves the activation, so its executable protection row (#6350) keeps the material
                 // rooted after the run is retired.
                 Assert.Contains(identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync(token));
+
+                // Deactivating the slot supersedes the row. Within the grace the release pass keeps it; past the grace it
+                // releases it, since no live run or preparation carries the executable, and the material is no root.
+                var slot = Assert.IsType<WorkflowActivationSlot>(await stores.GetRequiredService<IWorkflowActivationAuthority>()
+                    .FindAsync(definition, KernelServing.DefaultSlotName, token));
+                Assert.True((await stores.GetRequiredService<IWorkflowActivationCoordinator>().DeactivateAsync(
+                    new(executable, KernelServing.DefaultSlotName, WorkflowActivationSource.Publishing, slot.Revision), token)).Succeeded);
+                var protection = Assert.IsType<KernelExecutableProtection>(shell.Protection);
+                await protection.ReleaseProtectionsAsync(token, sweepNow: true);
+                Assert.Contains(identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync(token));
+                await stores.GetRequiredService<RuntimeDbContext>().Database.ExecuteSqlRawAsync(
+                    """UPDATE elsa_runtime_kernel_executable_protection SET "SupersededAtUtcTicks" = {0}""",
+                    [(DateTimeOffset.UtcNow - KernelExecutableProtection.ReleaseGrace - TimeSpan.FromMinutes(1)).UtcTicks], token);
+                await protection.ReleaseProtectionsAsync(token, sweepNow: true);
+                Assert.DoesNotContain(identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync(token));
             }
             finally { await StopAsync(shell); }
         }

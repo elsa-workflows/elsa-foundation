@@ -29,6 +29,12 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     internal static readonly TimeSpan ReleaseGrace = TimeSpan.FromHours(1);
     private IPreparedRootStartHandoff? _presence;
     private bool _presenceUnavailable;
+    private DateTimeOffset _presenceRetryAt;
+    // The release pass sweeps the superseded rows a page per cleanup tick, and starts a new sweep at most this often, so a
+    // row that a parked run keeps is read once per sweep and never holds back the rows after it.
+    private static readonly TimeSpan ReleaseSweepCadence = TimeSpan.FromMinutes(1);
+    private string? _releaseCursor;
+    private DateTimeOffset _nextReleaseSweep;
     private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, Func<bool>? CanCommit, CancellationToken Caller);
 
     internal async Task RequireAsync(CancellationToken token)
@@ -330,6 +336,8 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             do
             {
                 if (foundation.TakesPreparedStarts) await PrunePreparedStartsAsync(token);
+                // Before the pin page: a pass with no open pins ends the iteration early.
+                await ReleaseProtectionsAsync(token);
                 try
                 {
                     using var pageBudget = Limit(token);
@@ -351,7 +359,6 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 {
                     logger.LogWarning(error, "Executable pin cleanup will retry for tenant {Tenant}.", actors.Tenant);
                 }
-                await ReleaseProtectionsAsync(token);
             } while (await timer.WaitForNextTickAsync(token));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -367,7 +374,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     /// root that is not retired, or a preparation, carries the executable label. Any other answer waits for a later pass.
     /// A row an activation reopened in between keeps its new revision and is not released.
     /// </summary>
-    internal async Task ReleaseProtectionsAsync(CancellationToken token)
+    internal async Task ReleaseProtectionsAsync(CancellationToken token, bool sweepNow = false)
     {
         if (_presenceUnavailable) return;
         try
@@ -375,9 +382,15 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             using var bounded = Limit(token);
             await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
             if (runtime.ServiceProvider.GetService<IRuntimeKernelExecutableProtectionStore>() is not { } protections) return;
-            var candidates = await protections.ListReleasableAsync(scope, clock.GetUtcNow() - ReleaseGrace, PageSize, bounded.Token);
-            if (candidates.Count == 0) return;
-            if (Presence() is not { } presence) return;
+            if (_releaseCursor is null && !sweepNow && clock.GetUtcNow() < _nextReleaseSweep) return;
+            var (candidates, next) = await protections.ListReleasableAsync(scope, clock.GetUtcNow() - ReleaseGrace, _releaseCursor,
+                PageSize, bounded.Token);
+            if (next is null) _nextReleaseSweep = clock.GetUtcNow() + ReleaseSweepCadence;
+            if (candidates.Count == 0 || Presence() is not { } presence)
+            {
+                _releaseCursor = next;
+                return;
+            }
             foreach (var (artifactId, revision) in candidates)
             {
                 token.ThrowIfCancellationRequested();
@@ -385,6 +398,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 if (await protections.TryReleaseAsync(scope, artifactId, revision, clock.GetUtcNow(), bounded.Token))
                     logger.LogDebug("Released the protection of executable {Artifact} for tenant {Tenant}.", artifactId, actors.Tenant);
             }
+            _releaseCursor = next;
         }
         catch (Exception error) when (!token.IsCancellationRequested)
         {
@@ -394,8 +408,16 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         IPreparedRootStartHandoff? Presence()
         {
             if (_presence is not null) return _presence;
+            if (clock.GetUtcNow() < _presenceRetryAt) return null;
             try { return _presence = foundation.BindPreparedStartQualification(actors); }
-            catch (Exception error) when (error is InvalidOperationException or NotSupportedException or ArgumentException)
+            catch (InvalidOperationException error)
+            {
+                // A store that is not installed yet, or a profile without protected root starts: try again later.
+                _presenceRetryAt = clock.GetUtcNow() + TimeSpan.FromMinutes(1);
+                logger.LogDebug(error, "Executable protections wait for the Foundation presence read for tenant {Tenant}.", actors.Tenant);
+                return null;
+            }
+            catch (NotSupportedException error)
             {
                 // Without the presence read nothing proves a release; the rows stay retention roots.
                 _presenceUnavailable = true;
