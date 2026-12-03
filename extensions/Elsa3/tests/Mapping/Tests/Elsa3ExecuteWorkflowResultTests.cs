@@ -335,6 +335,7 @@ public sealed class Elsa3ExecuteWorkflowResultTests
     [Theory]
     [InlineData("{{ Variables.Credit.SubStatus }}")]
     [InlineData("{{ Variables.Credit }}")]
+    [InlineData("{{ Variables.Credit.output.Decision }}")]
     [InlineData("{{ Output.execute }}")]
     public async Task Another_liquid_read_is_refused(string read)
     {
