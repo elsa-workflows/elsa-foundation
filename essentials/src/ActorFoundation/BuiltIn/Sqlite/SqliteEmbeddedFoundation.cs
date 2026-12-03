@@ -335,7 +335,21 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
             (actor, issuance, token) => HasAcceptedPreparedStartAsync(scope, actor, issuance, token),
             (actor, issuance, token) => ConfirmPreparedStartAsync(scope, actor, issuance, token),
             (actor, issuance, key, token) => requests.Value.ReadRetainedRootResponseAsync(scope, actor, issuance, key, token),
-            (operation, sourceDigest, deliveries, allowNew, token) => requests.Value.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token));
+            (operation, sourceDigest, deliveries, allowNew, token) => requests.Value.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token),
+            (executable, token) => HasLiveExecutableAsync(scope, executable, token));
+    }
+
+    /// <summary>Whether a non-retired root of the scope, or a birth not yet turned, carries the executable label; null when
+    /// the file was busy or the read timed out.</summary>
+    internal async Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable,
+        CancellationToken cancellationToken = default)
+    {
+        try { return await requests.Value.HasLiveExecutableAsync(scope, executable, cancellationToken); }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
+            error is TimeoutException or Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 5 or 6 })
+        {
+            return null;
+        }
     }
 
     /// <summary>Confirms an exact protected held start under the installed root source.</summary>

@@ -164,7 +164,9 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
                 "Reference" text COLLATE "C" PRIMARY KEY, "Tenant" text COLLATE "C" NOT NULL,
                 "Actor" text COLLATE "C" NOT NULL, "Partition" integer NOT NULL REFERENCES "Partitions" ("Id"),
                 "Creation" bigint NOT NULL, "Creator" text NOT NULL, CHECK (length("Tenant") BETWEEN 1 AND 64 AND "Tenant" !~ '[^a-z0-9-]'),
-                "Fingerprint" text NOT NULL, UNIQUE ("Actor", "Creation"));
+                "Fingerprint" text NOT NULL, "Executable" text COLLATE "C", UNIQUE ("Actor", "Creation"));
+            CREATE INDEX IF NOT EXISTS "IX_FoundationRootBirths_Executable" ON "FoundationRootBirths" ("Tenant", "Executable")
+                WHERE "Executable" IS NOT NULL;
             CREATE TABLE IF NOT EXISTS "FoundationRootReceipts" (
                 "Tenant" text COLLATE "C" NOT NULL, "Operation" text COLLATE "C" NOT NULL,
                 "Reference" text COLLATE "C" NOT NULL REFERENCES "FoundationRootBirths" ("Reference") DEFERRABLE INITIALLY DEFERRED,
@@ -386,8 +388,8 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
                 SELECT "Reference" FROM receipt
                 UNION ALL SELECT {2} WHERE {4} AND (SELECT "SourceReady" FROM source)
             ), birth AS (
-                INSERT INTO "FoundationRootBirths" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
-                SELECT {0}, accepted."Reference", {5}, {6}, 1, {7}, {8}
+                INSERT INTO "FoundationRootBirths" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint","Executable")
+                SELECT {0}, accepted."Reference", {5}, {6}, 1, {7}, {8}, {15}
                 FROM accepted WHERE {9}
                 RETURNING "Actor", "Partition", "Creator"
             ), creator AS (
@@ -402,7 +404,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             """;
         var writeQuery = FormattableStringFactory.Create(command, tenant, digest, reference, windowMs, claimFirst,
             creator.Target.Id, creator.Target.Partition, creator.InboxKey.Id, fingerprint, fits, creator.Kind, creator.Due ?? 0,
-            (fits ? payload : null)!, fits ? header : "", (reply?.Address)!);
+            (fits ? payload : null)!, fits ? header : "", (reply?.Address)!, StartLabels.Executable(creator.Start)!);
         var write = (await db.Database.SqlQuery<StartWrite>(WithStartSource(writeQuery, pin)).ToListAsync(cancellationToken)).Single();
         RequireStartSource(write.SourceReady);
         return write;

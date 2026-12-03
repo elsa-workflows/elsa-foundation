@@ -683,8 +683,9 @@ internal static class ProfileCapabilityChecks
         }
     }
 
-    // Since #6350 the writer writes the projections: definitions stamp codec 2 with Playback, 1 with the sequenced journal only, else 0.
+    // Since #6350 the writer writes the projections: definitions stamp codec 2 with Playback, 1 with the sequenced journal only, else 0,
+    // 2 more where the writer keeps the actor list, and 10 more for the root birth's Executable column and index.
     private static bool DefinitionsCodec(KernelDb db) =>
         StoreDefinitionsRevision.Seed(db)!.JournalCodec == (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) +
-            (EfStore.WritesRootList(db) ? 2 : 0);
+            (EfStore.WritesRootList(db) ? 2 : 0) + 10;
 }

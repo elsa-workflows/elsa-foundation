@@ -107,8 +107,10 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
         // An accepted recipient starts a published workflow: its installed activities were checked when it was published.
         var workflow = NativeExecutableMapper.Map(material, capabilities.Published, recipient.LogicalDefinitionId);
         var retainsHttpResponse = item.StandaloneIngress is { } selectedSource && PreparedStandaloneHttp.IsWorkflowResponse(selectedSource);
-        var start = WorkflowActor.Start(NativeExecutionModel.Start(workflow, mode.ToString(), input), null,
-            retainedResponseKey: retainsHttpResponse ? seal.Fingerprint : null);
+        var native = NativeExecutionModel.Start(workflow, mode.ToString(), input);
+        // A published root: its birth records the definition and executable labels (#6350).
+        var start = WorkflowActor.Start(native, null, retainedResponseKey: retainsHttpResponse ? seal.Fingerprint : null)
+            with { Labels = WorkflowActor.PublishedLabels(native) };
         var previous = attempt?.Generation ?? 0L;
         var operation = RuntimeDeliveryFingerprint.Compute("elsa.kernel.standalone-prepared-attempt.v1",
             new { sealFingerprint = seal.Fingerprint, generation = checked(previous + 1) });

@@ -29,8 +29,8 @@ public sealed partial class EfStore
         // Each ordered effect receives only its own fields. History travels once, and state uses native bytea.
         const string admission = """
             SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::text[], $6::text[],
-                $7::bigint[], $8::bigint[], $9::bigint[], $10::bigint[])
-            AS w(tenant, reference, actor, partition, operation, fingerprint, deadline, receipt_window, epoch, position)
+                $7::bigint[], $8::bigint[], $9::bigint[], $10::bigint[], $13::text[])
+            AS w(tenant, reference, actor, partition, operation, fingerprint, deadline, receipt_window, epoch, position, executable)
             """;
         const string journal = """
             SELECT * FROM unnest($1::integer[], $2::bigint[], $3::text[], $4::text[], $5::text[])
@@ -60,8 +60,8 @@ public sealed partial class EfStore
                     WHERE "FoundationRootReceipts"."Until" < (SELECT now FROM t)
                 RETURNING "Tenant", "Operation", "Reference"
             )
-            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
-            SELECT w.tenant, w.reference, w.actor, w.partition, 1, 'root:' || w.actor, w.fingerprint
+            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+            SELECT w.tenant, w.reference, w.actor, w.partition, 1, 'root:' || w.actor, w.fingerprint, w.executable
             FROM wanted w JOIN accepted a ON a."Tenant" = w.tenant AND a."Operation" = w.operation AND a."Reference" = w.reference
             """,
             $$"""
@@ -108,7 +108,8 @@ public sealed partial class EfStore
             Column(NpgsqlDbType.Bigint, item => item.Position),
             // Recheck relation identities at the write edge because schema renames can redirect name resolution.
             new NpgsqlParameter<long> { TypedValue = physical.Marker },
-            new NpgsqlParameter<long> { TypedValue = physical.Table }
+            new NpgsqlParameter<long> { TypedValue = physical.Table },
+            Column(NpgsqlDbType.Text, item => StartLabels.Executable(item.First.Creator.Start))
         ]);
         batch.BatchCommands.Add(admit);
 

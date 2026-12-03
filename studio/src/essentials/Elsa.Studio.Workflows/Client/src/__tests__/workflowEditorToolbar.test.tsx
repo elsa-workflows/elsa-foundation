@@ -24,7 +24,7 @@ function render(overrides: Partial<React.ComponentProps<typeof WorkflowEditorToo
     name: "Customer quote", status: "Autosaved", saving: false, busy: false, autosaveEnabled: true,
     onAutosaveChange: vi.fn(), canUndo: true, canRedo: false, canAutoLayout: true,
     onUndo: vi.fn(), onRedo: vi.fn(), onAutoLayout: vi.fn(), onBack: vi.fn(),
-    ...commands, canRun: true, runTitle: "Run a transient test", moreActions: [], ...overrides
+    ...commands, canRun: true, runTitle: "Run a transient test of the current design", moreActions: [], ...overrides
   };
   flushSync(() => root.render(<WorkflowEditorToolbar {...props} />));
   return { container, commands };
@@ -61,6 +61,30 @@ describe("compact workflow toolbar", () => {
     expect(onBack).toHaveBeenCalledOnce();
   });
 
+  it("announces active versions independently of draft save state", () => {
+    const { container } = render({
+      hasUnsavedChanges: true,
+      publicationStatus: { status: "active", slots: [
+        { slotName: "default", version: "2.0.0" },
+        { slotName: "canary", version: "3.0.0" }
+      ] }
+    });
+    const status = container.querySelector(".wf-workflow-publication-status[role='status']");
+    expect(status).not.toBeNull();
+    expect([...status!.children].map(element => element.textContent)).toEqual([
+      "Version 2.0.0 active in default", "Version 3.0.0 active in canary"
+    ]);
+    expect(container.querySelector(".wf-editor-title .studio-status-chip")?.textContent).toBe("Working draft");
+    expect(container.querySelector(".wf-workflow-unsaved-status[role='status']")?.textContent).toBe("Unsaved changes");
+  });
+
+  it("distinguishes no active published version from unavailable publication information", () => {
+    const empty = render({ publicationStatus: { status: "empty" } });
+    expect(empty.container.querySelector(".wf-workflow-publication-status")?.textContent).toBe("No active published version");
+    const unavailable = render({ publicationStatus: { status: "unavailable", reason: "Slot reads are unavailable" } });
+    expect(unavailable.container.querySelector(".wf-workflow-publication-status")?.textContent).toBe("Publication status unavailable");
+  });
+
   it("keeps primary commands directly available with descriptive accessible labels", () => {
     const { container, commands } = render();
     const save = container.querySelector<HTMLButtonElement>(".wf-save-button")!;
@@ -79,6 +103,7 @@ describe("compact workflow toolbar", () => {
     expect(commands.onRun).toHaveBeenCalledOnce();
     expect(publishAccessibleName).toBe("Review & publish");
     expect(runAccessibleName).toBe("Test Run");
+    expect(run.title).toBe("Run a transient test of the current design");
   });
 
   it("renders the published Run action with its availability reason and invokes it when enabled", () => {

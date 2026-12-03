@@ -87,7 +87,8 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         var subjectId = request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-kind") == "persisted-user"
             ? request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-id") : null;
         var publication = KernelSourceStamp.Published(source, published, subjectId);
-        var spec = WorkflowActor.Start(NativeExecutionModel.Start(published.Workflow, mode.ToString(), input), publication);
+        // Every route below (inline, first turn on the owner, durable admission) births the root with its executable label.
+        var spec = WorkflowActor.StartPublished(NativeExecutionModel.Start(published.Workflow, mode.ToString(), input), publication);
 
         var key = request.IdempotencyKey;
         var operationId = key is null ? Guid.NewGuid().ToString("N") : KernelStartIdempotency.OperationId(persistence.Value, request.ArtifactId, key);

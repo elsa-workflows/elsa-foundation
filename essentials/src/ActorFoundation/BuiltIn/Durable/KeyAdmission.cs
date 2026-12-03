@@ -18,8 +18,13 @@ public sealed record KeyRequest(string Key, string Operation, string Kind, strin
     private static string? Exact(string? value) => value is null ? null : Convert.ToBase64String(DurableKeyJson.CodeUnits(value));
     public string Digest => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Json.Write(new {
         Key = Exact(Key), Operation = Exact(Operation), Kind = Exact(Kind), Payload = Exact(Payload), KeepForMillis, Due,
-        Start = Start is null ? null : new object?[] { Exact(Start.Model), Exact(Start.Definition), Exact(Start.Input),
-            Exact(Start.Parent), Start.Ephemeral, Start.History, Start.ParentCreation, Start.ShortWait?.Ticks }
+        // A start's labels join the digest only when present, so a label-free start keeps its digest and two starts that
+        // differ in labels conflict (#6350).
+        Start = Start is null ? null : Start.Labels is null
+            ? new object?[] { Exact(Start.Model), Exact(Start.Definition), Exact(Start.Input),
+                Exact(Start.Parent), Start.Ephemeral, Start.History, Start.ParentCreation, Start.ShortWait?.Ticks }
+            : new object?[] { Exact(Start.Model), Exact(Start.Definition), Exact(Start.Input),
+                Exact(Start.Parent), Start.Ephemeral, Start.History, Start.ParentCreation, Start.ShortWait?.Ticks, Exact(Start.Labels) }
     }))));
     public void Validate()
     {

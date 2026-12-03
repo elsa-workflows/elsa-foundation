@@ -9,7 +9,7 @@ import { authSessionEndedEvent, requestStudioNavigation, StudioWorkspaceTabProvi
 import { register, type WorkflowDesignerPanelContext } from "../module";
 import { activationSlotReadsUnavailableReason, type Publication } from "../api/publishing";
 import type { WorkflowActivationSlot } from "../api/runtime";
-import { activationSlot, deactivatedActivationSlot, importedActivationSlot, publicationRecord } from "./fixtures/publicationSlots";
+import { activationSlot, deactivatedActivationSlot, importedActivationSlot, publicationRecord, versionDetails } from "./fixtures/publicationSlots";
 import { createEnumWorkflowRunInputEditorContribution } from "../workflowRunInputEditorContributions";
 import { isConnectEndOverExistingWorkflowNode, resolveConnectEndSource } from "../workflow-editor/connectEndHelpers";
 import { createDraftSnapshotId, insertSequenceNodeAfter } from "../workflow-editor/editorHelpers";
@@ -2130,6 +2130,23 @@ describe("workflows module", () => {
       "https://server.example/publishing/workflows/definition-1/slots/default/restore",
       expect.objectContaining({ method: "POST" })
     );
+
+    await unmount();
+  });
+
+  it("updates toolbar publication status when a slot is unpublished and restored in the editor", async () => {
+    const active = publishedSlot("artifact-current");
+    const slots = [active];
+    const { container, unmount } = await renderArtifactsPanel(slots, publicationSlotLifecycleCapabilities(), method => {
+      slots[0] = method === "DELETE" ? { view: deactivatedActivationSlot("default") } : active;
+    });
+
+    await waitForText(container, "Version 1.0.0 active in default");
+    await click(buttonByLabel(container, "Unpublish publication slot default"));
+    await waitForText(container, "No active published version");
+    await waitForText(container, "Restore");
+    await click(buttonByLabel(container, "Restore publication slot default"));
+    await waitForText(container, "Version 1.0.0 active in default");
 
     await unmount();
   });
@@ -6113,7 +6130,7 @@ function publicationSlotLifecycleCapabilities() {
   return capabilities;
 }
 
-async function renderArtifactsPanel(slots: ActivationSlotFixture[], capabilities = capabilityDocument()) {
+async function renderArtifactsPanel(slots: ActivationSlotFixture[], capabilities = capabilityDocument(), onMutation?: (method: "DELETE" | "POST") => void) {
   vi.stubGlobal("ResizeObserver", class {
     observe() {}
     unobserve() {}
@@ -6121,7 +6138,11 @@ async function renderArtifactsPanel(slots: ActivationSlotFixture[], capabilities
   });
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (init?.method === "DELETE" || init?.method === "POST") return response(null, 204);
+    if (init?.method === "DELETE" || init?.method === "POST") {
+      onMutation?.(init.method);
+      return response({});
+    }
+    if (url.endsWith("/design/workflows/versions/version-1")) return response(versionDetails("version-1"));
     const slotResponse = publicationSlotResponse(url, slots);
     if (slotResponse) return slotResponse;
     if (url.includes("/runtime/workflows/executables")) return response([

@@ -59,6 +59,13 @@ public interface IPreparedRootStartHandoff
     ValueTask<PreparedWaitReceipt> DeliverWaitsAsync(string operation, string sourceDigest, IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew,
         CancellationToken cancellationToken = default) =>
         ValueTask.FromException<PreparedWaitReceipt>(new NotSupportedException("This Foundation owner does not support prepared wait delivery."));
+
+    /// <summary>
+    /// Whether this scope has a root whose birth carries the <c>executable</c> label <paramref name="executable"/> and that is
+    /// not retired, a birth whose first turn has not run included. Null when the store could not tell.
+    /// </summary>
+    ValueTask<bool?> HasLiveExecutableAsync(string executable, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult<bool?>(null);
 }
 
 internal sealed class BoundPreparedRootStartHandoff(
@@ -66,8 +73,15 @@ internal sealed class BoundPreparedRootStartHandoff(
     Func<ActorRef, string, CancellationToken, Task<bool>> accepted,
     Func<ActorRef, string, CancellationToken, Task<RootStartProof>> lifetime,
     Func<ActorRef, string, string, CancellationToken, Task<PreparedRootResponse?>> readResponse,
-    Func<string, string, IReadOnlyList<PreparedWaitDelivery>, bool, CancellationToken, Task<PreparedWaitReceipt>> deliverWaits) : IPreparedRootStartHandoff
+    Func<string, string, IReadOnlyList<PreparedWaitDelivery>, bool, CancellationToken, Task<PreparedWaitReceipt>> deliverWaits,
+    Func<string, CancellationToken, Task<bool?>> liveExecutable) : IPreparedRootStartHandoff
 {
+    public async ValueTask<bool?> HasLiveExecutableAsync(string executable, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(executable);
+        return await liveExecutable(executable, cancellationToken);
+    }
+
     public ValueTask<Admission> StartAsync(string operationId, Kernel.Foundation.Contracts.StartSpec spec, ProtectRootStartAsync protect, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(protect);

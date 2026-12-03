@@ -65,9 +65,14 @@ public sealed partial class EfStore
         if (!FoundationMetadataLimits.IsOutsideMessageId(operationId) || !FoundationMetadataLimits.FitsName(spec.Type) ||
             !spec.Ephemeral || !Enum.IsDefined(spec.History))
             return null;
-        var start = new StartSpec(spec.Type, spec.TypeData, spec.Input, Ephemeral: true, History: (History)spec.History);
-        try { RootAdmissionWire.RequireCreator(operationId, start); }
-        catch (MetadataLimitExceeded) { return null; }
+        StartSpec start;
+        try
+        {
+            start = new StartSpec(spec.Type, spec.TypeData, spec.Input, Ephemeral: true, History: (History)spec.History,
+                Labels: StartLabels.Encode(spec.Labels));
+            RootAdmissionWire.RequireCreator(operationId, start);
+        }
+        catch (Exception error) when (error is MetadataLimitExceeded or ArgumentException) { return null; }
         return start;
     }
 
@@ -341,7 +346,8 @@ public sealed partial class EfStore
             if (row is not { Revision: 1, FoundationNullState: true, Jobs: null, Children: null } ||
                 row.StartIntent != root.Fingerprint || park.Inputs is not [{ Failed: true, Envelope: var failed }] ||
                 !ReferenceEquals(failed, witness.Creator) ||
-                turn.FoundationHeader is not { Labels.Count: 0 } header || header.TypeData != row.Definition)
+                turn.FoundationHeader is not { } header || header.TypeData != row.Definition ||
+                !StartLabels.Match(header.Labels, failed.Start?.Labels))
                 throw RootShape();
             var retry = FoundationInlineRetry.Create(issuer, failed);
             if (!FoundationInlineRetry.Matches(issuer, row, retry)) throw RootShape();
@@ -381,7 +387,8 @@ public sealed partial class EfStore
             var now = await ReadInlineClockAsync(db, token);
             if (await ReadInlineLeaseUntilAsync(db, Stage.Partition, Epoch, null, token) is not { } currentLease || currentLease <= now)
                 return false;
-            if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, now, checked(now + ReceiptWindow), token, origin.Bind,
+            if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, StartLabels.Executable(First.Creator.Start), now,
+                checked(now + ReceiptWindow), token, origin.Bind,
                 requiresPreparation: SharedStart is null))
                 return false;
             // The birth qualifies the new row for its range and Playback rows, written below (WriteRootHistoryAsync).

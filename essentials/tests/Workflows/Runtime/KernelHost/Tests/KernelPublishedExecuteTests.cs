@@ -428,6 +428,11 @@ public sealed partial class KernelPublishedExecuteTests
 
             using var native = await ExecuteAsync(alias.Identity.ArtifactId, new { sourceReferenceId = target });
             var completed = await VerifyAsync(native, alias, canonical.Identity, "blue", "authored-input", "authored-variable");
+            // A published root is born with its definition and executable labels, and its birth row records the executable.
+            var born = Assert.IsType<Contract.ActorView>(await reads.GetAsync(bound, new(completed), token)).Header.Labels;
+            Assert.Equal(canonical.Identity.ArtifactId, born["executable"]);
+            Assert.Equal(alias.Identity.DefinitionId, born["definition"]);
+            Assert.Equal(canonical.Identity.ArtifactId, await BirthExecutableAsync(completed));
             using var flow = await ExecuteAsync(flowchart.Identity.ArtifactId, new { inputs = new { message = "flowchart-input" } }, tenant: "default");
             await VerifyAsync(flow, flowchart, flowchart.Identity, "default", "flowchart-input");
             Assert.Equal(new[] { canonical.Identity.ArtifactId, flowchart.Identity.ArtifactId }.Order(StringComparer.Ordinal),
@@ -696,6 +701,20 @@ public sealed partial class KernelPublishedExecuteTests
                         return receipt;
                     }
                 }
+            }
+
+            async Task<string?> BirthExecutableAsync(string reference)
+            {
+                await using System.Data.Common.DbConnection db = directory is null
+                    ? new Npgsql.NpgsqlConnection(foundation)
+                    : new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory, "foundation.db"), Pooling = false }.ToString());
+                await db.OpenAsync(token);
+                await using var command = db.CreateCommand();
+                command.CommandText = "SELECT \"Executable\" FROM \"FoundationRootBirths\" WHERE \"Reference\" = @reference";
+                var parameter = command.CreateParameter();
+                (parameter.ParameterName, parameter.Value) = ("reference", reference);
+                command.Parameters.Add(parameter);
+                return await command.ExecuteScalarAsync(token) as string;
             }
 
             async Task<long> DurableRowCountAsync(bool birthsOnly = false)
