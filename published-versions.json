@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "5d185fd4dcd5dcd8a2040c55aa98a0ce7518e23c",
+  "last_publish_commit": "ebcf93dfec84a24844515c914e503f98f51a777d",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -364,13 +364,13 @@
     },
     {
       "package_id": "Elsa.Attention.Core",
-      "version": "4.0.28-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.29-preview",
+      "commit": "ebcf93dfec84a24844515c914e503f98f51a777d"
     },
     {
       "package_id": "Elsa.Caching.Core",
-      "version": "4.0.28-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.29-preview",
+      "commit": "ebcf93dfec84a24844515c914e503f98f51a777d"
     },
     {
       "package_id": "Elsa.Caching.Memory",
@@ -589,8 +589,8 @@
     },
     {
       "package_id": "Elsa.Events.Core",
-      "version": "4.0.28-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.29-preview",
+      "commit": "ebcf93dfec84a24844515c914e503f98f51a777d"
     },
     {
       "package_id": "Elsa.Events.Strategies",
@@ -609,8 +609,8 @@
     },
     {
       "package_id": "Elsa.Expressions.Core",
-      "version": "4.0.28-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.29-preview",
+      "commit": "ebcf93dfec84a24844515c914e503f98f51a777d"
     },
     {
       "package_id": "Elsa.Expressions.JavaScript",
@@ -784,8 +784,8 @@
     },
     {
       "package_id": "Elsa.Locking.Core",
-      "version": "4.0.28-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.29-preview",
+      "commit": "ebcf93dfec84a24844515c914e503f98f51a777d"
     },
     {
       "package_id": "Elsa.Locking.Database",
@@ -804,8 +804,8 @@
     },
     {
       "package_id": "Elsa.Mediator.Core",
-      "version": "4.0.28-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.29-preview",
+      "commit": "ebcf93dfec84a24844515c914e503f98f51a777d"
     },
     {
       "package_id": "Elsa.Modularity.Api",
@@ -849,13 +849,13 @@
     },
     {
       "package_id": "Elsa.Pipelines.Core",
-      "version": "4.0.28-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.29-preview",
+      "commit": "ebcf93dfec84a24844515c914e503f98f51a777d"
     },
     {
       "package_id": "Elsa.Primitives",
-      "version": "4.0.28-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.29-preview",
+      "commit": "ebcf93dfec84a24844515c914e503f98f51a777d"
     },
     {
       "package_id": "Elsa.Primitives.Hosting",
@@ -924,8 +924,8 @@
     },
     {
       "package_id": "Elsa.Serialization.Core",
-      "version": "4.0.28-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.29-preview",
+      "commit": "ebcf93dfec84a24844515c914e503f98f51a777d"
     },
     {
       "package_id": "Elsa.Serialization.Newtonsoft",
@@ -979,8 +979,8 @@
     },
     {
       "package_id": "Elsa.Tasks.Core",
-      "version": "4.0.28-preview",
-      "commit": "54671c514e66bd303ecae710ad282067ee683e5d"
+      "version": "4.0.29-preview",
+      "commit": "ebcf93dfec84a24844515c914e503f98f51a777d"
     },
     {
       "package_id": "Elsa.Tasks.Schedules",
