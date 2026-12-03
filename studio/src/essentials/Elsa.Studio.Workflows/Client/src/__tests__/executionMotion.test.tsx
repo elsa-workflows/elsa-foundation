@@ -78,7 +78,15 @@ function render(overrides: Partial<typeof props> = {}) {
   if (!root) { container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container); }
   flushSync(() => root!.render(<Harness />));
 }
-async function settled() { await new Promise(resolve => setTimeout(resolve, 0)); }
+// An effect's state update renders on React's scheduler, which uses setImmediate under Node, and that render's effects
+// are scheduled the same way. Let a scheduler turn and a timer turn pass twice, in that order, so each assertion sees the
+// settled motion however busy the machine is (#6445). One timer turn alone could run before the scheduler's.
+async function settled() {
+  for (let turn = 0; turn < 2; turn++) {
+    await new Promise<void>(resolve => (globalThis as unknown as { setImmediate(callback: () => void): void }).setImmediate(resolve));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+}
 function shown() { return JSON.parse(container.textContent!) as { nodes: string[]; edges: string[] }; }
 afterEach(() => { if (root) { flushSync(() => root!.unmount()); root = undefined; container.remove(); } vi.useRealTimers(); });
 

@@ -487,6 +487,23 @@ function recordDialogDisclosures(weaver: WorkflowWeaverController, withRevision 
   return disclosed;
 }
 
+it("abandons a list request still in flight when the page goes away", () => {
+  // A late result or failure must update nothing once the page is gone (#6445: it surfaced as a test teardown error).
+  let session!: ReturnType<typeof useWorkflowDefinitionBrowseSession>;
+  function Probe() { session = useWorkflowDefinitionBrowseSession(context(async () => ({}))); return null; }
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  flushSync(() => root.render(<Probe />));
+  const controller = new AbortController();
+  const generation = session.beginRequest(controller);
+  expect(session.isRequestCurrent(generation)).toBe(true);
+  flushSync(() => root.unmount());
+  container.remove();
+  expect(session.isRequestCurrent(generation)).toBe(false);
+  expect(controller.signal.aborted).toBe(true);
+});
+
 function renderWithContext(initial: StudioEndpointContext, weaver: WorkflowWeaverController) {
   const container = document.createElement("div");
   document.body.appendChild(container);

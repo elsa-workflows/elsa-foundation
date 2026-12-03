@@ -144,9 +144,11 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
     confirmOnce();
     click(buttonByText(rendered.container, "Delete"));
     await vi.waitFor(() => expect(rendered.onChange.mock.calls.at(-1)![0].activityPresentation).toEqual([]));
+    await vi.waitFor(() => expect(rendered.container.querySelector("[data-graph-node-id='write-line-1']")).toBeNull());
     click(rendered.container.querySelector("button[aria-label='Undo Activity Graph edit']")!);
     expect(rendered.onChange.mock.calls.at(-1)![0].activityPresentation).toEqual([{ nodeId: "write-line-1", displayName: "Approve order", description: "Keep this context" }]);
-    expect(rendered.container.querySelector("[data-graph-node-id='write-line-1']")).not.toBeNull();
+    // The canvas restores the node in a later render than the change it reports.
+    await vi.waitFor(() => expect(rendered.container.querySelector("[data-graph-node-id='write-line-1']")).not.toBeNull());
   });
 
   it("copies node names and descriptions when duplicating a Sequence child", () => {
