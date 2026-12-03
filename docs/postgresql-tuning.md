@@ -36,7 +36,7 @@ Every Elsa EF module and the kernel add the following Npgsql settings to the Pos
 |---|---|---|
 | `Max Auto Prepare` | 256 | Prepares the hot statements, so PostgreSQL plans each one once per connection. Set `Max Auto Prepare=0` to turn this off, for example behind a pooler that does not support prepared statements. |
 | `Auto Prepare Min Usages` | 2 | Prepares a statement on its second use. |
-| `Minimum Pool Size` | 4 | Keeps the local owners' connections open while idle. Not added when the string sets a `Maximum Pool Size` below 4. |
+| `Minimum Pool Size` | 4 | Keeps the local owners' connections open while idle. Not added when the string sets a `Maximum Pool Size`. |
 
 All Elsa modules and the kernel apply the same defaults to the same connection string. They therefore keep one pool, and the kernel still sees the same connection string as the Runtime store.
 

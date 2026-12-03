@@ -35,27 +35,16 @@ public static class EfPostgresConnectionDefaults
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
-        // Two spellings of one keyword can both appear; the later one wins, as in Npgsql.
-        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
-        string? maximumText = null;
-        foreach (string key in builder.Keys)
-        {
-            var normalized = Normalize(key);
-            values[normalized] = builder[key]?.ToString();
-            if (normalized is "maximumpoolsize" or "maxpoolsize") maximumText = values[normalized];
-        }
-        var missing = Defaults.Where(setting => !setting.Spellings.Any(values.ContainsKey)).ToArray();
-        // A string that caps its pool below the default minimum keeps its own minimum: Npgsql refuses a minimum above the maximum.
-        if (MaximumPoolSize(maximumText) is < MinimumPoolSize)
+        var named = builder.Keys.Cast<string>().Select(Normalize).ToHashSet(StringComparer.Ordinal);
+        var missing = Defaults.Where(setting => !setting.Spellings.Any(named.Contains)).ToArray();
+        // A string that sets its pool maximum, under any spelling, sizes its own pool: a minimum added beside it could exceed
+        // the maximum, which Npgsql refuses, and the parsed builder no longer tells which of repeated assignments wins.
+        if (named.Contains("maximumpoolsize") || named.Contains("maxpoolsize"))
             missing = missing.Where(setting => setting.Keyword != "Minimum Pool Size").ToArray();
         if (missing.Length == 0) return connectionString;
         var suffix = string.Concat(missing.Select(setting => $"{setting.Keyword}={setting.Value};"));
         return connectionString.TrimEnd().EndsWith(';') ? connectionString.TrimEnd() + suffix : connectionString.TrimEnd() + ";" + suffix;
     }
-
-    private static int? MaximumPoolSize(string? text) =>
-        int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var maximum)
-            ? maximum : null;
 
     private static string Normalize(string keyword) =>
         new(keyword.Where(character => !char.IsWhiteSpace(character)).Select(char.ToLowerInvariant).ToArray());

@@ -35,7 +35,9 @@ public sealed class EfPostgresConnectionDefaultsTests
     [InlineData("Max Pool Size=3")]
     [InlineData("MaxPoolSize=1")]
     [InlineData("Maximum Pool Size=20;Max Pool Size=2")]
-    public void A_pool_capped_below_the_default_minimum_gets_no_minimum(string maximum)
+    [InlineData("Maximum Pool Size=20;Max Pool Size=10;Maximum Pool Size=2")]
+    [InlineData("Maximum Pool Size=100")]
+    public void A_string_that_sets_its_pool_maximum_gets_no_minimum(string maximum)
     {
         var applied = EfPostgresConnectionDefaults.Apply(Plain + ";" + maximum);
         Assert.DoesNotContain("Minimum Pool Size", applied, StringComparison.Ordinal);
