@@ -63,10 +63,11 @@ public sealed class SequenceChildResultFactsTests : IDisposable
         Assert.Null(facts.MayRunConcurrently);
     }
 
+    // Written as a stored definition is: the structure owner reads member names exactly (ADR 0091).
     private static ActivityNode Sequence(params string[] children) =>
         new("sequence", "sequence@1", [], [], new ActivityNodeStructure(
             SequenceActivity.StructureKind,
             SequenceActivity.StructureSchemaVersion,
             JsonSerializer.SerializeToElement(new SequenceAuthoredStructure(
-                children.Select(id => new ActivityNode(id, "test@1", [], [])).ToArray()))));
+                children.Select(id => new ActivityNode(id, "test@1", [], [])).ToArray()), Elsa.Serialization.Core.JsonBaseline.Options)));
 }

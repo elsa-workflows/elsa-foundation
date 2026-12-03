@@ -7,8 +7,11 @@ using Elsa.Activities.Primitives.Activities;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Testing;
 using Elsa.Events;
+using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Resumption;
+using Xunit;
+using BulkDispatchWorkflowsActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows;
 using DispatchWorkflowActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
 
 namespace Elsa.Activities.Behavioral.Drives;
@@ -34,10 +37,10 @@ namespace Elsa.Activities.Behavioral.Drives;
 /// </remarks>
 public sealed class DispatchWorkflowDrive : IActivityDrive
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    internal static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>What the dispatched child does, which is what decides the parent's wait-mode outcome.</summary>
-    private enum ChildBehaviour
+    internal enum ChildBehaviour
     {
         /// <summary>Runs a probe leaf and completes.</summary>
         Completes,
@@ -149,7 +152,7 @@ public sealed class DispatchWorkflowDrive : IActivityDrive
     private const string DispatchNodeId = "node-dispatch";
     private const string ChildNodeId = "node-child";
 
-    private static WorkflowExecutionHarness NewHarness(string caseId, int childStartMaxDeliveryAttempts = 4) =>
+    internal static WorkflowExecutionHarness NewHarness(string caseId, int childStartMaxDeliveryAttempts = 4) =>
         WorkflowExecutionHarness.Create()
             .WithFeature(services => new EventsFeature().ConfigureServices(services))
             .WithFeature(services => new WorkflowsRuntimeResumptionFeature().ConfigureServices(services))
@@ -183,25 +186,7 @@ public sealed class DispatchWorkflowDrive : IActivityDrive
         bool waitForCompletion,
         bool bindDefinitionId)
     {
-        var inputs = new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            [nameof(DispatchWorkflowActivity.WaitForCompletion)] = waitForCompletion
-        };
-
-        // Left unbound entirely for the requiredness case, which is what an author who never filled the field in
-        // would publish — not a blank string the activity's own body would reject.
-        if (bindDefinitionId)
-            inputs[nameof(DispatchWorkflowActivity.WorkflowDefinitionId)] = childIdentity.DefinitionId;
-
-        var pin = new DispatchWorkflowPin(childIdentity, WorkflowExecutableSourceProvenance.From(childReference));
-        var node = Nodes.Leaf(
-            DispatchNodeId,
-            typeof(DispatchWorkflowActivity),
-            inputs,
-            new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [DispatchWorkflowConstants.PinnedTargetMetadataKey] = JsonSerializer.Serialize(pin, SerializerOptions)
-            });
+        var node = NewDispatchNode(DispatchNodeId, childIdentity, childReference, waitForCompletion, bindDefinitionId);
 
         return new WorkflowExecutable(
             identity: NewIdentity($"parent-{caseId}"),
@@ -214,7 +199,36 @@ public sealed class DispatchWorkflowDrive : IActivityDrive
             incidentStrategy: IncidentStrategyBuiltIns.FaultReference);
     }
 
-    private static WorkflowExecutable NewChildExecutable(string caseId, ChildBehaviour behaviour) =>
+    /// <summary>A dispatch node pinned to the published child, as the publish compiler stamps it.</summary>
+    internal static ExecutableNode NewDispatchNode(
+        string nodeId,
+        WorkflowExecutableIdentity childIdentity,
+        WorkflowExecutableSourceReference childReference,
+        bool waitForCompletion,
+        bool bindDefinitionId = true)
+    {
+        var inputs = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            [nameof(DispatchWorkflowActivity.WaitForCompletion)] = waitForCompletion
+        };
+
+        // Left unbound entirely for the requiredness case, which is what an author who never filled the field in
+        // would publish — not a blank string the activity's own body would reject.
+        if (bindDefinitionId)
+            inputs[nameof(DispatchWorkflowActivity.WorkflowDefinitionId)] = childIdentity.DefinitionId;
+
+        var pin = new DispatchWorkflowPin(childIdentity, WorkflowExecutableSourceProvenance.From(childReference));
+        return Nodes.Leaf(
+            nodeId,
+            typeof(DispatchWorkflowActivity),
+            inputs,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DispatchWorkflowConstants.PinnedTargetMetadataKey] = JsonSerializer.Serialize(pin, SerializerOptions)
+            });
+    }
+
+    internal static WorkflowExecutable NewChildExecutable(string caseId, ChildBehaviour behaviour) =>
         new(
             identity: NewIdentity($"child-{caseId}"),
             rootActivity: NewChildRoot(behaviour),
@@ -259,7 +273,7 @@ public sealed class DispatchWorkflowDrive : IActivityDrive
     /// The resume-target map the publish compiler emits for a waiting dispatch node: node-scoped key with the
     /// activity-local id preserved, so resolution takes the production (node, local id) path.
     /// </summary>
-    private static Dictionary<string, WorkflowExecutableResumeTarget> NodeScopedCompletionResumeTarget(ExecutableNode node)
+    internal static Dictionary<string, WorkflowExecutableResumeTarget> NodeScopedCompletionResumeTarget(ExecutableNode node)
     {
         var scopedId = WorkflowExecutableResumeTarget.ComposeScopedId(
             node.ExecutableNodeId,
@@ -275,6 +289,81 @@ public sealed class DispatchWorkflowDrive : IActivityDrive
         };
     }
 
-    private static WorkflowExecutableIdentity NewIdentity(string key) =>
+    internal static WorkflowExecutableIdentity NewIdentity(string key) =>
         new($"artifact-{key}", $"definition-{key}", $"version-{key}", "1.0.0", $"sha256:{key}");
+}
+
+/// <summary>
+/// BulkDispatchWorkflows: its one outcome, <c>Done</c>, reached the two ways an author can reach it. Over real items
+/// it runs its <c>Dispatch</c> node once per item, each pass starts a real child, and the child's completion routes the
+/// pass to the <c>ChildCompleted</c> slot; it completes when every pass has ended. Over no items it completes at once.
+/// </summary>
+/// <remarks>
+/// The passes go through the same published-start path as <see cref="DispatchWorkflowDrive"/>, because each pass's
+/// dispatch is an ordinary <c>DispatchWorkflow</c> execution with the same pin and parent state requirements.
+/// </remarks>
+public sealed class BulkDispatchWorkflowsDrive : IActivityDrive
+{
+    private const string BulkNodeId = "node-bulk";
+    private const string DispatchNodeId = "node-bulk-dispatch";
+    private const string CompletedSlotNodeId = "node-bulk-completed";
+
+    public Type ActivityType => typeof(BulkDispatchWorkflowsActivity);
+
+    public async Task DriveAsync(ActivityDriveRecorder recorder)
+    {
+        await DriveAsync(recorder, "bulk-items", ["first", "second"]);
+        // No items: nothing is dispatched and the activity completes with Done at once.
+        await DriveAsync(recorder, "bulk-empty", []);
+    }
+
+    private async Task DriveAsync(ActivityDriveRecorder recorder, string caseId, string[] items)
+    {
+        await using var harness = DispatchWorkflowDrive.NewHarness(caseId);
+        var parentWorkflowExecutionId = $"wfexec-parent-{caseId}";
+        var child = DispatchWorkflowDrive.NewChildExecutable(caseId, DispatchWorkflowDrive.ChildBehaviour.Completes);
+        var childReference = await harness.PublishAsync(child, $"source-child-{caseId}");
+        var parentReference = await harness.PublishAsync(NewParentExecutable(caseId, child.Identity, childReference, items), $"source-parent-{caseId}");
+
+        await harness.StartPublishedAsync(parentReference, parentWorkflowExecutionId, correlationId: $"correlation-{caseId}");
+        await harness.SweepUntilQuietAsync();
+
+        var run = await harness.ReadRunAsync(parentWorkflowExecutionId);
+        recorder.Record(ActivityType, run, BulkNodeId);
+        run.AssertOutcomes(BulkNodeId, ActivityOutcomes.Done);
+        // One Dispatch pass and one ChildCompleted pass per item, so Done is the end of real passes, not a short-circuit.
+        Assert.Equal(items.Length, run.States(DispatchNodeId).Count(state => state.Status == ActivityExecutionStatus.Completed));
+        Assert.Equal(items.Length, run.States(CompletedSlotNodeId).Count(state => state.Status == ActivityExecutionStatus.Completed));
+    }
+
+    private static WorkflowExecutable NewParentExecutable(
+        string caseId,
+        WorkflowExecutableIdentity childIdentity,
+        WorkflowExecutableSourceReference childReference,
+        string[] items)
+    {
+        var dispatch = DispatchWorkflowDrive.NewDispatchNode(DispatchNodeId, childIdentity, childReference, waitForCompletion: true);
+        var completed = WorkflowExecutionHarness.NewProbeNode(CompletedSlotNodeId);
+        var root = Nodes.Structural(
+            BulkNodeId,
+            typeof(BulkDispatchWorkflowsActivity),
+            BulkDispatchWorkflowsConstants.StructureKind,
+            BulkDispatchWorkflowsConstants.StructureSchemaVersion,
+            new BulkDispatchWorkflowsExecutableStructure(DispatchNodeId, CompletedSlotNodeId),
+            [
+                new ExecutableChildSlot(BulkDispatchWorkflowsConstants.DispatchSlotName, [dispatch]),
+                new ExecutableChildSlot(BulkDispatchWorkflowsConstants.ChildCompletedSlotName, [completed])
+            ],
+            new Dictionary<string, object?> { [nameof(BulkDispatchWorkflowsActivity.Items)] = items });
+
+        return new WorkflowExecutable(
+            identity: DispatchWorkflowDrive.NewIdentity($"parent-{caseId}"),
+            rootActivity: root,
+            resumeTargets: DispatchWorkflowDrive.NodeScopedCompletionResumeTarget(dispatch),
+            createdAt: WorkflowExecutionHarness.Timestamp,
+            compatibilityMetadata: new Dictionary<string, string>(),
+            inputContract: null,
+            dependencies: [],
+            incidentStrategy: IncidentStrategyBuiltIns.FaultReference);
+    }
 }

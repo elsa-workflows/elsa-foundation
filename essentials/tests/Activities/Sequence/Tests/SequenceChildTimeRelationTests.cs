@@ -37,7 +37,9 @@ public sealed class SequenceChildTimeRelationTests : IDisposable
             SequenceActivity.StructureKind,
             SequenceActivity.StructureSchemaVersion,
             JsonSerializer.SerializeToElement(new SequenceAuthoredStructure(
-                new[] { "first", "middle", "last" }.Select(id => new ActivityNode(id, "test@1", [], [])).ToArray()))));
+                new[] { "first", "middle", "last" }.Select(id => new ActivityNode(id, "test@1", [], [])).ToArray()),
+            // Written as a stored definition is: the structure owner reads member names exactly (ADR 0091).
+            Elsa.Serialization.Core.JsonBaseline.Options)));
 
         Assert.Equal(expected, _structures.RelateChildren(sequence, first, second));
         Assert.True(_structures.CompletesAfterItsChildren(sequence));

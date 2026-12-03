@@ -16,6 +16,8 @@ public sealed class ActivitySideEffectProfileTests
 {
     private static readonly Type[] ReplaySafeActivities =
     [
+        // Spec 1242 plan: the bulk node performs no effect itself; each Dispatch execution carries its own profile.
+        typeof(DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows),
         typeof(Compensation.Activities.CompensationScope),
         typeof(Do.Activities.Do),
         typeof(Flowchart.Activities.Flowchart),
