@@ -35,12 +35,22 @@ public static class EfPostgresConnectionDefaults
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
-        var named = builder.Keys.Cast<string>().Select(Normalize).ToHashSet(StringComparer.Ordinal);
-        var missing = Defaults.Where(setting => !setting.Spellings.Any(named.Contains)).ToArray();
+        // Two spellings of one keyword can both appear; the later one wins, as in Npgsql.
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (string key in builder.Keys) values[Normalize(key)] = builder[key]?.ToString();
+        var missing = Defaults.Where(setting => !setting.Spellings.Any(values.ContainsKey)).ToArray();
+        // A string that caps its pool below the default minimum keeps its own minimum: Npgsql refuses a minimum above the maximum.
+        if (MaximumPoolSize(values) is < MinimumPoolSize)
+            missing = missing.Where(setting => setting.Keyword != "Minimum Pool Size").ToArray();
         if (missing.Length == 0) return connectionString;
         var suffix = string.Concat(missing.Select(setting => $"{setting.Keyword}={setting.Value};"));
         return connectionString.TrimEnd().EndsWith(';') ? connectionString.TrimEnd() + suffix : connectionString.TrimEnd() + ";" + suffix;
     }
+
+    private static int? MaximumPoolSize(Dictionary<string, string?> values) =>
+        new[] { "maximumpoolsize", "maxpoolsize" }.Select(key => values.GetValueOrDefault(key)).FirstOrDefault(value => value is not null) is { } text &&
+        int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var maximum)
+            ? maximum : null;
 
     private static string Normalize(string keyword) =>
         new(keyword.Where(character => !char.IsWhiteSpace(character)).Select(char.ToLowerInvariant).ToArray());

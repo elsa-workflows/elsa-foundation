@@ -30,6 +30,30 @@ public sealed class EfPostgresConnectionDefaultsTests
         Assert.DoesNotContain(notAdded, applied, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Maximum Pool Size=2")]
+    [InlineData("Max Pool Size=3")]
+    [InlineData("MaxPoolSize=1")]
+    public void A_pool_capped_below_the_default_minimum_gets_no_minimum(string maximum)
+    {
+        var applied = EfPostgresConnectionDefaults.Apply(Plain + ";" + maximum);
+        Assert.DoesNotContain("Minimum Pool Size", applied, StringComparison.Ordinal);
+        Assert.Contains("Max Auto Prepare=256;", applied, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Host=db;Password=\"a;b\";Database=elsa")]
+    [InlineData("Host=db;Database=elsa;")]
+    [InlineData("Host=db; Database=elsa ;  ")]
+    public void Quoted_values_and_trailing_separators_stay_valid(string connectionString)
+    {
+        var applied = EfPostgresConnectionDefaults.Apply(connectionString);
+        var parsed = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = applied };
+        Assert.Equal("256", parsed["Max Auto Prepare"]);
+        Assert.Equal("elsa", parsed["Database"]?.ToString()?.Trim());
+        if (connectionString.Contains("Password", StringComparison.Ordinal)) Assert.Equal("a;b", parsed["Password"]);
+    }
+
     [Fact]
     public void Applying_twice_gives_the_same_string_and_a_complete_string_is_unchanged()
     {

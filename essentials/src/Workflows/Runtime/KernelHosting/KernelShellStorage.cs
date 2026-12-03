@@ -31,6 +31,12 @@ internal abstract class KernelShellStorage
     internal int? AtomicPostgresFirstTurnOwnersSetting { get; set; }
     /// <summary>Whether this is the PostgreSQL kernel.</summary>
     internal virtual bool IsPostgres => false;
+    /// <summary>Whether the PostgreSQL kernel uses the Runtime store's connection string, after <see cref="ResolveAtomicModeAsync"/>.</summary>
+    internal bool SharesRuntimeConnection { get; private set; }
+    private bool _resolved;
+    /// <summary>Installs the kernel store into a database the Runtime store shares, before the EF modules migrate into it:
+    /// the Actor Foundation installs only into an empty database or its own store.</summary>
+    internal virtual Task InstallBeforeMigrationsAsync(CancellationToken token) => Task.CompletedTask;
     /// <summary>Binds a PostgreSQL kernel configured without a connection string to the Runtime store's; false when it has its own.</summary>
     internal virtual bool BindRuntimeConnection(string connectionString) => false;
     /// <summary>The kernel's connection string when it can share a transaction with the Runtime store, otherwise null.</summary>
@@ -85,12 +91,12 @@ internal abstract class KernelShellStorage
     /// Decides the PostgreSQL kernel's connection and atomic mode once, before the store is installed (#6350). A kernel without
     /// a connection string of its own binds the Runtime store's. When the two share one connection string, atomic admission
     /// and the atomic first turn are on and the host runs min(4, processors) owners; otherwise published starts take the
-    /// pin-first path. An explicit setting wins, and an explicit true that cannot hold is refused.
+    /// two-step path. An explicit setting wins, and an explicit true that cannot hold is refused.
     /// </summary>
     internal async Task ResolveAtomicModeAsync(IServiceScopeFactory scopes, Elsa.Workflows.Runtime.Core.Models.PersistenceScope scope,
         ILogger logger, CancellationToken token)
     {
-        if (!IsPostgres) return;
+        if (!IsPostgres || _resolved) return;
         await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
         var pins = runtime.ServiceProvider.GetService<Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinStore>()
             as Elsa.Workflows.Runtime.Core.Contracts.IAtomicPublishedExecutablePins;
@@ -101,12 +107,15 @@ internal abstract class KernelShellStorage
                     "Set PostgresConnectionString for the PostgreSQL kernel, or put the Runtime store on PostgreSQL so the kernel shares its connection.");
             BindRuntimeConnection(runtimeConnection);
         }
-        var shared = TakesPreparedStarts && pins is not null && pins.CanShareTransaction(AtomicAdmissionConnectionString!);
+        SharesRuntimeConnection = pins is not null && pins.CanShareTransaction(AtomicAdmissionConnectionString!);
+        var shared = TakesPreparedStarts && SharesRuntimeConnection;
         if (AtomicPostgresAdmissionSetting == true && !shared)
             throw new InvalidOperationException("Atomic PostgreSQL admission requires the Runtime and Actor Foundation to use the same PostgreSQL connection string.");
         AtomicPostgresAdmission = AtomicPostgresAdmissionSetting ?? shared;
         if (AtomicPostgresFirstTurnSetting == true && !AtomicPostgresAdmission)
-            throw new InvalidOperationException("The atomic PostgreSQL first turn requires atomic PostgreSQL admission.");
+            throw new InvalidOperationException(shared
+                ? "The atomic PostgreSQL first turn requires atomic PostgreSQL admission."
+                : "The atomic PostgreSQL first turn requires atomic PostgreSQL admission, which requires the Runtime and Actor Foundation to use the same PostgreSQL connection string.");
         AtomicPostgresFirstTurn = AtomicPostgresFirstTurnSetting ?? AtomicPostgresAdmission;
         if (AtomicPostgresFirstTurnOwnersSetting > 1 && !AtomicPostgresFirstTurn)
             throw new InvalidOperationException("More than one local owner requires the atomic PostgreSQL first turn.");
@@ -115,8 +124,11 @@ internal abstract class KernelShellStorage
             logger.LogInformation("The PostgreSQL kernel shares the Runtime store's connection: published starts commit atomically, " +
                 "the first turn {FirstTurn} on {Owners} local owner(s).", AtomicPostgresFirstTurn ? "runs" : "does not run", AtomicPostgresFirstTurnOwners);
         else
-            logger.LogInformation("The PostgreSQL kernel {Reason}: published starts take the pin-first path.",
-                shared ? "has atomic admission turned off" : "uses a database of its own");
+            logger.LogInformation("The PostgreSQL kernel {Reason}: published starts take the two-step path.",
+                shared ? "has atomic admission turned off" : SharesRuntimeConnection
+                    ? "shares the Runtime store's connection without protected published starts"
+                    : "uses another connection string than the Runtime store");
+        _resolved = true;
     }
 
     /// <summary>The owners a host runs for the atomic first turn by default: one per processor, at most four.</summary>
@@ -399,6 +411,10 @@ internal abstract class KernelShellStorage
         public override IProtectedRootStarts BindPublishedStarts(BoundScope scope) => Requests.BindProtectedRootStarts(scope);
         internal override string? AtomicAdmissionConnectionString => _connectionString;
         internal override bool IsPostgres => true;
+
+        internal override Task InstallBeforeMigrationsAsync(CancellationToken token) => _profile == Profile.Shipped && !_upgradeActorStoreFormat
+            ? PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope, token)
+            : Task.CompletedTask;
 
         internal override bool BindRuntimeConnection(string connectionString)
         {

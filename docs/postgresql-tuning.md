@@ -13,14 +13,14 @@ Configure one connection string, `ConnectionStrings:Elsa`. Put the Runtime store
 
 The kernel then shares the Runtime store's connection. With a shared connection, the host turns on two things by itself:
 
-- **Atomic admission.** A published start writes its birth in the same transaction that locks its publication. A start needs no per-start executable pin.
+- **Atomic admission.** A published start writes its birth in the same transaction that checks its publication and the executable's protection.
 - **The atomic first turn.** An eligible published workflow runs its first turn on a local owner and commits it in that same transaction. The code decides which workflows are eligible (effect-free first bursts); there is no setting for it.
 
-At startup the host logs one line that names the path it chose.
+At startup the host logs one line that names the path it chose. On an empty database, the kernel installs its store before the other modules create their tables.
 
 ## A separate kernel database
 
-Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different database and the kernel uses it. Published starts then take the pin-first path: each start writes an executable pin before its birth. Workflows run the same way, with more statements per start. Startup does not refuse this setup.
+Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different database and the kernel uses it. The reference compose stack in `docker/compose` still uses a separate `elsa_actors` database this way. Published starts then take the two-step path: the start checks its publication and protection in the Runtime database, then commits its birth in the kernel database. Workflows run the same way, with more statements per start and without the atomic first turn. Startup does not refuse this setup.
 
 ## Defaults
 
@@ -30,13 +30,13 @@ Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different data
 | `AtomicPostgresFirstTurn` | Follows atomic admission | `false` turns it off. `true` requires atomic admission. |
 | `AtomicPostgresFirstTurnOwners` | min(4, processor count) with the atomic first turn, otherwise 1 | One to four. More than one requires the atomic first turn. |
 
-Every Elsa PostgreSQL connection adds the following Npgsql settings to its connection string, unless the connection string already sets them under any spelling:
+Every Elsa EF module and the kernel add the following Npgsql settings to the PostgreSQL connection string, unless the string already sets them under any spelling:
 
 | Npgsql setting | Default | Why |
 |---|---|---|
 | `Max Auto Prepare` | 256 | Prepares the hot statements, so PostgreSQL plans each one once per connection. Set `Max Auto Prepare=0` to turn this off, for example behind a pooler that does not support prepared statements. |
 | `Auto Prepare Min Usages` | 2 | Prepares a statement on its second use. |
-| `Minimum Pool Size` | 4 | Keeps the local owners' connections open while idle. |
+| `Minimum Pool Size` | 4 | Keeps the local owners' connections open while idle. Not added when the string sets a `Maximum Pool Size` below 4. |
 
 All Elsa modules and the kernel apply the same defaults to the same connection string. They therefore keep one pool, and the kernel still sees the same connection string as the Runtime store.
 

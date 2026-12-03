@@ -64,7 +64,7 @@ public sealed partial class KernelPublishedExecuteTests
         await using var runtimeDatabase = await SharedPostgresDatabase.CreateAsync("defaults_runtime", deadline.Token);
         await using var app = await BuildAtomicHostAsync(foundation.ConnectionString, runtimeDatabase.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: null);
-        var storage = await RunDefaultsAsync(app, deadline.Token, installFoundation: foundation.ConnectionString);
+        var storage = await RunDefaultsAsync(app, deadline.Token);
         Assert.False(storage.AtomicPostgresAdmission);
         Assert.False(storage.AtomicPostgresFirstTurn);
         Assert.Equal(1, storage.AtomicPostgresFirstTurnOwners);
@@ -72,19 +72,17 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     // Publishes one workflow, starts the shell, runs the workflow to its end through Execute and returns the storage.
-    private static async Task<KernelShellStorage> RunDefaultsAsync(Microsoft.AspNetCore.Builder.WebApplication app, CancellationToken token,
-        string? installFoundation = null)
+    private static async Task<KernelShellStorage> RunDefaultsAsync(Microsoft.AspNetCore.Builder.WebApplication app, CancellationToken token)
     {
         var executable = ExecutableOf("defaults-run", "defaults-run", Sequence("sequence",
             SetOutput("output", "message", Literal("value", "defaults"))));
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
-        var runtimeConnection = stores.GetRequiredService<RuntimeDbContext>().Database.GetConnectionString()!;
-        // Deployment order of a store: the Actor Foundation installs into its database, then Runtime migrates.
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
-            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(installFoundation ?? runtimeConnection).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        // The host's own order on an empty database: the Prepare step installs a shared kernel store before the EF modules
+        // migrate (a no-op for a kernel database of its own), then Runtime migrates, then the shell starts.
+        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        await shell.InstallSharedStoreFirstAsync(token);
         await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
         await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
         var id = executable.Identity;
@@ -94,7 +92,6 @@ public sealed partial class KernelPublishedExecuteTests
         Assert.True((await stores.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(new(executable, source, "default",
             "publish-defaults", WorkflowActivationSource.Publishing, 0), token)).Succeeded);
 
-        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
         await shell.StartAsync(token);
         try
         {
