@@ -1190,7 +1190,7 @@ describe("Activity Definition authoring", () => {
     change(controlByLabel<HTMLSelectElement>(quantityPane, "Default"), "literal");
     change(controlByLabel<HTMLInputElement>(quantityPane, "Value"), "-");
     await waitForText(rendered.container, "Enter one finite number. This text is not saved.");
-    await waitForText(rendered.container, "Apply or correct the highlighted default value before leaving this editor, testing, or publishing.");
+    await waitForText(rendered.container, "Apply or correct the highlighted input fields before leaving this editor, testing, or publishing.");
     click(contractListButton(rendered.container, "input", "message"));
     const messagePane = contractMemberPane(rendered.container, "input", "message");
     expect(quantityPane.dataset.contractSelected).toBe("true");
@@ -1202,7 +1202,7 @@ describe("Activity Definition authoring", () => {
     expect(quantityPane.querySelector<HTMLInputElement>("[data-contract-field='default.value']")?.value).toBe("-");
     expect(quantityPane.querySelector("[data-contract-field='default.value']")?.getAttribute("aria-invalid")).toBe("true");
     expect(contractMemberRow(rendered.container, "input", "quantity").querySelector(".ad-contract-default-status")?.textContent).toBe("Correction needed");
-    expect(rendered.container.querySelector(".ad-save-state")?.textContent).toContain("Apply or correct the highlighted default value before leaving this editor, testing, or publishing.");
+    expect(rendered.container.querySelector(".ad-save-state")?.textContent).toContain("Apply or correct the highlighted input fields before leaving this editor, testing, or publishing.");
     expect((buttonByText(rendered.container, "Validate saved revision") as HTMLButtonElement).disabled).toBe(true);
     expect((buttonByText(rendered.container, "Save now") as HTMLButtonElement).disabled).toBe(true);
     expect((buttonByText(rendered.container, "Designer") as HTMLButtonElement).disabled).toBe(true);

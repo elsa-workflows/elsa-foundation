@@ -83,6 +83,7 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
   const [pendingImpact, setPendingImpact] = useState<PendingImpact | null>(null);
   const [invalidDefaults, setInvalidDefaults] = useState<Set<string>>(() => new Set());
   const [pendingDefaults, setPendingDefaults] = useState<Set<string>>(() => new Set());
+  const [invalidInputNames, setInvalidInputNames] = useState<Set<string>>(() => new Set());
   const [selectedMemberIds, setSelectedMemberIds] = useState<Partial<Record<ContractMemberKind, string>>>({});
   const [selectionGuardMessage, setSelectionGuardMessage] = useState<string | null>(null);
   const addNameInputRef = useRef<HTMLInputElement>(null);
@@ -104,7 +105,7 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
   const setSelectedMemberId = (id: string | null, kind: ContractMemberKind = memberKind) => {
     setSelectedMemberIds(current => ({ ...current, [kind]: id ?? undefined }));
   };
-  const hasDefaultDrafts = invalidDefaults.size > 0 || pendingDefaults.size > 0;
+  const hasMemberDrafts = invalidDefaults.size > 0 || pendingDefaults.size > 0 || invalidInputNames.size > 0;
   const canAddValues = !readOnly && !capabilitiesUnavailable && Boolean(capabilities) && authorableTypes.length > 0;
   const canAddOutcomes = !readOnly && !capabilitiesUnavailable && Boolean(capabilities);
 
@@ -129,8 +130,8 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
   }, [activeId, entries]);
 
   useEffect(() => {
-    onLocalValidityChange(invalidDefaults.size === 0 && pendingDefaults.size === 0);
-  }, [invalidDefaults, pendingDefaults, onLocalValidityChange]);
+    onLocalValidityChange(!hasMemberDrafts);
+  }, [hasMemberDrafts, onLocalValidityChange]);
 
   useEffect(() => () => onLocalValidityChange(true), [onLocalValidityChange]);
 
@@ -147,6 +148,22 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
     setPendingDefaults(current => updateSetMembership(current, memberId, dirty));
   };
 
+  const setInputNameValidity = (memberId: string, valid: boolean) => {
+    setInvalidInputNames(current => updateSetMembership(current, memberId, !valid));
+    if (valid) setSelectionGuardMessage(current => current?.startsWith("Name cannot be blank") ? null : current);
+  };
+
+  const focusInvalidInputName = (entry: ContractEntry) => {
+    if (entry.kind !== "input" || memberKind !== "input") return;
+    const pane = collectionElementRef.current?.querySelector<HTMLElement>(`section[data-contract-kind='input'][data-contract-index='${entry.index}']`);
+    const name = pane?.querySelector<HTMLInputElement>("input[data-contract-field='name']");
+    if (!name) return;
+    if (name.closest("[role='tabpanel']")?.hasAttribute("hidden")) {
+      pane?.querySelector<HTMLButtonElement>("[role='tab'][data-tab-id='General']")?.click();
+      requestAnimationFrame(() => name.focus());
+    } else name.focus();
+  };
+
   const getEditorKey = (kind: ContractMemberKind, referenceKey: string) => {
     const id = contractMemberId(kind, referenceKey);
     const existing = editorKeys.current.get(id);
@@ -157,19 +174,24 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
   };
 
   const selectMember = (entry: ContractEntry) => {
-    const draftEntry = entries.find(candidate => selectedMemberIds[candidate.kind] === candidate.id && (invalidDefaults.has(candidate.id) || pendingDefaults.has(candidate.id)));
-    if (entry.id !== draftEntry?.id && hasDefaultDrafts) {
-      const targetHasDraft = invalidDefaults.has(entry.id) || pendingDefaults.has(entry.id);
+    const draftEntry = entries.find(candidate => selectedMemberIds[candidate.kind] === candidate.id && (invalidInputNames.has(candidate.id) || invalidDefaults.has(candidate.id) || pendingDefaults.has(candidate.id)));
+    if (entry.id !== draftEntry?.id && hasMemberDrafts) {
+      const targetHasDraft = invalidInputNames.has(entry.id) || invalidDefaults.has(entry.id) || pendingDefaults.has(entry.id);
       if (!draftEntry && targetHasDraft) {
         setSelectionGuardMessage(null);
         setSelectedMemberId(entry.id, entry.kind);
+        return;
+      }
+      if (draftEntry && invalidInputNames.has(draftEntry.id)) {
+        setSelectionGuardMessage("Name cannot be blank. Correct the input name before selecting another member.");
+        focusInvalidInputName(draftEntry);
         return;
       }
       setSelectionGuardMessage(invalidDefaults.has(draftEntry?.id ?? "")
         ? "Correct the invalid literal text in this member before selecting another member. The unsaved text is still visible here."
         : pendingDefaults.has(draftEntry?.id ?? "")
           ? "Apply or correct this default before selecting another member. Its current candidate is still visible here."
-          : "Another member has an unapplied default candidate. Resolve it there before selecting a different member.");
+          : "Another member has an unresolved input edit. Resolve it there before selecting a different member.");
       return;
     }
     setSelectionGuardMessage(null);
@@ -187,7 +209,7 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
   }), [entries]);
 
   const openCreateForm = (kind: ContractMemberKind) => {
-    if (readOnly || hasDefaultDrafts || (kind === "outcome" ? !canAddOutcomes : !canAddValues)) return;
+    if (readOnly || hasMemberDrafts || (kind === "outcome" ? !canAddOutcomes : !canAddValues)) return;
     focusOriginAddOnClose.current = true;
     setNewName("");
     setNewMemberKind(kind);
@@ -200,7 +222,7 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
 
   const addMember = (kind: ContractMemberKind) => {
     const name = newName.trim();
-    if (!name || readOnly || hasDefaultDrafts || kind !== newMemberKind) return;
+    if (!name || readOnly || hasMemberDrafts || kind !== newMemberKind) return;
     let member: ContractMember | null = null;
     let nextContract = contract;
     if (kind === "input") {
@@ -236,6 +258,7 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
       if (kind === "output") onChange({ ...contract, outputs: contract.outputs.filter(item => item !== member) });
       if (kind === "outcome") onChange({ ...contract, outcomes: contract.outcomes.filter(item => item !== member) });
       setDefaultStatus(contractMemberId(kind, member.referenceKey), true, false);
+      if (kind === "input") setInputNameValidity(contractMemberId(kind, member.referenceKey), true);
       editorKeys.current.delete(contractMemberId(kind, member.referenceKey));
       if (selectedMemberIds[kind] === contractMemberId(kind, member.referenceKey)) setSelectedMemberId(null, kind);
     };
@@ -269,6 +292,7 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
       editorKeys.current.delete(currentId);
       setInvalidDefaults(current => transferSetMembership(current, currentId, nextId));
       setPendingDefaults(current => transferSetMembership(current, currentId, nextId));
+      setInvalidInputNames(current => transferSetMembership(current, currentId, nextId));
       setSelectedMemberId(nextId, kind);
       apply(nextKey);
     };
@@ -301,7 +325,7 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
   const entriesFor = (kind: ContractMemberKind) => entries.filter(entry => entry.kind === kind);
   const renderCreateForm = (kind: ContractMemberKind) => newMemberKind === kind ? <form className="ad-contract-create-form" onSubmit={event => { event.preventDefault(); addMember(kind); }} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); cancelCreateForm(); } }}>
     <StudioField label={<><span>{kindLabel(kind)} name</span></>}><input ref={addNameInputRef} value={newName} onChange={event => setNewName(event.target.value)} required disabled={readOnly} /></StudioField>
-    <div><button type="submit" disabled={!newName.trim() || readOnly || hasDefaultDrafts || (kind === "outcome" ? !canAddOutcomes : !canAddValues)}>Add {kind}</button><button type="button" onClick={cancelCreateForm}>Cancel</button></div>
+    <div><button type="submit" disabled={!newName.trim() || readOnly || hasMemberDrafts || (kind === "outcome" ? !canAddOutcomes : !canAddValues)}>Add {kind}</button><button type="button" onClick={cancelCreateForm}>Cancel</button></div>
   </form> : null;
 
   const title = `${kindLabel(memberKind)}s`;
@@ -315,6 +339,11 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
   const createForm = renderCreateForm(memberKind);
   const toggleMember = (entry: ContractEntry) => {
     if (selectedMemberIds[entry.kind] === entry.id) {
+      if (invalidInputNames.has(entry.id)) {
+        setSelectionGuardMessage("Name cannot be blank. Correct the input name before closing its editor.");
+        focusInvalidInputName(entry);
+        return;
+      }
       if (invalidDefaults.has(entry.id) || pendingDefaults.has(entry.id)) {
         setSelectionGuardMessage("Apply or correct this default before hiding its editor. The current candidate is still visible here.");
         return;
@@ -336,7 +365,7 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
       headingLevel={2}
       description={description}
       addLabel={`Add ${memberKind}`}
-      addDisabled={(memberKind === "outcome" ? !canAddOutcomes : !canAddValues) || hasDefaultDrafts}
+      addDisabled={(memberKind === "outcome" ? !canAddOutcomes : !canAddValues) || hasMemberDrafts}
       emptyLabel={`No ${title.toLowerCase()} defined.`}
       headers={headers}
       isEmpty={currentEntries.length === 0 && !createForm}
@@ -380,9 +409,10 @@ export const ActivityDefinitionContractEditor = forwardRef<ActivityDefinitionCon
           propertyEditors={propertyEditors}
           authorableTypes={authorableTypes}
           inputRef={focusedNameRef}
+          onNameValidityChange={valid => setInputNameValidity(entry.id, valid)}
           onClose={() => {
             toggleMember(entry);
-            if (!invalidDefaults.has(entry.id) && !pendingDefaults.has(entry.id)) {
+            if (!invalidInputNames.has(entry.id) && !invalidDefaults.has(entry.id) && !pendingDefaults.has(entry.id)) {
               const buttons = collectionElementRef.current?.querySelectorAll<HTMLButtonElement>("button[data-member-kind='input']");
               [...(buttons ?? [])].find(button => button.dataset.memberReferenceKey === entry.member.referenceKey)?.focus();
             }
@@ -534,7 +564,7 @@ function BaselineClassification({ contract, baseline }: { contract: ActivityCont
   </div>;
 }
 
-function InputEditor({ member, index, selected, capabilities, categories, propertyEditors, authorableTypes, inputRef, onClose, expressionChoices, readOnly, onStatusChange, onChange, onReferenceKeyChange }: {
+function InputEditor({ member, index, selected, capabilities, categories, propertyEditors, authorableTypes, inputRef, onNameValidityChange, onClose, expressionChoices, readOnly, onStatusChange, onChange, onReferenceKeyChange }: {
   member: ActivityInputContract;
   index: number;
   selected: boolean;
@@ -543,6 +573,7 @@ function InputEditor({ member, index, selected, capabilities, categories, proper
   propertyEditors: StudioActivityPropertyEditorContribution[];
   authorableTypes: ActivityContractTypeCapability[];
   inputRef?: { current: HTMLInputElement | null };
+  onNameValidityChange(valid: boolean): void;
   onClose(): void;
   expressionChoices: StudioExpressionDescriptor[];
   readOnly: boolean;
@@ -556,7 +587,7 @@ function InputEditor({ member, index, selected, capabilities, categories, proper
     <header className="ad-contract-workbench-member-header"><div><span>{readOnly ? "Input details" : "Edit input"}</span><h3 id={`contract-input-${index}-title`}>{member.name || "Unnamed input"}</h3></div><button type="button" onClick={onClose}>{readOnly ? "Close details" : "Done editing"}</button></header>
     {capabilities && !available ? <UnavailableType alias={member.type.alias} /> : null}
     <MemberFieldTabs general={<div className="ad-contract-fields">
-      <StagedNameField value={member.name} readOnly={readOnly} inputRef={inputRef} onApply={name => onChange({ ...member, name })} />
+      <StagedNameField value={member.name} readOnly={readOnly} inputRef={inputRef} onValidityChange={onNameValidityChange} onApply={name => onChange({ ...member, name })} />
       <ContractTypeCell field member={member} capabilities={capabilities} authorableTypes={authorableTypes} readOnly={readOnly} onChange={onChange} />
       <ContractCollectionCell field member={member} type={type} readOnly={readOnly} onChange={onChange} />
       <label className="ad-contract-check"><input data-contract-field="isRequired" type="checkbox" aria-label={`${member.name} required`} checked={member.isRequired} onChange={event => onChange({ ...member, isRequired: event.target.checked })} disabled={readOnly} /><span>Required</span></label>
@@ -689,7 +720,7 @@ function DefaultEditor({ member, type, expressions, readOnly, onStatusChange, on
   const literalCandidate = (value: unknown) => ({ ...(candidate?.syntax === "Literal" ? candidate : {}), syntax: "Literal", value });
   const initialLiteral = () => primitiveEditor
     ? primitiveEditor === "text" ? "" : primitiveEditor === "number" ? 0 : false
-    : supportsNull ? null : "";
+    : member.type.collectionKind === "Dictionary" ? {} : ["Array", "List", "HashSet"].includes(member.type.collectionKind) ? [] : "";
 
   return <div className="ad-default-editor" data-contract-field-container="default">
     <StudioField label={<><span>Default</span></>}><select data-contract-field="default" aria-label="Default" value={selectedMode} onChange={event => {
@@ -882,34 +913,49 @@ function ReferenceKeyField({ value, readOnly, onApply }: { value: string; readOn
   </div>;
 }
 
-function StagedNameField({ value, field = "name", compact, readOnly, inputRef, onApply }: { value: string; field?: string; compact?: boolean; readOnly: boolean; inputRef?: { current: HTMLInputElement | null }; onApply(name: string): void }) {
+function StagedNameField({ value, field = "name", compact, readOnly, inputRef, onValidityChange, onApply }: { value: string; field?: string; compact?: boolean; readOnly: boolean; inputRef?: { current: HTMLInputElement | null }; onValidityChange?(valid: boolean): void; onApply(name: string): void }) {
   const [candidate, setCandidate] = useState(value);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => setCandidate(value), [value]);
+  const errorId = useId();
+  const validityHandler = useRef(onValidityChange);
+  validityHandler.current = onValidityChange;
+  useEffect(() => {
+    setCandidate(value);
+    setError(null);
+    validityHandler.current?.(true);
+  }, [value]);
+  const updateName = (next: string) => {
+    setCandidate(next);
+    const valid = Boolean(next.trim());
+    setError(onValidityChange && !valid ? "Name cannot be blank." : null);
+    onValidityChange?.(valid);
+  };
   const applyCandidate = () => {
     const name = candidate.trim();
     if (!name) {
       setError("Name cannot be blank.");
+      onValidityChange?.(false);
       return;
     }
     setError(null);
+    onValidityChange?.(true);
     if (name !== value) onApply(name);
     else setCandidate(value);
   };
   return <div className={`ad-contract-staged-field${compact ? " is-compact" : ""}`}>
-    {compact ? <input ref={inputRef} aria-label="Name" data-contract-field={field} value={candidate} onChange={event => { setCandidate(event.target.value); setError(null); }} onBlur={applyCandidate} onKeyDown={event => {
+    {compact ? <input ref={inputRef} aria-label="Name" data-contract-field={field} value={candidate} onChange={event => updateName(event.target.value)} onBlur={applyCandidate} onKeyDown={event => {
       if (event.key === "Enter") {
         event.preventDefault();
         applyCandidate();
       }
-    }} disabled={readOnly} aria-invalid={Boolean(error)} /> : <StudioField label={<><span>Name</span></>}><input ref={inputRef} data-contract-field={field} value={candidate} onChange={event => { setCandidate(event.target.value); setError(null); }} onBlur={applyCandidate} onKeyDown={event => {
+    }} disabled={readOnly} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} /> : <StudioField label={<><span>Name</span></>}><input ref={inputRef} data-contract-field={field} value={candidate} onChange={event => updateName(event.target.value)} onBlur={applyCandidate} onKeyDown={event => {
       if (event.key === "Enter") {
         event.preventDefault();
         applyCandidate();
       }
-    }} disabled={readOnly} aria-invalid={Boolean(error)} /></StudioField>}
+    }} disabled={readOnly} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} /></StudioField>}
     {candidate.trim() !== value ? <small>Press Enter or leave the field to review this name change. If confirmation is canceled, the candidate stays here so you can retry or revise it.</small> : null}
-    {error ? <small role="alert">{error}</small> : null}
+    {error ? <small id={errorId} role="alert">{error}</small> : null}
   </div>;
 }
 

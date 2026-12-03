@@ -77,7 +77,18 @@ export async function activityDefinitionTitleJourney(page: Page, info: TestInfo,
   const row = page.locator("tr[data-contract-row-kind='input'][data-contract-reference-key='notes']");
   const pane = page.locator("section[data-contract-kind='input'][data-contract-reference-key='notes']");
   await expect(row.locator("input, select")).toHaveCount(0);
-  await expect(pane.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
+  const inputName = pane.getByRole("textbox", { name: "Name", exact: true });
+  await expect(inputName).toBeFocused();
+  await inputName.fill("");
+  await pane.getByRole("button", { name: "Done editing", exact: true }).click();
+  await expect(pane).toBeVisible();
+  await expect(inputName).toBeFocused();
+  await expect(inputName).toHaveAttribute("aria-invalid", "true");
+  await expect(pane.getByRole("alert")).toContainText("Name cannot be blank");
+  await capture(page, info, "input-invalid-name");
+  await inputName.fill("Notes entry");
+  await inputName.press("Enter");
+  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
   await pane.getByRole("combobox", { name: "Type", exact: true }).selectOption("String");
   const defaultMode = pane.getByRole("combobox", { name: "Default", exact: true });
   await defaultMode.selectOption("literal");
@@ -104,7 +115,7 @@ export async function activityDefinitionTitleJourney(page: Page, info: TestInfo,
   await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
   await capture(page, info, "input-null-default");
   await pane.getByRole("button", { name: "Done editing", exact: true }).click();
-  const edit = row.getByRole("button", { name: "Edit input Notes", exact: true });
+  const edit = row.getByRole("button", { name: "Edit input Notes entry", exact: true });
   await expect(edit).toBeFocused();
   await capture(page, info, "input-compact-list");
   await page.reload();

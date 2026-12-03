@@ -92,6 +92,30 @@ test("invalid defaults survive empty tabs and keep revision-sensitive actions bl
   await expect(page.getByRole("button", { name: "Test Run", exact: true })).toBeEnabled();
 });
 
+test("blank input name stays visible until corrected, then Done returns focus", async ({ page }) => {
+  await page.goto("/?mode=activity-authoring&contract=outcome-only");
+  const tabs = page.getByRole("tablist", { name: "Activity Definition authoring views" });
+  await tabs.getByRole("tab", { name: /^Inputs/ }).click();
+  await page.getByRole("button", { name: "Add input", exact: true }).click();
+  await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Notes");
+  await page.getByRole("textbox", { name: "Input name", exact: true }).press("Enter");
+  const pane = page.locator("section[data-contract-kind='input'][data-contract-reference-key='notes']");
+  const name = pane.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("");
+  await pane.getByRole("button", { name: "Done editing", exact: true }).click();
+  await expect(pane).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(pane.getByRole("alert")).toContainText("Name cannot be blank");
+  await expect(page.getByRole("button", { name: "Test Run", exact: true })).toBeDisabled();
+  await name.fill("Corrected notes");
+  await name.press("Enter");
+  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  await pane.getByRole("button", { name: "Done editing", exact: true }).click();
+  await expect(pane).toBeHidden();
+  await expect(page.getByRole("button", { name: "Edit input Corrected notes", exact: true })).toBeFocused();
+});
+
 test("diagnostics select each matching collection and focus its exact field", async ({ page }) => {
   await page.goto("/?mode=activity-authoring&contract-diagnostics");
   for (const section of ["inputs", "outputs", "outcomes"]) {

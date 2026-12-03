@@ -196,6 +196,87 @@ describe("ActivityDefinitionContractEditor", () => {
     expect(committed?.inputs[0].uiHint).toBeNull();
   });
 
+  it("keeps a blank input name visible, prevents close/member switching, then commits a corrected name and restores focus", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    mountedRoots.push({ root, container });
+    let committed: ActivityContract | undefined;
+    let locallyValid = true;
+    function Harness() {
+      const [contract, setContract] = React.useState(() => {
+        const initial = contractWithDefault("hello");
+        initial.inputs.push({ ...initial.inputs[0], referenceKey: "other", name: "Other" });
+        return initial;
+      });
+      return <ActivityDefinitionContractEditor contract={contract} capabilities={capabilities()}
+        expressions={[]} providerRequiredOutcomes={[]} baselineUnavailable={false}
+        readOnly={false} capabilitiesUnavailable={false}
+        onChange={next => { committed = next; setContract(next); }} onLocalValidityChange={valid => { locallyValid = valid; }} />;
+    }
+    flushSync(() => root.render(<Harness />));
+    openMemberDetails(container, "input", "value");
+    const pane = container.querySelector<HTMLElement>("section[data-contract-kind='input'][data-contract-reference-key='value']")!;
+    const name = controlByLabel<HTMLInputElement>(pane, "Name");
+    changeInput(name, "   ");
+    expect(locallyValid).toBe(false);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    click(buttonByText(pane, "Done editing"));
+    expect(pane.hidden).toBe(false);
+    expect(pane.querySelector("[role='alert']")?.textContent).toContain("Name cannot be blank");
+    expect(document.activeElement).toBe(name);
+    expect(committed).toBeUndefined();
+    click(buttonByText(container, "Edit input Other"));
+    expect(pane.hidden).toBe(false);
+    changeInput(name, "Corrected");
+    flushSync(() => name.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(committed?.inputs[0].name).toBe("Corrected");
+    expect(locallyValid).toBe(true);
+    click(buttonByText(pane, "Done editing"));
+    expect(pane.hidden).toBe(true);
+    expect(document.activeElement).toBe(buttonByText(container, "Edit input Corrected"));
+  });
+
+  it.each([
+    { kind: "Single", editor: "json", initial: "" },
+    { kind: "List", editor: "json", initial: [] },
+    { kind: "Dictionary", editor: "json", initial: {} },
+    { kind: "Single", editor: "boolean", initial: false },
+    { kind: "Single", editor: "number", initial: 0 }
+  ])("keeps literal mode separate from explicit null and absent: $kind/$editor", ({ kind, editor, initial }) => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    mountedRoots.push({ root, container });
+    const catalog = capabilities();
+    catalog.types[0] = { ...catalog.types[0], defaultEditor: editor, supportedCollectionKinds: [kind] };
+    let committed: ActivityContract | undefined;
+    function Harness() {
+      const [contract, setContract] = React.useState(() => {
+        const initial = contractWithDefault(null);
+        initial.inputs[0].type.collectionKind = kind;
+        initial.inputs[0].default = null;
+        return initial;
+      });
+      return <ActivityDefinitionContractEditor contract={contract} capabilities={catalog} expressions={[]}
+        providerRequiredOutcomes={[]} baselineUnavailable={false} readOnly={false} capabilitiesUnavailable={false}
+        onChange={next => { committed = next; setContract(next); }} onLocalValidityChange={() => undefined} />;
+    }
+    flushSync(() => root.render(<Harness />));
+    openMemberDetails(container, "input", "value");
+    const mode = controlByLabel<HTMLSelectElement>(container, "Default");
+    changeSelect(mode, "literal");
+    expect(mode.value).toBe("literal");
+    click(buttonByText(container, "Apply default"));
+    expect(committed?.inputs[0].default).toEqual({ syntax: "Literal", value: initial });
+    changeSelect(mode, "null");
+    click(buttonByText(container, "Apply default"));
+    expect(committed?.inputs[0].default).toEqual({ syntax: "Literal", value: null });
+    changeSelect(mode, "none");
+    click(buttonByText(container, "Apply default"));
+    expect(committed?.inputs[0].default).toBeNull();
+  });
+
   it("discards invalid literal text without saving or confusing a missing default with null", () => {
     const container = document.createElement("div");
     document.body.append(container);
