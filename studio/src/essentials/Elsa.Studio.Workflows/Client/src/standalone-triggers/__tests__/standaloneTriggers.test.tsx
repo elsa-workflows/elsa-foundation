@@ -680,8 +680,12 @@ describe("review regression cases", () => {
     await vi.waitFor(() => expect(button(workflowContainer, "Add trigger")).toBeDefined());
     flushSync(() => button(workflowContainer, "Add trigger").click());
     await vi.waitFor(() => expect(dialog()).not.toBeNull());
-    await vi.waitFor(() => expect(dialog().querySelector(".wf-trigger-picker-card")?.textContent).toContain("Webhook Hub"));
-    expect(dialog().querySelector(".wf-trigger-picker-card")?.textContent).toContain("HTTP Endpoint");
+    // The card names the trigger from the list and its type from the types, which load separately.
+    await vi.waitFor(() => {
+      const card = dialog().querySelector(".wf-trigger-picker-card")?.textContent;
+      expect(card).toContain("Webhook Hub");
+      expect(card).toContain("HTTP Endpoint");
+    });
     window.history.pushState({}, "", "/");
   });
   it("renders inline table findings with semantic tones in the Triggers list and panel findings on Trigger details", async () => {
