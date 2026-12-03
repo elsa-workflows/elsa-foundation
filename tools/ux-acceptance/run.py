@@ -29,6 +29,7 @@ PROJECTS = {'desktop-light', 'desktop-dark', 'narrow-light', 'narrow-dark', 'nar
 TOUCH_PROJECTS = {f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')}
 CAPTURES = {
     'standalone HTTP trigger endpoint and delivery': ['reference', 'trigger-paused', 'trigger-get-overview', 'trigger-get-request', 'trigger-get-response', 'trigger-delivery', 'trigger-post-overview', 'trigger-post-request', 'trigger-post-response', 'trigger-configuration'],
+    'workflow toolbar retains publication and draft status': ['reference', 'publish-confirmation', 'after-close', 'reopened', 'unsaved-draft'],
     'executable activity bindings fit the inspector': ['reference', 'executable-activity-empty', 'executable-activity-inputs', 'executable-activity-expanded', 'executable-activity-identity'],
     'native child and compensation history navigation': ['reference', 'child-dispatch', 'child-journal', 'child-consumed-bookmark', 'child-settlement', 'child-cause', 'compensation-confirmed', 'compensation-recovery', 'compensation-journal'],
     'durable timer history and bookmark resumption': ['reference', 'timer-waiting-journal', 'timer-active-bookmark', 'timer-dispatched', 'timer-cause', 'timer-consumed-bookmark'],

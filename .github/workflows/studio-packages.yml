@@ -207,10 +207,10 @@ jobs:
             ${{ runner.os }}-nuget-
 
       - name: Restore
-        run: dotnet restore Elsa.Studio.slnx -p:WarningsNotAsErrors=NU1603
+        run: dotnet restore Elsa.Studio.slnx
 
       - name: Build
-        run: dotnet build Elsa.Studio.slnx -c Release --no-restore "/p:Version=$VERSION" -p:WarningsNotAsErrors=NU1603
+        run: dotnet build Elsa.Studio.slnx -c Release --no-restore "/p:Version=$VERSION"
 
       - name: Test
         run: dotnet test Elsa.Studio.slnx -c Release --no-build "/p:Version=$VERSION"
@@ -222,7 +222,7 @@ jobs:
           node ../tools/versioning/package-evidence/studio.mjs nuget "$RUNNER_TEMP/studio-bundles" ../tools/ci/studio-package-identities.json "$inventories"
           # The solution includes independently packable UX fixtures. The public project list owns this feed.
           jq -r '.packable_projects[].project' ../tools/ci/studio-package-identities.json | while IFS= read -r project; do
-            dotnet pack "../$project" -c Release --no-build "/p:Version=$VERSION" -p:WarningsNotAsErrors=NU1603 \
+            dotnet pack "../$project" -c Release --no-build "/p:Version=$VERSION" \
               "-p:PackageOutputPath=$(pwd)/packages/nuget" "-p:StudioFrontendInventories=$inventories"
           done
 
