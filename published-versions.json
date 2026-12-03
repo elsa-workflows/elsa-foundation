@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "5f45a3b687874c9137742f8633c30649106824a8",
+  "last_publish_commit": "fc12d33c42dec6e04d3dc60d4165dea2a6a7ec8f",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -179,8 +179,8 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore",
-      "version": "4.0.92-preview",
-      "commit": "5f45a3b687874c9137742f8633c30649106824a8"
+      "version": "4.0.93-preview",
+      "commit": "fc12d33c42dec6e04d3dc60d4165dea2a6a7ec8f"
     },
     {
       "package_id": "Elsa.ActorFoundation.Contracts",
@@ -1204,8 +1204,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Core",
-      "version": "4.0.114-preview",
-      "commit": "5f45a3b687874c9137742f8633c30649106824a8"
+      "version": "4.0.115-preview",
+      "commit": "fc12d33c42dec6e04d3dc60d4165dea2a6a7ec8f"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Distributed",
@@ -1239,8 +1239,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelApi",
-      "version": "4.0.17-preview",
-      "commit": "5f45a3b687874c9137742f8633c30649106824a8"
+      "version": "4.0.18-preview",
+      "commit": "fc12d33c42dec6e04d3dc60d4165dea2a6a7ec8f"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHost",
@@ -1269,8 +1269,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore",
-      "version": "4.0.5-preview",
-      "commit": "5f45a3b687874c9137742f8633c30649106824a8"
+      "version": "4.0.6-preview",
+      "commit": "fc12d33c42dec6e04d3dc60d4165dea2a6a7ec8f"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore",
