@@ -91,6 +91,20 @@ public sealed class Elsa3NullPolicyConversionTests
         source.Inputs = [new Elsa3WorkflowArgumentDefinition { Name = "value", Type = alias }];
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), source);
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "ELS3-INPUT-DEFAULT-REQUIRED" && diagnostic.Guidance!.Contains("default"));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "ELS3-INPUT-DEFAULT-REQUIRED" &&
+            diagnostic.Guidance!.Contains("Elsa 3 held null") && diagnostic.Guidance.Contains("type the input Object") && !diagnostic.Guidance.Contains("String"));
+    }
+
+    /// <summary>#6466: what the refusal's guidance advises converts: an Object input becomes Any, which needs no default.</summary>
+    [Fact]
+    public async Task An_optional_input_typed_Object_converts_as_Any_without_a_default()
+    {
+        var source = ConversionServices.Definition(Sequence("root", Write("write")));
+        source.Inputs = [new Elsa3WorkflowArgumentDefinition { Name = "value", Type = "Object" }];
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), source);
+        Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics.Select(item => item.Message)));
+        var input = Assert.Single(result.Value!.State.Inputs);
+        Assert.Equal(new TypeReference(TypeAliasConvention.AnyAlias), input.Type);
+        Assert.Null(input.DefaultValue);
     }
 }
