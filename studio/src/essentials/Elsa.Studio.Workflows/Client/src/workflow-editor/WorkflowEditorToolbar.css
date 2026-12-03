@@ -68,6 +68,29 @@
   line-height: 16px;
 }
 
+/* Publication and draft state have room to wrap independently of the action row. */
+.wf-workflow-toolbar-details {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-width: 0;
+  color: var(--studio-text-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.wf-workflow-publication-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-width: 0;
+}
+
+.wf-workflow-unsaved-status {
+  color: var(--studio-warning-fg);
+}
+
 /* A flexible column uses the space between the title and the fixed action group.
    Its zero minimum keeps feedback text from resizing either neighbour. */
 .wf-editor-save-status {
