@@ -8,6 +8,7 @@ using Elsa.Expressions.JavaScript.Jint.Options;
 using Microsoft.Extensions.Logging;
 using Jint;
 using Jint.Native;
+using Jint.Native.Object;
 using Jint.Runtime;
 using Jint.Runtime.Descriptors;
 using Jint.Runtime.Interop;
@@ -31,6 +32,19 @@ internal sealed record JavaScriptHostFunctionContext(
 
     /// <summary>The calls made so far: each result enters the value bridge under a key of its own.</summary>
     public int Calls { get; set; }
+
+    /// <summary>The libraries the evaluation read a function from, in the order it first did (spec 1252 FR-015).</summary>
+    public List<JavaScriptLibrary> UsedLibraries { get; } = [];
+
+    /// <summary>
+    /// One record per library the evaluation used: its namespace and hash, never its text (spec 1252 FR-015). Reported
+    /// on the step's warning channel as information, so the step's execution shows which library it ran with.
+    /// </summary>
+    public IEnumerable<ExecutionWarning> LibraryRecords() => UsedLibraries.Select(library => new ExecutionWarning(
+        JavaScriptValueDiagnostics.LibraryUsed,
+        $"JavaScript library '{library.Namespace}' was used; its hash is {library.Hash}.",
+        ExecutionWarningSeverity.Information,
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["namespace"] = library.Namespace, ["hash"] = library.Hash }));
 }
 
 /// <summary>
@@ -38,26 +52,40 @@ internal sealed record JavaScriptHostFunctionContext(
 /// installed into every evaluation, input bindings and scripts alike (FR-003). A built-in is a global of its own name;
 /// a host function <c>acme.lookup</c> is member <c>lookup</c> of the read-only global object <c>acme</c>. Arguments and
 /// results cross as JSON values (FR-011).
+/// <para>
+/// A function of an operator-supplied library (spec 1252) is a member of its namespace object too, but it is the
+/// library's own JavaScript function, bound into the evaluation's engine: its arguments and results are the script's
+/// own values, with no copy (spec 1252 FR-010).
+/// </para>
 /// </summary>
 internal sealed class JavaScriptHostFunctions
 {
     private readonly IReadOnlyList<JavaScriptHostFunctionDeclaration> _globals;
-    private readonly IReadOnlyList<(string Root, IReadOnlyList<(string Member, JavaScriptHostFunctionDeclaration Declaration)> Members)> _namespaces;
+    private readonly IReadOnlyList<(string Root, IReadOnlyList<(string Member, JavaScriptHostFunctionDeclaration Declaration)> Members, IReadOnlyList<JavaScriptLibrary> Libraries)> _namespaces;
 
-    public JavaScriptHostFunctions(IEnumerable<JavaScriptHostFunctionDeclaration> declarations)
+    public JavaScriptHostFunctions(IEnumerable<JavaScriptHostFunctionDeclaration> declarations, JavaScriptLibraries? libraries = null)
     {
         ArgumentNullException.ThrowIfNull(declarations);
-        var all = declarations.ToArray();
+        libraries ??= JavaScriptLibraries.Empty;
+        // A library function is registered as a declaration too (spec 1252 FR-018); a host that composes the catalog
+        // from the built-ins alone gets them from the libraries.
+        var all = declarations.Concat(libraries.Declarations).Distinct(ReferenceEqualityComparer.Instance).Cast<JavaScriptHostFunctionDeclaration>().ToArray();
+        var host = all.Where(declaration => !libraries.Owns(declaration)).ToArray();
+        ValidateLibraries(host, libraries);
         Validate(all);
-        _globals = all.Where(declaration => !declaration.Name.Contains('.', StringComparison.Ordinal)).ToArray();
-        _namespaces = all
+        _globals = host.Where(declaration => !declaration.Name.Contains('.', StringComparison.Ordinal)).ToArray();
+        var members = host
             .Where(declaration => declaration.Name.Contains('.', StringComparison.Ordinal))
-            .GroupBy(declaration => declaration.Name[..declaration.Name.IndexOf('.', StringComparison.Ordinal)], StringComparer.Ordinal)
-            .OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => (group.Key, (IReadOnlyList<(string, JavaScriptHostFunctionDeclaration)>)group
-                .Select(declaration => (declaration.Name[(group.Key.Length + 1)..], declaration))
+            .ToLookup(declaration => declaration.Name[..declaration.Name.IndexOf('.', StringComparison.Ordinal)], StringComparer.Ordinal);
+        var byNamespace = libraries.All.ToLookup(library => library.Namespace, StringComparer.Ordinal);
+        _namespaces = members.Select(group => group.Key)
+            .Concat(byNamespace.Select(group => group.Key))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .Select(root => (root, (IReadOnlyList<(string, JavaScriptHostFunctionDeclaration)>)members[root]
+                .Select(declaration => (declaration.Name[(root.Length + 1)..], declaration))
                 .OrderBy(member => member.Item1, StringComparer.Ordinal)
-                .ToArray()))
+                .ToArray(), (IReadOnlyList<JavaScriptLibrary>)byNamespace[root].ToArray()))
             .ToArray();
     }
 
@@ -65,6 +93,33 @@ internal sealed class JavaScriptHostFunctions
     public IEnumerable<string> GlobalNames => _globals.Select(declaration => declaration.Name)
         .Concat(JavaScriptBuiltInFunctions.ByteFunctionNames)
         .Concat(_namespaces.Select(item => item.Root));
+
+    /// <summary>
+    /// Fails when a library function takes the name of a registered host function, or when a library calls a host
+    /// function that reads workflow variables (spec 1252 FR-009, FR-012): the message names the library and the function.
+    /// </summary>
+    private static void ValidateLibraries(IReadOnlyList<JavaScriptHostFunctionDeclaration> host, JavaScriptLibraries libraries)
+    {
+        foreach (var declaration in host)
+        {
+            if (libraries.TryGetLibrary(declaration.Name, out var library))
+                throw new InvalidOperationException(
+                    $"{library.Label} declares function '{declaration.Name}', which is also a registered host function. Each function name can be taken once; rename one of the two or give the library another namespace.");
+        }
+
+        var reading = host.Where(declaration => declaration.ReadsVariables).Select(declaration => declaration.Name).ToHashSet(StringComparer.Ordinal);
+        if (reading.Count == 0)
+            return;
+        foreach (var library in libraries.All)
+        {
+            foreach (var (name, line) in library.QualifiedCalls)
+            {
+                if (reading.Contains(name))
+                    throw new InvalidOperationException(
+                        $"{library.Label} calls '{name}' on line {line}, a host function that reads workflow variables. A library function cannot read workflow state itself; call '{name}' in the script and pass the value as an argument.");
+            }
+        }
+    }
 
     /// <summary>
     /// Fails with a message naming the function when a registration breaks the naming rule: a duplicate name, an
@@ -116,7 +171,7 @@ internal sealed class JavaScriptHostFunctions
             Define(engine, declaration.Name, Function(engine, options, declaration, declaration.Name, context, cancellationToken));
         }
 
-        foreach (var (root, members) in _namespaces)
+        foreach (var (root, members, libraries) in _namespaces)
         {
             var target = engine.Intrinsics.Object.Construct([]);
             foreach (var (member, declaration) in members)
@@ -126,8 +181,35 @@ internal sealed class JavaScriptHostFunctions
                     writable: false, enumerable: true, configurable: false));
             }
 
+            foreach (var library in libraries)
+                Bind(engine, target, library, context);
+
             target.PreventExtensions();
             Define(engine, root, target);
+        }
+    }
+
+    /// <summary>
+    /// Binds a library's functions into <paramref name="engine"/> from its parsed form (spec 1252 FR-017). A library's
+    /// top level holds function declarations only, so this creates the function objects and runs no statement of the
+    /// library. Each function is a read-only member of the namespace object; reading one notes that the evaluation
+    /// used the library (FR-015).
+    /// </summary>
+    private static void Bind(Engine engine, ObjectInstance target, JavaScriptLibrary library, JavaScriptHostFunctionContext context)
+    {
+        if (library.Prepared is not { } prepared)
+            return;
+        var exports = engine.Evaluate(prepared).AsObject();
+        foreach (var name in library.Functions)
+        {
+            var function = exports.Get(name);
+            var getter = new ClrFunction(engine, name, (_, _) =>
+            {
+                if (!context.UsedLibraries.Contains(library))
+                    context.UsedLibraries.Add(library);
+                return function;
+            });
+            target.DefineOwnProperty(name, new GetSetPropertyDescriptor(getter, JsValue.Undefined, enumerable: true, configurable: false));
         }
     }
 

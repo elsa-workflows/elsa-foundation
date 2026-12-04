@@ -73,10 +73,28 @@ public class JintFeature : IShellFeature
     [ManifestSetting(DisplayName = "Max result nodes", Description = "Maximum number of JSON values in a JavaScript result after canonical JSON conversion.", Category = "Security", Advanced = true)]
     public int MaxResultNodes { get; set; } = 100_000;
 
+    /// <summary>
+    /// Operator-supplied JavaScript libraries (spec 1252): each entry is a namespace and a file path or a text whose
+    /// top-level functions every expression and script may call as <c>&lt;namespace&gt;.&lt;function&gt;</c>. Read and checked
+    /// once, when the shell starts; a library that cannot be used fails the start with the reason.
+    /// </summary>
+    [ManifestIgnore] // Host configuration only: a library is not authored or versioned in Studio.
+    public IList<JavaScriptLibraryOptions> Libraries { get; set; } = new List<JavaScriptLibraryOptions>();
+
     public void ConfigureServices(IServiceCollection services)
     {
+        // Read, parsed and checked here, once per shell start (spec 1252 FR-003, FR-013): a library that cannot be used
+        // fails the start. Each library function is registered like any function, so every consumer of the registered
+        // names sees it (FR-018).
+        var libraries = JavaScriptLibraries.Load(Libraries);
+        services.AddSingleton(libraries);
+        foreach (var function in libraries.Declarations)
+            services.AddSingleton(function);
+        var entries = Libraries.ToArray();
+
         services.Configure<FeatureOptions>(options =>
         {
+            options.Libraries = entries;
             options.EvaluationThreadStackBytes = EvaluationThreadStackBytes;
             options.EvaluationStackBudgetBytes = EvaluationStackBudgetBytes;
             options.ExecutionTimeout = ExecutionTimeout;

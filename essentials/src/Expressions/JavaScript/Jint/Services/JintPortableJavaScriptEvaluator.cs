@@ -72,6 +72,8 @@ internal sealed class JintPortableJavaScriptEvaluator(
 
         foreach (var warning in functions.Warnings)
             request.Warnings?.Report(warning);
+        foreach (var record in functions.LibraryRecords())
+            request.Warnings?.Report(record);
         var written = JavaScriptValueWrites.Apply(values.Write(result, "result"), "result", precisionPolicy);
         if (written.Value is null)
         {

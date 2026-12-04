@@ -88,6 +88,7 @@ internal sealed class JintJavaScriptScriptEvaluator(
             losses = [.. losses, .. JavaScriptValueWrites.WriteVariables(variables, request.Variables!, precisionPolicy, warnings)];
         losses = [.. losses, .. stateWriteLosses];
         warnings.AddRange(values.Warnings);
+        warnings.AddRange(functions.LibraryRecords());
 
         request.WorkflowState?.ThrowIfRefused();
 

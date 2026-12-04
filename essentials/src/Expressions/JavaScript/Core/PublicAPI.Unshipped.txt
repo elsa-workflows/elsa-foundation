@@ -302,3 +302,4 @@ const Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptBuiltInFunctions.Byte
 const Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptBuiltInFunctions.BytesToBase64 = "bytesToBase64" -> string!
 const Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptBuiltInFunctions.BytesFromBase64 = "bytesFromBase64" -> string!
 static Elsa.Expressions.JavaScript.Core.Contracts.JavaScriptBuiltInFunctions.ByteFunctionNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+const Elsa.Expressions.JavaScript.Core.Exceptions.JavaScriptValueDiagnostics.LibraryUsed = "VF-LIB-001" -> string!
