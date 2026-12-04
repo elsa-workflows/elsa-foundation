@@ -8,8 +8,8 @@ namespace Elsa3.Mapping.Services;
 
 /// <summary>
 /// The activity contract an imported reusable workflow is published with (spec 246 FR-002): the workflow's inputs and
-/// outputs, all optional as Elsa 3 declared none required and nullable where their type admits null (a Boolean does not:
-/// the publisher refuses a nullable member of a type without null), and the outcomes the conversion derived.
+/// outputs, all optional as Elsa 3 declared none required and all accepting null whatever their type (ADR 0045 §2),
+/// and the outcomes the conversion derived.
 /// </summary>
 internal static class Elsa3ImportedActivityContract
 {

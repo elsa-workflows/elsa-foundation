@@ -316,6 +316,12 @@ describe("agent playground", () => {
     ];
     expect(parseInputs(inputs, { tags: "[\"moss\"]" })).toEqual({ values: { count: null, tags: ["moss"] }, errors: {} });
     expect(parseInputs(inputs, { tags: "{" }).errors).toEqual({ tags: "Enter valid JSON." });
+    const defaulted = [
+      { referenceKey: "retries", name: "Retries", type: { alias: "Int32" }, isRequired: false, default: { syntax: "Literal", value: 7 } },
+      { referenceKey: "limit", name: "Limit", type: { alias: "Int32" }, isRequired: false, default: { syntax: "JavaScript", value: "1 + 1" } }
+    ];
+    expect(parseInputs(defaulted, {})).toEqual({ values: { retries: 7 },
+      errors: { limit: "Enter a value; a test run cannot work out this input's default yet." } });
     const names = [{ referenceKey: "names", name: "Names", type: { alias: "String", collectionKind: "Array" }, isRequired: true, isNullable: false }];
     expect(parseInputs(names, { names: "[\"moss\",\"fern\"]" }).values).toEqual({ names: ["moss", "fern"] });
   });

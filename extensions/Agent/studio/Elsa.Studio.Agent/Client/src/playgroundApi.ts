@@ -17,6 +17,7 @@ export interface PlaygroundInput {
   type: { alias: string; collectionKind?: string };
   isRequired: boolean;
   isNullable?: boolean;
+  default?: { syntax: string; value: unknown } | null;
   displayName?: string | null;
   description?: string | null;
 }
