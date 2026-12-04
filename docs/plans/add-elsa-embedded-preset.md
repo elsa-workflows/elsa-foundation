@@ -17,6 +17,9 @@ One `AddElsa` builder under #2570, with a fluent `UseEmbedded` preset and provid
 composes the full workflow backend for defining, publishing and executing Native and Flowchart workflows in-process.
 It activates one configured tenant and requires no Elsa identity stores, separate server, `shells.json`, feature IDs or
 CLI step from the host developer. Advanced hosts retain explicit feature/resource composition where supported.
+This is the final GA preset. #4148 delivers the initial runtime registration, activation and opt-in API mapping;
+#4150 and #4151 add and qualify the authoring/publication path. E-8 completes the host-controlled lifecycle policy.
+These remain independently reviewable slices under their existing owners.
 
 Target `Program.cs` registration and optional API mapping (the host has already registered its own authentication,
 explicit Elsa authorization bridge and any application services; the exact bridge call is #4152's reviewed concern):
@@ -90,7 +93,8 @@ with separately selected registration and route mappings:
 
 The operations and authoring packages can each register and map the APIs needed by their selected experience, reusing
 the same backend application/authorization contracts and route ownership. A mounted experience does not activate an
-unselected UI; shared backend dependencies are registered once, and no unrelated management routes are silently exposed.
+unselected UI; shared backend dependencies are registered once, and each shared API route has one effective mapping
+even when multiple selected surfaces depend on it. No unrelated management routes are silently exposed.
 The host chooses mount prefixes and permitted surfaces. A full Studio application remains an optional separate topology.
 The existing #4132 E-6 work defines the concrete hosting and UI package integration; it must reuse the same composition
 and backend contracts. Reference-app qualification inspects the actual mounted experiences and effective route selection.
@@ -117,6 +121,8 @@ is coordinated through #6252/#6253 and the tenancy program; earlier classic embe
 Names here are proposed API/design targets for reviewed implementation; preserve one builder and one persistence model.
 Only host-author entry points and options are public; configuration, activation and tooling implementation types stay internal
 (ADR 0080 D3). Package identifiers and concrete bridge/UI APIs retain the owning slice's reviewed public API decision.
+The initial #4148 slice establishes the builder and runtime mapping without claiming the later authoring or lifecycle
+acceptance; E-8 delivers the schema and manual-start options' full behavior.
 
 | Type | Members #4148 establishes |
 |---|---|
@@ -148,7 +154,9 @@ create a second Essentials product distribution. The packages must be usable wit
 Use existing #4148–#4153 and #2570/#2587/#2590 for backend, code-first workflow and authentication; E-6/E-7/E-8
 and #4154/#4155 cover mounted UI, host services, lifecycle and the reference application. The
 [integrated dependency and acceptance handoff](https://github.com/elsa-workflows/elsa-foundation/issues/4131#issuecomment-7424819207)
-records the implementation sequence. Acceptance uses the exact GA artifacts: a fresh ASP.NET Core app registers Elsa,
+records the implementation sequence. The first registration slice verifies the host's own routes remain unaffected,
+the unmapped management routes are absent, and the explicitly mapped `/elsa/capabilities` requires authentication.
+Final acceptance uses the exact GA artifacts: a fresh ASP.NET Core app registers Elsa,
 initializes under host control, authors, publishes, runs and resumes after restart; host authentication, selected surfaces,
 custom host services and readiness work in the composed host. Qualify the supported configurations on all four relational
 providers, verify optional separately hosted Studio and both selectable mounted experiences, and retain evidence of
