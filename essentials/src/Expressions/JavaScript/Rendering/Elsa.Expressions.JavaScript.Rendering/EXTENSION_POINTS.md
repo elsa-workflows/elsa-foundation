@@ -21,6 +21,12 @@ The per-domain catalog (framework §2.22.1). Anchored at `Elsa.Expressions.JavaS
 
 ---
 
+## Feature settings
+
+`JavaScriptRenderingFeature` has three settings for hosts that add declarations without writing a contributor: `FunctionDeclarations`, `TypeDeclarations` and `VariableDeclarations`. `ConfigureServices` copies them into `JavaScriptDeclarationOptions`, and `CommonDeclarationContributor` renders them with the common .NET types. The canonical binding-pure surface declares no ambient host functions, so the settings are empty by default. Use them only for non-binding authoring surfaces.
+
+---
+
 ## Events
 
 None public. `DeclarationsDocumentGenerating` is internal to this feature: the document factory publishes it inline on each request for the declaration document, and its single handler, `BuildDeclarationsDocument`, has every `IJavaScriptDeclarationContributor` add to the event's context before the document is returned. Contribute through `IJavaScriptDeclarationContributor`, not by handling the event.
