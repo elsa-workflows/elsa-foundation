@@ -539,7 +539,9 @@ test("Activity editor starts a draft only on the first change and keeps that cha
   await expect(page).toHaveURL(/draft=activity-draft-browser-follow-up/);
   await page.reload();
   await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
-  await expect(page.getByRole("row", { name: /Customer note/ })).toBeVisible();
+  const input = page.getByRole("row", { name: /Customer note/ });
+  await expect(input).toBeVisible();
+  await input.getByRole("button", { name: "Edit input Customer note", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Customer note");
   expect(state.draftCreationRequests).toHaveLength(1);
   await page.screenshot({ path: testInfo.outputPath("first-change-persisted.png") });
