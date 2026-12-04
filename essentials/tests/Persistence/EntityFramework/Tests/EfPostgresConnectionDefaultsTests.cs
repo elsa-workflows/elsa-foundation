@@ -15,10 +15,12 @@ public sealed class EfPostgresConnectionDefaultsTests
         Assert.Contains("Max Auto Prepare=256;", applied, StringComparison.Ordinal);
         Assert.Contains("Auto Prepare Min Usages=2;", applied, StringComparison.Ordinal);
         Assert.Contains("Minimum Pool Size=4;", applied, StringComparison.Ordinal);
+        Assert.Contains("Options=-c jit=off;", applied, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("Max Auto Prepare=0", "Max Auto Prepare=256")]
+    [InlineData("Options=-c search_path=elsa", "jit=off")]
     [InlineData("maxautoprepare=10", "Max Auto Prepare=256")]
     [InlineData("MinPoolSize=1", "Minimum Pool Size=4")]
     [InlineData("Min Pool Size=0", "Minimum Pool Size=4")]
@@ -62,7 +64,7 @@ public sealed class EfPostgresConnectionDefaultsTests
     {
         var once = EfPostgresConnectionDefaults.Apply(Plain);
         Assert.Equal(once, EfPostgresConnectionDefaults.Apply(once));
-        var complete = Plain + ";Max Auto Prepare=8;Auto Prepare Min Usages=3;Minimum Pool Size=0";
+        var complete = Plain + ";Max Auto Prepare=8;Auto Prepare Min Usages=3;Minimum Pool Size=0;Options=-c jit=on";
         Assert.Same(complete, EfPostgresConnectionDefaults.Apply(complete));
     }
 }

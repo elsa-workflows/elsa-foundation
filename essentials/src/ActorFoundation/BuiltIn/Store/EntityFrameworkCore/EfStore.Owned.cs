@@ -180,7 +180,7 @@ public sealed partial class EfStore
             foreach (var key in turn.Held ?? []) Keyed(RowGroups.Kind.MessageHeld, key, inSet: false);      // its turn ran: no longer on trial
             foreach (var message in turn.Sent)
             {
-                var m = ToEntity(message, batch.HandOver && epochs.TryGetValue(message.Target.Partition, out var mine) ? mine : 0, 0);
+                var m = ToEntity(message, batch.HandsOver(message) && epochs.TryGetValue(message.Target.Partition, out var mine) ? mine : 0, 0);
                 rows.Add(RowGroups.Kind.MessageInsert, [m.InboxScope, m.Id, m.Partition, m.Target, m.Kind, m.Payload, m.Sender, m.Start, m.Due, m.Seen, 0, 0L,
                     m.KeepUntil, false, m.ReplyTo, m.JobGeneration, m.EventMatch, .. exact ? [m.IssuedWire] : Array.Empty<object?>()]);
             }

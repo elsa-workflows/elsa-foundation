@@ -1011,7 +1011,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 db.Attach(MailKey(id)).Property(m => m.Trial).IsModified = true;
             foreach (var message in turn.Sent)
             {
-                var entity = ToEntity(message, batch.HandOver && message.Target.Partition == batch.Partition ? batch.Epoch : 0, postgres ? 0 : ++seq);
+                var entity = ToEntity(message, batch.HandsOver(message) && message.Target.Partition == batch.Partition ? batch.Epoch : 0, postgres ? 0 : ++seq);
                 entity.SendOrdinal = sent.Count;
                 sent.Add(entity);
                 db.Add(entity);
@@ -1304,10 +1304,18 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     private string PollSplitEventPayload => postgres && _ordinaryRoots is null
         ? $"""CASE WHEN m."InboxScope" = {RootSelfScope} AND m."EventMatch" IS NOT NULL THEN to_jsonb(m)->>'FoundationSelfContent' IS NOT NULL ELSE FALSE END"""
         : False;
+    // The poll's clock on PostgreSQL: the statement's start, which the planner may evaluate while it plans. Under the
+    // volatile clock_timestamp() it cannot, and takes a third of the not-done rows as due: the estimate then grows with
+    // every waiting timer, and past jit_above_cost each poll is JIT-compiled (#6485), while it reads only due rows. The
+    // worker takes the poll's time as a lower bound of the database's (Observe), which the statement's start is.
+    private string PollClock(KernelDb db) => !postgres ? Now
+        : db.UsesRootOperatorProtocol || RootTimedJobSettlementEnabled || RootSelfIssuer is { SupportsTimers: true }
+            ? "floor(extract(epoch from statement_timestamp()) * 1000)::bigint"
+            : "(extract(epoch from statement_timestamp()) * 1000)::bigint";
     private string PollSql(KernelDb db) => Engine?.Poll ??
         $"""
          SELECT t.now AS "Now", m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", {PollSplitEventPayload} AS "SplitEventPayload"{PollBirthColumns}
-         FROM (SELECT {(postgres && (db.UsesRootOperatorProtocol || RootTimedJobSettlementEnabled || RootSelfIssuer is { SupportsTimers: true }) ? RootClockMilliseconds : Now)} AS now) t
+         FROM (SELECT {PollClock(db)} AS now) t
          LEFT JOIN {PollMessages(db)} ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = {False} AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
          ORDER BY m."Seq" LIMIT {"{3}"}
          """;

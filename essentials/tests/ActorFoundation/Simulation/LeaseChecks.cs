@@ -9,6 +9,7 @@ public static class LeaseChecks
         void Check(bool ok, string name) { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); if (!ok) failures++; }
         await WorkerSetChecks.Run(Check);
         await AbsoluteTimerChecks.Run(Check);
+        await LongTimerMemoryChecks.Run(Check);
         await FoundationClockChecks.Run(Check);
         await FoundationReferenceChecks.Run(Check);
         await FoundationChildReferences.Run(Check);
