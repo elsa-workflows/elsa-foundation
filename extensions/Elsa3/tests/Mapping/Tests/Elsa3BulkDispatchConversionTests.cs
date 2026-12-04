@@ -188,7 +188,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(), targets: new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
 
-        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.BulkDispatchTargetUnknown, guidance: "Import the target workflow first");
+        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.BulkDispatchTargetUnknown, guidance: "Make the workflow with definition id");
         Assert.Contains(Child, error.Message, StringComparison.Ordinal);
     }
 

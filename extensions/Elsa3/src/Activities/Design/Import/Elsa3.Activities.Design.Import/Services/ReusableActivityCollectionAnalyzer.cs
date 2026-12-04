@@ -169,12 +169,16 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 if (target is null)
                 {
                     var code = resolutionCode ?? ReusableActivityImportDiagnosticCodes.MissingReference;
+                    var (unresolvedMessage, unresolvedGuidance) = code == ReusableActivityImportDiagnosticCodes.MissingReference
+                        ? MissingReference(activity, reference, allByDefinition)
+                        : ($"Reusable workflow reference at node '{activity.NodeId}' could not be resolved to one exact reusable Elsa 3 workflow version.",
+                            "Include the exact reusable target version in the analyzed collection. A workflow that is not usable as an activity cannot be used as one: call it with Dispatch Workflow or Execute Workflow instead. The import does not carry its outputs over (a captured Execute Workflow result is refused); a caller that uses an output reads it after import from the Elsa 4 Dispatch Workflow's Result, which holds the outputs when it waits for completion.");
                     itemDiagnostics.Add(Diagnostic(
                         code,
-                        $"Reusable workflow reference at node '{activity.NodeId}' could not be resolved to one exact reusable Elsa 3 workflow version.",
+                        unresolvedMessage,
                         source.Id,
                         path,
-                        guidance: "Include the exact reusable target version in the analyzed collection. A workflow that is not usable as an activity cannot be used as one: call it with Dispatch Workflow or Execute Workflow instead. The import does not carry its outputs over (a captured Execute Workflow result is refused); a caller that uses an output reads it after import from the Elsa 4 Dispatch Workflow's Result, which holds the outputs when it waits for completion.",
+                        guidance: unresolvedGuidance,
                         metadata: ReferenceMetadata(activity, reference),
                         dependencySourceIdentity: reference.VersionId ?? reference.DefinitionId,
                         dependencyPathKind: reference.VersionId is null
@@ -199,10 +203,11 @@ public sealed class ReusableActivityCollectionAnalyzer(
                     var targetName = string.IsNullOrWhiteSpace(activityTarget.Name) ? activityTarget.DefinitionId : activityTarget.Name;
                     itemDiagnostics.Add(Diagnostic(
                         ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity,
-                        $"Target '{targetName}' is usable as an activity; in Elsa 4 it is an activity, not a workflow, so '{dispatch.NodeId}' ({dispatch.Type}) has no workflow to start.",
+                        $"'{dispatch.NodeId}' ({dispatch.Type}) starts workflow '{targetName}' (definition id '{activityTarget.DefinitionId}'), which is usable as an activity. " +
+                        "Elsa 3 could start such a workflow as well as use it as an activity. In Elsa 4 it converts to an activity only, so there is no workflow to start.",
                         source.Id,
                         dispatch.Path,
-                        guidance: "Use it as an activity step in this workflow instead of starting it with Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows, or clear 'usable as an activity' on it in Elsa 3. Starting an activity directly is tracked as #6325.",
+                        guidance: DispatchTargetIsActivityGuidance(targetName),
                         metadata: new Dictionary<string, string>
                         {
                             ["nodeId"] = dispatch.NodeId,
@@ -383,6 +388,53 @@ public sealed class ReusableActivityCollectionAnalyzer(
         return reusableByDefinition.ContainsKey(activity.Type)
             ? new(null, activity.Type, activity.Version)
             : null;
+    }
+
+    /// <summary>
+    /// The two changes that resolve a dispatch of a workflow that is usable as an activity, with what each costs. The
+    /// second one makes the target a regular workflow, which converts under other rules: the guidance says so, because
+    /// the next run can then report findings the target did not have.
+    /// </summary>
+    internal static string DispatchTargetIsActivityGuidance(string target) =>
+        $"In Elsa 3, choose one of two changes and run the migration again. " +
+        $"(1) Keep '{target}' an activity: replace this activity with '{target}' used as an activity step, with the same inputs. It then runs inside this workflow instead of as a workflow instance of its own, " +
+        "so this workflow waits for it and nothing runs in the background; for Bulk Dispatch Workflows use a For Each over the items with the activity in its body, which runs the items one after another. " +
+        $"(2) Make '{target}' a regular workflow: clear 'Usable as activity' in its settings and publish it. Do this only when no workflow uses '{target}' as an activity step; each such use is refused afterwards. " +
+        $"'{target}' is then converted under the rules for a workflow, not those for a reusable one, so the next run can report new findings on it: " +
+        "a Complete with several outcomes is refused (a workflow finishes with one outcome), and a caller reads its outputs from the result of the Dispatch Workflow that waits for it. " +
+        "Before: Dispatch Workflow 'AcmeStartEnrich' starts 'AcmeEnrichOrder', which is usable as an activity. " +
+        "After (1): an 'AcmeEnrichOrder' activity step in its place. After (2): the same Dispatch Workflow, and 'AcmeEnrichOrder' with 'Usable as activity' cleared. " +
+        "Check: with (1) the work runs inside the caller's instance and in its order; with (2) nothing changes in Elsa 3.";
+
+    /// <summary>
+    /// A use of a reusable workflow whose pinned version is not in the collection: the pinned version, the versions of
+    /// that definition the collection does hold, and what to export or change.
+    /// </summary>
+    private static (string Message, string Guidance) MissingReference(
+        Elsa3Activity activity,
+        ReusableReference reference,
+        IReadOnlyDictionary<string, Elsa3WorkflowDefinition[]> allByDefinition)
+    {
+        var definitionId = reference.DefinitionId ?? activity.Type;
+        var pinned = reference.Version is { } version
+            ? reference.VersionId is null ? $"version {version}" : $"version {version} (version id '{reference.VersionId}')"
+            : reference.VersionId is null ? "no version" : $"version id '{reference.VersionId}'";
+        var held = allByDefinition.GetValueOrDefault(definitionId) ?? [];
+        var holds = held.Length == 0
+            ? "The export holds no version of that definition."
+            : $"The export holds {(held.Length == 1 ? "version" : "versions")} {string.Join(", ", held.Select(item => $"{item.Version} ({(item.IsPublished ? "published" : "not published")})"))} of that definition, and not the pinned one.";
+        var newest = held.Length == 0 ? null : held[^1];
+        return (
+            $"Node '{activity.NodeId}' uses reusable workflow '{definitionId}' as an activity, pinned to {pinned}. {holds} " +
+            "Elsa 3 runs the pinned version, so the conversion needs exactly that version and does not pick another one.",
+            "Choose one and run the migration again. " +
+            $"(1) Export the pinned version as well: export definition '{definitionId}' from Elsa 3 with all of its versions (or {pinned} of it) and add the file to the export. Nothing changes in the workflow. " +
+            (newest is null
+                ? "(2) When the definition no longer exists in Elsa 3, this activity cannot run there either: remove the activity or replace it, then export this workflow again. "
+                : $"(2) Move this workflow to a version the export holds: in Elsa 3 open this workflow, update the activity to version {newest.Version} of '{definitionId}', publish and export it again. " +
+                  $"Check before choosing (2): compare {pinned} with version {newest.Version} of '{definitionId}'; the workflow then runs the newer version's logic, inputs, outputs and outcomes" +
+                  (newest.IsPublished ? ". " : $", and version {newest.Version} is not published in Elsa 3, so publish it first if it is the one to use. ")) +
+            "Before: activity 'AcmeEnrichOrder' pinned to version 3, export holds version 5. After (1): the export also holds version 3. After (2): the activity uses version 5.");
     }
 
     private static Elsa3WorkflowDefinition? ResolveTarget(

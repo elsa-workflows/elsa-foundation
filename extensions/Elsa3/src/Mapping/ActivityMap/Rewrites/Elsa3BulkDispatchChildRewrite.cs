@@ -227,8 +227,16 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
         }
 
         context.Error(BulkDispatchTargetUnknown,
-            $"Bulk dispatch starts workflow '{targetId}', which is neither in this import nor published in Elsa 4, so the conversion cannot tell which inputs it declares.",
-            "Import the target workflow first, or in the same run.",
+            $"Bulk Dispatch Workflows starts the workflow with definition id '{targetId}'. Elsa 3 matched each item's members to that workflow's inputs when it ran; " +
+            "the conversion writes that matching out, so it needs the inputs the workflow declares. It found none: " +
+            $"this run converts no regular workflow with definition id '{targetId}', and Elsa 4 has no published workflow with that id.",
+            $"Make the workflow with definition id '{targetId}' part of the same run, then run the migration again. Find which of these holds, in this order. " +
+            $"(1) The export holds no definition with id '{targetId}': export it from Elsa 3 and add the file. " +
+            $"(2) The export holds it, but as usable as an activity: this definition then also has an ELS3-REUSABLE-DISPATCH-TARGET-IS-ACTIVITY finding that names it; follow that finding. " +
+            $"(3) The export holds it, and the id in 'workflowDefinitionId' differs from it (a typing difference, or the id of a definition that was deleted): select the workflow again in this activity in Elsa 3 and export this workflow again. " +
+            "The target need not convert without findings: its declared inputs are enough. " +
+            "Before: Bulk Dispatch Workflows 'AcmeStartOrders' with workflowDefinitionId 'acme-process-order', and no file of the export has \"definitionId\": \"acme-process-order\". " +
+            "After: the export also holds the file of 'acme-process-order'.",
             Elsa3ConversionDiagnostics.JsonName("WorkflowDefinitionId"));
         return null;
     }

@@ -170,10 +170,8 @@ internal static class Elsa3MigrationCodeTable
         [ReusableActivityImportDiagnosticCodes.UnsupportedStartTrigger] = Patch,
         [ReusableActivityImportDiagnosticCodes.PublishingUnavailable] = Patch,
         [ReusableActivityImportDiagnosticCodes.DependencyNotPublished] = Patch,
-        // The target's name is Elsa 3 authored text; the fixed text keeps the report free of it.
-        [ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity] = new(PatchDefinition,
-            FixedText: "This definition starts a workflow that is usable as an activity with Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows. In Elsa 4 that workflow is an activity, not a workflow, so there is nothing to start.",
-            FixedGuidance: "Use it as an activity step in this workflow instead of starting it with Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows, or clear 'usable as an activity' on it in Elsa 3. Starting an activity directly is tracked as #6325."),
+        // The finding names the target by its definition name and id, which the report lists anyway.
+        [ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity] = Patch,
 
         // Reconciliation: Elsa3ReconciliationDiagnosticCodes (ELS3-RECONCILE-*). Skips are reported at Error. Their causes
         // can carry an Elsa 4 message, so the report writes a fixed text.

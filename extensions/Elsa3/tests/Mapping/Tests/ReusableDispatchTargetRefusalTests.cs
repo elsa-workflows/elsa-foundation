@@ -15,6 +15,33 @@ public sealed class ReusableDispatchTargetRefusalTests
 {
     private readonly ReusableActivityCollectionAnalyzer analyzer = new();
 
+    // The node pins version 3; the export holds versions 4 and 5. The finding names the pinned version and the ones held.
+    [Fact]
+    public async Task A_use_of_a_reusable_version_the_export_does_not_hold_names_the_pinned_version_and_the_versions_held()
+    {
+        var held4 = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v4", 4, true, ReusableActivityImportFixtures.Leaf("body"));
+        var held5 = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v5", 5, true, ReusableActivityImportFixtures.Leaf("body"));
+        held4.IsPublished = true;
+        held5.IsPublished = false;
+        var use = ReusableActivityImportFixtures.Leaf("enrich");
+        use.Type = "acme.enrich";
+        use.Version = 3;
+        var caller = ReusableActivityImportFixtures.Workflow("acme.orders", "acme.orders-v1", 1, false, use);
+
+        var plan = await analyzer.AnalyzeAsync(ReusableActivityImportFixtures.Collection(held4, held5, caller));
+
+        var diagnostic = Assert.Single(plan.Items.Single(item => item.SourceVersionId == "acme.orders-v1").Diagnostics);
+        Assert.Equal(ReusableActivityImportDiagnosticCodes.MissingReference, diagnostic.Code);
+        Assert.Equal(
+            "Node 'enrich' uses reusable workflow 'acme.enrich' as an activity, pinned to version 3. " +
+            "The export holds versions 4 (published), 5 (not published) of that definition, and not the pinned one. " +
+            "Elsa 3 runs the pinned version, so the conversion needs exactly that version and does not pick another one.",
+            diagnostic.Message);
+        Assert.Contains("(1) Export the pinned version as well: export definition 'acme.enrich' from Elsa 3 with all of its versions (or version 3 of it)", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("(2) Move this workflow to a version the export holds: in Elsa 3 open this workflow, update the activity to version 5 of 'acme.enrich'", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("version 5 is not published in Elsa 3, so publish it first", diagnostic.Guidance, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Elsa.DispatchWorkflow")]
     [InlineData("Elsa.ExecuteWorkflow")]
@@ -29,9 +56,17 @@ public sealed class ReusableDispatchTargetRefusalTests
         var diagnostic = Assert.Single(plan.Items.Single(item => item.SourceVersionId == "acme.orders-v1").Diagnostics);
         Assert.Equal(ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity, diagnostic.Code);
         Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Contains("Target 'Workflow acme.enrich' is usable as an activity; in Elsa 4 it is an activity, not a workflow", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains("Use it as an activity step in this workflow instead of starting it with Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows, or clear 'usable as an activity' on it in Elsa 3.", diagnostic.Guidance, StringComparison.Ordinal);
-        Assert.Contains("#6325", diagnostic.Guidance, StringComparison.Ordinal);
+        // The target is named by its name and its definition id, so the author need not resolve the id.
+        Assert.Equal(
+            $"'start-enrich' ({type}) starts workflow 'Workflow acme.enrich' (definition id 'acme.enrich'), which is usable as an activity. " +
+            "Elsa 3 could start such a workflow as well as use it as an activity. In Elsa 4 it converts to an activity only, so there is no workflow to start.",
+            diagnostic.Message);
+        Assert.StartsWith("In Elsa 3, choose one of two changes and run the migration again. (1) Keep 'Workflow acme.enrich' an activity", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("(2) Make 'Workflow acme.enrich' a regular workflow: clear 'Usable as activity' in its settings and publish it.", diagnostic.Guidance, StringComparison.Ordinal);
+        // Clearing the flag changes the rules the target converts under: the guidance warns about it.
+        Assert.Contains("is then converted under the rules for a workflow, not those for a reusable one, so the next run can report new findings on it", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: ", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Check: ", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Equal("acme.enrich", diagnostic.Metadata["targetDefinitionId"]);
         Assert.Equal("start-enrich", diagnostic.Metadata["nodeId"]);
         Assert.False(plan.CanApply);
