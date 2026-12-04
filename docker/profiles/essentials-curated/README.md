@@ -38,9 +38,10 @@ To use a dedicated PostgreSQL database for workflow execution, set these feature
 
 The default shell delivers standalone Event, HTTP, Timer and Cron through the prepared Runtime store and
 the same Actor Foundation execution host. Its installed publisher authority pins the configured tenant and
-handoff mode. Install a fresh dedicated Actor Foundation database when moving
-to the new store format during the preview. An older Actor Foundation database is refused before its data
-or schema changes. Keep the original volume or PostgreSQL database with the earlier matching image for a
+handoff mode. Use the [one-time Actor store upgrade](../../../docs/user-tasks.md#upgrading-an-actor-store)
+to retain checkpoints and forms when moving from a supported previous store format. Use a fresh dedicated
+Actor Foundation database for other older formats. The host refuses an incompatible store before changing
+its data or schema. Keep the original volume or PostgreSQL database with the matching earlier image for
 rollback. Workflow definitions, publication and identity keep their existing module connections.
 
 Pause standalone sources and settle any pending deliveries with the previous Runtime owner before
