@@ -829,7 +829,25 @@ public sealed class Elsa3JavaScriptHostFunctionTests
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.AmbiguousReference &&
-            diagnostic.Message.Contains("replaced Elsa 3 function", StringComparison.Ordinal));
+            diagnostic.Message.StartsWith("JavaScript calls 'getCustomer', which has two meanings", StringComparison.Ordinal));
+    }
+
+    // The finding says how to find out which meaning Elsa 3 used, and that the calls are renamed with the variable.
+    [Fact]
+    public async Task A_name_that_is_a_replaced_function_and_a_variable_accessor_says_how_to_find_the_meaning_and_what_to_rename()
+    {
+        var getRegion = new JavaScriptHostFunctionDeclaration("acme.getRegion", _ => default);
+
+        var result = await ConvertTextAsync("getRegion()", [getRegion], new Elsa3Variable { Id = "v1", Name = "Region", TypeName = "Object" });
+
+        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.AmbiguousReference);
+        Assert.Contains("the accessor Elsa 3 generated for the variable, input or activity output named 'Region'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("the one the host application registered last", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("First find out which meaning Elsa 3 used: in Elsa 3, run a workflow in which a Set Variable gives 'Region' a value you will recognise", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("When Elsa 3 used the variable: rename every read and write of it in every script of the workflow with it, 'getRegion()' to 'getRegionValue()'", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("When Elsa 3 used the custom function: leave the 'getRegion()' calls as they are", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: ", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Check: search the workflow for 'Region' afterwards", error.Guidance, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1171,7 +1189,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability &&
-                                                          diagnostic.Message.Contains("ambient value", StringComparison.Ordinal));
+                                                          diagnostic.Message.StartsWith("JavaScript changes the value 'getCustomer()' returns", StringComparison.Ordinal));
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing);
     }
 
@@ -1180,7 +1198,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
         Assert.False(result.Succeeded);
         var missing = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing);
         Assert.Equal("getCustomer", missing.Metadata[Elsa3MigrationDiagnosticMetadataKeys.ComponentName]);
-        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Message.Contains("ambient value", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Message.StartsWith("JavaScript changes ", StringComparison.Ordinal));
     }
 
     /// <summary>A .NET type Elsa 3 put into the engine is refused as unavailable once, not again as .NET usage, next to another refusal.</summary>
@@ -1239,7 +1257,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability &&
-                                                          diagnostic.Message.Contains("ambient value", StringComparison.Ordinal));
+                                                          diagnostic.Message.StartsWith("JavaScript changes 'variables", StringComparison.Ordinal));
         var missing = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing);
         Assert.Equal("myFn", missing.Metadata[Elsa3MigrationDiagnosticMetadataKeys.ComponentName]);
     }
