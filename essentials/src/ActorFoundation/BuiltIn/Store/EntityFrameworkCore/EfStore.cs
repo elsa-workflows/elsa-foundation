@@ -1312,12 +1312,62 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         : db.UsesRootOperatorProtocol || RootTimedJobSettlementEnabled || RootSelfIssuer is { SupportsTimers: true }
             ? "floor(extract(epoch from statement_timestamp()) * 1000)::bigint"
             : "(extract(epoch from statement_timestamp()) * 1000)::bigint";
-    private string PollSql(KernelDb db) => Engine?.Poll ??
+    private string PollColumns => $"""
+        m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", {PollSplitEventPayload} AS "SplitEventPayload"{PollBirthColumns}
+        """;
+
+    // The owned partitions of the PostgreSQL poll, {0} and {1} for one partition; the owned-set poll puts its partitions
+    // and epochs in their place (PollOwnedAsync).
+    private const string PostgresPollPartitions = "ARRAY[{0}]::integer[], ARRAY[{1}]::bigint[]";
+
+    private string PollSql(KernelDb db) => Engine?.Poll ?? (postgres ? PostgresPollSql(db) :
         $"""
-         SELECT t.now AS "Now", m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", {PollSplitEventPayload} AS "SplitEventPayload"{PollBirthColumns}
+         SELECT t.now AS "Now", {PollColumns}
          FROM (SELECT {PollClock(db)} AS now) t
          LEFT JOIN {PollMessages(db)} ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = {False} AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
          ORDER BY m."Seq" LIMIT {"{3}"}
+         """);
+
+    // The page's columns over the lateral page: an empty poll still answers one row with the time, and its event
+    // payload flag is false as in the plain poll.
+    private string PageColumns => string.Join(", ",
+        new[] { "Id", "IssuedWire", "InboxScope", "EventMatch", "Seq", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen",
+                "Attempts", "Trial", "KeepUntil", "ReplyTo", "JobGeneration" }
+            .Concat(_ordinaryRoots is { Discover: true } ? ["BirthPartition", "BirthTenant", "BirthReference", "BirthFingerprint", "BirthTableOid"] : [])
+            .Select(column => $"page.\"{column}\"")
+            .Append("""COALESCE(page."SplitEventPayload", FALSE) AS "SplitEventPayload" """));
+
+    // #6485: on PostgreSQL the poll's cost is bounded by its page, timers included. Rows sent without a delay (Due 0) are
+    // read as before: first in, first out by Seq across the owned set (PARTITIONS.md, fairness). Delayed rows that have
+    // come due are read per owned partition in due order on IX_Messages_Partition_Due, their filters applied row by row,
+    // and the reads stop once the page is full: sorting every due timer by Seq filtered and sorted the whole backlog on
+    // each poll, and behind 200,000 due timers each poll took seconds and the backlog grew. The partitions are read from a
+    // random start, so a backlog in one does not keep the others waiting. The order within a partition is the index's
+    // alone (a tie-break on Seq would sort every row of one due time). The page comes back in Seq order, and the owner
+    // handles a target's rows in Seq order as before; a page that ends inside a target's due timers takes them in the
+    // order they came due, the order a timely owner reads them in.
+    private string PostgresPollSql(KernelDb db) => $"""
+         WITH owned AS MATERIALIZED (
+             SELECT f.p, f.e, f.o FROM unnest({PostgresPollPartitions}) WITH ORDINALITY AS f(p, e, o)),
+         start AS MATERIALIZED (SELECT 1 + floor(random() * (SELECT count(*) FROM owned))::bigint AS k)
+         SELECT t.now AS "Now", {PageColumns}
+         FROM (SELECT {PollClock(db)} AS now) t
+         LEFT JOIN LATERAL (
+             SELECT due.* FROM (
+                 (SELECT {PollColumns}
+                  FROM {PollMessages(db)}
+                  WHERE m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = {False} AND m."Due" <= 0 {PollQualifiedInputs(db)}
+                  ORDER BY m."Seq" LIMIT {"{3}"})
+                 UNION ALL
+                 (SELECT timers.* FROM (SELECT owned.p, owned.e FROM owned, start ORDER BY owned.o < start.k, owned.o) f
+                  CROSS JOIN LATERAL (
+                      SELECT {PollColumns}
+                      FROM {PollMessages(db)}
+                      WHERE m."Partition" = f.p AND m."Seen" < f.e AND m."Done" = {False} AND m."Due" > 0 AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
+                      ORDER BY m."Due" LIMIT {"{3}"}) timers
+                  LIMIT {"{3}"})) due
+             ORDER BY due."Seq" LIMIT {"{3}"}) page ON TRUE
+         ORDER BY page."Seq"
          """;
 
     private Polled ToGeneratedPoll(IReadOnlyList<GeneratedPollRow> page, WorkerRoots scope, KernelDb db)

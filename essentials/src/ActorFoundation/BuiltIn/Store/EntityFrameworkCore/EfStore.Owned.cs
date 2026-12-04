@@ -545,17 +545,25 @@ public sealed partial class EfStore
     private async ValueTask<Polled> PollOwnedAsync(KernelDb db, IReadOnlyCollection<PartitionFence> owned,
         TimeSpan horizon, int limit, CancellationToken cancellationToken)
     {
-        var single = Q("""m."Partition" = {0} AND m."Seen" < {1}""");
         var poll = PollSql(db);
+        var ordered = owned.OrderBy(f => f.Partition).ToArray();
+        var single = Q("""m."Partition" = {0} AND m."Seen" < {1}""");
         if (!poll.Contains(single, StringComparison.Ordinal)) throw new InvalidOperationException("The poll has no partition predicate where the set poll replaces it.");
-        var set = Q($"""m."Partition" IN ({List(owned.Select(f => f.Partition).Order())}) AND m."Seen" < {EpochOf(owned, "m.\"Partition\"")}""");
+        poll = poll.Replace(single, Q($"""m."Partition" IN ({List(ordered.Select(f => f.Partition))}) AND m."Seen" < {EpochOf(owned, "m.\"Partition\"")}"""), StringComparison.Ordinal);
+        if (postgres && Engine is null)
+        {
+            // The PostgreSQL poll's timers are read per owned partition (PostgresPollSql).
+            if (!poll.Contains(PostgresPollPartitions, StringComparison.Ordinal)) throw new InvalidOperationException("The poll has no owned partitions where the set poll replaces them.");
+            poll = poll.Replace(PostgresPollPartitions, FormattableString.Invariant(
+                $"ARRAY[{List(ordered.Select(f => f.Partition))}]::integer[], ARRAY[{string.Join(", ", ordered.Select(f => f.Epoch))}]::bigint[]"), StringComparison.Ordinal);
+        }
         object[] args = [];
         if (SamplesAuthoredCohortWithholding(db))
         {
             var (actors, revisions) = await ReadWithheldCohortsAsync(db, owned, limit, cancellationToken);
             args = db.UsesSqliteRootRuntime ? [SqliteCohortDecisions(actors, revisions)] : [actors, revisions];
         }
-        var sql = string.Format(System.Globalization.CultureInfo.InvariantCulture, poll.Replace(single, set, StringComparison.Ordinal),
+        var sql = string.Format(System.Globalization.CultureInfo.InvariantCulture, poll,
             0, 0, (long)horizon.TotalMilliseconds, limit, "{0}", "{1}");
         if (_ordinaryRoots is { } root)
         {

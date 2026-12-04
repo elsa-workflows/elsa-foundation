@@ -15,26 +15,36 @@ namespace Kernel.Native.Run;
 /// touches a few index pages, and its estimated cost stays flat, below PostgreSQL's JIT threshold. Before the fix the
 /// planner could not evaluate the volatile due bound, took a third of the not-done rows as due, and above
 /// <c>jit_above_cost</c> compiled the poll on every run (150 to 360 ms each, against under 1 ms of execution).
-/// The check uses the plain connection string, so JIT stays at the server default.
+/// Then, behind 10,000 and 100,000 timers that have come due, the poll still visits about one page: it reads each
+/// partition's due timers in due order and stops when the page is full. The check uses the plain connection string, so JIT stays at the server default.
 /// </summary>
 internal static class PostgresRootPollPlanChecks
 {
     private const int Partitions = 4;
 
-    private sealed record PollPlan(double Cost, bool Jit, long Buffers, long MessageRows);
+    private sealed record PollPlan(double Cost, bool Jit, long Buffers, long MessageRows, long Returned);
 
     private sealed class PollPlans : DbCommandInterceptor
     {
         internal bool Observe { get; set; }
         internal PollPlan? Last { get; private set; }
+        internal (string Text, NpgsqlParameter[] Parameters)? Poll { get; private set; }
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (!Observe || !command.CommandText.TrimStart().StartsWith("SELECT t.now AS \"Now\"", StringComparison.Ordinal))
+            if (!Observe || !command.CommandText.Contains("SELECT t.now AS \"Now\"", StringComparison.Ordinal))
                 return result;
             Observe = false;
-            await using var explain = ((NpgsqlCommand)command).Clone();
+            Poll = (command.CommandText, [.. ((NpgsqlCommand)command).Parameters.Select(parameter => parameter.Clone())]);
+            Last = await ExplainAsync((NpgsqlCommand)command, cancellationToken);
+            return result;
+        }
+
+        // EXPLAIN ANALYZE of the poll's statement on the command's connection.
+        internal static async Task<PollPlan> ExplainAsync(NpgsqlCommand command, CancellationToken cancellationToken)
+        {
+            await using var explain = command.Clone();
             explain.CommandText = "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + command.CommandText;
             using var document = JsonDocument.Parse((string)(await explain.ExecuteScalarAsync(cancellationToken))!);
             var root = document.RootElement[0];
@@ -43,9 +53,9 @@ internal static class PostgresRootPollPlanChecks
                 .Where(node => node.TryGetProperty("Relation Name", out var relation) && relation.GetString() == "Messages" &&
                     !(node.TryGetProperty("Parent Relationship", out var parent) && parent.GetString() == "SubPlan"))
                 .Sum(node => node.GetProperty("Actual Rows").GetInt64() * Math.Max(1, node.GetProperty("Actual Loops").GetInt64()));
-            Last = new(plan.GetProperty("Total Cost").GetDouble(), root.TryGetProperty("JIT", out _),
-                plan.GetProperty("Shared Hit Blocks").GetInt64() + plan.GetProperty("Shared Read Blocks").GetInt64(), messageRows);
-            return result;
+            return new(plan.GetProperty("Total Cost").GetDouble(), root.TryGetProperty("JIT", out _),
+                plan.GetProperty("Shared Hit Blocks").GetInt64() + plan.GetProperty("Shared Read Blocks").GetInt64(), messageRows,
+                plan.GetProperty("Actual Rows").GetInt64());
 
             static IEnumerable<JsonElement> Nodes(JsonElement node)
             {
@@ -91,7 +101,42 @@ internal static class PostgresRootPollPlanChecks
         Check(many.Cost <= Math.Max(2 * few.Cost, 1_000) && many.Cost < threshold,
             $"the poll's estimated cost does not grow with waiting timers and stays below jit_above_cost {threshold} ({few.Cost} and {many.Cost})");
         Check(!few.Jit && !many.Jit, "PostgreSQL does not JIT-compile the poll");
+
+        // A backlog of due timers behind the page: the poll reads them in due order and stops, so the rows it visits do
+        // not grow with the backlog (#6485: 215,417 due timers, each poll 1 to 8 s, the resume starved).
+        const int limit = 500;
+        var small = await PollDue(10_000);
+        var large = await PollDue(100_000);
+        Check(small.Returned == limit && large.Returned == limit, $"a poll over a backlog of due timers returns a full page ({small.Returned} and {large.Returned})");
+        Check(large.MessageRows <= 2 * limit,
+            $"the poll visits about one page of due timers however long the backlog ({small.MessageRows} at 10,000 due, {large.MessageRows} at 100,000)");
+        // About two buffers per row of the page: its index entry and the birth it joins. With a smaller backlog the
+        // planner may read the partition with a bitmap instead, which it chooses only while that is cheaper.
+        Check(large.Buffers <= 4 * limit,
+            $"the poll touches a page's worth of buffers however long the backlog ({small.Buffers} at 10,000 due, {large.Buffers} at 100,000)");
+        // Over due rows the planner prices each row's correlated filters high whether or not they run, so its estimate is
+        // not a measure here, and is what the connection default jit=off is for (EfPostgresConnectionDefaults).
         return 0;
+
+        // Due rows the poll offers without an actor behind them: public event tickets (scope -1) with a past due time, as a
+        // timer that has come due has. They are not valid tickets, so the check explains the owner's captured poll
+        // statement over them instead of decoding its page.
+        async Task<PollPlan> PollDue(int due)
+        {
+            await db.Database.ExecuteSqlRawAsync($"""
+                INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
+                SELECT -1, 'due-' || n, 0, n % {Partitions}, (n % {Partitions}) || '/due-' || n, 'kernel.publish', 'P',
+                    floor(extract(epoch from clock_timestamp()) * 1000)::bigint - 600000 + n, 0, 0, 0, false
+                FROM generate_series((SELECT count(*) FROM "Messages" WHERE "Id" LIKE 'due-%') + 1, {due}) AS n
+                """, stop);
+            await db.Database.ExecuteSqlRawAsync("""ANALYZE "Messages" """, stop);
+            await using var session = new NpgsqlConnection(connection);
+            await session.OpenAsync(stop);
+            var (text, parameters) = plans.Poll!.Value;
+            await using var poll = new NpgsqlCommand(text, session);
+            foreach (var parameter in parameters) poll.Parameters.Add(parameter.Clone());
+            return await PollPlans.ExplainAsync(poll, stop);
+        }
 
         async Task<PollPlan> PollWith(int timers)
         {

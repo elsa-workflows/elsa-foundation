@@ -324,7 +324,11 @@ The follow-ups that slice 2a recorded for this slice:
   journal. `--lease-check` has a round that throws once: it is tried again, and the tail is projected in pages of two.
 - **Fairness under one worker per node** (the plan's D1 risk). The set's poll is first in, first out across the set: one
   query, in seq order, at most `PollLimit` rows. A message in a quiet partition therefore waits behind the rows of every
-  partition of the node that arrived before it, and behind none that arrived after it. A full poll that read something
+  partition of the node that arrived before it, and behind none that arrived after it. On PostgreSQL this holds for rows
+  sent without a delay. Delayed rows that have come due are read per partition in due order, from a random partition
+  each poll, until the page is full (#6485): the poll's cost then stays bounded by its page behind any backlog of due
+  timers. A due timer waits behind the earlier due timers of its own partition, and the page is still handed over in
+  seq order. A full poll that read something
   new is now read on at the next pass, without waiting for a hint or the poll interval: before, a node drained a
   backlog at `PollLimit` rows per poll interval across its whole set, where a worker per partition drained each
   partition at that rate. Once read, it takes its turn in
