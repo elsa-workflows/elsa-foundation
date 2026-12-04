@@ -268,6 +268,51 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         Assert.Equal(Diagnostics(original), Diagnostics(replay));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Exported_definition_keeps_default_on_null_for_a_non_nullable_activity_input_on_a_converter_free_host(bool enabled)
+    {
+        // A null still depends on the recorded policies where it meets a non-nullable input of a .NET activity (ADR 0045 section 2).
+        await using var source = await Elsa3ImportHost.StartAsync(configureServices: services =>
+            services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
+        var document = JsonNode.Parse(Elsa3ImportHost.Collection("null-members-script"))!.AsArray()[0]!.DeepClone();
+        var id = "s2-portable-null-input-" + enabled;
+        document["id"] = id + "-v1"; document["definitionId"] = id; document["name"] = id; document["variables"] = new JsonArray();
+        document["root"] = new JsonObject { ["id"] = "subject", ["nodeId"] = "subject", ["type"] = "Elsa.For", ["version"] = 1,
+            ["start"] = new JsonObject { ["typeName"] = "Int32", ["expression"] = new JsonObject { ["type"] = "JavaScript", ["value"] = "null" } },
+            ["end"] = new JsonObject { ["typeName"] = "Int32", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = 0 } },
+            ["outerBoundInclusive"] = new JsonObject { ["typeName"] = "Boolean", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = false } } };
+        var handle = await source.UploadCollectionJsonAsync(new JsonArray(document).ToJsonString());
+        var (plan, items) = await source.AnalyzeAsync(handle); var selected = Assert.Single(items);
+        var applied = await source.ApplyAsync(handle, plan, Guid.NewGuid().ToString("N"), Elsa3ImportHost.Required(selected, "sourceVersionId"));
+        Assert.True(applied.StatusCode == HttpStatusCode.Created, applied.Body.ToJsonString());
+        var convertedVersion = Elsa3ImportHost.Required(selected, "workflowVersionId");
+        var original = await source.RunAsync(await source.PublishWorkflowAsync(convertedVersion));
+        var version = await source.ReadAsync(services => services.GetRequiredService<Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore>().GetAsync(convertedVersion));
+        var exported = JsonSerializer.SerializeToNode(version.State, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        await using var destination = await Elsa3ImportHost.StartAsync(withConverter: false);
+        var imported = await destination.PostAsync("design/workflows/definitions/submit", new JsonObject { ["name"] = "native import of converted export", ["state"] = exported });
+        var replay = await destination.RunAsync(await destination.PublishWorkflowAsync(Elsa3ImportHost.Required(imported, "version", "id")));
+        Assert.Equal(original.Workflow!.Status, replay.Workflow!.Status);
+        foreach (var run in new[] { original, replay })
+        {
+            var subject = Assert.Single(run.Activities, state => state.Execution.AuthoredActivityId == "subject");
+            if (enabled)
+            {
+                Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow!.Status); Assert.Empty(run.Incidents);
+                Assert.Equal(0, subject.InputSnapshot!.Values["Start"].InlineValue!.Value.GetInt32());
+                Assert.Contains(subject.InputSnapshot.Warnings ?? [], warning => warning.Code == "VF-NULL-001");
+            }
+            else
+            {
+                Assert.Null(subject.StartedAt); Assert.Null(subject.InputSnapshot);
+                Assert.Contains(run.Incidents, incident => incident.Message.Contains("VF-ACT-004", StringComparison.Ordinal));
+            }
+        }
+        Assert.Equal(Diagnostics(original), Diagnostics(replay));
+    }
+
     private static string[] Diagnostics(RunState run) => run.Activities.SelectMany(state => state.Warnings ?? [])
         .Select(warning => $"{warning.Code}|{warning.Severity}|{warning.Message}|{string.Join(';', (warning.Details ?? new Dictionary<string,string>()).OrderBy(pair => pair.Key).Select(pair => pair.Key + '=' + pair.Value))}")
         .Order(StringComparer.Ordinal).ToArray();

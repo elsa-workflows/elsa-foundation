@@ -1,9 +1,4 @@
-using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Expressions.Core.Contracts;
-using Elsa.Expressions.Core.Models;
-using System.Text.Json;
 
 namespace Elsa.Workflows.Runtime.Core.Services;
 
@@ -15,23 +10,6 @@ namespace Elsa.Workflows.Runtime.Core.Services;
 /// </summary>
 public static class NullPolicyDefaults
 {
-    /// <summary>Enforces a declared target's null contract on a workflow write, preserving its protection policy.</summary>
-    public static ValueEnvelope NormalizeNull(ValueEnvelope value, bool acceptsNull, WorkflowValuePolicies policies,
-        string target, IWellKnownTypeRegistry? registry = null, IExecutionWarningSink? warnings = null)
-    {
-        if (value.Presence != ValuePresence.ExplicitNull || acceptsNull)
-            return value;
-        object? typeDefault = null;
-        var supported = value.Type.CollectionKind == CollectionKind.Single &&
-            (registry is not null && registry.TryGetTypeOrDefault(value.Type.Alias, out var clrType)
-                ? TryGetTypeDefault(clrType, out typeDefault)
-                : TryGetTypeDefault(value.Type.Alias, out typeDefault));
-        if (!policies.DefaultOnNull || !supported)
-            throw new NullContractViolationException(target);
-        warnings?.Report(new ExecutionWarning("VF-NULL-001", $"{target} used its type default because DefaultOnNull is enabled.", ExecutionWarningSeverity.Information));
-        return ValueEnvelope.Inline(value.Type, JsonSerializer.SerializeToElement(typeDefault, typeDefault!.GetType(), JsonBaseline.Options), value.Policy);
-    }
-
     /// <summary>Resolves contributed scalar aliases, including enum zero, through the activated type registry.</summary>
     public static bool TryGetTypeDefault(string alias, IWellKnownTypeRegistry? registry, out object? value) =>
         registry is not null && registry.TryGetTypeOrDefault(alias, out var type)
@@ -69,10 +47,5 @@ public static class NullPolicyDefaults
             return true;
         }
         return TryGetTypeDefault(type.FullName ?? type.Name, out value);
-    }
-
-    private sealed class NullContractViolationException(string target) : InvalidOperationException($"VF-ACT-004: {target} does not accept null."), IValueFreeExpressionFailure
-    {
-        public string ValueFreeMessage => "VF-ACT-004: The assignment target does not accept null. Assign a non-null value, or enable DefaultOnNull for a target with a supported type default.";
     }
 }

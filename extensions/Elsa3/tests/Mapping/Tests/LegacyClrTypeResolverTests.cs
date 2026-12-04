@@ -40,29 +40,29 @@ public sealed class LegacyClrTypeResolverTests
     }
 
     [Theory]
-    [InlineData("Int32", false)]
-    [InlineData("Int32?", true)]
-    [InlineData("String", true)]
-    public void MapInput_UsesResolvedClrNullSupport(string alias, bool expected)
+    [InlineData("Int32")]
+    [InlineData("Int32?")]
+    [InlineData("String")]
+    public void MapInput_AcceptsNullWhateverTheType(string alias)
     {
         var mapper = CreateArgumentMapper();
 
         var mapped = mapper.MapInput(Argument(alias));
 
-        Assert.Equal(expected, mapped.IsNullable);
+        Assert.True(mapped.IsNullable);
     }
 
     [Theory]
-    [InlineData("Int32", false)]
-    [InlineData("Int32?", true)]
-    [InlineData("String", true)]
-    public void MapOutput_UsesResolvedClrNullSupport(string alias, bool expected)
+    [InlineData("Int32")]
+    [InlineData("Int32?")]
+    [InlineData("String")]
+    public void MapOutput_AcceptsNullWhateverTheType(string alias)
     {
         var mapper = CreateArgumentMapper();
 
         var mapped = mapper.MapOutput(Argument(alias));
 
-        Assert.Equal(expected, mapped.IsNullable);
+        Assert.True(mapped.IsNullable);
     }
 
     private static Elsa3ArgumentDefinitionToInputOutput CreateArgumentMapper()

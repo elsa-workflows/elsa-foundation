@@ -110,32 +110,33 @@ variable reads `null` afterwards.
 
 1. **Given** a nullable variable, **When** a `Set` intrinsic writes a literal `null`, **Then** the workflow publishes
    and the variable holds an explicit null.
-2. **Given** a non-nullable variable and no default-on-null policy, **When** a `Set` writes a literal `null`, **Then**
-   publication fails with `VF-ACT-004`, naming the target.
-3. **Given** an Elsa 3 `SetVariable` whose value is null and a nullable target, **When** it is converted, **Then** the
-   converter emits a typed literal null instead of refusing (spec 267's refusal for this case is dropped).
+2. **Given** an `Int32` variable, **When** a `Set` writes a literal `null`, **Then** the workflow publishes and the
+   variable holds an explicit null under either default-on-null setting: a variable accepts null whatever its type.
+3. **Given** an Elsa 3 `SetVariable` whose value is null, **When** it is converted, **Then** the converter emits a
+   typed literal null whatever the target's type, instead of refusing (spec 267's refusal for this case is dropped).
 
 ---
 
 ### User Story 2 - Start a workflow without an optional input (Priority: P1)
 
 A caller starts a workflow without supplying a declared optional input. The workflow reads its declared default, or
-`null` or the type default, instead of failing on the first read (#3288).
+`null` whatever the input's type, instead of failing on the first read (#3288).
 
 **Why this priority**: today the run starts, then a scheduler work item is poisoned and the instance stays `Running`.
 
 **Independent Test**: start `composition-bulk-dispatch-sub-workflow` from the JTest corpus with no input; the
-FlowDecision reads `ShouldFault` as `null` (an `Any` input) or `false` (a `Boolean` input) and the flow continues.
+FlowDecision reads `ShouldFault` as `null`, whether the input is declared `Any` or `Boolean`, and the flow continues.
 
 **Acceptance Scenarios**:
 
 1. **Given** an optional input with a declared default, **When** it is omitted, **Then** admission completes it with
    that default before the start checkpoint (already true since #3731).
-2. **Given** an optional nullable input with no default, **When** it is omitted, **Then** it reads `null`.
-3. **Given** an optional non-nullable input with no default, **When** it is omitted, **Then** it reads its type default.
+2. **Given** an optional input with no default, **When** it is omitted, **Then** it reads `null`, whatever its type.
+3. **Given** a .NET activity with an optional non-nullable input (a C# `bool`, number or enum) that is left unbound,
+   **When** the activity runs, **Then** that input reads its type default. A workflow input never takes a type default.
 4. **Given** a required input, **When** it is omitted, **Then** the start is refused with a diagnostic naming the input,
    no instance runs a step, and nothing is scheduled (already true since #3731).
-5. **Given** a request that supplies an explicit `null` for a nullable input, **Then** the input reads `null`, not its
+5. **Given** a request that supplies an explicit `null` for an input, **Then** the input reads `null`, not its
    declared default.
 
 ---

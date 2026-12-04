@@ -113,6 +113,42 @@ public sealed class NullPolicyAdmissionRunTests
         Assert.Equal(ValuePresence.ExplicitNull, run.WorkflowState.RootVariableFrame.Values["target"].Presence);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_null_Int32_variable_bound_to_a_non_nullable_int_input_faults_or_reads_zero_under_default_on_null(bool policy)
+    {
+        // The variable keeps its null; the non-nullable .NET input is where a null is refused or defaulted (ADR 0045 section 2).
+        using var publication = new MemberReadPublicationRunTests.Publication(false, false,
+            (typeof(Int32Reader), "int32-reader", [new("Value", "Value", new("Int32"), null, "Value", null, false)]));
+        var root = new ActivityNode("reader", "int32-reader", [new("Value", new ArgumentValue(JsonSerializer.SerializeToElement(new { referenceKey = "source", declaringScopeId = "workflow" }), "Variable"), null, null, null, null)], []);
+        var executable = await publication.Compile(root, variables: [new("source", "source", new("Int32"), null, null)],
+            strategies: new() { NullHandling = new() { DefaultOnNull = policy } });
+        await using var harness = Harness();
+        var run = await harness.RunAsync(executable, allowPendingWorkOnTerminalCompletion: true, allowAcceptedButFaulted: true);
+        if (policy)
+        {
+            run.AssertWorkflowCompleted();
+            var step = run.AssertCompleted("reader");
+            Assert.Equal(0, step.Completion!.Result.InlineValue!.Value.GetInt32());
+            Assert.Contains(step.InputSnapshot!.Warnings!, warning => warning.Code == "VF-NULL-001");
+        }
+        else
+        {
+            // Materialization refuses the input before the step starts, so the reader never runs.
+            var refused = run.State("reader");
+            Assert.Null(refused.StartedAt); Assert.Null(refused.Completion); Assert.Null(refused.InputSnapshot);
+            Assert.True(run.DispatchReason?.Contains("VF-ACT-004", StringComparison.Ordinal) == true, run.DispatchReason);
+        }
+        Assert.Equal(ValuePresence.Absent, run.WorkflowState!.RootVariableFrame!.Values["source"].Presence);
+    }
+
+    public sealed class Int32Reader : Activity<int>
+    {
+        [ActivityInput] public int Value { get; set; }
+        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) => ValueTask.FromResult(ActivityTransition.Complete(Value));
+    }
+
     [Fact]
     public async Task Unassigned_nullable_direct_input_satisfies_required_presence_without_assigning_source()
     {
@@ -173,6 +209,7 @@ public sealed class NullPolicyAdmissionRunTests
         registry.RegisterType(typeof(JsonElement), "Any");
         registry.RegisterType(typeof(NullableRequiredReader), typeof(NullableRequiredReader).FullName!);
         registry.RegisterType(typeof(BooleanReader), typeof(BooleanReader).FullName!);
+        registry.RegisterType(typeof(Int32Reader), typeof(Int32Reader).FullName!);
         registry.RegisterType(typeof(RunJavaScript), typeof(RunJavaScript).FullName!);
         return registry;
     }

@@ -283,7 +283,9 @@ internal sealed class StepVariableSession : IStepVariableSession
         }
 
         var envelope = Read(variable);
-        if (envelope.Presence is ValuePresence.Absent or ValuePresence.ExplicitNull || envelope.InlineValue is not { } inline)
+        if (envelope.Presence is ValuePresence.Absent or ValuePresence.ExplicitNull)
+            return NullRead<T>(variable);
+        if (envelope.InlineValue is not { } inline)
             return default!;
 
         // Get<T> on an Any variable (and an untyped read) defaults to a JSON node, so no member is lost (FR-017).
@@ -317,6 +319,25 @@ internal sealed class StepVariableSession : IStepVariableSession
             _typedReads.TryAdd(variable.Address, inline);
 
         return value;
+    }
+
+    // A variable accepts null whatever its type (ADR 0045 §2), so a null reaches a typed read. A type that can hold null
+    // reads it; a non-nullable value type reads its type default under default-on-null, and faults otherwise.
+    private T NullRead<T>(ResolvedVariable variable)
+    {
+        if (!typeof(T).IsValueType || Nullable.GetUnderlyingType(typeof(T)) is not null || typeof(T) == typeof(JsonElement))
+            return default!;
+        if (_valuePolicies.DefaultOnNull && NullPolicyDefaults.TryGetTypeDefault(typeof(T), out var typeDefault))
+        {
+            _warnings?.Report(new Elsa.Expressions.Core.Models.ExecutionWarning("VF-NULL-001",
+                $"Variable '{variable.Name}' read its type default because DefaultOnNull is enabled.",
+                Elsa.Expressions.Core.Models.ExecutionWarningSeverity.Information));
+            return (T)typeDefault!;
+        }
+
+        throw Fault(new InvalidOperationException(
+            $"VF-ACT-004: Variable '{variable.Name}' holds null and the read as '{typeof(T).FullName}' on node '{_node.ExecutableNodeId}' needs a non-null value. " +
+            "Declare a default on the variable, read it as a nullable type, or enable default-on-null for a Boolean, number or enum."));
     }
 
     private ValueEnvelope Read(ResolvedVariable variable)

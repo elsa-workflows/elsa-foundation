@@ -7,35 +7,6 @@ namespace Elsa.Workflows.Runtime.Tests;
 
 public sealed class NullPolicyDefaultsTests
 {
-    [Theory]
-    [InlineData("Int32")]
-    [InlineData("Boolean")]
-    [InlineData("DateTime")]
-    [InlineData("Guid")]
-    public void A_null_for_a_target_that_accepts_null_is_kept_under_either_policy(string alias)
-    {
-        // An authored member accepts null whatever its type (ADR 0045 section 2), so callers pass acceptsNull: true for it.
-        var value = ValueEnvelope.Null(new ValueTypeDescriptor(alias), ValueProtectionPolicy.InstanceInline);
-        foreach (var policies in new[] { WorkflowValuePolicies.Off, new WorkflowValuePolicies(DefaultOnNull: true) })
-            Assert.Equal(ValuePresence.ExplicitNull, NullPolicyDefaults.NormalizeNull(value, acceptsNull: true, policies, "Variable 'Example'").Presence);
-    }
-
-    [Fact]
-    public void A_null_for_a_non_nullable_target_is_refused_or_takes_the_type_default_under_default_on_null()
-    {
-        var value = ValueEnvelope.Null(new ValueTypeDescriptor("Int32"), ValueProtectionPolicy.InstanceInline);
-        var refusal = Assert.ThrowsAny<InvalidOperationException>(() =>
-            NullPolicyDefaults.NormalizeNull(value, acceptsNull: false, WorkflowValuePolicies.Off, "Input 'Example'"));
-        Assert.StartsWith("VF-ACT-004", refusal.Message);
-        var substituted = NullPolicyDefaults.NormalizeNull(value, acceptsNull: false,
-            new WorkflowValuePolicies(DefaultOnNull: true), "Input 'Example'");
-        Assert.Equal(0, substituted.InlineValue!.Value.GetInt32());
-        // A date has no type default, so default-on-null cannot rescue it.
-        Assert.ThrowsAny<InvalidOperationException>(() => NullPolicyDefaults.NormalizeNull(
-            ValueEnvelope.Null(new ValueTypeDescriptor("DateTime"), ValueProtectionPolicy.InstanceInline), acceptsNull: false,
-            new WorkflowValuePolicies(DefaultOnNull: true), "Input 'Example'"));
-    }
-
     private enum TestChoice { First = 1 }
 
     [Theory]

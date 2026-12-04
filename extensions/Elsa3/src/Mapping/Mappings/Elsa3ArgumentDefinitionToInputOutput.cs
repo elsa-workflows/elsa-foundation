@@ -23,7 +23,7 @@ public sealed class Elsa3ArgumentDefinitionToInputOutput(IWellKnownTypeRegistry 
             StorageDriverType: null,
             $"{input.DisplayName}",
             input.Category,
-            IsNullable: SupportsNull(type),
+            IsNullable: true,
             IsRequired: false,
             Description: input.Description,
             UiHint: input.UiHint);
@@ -39,7 +39,7 @@ public sealed class Elsa3ArgumentDefinitionToInputOutput(IWellKnownTypeRegistry 
             StorageDriverType: null,
             $"{input.DisplayName}",
             input.Category,
-            IsNullable: SupportsNull(type),
+            IsNullable: true,
             Description: input.Description,
             UiHint: input.UiHint);
     }
@@ -49,7 +49,4 @@ public sealed class Elsa3ArgumentDefinitionToInputOutput(IWellKnownTypeRegistry 
 
     private TypeReference MapTypeReference(Type type) =>
         TypeReferenceFactory.FromClrType(type, wellKnownTypeRegistry.GetAliasOrDefault);
-
-    private static bool SupportsNull(Type type) =>
-        !type.IsValueType || Nullable.GetUnderlyingType(type) is not null;
 }

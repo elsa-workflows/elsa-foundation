@@ -55,6 +55,73 @@ public sealed partial class StepVariableSessionUnitTests
     private enum UnassignedStatus { First = 1 }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_null_Int32_variable_read_as_a_non_nullable_int_faults_or_reads_zero_under_default_on_null(bool policy)
+    {
+        // The variable keeps null; only the non-nullable .NET read decides what a null means (ADR 0045 section 2).
+        var frame = Root((CountKey, ValueEnvelope.Absent(Int32Type, ValueProtectionPolicy.InstanceInline)));
+        var session = Session(frame, policies: new(policy, false));
+        var warnings = new ExecutionWarningCollector();
+        session.SetWarnings(warnings);
+
+        if (policy)
+        {
+            Assert.Equal(0, session.Get(Count()));
+            Assert.Null(session.PendingFault);
+            var warning = Assert.Single(warnings.Warnings);
+            Assert.Equal("VF-NULL-001", warning.Code);
+            Assert.Equal(ExecutionWarningSeverity.Information, warning.Severity);
+            Assert.Contains("'count'", warning.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            var exception = Assert.Throws<InvalidOperationException>(() => session.Get(Count()));
+            Assert.StartsWith("VF-ACT-004:", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("'count'", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("'node-root'", exception.Message, StringComparison.Ordinal);
+            Assert.Same(exception, session.PendingFault);
+            Assert.Empty(warnings.Warnings);
+        }
+
+        Assert.Equal(ValuePresence.Absent, frame.Values[CountKey].Presence);
+        Assert.Empty(session.Intents);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_null_DateTime_variable_read_as_a_non_nullable_DateTime_faults_under_either_policy(bool policy)
+    {
+        // A date has no type default, so default-on-null does not rescue the read.
+        var type = new ValueTypeDescriptor("DateTime");
+        var session = Session(Root((CountKey, ValueEnvelope.Absent(type, ValueProtectionPolicy.InstanceInline))), policies: new(policy, false), countType: type);
+        var warnings = new ExecutionWarningCollector();
+        session.SetWarnings(warnings);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => session.Get(new VariableReference<DateTime>("count", "workflow", CountKey)));
+
+        Assert.StartsWith("VF-ACT-004:", exception.Message, StringComparison.Ordinal);
+        Assert.Same(exception, session.PendingFault);
+        Assert.Empty(warnings.Warnings);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_null_Int32_variable_read_as_a_nullable_int_or_a_JSON_element_reads_null_under_either_policy(bool policy)
+    {
+        var session = Session(Root((CountKey, ValueEnvelope.Null(Int32Type, ValueProtectionPolicy.InstanceInline))), policies: new(policy, false));
+        var warnings = new ExecutionWarningCollector();
+        session.SetWarnings(warnings);
+
+        Assert.Null(session.Get(new VariableReference<int?>("count", "workflow", CountKey)));
+        Assert.Equal(JsonValueKind.Undefined, session.Get(new VariableReference<JsonElement>("count", "workflow", CountKey)).ValueKind);
+        Assert.Null(session.PendingFault);
+        Assert.Empty(warnings.Warnings);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

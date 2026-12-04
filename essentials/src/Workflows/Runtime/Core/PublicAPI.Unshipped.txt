@@ -13415,7 +13415,6 @@ static Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies.operator !=(Elsa
 static Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies? left, Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies? right) -> bool
 static Elsa.Workflows.Runtime.Core.Services.NullPolicyDefaults.TryGetTypeDefault(System.Type! type, out object? value) -> bool
 static Elsa.Workflows.Runtime.Core.Services.NullPolicyDefaults.TryGetTypeDefault(string! alias, out object? value) -> bool
-static Elsa.Workflows.Runtime.Core.Services.NullPolicyDefaults.NormalizeNull(Elsa.Workflows.Runtime.Core.Models.ValueEnvelope! value, bool acceptsNull, Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies! policies, string! target, Elsa.Serialization.Core.IWellKnownTypeRegistry? registry = null, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings = null) -> Elsa.Workflows.Runtime.Core.Models.ValueEnvelope!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.TriggerTargetDescription.ValuePolicies.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.TriggerTargetDescription.ValuePolicies.init -> void
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ScriptBodyWithoutReturn = "runtime.script.without-return" -> string!
