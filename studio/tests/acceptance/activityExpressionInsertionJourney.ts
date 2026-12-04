@@ -35,7 +35,8 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     storageDriverType: "elsa.json", default: { expressionType: "Object", value: JSON.stringify({ "a.b": { "": "escaped-id" } }) } };
   const consumer = await s.observer(); consumer.inputs = [{ referenceKey: "text", value: { expressionType: syntax, value: "" } }];
   const created = await s.seed(`expression ${syntax}`, s.root([{ nodeId: "producer", activityVersionId: producerVersion, inputs: [], outputs: [] }, consumer, s.observed()]),
-    [declared], [variable], [s.observedOutput]);
+    [declared], [variable], [s.observedOutput], "draft");
+  expect(await s.stored(created), "The expression starts as an unfinished draft").toEqual({ expressionType: syntax, value: "" });
   const button = () => page.getByRole("button", { name: "Insert data", exact: true });
   const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const content = () => page.locator(".cm-content");
