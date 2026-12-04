@@ -919,11 +919,13 @@ internal sealed partial class Elsa3ActivityNormalizer(
     private static void CheckUseRestriction(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)
     {
         var required = rule.Elsa3Default is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
-        var holdsActivity = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("type", out _) ||
+        // An empty Flowchart or Sequence is what the Elsa 3 designer writes for a port nobody touched. Elsa 3 completes
+        // it at once and then completes this activity, exactly as it does for a port that holds nothing, so it is unset.
+        var holdsActivity = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("type", out _) && !IsEmptyContainer(value) ||
                             value.ValueKind == JsonValueKind.Array && value.EnumerateArray().Any(item =>
                                 item.ValueKind == JsonValueKind.Object &&
-                                (item.TryGetProperty("activity", out var activity) && activity.ValueKind == JsonValueKind.Object ||
-                                 item.TryGetProperty("type", out _)));
+                                (item.TryGetProperty("activity", out var activity) && activity.ValueKind == JsonValueKind.Object && !IsEmptyContainer(activity) ||
+                                 item.TryGetProperty("type", out _) && !IsEmptyContainer(item)));
         var fits = required is null
             ? !holdsActivity
             : Elsa3TypedValues.TryGetLiteral(value, out var literal) && string.Equals(literal, required, StringComparison.OrdinalIgnoreCase);
@@ -937,6 +939,12 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     : "Change the workflow so this use matches what Elsa 4 supports.",
                 propertyName);
     }
+
+    private static bool IsEmptyContainer(JsonElement activity) =>
+        activity.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
+        type.GetString() is "Elsa.Flowchart" or "Elsa.Sequence" &&
+        (!activity.TryGetProperty("activities", out var activities) || activities.ValueKind == JsonValueKind.Null ||
+         activities.ValueKind == JsonValueKind.Array && activities.GetArrayLength() == 0);
 
     /// <summary>R5: returns the value to store when it provably fits the narrower contract, else reports and returns null.</summary>
     private static JsonElement? CheckContract(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)
