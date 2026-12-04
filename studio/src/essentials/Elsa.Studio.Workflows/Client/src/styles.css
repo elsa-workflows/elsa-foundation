@@ -3390,6 +3390,31 @@
   margin: 0;
 }
 
+.wf-versions-view {
+  container: workflow-versions / size;
+  padding-block: 0;
+}
+
+.wf-versions-view > .wf-properties-section {
+  margin-block: 20px;
+}
+
+/* A short pane can fit the history before the dock when the selected tab supplies the visible label. */
+@container workflow-versions (max-height: 7rem) {
+  .wf-versions-view > .wf-properties-section {
+    margin-block: var(--studio-space-2);
+    padding-block: var(--studio-space-1);
+  }
+
+  .wf-versions-view > .wf-properties-section > h3 {
+    display: none;
+  }
+
+  .wf-versions-view .studio-version-history-empty {
+    padding-block: var(--studio-space-1);
+  }
+}
+
 .wf-properties-strategy-field {
   display: grid;
   gap: 8px;

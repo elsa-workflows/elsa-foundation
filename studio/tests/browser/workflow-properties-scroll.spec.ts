@@ -35,7 +35,9 @@ for (const mode of ["light", "dark"] as const) {
       await expect.poll(() => properties.evaluate(element => element.scrollTop)).toBeLessThan(scrolledTop);
       await expect(bottomPanel).toBeVisible();
       await page.getByRole("tablist", { name: "Editor view tabs" }).getByRole("tab", { name: "Versions", exact: true }).click();
-      await expect(page.getByText("No published versions yet.", { exact: true })).toBeInViewport();
+      await expect(page.getByText("No published versions yet.", { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(bottomPanel).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
     });
   }
 }

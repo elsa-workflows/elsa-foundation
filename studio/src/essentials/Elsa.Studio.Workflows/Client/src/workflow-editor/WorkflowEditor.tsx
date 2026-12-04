@@ -1749,7 +1749,7 @@ export function WorkflowEditor({
           ) : canvasView === "properties" ? (
             <>{!documentAdapter ? <React.Suspense fallback={null}><WorkflowOrganizationButton context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} /></React.Suspense> : null}<fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}><WorkflowPropertiesView details={details} draft={draft} context={context} onStateChange={updateDraftState} onDefinitionMetaChange={updateDefinitionMeta} /></fieldset></>
           ) : canvasView === "versions" ? (
-            <div className="wf-properties-view">
+            <div className="wf-properties-view wf-versions-view">
               <section className="wf-properties-section">
                 <h3>Versions</h3>
                 <WorkflowVersionHistory
