@@ -55,6 +55,25 @@ internal static class Elsa3WrappedResultReads
         guidance + " The read uses the Execute Workflow node's own outputs (WorkflowInstanceId, SubStatus or the whole value), " +
         "so in the Elsa 3 workflow read only .Output there, or move the read after the node in the same container, before import.";
 
+    /// <summary>
+    /// A read that needs the whole Elsa 3 result (the script holds it in a local, passes it on, or reads
+    /// WorkflowInstanceId, Status or SubStatus) from an activity the export lists before the Execute Workflow node. The
+    /// whole result is rebuilt from that node's own outputs, which only an activity listed after it can read. The
+    /// usual cause is a script that keeps the whole result where it only needs <c>.Output</c>.
+    /// </summary>
+    internal static Elsa3ExpressionRewriteIssue WholeResultHeld(string variable, string node) => new(
+        Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape,
+        $"This script uses the whole value of variable '{variable}', or a member of it other than Output: it keeps the value in a local variable, passes it on, or reads WorkflowInstanceId, Status or SubStatus. " +
+        $"'{variable}' holds the result of Execute Workflow '{node}'. Elsa 3 stored a result object there (Output, WorkflowInstanceId, SubStatus and more); Elsa 4 stores only the child's output. " +
+        $"A read of '.Output' written directly on the variable converts anywhere. Anything else is rebuilt from the outputs of '{node}' itself, " +
+        $"which the conversion can hand only to an activity that comes after '{node}' in the export's list of activities of the same container; this activity comes before it there, whatever the connections say.",
+        $"In Elsa 3, read the child's output directly from the variable at each place in this script, and run the migration again. " +
+        "Before: 'const result = getAcmeChildResult(); return result.output.total;'. After: 'return getAcmeChildResult().output.total;'. " +
+        "Keeping the Output part in a local is fine: 'const output = getAcmeChildResult().output;'. " +
+        "Check: nothing changes in Elsa 3, both forms read the same value. " +
+        "When the script really needs WorkflowInstanceId, Status or SubStatus, no change in this script converts it: " +
+        $"read that member in a Run JavaScript activity added after '{node}' (a newly added activity is listed last), store it in a variable of its own, and read that variable here.");
+
     internal static Elsa3ExpressionRewriteIssue UnknownMember(string variable, string? member) => new(
         Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
         member is null

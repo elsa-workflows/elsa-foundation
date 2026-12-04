@@ -1757,7 +1757,13 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     Elsa3ScriptValueKinds.Classify(matches[0].TypeName, matches[0].IsArray))
                 .WithWrappedResult(new Elsa3WrappedResultRead(capturing, ProducerReadIssue(producer, consumer, nodeOrder,
                     $"Execute Workflow '{capturing}''s outputs, read through variable '{matches[0].Name}',",
-                    Elsa3WrappedResultReads.ProducerReadGuidance)));
+                    Elsa3WrappedResultReads.ProducerReadGuidance) is { } readIssue
+                    // The read is refused only where it needs more than .Output: the whole result, or a member the node's
+                    // own outputs rebuild. The text says that, not that the order is wrong, which the author cannot see.
+                    ? readIssue.Code == Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape
+                        ? Elsa3WrappedResultReads.WholeResultHeld(matches[0].Name, capturing)
+                        : readIssue
+                    : null));
         }
 
         return matches.Length switch

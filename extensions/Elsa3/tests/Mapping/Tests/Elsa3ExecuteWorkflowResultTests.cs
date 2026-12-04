@@ -363,6 +363,22 @@ public sealed class Elsa3ExecuteWorkflowResultTests
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape);
     }
 
+    // The usual cause: the script keeps the whole result in a local and reads .output from that, in an activity the
+    // export lists before the Execute Workflow node. The finding names that shape and the rewrite that converts.
+    [Fact]
+    public async Task A_whole_result_held_in_a_local_before_the_node_says_so_and_how_to_read_the_output_directly()
+    {
+        var result = await ConvertAsync(Sequence("root", Write("(() => { const held = getCredit(); return held.output.decision; })()"), Execute()), Credit);
+
+        var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape);
+        Assert.StartsWith("This script uses the whole value of variable 'Credit', or a member of it other than Output: it keeps the value in a local variable", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("'Credit' holds the result of Execute Workflow 'execute'", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("is not produced before the consumer", refusal.Message, StringComparison.Ordinal);
+        Assert.StartsWith("In Elsa 3, read the child's output directly from the variable at each place in this script", refusal.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: 'const result = getAcmeChildResult(); return result.output.total;'. After: 'return getAcmeChildResult().output.total;'.", refusal.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Check: nothing changes in Elsa 3", refusal.Guidance, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_result_captured_into_a_memory_slot_that_is_no_variable_is_refused()
     {
