@@ -299,7 +299,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     continue;
                 }
 
-                LowerOutputCapture(input, property, variablesById, containerVariables, diagnostics, isReusable);
+                LowerOutputCapture(input, property, variablesById, containerVariables, diagnostics);
                 continue;
             }
 
@@ -914,22 +914,15 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         ActivityProperty property,
         IReadOnlyDictionary<string, Elsa3Variable[]> variablesById,
         IReadOnlySet<string> containerVariableIds,
-        List<Elsa3MigrationDiagnostic> diagnostics,
-        bool isReusable)
+        List<Elsa3MigrationDiagnostic> diagnostics)
     {
         var memoryId = property.MemoryReferenceId!;
         var isLoopVariable = property.Occurrences.Any(IsLoopVariable);
         if (!isLoopVariable && variablesById.ContainsKey(memoryId))
         {
             // A conversion the member pass chose (spec 1250: ParsedContent as JSON) rides on the value into the binding.
-            // Elsa 3 converted a captured value to the variable's type when it wrote it. A workflow's capture does that
-            // by default; the body of a reusable activity accepts a capture into a variable of another type only when
-            // the capture names its conversion, so there the default is written out.
-            var captured = isReusable && !Elsa3TypedValues.TryGetMarker(property.Value, Elsa3TypedValues.ConversionMarker, out _)
-                ? Elsa3TypedValues.WithMarker(property.Value, Elsa3TypedValues.ConversionMarker, "Auto")
-                : property.Value;
             property.Activity.AdditionalProperties[property.PropertyName] = CreateArgument(
-                captured,
+                property.Value,
                 "Variable",
                 JsonSerializer.SerializeToElement(new
                 {
