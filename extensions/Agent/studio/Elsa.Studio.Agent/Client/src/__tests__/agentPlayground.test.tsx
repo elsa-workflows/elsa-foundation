@@ -311,7 +311,7 @@ describe("agent playground", () => {
 
   it("parses typed inputs as JSON and empty optional ones as null", () => {
     const inputs = [
-      { referenceKey: "count", name: "Count", type: { alias: "Int32" }, isRequired: false, isNullable: true },
+      { referenceKey: "count", name: "Count", type: { alias: "Int32" }, isRequired: false },
       { referenceKey: "tags", name: "Tags", type: { alias: "Object" }, isRequired: true, isNullable: false }
     ];
     expect(parseInputs(inputs, { tags: "[\"moss\"]" })).toEqual({ values: { count: null, tags: ["moss"] }, errors: {} });
