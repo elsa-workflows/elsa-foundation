@@ -267,7 +267,7 @@ class WorkflowScopeTests(unittest.TestCase):
         self.assertEqual(1, job.count('GH_TOKEN'))
 
     def test_manual_suites_are_isolated(self):
-        for suite in [*self.patterns, 'studio-order']:
+        for suite in [*self.patterns, 'studio-order', 'studio-ux']:
             with self.subTest(suite=suite):
                 selected = self.selected('workflow_dispatch', inputs={'suite': suite})
                 expected = [suite, 'studio-heavy', 'studio-ux'] if suite == 'studio' else [suite]
