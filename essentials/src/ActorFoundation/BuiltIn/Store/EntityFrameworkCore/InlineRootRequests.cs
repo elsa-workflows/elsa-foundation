@@ -38,12 +38,28 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     /// <summary>How many local owners attach to this edge. Committed starts rotate over them.</summary>
     public int CommitOwners { get; init; } = 1;
     /// <summary>
+    /// Whether the attached owners share their committed first turns: under load, the first turns that several owners
+    /// commit at the same time go in one transaction (group commit). On by default; it applies only with
+    /// <see cref="AtomicPrimaryProtection"/> and more than one owner.
+    /// </summary>
+    public bool GroupCommit { get; init; } = true;
+    /// <summary>The default of <see cref="GroupCommitInFlight"/>.</summary>
+    public const int DefaultGroupCommitInFlight = Kernel.EntityFramework.CommitGroup.DefaultInFlight;
+    /// <summary>
+    /// How many group commits may be in flight at once. A first turn that finds a free place commits at once; the others
+    /// wait and go together. Without <see cref="GroupCommit"/> every first turn commits at once.
+    /// </summary>
+    public int GroupCommitInFlight { get; init; } = DefaultGroupCommitInFlight;
+    /// <summary>The most first turns one group commit takes.</summary>
+    public int GroupCommitStarts { get; init; } = Kernel.EntityFramework.CommitGroup.DefaultMaxStarts;
+    /// <summary>
     /// How long a start's receipt answers a repeated operation. A host whose starts can also take durable admission sets
     /// the window of that admission here, because both routes keep one receipt per operation.
     /// </summary>
     public TimeSpan DeduplicationWindow { get; init; } = TimeSpan.FromHours(1);
 
     private readonly object _gate = new();
+    private Kernel.EntityFramework.CommitGroup? _commitGroup;
     private readonly Contract.BoundScope? _additionalScope;
     private readonly Func<Contract.ActorStatus, bool>? _allowAdditionalWriteFreeCompletion;
     private sealed record Owner(EfStore Store, Worker Worker, Action<Kernel.Runtime.InstanceRef> Wake, HeldRootRequests? Replies);
@@ -74,7 +90,44 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         return store.EnableInlinePromotionAsync(scope,
             (spec, material) => spec.Model == actorType &&
                 validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), material),
-            protect, DeduplicationWindow, token, _additionalScope, _allowAdditionalWriteFreeCompletion, AtomicPrimaryProtection);
+            protect, DeduplicationWindow, token, _additionalScope, _allowAdditionalWriteFreeCompletion, AtomicPrimaryProtection,
+            AtomicPrimaryProtection is not null && CommitOwners > 1 ? SharedCommitGroup() : null);
+    }
+
+    private Kernel.EntityFramework.CommitGroup SharedCommitGroup()
+    {
+        // Without group commit every step finds a free place, so it commits at once and alone; the diagnostics still count.
+        lock (_gate) return _commitGroup ??= new(GroupCommitStarts, GroupCommit ? GroupCommitInFlight : int.MaxValue);
+    }
+
+    /// <summary>
+    /// Diagnostics of the owners' group commit: group commits of two or more first-turn steps, the steps they took,
+    /// and steps committed alone. Zero with one owner.
+    /// </summary>
+    public (long Groups, long GroupedSteps, long AloneSteps) GroupCommitCounts
+    {
+        get { lock (_gate) return _commitGroup?.Counts ?? default; }
+    }
+
+    /// <summary>
+    /// Diagnostics of the owners' first-turn commits: landed commits by their starts (buckets 1, 2, 3-4, 5-8, 9-16,
+    /// 17-32, 33-64, 65+) and merged writes by their steps (index 1 holds 2 steps, ..., 8 holds 9 or more).
+    /// </summary>
+    public (long[] StartsPerCommit, long[] StepsPerGroup) GroupCommitSizes
+    {
+        get { lock (_gate) return _commitGroup?.Sizes ?? (new long[8], new long[9]); }
+    }
+
+    /// <summary>Diagnostics: the first-turn steps waiting for the group commit in flight.</summary>
+    public int GroupCommitWaiting
+    {
+        get { lock (_gate) return _commitGroup?.Waiting ?? 0; }
+    }
+
+    /// <summary>Diagnostics: how many attached owners hold a partition, and so can take a start. Owners take partitions over time.</summary>
+    public int OwnersHoldingPartitions
+    {
+        get { lock (_gate) return _owners.Count(owner => owner.Worker.Owns); }
     }
 
     /// <summary>How many instances the attached owners keep in memory, together. A diagnostic; see <see cref="Worker.Resident"/>.</summary>

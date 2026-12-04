@@ -2021,6 +2021,7 @@ jobs:
           EFC="dotnet ../../essentials/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll"
           $EFC sqlite --checked-fence semantic
           $EFC sqlite --fence-in-batch semantic
+          $EFC commit-group
 
       - name: Runtime conformance, built-in runtime
         run: |

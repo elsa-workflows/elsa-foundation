@@ -164,6 +164,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             {
                 AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
                 CommitOwners = storage.AtomicPostgresFirstTurnOwners,
+                GroupCommit = storage.AtomicPostgresGroupCommit,
+                GroupCommitInFlight = storage.AtomicPostgresGroupCommitInFlight,
                 // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
                 DeduplicationWindow = storage.AtomicPostgresFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
             };
@@ -173,6 +175,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             {
                 AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
                 CommitOwners = storage.AtomicPostgresFirstTurnOwners,
+                GroupCommit = storage.AtomicPostgresGroupCommit,
+                GroupCommitInFlight = storage.AtomicPostgresGroupCommitInFlight,
                 // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
                 DeduplicationWindow = storage.AtomicPostgresFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
             };
@@ -270,6 +274,17 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     // The instances the local owners keep in memory, for the host tests. Only the owners of first-turn starts are counted.
     internal int ResidentActors => Volatile.Read(ref _publishedInlineStarts)?.Requests.ResidentActors ?? 0;
+
+    // The local owners' group commit of first turns (#6350), for the host tests: merged writes, the steps they took, and steps committed alone.
+    internal (long Groups, long GroupedSteps, long AloneSteps) GroupCommitCounts =>
+        Volatile.Read(ref _publishedInlineStarts)?.Requests.GroupCommitCounts ?? default;
+
+    internal (long[] StartsPerCommit, long[] StepsPerGroup) GroupCommitSizes =>
+        Volatile.Read(ref _publishedInlineStarts)?.Requests.GroupCommitSizes ?? (new long[8], new long[9]);
+
+    internal int OwnersHoldingPartitions => Volatile.Read(ref _publishedInlineStarts)?.Requests.OwnersHoldingPartitions ?? 0;
+
+    internal int GroupCommitWaiting => Volatile.Read(ref _publishedInlineStarts)?.Requests.GroupCommitWaiting ?? 0;
 
     public ValueTask<Admission> StartPublishedAsync(string operationId, StartSpec start, CancellationToken token)
     {

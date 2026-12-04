@@ -582,12 +582,14 @@ public sealed partial class EfStore
     private bool PreparesInCommit(WorkerRoots roots, CommitBatch batch) =>
         PreparesByReading(roots, batch) && batch.Turns.All(turn => turn.FoundationRootChildSends is null or { Count: 0 });
 
-    // How many starts one shared commit takes. A larger group of one publication commits in several.
+    // How many starts one shared commit takes. A batch with more commits in several.
     private const int SharedCommitStarts = 16;
 
     // The batch commits in steps under the same fences. First everything that is not a shared start, in the ordinary
-    // commit. Then the shared starts, one transaction per publication, because the Runtime protection locks one
-    // publication per transaction. Each step moves the fences by its own journal rows, and the next step starts there.
+    // commit. Then the shared starts, up to SharedCommitStarts per transaction, whatever publications they start: the
+    // Runtime protection locks the rows of each publication in that one transaction (#6350). A refused step of several
+    // publications tries again with one step per publication. Each step moves the fences by its own journal rows, and the
+    // next step starts there.
     // Until a step has landed, a failure is the batch's failure and the owner may offer the batch again. After that the
     // batch can no longer be offered again as a whole: a later step that fails leaves an unknown outcome, and the owner
     // recovers from the store. A shared step that is refused refuses its own starts and nothing else. Every step is
@@ -630,8 +632,8 @@ public sealed partial class EfStore
             current = After(current, step.WithoutActorJournals(landed.RetentionRefusals));
         }
 
-        foreach (var group in shared.GroupBy(command => (command.SharedStart!.Type, command.SharedStart.TypeData))
-            .SelectMany(publication => publication.Chunk(SharedCommitStarts)))
+        var steps = new Stack<InlineRootCheckpoint[]>(shared.Chunk(SharedCommitStarts).Reverse());
+        while (steps.TryPop(out var group))
         {
             var actors = group.Select(command => command.Stage.Actor).ToHashSet(StringComparer.Ordinal);
             // A refused step before this one did not use its positions. Each start takes its journal position from
@@ -649,6 +651,15 @@ public sealed partial class EfStore
             {
                 // An earlier step landed, so the owner must not read this failure as "the batch did not happen".
                 throw new StoreException(Failure.Unknown, "a step failed after an earlier step of its batch landed: " + error.Message, error);
+            }
+            var publications = group.GroupBy(command => (command.SharedStart!.Type, command.SharedStart.TypeData)).ToArray();
+            if (result is null && publications.Length > 1)
+            {
+                // A step of several publications is refused as a whole when one of them no longer matches (retracted,
+                // replaced). Each publication then tries again in a step of its own, so the refusal reaches only its
+                // own starts. Nothing was written, so the fences have not moved.
+                foreach (var publication in publications.Reverse()) steps.Push([.. publication]);
+                continue;
             }
             if (result is null)
             {
@@ -721,6 +732,16 @@ public sealed partial class EfStore
             supportsJobTrialClear: SupportsJobTrialClear, supportsDueBacklog: SupportsDueBacklog);
         CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         CommitClockFacts.RejectUnsupported(batch);
+        // The local owners of one database share their first-turn commits (EfStore.SharedCommitGroup.cs).
+        if (_inlineStarts.CommitGroup is { } group)
+            return await CommitSharedInlineGroupedAsync(group, batch, checkpoints, sentAt, token);
+        return await CommitSharedInlineAloneAsync(batch, checkpoints, sentAt, token);
+    }
+
+    private async ValueTask<Committed?> CommitSharedInlineAloneAsync(CommitBatch batch, RootCheckpoints checkpoints,
+        long sentAt, CancellationToken token)
+    {
+        if (_inlineStarts?.AtomicPrimary is not { } protect) throw RootShape();
         var waits = Waits(batch);
         var starts = checkpoints.Commands.Cast<InlineRootCheckpoint>().ToArray();
         var offers = starts.Select(command => command.SharedStart!).ToArray();
@@ -765,8 +786,7 @@ public sealed partial class EfStore
         var positions = batch.Fenced.ToDictionary(fence => fence.Partition, fence => fence.Position);
         var deferred = new HashSet<string>(StringComparer.Ordinal);
         Dictionary<string, InlineRootResult>? inlineRefusals = null;
-        // The shared commits follow the rest of the batch, one per publication, so their turns are prepared last and in
-        // that order.
+        // The shared commits follow the rest of the batch, so their turns are prepared last, ordered by publication.
         bool Shares(TurnCommit turn) => SharesCommit(turn);
         static (string, string) Publication(TurnCommit turn) =>
             turn.RootCreator is InlineRootCreatorWitness { Creator.Start: { } start } ? (start.Model, start.Definition) : default;

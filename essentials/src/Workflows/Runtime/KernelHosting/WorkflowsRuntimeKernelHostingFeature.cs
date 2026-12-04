@@ -86,6 +86,19 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         Category = "Performance")]
     public int? AtomicPostgresFirstTurnOwners { get; set; }
 
+    /// <summary>
+    /// Unset or true: under load, the first turns that the local owners commit at the same time go in one transaction (group
+    /// commit). A first turn that finds no commit in flight still commits at once. False commits each owner's first turns
+    /// on their own. Applies with more than one local owner.
+    /// </summary>
+    [ManifestSetting(DisplayName = "Atomic first-turn group commit",
+        Description = "Commit the first turns of the local owners together under load. Unset turns it on; false commits each owner's first turns on their own.",
+        Category = "Performance")]
+    public bool? AtomicPostgresGroupCommit { get; set; }
+
+    // How many group commits may be in flight; for measurements only, so not a manifest setting.
+    internal int? AtomicPostgresGroupCommitInFlight { get; set; }
+
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's kernel ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
 
@@ -140,6 +153,8 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         storage.AtomicPostgresAdmissionSetting = AtomicPostgresAdmission;
         storage.AtomicPostgresFirstTurnSetting = AtomicPostgresFirstTurn;
         storage.AtomicPostgresFirstTurnOwnersSetting = AtomicPostgresFirstTurnOwners;
+        storage.AtomicPostgresGroupCommit = AtomicPostgresGroupCommit ?? true;
+        storage.AtomicPostgresGroupCommitInFlight = AtomicPostgresGroupCommitInFlight ?? Kernel.Foundation.Hosting.InlineRootRequests.DefaultGroupCommitInFlight;
         PreparedStandaloneHttpFanOut = storage.TakesRetainedHttpResponse;
         PreparedStandaloneHttpResponses = storage.TakesRetainedHttpResponse;
         ConfigureServices(services, storage, protectChildExecutables: storage.TakesPreparedStarts);
