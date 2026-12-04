@@ -162,7 +162,7 @@ WORKDIR /app
 # (the aspnet base image ships no HTTP client). Installed before dropping to the
 # non-root user.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl tini \
     && rm -rf /var/lib/apt/lists/*
 
 # Kestrel listens on 8080 (the aspnet base image default).
@@ -192,4 +192,7 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=10 \
 # Run as the non-root user provided by the base image.
 USER $APP_UID
 
-ENTRYPOINT ["dotnet", "Elsa.Workbench.Host.dll"]
+# tini is PID 1 so a fatal startup error exits the container instead of hanging it (#2128). #2084 measured it:
+# with `dotnet` as PID 1, the container did not exit for over 10 minutes after a fatal startup exception; under an
+# init it exited 134 in about 2 seconds. tini also forwards SIGTERM to dotnet and reaps child processes.
+ENTRYPOINT ["tini", "--", "dotnet", "Elsa.Workbench.Host.dll"]
