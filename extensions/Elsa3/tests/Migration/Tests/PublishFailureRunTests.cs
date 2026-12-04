@@ -57,8 +57,10 @@ public sealed class PublishFailureRunTests
         Assert.Equal(["ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED"], ErrorCodes(blocked));
 
         var coded = Assert.Single(Errors(definitions["c-coded"]));
-        Assert.Equal(("VF-ACME-001", "publish", "acme-node"), (coded.GetProperty("code").GetString(), coded.GetProperty("stage").GetString(), coded.GetProperty("nodeId").GetString()));
-        Assert.Equal("Activity node 'acme-node' input 'Amount' has a default and must be optional.", coded.GetProperty("message").GetString());
+        Assert.Equal(("VF-ACME-001", "publish", "Workflow1:Write"), (coded.GetProperty("code").GetString(), coded.GetProperty("stage").GetString(), coded.GetProperty("nodeId").GetString()));
+        Assert.Equal("Activity node 'Workflow1:Write' input 'Amount' has a default and must be optional.", coded.GetProperty("message").GetString());
+        // The refusal names the node by its id only; the finding adds where that node is in the Elsa 3 source.
+        Assert.Equal("$.root.activities[0]", coded.GetProperty("path").GetString());
 
         var uncoded = Assert.Single(Errors(definitions["d-uncoded"]));
         Assert.Equal("ELS3-MIGRATION-COMPILE-REFUSED", uncoded.GetProperty("code").GetString());

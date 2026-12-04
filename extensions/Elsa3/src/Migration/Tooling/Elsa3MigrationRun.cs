@@ -298,6 +298,16 @@ internal static class Elsa3MigrationRun
                 findings.Add(new(Elsa3MigrationToolingCodes.RunRefused, FindingSeverity.Error, FindingStage.Import, null, null,
                     "The import was refused for the whole run; see the run findings.", null));
 
+            // A finding that names a node and no path gets the node's path in the Elsa 3 source: an Elsa 4 refusal names
+            // the node by its id only, and the author edits the export by path.
+            if (findings.Any(finding => finding is { Path: null, NodeId: not null }))
+            {
+                var nodePaths = Elsa3NodePaths.Of(definition);
+                for (var index = 0; index < findings.Count; index++)
+                    if (findings[index] is { Path: null, NodeId: { } nodeId } located && nodePaths.TryGetValue(nodeId, out var nodePath))
+                        findings[index] = located with { Path = nodePath };
+            }
+
             definitions.Add(new CollectedDefinition(
                 definition.DefinitionId,
                 definition.Name,

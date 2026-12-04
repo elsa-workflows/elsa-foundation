@@ -15,7 +15,7 @@ internal sealed class CompileRefusalSource(IReadOnlyDictionary<string, string> r
             return ValueTask.FromResult(new ExecutableCompilationContribution());
 
         throw mode == "coded"
-            ? new ArgumentException("VF-ACME-001: Activity node 'acme-node' input 'Amount' has a default and must be optional.")
+            ? new ArgumentException("VF-ACME-001: Activity node 'Workflow1:Write' input 'Amount' has a default and must be optional.")
             : new ArgumentException("Workflow output 'Result' must target a declared workflow variable.");
     }
 
