@@ -35,9 +35,23 @@ internal static class Elsa3ReusableGuidance
         "In Elsa 3, Finish inside a reusable workflow ends the whole workflow that uses it: the caller's other branches are " +
         "cut off, and the activity itself never completes or returns its outputs. Elsa 4 does not do this, by design: what an " +
         "activity does to its caller is visible in the caller's own graph, through the outcomes the activity completes with, " +
-        "so a caller's control flow never ends because of something its graph does not show. To keep the behaviour, replace " +
-        "the Finish with a Complete that names a new outcome (for example 'Finished') and declare that outcome on the " +
-        "reusable workflow; then, in each workflow that uses this activity, connect that outcome to a Finish. Moving the " +
+        "so a caller's control flow never ends because of something its graph does not show. To keep the behaviour, make " +
+        "these changes in Elsa 3 and run the migration again. " +
+        "(1) In this reusable workflow, replace the Finish with a Complete that names a new outcome (for example 'Finished'), " +
+        "in the same place: a Complete ends the reusable activity from any depth (inside a For Each body or a branch too), " +
+        "in Elsa 3 and after conversion, so it need not move. " +
+        "(2) Declare that outcome on the reusable workflow. When the workflow declared no outcomes until now, declare 'Done' " +
+        "as well: without a declared outcome the activity had one port, 'Done', which is where it leaves when its body " +
+        "ends by itself, and declaring only the new outcome would take that port and its connections away in every caller. " +
+        "(3) In each workflow that uses this activity, connect the new outcome to a Finish. " +
+        "(4) When such a caller is itself usable as an activity, a Finish there is refused for the same reason: connect the " +
+        "new outcome to a Complete that names the same outcome instead, declare it on that caller too, and repeat this in " +
+        "its callers, until a workflow that is not usable as an activity, which gets the Finish. " +
+        "Before: reusable 'AcmeCheckOrder' holds a Finish; workflow 'AcmeOrders' uses 'AcmeCheckOrder'. " +
+        "After: 'AcmeCheckOrder' holds Complete 'Finished' and declares outcomes 'Done' and 'Finished'; in 'AcmeOrders' the " +
+        "'Finished' port of 'AcmeCheckOrder' leads to a Finish. " +
+        "Check: every workflow that uses this activity, directly or through another reusable workflow, has the new outcome " +
+        "connected; a caller that leaves it unconnected goes on where Elsa 3 ended. Moving the " +
         "Finish into a workflow called with Dispatch Workflow or Execute Workflow is not equivalent: it would end that " +
         "called workflow, not the caller.";
 

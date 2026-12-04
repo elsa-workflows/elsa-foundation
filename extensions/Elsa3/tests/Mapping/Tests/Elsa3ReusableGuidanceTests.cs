@@ -78,7 +78,14 @@ public sealed class Elsa3ReusableGuidanceTests
         Assert.Contains("never completes or returns its outputs", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("through the outcomes the activity completes with", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("replace the Finish with a Complete that names a new outcome", error.Guidance, StringComparison.Ordinal);
-        Assert.Contains("connect that outcome to a Finish", error.Guidance, StringComparison.Ordinal);
+        // A Complete works from any depth, so the shape the guidance steers to keeps the behaviour in a nested container.
+        Assert.Contains("a Complete ends the reusable activity from any depth (inside a For Each body or a branch too)", error.Guidance, StringComparison.Ordinal);
+        // No outcomes until now: 'Done' is declared with the new one, or the callers lose their 'Done' port.
+        Assert.Contains("When the workflow declared no outcomes until now, declare 'Done' as well", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("connect the new outcome to a Finish", error.Guidance, StringComparison.Ordinal);
+        // A caller that is reusable itself passes the outcome on, up to the first workflow that is not.
+        Assert.Contains("When such a caller is itself usable as an activity, a Finish there is refused for the same reason", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("until a workflow that is not usable as an activity, which gets the Finish", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("is not equivalent", error.Guidance, StringComparison.Ordinal);
     }
 
