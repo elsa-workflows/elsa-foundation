@@ -3,7 +3,7 @@
 This profile carries the features of the existing `elsaworkflows/elsa-essentials-host` image. It starts
 `Elsa.Foundation.Host.dll` with a curated NuGet package set, the shared OpenIddict token store, and module
 management. The shell file stays mountable at `/app/shells.json`. Development and Production keep their
-standard configuration overlays.
+standard configuration overlays. The default shell includes User Tasks and Forms for workflows that wait for a human response.
 
 The Docker Images workflow qualifies the architecture-specific build before publishing a candidate under
 `elsaworkflows/elsa-essentials-host:profile-$ELSA_VERSION`. Supply the same environment variables, signing keys,

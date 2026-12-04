@@ -13,6 +13,7 @@
           "WorkflowsDashboardStudio": {},
           "AttentionStudio": {},
           "SecretsStudio": {},
+          "UserTasksStudio": {},
           "JavaScriptExpressionEditorStudio": {},
           "LiquidExpressionEditorStudio": {}
         },
