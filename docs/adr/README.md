@@ -84,7 +84,8 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0090 | [Activities Change Variables As A Unit Of Work Committed With The Step](0090-activities-change-variables-as-a-unit-of-work-committed-with-the-step.md) | Proposed |
 | 0094 | [Agent-owned content uses shared revisions and provider-derived activities](0094-agent-definitions-own-authored-content-and-providers-publish-activities.md) | Accepted |
 | 0095 | [Decisions owns business-decision semantics](0095-decisions-owns-business-decision-semantics.md) | Accepted |
-| 0097 | [Elsa 4 multi-tenancy: contract-level scope, shared-store discriminator baseline, shell-per-tenant hybrid](0097-elsa-4-multi-tenancy-contract-level-scope.md) | Proposed |
+| 0097 | [Elsa 4 multi-tenancy: contract-level scope and shared-store isolation](0097-elsa-4-multi-tenancy-contract-level-scope.md) | Proposed |
+| 0099 | [Clean-slate execution kernel: actor runtime, durable actors, execution models](0099-clean-slate-execution-kernel.md) | Accepted with conditions |
 | EB-0001 | [Extension Builder Git identity](EB-0001-extension-builder-git-identity.md) | Accepted |
 | EB-0002 | [Extension Builder managed repository remotes](EB-0002-extension-builder-managed-repository-remotes.md) | Accepted |
 | EB-0003 | [Extension Builder build and promotion source](EB-0003-extension-builder-build-and-promotion-source.md) | Accepted |

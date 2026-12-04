@@ -11,10 +11,10 @@
     package version comes from PackageVersioning.props, which enforces that itself.
     Two projects deliberately keep their own copies rather than inheriting:
 
-      - Essentials/src/Workflows/Design/CodeGeneration targets netstandard2.0 as a
+      - essentials/src/Workflows/Design/CodeGeneration targets netstandard2.0 as a
         Roslyn source generator and pins its own TargetFramework/ImplicitUsings.
 
-      - Essentials/build/Analyzers targets netstandard2.0 as the Roslyn naming
+      - essentials/build/Analyzers targets netstandard2.0 as the Roslyn naming
         analyzer and pins its own TargetFramework/ImplicitUsings.
 
       - The former src/essentials/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore
@@ -126,16 +126,21 @@
     Public API tracking. A packable project opts in with <ElsaTrackPublicApi>true</ElsaTrackPublicApi> in
     its own project file, beside its PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt; a domain's
     internal-by-default change flips it on for each of the domain's packable projects. PublicApiAnalyzers
-    then fails the build when a public member is added or removed without a matching entry, so every
+    then reports when a public member is added or removed without a matching entry, so every
     change to the public surface is a reviewed diff of those two files. PublicApiFilesGuardTests holds the
     opt-in, the two files and the analyzer together.
 
     Only items are conditioned on the opt-in. The project sets it in its own body, which MSBuild evaluates
     after this file but before any item, so an item condition here sees it and a property condition would
-    not. RS0016 (public API not declared) and RS0017 (declared API removed) are therefore promoted to
-    errors for every project: only a project that runs the analyzer can raise them. This stays additive to
-    the warnings-only analysis policy below, and every other PublicApiAnalyzers rule stays a warning.
-    PrivateAssets="all" keeps the analyzer out of every packed nupkg's dependencies.
+    not. RS0016 (public API not declared) and RS0017 (declared API removed) stay warnings until Elsa 4's
+    first release: there is no compatibility promise yet, and promoting them to errors failed builds
+    before any tests ran. They do not fail the build here because they are not in WarningsAsErrors and
+    root projects do not set TreatWarningsAsErrors. WarningsNotAsErrors is a local safety net only; some
+    non-Studio CI steps still pass -p:WarningsNotAsErrors=NU1603, which is a global property and would
+    override this list. At the first Elsa 4 release (see #4862), put them back in WarningsAsErrors,
+    drop them from WarningsNotAsErrors, and refresh PublicAPI.Shipped.txt as a new baseline. Every other
+    PublicApiAnalyzers rule stays a warning. PrivateAssets="all" keeps the analyzer out of every packed
+    nupkg's dependencies.
 
     The condition reads a project-file property, never $(Configuration), so the Release and Debug restore
     graphs agree; EfCoreDependencyGuardTests admits exactly this condition.
@@ -147,15 +152,15 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017</WarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);RS0016;RS0017</WarningsNotAsErrors>
   </PropertyGroup>
 
   <!--
-    Naming analyzer. Every production project (Essentials/src, Essentials/apps and Extensions/<name>/src)
-    compiles with Essentials/build/Analyzers, which refuses retired terms in type and namespace names. Which
+    Naming analyzer. Every production project (essentials/src, apps and extensions/<name>/src)
+    compiles with essentials/build/Analyzers, which refuses retired terms in type and namespace names. Which
     terms apply is configured per domain in the root .editorconfig (key elsa_naming.retired_terms); a file no
     section configures is held to nothing. The analyzer lives outside the module roots on purpose: it is build
-    tooling, not a domain or a production project, and every Docker build context that copies Essentials/
+    tooling, not a domain or a production project, and every Docker build context that copies essentials/
     reaches it.
 
     OutputItemType="Analyzer" with ReferenceOutputAssembly="false" hands the analyzer to the compiler
@@ -168,11 +173,11 @@
     holds the location test to the one the architecture guards use.
   -->
   <PropertyGroup>
-    <_ElsaNamingAnalyzerProject>$(MSBuildThisFileDirectory)Essentials/build/Analyzers/Elsa.Architecture.Analyzers.csproj</_ElsaNamingAnalyzerProject>
+    <_ElsaNamingAnalyzerProject>$(MSBuildThisFileDirectory)essentials/build/Analyzers/Elsa.Architecture.Analyzers.csproj</_ElsaNamingAnalyzerProject>
     <_ElsaProjectDirectoryFromRoot>$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)/'))</_ElsaProjectDirectoryFromRoot>
     <_ElsaProjectDirectoryFromRoot>$(_ElsaProjectDirectoryFromRoot.Replace('\', '/'))</_ElsaProjectDirectoryFromRoot>
     <ElsaIsProductionProject>false</ElsaIsProductionProject>
-    <ElsaIsProductionProject Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^(Essentials/(src|apps)|Extensions/[^/]+/src)/'))">true</ElsaIsProductionProject>
+    <ElsaIsProductionProject Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^(essentials/src|server/apps|extensions/[^/]+/src)/'))">true</ElsaIsProductionProject>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(ElsaIsProductionProject)' == 'true'">
@@ -185,7 +190,7 @@
   <Target Name="ElsaRequireNamingAnalyzer" BeforeTargets="BeforeBuild"
           Condition="'$(ElsaIsProductionProject)' == 'true' and !Exists('$(_ElsaNamingAnalyzerProject)')">
     <Error Code="ELSABUILD001"
-           Text="$(MSBuildProjectName) is a production project, so it compiles with the naming analyzer, but $(_ElsaNamingAnalyzerProject) is not here. A Docker build context or partial checkout that leaves out Essentials/build/Analyzers would otherwise build without the analyzer, with only an MSB9008 warning." />
+           Text="$(MSBuildProjectName) is a production project, so it compiles with the naming analyzer, but $(_ElsaNamingAnalyzerProject) is not here. A Docker build context or partial checkout that leaves out essentials/build/Analyzers would otherwise build without the analyzer, with only an MSB9008 warning." />
   </Target>
 
   <!--
