@@ -5,8 +5,8 @@ test("publishes directly without opening the review dialog when the target is cl
 
   await choosePublishMode(page, "Publish");
 
+  await expectActivePublication(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("Published to default");
   const calls = await readApiCalls(page);
   expect(calls.filter(call => call.method === "PUT" && call.path.endsWith("/drafts/draft-browser"))).toHaveLength(1);
   expect(calls.filter(call => call.method === "POST" && call.path.endsWith("/promote"))).toHaveLength(1);
@@ -40,7 +40,7 @@ test("remembers Publish across reload without starting another publication", asy
   await page.goto("/?mode=workflow-publish-choice");
 
   await choosePublishMode(page, "Publish");
-  await expect(page.getByRole("status")).toContainText("Published to default");
+  await expectActivePublication(page);
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
   const mutationCountBeforeReload = (await readApiCalls(page)).filter(isMutationRequest).length;
 
@@ -49,12 +49,18 @@ test("remembers Publish across reload without starting another publication", asy
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect((await readApiCalls(page)).filter(isMutationRequest)).toHaveLength(0);
-  expect(mutationCountBeforeReload).toBeGreaterThan(0);
+  expect(mutationCountBeforeReload).toBe(3);
 
   const primary = page.getByRole("button", { name: "Publish", exact: true });
   await primary.press("Enter");
-  await expect(page.getByRole("status")).toContainText("Published to default");
+  await expectActivePublication(page);
   await expect(primary).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect((await readApiCalls(page)).filter(isMutationRequest)).toEqual([
+    { method: "PUT", path: "/design/workflows/drafts/draft-browser" },
+    { method: "POST", path: "/design/workflows/drafts/draft-browser/promote" },
+    { method: "POST", path: "/publishing/workflows/version-2/publish" }
+  ]);
 });
 
 test("falls back to review when the direct publication preflight finds a trigger conflict", async ({ page }) => {
@@ -93,6 +99,10 @@ test("recovers a failed direct activation by retrying the retained promoted vers
   expect(calls.filter(call => call.method === "POST" && call.path.endsWith("/promote"))).toHaveLength(1);
   expect(calls.filter(call => call.method === "POST" && call.path === "/publishing/workflows/version-2/publish")).toHaveLength(2);
 });
+
+async function expectActivePublication(page: Page) {
+  await expect(page.getByRole("status").filter({ hasText: /^Version 2\.0\.0 active in default$/ })).toBeVisible();
+}
 
 async function choosePublishMode(page: Page, label: "Publish" | "Review & publish") {
   await page.getByRole("button", { name: "Publish options", exact: true }).click();
