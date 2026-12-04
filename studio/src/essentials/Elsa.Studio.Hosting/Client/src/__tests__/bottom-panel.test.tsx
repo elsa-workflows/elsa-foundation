@@ -58,7 +58,7 @@ function renderShell(children: React.ReactNode = <div>page</div>, toastHost?: Re
 }
 
 function bottomPanel() {
-  return container.querySelector(".bottom-panel");
+  return container.querySelector<HTMLElement>(".bottom-panel");
 }
 
 describe("bottom panel default", () => {
@@ -151,6 +151,21 @@ describe("bottom panel default", () => {
     expect(bottomPanel()?.classList.contains("collapsed")).toBe(false);
   });
 
+  it("resizes from the rendered height of the responsive default dock", () => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 720 });
+    renderShell();
+    flushSync(() => container.querySelector<HTMLButtonElement>('[aria-label="Expand bottom panel"]')!.click());
+    const panel = bottomPanel()!;
+    vi.spyOn(panel, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 560, 390, 160));
+    flushSync(() => window.dispatchEvent(new Event("resize")));
+
+    const resize = container.querySelector('[aria-label="Resize bottom panel"]')!;
+    expect(resize.getAttribute("aria-valuenow")).toBe("160");
+    flushSync(() => resize.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })));
+    expect(panel.getAttribute("style")).toContain("176px");
+    expect(localStorage.getItem("elsa-studio-bottom-panel-height")).toBe("176");
+  });
+
   it("keeps Reset appearance preferences cleared after the mounted shell restores its defaults", async () => {
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
     const stored: Record<string, string> = {
@@ -178,7 +193,7 @@ describe("bottom panel default", () => {
 
     expect(bottomPanel()?.classList.contains("collapsed")).toBe(true);
     expect(bottomPanel()?.classList.contains("maximized")).toBe(false);
-    expect(bottomPanel()?.getAttribute("style")).toContain("260px");
+    expect(bottomPanel()?.style.getPropertyValue("--bottom-panel-height")).toBe("");
     appearanceResetStorageKeys.forEach(key => expect(localStorage.getItem(key), key).toBeNull());
 
     flushSync(() => container.querySelector<HTMLButtonElement>('[aria-label="Expand bottom panel"]')!.click());
