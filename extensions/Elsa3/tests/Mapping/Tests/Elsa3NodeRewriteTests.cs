@@ -107,14 +107,34 @@ public sealed class Elsa3NodeRewriteTests
         Assert.Equal(VariableReference.WorkflowScopeId, Node(result.Value!.State, "set").Intrinsic!.Variable!.DeclaringScopeId);
     }
 
-    [Theory]
-    [InlineData("Elsa.Complete")]
-    [InlineData("Elsa.End")]
-    public async Task Complete_and_end_outside_the_root_flowchart_of_a_plain_workflow_are_unconvertible(string type)
+    // Elsa 3 End ends only the flowchart it sits in; Elsa 4 has nothing that ends one container.
+    [Fact]
+    public async Task End_outside_the_root_flowchart_of_a_plain_workflow_is_unconvertible_with_both_choices_in_the_guidance()
     {
-        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", Activity("end", type))));
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", Activity("end", "Elsa.End"))));
 
-        Assert.Equal(Elsa3ActivityDiagnosticCodes.UnsupportedMode, Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES").Code);
+        var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.UnsupportedMode, diagnostic.Code);
+        Assert.Contains("To end only this flowchart: remove the End", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("To end the whole workflow: replace the End with a Complete", diagnostic.Guidance, StringComparison.Ordinal);
+    }
+
+    // Elsa 3.6.3: a Complete ends the nearest composite from any depth, which in a plain workflow is the whole workflow,
+    // as Elsa 4 'finish' does. So it converts wherever it sits: in a root Sequence, in a nested flowchart, in a loop body.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Complete_in_a_plain_workflow_becomes_finish_at_any_depth(int depth)
+    {
+        Elsa3Activity body = Activity("complete", "Elsa.Complete");
+        for (var level = 0; level < depth; level++)
+            body = Sequence($"inner{level}", body);
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", body)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Finish, Node(result.Value!.State, "complete").Intrinsic!.Kind);
     }
 
     [Theory]

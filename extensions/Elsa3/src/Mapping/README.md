@@ -299,6 +299,8 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - `Complete` becomes the graph `Complete` activity, at any depth, with the outcome's reference key (`Done` →
     `done`, other names verbatim). `End` does the same with `done`, but only in the workflow's root flowchart: Elsa 3
     `End` ends only its enclosing flowchart, so elsewhere it is `ELS3-ACTIVITY-UNSUPPORTED-MODE`.
+  - In a workflow that is not reusable, `Complete` becomes `finish` at any depth too: Elsa 3.6.3 passes its signal up
+    through every container (a loop completes itself and passes it on) to the workflow, which ends, as `finish` does.
   - `Done` is always declared and mapped from the natural completion (of the wrapping Sequence when there is one).
   - Several literal outcomes (a JSON list, literal or `Object`) become the graph `Complete`'s literal `outcomes` list of
     reference keys, so the caller follows every one of them (spec 1208 FR-029); one outcome stays `outcome`. Several
