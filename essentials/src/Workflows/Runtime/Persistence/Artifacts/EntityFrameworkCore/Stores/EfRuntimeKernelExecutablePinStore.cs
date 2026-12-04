@@ -34,6 +34,9 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         return TryPinPublicationAsync([pin], slot, source, cancellationToken);
     }
 
+    string? IAtomicPublishedExecutablePins.PostgresConnectionString =>
+        context.Database.ProviderName == EfProviderNames.PostgreSql ? context.Database.GetConnectionString() : null;
+
     bool IAtomicPublishedExecutablePins.CanShareTransaction(string connectionString) =>
         context.Database.ProviderName == EfProviderNames.PostgreSql &&
         string.Equals(context.Database.GetConnectionString(), connectionString, StringComparison.Ordinal);
@@ -149,6 +152,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         async ValueTask<bool> TryWriteAsync()
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (ProtectedArtifact() is { } artifact && await TryProtectedAsync(artifact) is { } covered) return covered;
             // An unshared pin keeps its first read outside the reconciliation below: a read that fails there
             // goes to the retry policy as it is, with no second read.
             var first = shared is null ? await ReadBatchAsync(desired, cancellationToken) : default;
@@ -236,19 +240,10 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             if (shared?.Authority is { } target && (lockedSource = await ReadAtomicSourceAsync(target, token)) is null)
                 return false;
 
-            if (shared is { } admission)
-            {
-                // Stage Foundation admission while publication and material authority stays locked.
-                // Allocate retention ordinals just before commit, once creator or checkpoint writes have landed
-                // in this transaction. Both admission paths acquire the Foundation locks before the ordinal.
-                var path = await context.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_setting('search_path') AS "Value" """)
-                    .SingleAsync(token);
-                if (!await admission.Write(transaction.GetDbTransaction(), token)) return false;
-                // The borrowed Actor DbContext pins its own namespace with SET LOCAL. Restore the original
-                // Runtime path before resolving any Runtime row, also when the modules use different schemas.
-                await context.Database.ExecuteSqlInterpolatedAsync(
-                    $"""SELECT pg_catalog.set_config('search_path', {path}, true)""", token);
-            }
+            // Stage Foundation admission while publication and material authority stays locked.
+            // Allocate retention ordinals just before commit, once creator or checkpoint writes have landed
+            // in this transaction. Both admission paths acquire the Foundation locks before the ordinal.
+            if (shared is { } admission && !await WriteAdmissionAsync(transaction, admission, token)) return false;
             var pending = missing.Select(Create).OrderBy(row => row.Id, StringComparer.Ordinal).ToArray();
             if (pending.Length > 0)
             {
@@ -275,6 +270,59 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             token.ThrowIfCancellationRequested();
             await transaction.CommitAsync(shared?.Caller ?? token);
             return true;
+        }
+
+        ValueTask<bool> WriteAdmissionAsync(IDbContextTransaction transaction, SharedAdmission admission, CancellationToken token) =>
+            WriteSharedAdmissionAsync(transaction, admission.Write, token);
+
+        // The artifact of a root start of a published activation, the starts the activation's protection row covers
+        // (#6350); null for every other pin, which stays a per-start pin.
+        string? ProtectedArtifact() =>
+            test is null && (published is not null || shared?.Authority is not null) &&
+            desired.Values.Select(pin => pin.Executable.ArtifactId).Distinct(StringComparer.Ordinal).ToArray() is [var artifact]
+                ? artifact : null;
+
+        // A root start of a published activation whose protection row is open writes no pin: the row roots the
+        // material until a release proves no run needs it. The start still locks the exact slot and live source, then
+        // the row. A switch that updates the row before the slot can deadlock with it on PostgreSQL; either side is
+        // retried, and the start then sees the moved slot. Held starts commit their birth after this transaction, as
+        // they did after their pin: the release's grace after supersession outlasts their budget.
+        // Null when the row is not open (a slot activated before protection rows existed): the start pins as before,
+        // and the next activation opens the row.
+        // A slot or source that no longer matches also answers null: the pin path then reconciles a start whose pins an
+        // earlier attempt committed, or refuses it, as it always did.
+        async ValueTask<bool?> TryProtectedAsync(string artifact)
+        {
+            var postgres = context.Database.ProviderName == EfProviderNames.PostgreSql;
+            await using var transaction = await context.Database.BeginTransactionAsync(
+                postgres ? IsolationLevel.ReadCommitted : IsolationLevel.Serializable, cancellationToken);
+            try
+            {
+                WorkflowExecutableSourceReference source;
+                if (shared?.Authority is { } target)
+                {
+                    if (await ReadAtomicSourceAsync(target, cancellationToken) is not { } locked) return null;
+                    source = locked;
+                }
+                else
+                {
+                    var authority = published!;
+                    if (!await EfAdmissionTargetFence.LockSlotAsync(context, scope.Value, authority.Slot.WorkflowDefinitionId,
+                            authority.Slot.SlotName, authority.Slot, cancellationToken, postgres) ||
+                        !await EfAdmissionTargetFence.LockSourceAsync(authority.Physical, scope.Value, authority.Source, cancellationToken, postgres) ||
+                        !authority.Source.IsLive(clock.GetUtcNow()))
+                        return null;
+                    source = authority.Source;
+                }
+                if (!await EfRuntimeKernelExecutableProtections.IsOpenAsync(context, scope.Value, artifact, postgres, cancellationToken))
+                    return null;
+                if (shared is { } admission && !await WriteAdmissionAsync(transaction, admission, cancellationToken)) return false;
+                if (!source.IsLive(clock.GetUtcNow()) || shared?.CanCommit?.Invoke() == false) return false;
+                cancellationToken.ThrowIfCancellationRequested();
+                await transaction.CommitAsync(shared?.Caller ?? cancellationToken);
+                return true;
+            }
+            finally { context.ChangeTracker.Clear(); }
         }
 
         WorkflowExecutableIdentity[] Roots(IEnumerable<RuntimeKernelExecutablePin> missing) =>

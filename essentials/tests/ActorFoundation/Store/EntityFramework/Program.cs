@@ -85,6 +85,8 @@ switch (args)
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "format-migration", .. var options]:
         await new EfProvider(engine, connection, options).CheckFormatMigrationAsync();
         return 0;
+    case ["commit-group"]:
+        return await CommitGroupChecks.RunAsync();
     case ["root-admission-writer"]:
         return await GeneratedRootChecks.WriteFromChildAsync();
     case ["postgres", var connection, "root-set", .. var options]:

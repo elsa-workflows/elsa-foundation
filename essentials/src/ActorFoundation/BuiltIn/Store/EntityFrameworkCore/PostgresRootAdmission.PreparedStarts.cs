@@ -144,7 +144,7 @@ internal sealed partial class PostgresRootAdmission
             var deadline = reply?.Deadline ?? RootPreparedStarts.OneWayDeadline(await RootEventAdmission.ReadPostgresClockAsync(preparation, token));
             var stage = new PreparedRootStart(tenant, reference, actor.Id, actor.Partition, digest, fingerprint, deadline);
             var offer = RootPreparedStarts.Offer(stage, spec, issuer.Key);
-            if (!await RootPreparedStarts.RecordAsync(preparation, stage, token, query => BindPreparedStart(query, pin, source.Table, stage.Deadline)))
+            if (!await RootPreparedStarts.RecordAsync(preparation, stage, StartLabels.Executable(spec), token, query => BindPreparedStart(query, pin, source.Table, stage.Deadline)))
                 return (null, null);
             await transaction.CommitAsync(token);
             return (null, new(stage, source, offer, creator, header, payload));

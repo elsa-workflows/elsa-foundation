@@ -21,6 +21,10 @@ internal interface IAtomicPublishedExecutablePins
 {
     bool CanShareTransaction(string connectionString);
 
+    /// <summary>The Runtime store's PostgreSQL connection string, or null on another provider. A PostgreSQL kernel configured
+    /// without a connection string of its own shares this one (#6350).</summary>
+    string? PostgresConnectionString { get; }
+
     bool HasPhysicalPublicationAuthority(IWorkflowActivationAuthority slots, IWorkflowExecutableSourceReferenceStore sources);
 
     ValueTask<bool> TryPinAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
@@ -30,4 +34,16 @@ internal interface IAtomicPublishedExecutablePins
     ValueTask<bool> TryPinAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, AtomicPublishedExecutableAuthority authority,
         Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
         CancellationToken budget, CancellationToken caller);
+
+    // The starts of several publications admitted in one transaction (the owners' group commit, #6350). Every publication
+    // must have an open protection row, so no pin is written: the transaction share-locks each publication's slot and
+    // source, then each protection row, in one fixed order, and calls admit once.
+    // - True: the write is committed.
+    // - False: nothing of this call is visible. A publication no longer matches, a protection row is not open, or admit
+    //   or canCommit returned false. The caller then admits the starts on their own.
+    // - An exception: before COMMIT nothing is visible; at or after COMMIT the outcome is unknown, and nothing here can
+    //   settle it, because no pin is left to read back.
+    ValueTask<bool> TryAdmitProtectedAsync(
+        IReadOnlyList<(IReadOnlyCollection<RuntimeKernelExecutablePin> Pins, AtomicPublishedExecutableAuthority Authority)> publications,
+        Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit, CancellationToken budget, CancellationToken caller);
 }

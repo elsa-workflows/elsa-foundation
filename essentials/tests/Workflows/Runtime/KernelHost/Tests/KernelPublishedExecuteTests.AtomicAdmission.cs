@@ -50,7 +50,7 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
-/// <summary>Atomic PostgreSQL admission: the executable pin and the actor birth of a published start share one transaction.</summary>
+/// <summary>Atomic PostgreSQL admission: a published start's birth commits in the transaction that share-locks its activation's open protection row, with no pin (#6350).</summary>
 public sealed partial class KernelPublishedExecuteTests
 {
     private const string SharedDatabase = "KERNEL_EXECUTE_SHARED_POSTGRES";
@@ -85,7 +85,7 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     [SkippableFact]
-    public async Task PostgreSql_atomic_admission_commits_the_pin_with_the_birth_and_refuses_at_the_commit_edge()
+    public async Task PostgreSql_atomic_admission_commits_the_birth_under_the_protection_row_and_refuses_at_the_commit_edge()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
@@ -127,7 +127,7 @@ public sealed partial class KernelPublishedExecuteTests
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
 
-            // Accepted: the receipt names a run that finishes, and its pin was written by the birth's transaction.
+            // Accepted: the receipt names a run that finishes. The activation's protection row covers it, so it wrote no pin.
             using var started = await ExecuteAsync(accepted.Identity.ArtifactId);
             Assert.Equal(HttpStatusCode.OK, started.StatusCode);
             var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await started.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
@@ -146,21 +146,13 @@ public sealed partial class KernelPublishedExecuteTests
                 view.Header.EndedAt!.Value, includeValues: true, cancellationToken: token);
             using (var document = JsonDocument.Parse(output!.Values!))
                 Assert.Equal("one transaction", document.RootElement.GetProperty("message").GetString());
-            Assert.Equal(new AtomicRows(1, 1, 0), await RowsAsync());
+            Assert.Equal(new AtomicRows(0, 1, 0), await RowsAsync());
 
-            // The second start's pin is one plain statement (the scope's ordinal counter exists now), so both rows carry
-            // the inserting transaction in xmin. Equal values: the pin and the birth were inserted by one transaction.
             using var again = await ExecuteAsync(accepted.Identity.ArtifactId);
             Assert.Equal(HttpStatusCode.OK, again.StatusCode);
             var second = Assert.IsType<string>((await again.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token))!.WorkflowExecutionId);
             Assert.NotEqual(actor.Id, second);
-            Assert.Equal(1, await stores.GetRequiredService<RuntimeDbContext>().Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
-                JOIN "RuntimeKernelExecutablePins" pin ON pin.xmin = birth.xmin AND pin."InsertionOrdinal" = 2
-                WHERE birth."Reference" = {second}
-                """).SingleAsync(token));
-            // Neither row is updated while the run executes or when it ends: the witness is read again after the run finished.
-            Assert.Equal(new AtomicRows(2, 2, 0), await RowsAsync());
+            Assert.Equal(new AtomicRows(0, 2, 0), await RowsAsync());
 
             // The publication is retracted after the dispatcher's look and before the admission locks the slot row.
             edge.BeforeSlotLock = async () =>
@@ -173,25 +165,23 @@ public sealed partial class KernelPublishedExecuteTests
             using var stale = await ExecuteAsync(retracted.Identity.ArtifactId);
             Assert.Null(edge.BeforeSlotLock);
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-            Assert.Equal(new AtomicRows(2, 2, 0), await RowsAsync());
+            Assert.Equal(new AtomicRows(0, 2, 0), await RowsAsync());
             // Both accepted runs finish. The refused start left no actor behind.
             while (await reads.GetAsync(bound, new(second), token) is not { Header.Status: Contract.ActorStatus.Finished })
                 await Task.Delay(50, token);
             Assert.Equal(2, (await reads.ListAsync(bound, new(), cancellationToken: token)).Items.Count);
-            Assert.Equal(1, await stores.GetRequiredService<RuntimeDbContext>().Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
-                JOIN "RuntimeKernelExecutablePins" pin ON pin.xmin = birth.xmin AND pin."InsertionOrdinal" = 2
-                WHERE birth."Reference" = {second}
-                """).SingleAsync(token));
 
-            // The COMMIT lands, its acknowledgement is lost, and the pins cannot be read back before the budget ends.
-            // The start is recorded, so the answer must not be a refusal that invites a retry as a new start.
+            // The COMMIT lands and its acknowledgement is lost. No pin is left to read back: the admission reads its own
+            // receipt, which names an actor no other attempt can create, and answers Accepted (never a refusal that
+            // invites a retry as a new start).
             edge.LoseNextAdmissionCommit = true;
             using var unsettled = await ExecuteAsync(accepted.Identity.ArtifactId);
             edge.FailPinReads = false;
             Assert.False(edge.LoseNextAdmissionCommit);
-            Assert.Equal(HttpStatusCode.InternalServerError, unsettled.StatusCode);
-            Assert.Equal(new AtomicRows(3, 3, 0), await RowsAsync());
+            Assert.Equal(HttpStatusCode.OK, unsettled.StatusCode);
+            Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted),
+                (await unsettled.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token))!.CommandDispatchStatus);
+            Assert.Equal(new AtomicRows(0, 3, 0), await RowsAsync());
 
             using var keyed = await ExecuteAsync(accepted.Identity.ArtifactId, new { idempotencyKey = "atomic-key", inputs = new { value = "first" } });
             Assert.Equal(HttpStatusCode.OK, keyed.StatusCode);
@@ -206,7 +196,7 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
             var conflictReceipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await conflict.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             Assert.Equal("IdempotencyKeyConflict", conflictReceipt.Reason);
-            Assert.Equal(new AtomicRows(4, 4, 0), await RowsAsync());
+            Assert.Equal(new AtomicRows(0, 4, 0), await RowsAsync());
 
             async Task<HttpResponseMessage> ExecuteAsync(string artifact, object? body = null)
             {
@@ -352,10 +342,11 @@ public sealed partial class KernelPublishedExecuteTests
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
-    private static async Task<WebApplication> BuildAtomicHostAsync(string foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
-        bool firstTurn = false, int owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
-        Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool atomicAdmission = true,
-        bool cacheExecutables = false)
+    // A null foundation shares the Runtime store's connection; a null setting leaves it to the host's defaults (#6350).
+    private static async Task<WebApplication> BuildAtomicHostAsync(string? foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
+        bool? firstTurn = false, int? owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
+        Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool? atomicAdmission = true,
+        bool cacheExecutables = false, bool? groupCommit = null, int? groupCommitInFlight = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -385,7 +376,8 @@ public sealed partial class KernelPublishedExecuteTests
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicPostgresAdmission = atomicAdmission,
-            AtomicPostgresFirstTurn = firstTurn, AtomicPostgresFirstTurnOwners = owners
+            AtomicPostgresFirstTurn = firstTurn, AtomicPostgresFirstTurnOwners = owners, AtomicPostgresGroupCommit = groupCommit,
+            AtomicPostgresGroupCommitInFlight = groupCommitInFlight
         };
         kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
@@ -446,8 +438,24 @@ public sealed partial class KernelPublishedExecuteTests
             return result;
         }
 
+        public bool LoseNextGroupCommit { get; set; }
+        internal bool LostGroupCommit { get; private set; }
+        private DbTransaction? _group;
+
+        internal void ArmGroupLoss(DbTransaction transaction)
+        {
+            LoseNextGroupCommit = false;
+            _group = transaction;
+        }
+
         internal bool Lose(DbTransaction committed)
         {
+            if (ReferenceEquals(_group, committed))
+            {
+                _group = null;
+                LostGroupCommit = true;
+                return true;
+            }
             if (!ReferenceEquals(Admission, committed)) return false;
             Admission = null;
             FailPinReads = true;
@@ -457,6 +465,20 @@ public sealed partial class KernelPublishedExecuteTests
 
     private sealed class CommitEdge(SlotLockEdge edge) : DbTransactionInterceptor
     {
+        // LoseNextGroupCommit: the first transaction that inserted two or more births is a group commit (#6350).
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData,
+            InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            if (!edge.LoseNextGroupCommit) return result;
+            await using var command = transaction.Connection!.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                SELECT count(*) FROM public."FoundationRootBirths" WHERE xmin = pg_catalog.xid(pg_catalog.pg_current_xact_id())
+                """;
+            if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) >= 2) edge.ArmGroupLoss(transaction);
+            return result;
+        }
+
         public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
             CancellationToken cancellationToken = default) => edge.Lose(transaction)
             ? Task.FromException(new TimeoutException("Fixture: the commit acknowledgement was lost."))

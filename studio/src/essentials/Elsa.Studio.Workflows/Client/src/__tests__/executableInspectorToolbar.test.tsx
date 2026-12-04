@@ -16,7 +16,8 @@ describe("Executable Inspector toolbar", () => {
       return response(null, 404);
     }));
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables/artifact-1");
-    await vi.waitFor(() => expect(requests).toBe(1));
+    // The first read waits for the route's whole initial load, which a busy machine stretches past the default second.
+    await vi.waitFor(() => expect(requests).toBe(1), { timeout: 5_000 });
     toolbarButton(container, "Refresh")!.click();
     await vi.waitFor(() => expect(container.textContent).toContain("sha256:current"));
     finishFirst(response(executableDetail(), status));

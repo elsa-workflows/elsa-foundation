@@ -4889,7 +4889,7 @@ describe("workflows module", () => {
       title: "Moved 2 workflow definitions",
       link: { label: "Open folder", path: "/workflows/definitions?folderId=folder-root" }
     })));
-    expect(container.querySelector(".wf-status-line")).toBeNull();
+    await vi.waitFor(() => expect(container.querySelector(".wf-status-line")).toBeNull());
     await vi.waitFor(() => expect(container.querySelector(".wf-selection-bar")).toBeNull());
     expect(document.activeElement).toBe(buttonByText(container, "Refresh"));
     await unmount();
@@ -5920,9 +5920,12 @@ describe("workflows module", () => {
     await click(buttonByText(container, "Delete"));
 
     await vi.waitFor(() => expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "success", title: `Deleted folder ${deletedChild.name}` })));
-    expect(folderItem(deletedChild.id)).toBeUndefined();
-    expect(folderItem(expandableChild.id)?.getAttribute("aria-expanded")).toBe("true");
-    expect(container.textContent).toContain(grandchild.name);
+    // The tree refreshes after the notification.
+    await vi.waitFor(() => {
+      expect(folderItem(deletedChild.id)).toBeUndefined();
+      expect(folderItem(expandableChild.id)?.getAttribute("aria-expanded")).toBe("true");
+      expect(container.textContent).toContain(grandchild.name);
+    });
     await vi.waitFor(() => expect(document.activeElement?.getAttribute("data-folder-id")).toBe(parent.id));
     await unmount();
   });
