@@ -823,8 +823,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
             // Decision 3 covers Object captures only: ResponseBody as text is exact for JSON, XML and text responses, but
             // an empty body gave null and any other content type a file in Elsa 3.
             context.Error(MemberSemanticsChanged,
-                $"Output '{propertyName}' is captured into String variable '{variable.Name}'. Elsa 3 gave it the body text for a JSON, XML or text response, null for an empty body and a file for any other content type; Elsa 4 returns the response body as text for every response.",
-                ParsedContentGuidance(variable.Name, "String"),
+                $"Output '{propertyName}' is captured into String variable '{variable.Name}'. Elsa 3 gave it the body text for a JSON, XML or text response, null for an empty body and a file for any other content type; Elsa 4 returns the response body as text for every response. " +
+                "The two agree for a JSON, XML or text answer with a body and differ for the other two, and the migration cannot see what the endpoint answers, so it does not convert this capture.",
+                ParsedContentTextGuidance(variable.Name),
                 propertyName);
             return null;
         }
@@ -964,6 +965,21 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "or to make the text it needs with 'JSON.stringify(...)'. " +
         "Second, what the endpoint answers: this change is right only when it always answers with JSON. When it can answer with an empty body, XML, plain text or a file, there is no conversion for this capture: " +
         "in Elsa 3, remove the capture and what reads it, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
+
+    /// <summary>
+    /// ParsedContent into a String variable. For a JSON endpoint the variable becomes Object and the capture converts.
+    /// For an XML or text endpoint there is no change in Elsa 3 that converts it, and the guidance says so plainly
+    /// instead of pointing at the JSON change, which would fault on such an answer.
+    /// </summary>
+    private static string ParsedContentTextGuidance(string variableName) =>
+        "What to do depends on what the endpoint answers. " +
+        $"(1) It always answers with a JSON body: in Elsa 3, change the type of variable '{variableName}' from String to Object and run the migration again; the capture then converts, as the response body parsed as JSON. " +
+        "Before: variable 'AcmeBody' of type String captures ParsedContent, and a script reads 'JSON.parse(getAcmeBody()).orderId'. " +
+        "After: variable 'AcmeBody' of type Object captures ParsedContent, and the script reads 'getAcmeBody().orderId'. " +
+        $"Check every reader of '{variableName}': it now gets the parsed JSON value, in Elsa 3 as well, so change each reader to use that value, or to make the text it needs with 'JSON.stringify(...)'. " +
+        "(2) It answers with XML or plain text (a SOAP service, for example), or can answer with an empty body: do not change the variable to Object, because a body that is not JSON then fails the capture. " +
+        "No change in the Elsa 3 workflow makes this capture convert today, and this finding stays. The conversion that would fit is the response body as text, which is what Elsa 3 stored for XML and text; " +
+        "it is not applied because of the empty body and the file case above. Report this finding as a conversion you need, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
 
     private static bool IsEmptyContainer(JsonElement activity) =>
         activity.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&

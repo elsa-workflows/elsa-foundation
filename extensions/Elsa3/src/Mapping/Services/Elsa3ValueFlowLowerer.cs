@@ -1019,7 +1019,8 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             "After: variable 'AcmeResult' of type Object captures the same result (the variable holds the number 12.5). " +
             $"Check two things, because the variable now holds the output as the activity gives it, in Elsa 3 as well. First, what the activity gives: when that already is a {to} value, nothing changes. " +
             $"When it is something else and a reader needs the {to} form, make it where it is read or where it is produced, for example 'String(getAcmeResult())' in the reading script or 'return String(acmeOrder.total);' in the script that produces it. " +
-            $"Second, every reader of '{variable.Name}' (scripts, activity inputs, workflow outputs): each must work with the value as the activity gives it. An activity input of type String, number or Boolean that is bound straight to the variable has to read it through a JavaScript expression that makes that type, for example 'String(getAcmeResult())'; the migration reports such an input when it finds one.");
+            $"Second, every reader of '{variable.Name}' (scripts, activity inputs, workflow outputs): each must work with the value as the activity gives it. An activity input of type String, number or Boolean that is bound straight to the variable has to read it through a JavaScript expression that makes that type, for example 'String(getAcmeResult())'; the migration reports such an input when it finds one." +
+            TypedDefaultCheck(variable.Name, to));
 
         // The name an Elsa 3 author knows the type by: Object for every type that holds any value.
         static string Describe(TypeReference type)
@@ -2172,8 +2173,19 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             "After: variable 'AcmeTotal' of type Object, set from the same script (the variable holds the number 12.5). " +
             $"Check two things, because the variable now holds exactly what the expression gives, in Elsa 3 as well. First, what the expression gives: when that already is a {type} value, nothing changes. " +
             $"When it is something else and a reader needs the {type} form, make the expression produce it, for example 'return String(acmeOrder.total);', 'return Number(acmeText);' or 'return JSON.stringify(acmeOrder);'. " +
-            $"Second, every reader of '{name}' (scripts, activity inputs, workflow outputs): each must work with the value as the expression gives it. An activity input of type String, number or Boolean that is bound straight to the variable has to read it through a JavaScript expression that makes that type, for example 'String(getAcmeTotal())'; the migration reports such an input when it finds one.");
+            $"Second, every reader of '{name}' (scripts, activity inputs, workflow outputs): each must work with the value as the expression gives it. An activity input of type String, number or Boolean that is bound straight to the variable has to read it through a JavaScript expression that makes that type, for example 'String(getAcmeTotal())'; the migration reports such an input when it finds one." +
+            TypedDefaultCheck(name, type));
     }
+
+    /// <summary>
+    /// What a variable's default value becomes when its type changes to Object: Elsa 3 read the default text as the
+    /// declared type, and an Object variable keeps the text. A String variable's default is text either way.
+    /// </summary>
+    private static string TypedDefaultCheck(string name, string type) => StringComparer.OrdinalIgnoreCase.Equals(type, "String")
+        ? string.Empty
+        : $" Third, the default value of '{name}', when it has one: Elsa 3 read the default text as a {type} value (the text 'False' as the Boolean false, the text '0' as the number 0). " +
+          "In an Object variable the default is that text itself, and a script treats the text 'False' as true. " +
+          $"Unless every path writes '{name}' before it is read, clear the default and give the start value with a Set Variable at the start of the workflow whose JavaScript value is the real value ('return false;', 'return 0;').";
 
     private static TypeReference ReadType(JsonElement value)
     {
