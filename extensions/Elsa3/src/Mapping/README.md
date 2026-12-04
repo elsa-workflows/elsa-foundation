@@ -16,9 +16,9 @@ native Elsa 4 rules. Native authored workflows leave both policies off. The repo
 See [workflow definition values](../../../../docs/reference/workflow-definition-values.md) for each policy's runtime
 before/after examples, export/import behavior and diagnostics. These are configuration settings, not Studio controls.
 
-A variable or optional workflow input of a date, time, duration or Guid type without a starting value is refused before
-publication: declare a default or use String / Any. Elsa 3.6.3 exposes neither requiredness nor default on its workflow
-input definitions, so converted inputs are optional and their nullability follows TYPE.
+A variable without a starting value starts at null, and an optional workflow input that the caller leaves out reads
+null, whatever the type; a date, time, duration or Guid needs no declared default. Elsa 3.6.3 exposes neither
+requiredness nor default on its workflow input definitions, so converted inputs are optional and accept null.
 
 ## Pipeline
 

@@ -103,7 +103,7 @@
       ]
     },
     {
-      "identity": "Elsa.Activities.Bpmn.Interchange|Elsa.Activities.Bpmn.Interchange.Services.BpmnAuthoredDirectPublisher+<PublishCoreAsync>d__22::MoveNext()->System.Void",
+      "identity": "Elsa.Activities.Bpmn.Interchange|Elsa.Activities.Bpmn.Interchange.Services.BpmnAuthoredDirectPublisher+<PublishCoreAsync>d__20::MoveNext()->System.Void",
       "classification": "json_routed",
       "reason": "Two JSON inputs: tenant/actor/request publication ID array and publication-intent object; shared routing retains prefix, supplied-intent flag and nullable expectations.",
       "sources": [

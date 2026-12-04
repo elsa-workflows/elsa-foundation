@@ -265,7 +265,7 @@ export function parseInputs(inputs: PlaygroundInput[], raw: Record<string, strin
     if (!text.trim()) {
       if (input.isRequired) errors[input.referenceKey] = "Enter a value.";
       else if (!input.default) values[input.referenceKey] = null;
-      else if (input.default.syntax === "Literal") values[input.referenceKey] = input.default.value;
+      else if (input.default.syntax.toLowerCase() === "literal") values[input.referenceKey] = input.default.value;
       else errors[input.referenceKey] = "Enter a value; a test run cannot work out this input's default yet.";
       continue;
     }

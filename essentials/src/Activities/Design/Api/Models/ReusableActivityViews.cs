@@ -7,7 +7,7 @@ namespace Elsa.Activities.Design.Api.Models;
 
 public sealed record ActivityTypeReferenceView(string Alias, string CollectionKind)
 {
-    /// <summary>The pinned C# type nullability on a read-only CLR contract. Authored contracts use the type catalog.</summary>
+    /// <summary>The pinned C# type nullability on a read-only CLR contract. An authored contract leaves it unset: its members accept null whatever their type.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? SupportsNull { get; init; }
 }
