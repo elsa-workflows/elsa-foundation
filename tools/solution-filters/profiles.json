@@ -22,7 +22,6 @@
         "Elsa.Activities.Graph.Runtime",
         "Elsa.Activities.Graph.Tests",
         "Elsa.Activities.Primitives",
-        "Elsa.Activities.Runtime",
         "Elsa.Activities.Runtime.Core",
         "Elsa.Activities.Scheduling",
         "Elsa.Activities.Sequence",
@@ -65,6 +64,7 @@
         "Elsa.Serialization.Tests",
         "Elsa.Tasks",
         "Elsa.Tasks.Core",
+        "Elsa.Tasks.Execution.Tests",
         "Elsa.Tasks.Schedules",
         "Elsa.Tasks.Tests",
         "Elsa.Testing",
@@ -77,26 +77,19 @@
         "Elsa.Workflows.Publishing",
         "Elsa.Workflows.Publishing.Api",
         "Elsa.Workflows.Publishing.Core",
-        "Elsa.Workflows.Runtime",
-        "Elsa.Workflows.Runtime.Api",
         "Elsa.Workflows.Runtime.Api.Tests",
         "Elsa.Workflows.Runtime.Core",
-        "Elsa.Workflows.Runtime.Reconciliation",
-        "Elsa.Workflows.Runtime.Reconciliation.Core",
         "Elsa.Workflows.Runtime.ReferenceGarbageCollection",
-        "Elsa.Workflows.Runtime.Resumption",
         "Elsa.Workflows.Runtime.Resumption.Tests",
-        "Elsa.Workflows.Runtime.Scheduling",
         "Elsa.Workflows.Runtime.Scheduling.Tests",
         "Elsa.Workflows.Runtime.Tests"
       ],
       "requiredRootPaths": [
-        "Essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Elsa.Workflows.Runtime.csproj",
-        "Essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj",
-        "Essentials/src/Workflows/Design/Core/Elsa.Workflows.Design.Core.csproj",
-        "Essentials/src/Persistence/EntityFramework/Elsa.Persistence.EntityFramework.csproj",
-        "Essentials/tests/Architecture/ExtensionBoundary/Tests/Elsa.Architecture.ExtensionBoundary.Tests.csproj",
-        "Essentials/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj"
+        "essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj",
+        "essentials/src/Workflows/Design/Core/Elsa.Workflows.Design.Core.csproj",
+        "essentials/src/Persistence/EntityFramework/Elsa.Persistence.EntityFramework.csproj",
+        "essentials/tests/Architecture/ExtensionBoundary/Tests/Elsa.Architecture.ExtensionBoundary.Tests.csproj",
+        "essentials/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj"
       ],
       "excludeRootPathContains": [
         "/Samples/"
@@ -109,15 +102,15 @@
       "outputPath": "Elsa.Server.Persistence.Integration.slnf",
       "committed": false,
       "includeProjectPathPrefixes": [
-        "Essentials/tests/",
-        "Extensions/"
+        "essentials/tests/",
+        "extensions/"
       ],
       "requiredRootPaths": [
-        "Essentials/tests/Persistence/EntityFrameworkCore/Migrations/ProviderTests/Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests.csproj",
-        "Essentials/tests/Persistence/EntityFrameworkCore/TransactionTopology/Tests/Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests.csproj",
-        "Essentials/tests/Secrets/Persistence/EntityFrameworkCore/PostgreSql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests.csproj",
-        "Essentials/tests/Secrets/Persistence/EntityFrameworkCore/SqlServer/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests.csproj",
-        "Essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests.csproj"
+        "essentials/tests/Persistence/EntityFrameworkCore/Migrations/ProviderTests/Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests.csproj",
+        "essentials/tests/Persistence/EntityFrameworkCore/TransactionTopology/Tests/Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests.csproj",
+        "extensions/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests.csproj",
+        "extensions/Secrets/tests/Persistence/EntityFrameworkCore/SqlServer/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests.csproj",
+        "essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests.csproj"
       ],
       "requirePackageReferencePrefixes": [
         "Testcontainers."
@@ -126,14 +119,12 @@
     {
       "outputPath": "Elsa.Server.Workbench.slnf",
       "includeProjectNames": [
-        "Elsa.Workbench",
-        "Elsa.Workbench.Tests",
-        "Elsa.Workbench.BackgroundActivities.Tests"
+        "Elsa.Workbench.Host",
+        "Elsa.Workbench.Tests"
       ],
       "requiredRootPaths": [
-        "Essentials/apps/Elsa.Workbench/Elsa.Workbench.csproj",
-        "Essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj",
-        "Essentials/tests/Workbench/BackgroundActivities/Tests/Elsa.Workbench.BackgroundActivities.Tests.csproj"
+        "server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj",
+        "essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj"
       ]
     }
   ]
