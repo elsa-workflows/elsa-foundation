@@ -41,8 +41,8 @@ the same Actor Foundation execution host. Its installed publisher authority pins
 handoff mode. Use the [one-time Actor store upgrade](../../../docs/user-tasks.md#upgrading-an-actor-store)
 to retain checkpoints and forms when moving from a supported previous store format. Use a fresh dedicated
 Actor Foundation database for other older formats. The host refuses an incompatible store before changing
-its data or schema. Keep the original volume or PostgreSQL database with the matching earlier image for
-rollback. Workflow definitions, publication and identity keep their existing module connections.
+its data or schema. Before upgrading, keep a store snapshot or an untouched copy together with the matching
+earlier image for rollback. Workflow definitions, publication and identity keep their existing module connections.
 
 Pause standalone sources and settle any pending deliveries with the previous Runtime owner before
 switching a reused workflow-control database. Use its [delivery inspection and recovery controls](../../../docs/standalone-triggers.md)
