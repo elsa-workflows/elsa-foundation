@@ -3,10 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 test("publishes directly without opening the review dialog when the target is clear", async ({ page }) => {
   await page.goto("/?mode=workflow-publish-choice");
 
-  await choosePublishMode(page, "Publish");
-
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("Published to default");
+  await expectDirectPublication(page, () => choosePublishMode(page, "Publish"));
   const calls = await readApiCalls(page);
   expect(calls.filter(call => call.method === "PUT" && call.path.endsWith("/drafts/draft-browser"))).toHaveLength(1);
   expect(calls.filter(call => call.method === "POST" && call.path.endsWith("/promote"))).toHaveLength(1);
@@ -39,8 +36,7 @@ test("Review & publish opens the real review before saving or publishing", async
 test("remembers Publish across reload without starting another publication", async ({ page }) => {
   await page.goto("/?mode=workflow-publish-choice");
 
-  await choosePublishMode(page, "Publish");
-  await expect(page.getByRole("status")).toContainText("Published to default");
+  await expectDirectPublication(page, () => choosePublishMode(page, "Publish"));
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
   const mutationCountBeforeReload = (await readApiCalls(page)).filter(isMutationRequest).length;
 
@@ -49,12 +45,16 @@ test("remembers Publish across reload without starting another publication", asy
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect((await readApiCalls(page)).filter(isMutationRequest)).toHaveLength(0);
-  expect(mutationCountBeforeReload).toBeGreaterThan(0);
+  expect(mutationCountBeforeReload).toBe(3);
 
   const primary = page.getByRole("button", { name: "Publish", exact: true });
-  await primary.press("Enter");
-  await expect(page.getByRole("status")).toContainText("Published to default");
+  await expectDirectPublication(page, () => primary.press("Enter"));
   await expect(primary).toBeFocused();
+  expect((await readApiCalls(page)).filter(isMutationRequest)).toEqual([
+    { method: "PUT", path: "/design/workflows/drafts/draft-browser" },
+    { method: "POST", path: "/design/workflows/drafts/draft-browser/promote" },
+    { method: "POST", path: "/publishing/workflows/version-2/publish" }
+  ]);
 });
 
 test("falls back to review when the direct publication preflight finds a trigger conflict", async ({ page }) => {
@@ -93,6 +93,34 @@ test("recovers a failed direct activation by retrying the retained promoted vers
   expect(calls.filter(call => call.method === "POST" && call.path.endsWith("/promote"))).toHaveLength(1);
   expect(calls.filter(call => call.method === "POST" && call.path === "/publishing/workflows/version-2/publish")).toHaveLength(2);
 });
+
+async function expectDirectPublication(page: Page, publish: () => Promise<void>) {
+  // A review that opens and closes before activation would escape a final visibility check.
+  const stopWatching = await page.evaluateHandle(() => {
+    const selector = '[role="dialog"]';
+    let opened = document.querySelector(selector) !== null;
+    const recordOpenings = (records: MutationRecord[]) => {
+      opened ||= records.some(record => Array.from(record.addedNodes).some(node =>
+        node instanceof Element && (node.matches(selector) || node.querySelector(selector) !== null)));
+    };
+    const observer = new MutationObserver(recordOpenings);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      recordOpenings(observer.takeRecords());
+      observer.disconnect();
+      return opened;
+    };
+  });
+
+  try {
+    await publish();
+    await expect(page.getByRole("status").filter({ hasText: /^Version 2\.0\.0 active in default$/ })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await stopWatching.evaluate(finish => finish()), "Direct publish never opens a review dialog").toBe(false);
+  } finally {
+    await stopWatching.dispose();
+  }
+}
 
 async function choosePublishMode(page: Page, label: "Publish" | "Review & publish") {
   await page.getByRole("button", { name: "Publish options", exact: true }).click();
