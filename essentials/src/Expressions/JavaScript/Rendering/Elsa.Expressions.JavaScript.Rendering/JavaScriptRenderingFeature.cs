@@ -1,4 +1,4 @@
-﻿﻿using CShells.Features;
+﻿using CShells.Features;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Expressions.JavaScript.Rendering.Contracts;
 using Elsa.Expressions.JavaScript.Rendering.Core.Contracts;
