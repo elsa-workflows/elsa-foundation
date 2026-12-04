@@ -755,6 +755,14 @@ public sealed partial class EfStore
             }, () => !PastCommitStep(sentAt, batch) && starts.All(start => start.LeaseRemaining?.Invoke() > TimeSpan.Zero), token);
             return accepted && staged.Landed ? staged : null;
         }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested &&
+            offers.Skip(1).Any(offer => offer.Type != offers[0].Type || offer.TypeData != offers[0].TypeData))
+        {
+            // A step of several publications ran out of the protection's budget, which it observes only before COMMIT:
+            // nothing landed. As refused, it tries again with one step per publication, so a slow publication delays
+            // only its own starts.
+            return null;
+        }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             throw Classify(error);

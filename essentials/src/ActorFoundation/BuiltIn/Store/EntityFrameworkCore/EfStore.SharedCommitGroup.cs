@@ -54,11 +54,14 @@ public sealed partial class EfStore
         var offers = group.SelectMany(step => step.Starts).Select(start => start.SharedStart!).ToArray();
         using var cancel = new GroupCancellation(group);
         Committed staged = new(false, 0, []);
+        // The protection may retry after a storage failure, the COMMIT's included, and each attempt calls the write again.
+        var attempts = 0;
         var writing = false;
         try
         {
             var accepted = await protect(offers, async (transaction, ct) =>
             {
+                attempts++;
                 writing = true;
                 staged = await CommitOwnedAsync(batch, waits, sentAt, checkpoints, ct, transaction);
                 writing = false;
@@ -67,11 +70,20 @@ public sealed partial class EfStore
                 step.Starts.All(start => start.LeaseRemaining?.Invoke() > TimeSpan.Zero)), cancel.Token);
             if (!accepted || !staged.Landed) return null;
         }
+        catch (OperationCanceledException) when (!cancel.Token.IsCancellationRequested)
+        {
+            // The protection's budget ran out, which it observes only before COMMIT (the COMMIT observes the members'
+            // own tokens), and no earlier attempt left an unknown outcome (that is reported as one): nothing of the
+            // group landed, and each member commits alone.
+            return null;
+        }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            // A statement of the merged write failed: its transaction never reached COMMIT, so nothing of the group
-            // landed and each member commits alone. A failure at or after COMMIT keeps its own classification.
-            if (writing) throw new StoreException(Failure.Definite, "the merged write of a group commit failed: " + error.Message, error);
+            // A statement of the merged write failed in the first attempt: that transaction never reached COMMIT, so
+            // nothing of the group landed and each member commits alone. In a later attempt an earlier COMMIT may have
+            // landed. That failure, and one at or after COMMIT, keep their own classification.
+            if (writing && attempts == 1)
+                throw new StoreException(Failure.Definite, "the merged write of a group commit failed: " + error.Message, error);
             throw Classify(error);
         }
 

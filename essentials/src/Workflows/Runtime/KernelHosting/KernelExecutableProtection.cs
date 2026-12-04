@@ -195,7 +195,13 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             !store.HasPhysicalPublicationAuthority(services.GetRequiredService<IWorkflowActivationAuthority>(),
                 services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>()))
             return false;
-        return await store.TryAdmitProtectedAsync(publications, write, canCommit, bounded.Token, token);
+        try { return await store.TryAdmitProtectedAsync(publications, write, canCommit, bounded.Token, token); }
+        catch (Exception error) when (error is WorkflowExecutableDependencyGraphException or InvalidDataException)
+        {
+            // Raised before COMMIT, as on the single-publication path: the selection or a protection row is refused.
+            logger.LogWarning(error, "Atomic executable protection refused a publication of a group for tenant {Tenant}.", actors.Tenant);
+            return false;
+        }
     }
 
     private async ValueTask<bool> ProtectAndCommitAsync(IReadOnlyList<PendingRootStart> starts,

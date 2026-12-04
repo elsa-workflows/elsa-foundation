@@ -246,8 +246,13 @@ public sealed partial class KernelPublishedExecuteTests
                         report.AppendLine("  a pin's ContentJson: " + sample.Name);
             }
         }
-        finally { http?.Dispose(); await shell.StopAsync(CancellationToken.None); }
-        await File.WriteAllTextAsync(file!, report.ToString(), token);
+        finally
+        {
+            http?.Dispose();
+            await shell.StopAsync(CancellationToken.None);
+            // Also after a failure, so the cells measured before it are kept.
+            await File.WriteAllTextAsync(file!, report.ToString(), CancellationToken.None);
+        }
 
         async Task RunManyAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable[] executables, int count, int callers,
             System.Collections.Concurrent.ConcurrentBag<double>? latencies)
@@ -270,8 +275,16 @@ public sealed partial class KernelPublishedExecuteTests
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{executable.Identity.ArtifactId}/execute")
                 { Content = JsonContent.Create(new { }) };
             request.Headers.Add("X-Fixture-Subject", "accepted");
-            using var response = await http!.SendAsync(request, token);
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var sending = http!.SendAsync(request, token);
+            if (await Task.WhenAny(sending, Task.Delay(TimeSpan.FromSeconds(20), token)) != sending)
+                await DiagnoseAsync($"an Execute of {executable.Identity.ArtifactId} has not answered after 20 s");
+            using var response = await sending;
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                var answer = await response.Content.ReadAsStringAsync(token);
+                await DiagnoseAsync($"an Execute of {executable.Identity.ArtifactId} answered {(int)response.StatusCode}: {answer}");
+                Assert.Fail($"Execute answered {(int)response.StatusCode}: {answer}");
+            }
             var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             var reference = Assert.IsType<string>(receipt.WorkflowExecutionId);
             // A first turn that committed the finished run says so; the harness then reads nothing.
@@ -279,8 +292,43 @@ public sealed partial class KernelPublishedExecuteTests
             var bound = EmbeddedTenant.Bind(Scope.Value);
             // The harness's own reads are not the workload: a waiting run is first read after its 50 ms timer.
             if (executable == waiting) await Task.Delay(60, token);
-            while (await reads!.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
+            var waited = Stopwatch.StartNew();
+            var told = false;
+            while (true)
+            {
+                var read = await reads!.GetAsync(bound, new(reference), token);
+                if (read is { Header.Status: Contract.ActorStatus.Finished }) break;
+                if (!told && waited.Elapsed > TimeSpan.FromSeconds(30))
+                {
+                    told = true;
+                    await DiagnoseAsync($"run {reference} of {executable.Identity.ArtifactId} (receipt: outcome {receipt.PersistenceOutcome ?? "none"}, " +
+                        $"status {receipt.ActorStatus ?? "none"}) has not finished after 30 s; it reads {read?.Header.Status.ToString() ?? "absent"}");
+                }
                 await Task.Delay(5, token);
+            }
+        }
+
+        // A run that does not answer, answers other than 200 or does not finish: the group commit's state and what the
+        // database's sessions are doing, appended to "<report>.diagnostics".
+        async Task DiagnoseAsync(string what)
+        {
+            var text = new StringBuilder($"\n## {DateTimeOffset.UtcNow:O} {what}\n");
+            text.AppendLine(CultureInfo.InvariantCulture,
+                $"group commit {shell.GroupCommitCounts}, waiting {shell.GroupCommitWaiting}, owners holding partitions {shell.OwnersHoldingPartitions}");
+            try
+            {
+                await using var connection = new Npgsql.NpgsqlConnection(database.ConnectionString);
+                await connection.OpenAsync(CancellationToken.None);
+                foreach (var session in await NamedRowsAsync(connection, """
+                    SELECT concat_ws(' | ', pid, state, wait_event_type, wait_event, 'blocked by ' || nullif(pg_blocking_pids(pid)::text, '{}'),
+                        'xact ' || round(extract(epoch FROM clock_timestamp() - xact_start) * 1000) || ' ms',
+                        left(regexp_replace(query, '\s+', ' ', 'g'), 300)), 0::float8
+                    FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND state <> 'idle'
+                    """))
+                    text.AppendLine("  " + session.Name);
+            }
+            catch (Exception error) { text.AppendLine("  sessions unreadable: " + error.Message); }
+            lock (report) File.AppendAllText(file + ".diagnostics", text.ToString());
         }
 
         async Task<Dictionary<string, (double Rows, double Bytes)>> TablesAsync(Npgsql.NpgsqlConnection connection) =>
