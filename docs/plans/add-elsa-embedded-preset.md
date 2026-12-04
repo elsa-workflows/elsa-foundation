@@ -1,156 +1,156 @@
-# AddElsa() embedded preset
+# AddElsa() fixed-tenant embedded preset
 
-**Status:** proposed ([#4147](https://github.com/elsa-workflows/elsa-foundation/issues/4147))
-**Date:** 2026-11-11
-**Place:** `docs/plans/` — this repository's shelf for design notes and plans of record that precede
-specs and ADRs (same as `studio-bearer-token-issuance.md` and `connections-and-secrets-model.md`).
-Not an ADR (the issue asked for a design note), not a report, not the shipped CLI recipe
-([embedded-runtime-profile.md](../reference/embedded-runtime-profile.md)).
-**Follows:** program [#4132](https://github.com/elsa-workflows/elsa-foundation/issues/4132),
-[#2570](https://github.com/elsa-workflows/elsa-foundation/issues/2570), assessment
-[#4124](https://github.com/elsa-workflows/elsa-foundation/issues/4124) §1, §3 (E-1, E-7), Q4, Q5;
-[ADR 0080 D3](../adr/0080-elsa-4-simplification-decisions.md#d3--internal-by-default);
-ADR 0097 (g) ([draft PR #4156](https://github.com/elsa-workflows/elsa-foundation/pull/4156)).
-**Next:** [#4148](https://github.com/elsa-workflows/elsa-foundation/issues/4148).
+- **Status:** proposed ([#4147](https://github.com/elsa-workflows/elsa-foundation/issues/4147))
+- **Date:** 2026-12-04 (reconciles the November 11 proposal)
+- **Program:** [#4132](https://github.com/elsa-workflows/elsa-foundation/issues/4132), simplification #2559 / entry point #2570
+- **Depends on:** the tenancy contract in [draft PR #4156](https://github.com/elsa-workflows/elsa-foundation/pull/4156), the existing host-auth design #4152 and the GA composition decisions in #5800.
 
-## Call shape
+The [December 3 scope](https://github.com/elsa-workflows/elsa-foundation/issues/4132#issuecomment-7379245975)
+and [December 4 design answers](https://github.com/elsa-workflows/elsa-foundation/issues/4131#issuecomment-7423741697)
+settle Q4 and Q5: use one fluent `AddElsa` entry point and hide the composition machinery from ordinary embedded-host setup.
+Sipke is the sole architectural decision owner for this GA track. Final text, public API review, independent Code Review,
+required CI and branch protection remain applicable. This note specifies a target; it does not certify an implementation.
 
-Fluent `AddElsa` plus a preset method, **not** a closed preset enum. Matches #2570, Elsa 3
-`AddElsa(...)`, and Studio's `AddElsaStudio`. Later presets add methods; they do not widen an enum.
-Namespace `Elsa.Hosting`. `ElsaBuilder`'s constructor is `internal`. Signing keys live in
-configuration, not in `Program.cs`.
+## Call shape and composition
+
+One `AddElsa` builder under #2570, with a fluent `UseEmbedded` preset and provider choice. The default embedded preset
+composes the full workflow backend for defining, publishing and executing Native and Flowchart workflows in-process.
+It activates one configured tenant and requires no Elsa identity stores, separate server, `shells.json`, feature IDs or
+CLI step from the host developer. Advanced hosts retain explicit feature/resource composition where supported.
+
+Target `Program.cs` registration and optional API mapping (the host has already registered its own authentication,
+explicit Elsa authorization bridge and any application services; the exact bridge call is #4152's reviewed concern):
 
 ```csharp
 using Elsa.Hosting;
-
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddElsa(elsa => elsa
-    .UseEmbedded()
-    .UseSqlite("Data Source=elsa.db"));
+// Host authentication and explicit Elsa authorization are configured here.
+builder.Services.AddElsa(elsa => elsa.UseEmbedded().UseSqlite(builder.Configuration.GetConnectionString("Elsa")!));
 var app = builder.Build();
-app.MapGet("/", () => "host app");
-app.MapElsa();
+app.UseAuthentication();
+// Elsa tenant/permission integration point, as agreed in #4152.
+app.UseAuthorization();
+app.MapElsaApi(); // Optional; omit for an in-process-only backend.
 app.Run();
 ```
 
-`UseEmbedded()` is required for this slice. `UseSqlite` / `UsePostgreSql` / `UseSqlServer` bind the
-named persistence resource. In a web host `MapElsa()` is required: it maps shell routes, then
-`UseAuthentication` / `UseAuthorization` (Workbench order: auth after `MapShells()`).
+The host can explicitly enable development initialization in `UseEmbedded` options. The default schema policy validates
+a prepared store. The example is a target call shape, not a runnable application without host configuration and schema.
+The reference app #4154 supplies the complete host-auth, migration, application endpoint and workflow examples.
 
-## What `UseEmbedded` registers
+**What the preset registers:**
 
-Internally it **wraps** CShells (Q4):
+- One CShells composition and activation lifecycle behind the builder; host services, configuration, tooling defaults,
+  and routing integration are composed without requiring shell knowledge. Reuse an existing compatible composition
+  rather than registering a second host/shell infrastructure. `shells.json` remains an advanced composition surface;
+  the simple builder supplies the defaults in code.
+- The current GA Actor Foundation-backed Design, Publishing and execution feature closure. The [classic profile reference](../reference/embedded-runtime-profile.md)
+  documents `embedded-runtime@1` as immutable classic-runtime evidence. Do not repurpose it for the default kernel.
+  Use the current composition catalog and #5800 to derive the reviewed GA preset; retain the `dotnet elsa composition`
+  CLI for modular hosts and share its feature/resource authority. Host-specific feature IDs remain internal.
+- One ordinary tenant scope, using the fixed-tenant resolver agreed under #4139 and #4156. `default` is the ordinary
+  default tenant identifier and can be configured. Tenant-owned service scopes and background work use the same contract.
+- Host-owned connection and provider configuration for the Elsa persistence resource; the preset owns Elsa's schema
+  through the installed provider and kernel contracts. Required settings and signing material come from the host's
+  configured sources under the feature's existing setting contract. Validate required configuration at initialization;
+  the preset does not require classic-runtime-only setting paths.
+- One activation service with explicit lifecycle policy, readiness reporting and actionable configuration errors (#4149).
+  The internal tooling-defaults composer resolves the same feature and resource selection for migration tooling.
 
-1. `AddCShellsAspNetCore` with host assemblies, authentication/authorization, configuration, and path routing.
-2. An in-memory blueprint for shell `default` (overridable): the 16 `embedded-runtime@1` feature IDs
-   **plus** `FoundationIdentityAbstractions` (needed for a clean 401). No IAM, OpenIddict, or ASP.NET
-   Identity stores — [ADR 0097 (g)](https://github.com/elsa-workflows/elsa-foundation/pull/4156).
-3. A shell-activation hosted service (`GetOrActivateAsync(shellName)`) with readiness and error
-   logging. The migrations off-switch is E-8, not this slice.
-4. An **internal** empty `IEfToolingShellDefaults` composer on Elsa's hosting assembly.
-   `AddEfPersistenceResources` uses that assembly so the host writes no `[assembly: EfToolingShellDefaults]`.
-5. Persistence resource binding (`Elsa:Persistence` plus the `Use*` connection string). The EF engine
-   package remains a host reference (packaging is owner-gated).
-6. `AddPersistenceCore(TenantId)` with `TenantId` default `PersistenceScope.DefaultValue` (`"default"`).
-   No tenant catalog, no HTTP resolver. Uses the existing `SinglePersistenceScopeSource`; #4139 may
-   replace the source later without changing this call shape.
-7. Signing keys from configuration. Missing keys fail closed at activation.
-8. A fallback challenge scheme only when the host registered none, so anonymous `GET /elsa/capabilities`
-   is 401, not 500. An existing host default scheme is left alone. Host principals stay un-normalized
-   until #4153.
+## Host middleware, authorization and dependency injection
 
-Workbench and Foundation.Host stay unchanged. `UseEmbedded` refuses if CShells is already registered
-(same-process Studio is Phase 2).
+The host owns authentication, routing/middleware order and the authorization pipeline. Endpoint mapping only registers
+Elsa endpoints; it does not insert or replace host authentication/authorization middleware or switch the host's schemes.
+For an Elsa request, routing identifies the endpoint, host authentication runs, Elsa establishes the authorized fixed-tenant
+context, then authorization and the endpoint execute. #4152/#4153 define and review the explicit host-principal mapping,
+Elsa permission evaluation and integration point. An exposed management surface requires its configured authorization.
+A host-issued identity is not itself a grant of Elsa permissions. Internal identity stores remain optional for embedding.
+In-process operations use the same fixed-tenant and explicitly authorized application service contract.
 
-## Middleware and the #4152 hook
+Existing host-registered domain services are available to custom activities through ordinary constructor injection.
+The host owns its singleton instances. A request-associated operation uses the relevant host service lifetime; autonomous
+or durable work establishes an appropriate fresh service scope on each execution, with the fixed tenant bound for that scope.
+The scope owner disposes its scoped services; a durable suspension retains no scoped service instance. Internal composition
+adapters may bridge lifetimes but must not require developers to register services twice or understand shell-specific sharing.
+The host-service work under #4132 E-7 is a GA dependency; reuse #2587 and the existing hosted-activity support.
 
-Order today: `MapShells()`, then `UseAuthentication()`, then `UseAuthorization()`. `MapElsa()`
-performs that sequence so the 10-line host does not learn it.
+## Opt-in endpoints and Studio experiences
 
-Reserved for #4152, **not** implemented in #4148: `ElsaBuilder` stays stable for a future
-`UseHostAuthentication(...)` extension; `MapElsa` does not map a host principal onto Elsa
-permissions; the bound persistence scope for that later bridge is the same single `TenantId`
-(ADR 0097 (g)).
+Registration alone contributes no public management route. `MapElsaApi()` explicitly exposes the backend API needed
+by the host or optional separately hosted Studio, under a configurable prefix (`/elsa` by default). The host chooses
+whether it needs API exposure. Embedded operational and authoring experiences are optional package contributions
+with separately selected registration and route mappings:
 
-## Q4 — wrap versus hide CShells (**pending owner**)
-
-**Recommended default: wrap, do not hide.** `AddElsa` / `UseEmbedded` / `MapElsa` are the documented
-path; they never require `shells.json`, feature IDs, or a tooling-defaults class. CShells remains the
-composition engine.
-
-- **Docs.** The 10-line path never mentions shells. Workbench, Foundation.Host, and
-  `dotnet elsa composition` keep teaching shells where they already do.
-- **`shells.json`.** Not required. An advanced host may still add one; the preset merges, and
-  `Elsa:Embedded:Path` wins for the default shell's web path unless the host already set it.
-- **Studio hosting.** Wrapping leaves E-6 able to reuse one `AddCShellsAspNetCore`. Hiding CShells
-  completely would force a second composition stack and block E-12 (thin Workbench on the same builder).
-
-## Q5 — one AddElsa versus a parallel API (**pending owner**)
-
-**Recommended default: this is a #2570 slice under program #4132.** There is one `AddElsa` surface.
-#4148 delivers the Embedded preset; later #2570 slices add `AddActivitiesFrom` / `AddWorkflowsFrom` /
-`UsePersistenceMode` / the console hello-world on the same `ElsaBuilder`. Do not invent a second
-entry point. #4132 already folds E-1 into #2570; this note does not reopen that as a competing API.
-
-## Host-service sharing (E-7, later)
-
-Not in #4148. Today: `ShareWithShells<T>()` in `Elsa.Cluster.Readability`. A later
-`ShareHostService<T>()` on `ElsaBuilder` is a convenience alias. Document in embedding docs page 4.
-
-## Composition
-
-| Surface | Relation |
+| Selection | Outcome |
 |---|---|
-| `embedded-runtime@1` | Feature ID set `UseEmbedded` enables (plus Identity abstractions). The profile stays the CLI/catalog pin; `AddElsa` does not call the CLI. |
-| `dotnet elsa composition` | Unchanged for modular hosts. Embedded hosts skip it. |
-| Elsa 3 `AddElsa` | Same fluent mental model; Elsa 4 still isolates in a shell. The migration guide is E-9. |
-| Other #2570 presets | Same `AddElsa` + `ElsaBuilder`; new `UseX` methods. `UseEmbedded` is the first. |
-| Studio | Out of this slice. Do not call `AddElsaStudio` in the same process until E-6. |
+| Backend only | Full in-process define, publish and execute support; host controls its own application endpoints. |
+| Backend API | Opt-in API surface for clients or separately hosted Studio. |
+| Operations UI | Mount instance list, execution inspection, incidents and the supported recovery actions inside the host. |
+| Authoring UI | Mount visual workflow authoring, validation, publishing and the associated authoring actions. |
 
-## Non-goals
+The operations and authoring packages can each register and map the APIs needed by their selected experience, reusing
+the same backend application/authorization contracts and route ownership. A mounted experience does not activate an
+unselected UI; shared backend dependencies are registered once, and no unrelated management routes are silently exposed.
+The host chooses mount prefixes and permitted surfaces. A full Studio application remains an optional separate topology.
+The existing #4132 E-6 work defines the concrete hosting and UI package integration; it must reuse the same composition
+and backend contracts. Reference-app qualification inspects the actual mounted experiences and effective route selection.
 
-Package ids, scenario meta-packages, nuget.org, BOM (Q3, owner-gated). `UseInMemory`. Authoring
-features (#4150, #4151). Host-auth (#4152 / #4153). Migrations switch (E-8). Studio in-process
-(E-6). Changing Workbench or Foundation.Host.
+## Persistence, migration and startup
 
-## Public types #4148 must create
+`UseSqlite`, `UsePostgreSql`, `UseSqlServer` and `UseMySql` select the first-party provider for a named resource via
+existing persistence configuration. Reuse the default kernel and its installed provider configuration. Prefer one host
+connection/resource for the ordinary single-database preset where the qualified provider supports it; respect the
+existing supported advanced resource splits. #6462 supplies the current PostgreSQL single-connection behavior.
+The host owns selection and connection settings. Elsa owns its schemas and migrations. The four-provider acceptance
+is coordinated through #6252/#6253 and the tenancy program; earlier classic embedded evidence is not GA kernel qualification.
 
-ADR 0080 D3: host-author entry points and options only. Activation, tooling defaults, the fallback
-scheme, and the in-memory blueprint are `internal sealed`. Place the types in an existing hosting
-project that can reference `CShells.AspNetCore` and the embedded-runtime features, or a new project
-if none fits. The package id is not decided here.
+- `ValidateOnly` is the default initialization mode: check the selected installed schema and required configuration;
+  a missing/incompatible store prevents readiness and reports the appropriate next action.
+- `ApplyMigrations` is explicit opt-in for convenient development initialization. Production migration is an explicit
+  host-controlled step, using existing provider/tooling migration facilities before activation.
+- Automatic activation on host start is convenient and configurable. When disabled, the host explicitly starts Elsa
+  using the lifecycle contract; readiness follows successful validation and activation. Host stop owns orderly termination.
+  E-8 owns migration policy, explicit startup and readiness integration; #4149 owns understandable failure messages.
 
-| Type | Members #4148 adds |
+## Public entry points and options
+
+Names here are proposed API/design targets for reviewed implementation; preserve one builder and one persistence model.
+Only host-author entry points and options are public; configuration, activation and tooling implementation types stay internal
+(ADR 0080 D3). Package identifiers and concrete bridge/UI APIs retain the owning slice's reviewed public API decision.
+
+| Type | Members #4148 establishes |
 |---|---|
-| `ElsaServiceCollectionExtensions` | `AddElsa(this IServiceCollection, Action<ElsaBuilder>? configure = null)` |
-| `ElsaBuilder` | `IServiceCollection Services { get; }`, `IConfiguration Configuration { get; }` |
-| `ElsaEmbeddedOptions` | `Path` (default `elsa`), `ShellName` (default `default`), `TenantId` (default `default`), `PersistenceResource` (default `primary`), `ConnectionName` (default `Elsa`), `LocksFolderPath` (default `locks`) |
+| `ElsaServiceCollectionExtensions` | `AddElsa(this IServiceCollection, Action<ElsaBuilder> configure)` |
+| `ElsaBuilder` | `IServiceCollection Services { get; }`, `IConfiguration Configuration { get; }`; internal constructor |
 | `ElsaEmbeddedBuilderExtensions` | `UseEmbedded(this ElsaBuilder, Action<ElsaEmbeddedOptions>? configure = null)` |
-| `ElsaPersistenceBuilderExtensions` | `UseSqlite(this ElsaBuilder, string connectionString)`, `UsePostgreSql(...)`, `UseSqlServer(...)` |
-| `ElsaEndpointRouteBuilderExtensions` | `MapElsa(this IEndpointRouteBuilder)` |
+| `ElsaEmbeddedOptions` | `Path` (`elsa`), `TenantId` (`default`), `PersistenceResource` (`primary`), `ConnectionName` (`Elsa`), `SchemaMode` (`ValidateOnly`), `StartOnHostStart` (`true`); advanced shell name via existing composition configuration |
+| `ElsaSchemaMode` | `ValidateOnly`, `ApplyMigrations` |
+| `ElsaSqliteBuilderExtensions`, `ElsaPostgreSqlBuilderExtensions`, `ElsaSqlServerBuilderExtensions`, `ElsaMySqlBuilderExtensions` | `UseSqlite`, `UsePostgreSql`, `UseSqlServer`, `UseMySql` respectively, each accepting `ElsaBuilder` and the provider's connection string; contributed by its provider package |
+| `ElsaEndpointRouteBuilderExtensions` | `MapElsaApi(this IEndpointRouteBuilder)`; maps selected backend API, without host middleware changes |
 
-Do **not** create in #4148: `ShareHostService`, `UseHostAuthentication`, `UsePersistenceMode`,
-`AddActivitiesFrom`, `AddWorkflowsFrom`, `UseInMemory`, a public tooling-defaults type, a public
-activation hosted service, a preset enum.
+Config keys (defaults are in the table above) are `Elsa:Embedded:Path`, `Elsa:Embedded:TenantId`,
+`Elsa:Embedded:PersistenceResource`, `Elsa:Embedded:ConnectionName`, `Elsa:Embedded:SchemaMode`,
+`Elsa:Embedded:StartOnHostStart`, and the existing
+`ConnectionStrings:{name}`, `Elsa:Persistence:DefaultResource` and `Elsa:Persistence:Resources:{name}` provider and
+connection-name settings. The preset uses those resources rather than inventing a second connection model. The builder
+and file configuration share one effective selection. E-8 adds the reviewed explicit activation/readiness contract;
+#4152/#4153 own the host-auth extension; E-6 owns the optional UI registration/mapping extensions. Those slices must
+work with the same builder, and their final public shapes are reviewed before implementation.
 
-## Config keys #4148 must create
+## Scenario packages, delivery and qualification
 
-New documented host keys. The preset copies them into the in-memory shell; the host never writes
-`shells.json` for this path.
+Compose a workflow backend scenario package (Design, Publishing and Runtime plus the required shared contracts); provider
+packages contribute the selected relational persistence implementation. Optional operations and authoring UI scenario
+packages carry their required client/server dependencies and enable only their chosen surfaces. Keep exact package
+names and versions provisional for release review. Reuse #1959/#5800 composition and #2085's release manifest; do not
+create a second Essentials product distribution. The packages must be usable without a Packboat or separate Studio host.
 
-| Key | Default | Role |
-|---|---|---|
-| `Elsa:Embedded:Path` | `elsa` | WebRouting prefix (`/elsa`) |
-| `Elsa:Embedded:ShellName` | `default` | Shell to activate |
-| `Elsa:Embedded:TenantId` | `default` | Single fixed persistence scope (ADR 0097 (g)) |
-| `Elsa:Embedded:PersistenceResource` | `primary` | Named EF resource |
-| `Elsa:Embedded:ConnectionName` | `Elsa` | `ConnectionStrings` key (`UseSqlite` may set the value in memory) |
-| `Elsa:Embedded:LocksFolderPath` | `locks` | `FileSystemDistributedLocking` path |
-| `Elsa:Workflows:Runtime:RecoveryContinuationSigningKey` | (required) | Copied onto `WorkflowsRuntimeEntityFrameworkCore` |
-| `Elsa:Workflows:Runtime:HierarchyCursorSigningKey` | (required) | Copied onto `WorkflowsRuntimeEntityFrameworkCore` |
-
-Existing keys the preset also honors if already set: `ConnectionStrings:{name}`,
-`Elsa:Persistence:DefaultResource`, `Elsa:Persistence:Resources:{name}:Provider`,
-`Elsa:Persistence:Resources:{name}:ConnectionName`. `UseSqlite` / `UsePostgreSql` / `UseSqlServer`
-write Provider and the connection string; they do not invent a second persistence model. Do not
-document `CShells:Shells:...` as required for this path.
+Use existing #4148–#4153 and #2570/#2587/#2590 for backend, code-first workflow and authentication; E-6/E-7/E-8
+and #4154/#4155 cover mounted UI, host services, lifecycle and the reference application. The
+[integrated dependency and acceptance handoff](https://github.com/elsa-workflows/elsa-foundation/issues/4131#issuecomment-7424819207)
+records the implementation sequence. Acceptance uses the exact GA artifacts: a fresh ASP.NET Core app registers Elsa,
+initializes under host control, authors, publishes, runs and resumes after restart; host authentication, selected surfaces,
+custom host services and readiness work in the composed host. Qualify the supported configurations on all four relational
+providers, verify optional separately hosted Studio and both selectable mounted experiences, and retain evidence of
+Workbench and Foundation.Host behavior. No full in-process Studio, multi-tenant embedding, database-per-tenant or
+third-party provider API is required for GA. No implementation or package release is claimed by accepting this note.
