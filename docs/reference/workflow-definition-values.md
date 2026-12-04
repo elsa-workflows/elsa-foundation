@@ -32,7 +32,8 @@ default or publication refuses it (`VF-ACT-003`).
 | `defaultOnNull` | Null into a .NET activity input declared `int` faults with `VF-ACT-004`. | The same null reads `0` and records informational `VF-NULL-001`. |
 | `undefinedAsNull` | Consumed undefined or a whole-variable undefined assignment faults with `VF-UNDEF-001`. An object property is dropped with `VF-UNDEF-002`. | Consumed undefined and undefined properties become explicit null. The target's null contract still applies. |
 
-Default-on-null applies at the inputs of .NET activities declared non-nullable. A variable or output keeps a null
+Default-on-null applies at the inputs of .NET activities declared non-nullable, and where a .NET activity reads a
+variable itself as a non-nullable value type. A variable or output keeps a null
 written by Set/SetOutput, a step-variable write or an output capture, under either setting.
 A CLR non-nullable String has no supported non-null type default and still refuses null with either setting.
 An unassigned variable reads null whatever its type; declare a default of `0` or `false` where a script or a .NET

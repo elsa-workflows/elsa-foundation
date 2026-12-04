@@ -507,13 +507,12 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
 
     /// <summary>
     /// Elsa 3 reads a declared output that no Set Output wrote as null; Elsa 4 leaves it absent, so a caller reading it would
-    /// fault. The converted body therefore starts with one visible Set Output of null per declared output that accepts
-    /// null, and the body's own Set Output, which runs later, replaces it. The body becomes a Sequence of those Set Outputs
+    /// fault. The converted body therefore starts with one visible Set Output of null per declared output
+    /// (every output accepts null whatever its type), and the body's own Set Output, which runs later, replaces it. The body becomes a Sequence of those Set Outputs
     /// and the converted root, and the boundary's Done maps from the Sequence's Done. Only a structure root that completes
     /// with Done or Break (Flowchart, Sequence, Parallel, ForEach, For, While, Do) is wrapped, so the Sequence's Done is the
     /// root's and a Break passes through. Any other root keeps its own outcomes: If and Switch select theirs, and a
     /// leaf or replacement root is not wrapped either, since a leaf either is a Set Output or writes none and a replacement's body owns its outputs.
-    /// An output whose type has no null (a Boolean, say) stays absent when no Set Output writes it.
     /// </summary>
     private async ValueTask<Elsa3ConvertedDefinition> WithInitialOutputsAsync(
         ReusableActivityImportItem item,

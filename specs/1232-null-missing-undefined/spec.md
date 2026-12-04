@@ -370,7 +370,9 @@ input left unbound, and one workflow input supplied as `null`. After resume the 
   admission `runtime.input.null-not-allowed`). Requiredness is checked before any default applies (FR-008).
 - **FR-014**: The policy MUST never replace a `null` for a nullable target. Every variable and workflow output is
   one (FR-001a), so a `null` written by a `Set` / `SetOutput` value, a step write or an output capture is kept under
-  either policy and records no `VF-NULL-001`; the policy acts on a non-nullable .NET activity input.
+  either policy and records no `VF-NULL-001`; the policy acts on a non-nullable .NET activity input. A .NET activity
+  that reads a variable itself as a non-nullable value type (`Get<int>`) is the same target: a `null` there fails
+  with `VF-ACT-004`, or reads the type default with `VF-NULL-001` under the policy. A script reads the `null`.
 
 **`undefined` at the JavaScript boundary (D-11)**
 - **FR-015**: By default, a binding result of `undefined` MUST stay an error with the ADR 0083 guidance, for both
