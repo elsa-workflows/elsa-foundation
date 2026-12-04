@@ -802,39 +802,43 @@ function InformationSection({ definition, definitionId, onMetaChange }: {
   );
 }
 
-export function WorkflowPropertiesView({ details, draft, context, onStateChange, onDefinitionMetaChange }: {
+export function WorkflowPropertiesView({ details, draft, context, organization, readOnly, onStateChange, onDefinitionMetaChange }: {
   details: WorkflowDefinitionDetails | null;
   draft: WorkflowDraft;
   context: StudioEndpointContext;
+  organization?: ReactNode;
+  readOnly?: boolean;
   onStateChange(producer: StateProducer): void;
   onDefinitionMetaChange?(patch: { name?: string; description?: string }): void;
 }) {
   return (
     <div className="wf-properties-view">
-      <InformationSection
-        definition={details?.definition}
-        definitionId={draft.definitionId}
-        onMetaChange={onDefinitionMetaChange}
-      />
+      {organization}
+      <fieldset className="wf-snapshot-properties" disabled={readOnly}>
+        <InformationSection
+          definition={details?.definition}
+          definitionId={draft.definitionId}
+          onMetaChange={onDefinitionMetaChange}
+        />
 
-      <IncidentStrategySection
-        strategyOptions={draft.state.strategyOptions}
-        context={context}
-        onChange={incidentStrategy => onStateChange(state => ({
-          ...state,
-          strategyOptions: updateIncidentStrategyReference(state.strategyOptions, incidentStrategy)
-        }))}
-      />
+        <IncidentStrategySection
+          strategyOptions={draft.state.strategyOptions}
+          context={context}
+          onChange={incidentStrategy => onStateChange(state => ({
+            ...state,
+            strategyOptions: updateIncidentStrategyReference(state.strategyOptions, incidentStrategy)
+          }))}
+        />
 
-      <PersistenceModeSection
-        context={context}
-        strategyOptions={draft.state.strategyOptions}
-        onChange={persistenceMode => onStateChange(state => ({
-          ...state,
-          strategyOptions: updatePersistenceMode(state.strategyOptions, persistenceMode)
-        }))}
-      />
-
+        <PersistenceModeSection
+          context={context}
+          strategyOptions={draft.state.strategyOptions}
+          onChange={persistenceMode => onStateChange(state => ({
+            ...state,
+            strategyOptions: updatePersistenceMode(state.strategyOptions, persistenceMode)
+          }))}
+        />
+      </fieldset>
     </div>
   );
 }

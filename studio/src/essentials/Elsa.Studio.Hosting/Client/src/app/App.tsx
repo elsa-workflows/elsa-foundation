@@ -691,12 +691,15 @@ function useShellHeaderBottom(headerRef: React.RefObject<HTMLElement | null>) {
 
 /** Keep bottom-anchored overlays above the dock, including floating layouts and dock resizing. */
 function useShellBottomInset(panelRef: React.RefObject<HTMLElement | null>) {
+  const [panelHeight, setPanelHeight] = useState<number>();
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
     const root = document.documentElement;
     const publish = () => {
-      root.style.setProperty("--studio-shell-bottom-inset", `${Math.max(0, Math.round(window.innerHeight - panel.getBoundingClientRect().top))}px`);
+      const bounds = panel.getBoundingClientRect();
+      root.style.setProperty("--studio-shell-bottom-inset", `${Math.max(0, Math.round(window.innerHeight - bounds.top))}px`);
+      if (bounds.height > 0) setPanelHeight(Math.round(bounds.height));
     };
     publish();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
@@ -709,6 +712,7 @@ function useShellBottomInset(panelRef: React.RefObject<HTMLElement | null>) {
       root.style.removeProperty("--studio-shell-bottom-inset");
     };
   }, [panelRef]);
+  return panelHeight;
 }
 
 export function ShellFrame({
@@ -1027,7 +1031,7 @@ function registerBuiltInContributions(api: ElsaStudioModuleApi) {
 
 function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
   const panelRef = useRef<HTMLElement>(null);
-  useShellBottomInset(panelRef);
+  const panelHeight = useShellBottomInset(panelRef);
   const initialMaximized = getInitialBoolean(bottomPanelMaximizedStorageKey, false);
   const [height, setHeight] = useState(getInitialBottomPanelHeight);
   const [activePanelId, setActivePanelId] = useState(getInitialActiveBottomPanelId);
@@ -1046,7 +1050,7 @@ function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
   }, [activePanelId, panels]);
 
   useEffect(() => {
-    if (height === defaultBottomPanelHeight) window.localStorage.removeItem(bottomPanelHeightStorageKey);
+    if (height === null) window.localStorage.removeItem(bottomPanelHeightStorageKey);
     else window.localStorage.setItem(bottomPanelHeightStorageKey, String(height));
   }, [height]);
 
@@ -1070,7 +1074,7 @@ function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
     const onAppearanceReset = () => {
       setCollapsed(true);
       setMaximized(false);
-      setHeight(defaultBottomPanelHeight);
+      setHeight(null);
       setActivePanelId("");
     };
     window.addEventListener(appearanceResetEventName, onAppearanceReset);
@@ -1102,7 +1106,7 @@ function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
       return;
     }
 
-    const handleResize = () => setHeight(current => clampBottomPanelHeight(current));
+    const handleResize = () => setHeight(current => current === null ? null : clampBottomPanelHeight(current));
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, [maximized]);
@@ -1113,7 +1117,7 @@ function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
     setMaximized(false);
 
     const startY = event.clientY;
-    const startHeight = height;
+    const startHeight = panelHeight ?? height ?? defaultBottomPanelHeight;
 
     document.body.classList.add("bottom-panel-resizing");
 
@@ -1134,13 +1138,14 @@ function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
   }
 
   function handleResizeKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const currentHeight = panelHeight ?? height ?? defaultBottomPanelHeight;
     if (event.key === "ArrowUp") {
       event.preventDefault();
       setCollapsed(false);
-      setHeight(current => clampBottomPanelHeight(current + 16));
+      setHeight(current => clampBottomPanelHeight((current ?? currentHeight) + 16));
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
-      setHeight(current => clampBottomPanelHeight(current - 16));
+      setHeight(current => clampBottomPanelHeight((current ?? currentHeight) - 16));
     } else if (event.key === "Home") {
       event.preventDefault();
       setHeight(minBottomPanelHeight);
@@ -1174,7 +1179,7 @@ function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
     <section
       ref={panelRef}
       className={`bottom-panel ${collapsed ? "collapsed" : ""} ${maximized ? "maximized" : ""}`}
-      style={{ "--bottom-panel-height": `${height}px` } as React.CSSProperties}
+      style={height === null ? undefined : { "--bottom-panel-height": `${height}px` } as React.CSSProperties}
       aria-label="Bottom panel"
     >
       {!collapsed && !maximized ? (
@@ -1185,7 +1190,7 @@ function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
           aria-orientation="horizontal"
           aria-valuemin={minBottomPanelHeight}
           aria-valuemax={getMaxBottomPanelHeight()}
-          aria-valuenow={height}
+          aria-valuenow={panelHeight ?? height ?? defaultBottomPanelHeight}
           tabIndex={0}
           onPointerDown={startResize}
           onKeyDown={handleResizeKeyDown}
@@ -1806,11 +1811,9 @@ function clampBottomPanelHeight(value: unknown) {
 }
 
 function getInitialBottomPanelHeight() {
-  if (typeof window === "undefined") {
-    return defaultBottomPanelHeight;
-  }
-
-  return clampBottomPanelHeight(window.localStorage.getItem(bottomPanelHeightStorageKey) ?? defaultBottomPanelHeight);
+  if (typeof window === "undefined") return null;
+  const savedHeight = window.localStorage.getItem(bottomPanelHeightStorageKey);
+  return savedHeight === null ? null : clampBottomPanelHeight(savedHeight);
 }
 
 function getInitialActiveBottomPanelId() {
