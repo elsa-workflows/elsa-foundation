@@ -179,8 +179,9 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   await capture(page, info, "expression-transformed");
   const authored = await s.stored(created); await s.codeApply(created); await expect.poll(() => s.stored(created)).toEqual(authored);
   await capture(page, info, "expression-reopened");
-  await s.publishRun(created, "CUST-1042-tail-escaped-id", { suffix: "tail" }, true, "expression");
+  const result = await s.publishRun(created, "CUST-1042-tail-escaped-id", { suffix: "tail" }, true, "expression");
   await capture(page, info, "expression-completed");
+  await s.captureCommittedRun(created, result, capture, "expression-run");
   const viewport = page.viewportSize()!; await page.setViewportSize({ width: 320, height: 900 }); await s.open(created);
   await openChooser(); await capture(page, info, "expression-320"); await page.keyboard.press("Escape"); await expect(button()).toBeFocused();
   expect(await s.stored(created)).toEqual(authored); await page.setViewportSize(viewport);
