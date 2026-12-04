@@ -110,6 +110,19 @@ Runtime recovery signing key and the two identity secrets. It puts the Actor and
 and Data Protection key ring on a named volume and enables demo migrations on startup. See [Environment variables](#environment-variables).
 
 
+### A fatal startup error ends the container
+
+The Workbench and Foundation host images run the host under [tini](https://github.com/krallin/tini) as PID 1 (`ENTRYPOINT ["tini", "--", "dotnet", ...]`). Without an init process, `dotnet` as PID 1 did not exit after a fatal startup exception: #2084 saw it run on for over 10 minutes, using CPU, while an orchestrator reported the container as running. Under tini it exited with code 134 in about 2 seconds. That is why a refusal to start, such as a host-version refusal, ends the container and a restart policy or orchestrator sees a crash loop.
+
+To check a built image, make the startup fail on purpose and read the exit code. It needs no `--init` flag and should be non-zero within seconds:
+
+```bash
+docker run --rm -e ASPNETCORE_URLS=http://+:notaport elsa-workbench:local; echo "exit code: $?"
+# -> the startup exception, then: exit code: 134
+```
+
+The Foundation host image has the same entry point, so the same check applies to it.
+
 ### Building with release package versions
 
 That is a source build, as `docker compose up --build` is: the image records its Elsa packages at their
@@ -137,6 +150,7 @@ docker build -f server/apps/Elsa.Workbench.Host/Dockerfile -t elsa-workbench:loc
 |---|---|
 | Build / run base | `mcr.microsoft.com/dotnet/sdk:10.0` / `mcr.microsoft.com/dotnet/aspnet:10.0` |
 | User | the base image's non-root `$APP_UID` |
+| Init | `tini` as PID 1 (see [A fatal startup error ends the container](#a-fatal-startup-error-ends-the-container)) |
 | Port | `8080` (`ASPNETCORE_URLS=http://+:8080`) |
 | Health check | HTTP `HEALTHCHECK` against `/` (curl is installed for this only) |
 | Writable folders | `/app/packages`, `/app/.nuplane`, `/app/.elsa` (and `/app/data`, see Mounts) |
