@@ -87,6 +87,13 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             SetValueTypes = (plan?.Nodes.Values ?? Enumerable.Empty<Elsa3NodePlan>())
                 .Where(node => node.Intrinsic is { Kind: Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Set, ValueType: not null })
                 .ToDictionary(node => node.Node, node => node.Intrinsic!.ValueType!, (IEqualityComparer<Elsa3Activity>)ReferenceEqualityComparer.Instance),
+            // A workflow variable by its name; a container's variable by its id, which is all the Set still carries.
+            SetVariableNames = (plan?.Nodes.Values ?? Enumerable.Empty<Elsa3NodePlan>())
+                .Where(node => node.Intrinsic is { Kind: Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Set, Variable: not null })
+                .ToDictionary(
+                    node => node.Node,
+                    node => variablesById.TryGetValue(node.Intrinsic!.Variable!.ReferenceKey, out var declared) ? declared[0].Name : node.Intrinsic!.Variable!.ReferenceKey,
+                    (IEqualityComparer<Elsa3Activity>)ReferenceEqualityComparer.Instance),
             AncestorScopeNames = ancestorScopeNames ?? (_ => []),
             PassRead = plan is null ? (_, name) => Elsa3PassRead.None(name) : (node, name) => Elsa3LoopPassVariables.Resolve(plan, node, name),
             PassReachable = plan is null ? _ => [] : node => Elsa3LoopPassVariables.Reachable(plan, node),
@@ -783,6 +790,13 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             // The current value, not the one collected before lowering began: a script's setOutcome conversion may
             // already have declared its outcomes on this node's possible outcomes (DeclareScriptOutcomes).
             property.Activity.AdditionalProperties[property.PropertyName] = StripMemoryReference(property.Activity.AdditionalProperties[property.PropertyName]);
+            return;
+        }
+
+        if (TypedSetTarget(property, accessors) is { } setTarget && !IsLiquidIntoString(property, setTarget))
+        {
+            var (message, guidance) = TypedSetFromExpression(property, setTarget, accessors.SetVariableNames.GetValueOrDefault(property.Activity) ?? "?");
+            diagnostics.Add(CreateDiagnostic(input, property, Elsa3ImportDiagnosticCodes.SetVariableTypedFromExpression, message, guidance, property.JsonPath));
             return;
         }
 
@@ -2028,18 +2042,13 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// its own type when Elsa 3 declared <c>Uri</c> or <c>String</c> (#6419): the script returns the address as text, and
     /// Elsa 4 turns that text into the URI at run time, as Elsa 3 did. Any other typed member
     /// keeps the declared Elsa 3 type, so publication still refuses a real mismatch.
-    /// A Set Variable value is the exception among the untyped members: Elsa 3 declares it <c>Object</c> whatever the
-    /// variable's type, and converted the value to the variable's type when it wrote it (<c>Variable.Set</c> parses the
-    /// value). Elsa 4 pins the Set to the variable's type and requires the expression to declare that type, so an
-    /// untyped Elsa 3 declaration takes the variable's type; Elsa 4 then converts the script's value at run time, as
-    /// it does for any typed member. A declaration of another type is kept, and publication refuses it.
+    /// A Liquid template that a Set Variable writes into a String variable declares String: a template always gives
+    /// text, so there is nothing to convert (any other expression into a typed variable is refused before this,
+    /// <see cref="TypedSetFromExpression"/>).
     /// </summary>
     private static TypeReference ExpressionResultType(ActivityProperty property, AccessorScope accessors)
     {
-        if (property.PropertyName.Equals(Elsa3.Mapping.Resolution.Elsa3IntrinsicContracts.ValueKey, StringComparison.OrdinalIgnoreCase) &&
-            accessors.SetValueTypes.TryGetValue(property.Activity, out var variableType) &&
-            !IsUntyped(variableType, SimpleName(variableType.Alias)) &&
-            ReadType(property.Value) is var declared && IsUntyped(declared, SimpleName(declared.Alias)))
+        if (TypedSetTarget(property, accessors) is { } variableType && IsLiquidIntoString(property, variableType))
             return variableType;
         if (property.InputContract?.Type is not { } member)
             return ReadType(property.Value);
@@ -2052,6 +2061,40 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         return member.CollectionKind != CollectionKind.Single && TypesMatch(ReadNormalizedType(property.Value), member)
             ? member
             : ReadType(property.Value);
+    }
+
+    /// <summary>The type of the variable a Set Variable value is written to, when that variable is typed.</summary>
+    private static TypeReference? TypedSetTarget(ActivityProperty property, AccessorScope accessors) =>
+        property.PropertyName.Equals(Elsa3.Mapping.Resolution.Elsa3IntrinsicContracts.ValueKey, StringComparison.OrdinalIgnoreCase) &&
+        accessors.SetValueTypes.TryGetValue(property.Activity, out var variableType) &&
+        !IsUntyped(variableType, SimpleName(variableType.Alias))
+            ? variableType
+            : null;
+
+    private static bool IsLiquidIntoString(ActivityProperty property, TypeReference variableType) =>
+        property.Expression is { } expression && expression.Type.Equals("Liquid", StringComparison.OrdinalIgnoreCase) &&
+        variableType is { CollectionKind: CollectionKind.Single } && SimpleName(variableType.Alias) == "String";
+
+    /// <summary>
+    /// A Set Variable that writes a typed variable from an expression. Elsa 3 declares the value <c>Object</c> whatever
+    /// the variable's type and converted what the expression gave to the variable's type when it stored it
+    /// (<c>Variable.Set</c> parses the value). Elsa 4 does not convert on a write: the Set is pinned to the variable's
+    /// type and its expression has to declare that type, which an Elsa 3 expression does not. Converting would mean
+    /// choosing how the value is converted, so it is refused here, at the activity, with the change to make in Elsa 3.
+    /// </summary>
+    private static (string Message, string Guidance) TypedSetFromExpression(ActivityProperty property, TypeReference variableType, string name)
+    {
+        var type = variableType.CollectionKind == CollectionKind.Single ? variableType.Alias : $"{variableType.Alias} ({variableType.CollectionKind})";
+        var language = property.Expression!.Type;
+        return (
+            $"Set Variable writes variable '{name}' of type {type} from a {language} expression. Elsa 3 converted whatever the expression gave to {type} when it stored it. " +
+            $"Elsa 4 does not convert on a write: a {type} variable is set only from an expression that declares {type}, and an Elsa 3 expression declares no type.",
+            $"In Elsa 3, change the type of variable '{name}' from {type} to Object and run the migration again; the Set Variable activity and its expression stay as they are. " +
+            "Before: variable 'AcmeTotal' of type String, set from 'return acmeOrder.total;' (Elsa 3 stored the number 12.5 as the text '12.5'). " +
+            "After: variable 'AcmeTotal' of type Object, set from the same script (the variable holds the number 12.5). " +
+            $"Check two things, because the variable now holds exactly what the expression gives, in Elsa 3 as well. First, what the expression gives: when that already is a {type} value, nothing changes. " +
+            $"When it is something else and a reader needs the {type} form, make the expression produce it, for example 'return String(acmeOrder.total);', 'return Number(acmeText);' or 'return JSON.stringify(acmeOrder);'. " +
+            $"Second, every reader of '{name}' (scripts, activity inputs, workflow outputs): each must work with the value as the expression gives it.");
     }
 
     private static TypeReference ReadType(JsonElement value)
@@ -2445,6 +2488,10 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// <summary>What decides which Elsa 3 generated accessors exist: the run mode and the named activities.</summary>
     private sealed record AccessorScope(bool IsReusable, IReadOnlyList<string> ActivityNames)
     {
+        /// <summary>The name of the variable each Set Variable activity writes.</summary>
+        public IReadOnlyDictionary<Elsa3Activity, string> SetVariableNames { get; init; } =
+            new Dictionary<Elsa3Activity, string>(ReferenceEqualityComparer.Instance);
+
         /// <summary>The type of the variable each Set Variable activity writes.</summary>
         public IReadOnlyDictionary<Elsa3Activity, TypeReference> SetValueTypes { get; init; } =
             new Dictionary<Elsa3Activity, TypeReference>(ReferenceEqualityComparer.Instance);

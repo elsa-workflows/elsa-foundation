@@ -137,6 +137,8 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ImportDiagnosticCodes.ReplacedFunctionReference] = Patch,
         // The input changes a value it read: the change moves into a Run JavaScript step, or onto a local copy (#5894).
         [Elsa3ImportDiagnosticCodes.InputChangesVariable] = Patch,
+        // Elsa 3 converted the value on the write; the author makes the variable Object and checks its readers.
+        [Elsa3ImportDiagnosticCodes.SetVariableTypedFromExpression] = Patch,
         // A call or value read a registered prefixed host function may take over (FR-016a).
         [Elsa3ImportDiagnosticCodes.HostFunctionMissing] = new(BuildComponent, JavaScriptFunction),
 

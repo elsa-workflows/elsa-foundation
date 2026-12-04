@@ -4928,6 +4928,14 @@ public static class Elsa3ImportDiagnosticCodes
     public const string InputChangesVariable = "ELS3-INPUT-CHANGES-VARIABLE";
 
     /// <summary>
+    /// A Set Variable activity writes a typed variable from an expression. Elsa 3 converted what the expression gave to
+    /// the variable's type when it stored it; Elsa 4 does not convert on a write, and choosing a conversion for the
+    /// author is not the converter's to do. Refused, with guidance to make the variable Object in Elsa 3 and to check
+    /// what the expression gives and who reads the variable. A Liquid template into a String variable converts.
+    /// </summary>
+    public const string SetVariableTypedFromExpression = "ELS3-SET-VARIABLE-TYPED-FROM-EXPRESSION";
+
+    /// <summary>
     /// A script calls, or uses as a value, a global no Elsa 4 built-in and no registered host function provides, and that a
     /// host function could provide (an undeclared Elsa 3 custom global, or a refused Elsa 3 built-in a host function may
     /// take over; spec 1237 FR-016a): refused until the host registers a host function of that member name. Metadata:
