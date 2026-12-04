@@ -8,14 +8,14 @@ async function expectVisibleRecovery(page, expect) {
 export async function prepareInvalidDraft({ page, expect, capture, setMode }) {
   await page.getByLabel("Display name", { exact: true }).fill("");
   await page.setViewportSize({ width: 360, height: 844 }); await setMode("dark");
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByLabel("Display name", { exact: true })).toBeFocused();
   expect(await page.getByLabel("Display name", { exact: true }).evaluate(input => input.validity.valueMissing)).toBe(true);
   await capture(page, "missing-name-narrow-dark", { action: "submit-missing-name" });
   await setMode("light"); await page.setViewportSize({ width: 1440, height: 1100 });
   await page.getByLabel("Display name", { exact: true }).fill("Studio company");
   await page.getByLabel("Connection key", { exact: true }).fill("invalid key");
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".external-auth-shell:visible").getByRole("alert")).toContainText("lowercase");
   await capture(page, "invalid-key", { action: "submit-invalid-key" });
   await page.getByLabel("Connection key", { exact: true }).fill("studio-company");
@@ -30,7 +30,7 @@ export async function recoverFailedTest({ page, expect, capture, metadata, confi
   await expect(page.getByText("Configuration test passed", { exact: true })).toHaveCount(0);
   await capture(page, "configuration-test-failed", { action: "test-owned-missing-discovery" });
   await page.getByLabel("Issuer URL", { exact: true }).fill(metadata.CompanyIssuer);
-  await page.getByRole("button", { name: "Save changes", exact: true }).click(); await confirm(page, "Save changes");
+  await page.getByRole("button", { name: "Save", exact: true }).click(); await confirm(page, "Save");
   // Reopen by keyboard before the ordinary successful test/preview to retain those original assertions.
   await page.locator(".external-auth-row").filter({ has: page.getByText("Company", { exact: true }) }).click();
   const row = page.locator(".external-auth-row").filter({ has: page.getByText("Studio company", { exact: true }) });
@@ -59,8 +59,8 @@ export async function exercisePreviewDenial({ page, admin, backend, expect, capt
 export async function exerciseConnectionConflict({ page, admin, backend, componentUrl, expect, capture, confirm, setMode }) {
   await page.getByLabel("Display name", { exact: true }).fill("Studio company edited");
   // Assess against the current revision first; the other window commits while this confirmation stays open.
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Save changes", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Save", exact: true })).toBeVisible();
   const catalogUrl = backend + "/_elsa/identity/external-connections";
   const before = await (await admin.request.get(catalogUrl)).json();
   const second = await admin.newPage();
@@ -68,9 +68,9 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
     await second.goto(componentUrl("connections"));
     await second.locator(".external-auth-row").filter({ has: second.getByText("Studio company", { exact: true }) }).click();
     await second.getByLabel("Display order", { exact: true }).fill("7");
-    await second.getByRole("button", { name: "Save changes", exact: true }).click();
+    await second.getByRole("button", { name: "Save", exact: true }).click();
     const savedResponse = second.waitForResponse(result => result.request().method() === "POST" && new URL(result.url()).pathname.endsWith("/_elsa/identity/external-connections/commands"));
-    await confirm(second, "Save changes");
+    await confirm(second, "Save");
     const saved = await savedResponse;
     expect(saved.status()).toBe(200); expect((await saved.json()).saved).toBe(true);
     await expect(second.locator(".external-auth-notice")).toContainText("Connection updated.");
@@ -80,7 +80,7 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
     expect(after.connections.find(item => item.document.key === "studio-company").document.displayOrder).toBe(7);
   } finally { await second.close(); }
   const response = page.waitForResponse(result => result.request().method() === "POST" && new URL(result.url()).pathname.endsWith("/_elsa/identity/external-connections/commands"));
-  await confirm(page, "Save changes");
+  await confirm(page, "Save");
   expect((await response).status()).toBe(409);
   await expect(page.locator(".external-auth-shell:visible").getByRole("alert")).toContainText("changed on the server");
   await expect(page.getByLabel("Display name", { exact: true })).toHaveValue("Studio company edited");
@@ -97,7 +97,7 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
   await refresh.click(); await confirm(page, "Discard unsaved changes?", "Discard changes");
   await page.locator(".external-auth-row").filter({ has: page.getByText("Studio company", { exact: true }) }).click();
   await page.getByLabel("Display name", { exact: true }).fill("Studio company edited");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click(); await confirm(page, "Save changes");
+  await page.getByRole("button", { name: "Save", exact: true }).click(); await confirm(page, "Save");
   await page.locator(".external-auth-row").filter({ has: page.getByText("Company", { exact: true }) }).click();
   const row = page.locator(".external-auth-row").filter({ has: page.getByText("Studio company edited", { exact: true }) });
   await expect(row).toBeEnabled(); await row.focus(); await page.keyboard.press("Enter");
@@ -124,10 +124,10 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
     await page.route(catalogRoute, failCatalogRead);
     try {
       await page.getByLabel("Display order", { exact: true }).fill("8");
-      await page.getByRole("button", { name: "Save changes", exact: true }).click(); await confirm(page, "Save changes");
+      await page.getByRole("button", { name: "Save", exact: true }).click(); await confirm(page, "Save");
       await expect(page.locator(".external-auth-notice")).toContainText("saved, but the current configuration could not be read");
       await expect(page.getByLabel("Display order", { exact: true })).toHaveValue("8");
-      await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
       await expect(page.getByRole("button", { name: "Test configuration", exact: true })).toBeDisabled();
       expect((await (await admin.request.get(catalogUrl)).json()).connections.find(item => item.document.key === "studio-company").document.displayOrder).toBe(8);
       await expectVisibleRecovery(page, expect);
@@ -147,10 +147,10 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
     await page.route(commandRoute, loseAcknowledgement);
     try {
       await page.getByLabel("Display order", { exact: true }).fill("9");
-      await page.getByRole("button", { name: "Save changes", exact: true }).click(); await confirm(page, "Save changes");
+      await page.getByRole("button", { name: "Save", exact: true }).click(); await confirm(page, "Save");
       await expect(page.locator(".external-auth-shell:visible").getByRole("alert")).toContainText("Refresh connections before another change");
       await expect(page.getByLabel("Display order", { exact: true })).toHaveValue("9");
-      await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
       expect((await (await admin.request.get(catalogUrl)).json()).connections.find(item => item.document.key === "studio-company").document.displayOrder).toBe(9);
       await expectVisibleRecovery(page, expect);
       await capture(page, `uncertain-committed-write-locked-${layout.name}`, { action: "owned-transport-lost-acknowledgement-after-real-commit" });
@@ -164,7 +164,7 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
       await other.goto(componentUrl("connections"));
       await other.locator(".external-auth-row").filter({ has: other.getByText("Studio company edited", { exact: true }) }).click();
       await other.getByLabel("Display order", { exact: true }).fill("10");
-      await other.getByRole("button", { name: "Save changes", exact: true }).click(); await confirm(other, "Save changes");
+      await other.getByRole("button", { name: "Save", exact: true }).click(); await confirm(other, "Save");
       await expect(other.locator(".external-auth-notice")).toContainText("Connection updated.");
     } finally { await other.close(); }
     await page.getByLabel("Display name", { exact: true }).fill("Preserved stale draft");
@@ -173,14 +173,14 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
     page.on("request", observeCommands);
     try {
       const assessed = page.waitForResponse(result => result.request().method() === "POST" && new URL(result.url()).pathname.endsWith("/_elsa/identity/external-connections/assess"));
-      await page.getByRole("button", { name: "Save changes", exact: true }).click();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
       expect((await assessed).status()).toBe(409);
       await expect(page.locator(".external-auth-shell:visible").getByRole("alert")).toContainText("changed on the server");
       // Refresh is disabled during the request: this proves the recovery state has settled.
       await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
       await expect(page.getByLabel("Display name", { exact: true })).toHaveValue("Preserved stale draft");
       await expect(page.getByLabel("Display name", { exact: true })).toBeDisabled();
-      await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
       await expect(page.getByRole("button", { name: "Test configuration", exact: true })).toBeDisabled();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       expect(unexpectedCommands).toBe(0);

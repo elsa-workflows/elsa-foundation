@@ -153,8 +153,8 @@ try {
   await page.getByLabel("Client secret reference", { exact: true }).fill(metadata.CompanySecret); await page.getByLabel("Secret scope (optional)", { exact: true }).fill("identity/external");
   await page.getByLabel("Unknown identities", { exact: true }).selectOption("jit"); await page.getByLabel("Reader", { exact: true }).check();
   if (settings.uiRecovery) await recovery.prepareInvalidDraft({ page, expect, capture, setMode: connectionMode });
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
-  await confirmStudio(page, "Save draft");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await confirmStudio(page, "Save");
   await expect(page.getByRole("heading", { name: "Studio company", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Enable sign-in", exact: true })).toBeDisabled();
   if (settings.uiRecovery) await recovery.recoverFailedTest({ page, expect, capture, metadata, confirm: confirmStudio });
@@ -408,7 +408,7 @@ try {
     if (settings.uiRecovery) await recovery.exerciseConnectionConflict({ page, admin, backend, componentUrl, expect, capture, confirm: confirmStudio, setMode: connectionMode });
     else {
       await page.getByLabel("Display name", { exact: true }).fill("Studio company edited");
-      await page.getByRole("button", { name: "Save changes", exact: true }).click(); await confirmStudio(page, "Save changes");
+      await page.getByRole("button", { name: "Save", exact: true }).click(); await confirmStudio(page, "Save");
     }
     await expect(page.getByRole("heading", { name: "Studio company edited", exact: true })).toBeVisible();
     for (const [label, title] of [["Disable sign-in", "Disable sign-in"], ["Archive", "Archive connection"], ["Restore", "Restore connection"], ["Remove", "Remove Studio connection"]]) {
@@ -421,7 +421,7 @@ try {
     await page.locator(".external-auth-list .external-auth-row").filter({ has: page.getByText("Company", { exact: true }) }).click();
     await page.getByRole("button", { name: "Prepare full override", exact: true }).click();
     await page.getByLabel("Unknown identities", { exact: true }).selectOption("jit"); await page.getByLabel("Reader", { exact: true }).check();
-    await page.getByRole("button", { name: "Save draft", exact: true }).click(); await confirmStudio(page, "Save draft");
+    await page.getByRole("button", { name: "Save", exact: true }).click(); await confirmStudio(page, "Save");
     await expect(page.getByRole("button", { name: "Test configuration", exact: true })).toBeEnabled();
     const beforePromotion = await (await admin.request.get(backend + "/_elsa/identity/external-connections")).json();
     expect(beforePromotion.connections.find(item => item.source === 0 && item.document.key === "company").effective).toBe(true);
