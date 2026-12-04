@@ -32,16 +32,34 @@ internal sealed class GraphPublishDiagnosticRecorder
     public static string GuidanceFor(string code) => code switch
     {
         "activity.graph.body-capture-type-incompatible" =>
-            "In Elsa 3, at the step this finding names, change the type of the variable that receives this output to the output's type, or to Object, and run the migration again.",
+            "Elsa 3 converted a captured output to the variable's type when it stored it. A reusable workflow in Elsa 4 stores an output only in a variable of the output's own type or of type Object; it does not convert on a capture. " +
+            "In Elsa 3, at the step this finding names, change the type of the variable that captures the output to the output's type (the message gives both types) or to Object, and run the migration again. " +
+            "Before: variable 'AcmeResult' of type String captures the result of a Run JavaScript step (type Object). After: variable 'AcmeResult' of type Object captures it. " +
+            "Check every reader of that variable: it now gets the value as the step gave it, not converted (a number stays a number), in Elsa 3 as well. Where a reader needs the old form, convert there, for example 'String(getAcmeResult())'.",
         "activity.graph.script-write" or "activity.graph.variable-reference" =>
-            "In Elsa 3, declare the variable this step writes on the reusable workflow itself (or on a container around the step), or write another variable. A loop's current item and index cannot be written. Then run the migration again.",
+            "Elsa 3 let a step write any variable in scope, a loop's current value included. In Elsa 4 a step of a reusable workflow writes only variables the reusable workflow, or a container around the step, declares; a loop's current item and index are read-only. " +
+            "In Elsa 3, at the step this finding names, write a variable the reusable workflow declares (declare one when there is none), and run the migration again. " +
+            "Before: a script inside a For Each sets the loop's own variable, 'setCurrentValue(acmeLine.total)'. After: the reusable workflow declares variable 'AcmeTotal', and the script calls 'setAcmeTotal(acmeLine.total)'. " +
+            "Check every step that read the old variable after this write: it has to read the new one.",
         "activity.graph.body-input-unknown" =>
-            "In Elsa 3, at the step this finding names, read only inputs the reusable workflow declares: add the input to the workflow, or change the step to read a declared one. If the step already does, report a converter gap with this definition.",
+            "A step of this reusable workflow reads an input the converted reusable workflow does not declare. Elsa 3 resolved such a name when the step ran; Elsa 4 resolves it before the reusable workflow can be published. " +
+            "In Elsa 3, at the step this finding names, read an input the reusable workflow declares: add the input to the workflow, or correct the name the step reads, and run the migration again. " +
+            "Before: the workflow declares input 'AcmeOrderId' and a step reads 'getAcmeOrderID()'. After: the step reads 'getAcmeOrderId()'. " +
+            "When the step already reads a declared input, the converter produced this: report a converter gap with this definition.",
         "activity.graph.body-variable-unknown" or "activity.graph.body-variable-scope-invisible" or "activity.graph.body-capture-target-unknown" =>
-            "In Elsa 3, at the step this finding names, read and write only variables the reusable workflow declares, or variables of a container around the step. If the step already does, report a converter gap with this definition.",
+            "A step of this reusable workflow reads, writes or captures into a variable that is not visible to it in the converted reusable workflow. Elsa 3 resolved a variable when the step ran; Elsa 4 resolves it before the reusable workflow can be published, and a step sees only the workflow's variables and those of the containers around it. " +
+            "In Elsa 3, at the step this finding names, use a variable the reusable workflow declares, or move the variable's declaration from an inner container to the workflow, and run the migration again. " +
+            "Before: variable 'AcmeTotal' is declared on a Sequence, and a step outside that Sequence captures its result into it. After: 'AcmeTotal' is declared on the workflow. " +
+            "Check that no other container declares a variable of the same name: the step would then use the nearest one. When the step already uses a visible variable, the converter produced this: report a converter gap with this definition.",
         "activity.graph.body-producer-unknown" =>
-            "In Elsa 3, at the step this finding names, read only outputs of steps inside this reusable workflow. If the step already does, report a converter gap with this definition.",
-        _ => "This is Elsa 4's refusal of the reusable workflow as converted. In Elsa 3, change the step this finding names so the refusal no longer applies, or report a converter gap when the converter produced it, and run the migration again."
+            "A step of this reusable workflow reads the output of a step that is not part of the converted reusable workflow. Elsa 3 resolved an activity's output when the reader ran; Elsa 4 resolves it before the reusable workflow can be published. " +
+            "In Elsa 3, at the step this finding names, read the output of a step inside this reusable workflow, or capture that output into a variable and read the variable, and run the migration again. " +
+            "Before: a script reads 'getOutputFrom('AcmeLookup')' and no activity of this workflow is named 'AcmeLookup'. After: the script reads the output of the activity as it is named in this workflow. " +
+            "When the step already reads a step of this workflow, the converter produced this: report a converter gap with this definition.",
+        _ =>
+            "This is Elsa 4's refusal of the reusable workflow as the converter produced it; the message says which rule the step breaks. " +
+            "In Elsa 3, change the step this finding names so the rule holds, and run the migration again. " +
+            "When the Elsa 3 step gives no cause for it, the converter produced this: report a converter gap with this definition and this finding."
     };
 }
 

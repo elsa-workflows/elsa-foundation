@@ -813,18 +813,14 @@ internal sealed partial class Elsa3ActivityNormalizer(
             // an empty body gave null and any other content type a file in Elsa 3.
             context.Error(MemberSemanticsChanged,
                 $"Output '{propertyName}' is captured into String variable '{variable.Name}'. Elsa 3 gave it the body text for a JSON, XML or text response, null for an empty body and a file for any other content type; Elsa 4 returns the response body as text for every response.",
-                $"In the Elsa 3 workflow, change variable '{variable.Name}' to type Object and run the migration again: the capture then converts, as the response body parsed as JSON. " +
-                "The variable then holds the parsed value instead of the text, in Elsa 3 as well, so a reader that needs text has to make it (JSON.stringify). " +
-                "When the endpoint does not answer with JSON, remove the ParsedContent capture in Elsa 3 instead; Elsa 4 parses a response body as JSON only.",
+                ParsedContentGuidance(variable.Name, "String"),
                 propertyName);
             return null;
         }
 
         context.Error(MemberSemanticsChanged,
             $"Output '{propertyName}' is captured into variable '{variable.Name}' of type '{(variable.IsArray ? variable.TypeName + "[]" : variable.TypeName)}'. Elsa 3 parsed the response into that type; Elsa 4 returns the response body as text.",
-            $"In the Elsa 3 workflow, change variable '{variable.Name}' to type Object and run the migration again: the capture then converts, as the response body parsed as JSON. " +
-            "Readers of the variable then get the parsed JSON value instead of that type, in Elsa 3 as well. " +
-            "When the endpoint does not answer with JSON, remove the ParsedContent capture in Elsa 3 instead; Elsa 4 parses a response body as JSON only.",
+            ParsedContentGuidance(variable.Name, variable.IsArray ? variable.TypeName + "[]" : variable.TypeName ?? "its type"),
             propertyName);
         return null;
     }
@@ -935,10 +931,28 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     ? $"Port '{propertyName}' holds an activity; the Elsa 4 activity is a leaf and runs no port activities."
                     : $"Member '{propertyName}' must be '{required}' for an Elsa 4 counterpart to exist.",
                 required is null
-                    ? "In Elsa 3, replace this activity with its flowchart variant (Flow Send HTTP Request) and connect the activities this port holds to the matching outcome, or empty the port when nothing has to run there."
+                    ? "Elsa 3 ran the activities a port holds when the response matched that port, and completed Send HTTP Request when they finished. The Elsa 4 activity runs nothing itself; it leaves through an outcome, and the flowchart connects what runs next. " +
+                      "In Elsa 3, inside a Flowchart, replace this activity with Flow Send HTTP Request (same inputs and captures), put the activities the port holds on the flowchart, connect the matching outcome to the first of them, and run the migration again. " +
+                      "The outcome is the status code for an expected status code ('404'), 'Unmatched status code', 'Failed to connect' or 'Timeout'. " +
+                      "Before: Send HTTP Request, with 'Notify Acme' inside its port for status 404. After: Flow Send HTTP Request, outcome '404' connected to 'Notify Acme'. " +
+                      "Check two things. First, what ran after Send HTTP Request in Elsa 3 ran only once the port's activities had finished: connect the last moved activity to it, and connect outcome 'Done' to it only when it must also run for responses no port handled. " +
+                      "Second, when the port's activities do not have to run at all, empty the port in Elsa 3 instead: an empty port converts."
                     : "Change the workflow so this use matches what Elsa 4 supports.",
                 propertyName);
     }
+
+    /// <summary>
+    /// What to change in Elsa 3 for a ParsedContent capture that does not convert (spec 1250, decision 3: only a capture
+    /// into an Object variable converts, as the response body parsed as JSON).
+    /// </summary>
+    private static string ParsedContentGuidance(string variableName, string variableType) =>
+        $"In Elsa 3, change the type of variable '{variableName}' from {variableType} to Object and run the migration again; the capture then converts, as the response body parsed as JSON. " +
+        "Before: variable 'AcmeBody' of type String captures ParsedContent, and a script reads 'JSON.parse(getAcmeBody()).orderId'. " +
+        "After: variable 'AcmeBody' of type Object captures ParsedContent, and the script reads 'getAcmeBody().orderId'. " +
+        $"Check two things. First, every reader of '{variableName}': it now gets the parsed JSON value (an object, a list, a number, a text), in Elsa 3 as well, so change each reader to use that value, " +
+        "or to make the text it needs with 'JSON.stringify(...)'. " +
+        "Second, what the endpoint answers: this change is right only when it always answers with JSON. When it can answer with an empty body, XML, plain text or a file, there is no conversion for this capture: " +
+        "in Elsa 3, remove the capture and what reads it, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
 
     private static bool IsEmptyContainer(JsonElement activity) =>
         activity.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&

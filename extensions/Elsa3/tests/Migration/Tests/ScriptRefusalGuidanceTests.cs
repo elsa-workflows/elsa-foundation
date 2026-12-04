@@ -22,9 +22,11 @@ public sealed class ScriptRefusalGuidanceTests
         Assert.Equal("VF-IMP-006", Text(finding, "code"));
         Assert.Equal("Workflow1:Set", Text(finding, "nodeId"));
         Assert.Contains("can finish without returning", Text(finding, "message"), StringComparison.Ordinal);
-        Assert.Equal(
-            "In Elsa 3, end the script with the value it should give: add a final 'return <value>;' after the last statement, or make every branch of the last if/else return a value.",
-            Text(finding, "guidance"));
+        var guidance = Text(finding, "guidance");
+        Assert.StartsWith("Elsa 3 took the value of the last statement that ran as the script's result when no return ran. Elsa 4 runs the script as a function body", guidance, StringComparison.Ordinal);
+        Assert.Contains("In Elsa 3, make every path through the script end in a return, then run the migration again.", guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: 'if (acmeOrder.paid) { return 'Paid' }'. After: 'if (acmeOrder.paid) { return 'Paid' } return null;'.", guidance, StringComparison.Ordinal);
+        Assert.Contains("Check, for each path that had no return, what the script gave in Elsa 3", guidance, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -38,9 +40,13 @@ public sealed class ScriptRefusalGuidanceTests
         Assert.Equal(
             "JavaScript uses 'validationerrors', which nothing declares: the script has no variable, parameter or function of that name, and neither Elsa 4 nor a registered host function provides one.",
             Text(finding, "message"));
-        Assert.StartsWith(
-            "The script declares 'validationErrors': if that is the name meant, correct the spelling in the Elsa 3 workflow. If a text value was meant, put it in quotes ('validationerrors'). Only if 'validationerrors' is a custom global of the Elsa 3 host: ",
-            Text(finding, "guidance"), StringComparison.Ordinal);
+        var guidance = Text(finding, "guidance");
+        Assert.StartsWith("Elsa 3 looked a name up only when the line that uses it ran", guidance, StringComparison.Ordinal);
+        Assert.Contains("(1) A variable of the script: the script declares 'validationErrors', so write 'validationErrors' where it has 'validationerrors'", guidance, StringComparison.Ordinal);
+        Assert.Contains("(2) A text value: put it in quotes.", guidance, StringComparison.Ordinal);
+        Assert.Contains("(3) A workflow variable or input: read it with its accessor", guidance, StringComparison.Ordinal);
+        Assert.Contains("(4) Only when 'validationerrors' is a custom global the Elsa 3 host registered: ", guidance, StringComparison.Ordinal);
+        Assert.Contains("Check which of these the script means before changing it", guidance, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -50,9 +56,9 @@ public sealed class ScriptRefusalGuidanceTests
 
         var finding = Assert.Single(Errors(definition));
         Assert.Equal("ELS3-JS-HOST-FUNCTION-MISSING", Text(finding, "code"));
-        Assert.StartsWith(
-            "In the Elsa 3 workflow, check the spelling of the name against the script's own variables. If a text value was meant, put it in quotes ('error'). Only if 'error' is a custom global of the Elsa 3 host: ",
-            Text(finding, "guidance"), StringComparison.Ordinal);
+        var guidance = Text(finding, "guidance");
+        Assert.Contains("(1) A variable of the script: write 'error' as the script declares it", guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: 'acmeItems.filter(item => error in item)'. After: 'acmeItems.filter(item => 'error' in item)'.", guidance, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -65,6 +71,10 @@ public sealed class ScriptRefusalGuidanceTests
         Assert.Equal("VF-IMP-007", Text(finding, "code"));
         Assert.Equal("$.root.activities[0].value.expression.value", Text(finding, "path"));
         Assert.Equal("JavaScript could not be parsed: Unexpected token ';' (line 1, column 34).", Text(finding, "message"));
-        Assert.Equal("Correct the JavaScript in the Elsa 3 workflow at that position, then run the migration again.", Text(finding, "guidance"));
+        var guidance = Text(finding, "guidance");
+        Assert.StartsWith("Elsa 3 parsed a script only when its activity ran", guidance, StringComparison.Ordinal);
+        Assert.Contains("In Elsa 3, correct the JavaScript at the line and column this finding gives (counted inside the script, from 1), then run the migration again.", guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: ", guidance, StringComparison.Ordinal);
+        Assert.Contains("After: ", guidance, StringComparison.Ordinal);
     }
 }

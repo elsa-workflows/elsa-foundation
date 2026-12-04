@@ -375,7 +375,7 @@ public sealed class Elsa3SendHttpRequestParityTests
 
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
-        Assert.StartsWith("In the Elsa 3 workflow, change variable 'AcmeText' to type Object and run the migration again", error.Guidance);
+        Assert.StartsWith("In Elsa 3, change the type of variable 'AcmeText' from String to Object and run the migration again", error.Guidance);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpParsedContentJson);
     }
 
@@ -419,7 +419,7 @@ public sealed class Elsa3SendHttpRequestParityTests
 
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
-        Assert.StartsWith("In the Elsa 3 workflow, change variable 'AcmeCount' to type Object and run the migration again", error.Guidance);
+        Assert.StartsWith("In Elsa 3, change the type of variable 'AcmeCount' from Int32 to Object and run the migration again", error.Guidance);
     }
 
     [Fact]

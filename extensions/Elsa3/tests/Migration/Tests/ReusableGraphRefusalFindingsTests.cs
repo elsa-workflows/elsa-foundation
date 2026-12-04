@@ -42,7 +42,7 @@ public sealed class ReusableGraphRefusalFindingsTests
         Assert.Equal("Workflow1:Script", finding.NodeId);
         Assert.Equal("$.root.activities[1]", finding.Path);
         Assert.Equal(Own, finding.Message);
-        Assert.StartsWith("In Elsa 3, declare the variable this step writes", finding.Guidance, StringComparison.Ordinal);
+        Assert.Contains("In Elsa 3, at the step this finding names, write a variable the reusable workflow declares", finding.Guidance, StringComparison.Ordinal);
         Assert.True(finding.PublishStoppedHere);
         Assert.DoesNotContain(definition.Findings, other => other.Message == Sanitized);
     }
@@ -70,13 +70,27 @@ public sealed class ReusableGraphRefusalFindingsTests
     [InlineData("activity.graph.body-variable-scope-invisible")]
     [InlineData("activity.graph.body-capture-target-unknown")]
     [InlineData("activity.graph.body-producer-unknown")]
-    [InlineData("activity.graph.some-later-code")]
-    public void Every_graph_refusal_says_what_to_change_in_Elsa_3(string code)
+    public void Every_known_graph_refusal_says_what_Elsa_3_did_what_to_change_there_and_shows_it(string code)
     {
         var guidance = GraphPublishDiagnosticRecorder.GuidanceFor(code);
 
-        Assert.Contains("In Elsa 3", guidance, StringComparison.Ordinal);
-        Assert.DoesNotContain("after", guidance, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Elsa 3 ", guidance, StringComparison.Ordinal);
+        Assert.Contains("Elsa 4 ", guidance, StringComparison.Ordinal);
+        Assert.Contains("In Elsa 3, at the step this finding names, ", guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: ", guidance, StringComparison.Ordinal);
+        Assert.Contains("After: ", guidance, StringComparison.Ordinal);
+        Assert.Contains("run the migration again", guidance, StringComparison.Ordinal);
+        Assert.DoesNotContain("after conversion", guidance, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("after import", guidance, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void A_graph_refusal_the_run_does_not_know_still_points_at_the_Elsa_3_step()
+    {
+        var guidance = GraphPublishDiagnosticRecorder.GuidanceFor("activity.graph.some-later-code");
+
+        Assert.Contains("In Elsa 3, change the step this finding names", guidance, StringComparison.Ordinal);
+        Assert.Contains("report a converter gap", guidance, StringComparison.Ordinal);
     }
 
     [Fact]

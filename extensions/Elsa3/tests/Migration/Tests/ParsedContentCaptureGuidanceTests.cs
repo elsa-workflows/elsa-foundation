@@ -23,7 +23,9 @@ public sealed class ParsedContentCaptureGuidanceTests
         var finding = Assert.Single(Errors(definition));
         Assert.Equal("ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED", Text(finding, "code"));
         Assert.Equal("$.root.activities[0].parsedContent", Text(finding, "path"));
-        Assert.StartsWith("In the Elsa 3 workflow, change variable 'Body' to type Object and run the migration again", Text(finding, "guidance"), StringComparison.Ordinal);
+        Assert.StartsWith($"In Elsa 3, change the type of variable 'Body' from {variableType} to Object and run the migration again", Text(finding, "guidance"), StringComparison.Ordinal);
+        Assert.Contains("Before: variable 'AcmeBody' of type String captures ParsedContent", Text(finding, "guidance"), StringComparison.Ordinal);
+        Assert.Contains("Second, what the endpoint answers: this change is right only when it always answers with JSON.", Text(finding, "guidance"), StringComparison.Ordinal);
         Assert.DoesNotContain("after conversion", Text(finding, "guidance"), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("after import", Text(finding, "guidance"), StringComparison.OrdinalIgnoreCase);
     }

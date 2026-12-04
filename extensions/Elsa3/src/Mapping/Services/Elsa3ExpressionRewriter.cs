@@ -76,10 +76,15 @@ public sealed class Elsa3ExpressionRewriter(
     /// </summary>
     /// <summary>What to change when a script reads a name nothing declares: the spelling, or the missing quotes.</summary>
     private static string UndeclaredNameGuidance(string name, string? nearest) =>
+        "Elsa 3 looked a name up only when the line that uses it ran, so a misspelt name failed there, or never ran; Elsa 4 resolves every name before the workflow can be published. " +
+        "In Elsa 3, make the name one the script can resolve, then run the migration again. Choose by what the script means. " +
         (nearest is null
-            ? "In the Elsa 3 workflow, check the spelling of the name against the script's own variables."
-            : $"The script declares '{nearest}': if that is the name meant, correct the spelling in the Elsa 3 workflow.") +
-        $" If a text value was meant, put it in quotes ('{name}').";
+            ? $"(1) A variable of the script: write '{name}' as the script declares it (JavaScript names are case-sensitive)."
+            : $"(1) A variable of the script: the script declares '{nearest}', so write '{nearest}' where it has '{name}' (JavaScript names are case-sensitive).") +
+        " Before: 'var acmeErrors = []; return { errors: acmeerrors };'. After: 'var acmeErrors = []; return { errors: acmeErrors };'." +
+        $" (2) A text value: put it in quotes. Before: 'acmeItems.filter(item => {name} in item)'. After: 'acmeItems.filter(item => '{name}' in item)'." +
+        $" (3) A workflow variable or input: read it with its accessor, for example 'getAcmeOrder()' or 'getVariable('AcmeOrder')'." +
+        " Check which of these the script means before changing it: they give different values.";
 
     private static string ValueUseGuidance(string name) =>
         $"A host function registered as '<prefix>.{name}' (for example 'acme.{name}') replaces only direct calls '{name}(...)'; " +
@@ -486,7 +491,10 @@ public sealed class Elsa3ExpressionRewriter(
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.UnsupportedShape,
                 reason,
-                "Correct the JavaScript in the Elsa 3 workflow at that position, then run the migration again."));
+                "Elsa 3 parsed a script only when its activity ran, so a script with a syntax error could sit in a workflow unnoticed; Elsa 4 parses every script before the workflow can be published. " +
+                "In Elsa 3, correct the JavaScript at the line and column this finding gives (counted inside the script, from 1), then run the migration again. " +
+                "Before: 'return { order: { id: acmeOrder.id; } }' (a ';' inside an object). After: 'return { order: { id: acmeOrder.id } };'. " +
+                "Check that the corrected script gives the value the workflow needs: a script that never parsed never ran in Elsa 3, so either its activity failed there or its branch was never reached; when it was never reached and is not needed, removing the activity in Elsa 3 is also correct."));
         }
 
         var analyzer = new JavaScriptAnalyzer(resolve)
@@ -681,7 +689,10 @@ public sealed class Elsa3ExpressionRewriter(
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.UnsupportedShape,
                 LiquidParseMessage(error),
-                "Correct the Liquid template in the Elsa 3 workflow, then run the migration again."));
+                "Elsa 3 parsed a template only when its activity ran, so a template with a syntax error could sit in a workflow unnoticed; Elsa 4 parses every template before the workflow can be published. " +
+                "In Elsa 3, correct the Liquid template at the position this finding gives (line:column inside the template), then run the migration again. " +
+                "Before: 'Dear {{ acmeCustomer.name }} {% if %}valued{% endif %}' (an if without a condition). After: 'Dear {{ acmeCustomer.name }} {% if acmeCustomer.isMember %}valued{% endif %}'. " +
+                "Check that the corrected template gives the text the workflow needs: a template that never parsed never rendered in Elsa 3."));
         }
 
         var parameters = new Dictionary<string, ExpressionParameterBinding>(StringComparer.Ordinal);
@@ -1003,7 +1014,11 @@ public sealed class Elsa3ExpressionRewriter(
     private static Elsa3ExpressionRewriteIssue CompletionValueIssue(string message) => new(
         Elsa3ImportDiagnosticCodes.DynamicAccessor,
         message,
-        "In Elsa 3, end the script with the value it should give: add a final 'return <value>;' after the last statement, or make every branch of the last if/else return a value.");
+        "Elsa 3 took the value of the last statement that ran as the script's result when no return ran. Elsa 4 runs the script as a function body, whose only result is what it returns. " +
+        "In Elsa 3, make every path through the script end in a return, then run the migration again. " +
+        "Before: 'if (acmeOrder.paid) { return 'Paid' }'. After: 'if (acmeOrder.paid) { return 'Paid' } return null;'. " +
+        "Before: 'if (acmeOrder.paid) { 'Paid' } else { 'Open' }'. After: 'if (acmeOrder.paid) { return 'Paid' } else { return 'Open' }'. " +
+        "Check, for each path that had no return, what the script gave in Elsa 3 and return exactly that: the value of the last expression statement that ran, or nothing (return null) when the path ended in an if whose condition was false, a declaration or a loop.");
 
     private static string ApplyEdits(string source, IEnumerable<SourceEdit> edits)
     {
@@ -3068,8 +3083,8 @@ public sealed class Elsa3ExpressionRewriter(
                             $"JavaScript uses '{customGlobal.Name}', which nothing declares: the script has no variable, parameter or function of that name, and neither Elsa 4 nor a registered host function provides one.",
                             // A name nothing declares is nearly always a misspelt name or a text value without its quotes;
                             // a custom Elsa 3 global is the rare case, so it comes last.
-                            UndeclaredNameGuidance(customGlobal.Name, NearestDeclared(customGlobal.Name)) + " Only if '" + customGlobal.Name +
-                            "' is a custom global of the Elsa 3 host: " + useGuidance),
+                            UndeclaredNameGuidance(customGlobal.Name, NearestDeclared(customGlobal.Name)) + " (4) Only when '" + customGlobal.Name +
+                            "' is a custom global the Elsa 3 host registered: " + useGuidance),
                     customGlobal, isObject ? GlobalUse.Object : GlobalUse.Value);
                 return;
             }
