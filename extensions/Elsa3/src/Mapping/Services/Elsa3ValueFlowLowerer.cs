@@ -84,6 +84,9 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         var containerVariables = containerVariableIds ?? new HashSet<string>(StringComparer.Ordinal);
         var accessors = new AccessorScope(isReusable, ActivityAccessorNames(definition.Root))
         {
+            SetValueTypes = (plan?.Nodes.Values ?? Enumerable.Empty<Elsa3NodePlan>())
+                .Where(node => node.Intrinsic is { Kind: Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Set, ValueType: not null })
+                .ToDictionary(node => node.Node, node => node.Intrinsic!.ValueType!, (IEqualityComparer<Elsa3Activity>)ReferenceEqualityComparer.Instance),
             AncestorScopeNames = ancestorScopeNames ?? (_ => []),
             PassRead = plan is null ? (_, name) => Elsa3PassRead.None(name) : (node, name) => Elsa3LoopPassVariables.Resolve(plan, node, name),
             PassReachable = plan is null ? _ => [] : node => Elsa3LoopPassVariables.Reachable(plan, node),
@@ -783,7 +786,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             return;
         }
 
-        var resultType = ExpressionResultType(property);
+        var resultType = ExpressionResultType(property, accessors);
         var rewrite = expressionRewriter.Rewrite(
             expression.Type,
             expression.Value,
@@ -1535,7 +1538,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         var rewrite = expressionRewriter.Rewrite(
             "JavaScript",
             $"getVariable({JsonSerializer.Serialize(variable.Name, JsonBaseline.Options)})",
-            ExpressionResultType(property),
+            ExpressionResultType(property, accessors),
             ambient => ResolveAmbient(definition, property, outputs, nodeOrder, accessors, ambient));
         if (!rewrite.Succeeded)
         {
@@ -2032,11 +2035,22 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// its own type when Elsa 3 declared <c>Uri</c> or <c>String</c> (#6419): the script returns the address as text, and
     /// Elsa 4 turns that text into the URI at run time, as Elsa 3 did. Any other typed member
     /// keeps the declared Elsa 3 type, so publication still refuses a real mismatch.
+    /// A Set Variable value is the exception among the untyped members: Elsa 3 declares it <c>Object</c> whatever the
+    /// variable's type, and converted the value to the variable's type when it wrote it (<c>Variable.Set</c> parses the
+    /// value). Elsa 4 pins the Set to the variable's type and requires the expression to declare that type, so an
+    /// untyped Elsa 3 declaration takes the variable's type; Elsa 4 then converts the script's value at run time, as
+    /// it does for any typed member. A declaration of another type is kept, and publication refuses it.
     /// </summary>
-    private static TypeReference ExpressionResultType(ActivityProperty property)
+    private static TypeReference ExpressionResultType(ActivityProperty property, AccessorScope accessors)
     {
+        if (property.PropertyName.Equals(Elsa3.Mapping.Resolution.Elsa3IntrinsicContracts.ValueKey, StringComparison.OrdinalIgnoreCase) &&
+            accessors.SetValueTypes.TryGetValue(property.Activity, out var variableType) &&
+            !IsUntyped(variableType, SimpleName(variableType.Alias)) &&
+            ReadType(property.Value) is var declared && IsUntyped(declared, SimpleName(declared.Alias)))
+            return variableType;
         if (property.InputContract?.Type is not { } member)
             return ReadType(property.Value);
+
         if (IsUntyped(member, SimpleName(member.Alias)))
             return member;
         if (member.CollectionKind == CollectionKind.Single && SimpleName(member.Alias) == "Uri" &&
@@ -2438,6 +2452,10 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// <summary>What decides which Elsa 3 generated accessors exist: the run mode and the named activities.</summary>
     private sealed record AccessorScope(bool IsReusable, IReadOnlyList<string> ActivityNames)
     {
+        /// <summary>The type of the variable each Set Variable activity writes.</summary>
+        public IReadOnlyDictionary<Elsa3Activity, TypeReference> SetValueTypes { get; init; } =
+            new Dictionary<Elsa3Activity, TypeReference>(ReferenceEqualityComparer.Instance);
+
         /// <summary>
         /// The names an Elsa 4 script can read from a node besides the workflow's variables, nearest scope first, with the
         /// node that declares each (spec 1222 FR-031): enclosing loops' iteration values and containers' variables. Elsa 4
