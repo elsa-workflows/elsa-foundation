@@ -1,6 +1,9 @@
 # Studio Essentials image profile
 
 This profile derives from the Studio Foundation image. It applies the Studio Essentials settings and shell composition, and bakes the Studio modules listed in [packages.txt](packages.txt) as NuGet archives.
+With the curated Essentials server, the bundled User Tasks module provides the task inbox and reusable form authoring.
+When running the pair in Docker, set `Studio__BackendBaseUrl` to the server URL the browser can reach. Set
+`Studio__BackendServerBaseUrl` to the server's Docker network URL for Studio's server-side session checks.
 
 Use the Studio package build artifact and Foundation image from the same version. From the repository root, generate a standalone Docker build context and build the image.
 

@@ -3,7 +3,7 @@
 This profile carries the features of the existing `elsaworkflows/elsa-essentials-host` image. It starts
 `Elsa.Foundation.Host.dll` with a curated NuGet package set, the shared OpenIddict token store, and module
 management. The shell file stays mountable at `/app/shells.json`. Development and Production keep their
-standard configuration overlays.
+standard configuration overlays. The default shell includes User Tasks and Forms for workflows that wait for a human response.
 
 The Docker Images workflow qualifies the architecture-specific build before publishing a candidate under
 `elsaworkflows/elsa-essentials-host:profile-$ELSA_VERSION`. Supply the same environment variables, signing keys,
@@ -38,10 +38,11 @@ To use a dedicated PostgreSQL database for workflow execution, set these feature
 
 The default shell delivers standalone Event, HTTP, Timer and Cron through the prepared Runtime store and
 the same Actor Foundation execution host. Its installed publisher authority pins the configured tenant and
-handoff mode. Install a fresh dedicated Actor Foundation database when moving
-to the new store format during the preview. An older Actor Foundation database is refused before its data
-or schema changes. Keep the original volume or PostgreSQL database with the earlier matching image for a
-rollback. Workflow definitions, publication and identity keep their existing module connections.
+handoff mode. Use the [one-time Actor store upgrade](../../../docs/user-tasks.md#upgrading-an-actor-store)
+to retain checkpoints and forms when moving from a supported previous store format. Use a fresh dedicated
+Actor Foundation database for other older formats. The host refuses an incompatible store before changing
+its data or schema. Before upgrading, keep a store snapshot or an untouched copy together with the matching
+earlier image for rollback. Workflow definitions, publication and identity keep their existing module connections.
 
 Pause standalone sources and settle any pending deliveries with the previous Runtime owner before
 switching a reused workflow-control database. Use its [delivery inspection and recovery controls](../../../docs/standalone-triggers.md)
