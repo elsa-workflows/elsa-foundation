@@ -154,8 +154,21 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         }
         if (dropped.Count > 0)
         {
+            // What else writes each slot: another activity's capture, or a Set Variable (D5).
+            var setTargets = (plan?.Nodes.Values ?? Enumerable.Empty<Elsa3NodePlan>())
+                .Where(node => node.Intrinsic is { Kind: Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Set, Variable: not null })
+                .Select(node => (Id: node.Intrinsic!.Variable!.ReferenceKey, NodeId: Elsa3ConversionDiagnostics.NodeId(node.Node)))
+                .ToArray();
             accessors = accessors with
             {
+                DroppedOtherWriters = dropped.ToDictionary(
+                    item => item.Value,
+                    item => (outputsByMemory.GetValueOrDefault(item.Key) ?? []).Select(output => output.ActivityNodeId)
+                        .Concat(setTargets.Where(set => StringComparer.Ordinal.Equals(set.Id, item.Key)).Select(set => set.NodeId))
+                        .Where(nodeId => !StringComparer.Ordinal.Equals(nodeId, item.Value))
+                        .Distinct(StringComparer.Ordinal)
+                        .Count(),
+                    StringComparer.Ordinal),
                 DroppedCaptures = dropped,
                 DroppedVariableNames = dropped.Keys.Where(variablesById.ContainsKey).Select(id => variablesById[id][0].Name).Order(StringComparer.Ordinal).ToArray(),
                 DroppedAccessors = dropped
@@ -243,7 +256,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 variableDeclaration.TryGetProperty("id", out var droppedId) && droppedId.ValueKind == JsonValueKind.String &&
                 accessors.DroppedCaptures.TryGetValue(droppedId.GetString()!, out var droppedBy))
             {
-                var issue = Elsa3DroppedCaptureReads.Use(DroppedSubject(droppedId.GetString()!, variablesById), droppedBy);
+                var issue = Elsa3DroppedCaptureReads.Use(DroppedSubject(droppedId.GetString()!, variablesById), droppedBy, accessors.DroppedOtherWriters.GetValueOrDefault(droppedBy));
                 diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance,
                     $"{property.JsonPath}.expression.value.id", droppedId.GetString()));
                 continue;
@@ -328,7 +341,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
 
             if (accessors.DroppedCaptures.TryGetValue(property.MemoryReferenceId, out var capturedBy))
             {
-                var issue = Elsa3DroppedCaptureReads.Use(DroppedSubject(property.MemoryReferenceId, variablesById), capturedBy);
+                var issue = Elsa3DroppedCaptureReads.Use(DroppedSubject(property.MemoryReferenceId, variablesById), capturedBy, accessors.DroppedOtherWriters.GetValueOrDefault(capturedBy));
                 diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance,
                     $"{property.JsonPath}.memoryReference", property.MemoryReferenceId));
                 continue;
@@ -1660,7 +1673,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         foreach (var (accessor, held) in accessors.DroppedAccessors.OrderBy(item => item.Key, StringComparer.Ordinal))
         {
             if (rewrite.ValueIdentifiers.Contains($"get{accessor}") || rewrite.ValueIdentifiers.Contains($"set{accessor}"))
-                return Elsa3DroppedCaptureReads.Use($"variable '{held.Variable}'", held.NodeId);
+                return Elsa3DroppedCaptureReads.Use($"variable '{held.Variable}'", held.NodeId, accessors.DroppedOtherWriters.GetValueOrDefault(held.NodeId));
         }
 
         return rewrite.IndirectVariableAccess is { } construct
@@ -1691,7 +1704,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             .ToArray();
         // #6418: before the loop branch, which would bind a read in the loop's body to the loop's current value.
         if (matches.Length == 1 && accessors.DroppedCaptures.TryGetValue(matches[0].Id, out var droppedBy))
-            return Elsa3ExpressionParameterResolution.Failure(Elsa3DroppedCaptureReads.Use($"variable '{matches[0].Name}'", droppedBy));
+            return Elsa3ExpressionParameterResolution.Failure(Elsa3DroppedCaptureReads.Use($"variable '{matches[0].Name}'", droppedBy, accessors.DroppedOtherWriters.GetValueOrDefault(droppedBy)));
 
         if (matches.Length == 1 &&
             outputs.FirstOrDefault(output => IsLoopVariable(output) &&
@@ -2583,6 +2596,12 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         /// writes nothing into them, so every read is refused.
         /// </summary>
         public IReadOnlyDictionary<string, string> DroppedCaptures { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// For each capturing node in <see cref="DroppedCaptures"/>: how many other activities write the same slot. With
+        /// any, which write a use sees is not decided here, and the refusal of the use says so.
+        /// </summary>
+        public IReadOnlyDictionary<string, int> DroppedOtherWriters { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal);
 
         /// <summary>The names of the workflow variables in <see cref="DroppedCaptures"/>, as declared.</summary>
         public IReadOnlyList<string> DroppedVariableNames { get; init; } = [];
