@@ -72,7 +72,7 @@ defense-in-depth features.
 
 ### Decided
 
-Use [persistence scope](../glossary/elsa.md#persistence-scope), [tenant id](../glossary/elsa.md#tenant-id)
+Use [persistence scope and tenant id](../glossary/elsa.md)
 and [shell](../glossary/root.md) consistently. A CShells shell is a composition unit. Startup tasks run
 once per shell; tenant-keyed work establishes a tenant context separately. One shell can serve many tenants.
 A regular tenant identifier is required for tenant-owned data; host-wide ownership is distinct from tenant
@@ -93,7 +93,8 @@ Public type renames and the topology choices of a future database-per-tenant dep
 
 - The host configures a resolver strategy: hostname, path prefix, authenticated tenant claim or fixed tenant.
   Authenticated claim-based selection binds the validated tenant session. All other applicable configured
-  indications must agree; unresolved or conflicting resolution refuses the operation. Anonymous workflow HTTP
+  indications must agree; unresolved or conflicting resolution refuses the operation. An authenticated claim
+  conflicting with the configured host or path tenant receives HTTP 403. Anonymous workflow HTTP
   entry points are routed through the configured host or path strategy (or the fixed-tenant host).
 - Resolve and authorize the selected tenant before entering a tenant-owned operation. Bind the context once
   at the request/application boundary. Downstream work consumes that context. Persist tenant ownership with

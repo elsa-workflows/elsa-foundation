@@ -107,6 +107,8 @@ tenant session and persistence scope. This clarifies the difference between a ho
 tenant-owned membership and permission records; the identity program's #4145 owns the actual representation.
 Tenant resolution follows the configured hostname, path-prefix, authenticated-claim or fixed-tenant strategy
 in ADR 0097 (c), with consistent indications and authorization. Per-tenant identity providers remain deferred.
+This supersedes D6's earlier assumption that every identity record carries a tenant id and its token-first,
+host-or-header resolver order. The host-wide identity direction remains.
 
 ### D7: The backend keeps owning the login page
 
