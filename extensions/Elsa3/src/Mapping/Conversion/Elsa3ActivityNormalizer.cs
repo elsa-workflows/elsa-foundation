@@ -308,10 +308,17 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
         var children = node.Activities ?? [];
         var childLevel = level + ContainerLevels(nodePlan);
+        // A path names the child's place in the Elsa 3 source. A rewrite may have put a node of its own among the
+        // children (an HttpEndpoint projection, right after the endpoint); it has no place in the source and must not
+        // shift the paths of the children after it.
+        var sourceIndex = 0;
         for (var index = 0; index < children.Count; index++)
         {
             var child = children[index];
-            var childPath = childPaths.GetValueOrDefault(child) ?? $"{jsonPath}.activities[{index}]";
+            if (plan.Nodes.TryGetValue(child, out var made) && made.SynthesizedFrom is not null)
+                continue;
+            var childPath = childPaths.GetValueOrDefault(child) ?? $"{jsonPath}.activities[{sourceIndex}]";
+            sourceIndex++;
             await VisitAsync(plan, child, childPath, node, childLevel, childPaths, cancellationToken);
         }
     }

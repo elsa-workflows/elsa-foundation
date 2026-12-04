@@ -129,6 +129,21 @@ public sealed class Elsa3HttpRequestProjectionTests
         Assert.Equal("q", Node(result.Value.State, "endpoint.http-query").Intrinsic!.Variable!.ReferenceKey);
     }
 
+    // The synthesized set node sits right after the endpoint in the plan, but it is no activity of the Elsa 3 source:
+    // a finding on a later sibling still names that sibling's index in the export.
+    [Fact]
+    public async Task A_finding_on_an_activity_after_a_projecting_endpoint_keeps_its_Elsa_3_path()
+    {
+        var set = Activity("set", "Elsa.SetVariable", ("value", Expression("JavaScript", "return acmeOrder.total;", "Object")));
+        set.AdditionalProperties["variable"] = JsonSerializer.SerializeToElement(new { id = "t", name = "AcmeTotal", typeName = "String" });
+        var root = Sequence("root", Endpoint(("queryStringData", Captured("q"))), set);
+
+        var result = await ConvertAsync(root, new Elsa3Variable { Id = "q", Name = "q", TypeName = "Object" }, new Elsa3Variable { Id = "t", Name = "AcmeTotal", TypeName = "String" });
+
+        var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == "ELS3-SET-VARIABLE-TYPED-FROM-EXPRESSION");
+        Assert.Equal("$.root.activities[1].value", diagnostic.Path);
+    }
+
     [Fact]
     public async Task An_endpoint_no_node_can_follow_cannot_project()
     {
