@@ -48,13 +48,13 @@ describe("Activity Definition Test Runs", () => {
     expect(JSON.stringify(parsed.inputs)).not.toContain("EUR");
   });
 
-  it("rejects Present null for a non-nullable contract input", () => {
+  it("accepts Present null for a value-typed contract input", () => {
     const parsed = parseActivityTestRunInputs(
       [input("count", { alias: "Int32" })],
       { count: { presence: "Null", draft: "" } });
 
-    expect(parsed.inputs).toEqual({});
-    expect(parsed.errors).toEqual({ count: "count does not allow null." });
+    expect(parsed.inputs).toEqual({ count: { state: "Present", value: null } });
+    expect(parsed.errors).toEqual({});
   });
 
   it.each([

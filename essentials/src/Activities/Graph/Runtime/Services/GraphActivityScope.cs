@@ -62,27 +62,6 @@ public sealed class GraphActivityScope : IGraphActivityInputReader
         _storageDrivers = storageDrivers;
     }
 
-    private IWellKnownTypeRegistry? _types;
-    private IRuntimeTypeNullability? _typeDescriptors;
-    internal GraphActivityScope WithTypes(IWellKnownTypeRegistry? types, IRuntimeTypeNullability? descriptors)
-    {
-        _types = types;
-        _typeDescriptors = descriptors;
-        return this;
-    }
-
-    private object? VariableInitialValue(GraphActivityVariableDescriptor variable)
-    {
-        var type = JsonSerializer.Deserialize<TypeReference>(variable.Type, new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            ?? throw new InvalidOperationException("A graph variable requires a type.");
-        if (NullPolicyDefaults.AcceptsNull(type, _types, _typeDescriptors)) return null;
-        object? value;
-        if ((_types is not null && _types.TryGetTypeOrDefault(type.Alias, out var clrType)
-            ? NullPolicyDefaults.TryGetTypeDefault(clrType, out value)
-            : NullPolicyDefaults.TryGetTypeDefault(type.Alias, out value))) return value;
-        throw new InvalidOperationException($"VF-ACT-003: Variable '{variable.Name}' requires a declared default.");
-    }
-
     private IReadOnlyDictionary<string, ValueEnvelope> _inputPolicies = new Dictionary<string, ValueEnvelope>();
     private readonly Dictionary<string, ValueProtectionPolicy> _expressionPolicies = new(StringComparer.Ordinal);
     internal GraphActivityScope WithInputPolicies(IReadOnlyDictionary<string, ValueEnvelope>? policies)
@@ -216,8 +195,9 @@ public sealed class GraphActivityScope : IGraphActivityInputReader
         foreach (var descriptor in descriptors)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // A graph variable left without an initial value is null, whatever its type (ADR 0045 §2).
             var value = descriptor.InitialValue is null
-                ? VariableInitialValue(descriptor)
+                ? null
                 : await evaluateExpression(descriptor.InitialValue, descriptor.Type, $"Graph variable '{descriptor.ReferenceKey}'", cancellationToken);
             staged.Add(
                 descriptor.ReferenceKey,

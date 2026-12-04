@@ -21,9 +21,6 @@ public sealed partial class WorkflowExecutableInputValidatorTests
 
         Assert.True(result.IsValid);
         Assert.Equal("\"<+>\"", result.NormalizedInputs["value"].GetRawText());
-        var normalized = NullPolicyDefaults.NormalizeNull(ValueEnvelope.Null(new("Test.BaselineDefaultEnum"), ValueProtectionPolicy.InstanceInline),
-            acceptsNull: false, new(DefaultOnNull: true), "value", registry);
-        Assert.Equal("\"<+>\"", normalized.InlineValue!.Value.GetRawText());
     }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]

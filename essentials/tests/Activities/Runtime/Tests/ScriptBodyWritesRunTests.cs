@@ -179,8 +179,6 @@ public sealed class ScriptBodyWritesRunTests
     [Theory]
     [InlineData(false, "undefined", "VF-UNDEF-001", "assign a value or null")]
     [InlineData(true, "undefined", "VF-UNDEF-001", "assign a value or null")]
-    [InlineData(false, "null", "VF-ACT-004", "does not accept null")]
-    [InlineData(true, "null", "VF-ACT-004", "does not accept null")]
     public async Task Protected_assignment_refusals_keep_safe_codes_and_guidance(bool variableRead, string value, string code, string guidance)
     {
         var read = variableRead ? "void variables.order;" : "void args.order;";
@@ -193,6 +191,21 @@ public sealed class ScriptBodyWritesRunTests
         Assert.Contains(guidance, state.Fault.Message);
         Assert.DoesNotContain("private-arguments-canary", state.Fault.Message);
         Assert.DoesNotContain("9007199254740993", state.Fault.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_null_assignment_to_a_value_typed_variable_is_kept_as_null(bool variableRead)
+    {
+        // A variable accepts null whatever its type (ADR 0045 section 2): the write to the Int32 'count' is not refused (no VF-ACT-004).
+        var read = variableRead ? "void variables.order;" : "void args.order;";
+        var run = await RunAsync($"{read} variables.count = null; return 1;", protectedArguments: !variableRead, sensitiveVariable: variableRead);
+        var state = run.State("node-js");
+        Assert.Equal(ActivityExecutionStatus.Completed, state.Status);
+        Assert.Null(state.Fault);
+        Assert.Equal(ValuePresence.ExplicitNull,
+            Assert.IsType<VariableFrameState>(run.WorkflowState?.RootVariableFrame).Values["var-count"].Presence);
     }
 
     private static JsonElement Result(WorkflowExecutionRun run) =>

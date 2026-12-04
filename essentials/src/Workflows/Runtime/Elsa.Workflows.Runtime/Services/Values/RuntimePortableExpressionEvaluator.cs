@@ -19,9 +19,7 @@ namespace Elsa.Workflows.Runtime.Services.Values;
 internal sealed class RuntimePortableExpressionEvaluator(
     IPortableExpressionEvaluator? portableExpressionEvaluator,
     IExternalPayloadStore? externalPayloadStore,
-    IRuntimeValueConversionExecutor? valueConversionExecutor = null,
-    IWellKnownTypeRegistry? wellKnownTypeRegistry = null,
-    IRuntimeTypeNullability? typeDescriptors = null)
+    IRuntimeValueConversionExecutor? valueConversionExecutor = null)
 {
     private readonly IRuntimeValueConversionExecutor _valueConversionExecutor = valueConversionExecutor ?? new RuntimeValueConversionExecutor();
 
@@ -76,7 +74,7 @@ internal sealed class RuntimePortableExpressionEvaluator(
             // parameters and nothing else.
             fallback = expression.VariableReadFallback is null
                 ? null
-                : await RuntimeVariableReadFallback.LoadAsync(resolutionContext.VisibleVariables, externalPayloadStore, cancellationToken, wellKnownTypeRegistry, typeDescriptors);
+                : await RuntimeVariableReadFallback.LoadAsync(resolutionContext.VisibleVariables, externalPayloadStore, cancellationToken);
             request = new ExpressionEvaluationRequest(definition, parameters.Values, fallback, cancellationToken)
             {
                 Warnings = warnings,
@@ -415,15 +413,11 @@ internal sealed class RuntimePortableExpressionEvaluator(
         if (!context.VariableEnvelopes.TryGetValue(address, out var envelope))
             throw NewParameterException(parameterName, nodeId, inputName, $"references unavailable variable '{binding.VariableKey}' in scope '{binding.DeclaringScopeNodeId}'");
         context.VariableReadRecorder?.Record(envelope);
-        // Spec 1222 FR-006: a script reads a declared variable with no value as JSON null, never undefined.
+        // Spec 1222 FR-006: a script reads a declared variable with no value as JSON null, never undefined, and
+        // whatever its type (ADR 0045 §2).
         if (binding.IsVariablesSurface && envelope.Presence == ValuePresence.Absent && envelope.Policy.Lifecycle != DurableValueLifecycle.None)
-        {
-            var value = !NullPolicyDefaults.AcceptsNull(envelope.Type.ToTypeReference(), wellKnownTypeRegistry, typeDescriptors) &&
-                NullPolicyDefaults.TryGetTypeDefault(envelope.Type.Alias, wellKnownTypeRegistry, out var typeDefault)
-                ? JsonSerializer.SerializeToElement(typeDefault, typeDefault!.GetType(), Elsa.Serialization.Core.JsonBaseline.Options)
-                : JsonSerializer.SerializeToElement<object?>(null, Elsa.Serialization.Core.JsonBaseline.Options);
-            return new PortableExpressionParameter(value, envelope.Policy);
-        }
+            return new PortableExpressionParameter(
+                JsonSerializer.SerializeToElement<object?>(null, Elsa.Serialization.Core.JsonBaseline.Options), envelope.Policy);
         return new PortableExpressionParameter(
             await ReadPersistableEnvelopeAsync(envelope, parameterName, nodeId, inputName, cancellationToken, binding.VariableKey),
             envelope.Policy);

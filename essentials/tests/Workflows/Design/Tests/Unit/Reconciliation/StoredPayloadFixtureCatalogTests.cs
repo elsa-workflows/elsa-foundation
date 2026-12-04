@@ -62,7 +62,7 @@ public sealed class StoredPayloadFixtureCatalogTests
 
         var readInput = Assert.Single(restored.Inputs, member => member.ReferenceKey == "input");
         var readOutput = Assert.Single(restored.Outputs);
-        Assert.False(readInput.IsNullable); Assert.False(readOutput.IsNullable);
+        Assert.True(readInput.IsNullable); Assert.True(readOutput.IsNullable);
         Assert.True(readInput.IsRequired); Assert.True(readOutput.IsRequired);
         Assert.Equal(raw, readInput.PropertyInfo!.Value.GetRawText());
         Assert.Equal(raw, readInput.UISpecifications!.Value.GetRawText());

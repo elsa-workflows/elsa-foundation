@@ -1,68 +1,15 @@
-using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Expressions.Core.Contracts;
-using Elsa.Expressions.Core.Models;
-using System.Text.Json;
 
 namespace Elsa.Workflows.Runtime.Core.Services;
 
-/// <summary>The supported type defaults for omitted members and explicit default-on-null substitution.</summary>
+/// <summary>
+/// The supported type defaults for an omitted input of a .NET activity and explicit default-on-null substitution.
+/// An authored member (a variable, a workflow input or output, an activity-definition contract member) accepts null
+/// whatever its type and has no type default (ADR 0045 §2); only an input of a .NET activity can be non-nullable,
+/// and it carries that in its own declaration.
+/// </summary>
 public static class NullPolicyDefaults
 {
-    /// <summary>Enforces a declared target's null contract on a workflow write, preserving its protection policy.</summary>
-    public static ValueEnvelope NormalizeNull(ValueEnvelope value, bool acceptsNull, WorkflowValuePolicies policies,
-        string target, IWellKnownTypeRegistry? registry = null, IExecutionWarningSink? warnings = null)
-    {
-        if (value.Presence != ValuePresence.ExplicitNull || acceptsNull)
-            return value;
-        object? typeDefault = null;
-        var supported = value.Type.CollectionKind == CollectionKind.Single &&
-            (registry is not null && registry.TryGetTypeOrDefault(value.Type.Alias, out var clrType)
-                ? TryGetTypeDefault(clrType, out typeDefault)
-                : TryGetTypeDefault(value.Type.Alias, out typeDefault));
-        if (!policies.DefaultOnNull || !supported)
-            throw new NullContractViolationException(target);
-        warnings?.Report(new ExecutionWarning("VF-NULL-001", $"{target} used its type default because DefaultOnNull is enabled.", ExecutionWarningSeverity.Information));
-        return ValueEnvelope.Inline(value.Type, JsonSerializer.SerializeToElement(typeDefault, typeDefault!.GetType(), JsonBaseline.Options), value.Policy);
-    }
-
-    /// <summary>Type-derived nullability of an authored member, including JSON kinds and collections.</summary>
-    public static bool AcceptsNull(TypeReference type, IWellKnownTypeRegistry? registry = null) =>
-        AcceptsNull(type, registry, descriptors: null);
-
-    /// <summary>Uses the activated type descriptor's null contract when one is contributed.</summary>
-    public static bool AcceptsNull(TypeReference type, IWellKnownTypeRegistry? registry,
-        IVariableTypeDescriptorCatalog? descriptors)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        if (type.CollectionKind != CollectionKind.Single)
-            return true;
-        var canonicalAlias = registry?.TryGetTypeOrDefault(type.Alias, out var resolvedType) == true
-            ? registry.GetAliasOrDefault(resolvedType) : type.Alias;
-        if (descriptors?.GetDescriptors().FirstOrDefault(item => StringComparer.OrdinalIgnoreCase.Equals(item.Alias, type.Alias) ||
-                StringComparer.OrdinalIgnoreCase.Equals(item.Alias, canonicalAlias)) is { } descriptor)
-            return descriptor.SupportsNull;
-        if (type.CollectionKind != CollectionKind.Single || TypeAliasConvention.IsAny(type.Alias) ||
-            type.Alias is "String" or "System.String" or "JsonElement" or "System.Text.Json.JsonElement" or "JsonNode" or "System.Text.Json.Nodes.JsonNode")
-            return true;
-        if (TryGetTypeDefault(type.Alias, out _) || type.Alias is "DateTime" or "System.DateTime" or "DateTimeOffset" or "System.DateTimeOffset" or
-            "DateOnly" or "System.DateOnly" or "TimeOnly" or "System.TimeOnly" or "TimeSpan" or "System.TimeSpan" or "Guid" or "System.Guid")
-            return false;
-        return registry is not null && registry.TryGetTypeOrDefault(type.Alias, out var clrType) &&
-               (!clrType.IsValueType || Nullable.GetUnderlyingType(clrType) is not null);
-    }
-
-    /// <summary>Uses the independently dispatched runtime null contract, without resolving a design picker catalog.</summary>
-    public static bool AcceptsNull(TypeReference type, IWellKnownTypeRegistry? registry,
-        IRuntimeTypeNullability? nullability)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        if (type.CollectionKind != CollectionKind.Single) return true;
-        if (nullability?.TryGetSupportsNull(type.Alias, out var supportsNull) == true) return supportsNull;
-        return AcceptsNull(type, registry);
-    }
-
     /// <summary>Resolves contributed scalar aliases, including enum zero, through the activated type registry.</summary>
     public static bool TryGetTypeDefault(string alias, IWellKnownTypeRegistry? registry, out object? value) =>
         registry is not null && registry.TryGetTypeOrDefault(alias, out var type)
@@ -100,10 +47,5 @@ public static class NullPolicyDefaults
             return true;
         }
         return TryGetTypeDefault(type.FullName ?? type.Name, out value);
-    }
-
-    private sealed class NullContractViolationException(string target) : InvalidOperationException($"VF-ACT-004: {target} does not accept null."), IValueFreeExpressionFailure
-    {
-        public string ValueFreeMessage => "VF-ACT-004: The assignment target does not accept null. Assign a non-null value, or enable DefaultOnNull for a target with a supported type default.";
     }
 }

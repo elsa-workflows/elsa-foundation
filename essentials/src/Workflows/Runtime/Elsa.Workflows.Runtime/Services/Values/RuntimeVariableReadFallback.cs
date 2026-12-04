@@ -46,8 +46,7 @@ internal sealed class RuntimeVariableReadFallback : IExpressionVariableReader
     public static async ValueTask<RuntimeVariableReadFallback> LoadAsync(
         IReadOnlyList<RuntimeReadableVariable> visibleVariables,
         IExternalPayloadStore? externalPayloadStore,
-        CancellationToken cancellationToken, IWellKnownTypeRegistry? registry = null,
-        IRuntimeTypeNullability? typeDescriptors = null)
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(visibleVariables);
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
@@ -56,11 +55,8 @@ internal sealed class RuntimeVariableReadFallback : IExpressionVariableReader
             var envelope = variable.Envelope;
             if (envelope.Presence == ValuePresence.Withheld || envelope.Policy.Lifecycle == DurableValueLifecycle.None)
                 continue;
-            if (envelope.Presence == ValuePresence.Absent &&
-                !NullPolicyDefaults.AcceptsNull(envelope.Type.ToTypeReference(), registry, typeDescriptors) &&
-                NullPolicyDefaults.TryGetTypeDefault(envelope.Type.Alias, registry, out var typeDefault))
-                values[variable.Name] = JsonSerializer.SerializeToElement(typeDefault, typeDefault!.GetType(), Elsa.Serialization.Core.JsonBaseline.Options);
-            else if (envelope.Presence is ValuePresence.Absent or ValuePresence.ExplicitNull)
+            // A variable with no value reads as null, whatever its type (ADR 0045 §2).
+            if (envelope.Presence is ValuePresence.Absent or ValuePresence.ExplicitNull)
                 values[variable.Name] = JsonSerializer.SerializeToElement<object?>(null, Elsa.Serialization.Core.JsonBaseline.Options);
             else if (envelope.InlineValue.HasValue)
                 values[variable.Name] = envelope.InlineValue.Value.Clone();

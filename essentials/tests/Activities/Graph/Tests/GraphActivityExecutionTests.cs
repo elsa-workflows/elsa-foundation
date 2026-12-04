@@ -30,25 +30,19 @@ public sealed class GraphActivityExecutionTests : IDisposable
     private readonly ServiceProvider _serviceProvider = CreateServiceProvider();
 
     [Theory]
-    [InlineData("Int32", "0")]
-    [InlineData("Boolean", "false")]
-    [InlineData("String", "null")]
-    public async Task Unassigned_graph_variables_store_the_supported_type_default(string alias, string expected)
+    [InlineData("Int32")]
+    [InlineData("Boolean")]
+    [InlineData("String")]
+    [InlineData("DateTime")]
+    [InlineData("Guid")]
+    public async Task Unassigned_graph_variables_store_null_whatever_their_type(string alias)
     {
         var scope = Scope();
         var states = await scope.InitializeVariablesAsync([Variable("value", null) with { Type = Type(alias) }],
             (_, _) => throw new InvalidOperationException("No declared initializer should be evaluated."), DateTimeOffset.UnixEpoch);
-        Assert.Equal(expected, Assert.Single(states).InlineValue!.Value.GetRawText());
-    }
-
-    [Fact]
-    public async Task Unassigned_graph_date_variable_is_refused_before_any_row_is_published()
-    {
-        var scope = Scope();
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => scope.InitializeVariablesAsync(
-            [Variable("value", null) with { Type = Type("DateTime") }], (_, _) => ValueTask.FromResult<object?>(null), DateTimeOffset.UnixEpoch).AsTask());
-        Assert.Contains("VF-ACT-003", exception.Message);
-        Assert.Empty(scope.Variables);
+        var state = Assert.Single(states);
+        Assert.True(state.InlineValue is null or { ValueKind: JsonValueKind.Null });
+        Assert.Single(scope.Variables);
     }
 
     [Fact]
@@ -714,8 +708,7 @@ public sealed class GraphActivityExecutionTests : IDisposable
     [Theory]
     [InlineData("running-total", "foreign", "not visible")]
     [InlineData("DisplayName", "workflow", "undeclared")]
-    [InlineData("running-total", "workflow", "returned null")]
-    public async Task VariableOutputMapping_RejectsForeignScopesDisplayNamesAndNullForNumericOutput(string key, string scopeId, string expectedError)
+    public async Task VariableOutputMapping_RejectsForeignScopesAndDisplayNames(string key, string scopeId, string expectedError)
     {
         var descriptor = Descriptor(
             variables: [Variable("running-total", null) with { Name = "DisplayName" }],
@@ -724,6 +717,22 @@ public sealed class GraphActivityExecutionTests : IDisposable
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => PrepareGraphCompletionAsync(descriptor, new Dictionary<string, object?>()));
         Assert.Contains(expectedError, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task VariableOutputMapping_KeepsNullForNumericOutput()
+    {
+        // An output accepts null whatever its type (ADR 0045 section 2): an unassigned variable mapped to an Int32 output yields null.
+        var descriptor = Descriptor(
+            variables: [Variable("running-total", null) with { Name = "DisplayName" }],
+            outputs: [Output("result") with { Type = Type("Int32") }],
+            outputMappings: [Mapping("result", VariableRead("running-total", "workflow"))]);
+
+        var preparation = await PrepareGraphCompletionAsync(descriptor, new Dictionary<string, object?>());
+
+        var result = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(
+            Assert.IsAssignableFrom<IActivityCompletionTransition>(preparation.Transition).Result);
+        Assert.Equal(JsonValueKind.Null, Assert.IsType<JsonElement>(result["result"]).ValueKind);
     }
 
     [Fact]
@@ -841,10 +850,10 @@ public sealed class GraphActivityExecutionTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Acme.NullableStatus", "null")]
-    [InlineData("Acme.NullableRecord", "null")]
-    [InlineData("Acme.Status", "0")]
-    public async Task Retained_missing_graph_variable_rows_use_activated_nullability(string alias, string expected)
+    [InlineData("Acme.NullableStatus")]
+    [InlineData("Acme.NullableRecord")]
+    [InlineData("Acme.Status")]
+    public async Task Retained_missing_graph_variable_rows_read_null_whatever_their_type(string alias)
     {
         var registry = _serviceProvider.GetRequiredService<IWellKnownTypeRegistry>();
         registry.RegisterType(alias == "Acme.NullableRecord" ? typeof(NullableRecord) : typeof(NullableStatus), alias);
@@ -859,7 +868,7 @@ public sealed class GraphActivityExecutionTests : IDisposable
         var preparation = await graph.PrepareCompletionCheckpointAsync(context, [], DateTimeOffset.UnixEpoch);
         var result = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(
             Assert.IsAssignableFrom<IActivityCompletionTransition>(preparation.Transition).Result);
-        Assert.Equal(expected, Assert.IsType<JsonElement>(result["result"]).GetRawText());
+        Assert.Equal("null", Assert.IsType<JsonElement>(result["result"]).GetRawText());
         var output = Assert.Single(preparation.DurableValueChanges).State!;
         Assert.Equal("output", output.Metadata[RuntimeMetadataKeys.BoundaryValueRole]);
     }
@@ -879,7 +888,7 @@ public sealed class GraphActivityExecutionTests : IDisposable
     [InlineData("Input", "Int32")]
     [InlineData(TestExpressionHandler.Syntax, "String")]
     [InlineData(TestExpressionHandler.Syntax, "Int32")]
-    public async Task Omitted_optional_inputs_read_their_type_default_without_capturing_a_value(string syntax, string alias)
+    public async Task Omitted_optional_inputs_read_null_whatever_their_type_without_capturing_a_value(string syntax, string alias)
     {
         var input = Input("optional", name: "Optional") with { Type = Type(alias) };
         var expression = new GraphActivityExpression(syntax, syntax == "Input" ? JsonSerializer.SerializeToElement(new { referenceKey = "optional" }) : JsonSerializer.SerializeToElement("read-optional"));
@@ -888,8 +897,7 @@ public sealed class GraphActivityExecutionTests : IDisposable
         var preparation = await PrepareGraphCompletionAsync(descriptor, new Dictionary<string, object?>());
         var result = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(
             Assert.IsAssignableFrom<IActivityCompletionTransition>(preparation.Transition).Result);
-        if (alias == "String") Assert.Equal(JsonValueKind.Null, Assert.IsType<JsonElement>(result["result"]).ValueKind);
-        else Assert.Equal(0, Assert.IsType<JsonElement>(result["result"]).GetInt32());
+        Assert.Equal(JsonValueKind.Null, Assert.IsType<JsonElement>(result["result"]).ValueKind);
         Assert.DoesNotContain(preparation.DurableValueChanges, change => change.State!.ValueId.Contains("input", StringComparison.Ordinal));
     }
 

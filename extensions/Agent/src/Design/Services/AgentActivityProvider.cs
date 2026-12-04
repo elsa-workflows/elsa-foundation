@@ -236,7 +236,9 @@ internal sealed class AgentActivityProvider(
                 new(x.Type.Alias, x.Type.CollectionKind), x.IsRequired, !x.IsRequired || x.IsNullable,
                 x.Default is not null, x.Default?.Value, ActivityValuePolicy.Default)),
             new(new("System.Text.Json.JsonElement"), true, resultPolicy,
-                request.Contract.Outputs.Select(x => new ActivityResultProjectionContract(x.ReferenceKey, x.Name, new(x.Type.Alias, x.Type.CollectionKind), x.IsRequired && !x.IsNullable, resultPolicy, x.SourceRepresentation)),
+                // A required member that accepts null keeps presence and null apart, so its projection is not required. Every stored member
+                // accepts null (ADR 0045 §2); the conversation output is always produced, so its projection stays required.
+                request.Contract.Outputs.Select(x => new ActivityResultProjectionContract(x.ReferenceKey, x.Name, new(x.Type.Alias, x.Type.CollectionKind), x.IsRequired && (!x.IsNullable || AgentControlContract.IsOutput(x)), resultPolicy, x.SourceRepresentation)),
                 ValueRepresentation.StructuredValue), ["Done"], new(AgentRuntimeIds.ConsumerKey, AgentRuntimeIds.FacadeCapability));
     }
 

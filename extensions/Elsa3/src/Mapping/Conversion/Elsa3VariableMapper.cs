@@ -135,17 +135,9 @@ internal static class Elsa3VariableMapper
             return false;
         }
 
+        // A variable without a starting value starts at null whatever its type (ADR 0089 decision 8).
         if (source.Value is null)
-        {
-            if (shape.Type.CollectionKind == CollectionKind.Single && !NullPolicyDefaults.AcceptsNull(shape.Type, wellKnownTypeRegistry, typeDescriptors) &&
-                shape.ClrType is { } clrType && !NullPolicyDefaults.TryGetTypeDefault(clrType, out _))
-            {
-                refusal = new($"Variable '{source.Name}' of type '{shape.Type.Alias}' needs a declared starting value.",
-                    "Declare a default or type the member String / Any before converting.");
-                return false;
-            }
             return true;
-        }
 
         if (!TryStart(shape, source, typeName, options ?? new(), report ?? (_ => { }), out var json, out refusal))
             return false;

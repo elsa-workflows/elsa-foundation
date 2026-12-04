@@ -306,13 +306,13 @@ describe("workflow run inputs", () => {
     });
   });
 
-  it("accepts explicit null for required and optional nullable types", () => {
+  it("accepts explicit null for required and optional inputs whatever the type", () => {
     const nullable = workflowInput("nullable", "Nullable", "JsonElement", false);
-    const nonNullable = workflowInput("non-nullable", "NonNullable", "Contoso.RequiredRecord", false);
+    const record = workflowInput("record", "Record", "Contoso.RequiredRecord", false);
     const required = workflowInput("required", "Required", "JsonElement", true);
 
     expect(parseWorkflowRunInputs([nullable], { nullable: "null" })).toEqual({ values: { Nullable: null }, errors: {} });
-    expect(parseWorkflowRunInputs([nonNullable], { "non-nullable": "null" }).errors).toEqual({ "non-nullable": "NonNullable cannot be null." });
+    expect(parseWorkflowRunInputs([record], { record: "null" })).toEqual({ values: { Record: null }, errors: {} });
     expect(parseWorkflowRunInputs([required], { required: "null" })).toEqual({ values: { Required: null }, errors: {} });
   });
 
@@ -401,11 +401,11 @@ describe("workflow run inputs", () => {
     });
   });
 
-  it("does not treat JSON null as a supplied required complex value", () => {
+  it("treats JSON null as a supplied value for a required complex input", () => {
     expect(parseWorkflowRunInputs(
       [workflowInput("payload", "Payload", "Contoso.Order", true)],
       { payload: "null" }
-    )).toEqual({ values: {}, errors: { payload: "Payload is required." } });
+    )).toEqual({ values: { Payload: null }, errors: {} });
   });
 
   it("preserves the exact CLR Int64 and UInt64 boundaries as JSON numeric tokens", () => {

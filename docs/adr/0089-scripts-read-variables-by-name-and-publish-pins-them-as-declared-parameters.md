@@ -1,6 +1,6 @@
 # Scripts Read Variables By Name And Publish Pins Them As Declared Parameters
 
-Status: accepted (2026-11-17), amended by the run-time fallback below. Decision 8 amendment proposed (2026-12-03):
+Status: accepted (2026-11-17), amended by the run-time fallback below. Decision 8 amended (accepted 2026-12-03):
 a declared variable without a declared default starts at null, whatever its type. It does not wait for a stricter reading of
 [ADR 0045 §5](0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md#5-make-expressions-serialized-explicit-and-pure);
 this ADR changes with §5 if §5 is read more strictly.

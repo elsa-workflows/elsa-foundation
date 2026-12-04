@@ -31,24 +31,6 @@ public sealed class WorkflowIntrinsicExecutor(
 {
     private readonly IRuntimePayloadCapturePolicy _payloadCapturePolicy = payloadCapturePolicy ?? new Elsa.Workflows.Runtime.Services.ActivityExecutions.DefaultRuntimePayloadCapturePolicy();
     private readonly IRuntimeDurableValueStorageDriverRegistry? _storageDrivers;
-    private readonly IWellKnownTypeRegistry? _typeRegistry;
-    private readonly IRuntimeTypeNullability? _typeDescriptors;
-
-    public WorkflowIntrinsicExecutor(IWellKnownTypeRegistry typeRegistry, IRuntimeTypeNullability typeDescriptors,
-        IWorkflowExecutionStateStore workflowExecutionStateStore, IActivityExecutionStateStore activityExecutionStateStore,
-        IRuntimeInputBindingResolver inputBindingResolver, IDurableValueStateStore durableValueStateStore,
-        IRuntimeActivityExecutionInspectionAccumulator inspectionAccumulator, TimeProvider timeProvider,
-        IRuntimeDurableValueStorageDriverRegistry storageDrivers, IExternalPayloadStore? externalPayloadStore = null,
-        IPortableExpressionEvaluator? portableExpressionEvaluator = null, IRuntimeValueConversionExecutor? valueConversionExecutor = null,
-        IWorkflowExecutableInputValidator? inputValidator = null, IRuntimePayloadCapturePolicy? payloadCapturePolicy = null)
-        : this(workflowExecutionStateStore, activityExecutionStateStore, inputBindingResolver, durableValueStateStore,
-            inspectionAccumulator, timeProvider, storageDrivers, externalPayloadStore, portableExpressionEvaluator,
-            valueConversionExecutor, inputValidator, payloadCapturePolicy)
-    {
-        _typeRegistry = typeRegistry;
-        _typeDescriptors = typeDescriptors;
-        _portableExpressionEvaluator = new(portableExpressionEvaluator, externalPayloadStore, valueConversionExecutor, typeRegistry, typeDescriptors);
-    }
 
     public WorkflowIntrinsicExecutor(IWorkflowExecutionStateStore workflowExecutionStateStore,
         IActivityExecutionStateStore activityExecutionStateStore, IRuntimeInputBindingResolver inputBindingResolver,
@@ -170,7 +152,7 @@ public sealed class WorkflowIntrinsicExecutor(
             executable,
             runtimeView,
             cancellationToken,
-            validateAssignmentPayload: true, warnings: warnings, targetLabel: $"Variable '{target.VariableKey}' in scope '{target.DeclaringScopeId}'");
+            validateAssignmentPayload: true, warnings: warnings);
         intrinsicState = intrinsicState.WithWarnings(warnings.Warnings);
         ValidateAssignment(frameOwner.Frame, target.VariableKey, valueBinding, value, node.ExecutableNodeId);
 
@@ -258,7 +240,7 @@ public sealed class WorkflowIntrinsicExecutor(
             executable,
             runtimeView,
             cancellationToken,
-            validateAssignmentPayload: true, warnings: warnings, targetLabel: $"Variable '{target.VariableKey}' of reusable activity '{boundary.Execution.ExecutableNodeId}'");
+            validateAssignmentPayload: true, warnings: warnings);
         intrinsicState = intrinsicState.WithWarnings(warnings.Warnings);
         ValidateAssignment(ClosedScopeVariableRows.ReadFrame(boundary, [stored]), target.VariableKey, valueBinding, value, node.ExecutableNodeId);
         if (value.Policy.RequiresEncryption || value.Policy.Storage != DurableValueStorage.Inline || value.ExternalReference is not null)
@@ -454,8 +436,7 @@ public sealed class WorkflowIntrinsicExecutor(
             : null;
         var warnings = new ExecutionWarningCollector();
         var value = await MaterializeValueAsync(node.InputBindings[WorkflowIntrinsicInputKeys.Value], workflow, intrinsicState,
-            executable, runtimeView, cancellationToken, validateAssignmentPayload: true, warnings: warnings,
-            targetLabel: $"{(scoped ? "Activity" : "Workflow")} output '{outputName}'");
+            executable, runtimeView, cancellationToken, validateAssignmentPayload: true, warnings: warnings);
         intrinsicState = intrinsicState.WithWarnings(warnings.Warnings);
         var durableChange = boundaryId is null
             ? NewWorkflowOutputChange(workflowId, intrinsicState.InvocationId, outputName, value, timeProvider.GetUtcNow())
@@ -841,7 +822,7 @@ public sealed class WorkflowIntrinsicExecutor(
         IReadOnlyCollection<ActivityExecutionState> runtimeView,
         CancellationToken cancellationToken,
         bool validateAssignmentPayload = false,
-        IExecutionWarningSink? warnings = null, string? targetLabel = null)
+        IExecutionWarningSink? warnings = null)
     {
         ThrowIfWithheld(binding);
         var durableValues = await durableValueStateStore.ListAllDurableValueStatesAsync(workflowState.WorkflowExecutionId, cancellationToken);
@@ -869,7 +850,7 @@ public sealed class WorkflowIntrinsicExecutor(
             visibleVariables: RuntimeContainerScopeService.ProjectReadableVariables(executable, visibleFrames, rootVariableNames),
             correlationId: projections.CorrelationId) { Warnings = warnings };
         if (binding.Selection is not null)
-            return await MaterializeMemberAsync(binding, workflowState, intrinsicState, context, cancellationToken, targetLabel);
+            return await MaterializeMemberAsync(binding, workflowState, intrinsicState, context, cancellationToken);
 
         var resolved = inputBindingResolver.Resolve(binding, context);
         if (resolved.Source == RuntimeInputBindingSource.Expression)
@@ -890,7 +871,6 @@ public sealed class WorkflowIntrinsicExecutor(
             var envelope = evaluated.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
                 ? ValueEnvelope.Null(binding.TargetType, evaluated.EffectivePolicy)
                 : ValueEnvelope.Inline(binding.TargetType, evaluated.Value, evaluated.EffectivePolicy);
-            envelope = NormalizeTargetNull(binding, envelope, executable.ValuePolicies, warnings, targetLabel);
             if (validateAssignmentPayload)
                 ValidateAssignmentPayload(binding, envelope, intrinsicState.Execution.ExecutableNodeId, warnings);
             return await ApplyStorageAsync(
@@ -916,14 +896,10 @@ public sealed class WorkflowIntrinsicExecutor(
             source.Policy,
             $"Intrinsic input '{binding.InputName}' on node '{intrinsicState.Execution.ExecutableNodeId}'");
 
-        // Null has no protected payload to inspect. Apply the target contract before storage can withhold a
-        // substituted scalar; an encryption requirement never permits a null in a non-nullable target.
+        // Null has no protected payload to inspect, and an authored target accepts it whatever its type (ADR 0045 §2).
         if (source.Presence == ValuePresence.ExplicitNull)
-        {
-            var normalized = NormalizeTargetNull(binding, ValueEnvelope.Null(binding.TargetType, combinedPolicy), executable.ValuePolicies, warnings, targetLabel);
             return await ApplyStorageAsync(workflowState.WorkflowExecutionId, intrinsicState.InvocationId, binding.InputName,
-                normalized, source.Policy, combinedPolicy, cancellationToken);
-        }
+                ValueEnvelope.Null(binding.TargetType, combinedPolicy), source.Policy, combinedPolicy, cancellationToken);
 
         // Encryption-required values are withheld by storage without inspecting their payload.
         if (combinedPolicy.RequiresEncryption)
@@ -967,7 +943,6 @@ public sealed class WorkflowIntrinsicExecutor(
             : _valueConversionExecutor.Convert(conversionSource, binding.ConversionPlan,
                 // Assignment admission below validates the same target and owns its recorded diagnostics.
                 validateAssignmentPayload ? null : diagnostic => ReportJsonConversion(diagnostic, binding.InputName, conversionSource.Policy, warnings));
-        combined = NormalizeTargetNull(binding, combined, executable.ValuePolicies, warnings, targetLabel);
         if (validateAssignmentPayload)
             ValidateAssignmentPayload(binding, combined, intrinsicState.Execution.ExecutableNodeId, warnings);
         return await ApplyStorageAsync(
@@ -992,7 +967,7 @@ public sealed class WorkflowIntrinsicExecutor(
         WorkflowExecutionState workflowState,
         ActivityExecutionState intrinsicState,
         RuntimeInputBindingResolutionContext context,
-        CancellationToken cancellationToken, string? targetLabel)
+        CancellationToken cancellationToken)
     {
         var nodeId = intrinsicState.Execution.ExecutableNodeId;
         var (source, selected) = await RuntimeMemberRead.ReadAsync(binding, nodeId, inputBindingResolver, context, externalPayloadStore, cancellationToken);
@@ -1027,7 +1002,6 @@ public sealed class WorkflowIntrinsicExecutor(
                 break;
         }
 
-        value = NormalizeTargetNull(binding, value, context.Executable?.ValuePolicies ?? WorkflowValuePolicies.Off, context.Warnings, targetLabel);
         return await ApplyStorageAsync(
             workflowState.WorkflowExecutionId,
             intrinsicState.InvocationId,
@@ -1068,11 +1042,6 @@ public sealed class WorkflowIntrinsicExecutor(
         foreach (var warning in validation.Warnings)
             warnings?.Report(protect ? warning.ProtectedForm ?? warning : warning);
     }
-
-    private ValueEnvelope NormalizeTargetNull(RuntimeInputBinding binding, ValueEnvelope value,
-        WorkflowValuePolicies policies, IExecutionWarningSink? warnings, string? targetLabel) =>
-        NullPolicyDefaults.NormalizeNull(value, NullPolicyDefaults.AcceptsNull(binding.TargetType.ToTypeReference(), _typeRegistry, _typeDescriptors),
-            policies, targetLabel ?? $"Intrinsic input '{binding.InputName}'", _typeRegistry, warnings);
 
     private static bool HasExternalProjection(RuntimeInputBinding binding) =>
         binding.Source == RuntimeInputBindingSource.WorkflowRequest && !string.IsNullOrWhiteSpace(binding.WorkflowRequest!.Path) ||

@@ -974,12 +974,15 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task Placed_reusable_activity_pins_the_clr_default_for_an_omitted_optional_nonnullable_value_input()
+    public async Task Placed_reusable_activity_materializes_an_omitted_optional_value_typed_input_as_absent_without_a_type_default()
     {
+        // A member of an activity definition's contract is authored: it accepts null whatever its type, so the contract
+        // pins it nullable and an omitted Int32 input takes no type default (ADR 0045 section 2).
         var executable = await PlacedReusableCompiler(
                 authoredInput: null,
                 valueTypeAlias: "Int32",
-                primaryInputIsRequired: false)
+                primaryInputIsRequired: false,
+                primaryInputIsNullable: true)
             .CompileAsync(NewRequest(DateTimeOffset.UtcNow));
         var materializer = new RuntimeActivityInputMaterializer(new RuntimeInputBindingResolver(), TestWellKnownTypeRegistry.Create());
 
@@ -989,7 +992,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             new RuntimeInputBindingResolutionContext("workflow-execution", "consumer-execution", executable: executable),
             DateTimeOffset.UnixEpoch);
 
-        Assert.Equal(0, snapshot.Values["value"].InlineValue!.Value.GetInt32());
+        Assert.Equal(ValuePresence.Absent, snapshot.Values["value"].Presence);
     }
 
     [Fact]

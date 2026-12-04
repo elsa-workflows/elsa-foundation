@@ -46,7 +46,7 @@ public sealed class WorkflowIntrinsicWithholdingTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task A_protected_null_is_checked_before_substitution_and_withholding(bool policy, bool output)
+    public async Task A_protected_null_for_an_Int32_target_is_kept_as_null_and_never_substituted_or_withheld(bool policy, bool output)
     {
         var type = new ValueTypeDescriptor("Int32");
         var protection = EncryptionRequired(DurableValueStorage.Inline);
@@ -58,17 +58,16 @@ public sealed class WorkflowIntrinsicWithholdingTests
         var node = new ExecutableNode("node-null", "node-null", "test.null", "1", "intrinsic", JsonSerializer.SerializeToElement(new { }),
             bindings, new Dictionary<string, string>(), intrinsicKind: output ? WorkflowIntrinsicKind.SetOutput : WorkflowIntrinsicKind.Set,
             intrinsicVariable: output ? null : new("greeting", VariableReference.WorkflowScopeId));
-        if (!policy)
-        {
-            Assert.Contains("VF-ACT-004", (await Assert.ThrowsAnyAsync<InvalidOperationException>(() => ExecuteAsync(node, new(false, false), type).AsTask())).Message);
-        }
-        else if (output)
-            await Assert.ThrowsAsync<WithheldValueException>(() => ExecuteAsync(node, new(true, false), type).AsTask());
+        // Null has no protected payload, and a variable or an output accepts it whatever its type (ADR 0045 section 2).
+        var commit = await ExecuteAsync(node, new(policy, false), type);
+        Assert.DoesNotContain(Assert.Single(commit.StateChanges.ActivityExecutions).State!.Warnings ?? [], warning => warning.Code == "VF-NULL-001");
+        if (output)
+            Assert.Equal(JsonValueKind.Null, Assert.Single(commit.StateChanges.DurableValues).State!.InlineValue!.Value.ValueKind);
         else
         {
-            var commit = await ExecuteAsync(node, new(true, false), type);
-            AssertWithheldForEncryption(commit.StateChanges.WorkflowExecution!.State.RootVariableFrame!.Values["greeting"]);
-            Assert.Contains(Assert.Single(commit.StateChanges.ActivityExecutions).State!.Warnings!, warning => warning.Code == "VF-NULL-001");
+            var stored = commit.StateChanges.WorkflowExecution!.State.RootVariableFrame!.Values["greeting"];
+            Assert.Equal(ValuePresence.ExplicitNull, stored.Presence);
+            Assert.True(stored.Policy.RequiresEncryption);
         }
     }
 

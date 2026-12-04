@@ -405,13 +405,14 @@ public sealed class BpmnAuthoredDirectPublisherTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task Published_optional_input_contract_uses_TYPE_and_ignores_the_retired_nullable_flag(bool nullable, bool immutableSource)
+    public async Task Published_optional_input_contract_accepts_null_whatever_the_type_and_ignores_the_retired_nullable_flag(bool nullable, bool immutableSource)
     {
         var fixture = new Fixture();
         fixture.Version.State = fixture.Version.State with
         {
-            Inputs = [new("value", "value", new("String"), null, "Value", null, nullable,
-                DefaultValue: JsonSerializer.SerializeToElement("fallback"), DefaultSyntax: "Literal", IsRequired: false)]
+            // An Int32 input: a workflow input accepts null whatever its type (ADR 0045 section 2).
+            Inputs = [new("value", "value", new("Int32"), null, "Value", null, nullable,
+                DefaultValue: JsonSerializer.SerializeToElement(7), DefaultSyntax: "Literal", IsRequired: false)]
         };
         if (immutableSource) fixture.Version.StateSource = JsonSerializer.Serialize(fixture.Version.State, Web);
         var before = JsonSerializer.Serialize(fixture.Version.State, Web);
@@ -420,7 +421,7 @@ public sealed class BpmnAuthoredDirectPublisherTests
         var declared = Assert.Single(retained.Inputs);
         Assert.True(declared.IsNullable);
         Assert.False(declared.IsRequired);
-        Assert.Equal("fallback", declared.DefaultValue!.Value.GetString());
+        Assert.Equal(7, declared.DefaultValue!.Value.GetInt32());
         Assert.Equal(before, JsonSerializer.Serialize(fixture.Version.State, Web));
     }
 

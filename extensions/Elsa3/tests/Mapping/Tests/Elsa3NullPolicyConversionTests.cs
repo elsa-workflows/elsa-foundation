@@ -82,29 +82,24 @@ public sealed class Elsa3NullPolicyConversionTests
         Assert.Equal(CollectionKind.Array, Assert.Single(result.Value!.State.Variables).Type.CollectionKind);
     }
 
+    /// <summary>
+    /// #6466: Elsa 3 held null in an input that was not supplied, whatever its type. An authored input accepts null
+    /// whatever its type (ADR 0045 §2), so the input converts with its type and needs no default.
+    /// </summary>
     [Theory]
     [InlineData("DateTime")]
     [InlineData("Guid")]
-    public async Task Optional_inputs_without_a_supported_implicit_default_are_refused_before_publication(string alias)
+    [InlineData("Int32")]
+    [InlineData("Boolean")]
+    public async Task An_optional_input_converts_with_its_type_and_no_default(string alias)
     {
         var source = ConversionServices.Definition(Sequence("root", Write("write")));
         source.Inputs = [new Elsa3WorkflowArgumentDefinition { Name = "value", Type = alias }];
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), source);
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "ELS3-INPUT-DEFAULT-REQUIRED" &&
-            diagnostic.Guidance!.Contains("Elsa 3 held null") && diagnostic.Guidance.Contains("type the input Object") && !diagnostic.Guidance.Contains("String"));
-    }
-
-    /// <summary>#6466: what the refusal's guidance advises converts: an Object input becomes Any, which needs no default.</summary>
-    [Fact]
-    public async Task An_optional_input_typed_Object_converts_as_Any_without_a_default()
-    {
-        var source = ConversionServices.Definition(Sequence("root", Write("write")));
-        source.Inputs = [new Elsa3WorkflowArgumentDefinition { Name = "value", Type = "Object" }];
-        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), source);
         Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics.Select(item => item.Message)));
         var input = Assert.Single(result.Value!.State.Inputs);
-        Assert.Equal(new TypeReference(TypeAliasConvention.AnyAlias), input.Type);
+        Assert.Equal(new TypeReference(alias), input.Type);
+        Assert.False(input.IsRequired);
         Assert.Null(input.DefaultValue);
     }
 }

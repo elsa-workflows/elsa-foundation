@@ -12,17 +12,6 @@ namespace Elsa.Workflows.Runtime.Resolvers;
 
 public sealed class RuntimeInputBindingResolver : IRuntimeInputBindingResolver
 {
-    private readonly IWellKnownTypeRegistry? _types;
-    private readonly IRuntimeTypeNullability? _nullability;
-
-    public RuntimeInputBindingResolver() { }
-
-    public RuntimeInputBindingResolver(IWellKnownTypeRegistry types, IRuntimeTypeNullability nullability)
-    {
-        _types = types;
-        _nullability = nullability;
-    }
-
     public RuntimeResolvedInput Resolve(RuntimeInputBinding binding, RuntimeInputBindingResolutionContext context)
     {
         ArgumentNullException.ThrowIfNull(binding);
@@ -87,15 +76,10 @@ public sealed class RuntimeInputBindingResolver : IRuntimeInputBindingResolver
         {
             context.VariableReadRecorder?.Record(envelope);
             envelope = RequireReadable(envelope, binding);
-            // Materialize the declared variable's read value without assigning its retained Absent frame row.
+            // Materialize the declared variable's read value without assigning its retained Absent frame row. A
+            // variable with no value reads as null, whatever its type (ADR 0045 §2).
             if (envelope.Presence == ValuePresence.Absent && envelope.Policy.Lifecycle != DurableValueLifecycle.None)
-            {
-                if (NullPolicyDefaults.AcceptsNull(envelope.Type.ToTypeReference(), _types, _nullability))
-                    envelope = ValueEnvelope.Null(envelope.Type, envelope.Policy);
-                else if (envelope.Type.CollectionKind == CollectionKind.Single &&
-                         NullPolicyDefaults.TryGetTypeDefault(envelope.Type.Alias, _types, out var typeDefault))
-                    envelope = ValueEnvelope.Inline(envelope.Type, JsonSerializer.SerializeToElement(typeDefault, typeDefault!.GetType(), Elsa.Serialization.Core.JsonBaseline.Options), envelope.Policy);
-            }
+                envelope = ValueEnvelope.Null(envelope.Type, envelope.Policy);
             return new RuntimeResolvedInput(binding.InputName, binding.Source, null)
             {
                 Envelope = Retype(envelope, binding.ConversionPlan?.SourceType ?? binding.TargetType)

@@ -57,14 +57,15 @@ public sealed partial class ActivityDraftTestRunServiceTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task Activity_test_preparation_completes_omitted_public_inputs_before_runtime(bool published, bool explicitAbsent)
+    public async Task Activity_test_preparation_completes_omitted_public_inputs_with_declared_defaults_only(bool published, bool explicitAbsent)
     {
         var inputs = new DesignInput[]
         {
             new("note", "Note", new("String"), true, true, null, "elsa.json"),
-            new("count", "Count", new("Int32"), false, false, null, "elsa.json"),
+            // Contract members are authored, so the authoring surface stores them nullable whatever their type (ADR 0045 section 2).
+            new("count", "Count", new("Int32"), false, true, null, "elsa.json"),
             new("empty", "Empty", new("String"), false, true, null, "elsa.json"),
-            new("declared", "Declared", new("Int32"), false, false, new("Literal", Json("7")), "elsa.json")
+            new("declared", "Declared", new("Int32"), false, true, new("Literal", Json("7")), "elsa.json")
         };
         var contract = new DesignContract("1", inputs, [], []);
         var runtimeInputs = inputs.Select(input => new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
@@ -85,7 +86,8 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Equal(new[] { "count", "declared", "empty", "note" }, wrapper.RootActivity.InputBindings.Keys.Order(StringComparer.Ordinal));
         var snapshot = await new RuntimeActivityInputMaterializer().MaterializeSnapshotAsync(wrapper.RootActivity, "invocation",
             new(response.WorkflowExecutionId, "invocation", executable: wrapper), DateTimeOffset.UnixEpoch);
-        Assert.Equal(0, snapshot.Values["count"].InlineValue!.Value.GetInt32());
+        // An omitted optional Int32 input takes no type default: it has no value, as the String input beside it.
+        Assert.Equal(ValuePresence.Absent, snapshot.Values["count"].Presence);
         Assert.Equal(7, snapshot.Values["declared"].InlineValue!.Value.GetInt32());
         Assert.Equal(ValuePresence.Absent, snapshot.Values["empty"].Presence);
         Assert.Equal(ValuePresence.ExplicitNull, snapshot.Values["note"].Presence);

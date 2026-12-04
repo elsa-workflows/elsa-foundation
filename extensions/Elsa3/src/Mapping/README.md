@@ -16,9 +16,9 @@ native Elsa 4 rules. Native authored workflows leave both policies off. The repo
 See [workflow definition values](../../../../docs/reference/workflow-definition-values.md) for each policy's runtime
 before/after examples, export/import behavior and diagnostics. These are configuration settings, not Studio controls.
 
-A variable or optional workflow input of a date, time, duration or Guid type without a starting value is refused before
-publication: declare a default or use String / Any. Elsa 3.6.3 exposes neither requiredness nor default on its workflow
-input definitions, so converted inputs are optional and their nullability follows TYPE.
+A variable without a starting value starts at null, and an optional workflow input that the caller leaves out reads
+null, whatever the type; a date, time, duration or Guid needs no declared default. Elsa 3.6.3 exposes neither
+requiredness nor default on its workflow input definitions, so converted inputs are optional and accept null.
 
 ## Pipeline
 
@@ -50,8 +50,7 @@ Nothing throws for input or catalog content. Every cause is a diagnostic:
   (spec 1228 US6, #4898); `ELS3-SCRIPT-OUTCOME-*` are about a script's computed outcomes;
 - `ELS3-JS-HOST-FUNCTION-MISSING` (an error) is a script's call or value reference of a global that a registered host
   function could provide but none does (spec 1237 FR-016a);
-- `ELS3-NULL-POLICIES` (an info) records the null and undefined policies of the converted workflow, and
-  `ELS3-INPUT-DEFAULT-REQUIRED` (an error) is an optional input whose type has no supported implicit default.
+- `ELS3-NULL-POLICIES` (an info) records the null and undefined policies of the converted workflow.
 
 The codes are constants in `Elsa3.Models.Elsa3ActivityDiagnosticCodes` and `Elsa3ImportDiagnosticCodes`; no code is
 emitted as an inline literal.

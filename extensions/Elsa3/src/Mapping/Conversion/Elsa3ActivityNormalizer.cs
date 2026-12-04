@@ -69,7 +69,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
             return plan;
 
         CheckWorkflowVariables(plan);
-        CheckWorkflowInputs(plan);
         CheckArgumentStorageDrivers(plan, plan.Definition.Inputs, "Input", "inputs");
         CheckArgumentStorageDrivers(plan, plan.Definition.Outputs, "Output", "outputs");
 
@@ -83,50 +82,13 @@ internal sealed partial class Elsa3ActivityNormalizer(
         return plan;
     }
 
-    /// <summary>
-    /// The guidance of <see cref="Elsa3ActivityDiagnosticCodes.InputDefaultRequired"/>. It names no default to declare: an Elsa 3.6.3 input has no default and no required flag, and held null
-    /// when it was not supplied (<c>WorkflowDefinitionActivity.CopyInputOutputToVariablesAsync</c> sets the input's variable
-    /// to the evaluated input or to null). Elsa 4 refuses an optional member of such a type without a declared default
-    /// (ADR 0045, ADR 0089 decision 8), so no conversion keeps the null and the type (#6466).
-    /// </summary>
-    internal const string InputDefaultRequiredGuidance =
-        "Elsa 3 held null when this input was not supplied. Elsa 4 needs a declared default for an optional input of this type, " +
-        "and an Elsa 3 input cannot declare one. To keep null, type the input Object in Elsa 3 before converting: it converts " +
-        "as Any, which accepts null. A script that reads it then gets the value as its caller passed it, not converted to this " +
-        "type, so review the scripts that read the input.";
-
-    /// <summary>
-    /// A workflow variable's starting value converts by Elsa 3's rule or is refused here, before mapping, so a converted
-    /// definition never carries a starting value that fails at publish (spec 264 D-4).
-    /// </summary>
-    private void CheckWorkflowInputs(Elsa3ConversionPlan plan)
-    {
-        // Elsa 3.6.3 InputDefinition/ArgumentDefinition have neither requiredness nor a default; every input is optional.
-        var index = 0;
-        foreach (var input in plan.Definition.Inputs ?? [])
-        {
-            var type = ResolveType(input.Type);
-            if (type.CollectionKind == CollectionKind.Single && !NullPolicyDefaults.AcceptsNull(type, wellKnownTypeRegistry, typeDescriptors) &&
-                wellKnownTypeRegistry.TryGetTypeOrDefault(type.Alias, out var clrType) && !NullPolicyDefaults.TryGetTypeDefault(clrType, out _))
-                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
-                    Elsa3ActivityDiagnosticCodes.InputDefaultRequired, $"Optional input '{input.Name}' of type '{type.Alias}' has no supported implicit default.",
-                    InputDefaultRequiredGuidance, $"$.inputs[{index}]"));
-            index++;
-        }
-    }
-
     private void CheckIntrinsicNull(Elsa3RewriteContext context)
     {
         if (context.Node.Intrinsic is not { Kind: AuthoredWorkflowIntrinsicKind.Set or AuthoredWorkflowIntrinsicKind.SetOutput, ValueType: { } type } ||
             !context.Activity.AdditionalProperties.TryGetValue(Elsa3IntrinsicContracts.ValueKey, out var value) || !Elsa3TypedValues.IsNullLiteral(value))
             return;
-        var supportedDefault = type.CollectionKind == CollectionKind.Single && wellKnownTypeRegistry.TryGetTypeOrDefault(type.Alias, out var clrType) &&
-            NullPolicyDefaults.TryGetTypeDefault(clrType, out _);
-        if (!NullPolicyDefaults.AcceptsNull(type, wellKnownTypeRegistry, typeDescriptors) && !(context.Plan.ValuePolicies.DefaultOnNull && supportedDefault))
-            context.Error(NullUnconvertible, $"Null cannot be assigned to target type '{type.Alias}'.",
-                "Use a nullable target type, or enable the converter's null policies for a Boolean, numeric or enum target.", Elsa3IntrinsicContracts.ValueKey);
-        else
-            context.Activity.AdditionalProperties[Elsa3IntrinsicContracts.ValueKey] = Elsa3TypedValues.CreateNull(type.Alias);
+        // A variable and a workflow output accept null whatever their type (ADR 0045 §2), so the null converts as it is.
+        context.Activity.AdditionalProperties[Elsa3IntrinsicContracts.ValueKey] = Elsa3TypedValues.CreateNull(type.Alias);
     }
 
     /// <summary>

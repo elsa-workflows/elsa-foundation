@@ -14,9 +14,10 @@ namespace Elsa.Workflows.Runtime.Tests.Alterations;
 public sealed partial class ModifyVariableAlterationHandlerTests
 {
     [Theory]
-    [InlineData("Int32", false)]
-    [InlineData("String", true)]
-    public async Task Operator_null_assignments_follow_TYPE_without_applying_workflow_default_on_null(string alias, bool accepted)
+    [InlineData("Int32")]
+    [InlineData("DateTime")]
+    [InlineData("String")]
+    public async Task Operator_null_assignments_are_kept_as_null_for_every_type_without_applying_workflow_default_on_null(string alias)
     {
         var identity = new WorkflowExecutableIdentity("null-artifact", "definition", "version", "1", "hash");
         var type = new ValueTypeDescriptor(alias);
@@ -29,8 +30,12 @@ public sealed partial class ModifyVariableAlterationHandlerTests
         var staging = new Staging();
         var result = await new ModifyVariableAlterationHandler(store).PreflightAsync(Context(Workflow(identity, 1, type, ValueProtectionPolicy.InstanceInline), 1,
             staging, new { variableKey = "stable-name", value = (object?)null }));
-        Assert.Equal(accepted, result.IsAccepted);
-        if (!accepted) { Assert.Equal("VariableValueTypeMismatch", result.Failure!.Code); Assert.Empty(staging.StagedChanges); }
+        // A variable accepts null whatever its type (ADR 0045 section 2); the workflow's default-on-null never substitutes here.
+        Assert.True(result.IsAccepted);
+        var workflow = Workflow(identity, 1, type, ValueProtectionPolicy.InstanceInline);
+        var builder = new WorkflowAlterationRuntimeCheckpointStateBuilder(workflow);
+        Assert.IsAssignableFrom<IWorkflowAlterationRuntimeCheckpointStagedChange>(Assert.Single(staging.StagedChanges)).Apply(builder);
+        Assert.Equal(ValuePresence.ExplicitNull, builder.WorkflowExecution.RootVariableFrame!.Values["stable-name"].Presence);
     }
 
     [Fact]

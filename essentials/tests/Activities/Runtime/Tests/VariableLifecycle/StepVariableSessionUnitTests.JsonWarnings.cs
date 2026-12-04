@@ -19,13 +19,11 @@ public sealed partial class StepVariableSessionUnitTests
     [Fact]
     public void Retention_only_typed_reads_protect_warning_paths_without_changing_the_stored_value()
     {
-        var registry = SerializationServices.TypeRegistry();
-        registry.RegisterType(typeof(ValidationWarningRecord), "Test.ValidationWarningRecord");
         var type = new ValueTypeDescriptor("Test.ValidationWarningRecord");
         var policy = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, retentionPolicy: "retain");
         using var document = JsonDocument.Parse(RawValidationValue);
         var frame = Root((CountKey, ValueEnvelope.Inline(type, document.RootElement, policy)));
-        var session = Session(frame, registry: registry, countType: type);
+        var session = Session(frame, countType: type);
         var warnings = new ExecutionWarningCollector(); // The actual value policy must protect even this public sink.
         session.SetWarnings(warnings);
         Assert.False(session.HasReadProtectedValue);
@@ -58,7 +56,7 @@ public sealed partial class StepVariableSessionUnitTests
             isSensitive: protection == "sensitive", redactionMode: protection == "redacted" ? "mask" : null,
             retentionPolicy: protection == "retained" ? "retain" : null);
         var frame = Root((CountKey, ValueEnvelope.Null(type, policy)));
-        var session = Session(frame, registry: registry, countType: type, validator: new WorkflowExecutableInputValidator(registry));
+        var session = Session(frame, countType: type, validator: new WorkflowExecutableInputValidator(registry));
         var warnings = new ExecutionWarningCollector(); // Protection must come from the written envelope, not this sink.
         session.SetWarnings(warnings);
         using var document = JsonDocument.Parse(RawValidationValue);
@@ -85,7 +83,7 @@ public sealed partial class StepVariableSessionUnitTests
         registry.RegisterType(typeof(ValidationWarningRecord), "Test.ValidationWarningRecord");
         var type = new ValueTypeDescriptor("Test.ValidationWarningRecord");
         var frame = Root((CountKey, ValueEnvelope.Null(type, ValueProtectionPolicy.InstanceInline)));
-        var session = Session(frame, registry: registry, countType: type, validator: new WorkflowExecutableInputValidator(registry));
+        var session = Session(frame, countType: type, validator: new WorkflowExecutableInputValidator(registry));
         var warnings = new ExecutionWarningCollector(); session.SetWarnings(warnings);
         using var document = JsonDocument.Parse("{\"known\":\"not an integer\",\"SecretBranch\":1}");
 
@@ -98,15 +96,15 @@ public sealed partial class StepVariableSessionUnitTests
     }
 
     [Fact]
-    public void Generated_unassigned_enum_JSON_uses_the_relaxed_baseline_without_assigning_the_variable()
+    public void An_unassigned_enum_variable_read_as_JSON_has_no_value_and_stays_unassigned()
     {
-        var registry = SerializationServices.TypeRegistry();
-        registry.RegisterType(typeof(BaselineDefaultEnum), "Test.BaselineDefaultEnum");
+        // No type default is generated for an unassigned variable (ADR 0045 section 2): a JSON read finds no value.
         var type = new ValueTypeDescriptor("Test.BaselineDefaultEnum");
         var frame = Root((CountKey, ValueEnvelope.Absent(type, ValueProtectionPolicy.InstanceInline)));
-        var session = Session(frame, registry: registry, countType: type);
+        var session = Session(frame, countType: type);
 
-        Assert.Equal("\"<+>\"", session.Get(new VariableReference<JsonElement>("count", "workflow", CountKey)).GetRawText());
+        Assert.Equal(JsonValueKind.Undefined, session.Get(new VariableReference<JsonElement>("count", "workflow", CountKey)).ValueKind);
+        Assert.Null(session.Get(new VariableReference<BaselineDefaultEnum?>("count", "workflow", CountKey)));
         Assert.Equal(ValuePresence.Absent, frame.Values[CountKey].Presence);
         Assert.Empty(session.Intents);
     }
