@@ -166,6 +166,14 @@ describe("bottom panel default", () => {
     expect(localStorage.getItem("elsa-studio-bottom-panel-height")).toBe("176");
   });
 
+  it("retains an explicit 260px height as a preference", () => {
+    window.localStorage.setItem("elsa-studio-bottom-panel-height", "260");
+    renderShell();
+
+    expect(bottomPanel()?.style.getPropertyValue("--bottom-panel-height")).toBe("260px");
+    expect(window.localStorage.getItem("elsa-studio-bottom-panel-height")).toBe("260");
+  });
+
   it("keeps Reset appearance preferences cleared after the mounted shell restores its defaults", async () => {
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
     const stored: Record<string, string> = {

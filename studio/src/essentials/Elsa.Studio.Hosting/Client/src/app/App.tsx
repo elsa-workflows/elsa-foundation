@@ -1050,7 +1050,7 @@ function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
   }, [activePanelId, panels]);
 
   useEffect(() => {
-    if (height === null || height === defaultBottomPanelHeight) window.localStorage.removeItem(bottomPanelHeightStorageKey);
+    if (height === null) window.localStorage.removeItem(bottomPanelHeightStorageKey);
     else window.localStorage.setItem(bottomPanelHeightStorageKey, String(height));
   }, [height]);
 
