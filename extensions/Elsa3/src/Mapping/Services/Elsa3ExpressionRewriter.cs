@@ -557,7 +557,9 @@ public sealed class Elsa3ExpressionRewriter(
             // expression is Elsa 3's completion value and gets a return. Any other trailing statement could carry a
             // completion value that a return cannot reproduce (spec 247 research R-1).
             // A script's lost value only matters when its result is read, which the caller decides (as below).
-            var preserved = body[^1] is ExpressionStatement or ReturnStatement;
+            // A trailing statement whose every path returns or throws (an if/else with a return in each branch) never
+            // completes normally, so it has no completion value to lose: the script's result is always a returned one.
+            var preserved = body[^1] is ExpressionStatement || AlwaysReturns(body[^1]);
             if (body[^1] is ExpressionStatement trailing)
             {
                 if (selection is not null)
@@ -902,6 +904,20 @@ public sealed class Elsa3ExpressionRewriter(
         selection is null ? string.Empty : $"\nreturn complete(undefined, {selection});";
 
     /// <summary>The <c>return</c> statements outside every function, which Elsa 3 allowed and evaluated as the result.</summary>
+    /// <summary>
+    /// Whether a statement never completes normally: every path through it returns or throws. Loops, switches and
+    /// labelled statements are not followed; they count as able to complete.
+    /// </summary>
+    private static bool AlwaysReturns(Node? statement) => statement switch
+    {
+        ReturnStatement or ThrowStatement => true,
+        BlockStatement block => block.Body.Any(AlwaysReturns),
+        IfStatement { Alternate: { } alternate } branch => AlwaysReturns(branch.Consequent) && AlwaysReturns(alternate),
+        TryStatement attempt => AlwaysReturns(attempt.Finalizer) ||
+                                (AlwaysReturns(attempt.Block) && (attempt.Handler is null || AlwaysReturns(attempt.Handler.Body))),
+        _ => false,
+    };
+
     private static void CollectTopLevelReturns(Node node, List<ReturnStatement> returns)
     {
         foreach (var child in node.ChildNodes)
