@@ -4951,6 +4951,15 @@ public static class Elsa3ImportDiagnosticCodes
     public const string SetVariableTypedFromExpression = "ELS3-SET-VARIABLE-TYPED-FROM-EXPRESSION";
 
     /// <summary>
+    /// An activity output is captured into a variable of another type (a Run JavaScript result, typed Object, into a
+    /// String variable). Elsa 3 converted the value when it stored it; Elsa 4 does not convert on a capture, and
+    /// choosing a conversion for the author is not the converter's to do. Refused, in a standalone workflow and in a
+    /// reusable one, with guidance to give the variable the output's type or Object in Elsa 3 and to check its readers.
+    /// The same type, <c>Int32?</c> into <c>Int32</c>, and a capture into an Object variable convert.
+    /// </summary>
+    public const string CaptureIntoAnotherType = "ELS3-CAPTURE-INTO-ANOTHER-TYPE";
+
+    /// <summary>
     /// A script calls, or uses as a value, a global no Elsa 4 built-in and no registered host function provides, and that a
     /// host function could provide (an undeclared Elsa 3 custom global, or a refused Elsa 3 built-in a host function may
     /// take over; spec 1237 FR-016a): refused until the host registers a host function of that member name. Metadata:

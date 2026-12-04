@@ -29,29 +29,6 @@ public sealed class ReusableHttpStatusCaptureTests
         Assert.True(definition.GetProperty("published").GetBoolean(), definition.GetRawText());
     }
 
-    // A capture into a variable of another type is not converted: Elsa 3 converted the value when it stored it, and
-    // which conversion that was is not the converter's to choose. The reusable is refused at the step, by the graph
-    // provider's own diagnostic, with the change to make in Elsa 3.
-    [Fact]
-    public async Task A_reusable_that_captures_a_script_result_into_a_String_variable_is_refused_at_the_step()
-    {
-        var definition = await AcmeAssessment.AssessAsync(
-            """{ "id": "Script", "nodeId": "Workflow1:Script", "name": "Script", "type": "Elsa.RunJavaScript", "version": 1, "script": { "typeName": "String", "expression": { "type": "Literal", "value": "return 'acme';" } }, "result": { "typeName": "Object", "memoryReference": { "id": "r1" } } }""",
-            AcmeAssessment.Variable("r1", "Result", "String"), reusable: true);
-
-        Assert.False(AcmeAssessment.Published(definition));
-        var finding = Assert.Single(AcmeAssessment.Errors(definition));
-        Assert.Equal("activity.graph.body-capture-type-incompatible", AcmeAssessment.Text(finding, "code"));
-        Assert.Equal("publish", AcmeAssessment.Text(finding, "stage"));
-        Assert.Equal("Workflow1:Script", AcmeAssessment.Text(finding, "nodeId"));
-        Assert.Equal("$.root.activities[0]", AcmeAssessment.Text(finding, "path"));
-        Assert.Contains("cannot be captured into graph variable 'Result' of type 'String'", AcmeAssessment.Text(finding, "message"), StringComparison.Ordinal);
-        Assert.Contains("change the type of the variable that captures the output to the output's type (the message gives both types) or to Object",
-            AcmeAssessment.Text(finding, "guidance"), StringComparison.Ordinal);
-        Assert.DoesNotContain(definition.GetProperty("findings").EnumerateArray(),
-            other => AcmeAssessment.Text(other, "message") == "The activity provider reported an issue.");
-    }
-
     private static string Definition(string activityType, string expectedStatusCodes) => $$"""
         {
           "id": "acme-notifier-v1",

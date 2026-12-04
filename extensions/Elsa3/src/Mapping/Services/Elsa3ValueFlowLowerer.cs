@@ -306,7 +306,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                     continue;
                 }
 
-                LowerOutputCapture(input, property, variablesById, containerVariables, diagnostics);
+                LowerOutputCapture(input, property, variablesById, containerVariables, diagnostics, plan);
                 continue;
             }
 
@@ -928,12 +928,20 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         ActivityProperty property,
         IReadOnlyDictionary<string, Elsa3Variable[]> variablesById,
         IReadOnlySet<string> containerVariableIds,
-        List<Elsa3MigrationDiagnostic> diagnostics)
+        List<Elsa3MigrationDiagnostic> diagnostics,
+        Elsa3ConversionPlan? plan)
     {
         var memoryId = property.MemoryReferenceId!;
         var isLoopVariable = property.Occurrences.Any(IsLoopVariable);
         if (!isLoopVariable && variablesById.ContainsKey(memoryId))
         {
+            if (CaptureIntoAnotherType(plan, property, variablesById[memoryId][0]) is { } refusal)
+            {
+                diagnostics.Add(CreateDiagnostic(input, property, Elsa3ImportDiagnosticCodes.CaptureIntoAnotherType,
+                    refusal.Message, refusal.Guidance, $"{property.JsonPath}.memoryReference", memoryId));
+                return;
+            }
+
             // A conversion the member pass chose (spec 1250: ParsedContent as JSON) rides on the value into the binding.
             property.Activity.AdditionalProperties[property.PropertyName] = CreateArgument(
                 property.Value,
@@ -960,6 +968,57 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         }
 
         property.Activity.AdditionalProperties.Remove(property.PropertyName);
+    }
+
+    /// <summary>
+    /// An output captured into a variable of another type. Elsa 3 converted the value to the variable's type when it
+    /// stored it (<c>Variable.Set</c> parses the value); Elsa 4 would have to pick a conversion, which is a decision
+    /// hidden from the author, so the capture is refused at the step with the change to make in Elsa 3. Nothing is
+    /// refused where nothing is converted: the same type (whether the value may be absent is not part of the type:
+    /// <c>Int32?</c> into <c>Int32</c>), a variable that holds any value (Object), or a capture whose conversion the
+    /// member pass already chose (spec 1250: ParsedContent as JSON). A capture whose Elsa 4 output is not known here is
+    /// left as it is.
+    /// </summary>
+    private static (string Message, string Guidance)? CaptureIntoAnotherType(Elsa3ConversionPlan? plan, ActivityProperty property, Elsa3Variable variable)
+    {
+        if (plan is null || Elsa3TypedValues.TryGetMarker(property.Value, Elsa3TypedValues.ConversionMarker, out _) ||
+            !plan.WorkflowVariableTypes.TryGetValue(variable, out var target) ||
+            plan.Find(property.Activity)?.Resolved?.Outputs.FirstOrDefault(output =>
+                StringComparer.OrdinalIgnoreCase.Equals(output.ReferenceKey, property.PropertyName)) is not { } output)
+            return null;
+
+        var source = output.Type;
+        // A list and an array of the same element are the same value (a JSON array), and a collection of Object holds
+        // any collection's items.
+        if (IsUntyped(target, SimpleName(target.Alias)) ||
+            KindsMatch(source.CollectionKind, target.CollectionKind) &&
+            (IsUntypedName(SimpleName(target.Alias)) ||
+             StringComparer.OrdinalIgnoreCase.Equals(SimpleName(source.Alias).TrimEnd('?'), SimpleName(target.Alias).TrimEnd('?'))))
+            return null;
+
+        var from = Describe(source);
+        var to = Describe(target);
+        return (
+            $"Output '{output.ReferenceKey}' of type {from} is captured into variable '{variable.Name}' of type {to}. Elsa 3 converted the value to {to} when it stored it. " +
+            $"Elsa 4 does not convert on a capture: an output is stored in a variable of its own type or of type Object.",
+            $"In Elsa 3, change the type of variable '{variable.Name}' from {to} to {(IsUntyped(source, SimpleName(source.Alias)) ? "Object" : $"{from} (the output's type) or to Object")} and run the migration again; the activity and its capture stay as they are. " +
+            "Before: variable 'AcmeResult' of type String captures the result of a Run JavaScript activity (type Object) that returns 'acmeOrder.total' (Elsa 3 stored the number 12.5 as the text '12.5'). " +
+            "After: variable 'AcmeResult' of type Object captures the same result (the variable holds the number 12.5). " +
+            $"Check two things, because the variable now holds the output as the activity gives it, in Elsa 3 as well. First, what the activity gives: when that already is a {to} value, nothing changes. " +
+            $"When it is something else and a reader needs the {to} form, make it where it is read or where it is produced, for example 'String(getAcmeResult())' in the reading script or 'return String(acmeOrder.total);' in the script that produces it. " +
+            $"Second, every reader of '{variable.Name}' (scripts, activity inputs, workflow outputs): each must work with the value as the activity gives it. An activity input of type String, number or Boolean that is bound straight to the variable has to read it through a JavaScript expression that makes that type, for example 'String(getAcmeResult())'; the migration reports such an input when it finds one.");
+
+        // The name an Elsa 3 author knows the type by: Object for every type that holds any value.
+        static string Describe(TypeReference type)
+        {
+            var name = IsUntypedName(SimpleName(type.Alias)) ? "Object" : SimpleName(type.Alias);
+            return type.CollectionKind switch
+            {
+                CollectionKind.Single => name,
+                CollectionKind.Array => $"{name}[]",
+                _ => $"List<{name}>"
+            };
+        }
     }
 
     /// <summary>
@@ -2094,7 +2153,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             "After: variable 'AcmeTotal' of type Object, set from the same script (the variable holds the number 12.5). " +
             $"Check two things, because the variable now holds exactly what the expression gives, in Elsa 3 as well. First, what the expression gives: when that already is a {type} value, nothing changes. " +
             $"When it is something else and a reader needs the {type} form, make the expression produce it, for example 'return String(acmeOrder.total);', 'return Number(acmeText);' or 'return JSON.stringify(acmeOrder);'. " +
-            $"Second, every reader of '{name}' (scripts, activity inputs, workflow outputs): each must work with the value as the expression gives it.");
+            $"Second, every reader of '{name}' (scripts, activity inputs, workflow outputs): each must work with the value as the expression gives it. An activity input of type String, number or Boolean that is bound straight to the variable has to read it through a JavaScript expression that makes that type, for example 'String(getAcmeTotal())'; the migration reports such an input when it finds one.");
     }
 
     private static TypeReference ReadType(JsonElement value)
