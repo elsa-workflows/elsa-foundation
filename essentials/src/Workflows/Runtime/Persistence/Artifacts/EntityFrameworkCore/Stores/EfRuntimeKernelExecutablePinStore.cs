@@ -272,17 +272,8 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             return true;
         }
 
-        async ValueTask<bool> WriteAdmissionAsync(IDbContextTransaction transaction, SharedAdmission admission, CancellationToken token)
-        {
-            var path = await context.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_setting('search_path') AS "Value" """)
-                .SingleAsync(token);
-            if (!await admission.Write(transaction.GetDbTransaction(), token)) return false;
-            // The borrowed Actor DbContext pins its own namespace with SET LOCAL. Restore the original
-            // Runtime path before resolving any Runtime row, also when the modules use different schemas.
-            await context.Database.ExecuteSqlInterpolatedAsync(
-                $"""SELECT pg_catalog.set_config('search_path', {path}, true)""", token);
-            return true;
-        }
+        ValueTask<bool> WriteAdmissionAsync(IDbContextTransaction transaction, SharedAdmission admission, CancellationToken token) =>
+            WriteSharedAdmissionAsync(transaction, admission.Write, token);
 
         // The artifact of a root start of a published activation, the starts the activation's protection row covers
         // (#6350); null for every other pin, which stays a per-start pin.

@@ -11,7 +11,8 @@ public sealed partial class EfStore
         Func<FormattableString, FormattableString>? Bind);
     private sealed record InlineStarts(Contract.BoundScope Scope, byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
         Func<StartSpec, object, bool> Validate, ProtectRootStartAsync Protect, TimeSpan ReceiptWindow,
-        Contract.BoundScope? AdditionalScope, Func<Contract.ActorStatus, bool>? AllowsAdditionalWriteFreeCompletion, bool HoldsAdditional, ProtectInlineCommitAsync? AtomicPrimary)
+        Contract.BoundScope? AdditionalScope, Func<Contract.ActorStatus, bool>? AllowsAdditionalWriteFreeCompletion, bool HoldsAdditional, ProtectInlineCommitAsync? AtomicPrimary,
+        CommitGroup? CommitGroup)
     {
         internal Contract.BoundScope? ScopeFor(string tenant) => tenant == Scope.Tenant ? Scope :
             tenant == AdditionalScope?.Tenant ? AdditionalScope : null;
@@ -26,7 +27,7 @@ public sealed partial class EfStore
     internal async Task EnableInlinePromotionAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate,
         ProtectRootStartAsync protect, TimeSpan receiptWindow, CancellationToken token,
         Contract.BoundScope? additionalScope = null, Func<Contract.ActorStatus, bool>? allowsAdditionalWriteFreeCompletion = null,
-        ProtectInlineCommitAsync? atomicPrimary = null)
+        ProtectInlineCommitAsync? atomicPrimary = null, CommitGroup? commitGroup = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(validate);
@@ -50,7 +51,8 @@ public sealed partial class EfStore
                 throw new InvalidOperationException("Configure inline starts once before binding the worker.");
             _inlineStarts = new(scope, origin.Key, origin.Postgres, validate, protect, receiptWindow,
                 additionalScope, allowsAdditionalWriteFreeCompletion,
-                db.UsesRootHeldEphemeralHttpTestRuns && additionalScope is not null, atomicPrimary);
+                db.UsesRootHeldEphemeralHttpTestRuns && additionalScope is not null, atomicPrimary,
+                atomicPrimary is null ? null : commitGroup);
         }
     }
 

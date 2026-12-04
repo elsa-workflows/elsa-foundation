@@ -346,7 +346,7 @@ public sealed partial class KernelPublishedExecuteTests
     private static async Task<WebApplication> BuildAtomicHostAsync(string? foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
         bool? firstTurn = false, int? owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
         Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool? atomicAdmission = true,
-        bool cacheExecutables = false)
+        bool cacheExecutables = false, bool? groupCommit = null, int? groupCommitInFlight = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -376,7 +376,8 @@ public sealed partial class KernelPublishedExecuteTests
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicPostgresAdmission = atomicAdmission,
-            AtomicPostgresFirstTurn = firstTurn, AtomicPostgresFirstTurnOwners = owners
+            AtomicPostgresFirstTurn = firstTurn, AtomicPostgresFirstTurnOwners = owners, AtomicPostgresGroupCommit = groupCommit,
+            AtomicPostgresGroupCommitInFlight = groupCommitInFlight
         };
         kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
@@ -437,8 +438,24 @@ public sealed partial class KernelPublishedExecuteTests
             return result;
         }
 
+        public bool LoseNextGroupCommit { get; set; }
+        internal bool LostGroupCommit { get; private set; }
+        private DbTransaction? _group;
+
+        internal void ArmGroupLoss(DbTransaction transaction)
+        {
+            LoseNextGroupCommit = false;
+            _group = transaction;
+        }
+
         internal bool Lose(DbTransaction committed)
         {
+            if (ReferenceEquals(_group, committed))
+            {
+                _group = null;
+                LostGroupCommit = true;
+                return true;
+            }
             if (!ReferenceEquals(Admission, committed)) return false;
             Admission = null;
             FailPinReads = true;
@@ -448,6 +465,20 @@ public sealed partial class KernelPublishedExecuteTests
 
     private sealed class CommitEdge(SlotLockEdge edge) : DbTransactionInterceptor
     {
+        // LoseNextGroupCommit: the first transaction that inserted two or more births is a group commit (#6350).
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData,
+            InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            if (!edge.LoseNextGroupCommit) return result;
+            await using var command = transaction.Connection!.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                SELECT count(*) FROM public."FoundationRootBirths" WHERE xmin = pg_catalog.xid(pg_catalog.pg_current_xact_id())
+                """;
+            if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) >= 2) edge.ArmGroupLoss(transaction);
+            return result;
+        }
+
         public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
             CancellationToken cancellationToken = default) => edge.Lose(transaction)
             ? Task.FromException(new TimeoutException("Fixture: the commit acknowledgement was lost."))

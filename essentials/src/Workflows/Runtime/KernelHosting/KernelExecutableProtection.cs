@@ -159,9 +159,50 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token, CancellationToken caller) =>
         ProtectAndCommitAsync([start], write, null, token, caller);
 
+    // The first turns of one local owner's step, or of a group of steps several owners commit together (#6350), which
+    // can start more than one publication.
     internal ValueTask<bool> ProtectInlineCommitAsync(IReadOnlyList<PendingRootStart> starts,
         Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token) =>
-        ProtectAndCommitAsync(starts, write, canCommit, token, token);
+        starts.Count > 0 && starts.Any(start => start.Type != starts[0].Type || start.TypeData != starts[0].TypeData)
+            ? ProtectPublicationsAsync(starts, write, canCommit, token)
+            : ProtectAndCommitAsync(starts, write, canCommit, token, token);
+
+    // The starts of several publications in one transaction, under the open protection row of each. One attempt within
+    // the budget: false (a publication that no longer matches, a row that is not open, a refused write) commits nothing.
+    // A group then commits its steps on their own, and a refused step of several publications tries again with one step
+    // per publication (EfStore.RootWorker.cs), where each takes the single-publication path above with its own retries.
+    private async ValueTask<bool> ProtectPublicationsAsync(IReadOnlyList<PendingRootStart> starts,
+        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token)
+    {
+        if (scope.Value != actors.Tenant) return false;
+        var publications = new List<(IReadOnlyCollection<RuntimeKernelExecutablePin> Pins, AtomicPublishedExecutableAuthority Authority)>();
+        foreach (var group in starts.GroupBy(start => (start.Type, start.TypeData)))
+        {
+            if (group.Any(start => start.Tenant != actors.Tenant) ||
+                KernelExecutableSelection.Read(group.Key.Type, group.Key.TypeData) is not
+                    { Executable: { } exact, PublishedStart: { } publication } selected ||
+                publication is not { SourceReferenceId.Length: > 0, SlotName.Length: > 0, ActivationId.Length: > 0, SlotRevision: > 0 } ||
+                publication.SubjectId is not null && string.IsNullOrWhiteSpace(publication.SubjectId))
+                return false;
+            publications.Add(([.. group.Select(start => new RuntimeKernelExecutablePin(scope, actors.Tenant, start.Actor.Id, exact, start.Issuance))],
+                new(selected.Definition, publication.SlotName, publication.SourceReferenceId,
+                    (slot, source) => MatchesPublishedSlot(publication, slot) && MatchesPublishedSource(selected, publication, source))));
+        }
+        using var bounded = Limit(token);
+        await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
+        var services = runtime.ServiceProvider;
+        if (services.GetRequiredService<IRuntimeKernelExecutablePinStore>() is not IAtomicPublishedExecutablePins store ||
+            !store.HasPhysicalPublicationAuthority(services.GetRequiredService<IWorkflowActivationAuthority>(),
+                services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>()))
+            return false;
+        try { return await store.TryAdmitProtectedAsync(publications, write, canCommit, bounded.Token, token); }
+        catch (Exception error) when (error is WorkflowExecutableDependencyGraphException or InvalidDataException)
+        {
+            // Raised before COMMIT, as on the single-publication path: the selection or a protection row is refused.
+            logger.LogWarning(error, "Atomic executable protection refused a publication of a group for tenant {Tenant}.", actors.Tenant);
+            return false;
+        }
+    }
 
     private async ValueTask<bool> ProtectAndCommitAsync(IReadOnlyList<PendingRootStart> starts,
         Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool>? canCommit, CancellationToken token, CancellationToken caller)
@@ -295,7 +336,12 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 observed.Write, observed.CanCommit, bounded.Token, observed.Caller);
         return await store.TryPinPublishedAsync(pins.Single(), slot, source, bounded.Token);
 
-        bool MatchesSource(WorkflowExecutableSourceReference source) =>
+        bool MatchesSource(WorkflowExecutableSourceReference source) => MatchesPublishedSource(selected, publication, source);
+
+        bool MatchesSlot(WorkflowActivationSlot slot) => MatchesPublishedSlot(publication, slot);
+    }
+
+    private bool MatchesPublishedSource(KernelExecutableSelection selected, WorkflowPublishedStart publication, WorkflowExecutableSourceReference source) =>
             source.ArtifactId == selected.Workflow && source.DefinitionId == selected.Definition &&
             source.Scope == WorkflowExecutableReferenceScope.Published && source.ActivationId == publication.ActivationId &&
             source.SourceKind == publication.SourceKind && source.SourceId == publication.SourceId && source.SourceVersion == publication.SourceVersion &&
@@ -304,9 +350,8 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             (source.PublicationScope is null || source.PublicationScope == scope) && source.IsLive(clock.GetUtcNow()) &&
             KernelSourceStamp.Digest(source) == publication.SourceDigest;
 
-        bool MatchesSlot(WorkflowActivationSlot slot) =>
-            slot.SlotId == publication.SlotId && slot.ActiveActivationId == publication.ActivationId && slot.Revision == publication.SlotRevision;
-    }
+    private static bool MatchesPublishedSlot(WorkflowPublishedStart publication, WorkflowActivationSlot slot) =>
+        slot.SlotId == publication.SlotId && slot.ActiveActivationId == publication.ActivationId && slot.Revision == publication.SlotRevision;
 
     private async ValueTask<(WorkflowTestScopeRecord Current, WorkflowExecutableSourceReference Source)?> ReadTestRunAuthorityAsync(
         IServiceProvider services, WorkflowTestStart test, CancellationToken token)

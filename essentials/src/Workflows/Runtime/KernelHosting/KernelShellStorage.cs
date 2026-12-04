@@ -25,6 +25,9 @@ internal abstract class KernelShellStorage
     internal bool AtomicPostgresFirstTurn { get; set; }
     /// <summary>How many independent owners this host runs for the atomic first turn.</summary>
     internal int AtomicPostgresFirstTurnOwners { get; set; } = 1;
+    /// <summary>Whether the local owners share their first-turn commits under load (group commit).</summary>
+    internal bool AtomicPostgresGroupCommit { get; set; } = true;
+    internal int AtomicPostgresGroupCommitInFlight { get; set; } = InlineRootRequests.DefaultGroupCommitInFlight;
     /// <summary>The host's explicit settings; null leaves the choice to <see cref="ResolveAtomicModeAsync"/>.</summary>
     internal bool? AtomicPostgresAdmissionSetting { get; set; }
     internal bool? AtomicPostgresFirstTurnSetting { get; set; }

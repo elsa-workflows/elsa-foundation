@@ -554,18 +554,13 @@ public sealed partial class KernelPublishedExecuteTests
                         AND EXISTS (SELECT 1 FROM "FoundationRootBirths" first WHERE first."Actor" = other."Instance"
                             AND first."Partition" = other."Partition" AND first."Reference" = ANY({durableRuns}))) AS "Value"
                 """).SingleAsync(token));
-            // Shared commits held starts of one publication each: no transaction wrote births of both definitions.
-            Assert.Equal(0, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM (
-                    SELECT birth.xmin::text AS writer FROM "FoundationRootBirths" birth
-                    JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition"
-                    WHERE birth."Reference" = ANY({committed})
-                    GROUP BY birth.xmin::text HAVING count(DISTINCT instance."Definition") > 1) mixed
-                """).SingleAsync(token));
+            // A shared commit may hold starts of both definitions: the Runtime protection locks each publication's rows
+            // in the one transaction (#6350). Whether a batch held both here depends on timing.
 
             // One publication is retracted while a burst of both is queued on the owner. Every start of the retracted
-            // one answers 409, and every start of the other one commits on the owner. Which steps the owner had
-            // refused and which starts were turned away before they reached it depends on timing.
+            // one answers 409, and every start of the other one commits on the owner: a step of both publications that
+            // the retraction refuses tries again with one step per publication. Which steps the owner had refused and
+            // which starts were turned away before they reached it depends on timing.
             births = await BirthsAsync();
             edge.BeforeSlotLock = async () =>
             {
