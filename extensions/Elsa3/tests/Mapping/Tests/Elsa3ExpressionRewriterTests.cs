@@ -263,7 +263,7 @@ public sealed class Elsa3ExpressionRewriterTests
     [InlineData("getCorrelationId(1).x = 2", Elsa3JavaScriptMode.Expression, "JavaScript calls 'getCorrelationId' with arguments, which it does not take.")]
     [InlineData("var workflowState = 1; getCorrelationId().x = 2;", Elsa3JavaScriptMode.Script, "JavaScript declares its own 'workflowState', and a converted read in its scope would become 'workflowState' too, reading the script's value instead of the workflow's.")]
     [InlineData("[getInput('a').x, getCorrelationId().y] = [1, 2]", Elsa3JavaScriptMode.Script, "JavaScript mutates an Elsa 3 ambient value.")]
-    [InlineData("[getCorrelationId().x, acme.y] = [1, 2]; return 1;", Elsa3JavaScriptMode.Script, "JavaScript uses 'acme', which neither the script, Elsa 4 nor a registered host function declares.")]
+    [InlineData("[getCorrelationId().x, acme.y] = [1, 2]; return 1;", Elsa3JavaScriptMode.Script, "JavaScript uses 'acme', which nothing declares: the script has no variable, parameter or function of that name, and neither Elsa 4 nor a registered host function provides one.")]
     [InlineData("[getCorrelationId().x, arguments.y] = [1, 2]; return 1;", Elsa3JavaScriptMode.Script, "JavaScript uses 'arguments' outside a function. Elsa 3 failed there; Elsa 4 would return an empty value.")]
     [InlineData("[getCorrelationId().x, acme] = [1, 2]; return acme;", Elsa3JavaScriptMode.Script, "JavaScript assigns to 'acme', which it never declares. Elsa 3 created a global; Elsa 4 runs in strict mode, where the assignment fails.")]
     public void Change_through_a_workflow_instance_value_keeps_the_other_refusals(string source, Elsa3JavaScriptMode mode, string otherMessage)

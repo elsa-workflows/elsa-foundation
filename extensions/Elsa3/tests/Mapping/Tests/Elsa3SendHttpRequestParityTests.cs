@@ -375,7 +375,7 @@ public sealed class Elsa3SendHttpRequestParityTests
 
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
-        Assert.Contains("capture ResponseBody into the String variable", error.Guidance);
+        Assert.StartsWith("In the Elsa 3 workflow, change variable 'AcmeText' to type Object and run the migration again", error.Guidance);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpParsedContentJson);
     }
 
@@ -412,14 +412,14 @@ public sealed class Elsa3SendHttpRequestParityTests
     }
 
     [Fact]
-    public async Task ParsedContent_captured_into_a_typed_variable_stays_refused_with_Elsa_4_guidance()
+    public async Task ParsedContent_captured_into_a_typed_variable_stays_refused_with_Elsa_3_guidance()
     {
         var variables = new[] { new Elsa3Variable { Id = "AcmeCount", Name = "AcmeCount", TypeName = "Int32" } };
         var result = await ConvertAsync(variables, ("parsedContent", Captured("AcmeCount", "Int32")));
 
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
-        Assert.Contains("capture ResponseBody into a variable with a JSON conversion", error.Guidance);
+        Assert.StartsWith("In the Elsa 3 workflow, change variable 'AcmeCount' to type Object and run the migration again", error.Guidance);
     }
 
     [Fact]

@@ -74,6 +74,13 @@ public sealed class Elsa3ExpressionRewriter(
     /// The converter rewrites only a direct call <c>name(…)</c> to a registered host function (#5664), so this guidance
     /// promises no rewrite.
     /// </summary>
+    /// <summary>What to change when a script reads a name nothing declares: the spelling, or the missing quotes.</summary>
+    private static string UndeclaredNameGuidance(string name, string? nearest) =>
+        (nearest is null
+            ? "In the Elsa 3 workflow, check the spelling of the name against the script's own variables."
+            : $"The script declares '{nearest}': if that is the name meant, correct the spelling in the Elsa 3 workflow.") +
+        $" If a text value was meant, put it in quotes ('{name}').";
+
     private static string ValueUseGuidance(string name) =>
         $"A host function registered as '<prefix>.{name}' (for example 'acme.{name}') replaces only direct calls '{name}(...)'; " +
         $"the converter does not rewrite '{name}' used as an object or a value. In the Elsa 3 workflow, call '{name}(...)' directly, " +
@@ -472,10 +479,14 @@ public sealed class Elsa3ExpressionRewriter(
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
         {
+            // The parser's own message and position: without them the author has to find the mistake by eye.
+            var reason = exception is ParseErrorException error
+                ? $"JavaScript could not be parsed: {error.Description} (line {error.LineNumber}, column {error.Column + 1})."
+                : "JavaScript could not be parsed.";
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.UnsupportedShape,
-                "JavaScript could not be parsed for safe lowering.",
-                "Correct the JavaScript or replace it with a portable expression before import."));
+                reason,
+                "Correct the JavaScript in the Elsa 3 workflow at that position, then run the migration again."));
         }
 
         var analyzer = new JavaScriptAnalyzer(resolve)
@@ -564,8 +575,8 @@ public sealed class Elsa3ExpressionRewriter(
 
             if (!preserved)
             {
-                return Elsa3ExpressionRewriteResult.Failure(DynamicIssue(
-                    "JavaScript returns at the top level but ends with a statement that is neither a return nor an expression, so its Elsa 3 result cannot be preserved as one Elsa 4 expression."));
+                return Elsa3ExpressionRewriteResult.Failure(CompletionValueIssue(
+                    "JavaScript returns at the top level but ends with a statement that is neither a return nor an expression and that can finish without returning, so its Elsa 3 result cannot be preserved as one Elsa 4 expression."));
             }
 
             return Elsa3ExpressionRewriteResult.SuccessReading(analyzer.HasComputedVariableRead, CreateDefinition(
@@ -597,7 +608,7 @@ public sealed class Elsa3ExpressionRewriter(
 
         if (body[^1] is not ExpressionStatement last)
         {
-            return Elsa3ExpressionRewriteResult.Failure(DynamicIssue(
+            return Elsa3ExpressionRewriteResult.Failure(CompletionValueIssue(
                 "JavaScript ends with a statement rather than an expression, so its Elsa 3 completion value cannot be preserved as one Elsa 4 expression."));
         }
 
@@ -667,8 +678,8 @@ public sealed class Elsa3ExpressionRewriter(
         {
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.UnsupportedShape,
-                "Liquid could not be parsed for safe lowering.",
-                "Correct the Liquid template or replace it with a portable expression before import."));
+                LiquidParseMessage(error),
+                "Correct the Liquid template in the Elsa 3 workflow, then run the migration again."));
         }
 
         var parameters = new Dictionary<string, ExpressionParameterBinding>(StringComparer.Ordinal);
@@ -961,6 +972,22 @@ public sealed class Elsa3ExpressionRewriter(
         Elsa3ImportDiagnosticCodes.DynamicAccessor,
         message,
         "Replace computed ambient access with a statically named workflow request, variable, or activity result.");
+
+    // Fluid's message and position, without the "Source:" part that follows them: that part quotes the template, and a
+    // report carries no input text.
+    private static string LiquidParseMessage(string? error)
+    {
+        var reason = error ?? string.Empty;
+        var quoted = reason.IndexOf("Source:", StringComparison.Ordinal);
+        reason = (quoted < 0 ? reason : reason[..quoted]).Trim().TrimEnd('.');
+        return reason.Length == 0 ? "Liquid could not be parsed." : $"Liquid could not be parsed: {reason}.";
+    }
+
+    // The script's last statement decides its result, and that statement gives none Elsa 4 can return.
+    private static Elsa3ExpressionRewriteIssue CompletionValueIssue(string message) => new(
+        Elsa3ImportDiagnosticCodes.DynamicAccessor,
+        message,
+        "In Elsa 3, end the script with the value it should give: add a final 'return <value>;' after the last statement, or make every branch of the last if/else return a value.");
 
     private static string ApplyEdits(string source, IEnumerable<SourceEdit> edits)
     {
@@ -1969,6 +1996,40 @@ public sealed class Elsa3ExpressionRewriter(
         private readonly List<HashSet<string>> _scopes = [];
 
         private bool IsDeclared(string name) => _scopes.Any(scope => scope.Contains(name));
+
+        /// <summary>
+        /// The name in scope that <paramref name="name"/> most likely misspells: the same letters in another casing, or
+        /// one or two edits away for a name of four characters or more. Null when there is none, or more than one.
+        /// </summary>
+        private string? NearestDeclared(string name)
+        {
+            var declared = _scopes.SelectMany(scope => scope).Distinct(StringComparer.Ordinal).ToArray();
+            var sameLetters = declared.Where(candidate => candidate.Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (sameLetters.Length > 0)
+                return sameLetters.Length == 1 ? sameLetters[0] : null;
+            if (name.Length < 4)
+                return null;
+            var close = declared.Where(candidate => candidate.Length >= 4 && EditDistance(candidate, name) <= 2).ToArray();
+            return close.Length == 1 ? close[0] : null;
+
+            static int EditDistance(string left, string right)
+            {
+                if (Math.Abs(left.Length - right.Length) > 2)
+                    return int.MaxValue;
+                var previous = Enumerable.Range(0, right.Length + 1).ToArray();
+                for (var row = 1; row <= left.Length; row++)
+                {
+                    var current = new int[right.Length + 1];
+                    current[0] = row;
+                    for (var column = 1; column <= right.Length; column++)
+                        current[column] = Math.Min(Math.Min(current[column - 1], previous[column]) + 1,
+                            previous[column - 1] + (char.ToLowerInvariant(left[row - 1]) == char.ToLowerInvariant(right[column - 1]) ? 0 : 1));
+                    previous = current;
+                }
+
+                return previous[right.Length];
+            }
+        }
 
         private bool IsNondeterministicMember(Node node) =>
             node is MemberExpression member && IsNondeterministicCall(member);
@@ -2988,8 +3049,11 @@ public sealed class Elsa3ExpressionRewriter(
                             $"{refusedValue.Guidance} {useGuidance}")
                         : Elsa3ExpressionRewriteIssue.HostFunctionMissing(
                             customGlobal.Name,
-                            $"JavaScript uses '{customGlobal.Name}', which neither the script, Elsa 4 nor a registered host function declares.",
-                            useGuidance),
+                            $"JavaScript uses '{customGlobal.Name}', which nothing declares: the script has no variable, parameter or function of that name, and neither Elsa 4 nor a registered host function provides one.",
+                            // A name nothing declares is nearly always a misspelt name or a text value without its quotes;
+                            // a custom Elsa 3 global is the rare case, so it comes last.
+                            UndeclaredNameGuidance(customGlobal.Name, NearestDeclared(customGlobal.Name)) + " Only if '" + customGlobal.Name +
+                            "' is a custom global of the Elsa 3 host: " + useGuidance),
                     customGlobal, isObject ? GlobalUse.Object : GlobalUse.Value);
                 return;
             }

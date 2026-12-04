@@ -315,8 +315,8 @@
           "stage": "conversion",
           "path": "$.root.activities[0].script.expression.value",
           "nodeId": "Workflow1:LookupAll",
-          "message": "JavaScript uses \u0027lookupCustomer\u0027, which neither the script, Elsa 4 nor a registered host function declares.",
-          "guidance": "A host function registered as \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) replaces only direct calls \u0027lookupCustomer(...)\u0027; the converter does not rewrite \u0027lookupCustomer\u0027 used as an object or a value. In the Elsa 3 workflow, call \u0027lookupCustomer(...)\u0027 directly, or compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, before import."
+          "message": "JavaScript uses \u0027lookupCustomer\u0027, which nothing declares: the script has no variable, parameter or function of that name, and neither Elsa 4 nor a registered host function provides one.",
+          "guidance": "In the Elsa 3 workflow, check the spelling of the name against the script\u0027s own variables. If a text value was meant, put it in quotes (\u0027lookupCustomer\u0027). Only if \u0027lookupCustomer\u0027 is a custom global of the Elsa 3 host: A host function registered as \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) replaces only direct calls \u0027lookupCustomer(...)\u0027; the converter does not rewrite \u0027lookupCustomer\u0027 used as an object or a value. In the Elsa 3 workflow, call \u0027lookupCustomer(...)\u0027 directly, or compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, before import."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -765,8 +765,8 @@
           "stage": "conversion",
           "path": "$.root.activities[0].text.expression.value",
           "nodeId": "Workflow1:Letter",
-          "message": "Liquid could not be parsed for safe lowering.",
-          "guidance": "Correct the Liquid template or replace it with a portable expression before import."
+          "message": "Liquid could not be parsed: Invalid \u0027if\u0027 tag at (1:25).",
+          "guidance": "Correct the Liquid template in the Elsa 3 workflow, then run the migration again."
         },
         {
           "code": "ELS3-NULL-POLICIES",
