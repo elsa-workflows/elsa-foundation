@@ -100,7 +100,7 @@ internal static class Elsa3MigrationRun
         var inputs = selection.Selected.Select(item => new Elsa3InputItem(item.File, item.Definition)).ToArray();
         var results = await services.GetRequiredService<Elsa3ImportRun>().RunAsync(new Elsa3ImportRunRequest(SourceId, inputs) { AnalyzeBlockedItems = true }, cancellationToken);
 
-        var collected = Collect(selection, results);
+        var collected = Collect(selection, results, services.GetService<GraphPublishDiagnosticRecorder>());
         var exported = await MigratedExporter.ExportAsync(services, collected.Candidates, Path.Combine(stagingFolder, OutputSwap.MigratedName), cancellationToken);
 
         var definitions = collected.Definitions
@@ -128,7 +128,8 @@ internal static class Elsa3MigrationRun
     }
 
     /// <summary>The run's findings per selected definition version, its run-level findings and what can be exported.</summary>
-    internal static CollectedRun Collect(VersionSelectionResult selection, IReadOnlyList<Elsa3ImportRunResult> results)
+    /// <param name="graphDiagnostics">What the graph provider itself reported for the reusables it could not compile, when the run kept it.</param>
+    internal static CollectedRun Collect(VersionSelectionResult selection, IReadOnlyList<Elsa3ImportRunResult> results, GraphPublishDiagnosticRecorder? graphDiagnostics = null)
     {
         var planItems = results.SelectMany(result => result.PlanItems)
             .GroupBy(item => item.SourceVersionId, StringComparer.Ordinal)
@@ -232,7 +233,8 @@ internal static class Elsa3MigrationRun
                 : null;
             var reusablePublishFindings = !notPublished ? []
                 : blockingDependency is not null ? [DependencyNotPublishedFinding()]
-                : PublishFindings(reusableState!.Diagnostics ?? []).ToArray();
+                : PublishFindings(reusableState!.Diagnostics ?? [],
+                    graphDiagnostics?.Find(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? []).ToArray();
             if (blockingDependency is not null)
                 blockedBy.Add(blockingDependency);
 
@@ -409,9 +411,31 @@ internal static class Elsa3MigrationRun
     /// A reusable's publication diagnostics, with their own Elsa 4 messages (FR-019, Q14): publish stops at the first
     /// error (FR-014).
     /// </summary>
-    private static IEnumerable<CollectedFinding> PublishFindings(IReadOnlyList<ActivityDiagnostic> diagnostics)
+    /// <param name="diagnostics">The publication's diagnostics, as publishing reports them.</param>
+    /// <param name="graph">
+    /// What the graph provider itself reported for the same draft, when the run kept it. Publishing reports a provider's
+    /// diagnostic by its code and declared static text only; the provider's own says which step and why, so it replaces
+    /// the diagnostics of the same code, with guidance that names the change in the Elsa 3 source.
+    /// </param>
+    private static IEnumerable<CollectedFinding> PublishFindings(IReadOnlyList<ActivityDiagnostic> diagnostics, IReadOnlyList<RecordedGraphDiagnostic> graph)
     {
         var stopped = false;
+        var located = graph.Select(diagnostic => diagnostic.Code).ToHashSet(StringComparer.Ordinal);
+        foreach (var diagnostic in graph.Where(diagnostic => diagnostics.Any(reported => reported.Code == diagnostic.Code)))
+        {
+            var severity = diagnostic.Severity switch
+            {
+                ActivityDiagnosticSeverity.Error => FindingSeverity.Error,
+                ActivityDiagnosticSeverity.Warning => FindingSeverity.Warning,
+                _ => FindingSeverity.Info
+            };
+            var stopsHere = severity == FindingSeverity.Error && !stopped;
+            stopped |= stopsHere;
+            yield return new(diagnostic.Code, severity, FindingStage.Publish, null, diagnostic.NodeId, diagnostic.Message,
+                GraphPublishDiagnosticRecorder.GuidanceFor(diagnostic.Code), PublishStoppedHere: stopsHere, Elsa4Message: true);
+        }
+
+        diagnostics = diagnostics.Where(diagnostic => !located.Contains(diagnostic.Code)).ToArray();
         foreach (var diagnostic in diagnostics)
         {
             var severity = diagnostic.Severity switch

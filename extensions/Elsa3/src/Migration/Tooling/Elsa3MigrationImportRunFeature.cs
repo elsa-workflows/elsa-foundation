@@ -3,6 +3,8 @@ using Elsa.Activities.Design.Reconciliation.Json.Contracts;
 using Elsa.Activities.Design.Reconciliation.Json.Services;
 using Elsa.Workflows.Design.Reconciliation.Json.Contracts;
 using Elsa.Workflows.Design.Reconciliation.Json.Services;
+using Elsa.Workflows.Publishing.Core.Contracts;
+using Elsa.Workflows.Publishing.Core.Services;
 using Elsa3.Activities.Design.Import.Reconciliation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,5 +33,35 @@ public sealed class Elsa3MigrationImportRunFeature : IShellFeature
         Elsa3ImportRunRegistration.Add(services);
         services.TryAddScoped<IJsonWorkflowCatalogWriter, JsonWorkflowCatalogWriter>();
         services.TryAddScoped<IJsonActivityCatalogWriter, JsonActivityCatalogWriter>();
+        RecordGraphDiagnostics(services);
+    }
+
+    /// <summary>
+    /// Keeps what the graph provider itself reports for a reusable activity it cannot compile (which body node, and why),
+    /// so the report can locate the step. Only this CLI's shell does: everywhere else a provider's diagnostics reach a
+    /// caller through the sanitizer alone.
+    /// </summary>
+    private static void RecordGraphDiagnostics(IServiceCollection services)
+    {
+        services.TryAddSingleton<GraphPublishDiagnosticRecorder>();
+        // WorkflowsPublishing, which this feature depends on, registers the registry; without it the default one is used.
+        var existing = services.LastOrDefault(descriptor => descriptor.ServiceType == typeof(IActivityTemplateProviderCompilerRegistry));
+        if (existing is not null)
+            services.Remove(existing);
+        services.Add(ServiceDescriptor.Describe(
+            typeof(IActivityTemplateProviderCompilerRegistry),
+            provider =>
+            {
+                var compilers = provider.GetServices<IActivityTemplateProviderCompiler>().ToArray();
+                var inner = existing switch
+                {
+                    { ImplementationInstance: IActivityTemplateProviderCompilerRegistry instance } => instance,
+                    { ImplementationFactory: { } factory } => (IActivityTemplateProviderCompilerRegistry)factory(provider),
+                    { ImplementationType: { } type } => (IActivityTemplateProviderCompilerRegistry)ActivatorUtilities.CreateInstance(provider, type),
+                    _ => new ActivityTemplateProviderCompilerRegistry(compilers)
+                };
+                return new RecordingCompilerRegistry(inner, compilers, provider.GetRequiredService<GraphPublishDiagnosticRecorder>());
+            },
+            existing?.Lifetime ?? ServiceLifetime.Scoped));
     }
 }
