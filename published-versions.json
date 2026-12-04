@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "3bcc6d1f58f6a19f04e1c0dc65467cab993095dd",
+  "last_publish_commit": "e54a9f73016a4071eafc047493aff19932cc0224",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -629,8 +629,8 @@
     },
     {
       "package_id": "Elsa.Expressions.JavaScript.Rendering",
-      "version": "4.0.24-preview",
-      "commit": "5f45a3b687874c9137742f8633c30649106824a8"
+      "version": "4.0.25-preview",
+      "commit": "e54a9f73016a4071eafc047493aff19932cc0224"
     },
     {
       "package_id": "Elsa.Expressions.JavaScript.Rendering.Core",
