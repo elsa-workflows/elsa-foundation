@@ -132,10 +132,61 @@ public sealed class Elsa3DesignerMetadata
 public sealed class Elsa3Position { public double X { get; set; } public double Y { get; set; } }
 public sealed class Elsa3Size { public double Width { get; set; } public double Height { get; set; } }
 
+/// <summary>
+/// A flowchart connection. Elsa 3 wrote two forms and still reads both (its <c>FlowchartJsonConverter</c>): the current
+/// one, <c>{ "source": { "activity", "port" }, "target": { "activity", "port" } }</c>, and the older flat one of a
+/// 3.0 export, <c>{ "source": "id", "target": "id", "sourcePort": "Done", "targetPort": "In" }</c>. Both are read here;
+/// the current form is written.
+/// </summary>
+[JsonConverter(typeof(Elsa3ConnectionJsonConverter))]
 public sealed class Elsa3Connection
 {
     public Elsa3Endpoint Source { get; set; } = null!;
     public Elsa3Endpoint Target { get; set; } = null!;
+}
+
+public sealed class Elsa3ConnectionJsonConverter : JsonConverter<Elsa3Connection>
+{
+    public override Elsa3Connection Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var document = JsonDocument.ParseValue(ref reader);
+        var element = document.RootElement;
+        if (element.ValueKind != JsonValueKind.Object)
+            throw new JsonException("A connection must be an object.");
+
+        var source = Member(element, "source");
+        var target = Member(element, "target");
+        return new()
+        {
+            Source = Endpoint(source, Member(element, "sourcePort")),
+            Target = Endpoint(target, Member(element, "targetPort")),
+        };
+    }
+
+    public override void Write(Utf8JsonWriter writer, Elsa3Connection value, JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("source");
+        JsonSerializer.Serialize(writer, value.Source, options);
+        writer.WritePropertyName("target");
+        JsonSerializer.Serialize(writer, value.Target, options);
+        writer.WriteEndObject();
+    }
+
+    // The flat form names the activity by a string and carries the port beside it; the current form nests both.
+    private static Elsa3Endpoint Endpoint(JsonElement endpoint, JsonElement flatPort) => endpoint.ValueKind switch
+    {
+        JsonValueKind.String => new() { Activity = endpoint.GetString()!, Port = Text(flatPort)! },
+        JsonValueKind.Object => new() { Activity = Text(Member(endpoint, "activity"))!, Port = Text(Member(endpoint, "port"))! },
+        JsonValueKind.Undefined or JsonValueKind.Null => null!,
+        _ => throw new JsonException("A connection's source and target must each be an activity id or an object with 'activity' and 'port'.")
+    };
+
+    private static string? Text(JsonElement element) => element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+
+    // Elsa 3 reads the member names in camel case and in Pascal case.
+    private static JsonElement Member(JsonElement container, string name) =>
+        container.TryGetProperty(name, out var member) || container.TryGetProperty(char.ToUpperInvariant(name[0]) + name[1..], out member) ? member : default;
 }
 
 public sealed class Elsa3Endpoint

@@ -333,7 +333,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var node = context.Node;
         var resolved = node.Resolved!;
         var entry = resolved.Entry;
-        var properties = context.Activity.AdditionalProperties.ToArray();
+        // An Elsa 3.0 export carries 'applicationProperties' (the earlier name of customProperties). Elsa 3 no longer
+        // reads the member, so nothing in it has an effect there and it is left out here.
+        var properties = context.Activity.AdditionalProperties
+            .Where(property => !StringComparer.OrdinalIgnoreCase.Equals(property.Key, "applicationProperties"))
+            .ToArray();
         var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         var boundBy = new Dictionary<string, string>(StringComparer.Ordinal);
         var correctedBy = new Dictionary<string, string>(StringComparer.Ordinal);

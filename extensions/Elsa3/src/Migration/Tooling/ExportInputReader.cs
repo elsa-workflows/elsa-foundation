@@ -61,9 +61,10 @@ internal static class ExportInputReader
         var findings = new List<CollectedInputFinding>();
         foreach (var (file, content) in files)
         {
-            var definitions = Parse(content, out var code);
+            var definitions = Parse(content, out var code, out var unreadable);
             if (code is not null)
                 findings.Add(new(file, InputFinding(code)));
+            findings.AddRange(unreadable.Select(path => new CollectedInputFinding(file, InputFinding(Elsa3MigrationToolingCodes.DefinitionUnreadable, path))));
             items.AddRange(definitions.Select(definition => new ExportItem(file, definition)));
         }
 
@@ -76,11 +77,17 @@ internal static class ExportInputReader
     /// Parses one file into the definitions it holds. A file that is not valid JSON yields none and
     /// <see cref="Elsa3MigrationToolingCodes.InputUnreadable"/>; an element that is no Elsa 3 definition is left out, and
     /// the file then carries one <see cref="Elsa3MigrationDiagnosticCodes.UnsupportedInputKind"/> finding, while its other
-    /// definitions are still read. A UTF-8 byte order mark is accepted, as the startup import accepts it.
+    /// definitions are still read. An element that is a definition (version id, definition id, root) but has a part the
+    /// model does not read is left out too, and <paramref name="unreadableParts"/> gets the JSON path of that part
+    /// (member names and indexes only, never a value). A UTF-8 byte order mark is accepted, as the startup import accepts it.
     /// </summary>
-    internal static IReadOnlyList<Elsa3WorkflowDefinition> Parse(byte[] content, out string? findingCode)
+    internal static IReadOnlyList<Elsa3WorkflowDefinition> Parse(byte[] content, out string? findingCode) => Parse(content, out findingCode, out _);
+
+    internal static IReadOnlyList<Elsa3WorkflowDefinition> Parse(byte[] content, out string? findingCode, out IReadOnlyList<string> unreadableParts)
     {
         findingCode = null;
+        var unreadable = new List<string>();
+        unreadableParts = unreadable;
         var json = content.AsMemory();
         if (json.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
             json = json[3..];
@@ -106,31 +113,29 @@ internal static class ExportInputReader
             };
 
             var definitions = new List<Elsa3WorkflowDefinition>();
-            foreach (var element in elements)
+            for (var index = 0; index < elements.Length; index++)
             {
-                if (TryRead(element) is { } definition)
-                    definitions.Add(definition);
-                else
+                if (!IsDefinition(elements[index]))
+                {
                     findingCode = Elsa3MigrationDiagnosticCodes.UnsupportedInputKind;
+                    continue;
+                }
+
+                try
+                {
+                    definitions.Add(elements[index].Deserialize<Elsa3WorkflowDefinition>(JsonBaseline.Options)!);
+                }
+                catch (JsonException exception)
+                {
+                    // The path the serializer stopped at, relative to this definition; in an array, under its index.
+                    var path = exception.Path is { Length: > 0 } part && part.StartsWith('$') ? part[1..] : string.Empty;
+                    unreadable.Add(document.RootElement.ValueKind == JsonValueKind.Array ? $"$[{index}]{path}" : $"${path}");
+                }
             }
 
             if (elements.Length == 0)
                 findingCode = Elsa3MigrationDiagnosticCodes.UnsupportedInputKind;
             return definitions;
-        }
-    }
-
-    private static Elsa3WorkflowDefinition? TryRead(JsonElement element)
-    {
-        if (!IsDefinition(element))
-            return null;
-        try
-        {
-            return element.Deserialize<Elsa3WorkflowDefinition>(JsonBaseline.Options);
-        }
-        catch (JsonException)
-        {
-            return null;
         }
     }
 
@@ -142,9 +147,9 @@ internal static class ExportInputReader
         && !string.IsNullOrWhiteSpace(definitionId.GetString())
         && element.TryGetProperty("root", out var root) && root.ValueKind == JsonValueKind.Object;
 
-    private static CollectedFinding InputFinding(string code) =>
+    private static CollectedFinding InputFinding(string code, string? path = null) =>
         // The text comes from the code table's fixed text; nothing of the file's content is kept.
-        new(code, FindingSeverity.Error, FindingStage.Input, null, null, code, null);
+        new(code, FindingSeverity.Error, FindingStage.Input, path, null, code, null);
 
     // *.json in any letter case on every platform, as the zip path matches it, so folder input reads the same files
     // on Windows and Linux (FR-022). Unreadable entries throw, and the caller refuses the run.

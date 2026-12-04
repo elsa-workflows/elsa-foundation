@@ -92,6 +92,8 @@ outside those sections are never listed),
 remedy, used whenever the code is emitted at Error, because constants carry no severity. The table covers the
 converter's, the import's and reconciliation's codes, and the tooling's own `ELS3-MIGRATION-*` codes:
 `ELS3-MIGRATION-INPUT-UNREADABLE` (a file that is not valid JSON; remedy `patch-definition`),
+`ELS3-MIGRATION-DEFINITION-UNREADABLE` (a definition with a part the migration does not read; the finding's
+path names that part and carries none of its text; remedy `patch-definition`),
 `ELS3-MIGRATION-UNSUPPORTED-INPUT` (an existing code, for valid JSON that holds no Elsa 3 definition) and
 `ELS3-MIGRATION-NO-PUBLISHED-VERSION` (Info) and `ELS3-MIGRATION-SUPERSEDED-VERSION` (Info: an older selected workflow version, imported for its findings but neither published nor
 exported, as in startup reconciliation; an older reusable version's activity is published and exported, and a reusable

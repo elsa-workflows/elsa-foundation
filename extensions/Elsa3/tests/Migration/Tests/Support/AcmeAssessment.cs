@@ -12,10 +12,7 @@ internal static class AcmeAssessment
     /// <summary>The definition's entry in the report, cloned so it outlives the report document.</summary>
     public static async Task<JsonElement> AssessAsync(string activity, string variables = "", bool reusable = false)
     {
-        using var host = new TestHostFolder();
-        var export = Path.Combine(host.Root, "export");
-        Directory.CreateDirectory(export);
-        File.WriteAllText(Path.Combine(export, "acme-orders.json"), $$"""
+        return await AssessDefinitionAsync($$"""
             {
               "id": "acme-orders-v1", "definitionId": "acme-orders", "name": "AcmeOrders", "version": 1, "toolVersion": "3.6.3.0",
               "variables": [{{variables}}], "inputs": [], "outputs": [], "outcomes": [], "customProperties": {}, "isLatest": true, "isPublished": true,
@@ -24,6 +21,15 @@ internal static class AcmeAssessment
                 "activities": [{{activity}}], "connections": [], "variables": [] }
             }
             """);
+    }
+
+    /// <summary>The same over a whole definition, for a test that needs more than one activity or another root.</summary>
+    public static async Task<JsonElement> AssessDefinitionAsync(string definition)
+    {
+        using var host = new TestHostFolder();
+        var export = Path.Combine(host.Root, "export");
+        Directory.CreateDirectory(export);
+        File.WriteAllText(Path.Combine(export, "acme-orders.json"), definition);
         var (result, output) = await FixtureRun.RunAsync(host, MigrationCommand.Assess, export);
         Assert.Null(result.Refusal);
         using var report = FixtureRun.ReadReport(output);

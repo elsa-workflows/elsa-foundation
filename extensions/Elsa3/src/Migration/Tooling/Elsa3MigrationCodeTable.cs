@@ -192,6 +192,11 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3MigrationToolingCodes.InputUnreadable] = new(PatchDefinition,
             FixedText: "This input file is not valid JSON.",
             FixedGuidance: "Export the definition again, or remove the file from the export."),
+        [Elsa3MigrationToolingCodes.DefinitionUnreadable] = new(PatchDefinition,
+            FixedText: "This file holds an Elsa 3 workflow definition, but one part of it is not in a form the migration reads, so the definition was not converted. " +
+                       "The path of this finding names that part ('$' is the definition, or the element of the file's array).",
+            FixedGuidance: "Open the definition in Elsa 3 Studio, save it and export it again: Elsa 3 then writes it in its current form. " +
+                           "When the same path is reported again for the new export, the migration does not read that part of an Elsa 3 definition yet: report the path and the Elsa 3 version that wrote the export."),
         [Elsa3MigrationToolingCodes.NoPublishedVersion] = new(PatchDefinition,
             FixedText: "This definition has no published version, so its latest version was converted.",
             FixedGuidance: "Check that the latest version is the one to migrate."),

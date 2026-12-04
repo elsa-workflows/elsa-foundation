@@ -140,6 +140,41 @@ public sealed class ExportInputTests : IDisposable
         Assert.Empty(input.InputFindings);
     }
 
+    // An Elsa 3.0 export writes a connection flat: the activity ids as text with the ports beside them. Elsa 3 still
+    // reads that form, so the migration does too.
+    [Fact]
+    public void A_flat_connection_of_an_older_export_is_read_like_a_current_one()
+    {
+        const string activities = """{"id":"a","type":"Elsa.WriteLine","version":1},{"id":"b","type":"Elsa.WriteLine","version":1}""";
+        var flat = Definition("acme", 1, rootActivities: activities).Replace("\"activities\":[", "\"connections\":[{\"source\":\"a\",\"target\":\"b\",\"sourcePort\":\"Done\",\"targetPort\":\"In\"}],\"activities\":[", StringComparison.Ordinal);
+        var current = Definition("acme", 1, rootActivities: activities).Replace("\"activities\":[", "\"connections\":[{\"source\":{\"activity\":\"a\",\"port\":\"Done\"},\"target\":{\"activity\":\"b\",\"port\":\"In\"}}],\"activities\":[", StringComparison.Ordinal);
+
+        foreach (var json in new[] { flat, current })
+        {
+            var definition = Assert.Single(ExportInputReader.Parse(Encoding.UTF8.GetBytes(json), out var code, out var unreadable));
+
+            Assert.Null(code);
+            Assert.Empty(unreadable);
+            var connection = Assert.Single(definition.Root.Connections!);
+            Assert.Equal(("a", "Done", "b", "In"), (connection.Source.Activity, connection.Source.Port, connection.Target.Activity, connection.Target.Port));
+        }
+    }
+
+    [Fact]
+    public void A_definition_with_a_part_that_cannot_be_read_is_reported_with_the_path_of_that_part_and_none_of_its_text()
+    {
+        Write("good.json", Definition("good", 1));
+        Write("acme.json", $"[{Definition("ok", 1)},{Definition("acme", 1).Replace("\"activities\":[", "\"connections\":[{\"source\":7,\"note\":\"SENTINEL-1237\"}],\"activities\":[", StringComparison.Ordinal)}]");
+
+        var (input, refusal) = ExportInputReader.Read(_root);
+
+        Assert.Null(refusal);
+        Assert.Equal(["ok", "good"], input!.Items.Select(item => item.Definition.DefinitionId));
+        var finding = Assert.Single(input.InputFindings);
+        Assert.Equal(("acme.json", Elsa3MigrationToolingCodes.DefinitionUnreadable, "$[1].root.connections[0]"), (finding.File, finding.Finding.Code, finding.Finding.Path));
+        Assert.DoesNotContain("SENTINEL-1237", finding.Finding.Message + finding.Finding.Path, StringComparison.Ordinal);
+    }
+
     internal static string Definition(string definitionId, int version, bool published = true, string? versionId = null, string rootActivities = "", bool reusable = false)
     {
         var options = reusable ? "{\"usableAsActivity\":true}" : "{}";
