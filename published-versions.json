@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "b6d8284dd0c1ec70367e512d911c46e08bb41916",
+  "last_publish_commit": "9b41520c09619394df64c14a87933a5bcc30d58b",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -1204,8 +1204,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Core",
-      "version": "4.0.118-preview",
-      "commit": "3bcc6d1f58f6a19f04e1c0dc65467cab993095dd"
+      "version": "4.0.119-preview",
+      "commit": "9b41520c09619394df64c14a87933a5bcc30d58b"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Distributed",
@@ -1249,8 +1249,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.KernelHosting",
-      "version": "4.0.33-preview",
-      "commit": "58cdba8c3379acb74107626146e4c238eeebc7cb"
+      "version": "4.0.34-preview",
+      "commit": "9b41520c09619394df64c14a87933a5bcc30d58b"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Activities",
@@ -1269,8 +1269,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore",
-      "version": "4.0.9-preview",
-      "commit": "3bcc6d1f58f6a19f04e1c0dc65467cab993095dd"
+      "version": "4.0.10-preview",
+      "commit": "9b41520c09619394df64c14a87933a5bcc30d58b"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore",
