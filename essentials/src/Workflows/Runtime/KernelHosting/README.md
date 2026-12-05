@@ -34,7 +34,7 @@ A published start that is admitted durably is a row the request edge writes into
 
 ## Atomic admission
 
-Atomic admission and the atomic first turn run on kernel stores that can write on the Runtime store's transaction: PostgreSQL today. The Runtime side holds the rows that authorise a start through one small per-engine seam (`AdmissionRowLock`: row share locks under READ COMMITTED on PostgreSQL, SERIALIZABLE with fence updates elsewhere).
+Atomic admission and the atomic first turn run on kernel stores that can write on the Runtime store's transaction: PostgreSQL today. On the Runtime side, `AdmissionRowLock` holds what differs per engine: row share locks under READ COMMITTED on PostgreSQL, SERIALIZABLE with fence updates elsewhere, and how the admission transaction is lent to the kernel's write.
 
 `AtomicAdmission` is on by default when Runtime and the kernel share one PostgreSQL connection string, and off otherwise (see [PostgreSQL tuning](../../../../../docs/postgresql-tuning.md)). When it is on, a published Execute start commits its start receipt, its actor birth and its creator message in one PostgreSQL transaction, together with its executable protection. Without it, the protection commits in its own transaction before the birth.
 

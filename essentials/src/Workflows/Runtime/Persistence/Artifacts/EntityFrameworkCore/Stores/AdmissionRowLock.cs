@@ -9,24 +9,28 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>
-/// How an admission transaction holds the Runtime rows that authorise a start (slot, source, protection row, material
-/// coordination) until it commits, per engine (#6350). Engines with row locks read those rows under READ COMMITTED with a
-/// lock clause. The others run SERIALIZABLE and fence a row with an update that leaves it unchanged.
+/// How an admission transaction holds the Runtime rows that authorise a start until it commits, per engine (#6350), and
+/// how it lends that transaction to the kernel's write. Engines with row locks read the slot, source, protection row and
+/// material coordination row under READ COMMITTED with a lock clause. The others run SERIALIZABLE: the slot and source
+/// are fenced with an update that leaves them unchanged, and the protection row is read under that isolation.
 /// </summary>
 internal sealed class AdmissionRowLock
 {
     private static readonly AdmissionRowLock Postgres = new(IsolationLevel.ReadCommitted, " FOR SHARE", " FOR UPDATE",
-        sharesKernelTransaction: true);
-    private static readonly AdmissionRowLock Serializable = new(IsolationLevel.Serializable, null, null, sharesKernelTransaction: false);
+        sharesKernelTransaction: true, restoresSearchPath: true);
+    private static readonly AdmissionRowLock Serializable = new(IsolationLevel.Serializable, null, null,
+        sharesKernelTransaction: false, restoresSearchPath: false);
 
     private readonly string? _share, _update;
+    private readonly bool _restoresSearchPath;
 
-    private AdmissionRowLock(IsolationLevel isolation, string? share, string? update, bool sharesKernelTransaction)
+    private AdmissionRowLock(IsolationLevel isolation, string? share, string? update, bool sharesKernelTransaction, bool restoresSearchPath)
     {
         Isolation = isolation;
         _share = share;
         _update = update;
         SharesKernelTransaction = sharesKernelTransaction;
+        _restoresSearchPath = restoresSearchPath;
     }
 
     internal static AdmissionRowLock For(DbContext context) =>
@@ -78,7 +82,7 @@ internal sealed class AdmissionRowLock
     internal async ValueTask<bool> WriteSharedAdmissionAsync(DbContext context, IDbContextTransaction transaction,
         Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, CancellationToken token)
     {
-        if (!ReferenceEquals(this, Postgres)) return await admit(transaction.GetDbTransaction(), token);
+        if (!_restoresSearchPath) return await admit(transaction.GetDbTransaction(), token);
         var path = await context.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_setting('search_path') AS "Value" """)
             .SingleAsync(token);
         if (!await admit(transaction.GetDbTransaction(), token)) return false;

@@ -201,7 +201,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         {
             // Every accepting authority is an existing row locked through commit. A missing row refuses or
             // falls back, so no successful admission relies on protecting an absent row or predicate here.
-            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            await using var transaction = await context.Database.BeginTransactionAsync(AdmissionRowLock.For(context).Isolation, cancellationToken);
             try
             {
                 var current = await ReadBatchAsync(desired, cancellationToken);
