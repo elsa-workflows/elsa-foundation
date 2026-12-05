@@ -1,6 +1,4 @@
-using System.Runtime.CompilerServices;
 using Kernel.Durable;
-using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -48,31 +46,16 @@ internal static class RootAuthoredStandaloneEvents
         {
             if (expected is null && !db.AllowsDisabledAuthoredStandaloneEvents)
                 throw new StoreFormatException("Select an ordinary publisher scope for the authored standalone Event profile.");
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationAuthoredStandaloneEventHost" ("Singleton", "Tenant") VALUES (true, {expected})
-                """, token);
+            await StandaloneEventStatements.For(db).InsertHostAsync(db, expected, token);
         }
         await ReadTenantAsync(db, bind: null, token);
     }
-
-    private sealed record HostSelection(bool SourceReady, bool? Installed, string? Tenant);
 
     internal static async Task<string?> ReadTenantAsync(KernelDb db, Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         if (!db.UsesAuthoredStandaloneEvents || db.Database.CurrentTransaction is null)
             throw new NotSupportedException("Authored standalone Events require the selected provider transaction.");
-        FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/), authority AS MATERIALIZED (
-                SELECT host."Singleton", host."Tenant" FROM source, "FoundationAuthoredStandaloneEventHost" host
-                WHERE source."SourceReady" AND host."Singleton" = true /*lock-host*/
-            )
-            SELECT source."SourceReady", authority."Singleton" AS "Installed", authority."Tenant"
-            FROM source LEFT JOIN authority ON true
-            """;
-        if (db.AllowsDisabledAuthoredStandaloneEvents && db.Database.IsNpgsql())
-            query = FormattableStringFactory.Create(query.Format.Replace("/*lock-host*/", "FOR SHARE OF host", StringComparison.Ordinal),
-                query.GetArguments());
-        var selected = await db.Database.SqlQuery<HostSelection>(RootPublicEventStarts.Bind(query, bind)).SingleAsync(token);
+        var selected = await StandaloneEventStatements.For(db).ReadHostAsync(db, db.AllowsDisabledAuthoredStandaloneEvents, bind, token);
         var expected = db.PublicEventHost?.AuthoredStandaloneTenant;
         // A present singleton with SQL NULL explicitly disables the relay. Missing authority is invalid in either mode.
         if (!selected.SourceReady || selected.Installed is not true ||
@@ -93,21 +76,10 @@ internal static class RootAuthoredStandaloneEvents
         var committed = ticket.Author!.AcceptedAt!.Value;
         var (payload, escaped) = ticket.Payload;
         var fingerprint = Fingerprint(tenant, ticket.Occurrence, root.Reference, root.Partition, name, payload, escaped, committed);
-        var count = await db.Database.ExecuteSqlInterpolatedAsync(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
-            INSERT INTO "FoundationAuthoredStandaloneEventTransfers"
-                ("Occurrence", "Publisher", "Partition", "EventName", "Payload", "PayloadEscaped", "CommittedAt", "Fingerprint")
-            SELECT {ticket.Occurrence}, b."Reference", b."Partition", {name}, {payload}, {escaped}, {committed}, {fingerprint}
-            FROM source, "FoundationRootBirths" b, "FoundationAuthoredStandaloneEventHost" host
-            WHERE source."SourceReady" AND host."Singleton" = true AND host."Tenant" = {tenant}
-                AND b."Tenant" = {tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
-                AND b."Partition" = {root.Partition} AND b."Creation" = 1 AND b."Fingerprint" = {root.Fingerprint}
-            """, bind), token);
+        var count = await StandaloneEventStatements.For(db).InsertTransferAsync(db, root, ticket.Occurrence, tenant, name, payload, escaped,
+            committed, fingerprint, bind, token);
         if (count != 1) throw new StoreFormatException("The authored Event transfer could not bind its exact committed publisher.");
     }
-
-    private sealed record Transfer(string Occurrence, string Publisher, int Partition, string EventName,
-        string? Payload, bool PayloadEscaped, long CommittedAt, string Fingerprint);
 
     internal static async Task<IReadOnlyList<AuthoredStandaloneEvent>> ReadAsync(KernelDb db, Contract.BoundScope scope,
         AuthoredStandaloneEventCursor? after, Func<FormattableString, FormattableString>? bind, CancellationToken token)
@@ -115,20 +87,8 @@ internal static class RootAuthoredStandaloneEvents
         await RequireScopeAsync(db, scope, bind, token);
         if (after is not null && (after.CommittedAt <= 0 || !FoundationRootCreator.IsGeneratedReference(after.Occurrence)))
             throw new ArgumentException("The standalone Event cursor is invalid.", nameof(after));
-        var rows = await db.Database.SqlQuery<Transfer>(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/), page AS MATERIALIZED (
-                SELECT "Occurrence", "CommittedAt", CAST(coalesce(octet_length("Payload"), 0) + 2048 AS BIGINT) AS "Bytes"
-                FROM "FoundationAuthoredStandaloneEventTransfers" WHERE (SELECT "SourceReady" FROM source)
-                    AND ("CommittedAt", "Occurrence") > ({after?.CommittedAt ?? 0}, {after?.Occurrence ?? ""})
-                ORDER BY "CommittedAt", "Occurrence" LIMIT {PageSize}
-            ), budget AS (
-                SELECT "Occurrence", row_number() OVER ordered AS "Position", sum("Bytes") OVER ordered AS "Bytes"
-                FROM page WINDOW ordered AS (ORDER BY "CommittedAt", "Occurrence" ROWS UNBOUNDED PRECEDING)
-            )
-            SELECT e.* FROM budget JOIN "FoundationAuthoredStandaloneEventTransfers" e USING ("Occurrence")
-            WHERE budget."Position" = 1 OR budget."Bytes" <= {FoundationMetadataLimits.MessageContentBytes}
-            ORDER BY e."CommittedAt", e."Occurrence"
-            """, bind)).ToListAsync(token);
+        var rows = await StandaloneEventStatements.For(db).ReadTransfersAsync(db, after?.CommittedAt ?? 0, after?.Occurrence ?? "", PageSize,
+            bind, token);
         return rows.Select(row =>
         {
             if (row.Fingerprint != Fingerprint(scope.Tenant, row.Occurrence, row.Publisher, row.Partition, row.EventName,
@@ -145,13 +105,7 @@ internal static class RootAuthoredStandaloneEvents
         await RequireScopeAsync(db, scope, bind, token);
         if (!FoundationRootCreator.IsGeneratedReference(occurrence) || !FoundationRootCreator.IsGeneratedReference(fingerprint))
             throw new ArgumentException("The standalone Event acknowledgement is invalid.");
-        return await db.Database.ExecuteSqlInterpolatedAsync(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
-            DELETE FROM "FoundationAuthoredStandaloneEventTransfers"
-            WHERE "Occurrence" = {occurrence} AND "Fingerprint" = {fingerprint} AND (SELECT "SourceReady" FROM source)
-                AND EXISTS (SELECT 1 FROM "FoundationAuthoredStandaloneEventHost"
-                    WHERE "Singleton" = true AND "Tenant" = {scope.Tenant})
-            """, bind), token) == 1;
+        return await StandaloneEventStatements.For(db).DeleteTransferAsync(db, occurrence, fingerprint, scope.Tenant, bind, token) == 1;
     }
 
     private static async Task RequireScopeAsync(KernelDb db, Contract.BoundScope scope,
