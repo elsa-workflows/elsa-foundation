@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "58cdba8c3379acb74107626146e4c238eeebc7cb",
+  "last_publish_commit": "e13aed9d2ef7a041c77b8b5bcf053545a29a4124",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -154,8 +154,8 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Durable",
-      "version": "4.0.54-preview",
-      "commit": "58cdba8c3379acb74107626146e4c238eeebc7cb"
+      "version": "4.0.55-preview",
+      "commit": "e13aed9d2ef7a041c77b8b5bcf053545a29a4124"
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Hosting",
@@ -179,8 +179,8 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore",
-      "version": "4.0.97-preview",
-      "commit": "58cdba8c3379acb74107626146e4c238eeebc7cb"
+      "version": "4.0.98-preview",
+      "commit": "e13aed9d2ef7a041c77b8b5bcf053545a29a4124"
     },
     {
       "package_id": "Elsa.ActorFoundation.Contracts",
@@ -839,8 +839,8 @@
     },
     {
       "package_id": "Elsa.Persistence.EntityFramework",
-      "version": "4.0.55-preview",
-      "commit": "58cdba8c3379acb74107626146e4c238eeebc7cb"
+      "version": "4.0.56-preview",
+      "commit": "e13aed9d2ef7a041c77b8b5bcf053545a29a4124"
     },
     {
       "package_id": "Elsa.Persistence.Schema",
