@@ -33,6 +33,13 @@ switch (args)
         Console.WriteLine(await store.UpgradeJobGenerationFormatAsync() ? "advanced" : "already current");
         return 0;
     }
+    case [var engine and ("sqlserver" or "mysql"), "provider-baseline"]:
+    {
+        var connection = Environment.GetEnvironmentVariable("ELSA_KERNEL_BASELINE_CONNECTION")
+            ?? throw new ArgumentException("Supply the local disposable server through ELSA_KERNEL_BASELINE_CONNECTION.");
+        await ProviderBaselineChecks.RunAsync(new EfProvider(engine, connection, ["--owned-commit"]));
+        return 0;
+    }
     case ["sqlite", "timed-job-worker", .. var options]:
         return await new EfProvider("sqlite", null, options).CheckTimedJobWorkerAsync();
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "timed-job-worker", .. var options]:
@@ -391,7 +398,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         return new Provided(this, store, Store(Factory(outside), FenceInBatch), admin, file, counter);
     }
 
-    private sealed class Provided(EfProvider provider, EfStore store, EfStore outside, string admin, string? file, Counting? counter) : ProvidedStore
+    internal sealed class Provided(EfProvider provider, EfStore store, EfStore outside, string admin, string? file, Counting? counter) : ProvidedStore
     {
         internal KernelDb CreateContext() => provider.Factory(admin)();
         public override IKernelStore Store => store;
