@@ -8,11 +8,10 @@
 
 Several tenants share one Cluster database, its 1,024 virtual partitions and its owners. This page defines how the
 kernel learns a tenant, how every name a caller can choose is kept apart per tenant, and what each ingress, match, read
-and administrative operation checks. It follows the product's tenancy proposal, ADR 0097
-([PR #4156](https://github.com/elsa-workflows/elsa-foundation/pull/4156), open, read at `8c63d086`): the bound
-persistence scope is authoritative, it travels explicitly across every asynchronous boundary, there is no nullable or
-wildcard tenant, and a missing scope fails closed. 0097 (a) also puts the scope in every tenant-keyed key; the kernel
-amends that rule for the keys it generates itself (decision 4, below).
+and administrative operation checks. It follows the product's [tenancy decision, ADR 0097](../adr/0097-elsa-4-multi-tenancy-contract-level-scope.md):
+the bound persistence scope is authoritative, it travels explicitly across every asynchronous boundary, tenant-owned
+data has one regular tenant, and a missing scope fails closed. Section (a) preserves the kernel's approved distinction
+between tenant-qualified caller-chosen identities and opaque kernel-generated identities (decision 4, below).
 
 Terms: **tenant id** and **persistence scope** have ADR 0097's meaning (the Elsa glossary). The **bound scope** is the
 scope a request's binder set from ADR 0097's resolver pipeline. A **tenant-qualified name** is `Q(t, n)`, defined below.
@@ -71,8 +70,9 @@ Everything below is **proposed and unverified**.
   tenant named in a payload, a header or a domain object is verified against the bound scope and never selects it; a
   mismatch is refused (403) without naming the other tenant (ADR 0097 (a), (c)). No bound scope means refusal; the
   kernel never defaults a tenant.
-- **Resolution is ADR 0097's.** Token claim, then host, then a trusted header from an authenticated caller allowed to
-  select a tenant, then route prefix. Anonymous HTTP triggers resolve by host or route only.
+- **Resolution is ADR 0097's.** The host uses its configured hostname, path-prefix, authenticated-claim or fixed-tenant
+  strategy; applicable indications must agree and the selected tenant must be authorized. Anonymous HTTP triggers use
+  their configured host or path routing, or the fixed-tenant host. The kernel consumes the bound scope.
 - **Embedded:** ADR 0097 (g)'s fixed-tenant scope source binds one ordinary scope (`"default"` unless the host sets
   another). The same contract and checks run; the host simply has one tenant.
 - **Inside the kernel, from the row.** A turn runs with its instance's tenant. Everything a turn produces (sends,
@@ -261,8 +261,8 @@ under the pin could merge them. So a keyed request resolves its actor id before 
   already stored ([storage model](storage-model.md#inbox-identity-and-public-names)); it cannot serialize two first
   uses. Cases KB-1 to KB-3.
 
-**The kernel's amendment to ADR 0097 (a) (decided, 17 November).** 0097 (a) puts the bound scope in every
-tenant-keyed key. For the kernel: names a caller chooses are tenant-qualified, so the scope is in their keys; ids the
+**The kernel's identity distinction, decided 17 November and recorded in ADR 0097 (a).** For the kernel:
+names a caller chooses are tenant-qualified, so the scope is in their keys; ids the
 kernel generates (children, event starts, job and plan actors), journal positions and value rows stay unique across
 the store, carry a `tenant` column, and the kernel checks that column (next section) in place of a scope in the key.
 
