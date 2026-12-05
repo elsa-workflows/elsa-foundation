@@ -556,6 +556,8 @@ public sealed class ReusableActivityCollectionAnalyzer(
             source.Options?.UsableAsActivity?.ToString() ?? string.Empty,
             source.Options?.AutoUpdateConsumingWorkflows?.ToString() ?? string.Empty
         };
+        if (source.Options?.IncidentStrategyType is { } strategy)
+            fields.AddRange(["incident-strategy", strategy]);
         foreach (var input in source.Inputs ?? [])
             fields.AddRange(["input", input.Name, input.Type, input.StorageDriverType ?? string.Empty, input.DisplayName ?? string.Empty, input.Description ?? string.Empty]);
         foreach (var output in source.Outputs ?? [])

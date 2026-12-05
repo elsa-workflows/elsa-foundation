@@ -17,6 +17,7 @@ namespace Elsa3.Mapping.Conversion;
 internal sealed class Elsa3ConversionPlan(Elsa3ConversionRequest request, Elsa3WorkflowDefinition definition)
 {
     public Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies ValuePolicies { get; init; } = Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies.Off;
+    public Elsa.Primitives.Models.IncidentStrategyReference? IncidentStrategy { get; set; }
     public Elsa3ConversionRequest Request { get; } = request;
 
     /// <summary>The private, normalized clone.</summary>
