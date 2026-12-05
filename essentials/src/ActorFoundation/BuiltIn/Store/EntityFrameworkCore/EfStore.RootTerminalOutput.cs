@@ -25,7 +25,7 @@ public sealed partial class EfStore
         FOREIGN KEY ("Tenant", "Reference") REFERENCES "FoundationWorkflowHistory" ("Tenant", "Reference") ON DELETE CASCADE
         """));
 
-    private static async Task RequirePostgresRootTerminalOutputSchemaAsync(KernelDb db, CancellationToken token)
+    internal static async Task RequirePostgresRootTerminalOutputSchemaAsync(KernelDb db, CancellationToken token)
     {
         try
         {
@@ -57,18 +57,9 @@ public sealed partial class EfStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             if (!db.UsesRootTerminalOutput) return false;
-            if (db.Database.IsNpgsql()) await RequirePostgresRootTerminalOutputSchemaAsync(db, token);
+            await RootCheckpointStatements.For(db).RequireTerminalOutputsAsync(db, token);
             // The preceding checkpoint must have advanced this root's committed history in this fenced transaction.
-            return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationWorkflowTerminalOutputs" ("Tenant", "Reference", "Revision", "CapturedAt", "Names", "Output")
-                SELECT history."Tenant", history."Reference", history."Revision", history."UpdatedAt", {Output.Names}, {Output.Value}
-                FROM "FoundationWorkflowHistory" history
-                JOIN "Instances" i ON i."FoundationTenant" = history."Tenant" AND i."FoundationReference" = history."Reference"
-                WHERE history."Tenant" = {Root.Tenant} AND history."Reference" = {Root.Reference} AND history."Revision" = {Revision}
-                    AND i."Id" = {Root.Actor} AND i."Partition" = {Root.Partition} AND i."Status" = {(int)InstanceStatus.Finished}
-                    AND i."Revision" = {Revision} AND i."FoundationTerminalRevision" = {Revision} AND NOT i."Retired"
-                    AND i."FoundationTerminalAt" = history."UpdatedAt"
-                """, token) == 1;
+            return await RootCheckpointStatements.For(db).InsertTerminalOutputAsync(db, Root, Revision, Output, token) == 1;
         }
     }
 
@@ -84,17 +75,7 @@ public sealed partial class EfStore
         await RequirePostgresRootTerminalOutputSchemaAsync(db, token);
         return await ReadAsync();
 
-        async Task<Contract.ActorTerminalOutput?> ReadAsync()
-        {
-            var found = await db.Database.SqlQuery<Contract.ActorTerminalOutput>($"""
-                SELECT output."CapturedAt", output."Names", output."Output" IS NULL AS "Omitted",
-                    CASE WHEN {includeValues} THEN output."Output" END AS "Values"
-                FROM "FoundationWorkflowTerminalOutputs" output
-                JOIN "FoundationWorkflowHistory" history USING ("Tenant", "Reference")
-                WHERE output."Tenant" = {tenant} AND output."Reference" = {reference} AND output."CapturedAt" = {endedAt}
-                    AND history."Revision" = output."Revision" AND history."UpdatedAt" = output."CapturedAt"
-                """).SingleOrDefaultAsync(token);
-            return found;
-        }
+        Task<Contract.ActorTerminalOutput?> ReadAsync() =>
+            RootCheckpointStatements.For(db).ReadTerminalOutputAsync(db, tenant, reference, endedAt, includeValues, token);
     }
 }
