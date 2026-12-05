@@ -550,7 +550,7 @@ public sealed partial class EfStore
         var single = Q("""m."Partition" = {0} AND m."Seen" < {1}""");
         if (!poll.Contains(single, StringComparison.Ordinal)) throw new InvalidOperationException("The poll has no partition predicate where the set poll replaces it.");
         poll = poll.Replace(single, Q($"""m."Partition" IN ({List(ordered.Select(f => f.Partition))}) AND m."Seen" < {EpochOf(owned, "m.\"Partition\"")}"""), StringComparison.Ordinal);
-        if (postgres && Engine is null)
+        if (postgres && Engine is null && db.UsesRootDueBacklog)
         {
             // The PostgreSQL poll's timers are read per owned partition (PostgresPollSql).
             if (!poll.Contains(PostgresPollPartitions, StringComparison.Ordinal)) throw new InvalidOperationException("The poll has no owned partitions where the set poll replaces them.");

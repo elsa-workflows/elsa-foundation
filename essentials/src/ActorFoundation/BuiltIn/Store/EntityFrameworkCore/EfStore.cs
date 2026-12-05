@@ -568,8 +568,8 @@ public class KernelDb : DbContext
             e.HasIndex(m => new { m.Partition, m.Seq });
             if (UsesRootDueBacklog)
                 e.HasIndex(m => new { m.Partition, m.Due }).HasFilter(Database.IsNpgsql() ? "\"Done\" = false" : "\"Done\" = 0");
-            // A target's pending rows in Seq order: the PostgreSQL poll keeps each target's page a Seq prefix of its due rows.
-            if (Database.IsNpgsql()) e.HasIndex(m => new { m.Partition, m.Target, m.Seq }).HasFilter("\"Done\" = false");
+            // A target's pending rows in Seq order: the PostgreSQL poll reads each picked target's due rows from its earliest.
+            if (UsesRootDueBacklog && Database.IsNpgsql()) e.HasIndex(m => new { m.Partition, m.Target, m.Seq }).HasFilter("\"Done\" = false");
             e.Property(m => m.EventMatch).IsConcurrencyToken();
             e.Property(m => m.Done).IsConcurrencyToken();       // a consumed row must still be there and not done: the count check
             // seq: an identity column on PostgreSQL. SQLite has one writer, so the store assigns max + 1 under the write lock.
@@ -1322,7 +1322,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     // and epochs in their place (PollOwnedAsync).
     private const string PostgresPollPartitions = "ARRAY[{0}]::integer[], ARRAY[{1}]::bigint[]";
 
-    private string PollSql(KernelDb db) => Engine?.Poll ?? (postgres ? PostgresPollSql(db) :
+    private string PollSql(KernelDb db) => Engine?.Poll ?? (postgres && db.UsesRootDueBacklog ? PostgresPollSql(db) :
         $"""
          SELECT t.now AS "Now", {PollColumns}
          FROM (SELECT {PollClock(db)} AS now) t
@@ -1339,7 +1339,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             .Select(column => $"page.\"{column}\"")
             .Append("""COALESCE(page."SplitEventPayload", FALSE) AS "SplitEventPayload" """));
 
-    // #6485: on PostgreSQL the poll's cost is bounded by its page, timers included: sorting every due row by Seq filtered
+    // #6485: on PostgreSQL profiles with the due-backlog index, the poll's cost is bounded by its page, timers included: sorting every due row by Seq filtered
     // and sorted the whole backlog on each poll, and behind 200,000 due timers each poll took seconds. The poll first picks
     // the targets to read. Rows sent without a delay (Due 0) pick theirs first in, first out by Seq across the owned set
     // (PARTITIONS.md, fairness); delayed rows that have come due pick theirs per owned partition in due order on
