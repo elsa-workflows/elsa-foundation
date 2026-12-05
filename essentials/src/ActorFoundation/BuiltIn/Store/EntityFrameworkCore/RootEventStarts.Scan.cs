@@ -1,4 +1,3 @@
-
 namespace Kernel.EntityFramework;
 
 internal static partial class RootEventStarts

@@ -417,6 +417,7 @@ internal sealed class SqliteStartTargetStatements : CommonStartTargetStatements
             FROM json_each({envelope}) row
             """, bind), token);
 
+    // The write transaction is the source, so it is always ready.
     internal override async Task<bool> DiscardStagedAsync(KernelDb db, string occurrence,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
