@@ -200,7 +200,11 @@ try {
   await taskNode.locator('.source[data-handleid="Approve"]').dragTo(outputNode.locator(".target"));
   await page.locator(".react-flow__edge").waitFor({ state: "attached" });
   await button("Auto-layout").click();
-  await button("Save").click();
+  const [savedDraft] = await Promise.all([
+    page.waitForResponse(item => item.request().method() === "PUT" && new URL(item.url()).pathname.includes("/design/workflows/drafts/")),
+    button("Save").click(),
+  ]);
+  assert.ok(savedDraft.ok(), `Save workflow draft: HTTP ${savedDraft.status()}`);
   await visible(page.locator(".wf-editor-save-status:not([data-pending])").filter({ hasText: /Saved$/ }));
   await page.reload();
   await taskNode.click();
