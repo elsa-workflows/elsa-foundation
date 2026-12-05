@@ -43,10 +43,10 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         _ = runtime.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinScanStore>();
         var store = runtime.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinStore>();
         _ = await store.ReadOpenTailAsync(scope, token);
-        if (foundation.AtomicPostgresAdmission &&
+        if (foundation.AtomicAdmission &&
             (foundation.AtomicAdmissionConnectionString is not { } connection ||
              store is not IAtomicPublishedExecutablePins atomic || !atomic.CanShareTransaction(connection)))
-            throw new InvalidOperationException("Atomic PostgreSQL admission requires the Runtime and Actor Foundation to use the same PostgreSQL connection string.");
+            throw new InvalidOperationException(KernelShellStorage.SameConnectionRequired);
     }
 
     internal async ValueTask<ChildBirthProtectionOutcome> ProtectAsync(IReadOnlyList<PendingChildBirth> births, CancellationToken token)

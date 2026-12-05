@@ -51,11 +51,11 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
-/// <summary>Atomic PostgreSQL first turn: an eligible published Balanced start runs its first burst and commits it in one transaction, covered by its activation's protection row.</summary>
+/// <summary>Atomic first turn (PostgreSQL): an eligible published Balanced start runs its first burst and commits it in one transaction, covered by its activation's protection row.</summary>
 public sealed partial class KernelPublishedExecuteTests
 {
     [Theory]
-    [InlineData(false, true, 1, "requires atomic PostgreSQL admission")]
+    [InlineData(false, true, 1, "requires atomic admission")]
     [InlineData(true, false, 2, "One to four local owners")]
     [InlineData(true, true, 0, "One to four local owners")]
     [InlineData(true, true, 5, "One to four local owners")]
@@ -64,7 +64,7 @@ public sealed partial class KernelPublishedExecuteTests
         var refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = "PostgreSql", PostgresConnectionString = "Host=localhost;Database=never-opened",
-            AtomicPostgresAdmission = admission, AtomicPostgresFirstTurn = firstTurn, AtomicPostgresFirstTurnOwners = owners
+            AtomicAdmission = admission, AtomicFirstTurn = firstTurn, AtomicFirstTurnOwners = owners
         }.ConfigureServices(new ServiceCollection()));
         Assert.Contains(reason, refused.Message, StringComparison.Ordinal);
     }

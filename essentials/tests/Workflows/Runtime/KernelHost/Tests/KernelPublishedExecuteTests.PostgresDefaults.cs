@@ -51,9 +51,9 @@ public sealed partial class KernelPublishedExecuteTests
             await create.ExecuteNonQueryAsync(deadline.Token);
         }
         var storage = await RunDefaultsAsync(app, deadline.Token);
-        Assert.True(storage.AtomicPostgresAdmission);
-        Assert.True(storage.AtomicPostgresFirstTurn);
-        Assert.Equal(4, storage.AtomicPostgresFirstTurnOwners);
+        Assert.True(storage.AtomicAdmission);
+        Assert.True(storage.AtomicFirstTurn);
+        Assert.Equal(4, storage.AtomicFirstTurnOwners);
         // The kernel took the Runtime store's string, which carries the shared Npgsql defaults.
         await using var runtime = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
         var connection = runtime.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.GetConnectionString();
@@ -90,9 +90,9 @@ public sealed partial class KernelPublishedExecuteTests
         await using var app = await BuildAtomicHostAsync(null, database.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: false);
         var storage = await RunDefaultsAsync(app, deadline.Token);
-        Assert.False(storage.AtomicPostgresAdmission);
-        Assert.False(storage.AtomicPostgresFirstTurn);
-        Assert.Equal(1, storage.AtomicPostgresFirstTurnOwners);
+        Assert.False(storage.AtomicAdmission);
+        Assert.False(storage.AtomicFirstTurn);
+        Assert.Equal(1, storage.AtomicFirstTurnOwners);
     }
 
     [SkippableFact]
@@ -105,9 +105,9 @@ public sealed partial class KernelPublishedExecuteTests
         await using var app = await BuildAtomicHostAsync(foundation.ConnectionString, runtimeDatabase.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: null);
         var storage = await RunDefaultsAsync(app, deadline.Token);
-        Assert.False(storage.AtomicPostgresAdmission);
-        Assert.False(storage.AtomicPostgresFirstTurn);
-        Assert.Equal(1, storage.AtomicPostgresFirstTurnOwners);
+        Assert.False(storage.AtomicAdmission);
+        Assert.False(storage.AtomicFirstTurn);
+        Assert.Equal(1, storage.AtomicFirstTurnOwners);
         Assert.Equal(EfPostgresConnectionDefaults.Apply(foundation.ConnectionString), storage.AtomicAdmissionConnectionString);
     }
 

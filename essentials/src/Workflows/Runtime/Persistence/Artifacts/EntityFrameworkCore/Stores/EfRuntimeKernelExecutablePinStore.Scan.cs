@@ -16,7 +16,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
     private async Task AssignOrdinalsAsync(PersistenceScope scope, RuntimeKernelExecutablePinEntity[] pins, CancellationToken token, bool lockAllocation)
     {
         var state = lockAllocation
-            ? await PostgresAdmissionRowLock.ReadAsync<RuntimeKernelExecutablePinScanEntity>(context, Hash(scope.Value), token,
+            ? await AdmissionRowLock.ReadAsync<RuntimeKernelExecutablePinScanEntity>(context, Hash(scope.Value), token,
                 keyProperty: nameof(RuntimeKernelExecutablePinScanEntity.ScopeKeyHash), forUpdate: true)
             : await ScanState(scope).SingleOrDefaultAsync(token);
         if (state is null)

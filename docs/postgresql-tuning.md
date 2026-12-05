@@ -26,10 +26,10 @@ Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different data
 
 | Setting | Default | Notes |
 |---|---|---|
-| `AtomicPostgresAdmission` | On when the connection is shared, off otherwise | `false` turns it off. `true` refuses to start when the connection is not shared. |
-| `AtomicPostgresFirstTurn` | Follows atomic admission | `false` turns it off. `true` requires atomic admission. |
-| `AtomicPostgresFirstTurnOwners` | 4 with the atomic first turn, otherwise 1 | One to four. More than one requires the atomic first turn. Four owners also served two-core hosts best when measured. Each owner is a node with connections of its own: on a database with a low connection limit (a small managed tier), set 1 or 2. |
-| `AtomicPostgresGroupCommit` | On | With more than one owner, the owners' first turns that queue behind two commits in flight go in one transaction. A host under light load commits each first turn at once. `false` commits each owner's first turns on their own. |
+| `AtomicAdmission` | On when the connection is shared, off otherwise | `false` turns it off. `true` refuses to start when the connection is not shared. |
+| `AtomicFirstTurn` | Follows atomic admission | `false` turns it off. `true` requires atomic admission. |
+| `AtomicFirstTurnOwners` | 4 with the atomic first turn, otherwise 1 | One to four. More than one requires the atomic first turn. Four owners also served two-core hosts best when measured. Each owner is a node with connections of its own: on a database with a low connection limit (a small managed tier), set 1 or 2. |
+| `AtomicGroupCommit` | On | With more than one owner, the owners' first turns that queue behind two commits in flight go in one transaction. A host under light load commits each first turn at once. `false` commits each owner's first turns on their own. |
 
 Every Elsa EF module and the kernel add the following Npgsql settings to the PostgreSQL connection string, unless the string already sets them under any spelling:
 

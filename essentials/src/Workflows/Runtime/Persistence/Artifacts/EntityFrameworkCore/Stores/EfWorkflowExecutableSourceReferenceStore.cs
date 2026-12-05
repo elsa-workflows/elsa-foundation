@@ -74,7 +74,7 @@ public sealed partial class EfWorkflowExecutableSourceReferenceStore(
         if (RequireScope() != scope) throw new InvalidOperationException("Template maintenance source scope changed.");
         var id = CreateId(scope, sourceReferenceId);
         var row = shareLock
-            ? await PostgresAdmissionRowLock.ReadAsync<WorkflowExecutableSourceReferenceEntity>(context, id, cancellationToken)
+            ? await AdmissionRowLock.ReadAsync<WorkflowExecutableSourceReferenceEntity>(context, id, cancellationToken)
             : await context.WorkflowExecutableSourceReferences.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         return row is null ? null : (row, Read(row, scope, sourceReferenceId));
     }
