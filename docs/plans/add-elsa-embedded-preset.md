@@ -1,15 +1,16 @@
 # AddElsa() fixed-tenant embedded preset
 
-- **Status:** proposed ([#4147](https://github.com/elsa-workflows/elsa-foundation/issues/4147))
+- **Status:** accepted ([#4147](https://github.com/elsa-workflows/elsa-foundation/issues/4147); [owner approval of the exact reviewed text](https://github.com/elsa-workflows/elsa-foundation/pull/4157#pullrequestreview-6202021480), 2026-12-05)
 - **Date:** 2026-12-04 (reconciles the November 11 proposal)
 - **Program:** [#4132](https://github.com/elsa-workflows/elsa-foundation/issues/4132), simplification #2559 / entry point #2570
-- **Depends on:** the tenancy contract in [draft PR #4156](https://github.com/elsa-workflows/elsa-foundation/pull/4156), the existing host-auth design #4152 and the GA composition decisions in #5800.
+- **Depends on:** the tenancy contract in [ADR 0097](../adr/0097-elsa-4-multi-tenancy-contract-level-scope.md), the existing host-auth design #4152 and the GA composition decisions in #5800.
 
 The [December 3 scope](https://github.com/elsa-workflows/elsa-foundation/issues/4132#issuecomment-7379245975)
 and [December 4 design answers](https://github.com/elsa-workflows/elsa-foundation/issues/4131#issuecomment-7423741697)
 settle Q4 and Q5: use one fluent `AddElsa` entry point and hide the composition machinery from ordinary embedded-host setup.
-Sipke is the sole architectural decision owner for this GA track. Final text, public API review, independent Code Review,
-required CI and branch protection remain applicable. This note specifies a target; it does not certify an implementation.
+Sipke is the sole architectural decision owner for this GA track. The owner accepted the exact reviewed text; public API
+review, independent Code Review, required CI and branch protection remain applicable to delivery and subsequent changes.
+This note specifies a target; it does not certify an implementation.
 
 ## Call shape and composition
 
