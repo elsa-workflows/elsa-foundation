@@ -165,7 +165,7 @@ public sealed partial class EfStore
         }
     }, token);
 
-    private static async Task<T> ReadSqliteRootSnapshotAsync<T>(KernelDb db, Func<long, Task<T>> read, CancellationToken token)
+    internal static async Task<T> ReadSqliteRootSnapshotAsync<T>(KernelDb db, Func<long, Task<T>> read, CancellationToken token)
     {
         await db.Database.OpenConnectionAsync(token);
         // Hold the version, definitions and result in one WAL snapshot without reserving the writer.
