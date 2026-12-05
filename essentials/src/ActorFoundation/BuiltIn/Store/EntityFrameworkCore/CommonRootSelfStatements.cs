@@ -14,9 +14,6 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
     /// <summary>The database clock in Unix milliseconds.</summary>
     private protected abstract string Clock { get; }
 
-    /// <summary>The relation that reads a self row with its private content.</summary>
-    private protected abstract string PrivateInbox { get; }
-
     /// <summary>The clause that holds a quoted body row <c>p</c> until the transaction ends, or empty.</summary>
     private protected abstract string LockBodies(bool lockRows);
 
@@ -120,7 +117,7 @@ internal sealed class PostgresRootSelfStatements : CommonRootSelfStatements
     private PostgresRootSelfStatements() { }
 
     private protected override string Clock => RootClockMilliseconds;
-    private protected override string PrivateInbox => PostgresPrivateInboxView;
+    internal override string PrivateInbox => PostgresPrivateInboxView;
     private protected override string LockBodies(bool lockRows) => lockRows ? "FOR UPDATE OF p" : "";
     private protected override string LockPage => "FOR UPDATE";
     private protected override string HeaderLine => """split_part(cut, chr(10), 1)""";
@@ -188,7 +185,7 @@ internal sealed class SqliteRootSelfStatements : CommonRootSelfStatements
     private SqliteRootSelfStatements() { }
 
     private protected override string Clock => SqliteCommitDialect.MillisecondClock;
-    private protected override string PrivateInbox => "\"Messages\"";
+    internal override string PrivateInbox => "\"Messages\"";
     private protected override string LockBodies(bool lockRows) => "";
     private protected override string LockPage => "";
     private protected override string HeaderLine => """substr(cut, 1, instr(cut || char(10), char(10)) - 1)""";
