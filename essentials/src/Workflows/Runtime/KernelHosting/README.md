@@ -10,11 +10,7 @@ Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `Cancelled
 
 The sweep reads one projected page at a time and sends an exact terminal selection. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
-## In-process hosting
-
-Select `WorkflowsRuntimeKernelInProcessHosting` in the default shell for runtime-only hosts. The feature starts the same Actor Foundation owner, restores the same published slots, and serves the same published artifact and source-reference contract as the web host. In-process callers use the shell's `IWorkflowStartDispatcher`. The built-in SQLite composition uses the existing Runtime EF artifact and publication stores. Configure the Actor store and the workflow control stores through their existing settings.
-
-The Runtime REST API and workflow HTTP ingress are composed by the web variants in `Elsa.Workflows.Runtime.KernelApi`. Existing web profiles keep their feature identifiers and settings.
+For the standalone runtime selection, see [in-process Actor hosting](../KernelInProcessHosting/README.md).
 
 ## Prepared statements on PostgreSQL
 

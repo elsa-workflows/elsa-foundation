@@ -2928,7 +2928,6 @@
           "CShells.Abstractions": "[0.0.31, )",
           "Elsa.Workflows.Runtime.Api.Http": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.KernelHost": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.KernelHosting": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Persistence": "[4.0.0-dev, )"
         }
       },
@@ -2942,6 +2941,15 @@
         }
       },
       "elsa.workflows.runtime.kernelhosting": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.31, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.31, )",
+          "Elsa.Workflows.Runtime.KernelApi": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.KernelInProcessHosting": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.runtime.kernelinprocesshosting": {
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.31, )",

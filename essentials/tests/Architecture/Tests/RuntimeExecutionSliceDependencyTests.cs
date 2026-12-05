@@ -5,7 +5,6 @@ using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Attention;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelApi;
-using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Xunit;
@@ -63,14 +62,17 @@ public sealed class RuntimeExecutionSliceDependencyTests
         var hosting = typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly;
         string[] transport = ["Elsa.Workflows.Runtime.Api", "Elsa.Workflows.Runtime.KernelApi", "Elsa.Api.", "CShells.AspNetCore"];
         AssertNoReferences(hosting, transport);
-        var assetsPath = Path.Join(RepoPaths.RepoRoot, "essentials", "src", "Workflows", "Runtime", "KernelHosting", "obj", "project.assets.json");
+        var assetsPath = Path.Join(RepoPaths.RepoRoot, "essentials", "src", "Workflows", "Runtime", "KernelInProcessHosting", "obj", "project.assets.json");
         using var assets = JsonDocument.Parse(File.ReadAllBytes(assetsPath));
         Assert.DoesNotContain(assets.RootElement.GetProperty("libraries").EnumerateObject(),
             library => transport.Any(prefix => library.Name.StartsWith(prefix, StringComparison.Ordinal)));
-        var web = typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly;
+        var web = typeof(WorkflowsRuntimeKernelHostingFeature).Assembly;
+        Assert.Equal("Elsa.Workflows.Runtime.KernelHosting", web.GetName().Name);
         Assert.Contains(web.GetReferencedAssemblies(), reference => reference.Name == hosting.GetName().Name);
-        Assert.Equal(web, typeof(WorkflowsRuntimeKernelHostingFeature).Assembly);
         Assert.Equal(web, typeof(WorkflowsRuntimeKernelOptionalHttpHostingFeature).Assembly);
+        Assert.Equal(web, typeof(KernelHttpRequestHandler).Assembly);
+        AssertNoReferences(typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly,
+            "Elsa.Workflows.Runtime.KernelInProcessHosting", "Elsa.ActorFoundation.BuiltIn");
     }
 
     [Fact]

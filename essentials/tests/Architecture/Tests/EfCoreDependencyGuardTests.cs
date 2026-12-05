@@ -87,8 +87,8 @@ public sealed class EfCoreDependencyGuardTests
                 BuiltInActorFoundationEfPackages,
             ["essentials/src/Workflows/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj"] =
                 BuiltInActorFoundationEfPackages,
-            // #6591 moves the existing web host variants here. They select the same built-in providers through KernelHosting.
-            ["essentials/src/Workflows/Runtime/KernelApi/Elsa.Workflows.Runtime.KernelApi.csproj"] =
+            // #6591 extracts the existing provider selection into in-process hosting. The compatibility web host still uses it.
+            ["essentials/src/Workflows/Runtime/KernelInProcessHosting/Elsa.Workflows.Runtime.KernelInProcessHosting.csproj"] =
                 BuiltInActorFoundationEfPackages
         };
 
