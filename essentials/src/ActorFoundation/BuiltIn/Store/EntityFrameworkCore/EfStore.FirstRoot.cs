@@ -48,7 +48,7 @@ public sealed partial class EfStore
     private static readonly int RootVariableHeaderBytes = 6 * HeaderLimits.VariableHeaderReserve +
         DurableKeyJson.Write(Enumerable.Repeat(new KeyValuePair<string, string>("", ""), HeaderLimits.MaxLabels).ToArray()).Length - 2;
 
-    private static int RootTerminalHeaderBytes(string model, string definition) =>
+    internal static int RootTerminalHeaderBytes(string model, string definition) =>
         Encoding.UTF8.GetByteCount(DurableKeyJson.Write(new RootHeader(model, definition, "", [], false))) + RootVariableHeaderBytes;
 
 
@@ -148,7 +148,7 @@ public sealed partial class EfStore
         return (storedState, header);
     }
 
-    private const string RootContentFailure = "The encoded PostgreSQL checkpoint exceeds its storage budget.";
+    internal const string RootContentFailure = "The encoded PostgreSQL checkpoint exceeds its storage budget.";
 
     internal static ValueTask<long> MeasureRootContentAsync(KernelDb db, int framing, string state, string header,
         string? jobs, CancellationToken cancellationToken, bool comparePriorSize = false)
