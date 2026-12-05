@@ -1,6 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { isFieldUnobscured } from "../visibleContent";
 
 const fixtures = [
@@ -82,9 +80,8 @@ for (const fixture of fixtures) {
         await info.attach(shotName, { body: shot, contentType: "image/png" });
         const shotDir = process.env.DIALOG_ISOLATION_SHOTS;
         if (shotDir) {
-          mkdirSync(shotDir, { recursive: true });
-          await page.screenshot({ path: join(shotDir, `first-paint-${shotName}`), animations: "allow" });
-          await page.screenshot({ path: join(shotDir, shotName), animations: "disabled" });
+          await page.screenshot({ path: `${shotDir}/first-paint-${shotName}`, animations: "allow" });
+          await page.screenshot({ path: `${shotDir}/${shotName}`, animations: "disabled" });
         }
 
         await expect(page.locator(".studio-dialog-layer")).toHaveCount(1);
