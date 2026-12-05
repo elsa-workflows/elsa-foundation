@@ -337,19 +337,34 @@ def recorded_browser_contexts(path):
     return contexts
 
 
+def case_rows(report):
+    def walk(suites):
+        for suite in suites:
+            for spec in suite.get('specs', []):
+                for test in spec.get('tests', []):
+                    yield test.get('projectName'), spec.get('title'), test
+            yield from walk(suite.get('suites', []))
+    return walk(report.get('suites', []))
+
+
+def required_artifacts(title):
+    return ({'trace'} | ADDITIONAL_ARTIFACTS.get(title, set()) | set(EVIDENCE.get(title, []))
+            | {f'{capture}.{suffix}' for capture in CAPTURES[title] for suffix in ('png', 'aria.yml')})
+
+
+def is_artifact_file(item, artifacts):
+    if not item.get('path'):
+        return False
+    file = Path(item['path']).resolve()
+    return file.is_relative_to(artifacts.resolve()) and file.is_file() and file.stat().st_size > 0
+
+
 def verdict(report, artifacts, journeys=None, composition="normal"):
     """An exit code alone cannot certify that every intended journey actually ran."""
     journeys = selected_journeys(journeys, composition)
     if not journeys or not journeys <= JOURNEYS:
         raise ValueError("Unknown or empty journey inventory")
-    rows = []
-    def walk(suites):
-        for suite in suites:
-            for spec in suite.get('specs', []):
-                for test in spec.get('tests', []):
-                    rows.append((test.get('projectName'), spec.get('title'), test))
-            walk(suite.get('suites', []))
-    walk(report.get('suites', []))
+    rows = list(case_rows(report))
     expected = {(project, journey) for journey in journeys for project in JOURNEY_PROJECTS[journey]}
     actual = [(project, title) for project, title, _ in rows]
     if len(actual) != len(expected) or set(actual) != expected:
@@ -362,14 +377,13 @@ def verdict(report, artifacts, journeys=None, composition="normal"):
             raise ValueError(f'{project} / {title}: not a single successful execution')
         attachments = results[0].get('attachments', [])
         names = {item.get('name') for item in attachments}
-        required = {'trace'} | ADDITIONAL_ARTIFACTS.get(title, set()) | {f'{capture}.{suffix}' for capture in CAPTURES[title] for suffix in ('png', 'aria.yml')} | set(EVIDENCE.get(title, []))
+        required = required_artifacts(title)
         if not required <= names:
             raise ValueError(f'{project} / {title}: missing artifacts {sorted(required - names)}')
         for item in attachments:
             if not item.get('path') and item.get('name') not in required:
                 continue
-            file = Path(item.get('path', '')).resolve()
-            if not file.is_relative_to(artifacts.resolve()) or not file.is_file() or not file.stat().st_size:
+            if not is_artifact_file(item, artifacts):
                 raise ValueError(f'{project} / {title}: missing or unsafe artifact {item.get("name")}')
         if title in COPY_JOURNEYS:
             activity_copy_verdict(title, attachments, composition)
@@ -990,7 +1004,26 @@ def copy_implementation_assets(source, normal, diagnostics):
     return owners
 
 
-def run(output, journey=None, studio_root=None, composition='normal'):
+def build_frontend(studio_product, output):
+    command(['pnpm', 'build'], output / 'frontend-build.log', cwd=studio_product)
+
+
+def build_studio(studio_product, output):
+    project = studio_product / 'src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj'
+    command(['dotnet', 'build', str(project), '-p:RestoreLockedMode=true', '-m:1', '-nr:false', '-v:q', '-nologo'],
+            output / 'studio-build.log')
+    return project
+
+
+def build_external_auth_studio(output):
+    # The owned external-auth producer separately checks clean source and hashes the actual build outputs.
+    output.mkdir(parents=True, exist_ok=False)
+    studio_product = ROOT / 'studio'
+    build_frontend(studio_product, output)
+    build_studio(studio_product, output)
+
+
+def run(output, journey=None, studio_root=None, composition='normal', *, shard=None):
     output.mkdir(parents=True, exist_ok=False)
     studio_root = (studio_root or ROOT).resolve()
     studio_product = studio_root / 'studio'
@@ -1008,12 +1041,13 @@ def run(output, journey=None, studio_root=None, composition='normal'):
               'kind': 'composed-source', 'studioSourceSha': studio_sha, 'studioDirty': bool(studio_dirty), 'startedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
               'status': 'failed', 'stage': 'build', 'visualApproval': 'requires independent review',
               'journeys': sorted(selected), 'composition': composition, 'ownedPids': {}}
+    if shard:
+        report['shard'] = shard.name
     try:
         if dirty or studio_dirty:
             raise ValueError('Commit source changes before acceptance; a dirty run cannot certify a revision')
         if not (supplies_pr_head(ROOT, sha, head) or supplies_pr_head(studio_root, studio_sha, head)):
             raise ValueError('The claimed PR head supplied neither observed source tree nor a verified CI merge parent')
-        studio_project = studio_product / 'src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj'
         backend_command = ['dotnet', 'build', str(backend_project), '-p:RestoreLockedMode=true', '-p:ElsaDashboardQualification=true', '-m:1', '-nr:false', '-v:q', '-nologo']
         if selected & (DATA_JOURNEYS | PROOF_TYPE_JOURNEYS | INSTALLED_ACTIVITY_JOURNEYS):
             fixture = ROOT / 'e2e-tests/activity-data-selection/fixtures/fixture.targets'
@@ -1022,7 +1056,7 @@ def run(output, journey=None, studio_root=None, composition='normal'):
                                  for file in (fixture, fixture.with_name('CustomerFixture.cs'))}
             fixture_built = True
         command(backend_command, output / 'backend-build.log')
-        command(['pnpm', 'build'], output / 'frontend-build.log', cwd=studio_product)
+        build_frontend(studio_product, output)
         workflow_module = studio_product / 'src/essentials/Elsa.Studio.Workflows'
         workflow_assets = fingerprints(workflow_module / 'wwwroot/studio/modules/workflows')
         report['workflowSourceAssets'] = workflow_assets
@@ -1033,22 +1067,22 @@ def run(output, journey=None, studio_root=None, composition='normal'):
                     output / 'copy-asset-diagnostics.log', cwd=studio_product)
             copy_assets = copy_implementation_assets(workflow_module / 'Client/src', workflow_module / 'wwwroot/studio/modules/workflows', diagnostics)
             report['copyImplementationAssets'] = copy_assets
-        report['stage'] = 'isolated-field-gallery'
-        gallery = output / 'outlined-gallery'
-        gallery_port = free_port()
-        command(['pnpm', 'exec', 'playwright', 'test', '--config', 'tests/browser/playwright.outlined-fields.config.ts'],
-                output / 'outlined-gallery.log', cwd=studio_product, env=dict(os.environ, OUTLINED_EVIDENCE=str(gallery), OUTLINED_PORT=str(gallery_port), DEBUG="vite:deps,vite:transform"))
-        gallery_report = json.loads((gallery / 'playwright.json').read_text())
-        gallery_url = gallery_report.get('config', {}).get('metadata', {}).get('outlinedBaseURL')
-        report['isolatedFieldGallery'] = {'executed': field_gallery_verdict(gallery_report, gallery, gallery_port),
-                                          'sourceSha': studio_sha, 'kind': 'isolated-shared-components', 'portOverrideConfirmed': gallery_url is not None}
-        # Older selected frontend revisions keep their own strict fixed-port config. Its
-        # successful renderer proof remains valid, but an ignored override is not an observed URL.
-        if gallery_url is not None:
-            report['isolatedFieldGallery']['url'] = gallery_url
-        report['stage'] = 'build'
+        if shard is None or shard.gallery:
+            report['stage'] = 'isolated-field-gallery'
+            gallery = output / 'outlined-gallery'
+            gallery_port = free_port()
+            command(['pnpm', 'exec', 'playwright', 'test', '--config', 'tests/browser/playwright.outlined-fields.config.ts'],
+                    output / 'outlined-gallery.log', cwd=studio_product, env=dict(os.environ, OUTLINED_EVIDENCE=str(gallery), OUTLINED_PORT=str(gallery_port), DEBUG="vite:deps,vite:transform"))
+            gallery_report = json.loads((gallery / 'playwright.json').read_text())
+            gallery_url = gallery_report.get('config', {}).get('metadata', {}).get('outlinedBaseURL')
+            report['isolatedFieldGallery'] = {'executed': field_gallery_verdict(gallery_report, gallery, gallery_port),
+                                              'sourceSha': studio_sha, 'kind': 'isolated-shared-components', 'portOverrideConfirmed': gallery_url is not None}
+            # Older selected frontend revisions keep their own strict fixed-port config.
+            if gallery_url is not None:
+                report['isolatedFieldGallery']['url'] = gallery_url
+            report['stage'] = 'build'
 
-        command(['dotnet', 'build', str(studio_project), '-p:RestoreLockedMode=true', '-m:1', '-nr:false', '-v:q', '-nologo'], output / 'studio-build.log')
+        studio_project = build_studio(studio_product, output)
         with tempfile.TemporaryDirectory(prefix='elsa-ux-acceptance-') as temporary:
             data = Path(temporary)
             report['ownedRoot'] = str(data)
@@ -1185,10 +1219,24 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True, help='New evidence directory outside disposable stores')
     parser.add_argument('--studio-root', type=Path, help='Optional clean committed Studio checkout; both frontend/backend revisions are recorded and fenced')
-    parser.add_argument('--journey', action='append', choices=sorted(JOURNEYS), help='Repeat for exact complete journeys across every project that owns them; default requires every stock Workbench journey')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--journey', action='append', choices=sorted(JOURNEYS), help='Repeat for exact complete journeys across every project that owns them; default requires every stock Workbench journey')
+    selection.add_argument('--ci-shard', help='Run one whole-journey group in the canonical nightly plan')
+    selection.add_argument('--external-auth-build', action='store_true', help='Build only the source Studio host for the separate owned managed sign-in job')
     parser.add_argument('--composition', choices=sorted(COMPOSITIONS), default='normal', help='Owned activity-data host composition; nonnormal modes require explicit journeys')
     args = parser.parse_args()
     def terminate(_signum, _frame):
         raise InterruptedError('Acceptance interrupted; owned hosts will be stopped')
     signal.signal(signal.SIGTERM, terminate)
-    run(args.output.resolve(), args.journey, args.studio_root, args.composition)
+    if (args.ci_shard or args.external_auth_build) and (args.studio_root or args.composition != 'normal'):
+        parser.error('Nightly qualification requires the current combined source checkout')
+    if args.external_auth_build:
+        build_external_auth_studio(args.output.resolve())
+    elif args.ci_shard:
+        from shards import current_plan
+        shard = next((group for group in current_plan() if group.name == args.ci_shard), None)
+        if shard is None:
+            parser.error('Unknown nightly shard')
+        run(args.output.resolve(), shard.journeys, shard=shard)
+    else:
+        run(args.output.resolve(), args.journey, args.studio_root, args.composition)
