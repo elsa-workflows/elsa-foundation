@@ -23,7 +23,8 @@ internal static class PostgresRootPollPlanChecks
 {
     private const int Partitions = 4;
 
-    private sealed record PollPlan(double Cost, bool Jit, long Buffers, long MessageRows, long Returned);
+    // MessageRows counts the message rows a scan returned, Visited adds those its filter removed.
+    private sealed record PollPlan(double Cost, bool Jit, long Buffers, long MessageRows, long Returned, long Visited);
 
     private sealed class PollPlans : DbCommandInterceptor
     {
@@ -50,13 +51,15 @@ internal static class PostgresRootPollPlanChecks
             using var document = JsonDocument.Parse((string)(await explain.ExecuteScalarAsync(cancellationToken))!);
             var root = document.RootElement[0];
             var plan = root.GetProperty("Plan");
-            var messageRows = Nodes(plan)
+            var scans = Nodes(plan)
                 .Where(node => node.TryGetProperty("Relation Name", out var relation) && relation.GetString() == "Messages" &&
-                    !(node.TryGetProperty("Parent Relationship", out var parent) && parent.GetString() == "SubPlan"))
-                .Sum(node => node.GetProperty("Actual Rows").GetInt64() * Math.Max(1, node.GetProperty("Actual Loops").GetInt64()));
+                    !(node.TryGetProperty("Parent Relationship", out var parent) && parent.GetString() == "SubPlan")).ToArray();
+            var messageRows = scans.Sum(node => node.GetProperty("Actual Rows").GetInt64() * Math.Max(1, node.GetProperty("Actual Loops").GetInt64()));
+            var removed = scans.Sum(node => (node.TryGetProperty("Rows Removed by Filter", out var filtered) ? filtered.GetInt64() : 0) *
+                Math.Max(1, node.GetProperty("Actual Loops").GetInt64()));
             return new(plan.GetProperty("Total Cost").GetDouble(), root.TryGetProperty("JIT", out _),
                 plan.GetProperty("Shared Hit Blocks").GetInt64() + plan.GetProperty("Shared Read Blocks").GetInt64(), messageRows,
-                plan.GetProperty("Actual Rows").GetInt64());
+                plan.GetProperty("Actual Rows").GetInt64(), messageRows + removed);
 
             static IEnumerable<JsonElement> Nodes(JsonElement node)
             {
@@ -132,7 +135,51 @@ internal static class PostgresRootPollPlanChecks
             $"the poll touches a page's worth of buffers however long the backlog ({small.Buffers} at 10,000 due, {large.Buffers} at 100,000)");
         // Over due rows the planner prices each row's correlated filters high whether or not they run, so its estimate is
         // not a measure here, and is what the connection default jit=off is for (EfPostgresConnectionDefaults).
+
+        // A turn's settled read finds one actor's due inputs on IX_Messages_Partition_Target_Seq, however many rows its
+        // partition holds (#6485: 5.3 ms per resume at 1,000,000 parked rows, when it read every row of the partition).
+        var near = await SettleWith(1_000);
+        var far = await SettleWith(100_000);
+        foreach (var (mode, rows, plan) in new[] { ("custom", 1_000, near.Custom), ("generic", 1_000, near.Generic),
+                     ("custom", 100_000, far.Custom), ("generic", 100_000, far.Generic) })
+        {
+            Check(plan.Returned == 1 && plan.Visited == 1,
+                $"the {mode} settled read at {rows:N0} parked rows reads only its actor's input ({plan.Visited} message rows)");
+            Check(plan.Buffers <= 20, $"the {mode} settled read at {rows:N0} parked rows touches a few pages ({plan.Buffers} buffers)");
+        }
         return 0;
+
+        // Parked timers of other actors over the partitions, and the one due timer of the actor taking its turn. The read's
+        // predicate is SettleRootInputsAsync's (EfStore.RootTurn.cs), explained with its parameters bound per execution
+        // and in the generic plan a prepared statement switches to.
+        async Task<(PollPlan Custom, PollPlan Generic)> SettleWith(int parked)
+        {
+            await db.Database.ExecuteSqlRawAsync($"""
+                INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
+                SELECT {EfStore.RootSelfScope}, 'parked-' || n, 0, n % {Partitions}, (n % {Partitions}) || '/parked-' || n, '!foundation-self-timer/1', 'T',
+                    floor(extract(epoch from clock_timestamp()) * 1000)::bigint - 600000 + n, 0, 0, 0, false
+                FROM generate_series((SELECT count(*) FROM "Messages" WHERE "Id" LIKE 'parked-%') + 1, {parked}) AS n
+                """, stop);
+            await db.Database.ExecuteSqlRawAsync("""ANALYZE "Messages" """, stop);
+            var target = FormattableString.Invariant($"{parked % Partitions}/parked-{parked}");
+            await using var session = new NpgsqlConnection(connection);
+            await session.OpenAsync(stop);
+            await using (var prepare = new NpgsqlCommand("""
+                PREPARE settle(text, integer, integer, integer, boolean) AS SELECT * FROM "FoundationRootMessages" m
+                WHERE "Target" = $1 AND "Partition" = $2 AND ("InboxScope" = $3 OR $5 AND "InboxScope" = $4) AND "EventMatch" IS NULL
+                    AND NOT "Done" AND "Due" <= floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+                ORDER BY "Seq" LIMIT 1 FOR UPDATE OF m
+                """, session))
+                await prepare.ExecuteNonQueryAsync(stop);
+            async Task<PollPlan> Explain(string mode)
+            {
+                await using (var set = new NpgsqlCommand($"SET plan_cache_mode = {mode}", session)) await set.ExecuteNonQueryAsync(stop);
+                await using var execute = new NpgsqlCommand(FormattableString.Invariant(
+                    $"EXECUTE settle('{target}', {parked % Partitions}, {InboxKey.FoundationOccurrenceScope}, {EfStore.RootSelfScope}, true)"), session);
+                return await PollPlans.ExplainAsync(execute, stop);
+            }
+            return (await Explain("force_custom_plan"), await Explain("force_generic_plan"));
+        }
 
         // The Ids of the page the owner's captured poll statement returns now.
         async Task<HashSet<string>> PageIds()
