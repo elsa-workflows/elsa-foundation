@@ -983,9 +983,10 @@ alone does not hide a retained result, and that no public workflow definition wa
 
 ### Published installed CLR activity Test Run
 
-**Draft for architecture review.** This proposed GA extension covers
+**Architecture approved.** This GA extension covers
 [#6608](https://github.com/elsa-workflows/elsa-foundation/issues/6608) under
 [#6325](https://github.com/elsa-workflows/elsa-foundation/issues/6325).
+See the [architecture approval](https://github.com/elsa-workflows/elsa-foundation/pull/6609#pullrequestreview-6206758528).
 
 **Eligibility and exact version.** A fresh request to the existing published-version route
 selects the exact active version in the URL and validates the tri-state inputs against its
