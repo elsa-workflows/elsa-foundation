@@ -60,7 +60,7 @@ internal static partial class RootEventAdmission
         foreach (var delivery in deliveries)
         {
             var key = tenant + "_" + delivery.Key;
-            var waits = await ReadWaitsAsync(db, RootLiveEventStatements.For(db), tenant, key, Apply, token);
+            var waits = await ReadWaitsAsync(db, LiveEventStatements.For(db), tenant, key, Apply, token);
             if (waits.Count == 0) continue;
             var conflicts = delivery.RequiredWaitSuffix is { } suffix
                 ? waits.Any(wait => wait.Wait?.EndsWith(suffix, StringComparison.Ordinal) != true)
@@ -93,7 +93,7 @@ internal static partial class RootEventAdmission
             pressure?.Require(selected.Select(message => message.Partition).Distinct().ToArray());
             var until = checked(now + (long)window.TotalMilliseconds);
             foreach (var batch in selected.GroupBy(message => message.Payload, StringComparer.Ordinal))
-                await RootLiveEventStatements.For(db).EnqueueAsync(db, batch.ToList(), until, Apply, "/*event-source*/", token);
+                await LiveEventStatements.For(db).EnqueueAsync(db, batch.ToList(), until, Apply, "/*event-source*/", token);
         }
         var cohort = FoundationRootCreator.OperationDigest(DurableKeyJson.Write(selected.Select(message => message.Id).ToArray()));
         if (await db.Database.ExecuteSqlInterpolatedAsync(Apply($"""

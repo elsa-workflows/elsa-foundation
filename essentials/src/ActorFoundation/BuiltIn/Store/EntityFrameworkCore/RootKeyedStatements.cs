@@ -39,7 +39,7 @@ internal abstract class RootKeyedStatements
 
     /// <summary>Inserts the birth of the life's root.</summary>
     internal abstract Task<int> InsertBirthAsync(KernelDb db, string tenant, RootKeyedAdmission.Life life, int partition,
-        string creator, string birth, string? executable, Func<FormattableString, FormattableString> fence, CancellationToken token);
+        string creator, string? birth, string? executable, Func<FormattableString, FormattableString> fence, CancellationToken token);
 
     /// <summary>Binds the key to its first life.</summary>
     internal abstract Task<int> InsertBindingAsync(KernelDb db, string tenant, string keyDigest, byte[] keyBytes, string logicalActor,

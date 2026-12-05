@@ -7,15 +7,15 @@ namespace Kernel.EntityFramework;
 /// to the committed waits that match it now. A member owns one operation's statements, parameters and result reading.
 /// <c>bindSource</c> is the caller's source check, applied to the member's statement text.
 /// </summary>
-internal abstract class RootLiveEventStatements
+internal abstract class LiveEventStatements
 {
     internal sealed record WaitTarget(bool SourceReady, string? Actor, string? Reference, int? Partition, string? Wait);
     internal sealed record ReceiptState(bool SourceReady, bool Duplicate);
     internal sealed record LiveMatch(bool SourceReady, string? Instance, string? Wait, string? Reference, int? Partition);
 
-    internal static RootLiveEventStatements For(KernelDb db) =>
-        db.Database.IsNpgsql() ? PostgresRootLiveEventStatements.Instance
-        : db.Database.IsSqlite() ? SqliteRootLiveEventStatements.Instance
+    internal static LiveEventStatements For(KernelDb db) =>
+        db.Database.IsNpgsql() ? PostgresLiveEventStatements.Instance
+        : db.Database.IsSqlite() ? SqliteLiveEventStatements.Instance
         : throw new NotSupportedException("Live event admission has no statements for this database engine.");
 
     /// <summary>Whether a receipt of the held publication is still kept at <paramref name="now"/>, with whether the source is ready.</summary>

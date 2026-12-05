@@ -15,7 +15,7 @@ internal static partial class RootEventAdmission
     {
         if (db.Database.CurrentTransaction is null)
             throw new StoreFormatException("A publication page requires an open owned transaction.");
-        var statements = RootLiveEventStatements.For(db);
+        var statements = LiveEventStatements.For(db);
         FormattableString BindLive(FormattableString sql) => BindEventSource(sql, bind);
         var waitPage = await ReadLiveMatchPageAsync(db, statements, tenant, key, after, BindLive, token);
         if (waitPage is [{ Instance: null }]) return new(after, Complete: true);
@@ -51,8 +51,8 @@ internal static partial class RootEventAdmission
         return new(through, examined == waitPage.Count && waitPage.Count < InMemoryStore.ParkPageLimit);
     }
 
-    private static async Task<List<RootLiveEventStatements.LiveMatch>> ReadLiveMatchPageAsync(KernelDb db,
-        RootLiveEventStatements statements, string tenant, string key, SubscriptionPosition? after,
+    private static async Task<List<LiveEventStatements.LiveMatch>> ReadLiveMatchPageAsync(KernelDb db,
+        LiveEventStatements statements, string tenant, string key, SubscriptionPosition? after,
         Func<FormattableString, FormattableString> bind, CancellationToken token)
     {
         var matches = await statements.ReadLiveMatchPageAsync(db, tenant, key, after, bind, token);

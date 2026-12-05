@@ -35,7 +35,7 @@ internal static partial class RootEventAdmission
         var qualified = request.Tenant + "_" + key;
         var id = request.Caller.Id;
         var digest = FoundationRootCreator.OperationDigest(id);
-        var statements = RootLiveEventStatements.For(db);
+        var statements = LiveEventStatements.For(db);
         if ((await ReadReceiptAsync()).Duplicate) return HeldRootAdmission.Duplicate;
 
         var waits = await ReadWaitsAsync(db, statements, request.Tenant, qualified, BindSource, token);
@@ -81,7 +81,7 @@ internal static partial class RootEventAdmission
 
         FormattableString BindSource(FormattableString sql) => BindEventSource(sql, bindPostgresSource);
 
-        async Task<RootLiveEventStatements.ReceiptState> ReadReceiptAsync()
+        async Task<LiveEventStatements.ReceiptState> ReadReceiptAsync()
         {
             var result = await statements.ReadHeldReceiptAsync(db, qualified, digest, now, BindSource, token);
             RequireSource(result.SourceReady);
@@ -94,7 +94,7 @@ internal static partial class RootEventAdmission
     {
         if (!db.UsesRootAuthoredEvents || db.Database.CurrentTransaction is null)
             throw new StoreFormatException("Authored event publication requires its fenced store format.");
-        var statements = RootLiveEventStatements.For(db);
+        var statements = LiveEventStatements.For(db);
         FormattableString BindSource(FormattableString sql) => BindEventSource(sql, bindPostgresSource);
 
         var count = 0;
@@ -155,7 +155,7 @@ internal static partial class RootEventAdmission
         }
     }
 
-    private static async Task<List<RootLiveEventStatements.WaitTarget>> ReadWaitsAsync(KernelDb db, RootLiveEventStatements statements,
+    private static async Task<List<LiveEventStatements.WaitTarget>> ReadWaitsAsync(KernelDb db, LiveEventStatements statements,
         string tenant, string qualified, Func<FormattableString, FormattableString> bindSource, CancellationToken token)
     {
         var waits = await statements.ReadWaitsAsync(db, tenant, qualified, bindSource, token);
@@ -166,7 +166,7 @@ internal static partial class RootEventAdmission
 
     internal static Task EnqueueRetainedLiveAsync(KernelDb db, MessageEntity message, long until,
         Func<FormattableString, FormattableString>? bind, CancellationToken token) =>
-        RootLiveEventStatements.For(db).EnqueueAsync(db, [message], until, sql => RootPublicEventStarts.Bind(sql, bind),
+        LiveEventStatements.For(db).EnqueueAsync(db, [message], until, sql => RootPublicEventStarts.Bind(sql, bind),
             RootPublicEventStarts.Source, token);
 
     private static StoreException AuthoredFanoutFull() =>

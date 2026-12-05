@@ -9,11 +9,11 @@ namespace Kernel.EntityFramework;
 /// <see cref="RootPreparedStarts.Bind"/> fills it in: the inheritance-free <c>ONLY</c> on PostgreSQL and each engine's source
 /// check, which the caller's binder adds.
 /// </summary>
-internal sealed class CommonRootPreparedStartStatements : RootPreparedStartStatements
+internal sealed class CommonPreparedStartStatements : PreparedStartStatements
 {
-    internal static readonly CommonRootPreparedStartStatements Instance = new();
+    internal static readonly CommonPreparedStartStatements Instance = new();
 
-    private CommonRootPreparedStartStatements() { }
+    private CommonPreparedStartStatements() { }
 
     /// <summary>
     /// Records the preparation with the <c>executable</c> label of the start it prepares (#6350), so that

@@ -39,7 +39,7 @@ internal abstract class CommonRootKeyedStatements : RootKeyedStatements
             """)).SingleAsync(token);
 
     internal override Task<int> InsertBirthAsync(KernelDb db, string tenant, RootKeyedAdmission.Life life, int partition,
-        string creator, string birth, string? executable, Func<FormattableString, FormattableString> fence, CancellationToken token) =>
+        string creator, string? birth, string? executable, Func<FormattableString, FormattableString> fence, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync(fence($"""
             INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
             SELECT {tenant}, {life.Reference}, {life.Address.Id}, {partition}, 1, {creator}, {birth},
