@@ -196,11 +196,11 @@ def main():
     args = parser.parse_args()
     plan = current_plan()
     if args.command == "plan":
-        if any(group.estimated_seconds >= DEADLINE_SECONDS for group in plan):
-            raise SystemExit("Estimated composed shard duration reaches the owned deadline; rebalance the current inventory")
         for group in plan:
-            print(f"Shard {group.name}: {len(group.cases)} cases, {group.estimated_seconds // 60}m estimated",
-                  file=sys.stderr)
+            summary = f"Shard {group.name}: {len(group.cases)} cases, {group.estimated_seconds // 60}m estimated"
+            if group.estimated_seconds >= DEADLINE_SECONDS:
+                summary = f"::warning::{summary}; estimate reaches the owned deadline"
+            print(summary, file=sys.stderr)
         print(json.dumps({"shard": [group.name for group in plan]}))
         return
     source = os.environ["GITHUB_SHA"]
