@@ -448,40 +448,11 @@ public sealed partial class EfStore
             {
                 Id = input.Wire.InboxKey.Id, input.Wire.Kind, input.Wire.Payload, Due = input.Wire.Due ?? 0, Position = position
             }).ToArray());
-            var inlineRows = db.UsesSqliteRootRuntime
-                ? """
-                    SELECT json_extract(value, '$.Id') AS "Id", json_extract(value, '$.Kind') AS "Kind",
-                        json_extract(value, '$.Payload') AS "Payload", json_extract(value, '$.Due') AS "Due", CAST(key AS integer) AS "Position"
-                    FROM json_each(/*rows*/)
-                    """
-                : """
-                    SELECT * FROM jsonb_to_recordset(/*rows*/::jsonb) AS x("Id" text, "Kind" text, "Payload" text, "Due" bigint, "Position" integer)
-                    """;
-            FormattableString insert = $"""
-                WITH source AS MATERIALIZED (/*prepared-start-source*/), arrivals AS MATERIALIZED (/*inline-rows*/)
-                INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Kind", "Payload", "Sender",
-                    "Due", "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy"/*seq-column*/)
-                SELECT arrivals."Id", {RootSelfScope}, {Stage.Actor}, {Stage.Partition}, arrivals."Kind", arrivals."Payload", {Stage.Actor},
-                    arrivals."Due", arrivals."Due" <= {at}, 0, 0, 0, 0, CASE WHEN arrivals."Due" <= {at} THEN {(short)ParkKeepReason.Arrived} END/*inline-seq*/
-                FROM arrivals CROSS JOIN source WHERE "SourceReady" ORDER BY arrivals."Position"
-                """;
-            insert = FormattableStringFactory.Create(insert.Format
-                .Replace("/*inline-rows*/", inlineRows.Replace("/*rows*/", "{" + insert.ArgumentCount + "}", StringComparison.Ordinal), StringComparison.Ordinal)
-                .Replace("/*inline-seq*/", db.UsesSqliteRootRuntime ? """, (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages") + arrivals."Position" """ : "", StringComparison.Ordinal),
-                [.. insert.GetArguments(), payload]);
-            if (await db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, RootChildDialectQuery(db, insert), source.Bind), token) != park.Inputs.Count)
+            var statements = InlineParkStatements.For(db);
+            if (await statements.InsertParkInputsAsync(db, Stage.Actor, Stage.Partition, at, payload, source.Bind, token) != park.Inputs.Count)
                 return false;
-            var relation = db.UsesSqliteRootRuntime ? "\"Messages\"" : PostgresPrivateInboxView;
-            FormattableString read = $"""
-                SELECT * FROM /*inline-park-inputs*/ WHERE "Target" = {Stage.Actor} AND "Partition" = {Stage.Partition}
-                    AND "InboxScope" = {RootSelfScope} AND "EventMatch" IS NULL AND "Trial" = 0
-                    AND (("Due" <= {at} AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived}) OR
-                        ("Due" > {at} AND NOT "Done" AND "FoundationKeptBy" IS NULL))
-                """;
             var ids = park.Inputs.Select(input => input.Wire.InboxKey.Id).ToArray();
-            var kept = await db.Messages.FromSqlInterpolated(FormattableStringFactory.Create(
-                read.Format.Replace("/*inline-park-inputs*/", relation, StringComparison.Ordinal), read.GetArguments()))
-                .AsNoTracking().Where(message => ids.Contains(message.Id)).OrderBy(message => message.Seq).ToArrayAsync(token);
+            var kept = await statements.ReadParkInputsAsync(db, Stage.Actor, Stage.Partition, at, ids, token);
             return kept.Select(row => DecodeRootInput(db, row, Stage.Reference, park.Issuer, timed: false)).SequenceEqual(park.Inputs.Select(input => input.Input)) &&
                 await VerifyRootParkProjectionAsync(db, Stage.Tenant, Stage.Reference, JournalRevision, First.Row.Fault!, token);
         }
@@ -503,8 +474,7 @@ public sealed partial class EfStore
     }
 
     private static Task<long> ReadInlineClockAsync(KernelDb db, CancellationToken token) =>
-        db.Database.IsNpgsql() ? RootEventAdmission.ReadPostgresClockAsync(db, token)
-            : SqliteRootAdmission.ReadClockAsync(db, token);
+        InlineParkStatements.For(db).ReadClockAsync(db, token);
 
     private static Task<long?> ReadInlineLeaseUntilAsync(KernelDb db, int partition, long epoch, long? position, CancellationToken token) =>
         (from placement in db.Partitions

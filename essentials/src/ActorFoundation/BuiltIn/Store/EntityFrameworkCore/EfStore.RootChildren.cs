@@ -73,18 +73,6 @@ public sealed partial class EfStore
         }
     }
 
-    private static FormattableString RootChildDialectQuery(KernelDb db, FormattableString query)
-    {
-        var sqlite = db.UsesSqliteRootRuntime;
-        var sql = query.Format
-            .Replace("/*seq-column*/", sqlite ? """, "Seq" """ : "", StringComparison.Ordinal)
-            .Replace("/*seq*/", sqlite ? """, (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages")""" : "", StringComparison.Ordinal)
-            .Replace("/*json-cast*/", sqlite ? "" : "::jsonb", StringComparison.Ordinal)
-            .Replace("/*text-cast*/", sqlite ? "" : "::text", StringComparison.Ordinal)
-            .Replace("/*lock*/", sqlite ? "" : " FOR UPDATE", StringComparison.Ordinal);
-        return FormattableStringFactory.Create(sql, query.GetArguments());
-    }
-
     private static async Task<bool> BindRootChildStartsAsync(KernelDb db, string tenant, RootChildStart[] starts, CancellationToken token)
     {
         var envelopes = Json.Write(starts.Select((start, ordinal) =>
