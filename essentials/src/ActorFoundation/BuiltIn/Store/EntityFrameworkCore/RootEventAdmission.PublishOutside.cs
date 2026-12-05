@@ -68,7 +68,7 @@ internal static partial class RootEventAdmission
             await dispatch.EnqueueAsync(db, bind, token);
             return (HeldRootAdmission.Accepted, new(key, id, incarnation, Contract.PublicationStatus.Pending));
         }
-        var waits = await ReadWaitsAsync(db, RootLiveEventStatements.For(db), tenant, qualified, BindLive, token);
+        var waits = await ReadWaitsAsync(db, LiveEventStatements.For(db), tenant, qualified, BindLive, token);
         if (waits.Count > FoundationMetadataLimits.MaxTurnSends) throw FanoutFull();
         var recipients = caller is null ? null : waits.Select(wait => wait.Actor!).Distinct(StringComparer.Ordinal)
             .Select((actor, recipient) => (actor, recipient)).ToDictionary(item => item.actor, item => item.recipient, StringComparer.Ordinal);
@@ -112,7 +112,7 @@ internal static partial class RootEventAdmission
         {
             if (keepThrough is not null)
                 await RootPublicEventLiveWaits.RememberPublishedAsync(db, occurrence, messages.Select(message => message.Id).ToArray(), bind, token);
-            await RootLiveEventStatements.For(db).EnqueueAsync(db, messages, keepInputsThrough, BindLive, "/*event-source*/", token);
+            await LiveEventStatements.For(db).EnqueueAsync(db, messages, keepInputsThrough, BindLive, "/*event-source*/", token);
         }
         if (caller is not null)
         {

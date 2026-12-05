@@ -9,10 +9,10 @@ namespace Kernel.EntityFramework;
 /// operation's statements, parameters and result reading. <c>bindSource</c> is the caller's engine-specific source check,
 /// applied to the member's statement text; an engine that needs none receives null.
 /// </summary>
-internal abstract class RootPreparedStartStatements
+internal abstract class PreparedStartStatements
 {
-    internal static RootPreparedStartStatements For(KernelDb db) => db.Database.IsNpgsql() || db.Database.IsSqlite()
-        ? CommonRootPreparedStartStatements.Instance
+    internal static PreparedStartStatements For(KernelDb db) => db.Database.IsNpgsql() || db.Database.IsSqlite()
+        ? CommonPreparedStartStatements.Instance
         : throw new NotSupportedException("Prepared root starts have no statements for this database engine.");
 
     /// <summary>

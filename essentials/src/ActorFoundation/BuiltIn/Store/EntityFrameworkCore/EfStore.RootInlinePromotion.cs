@@ -282,11 +282,11 @@ public sealed partial class EfStore
             var preparation = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor,
                 fence.Partition, FoundationRootCreator.OperationDigest(creator.Id), fingerprint, deadline,
                 db.UsesRootInlinePromotion ? row.Revision : null);
-            var priorDeadline = witness is null ? null : await RootPreparedStartStatements.For(db).ReadInlineDeadlineAsync(db, preparation, ct, origin.Bind);
+            var priorDeadline = witness is null ? null : await PreparedStartStatements.For(db).ReadInlineDeadlineAsync(db, preparation, ct, origin.Bind);
             if (priorDeadline <= now) return null;
             if (priorDeadline is { } prior) preparation = preparation with { Deadline = prior };
             var pending = RootPreparedStarts.Offer(preparation, spec, origin.Key);
-            if (priorDeadline is null && !await RootPreparedStartStatements.For(db).RecordAsync(db, preparation, StartLabels.Executable(spec), ct, origin.Bind))
+            if (priorDeadline is null && !await PreparedStartStatements.For(db).RecordAsync(db, preparation, StartLabels.Executable(spec), ct, origin.Bind))
                 throw new StoreFormatException("The inline root preparation no longer names the selected store.");
             await transaction.CommitAsync(ct);
             return (preparation, pending, origin.Postgres, TimeSpan.FromMilliseconds(preparation.Deadline - now));
@@ -300,7 +300,7 @@ public sealed partial class EfStore
             var origin = await PinInlineRootSourceAsync(db, ct);
             if (origin.Postgres != physical ||
                 RootPreparedStarts.Verify(origin.Key, scope, new(preparation.Reference), issuance) != preparation) return;
-            await RootPreparedStartStatements.For(db).ConsumeAsync(db, preparation, ct, origin.Bind);
+            await PreparedStartStatements.For(db).ConsumeAsync(db, preparation, ct, origin.Bind);
             await transaction.CommitAsync(ct);
         }
     }

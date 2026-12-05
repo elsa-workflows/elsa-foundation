@@ -7,7 +7,7 @@ namespace Kernel.EntityFramework;
 /// The live event statements PostgreSQL and SQLite share: both run the same text, bound to their own source by the caller.
 /// Each engine supplies how it holds the selected waits, its publish clock and its enqueue.
 /// </summary>
-internal abstract class CommonRootLiveEventStatements : RootLiveEventStatements
+internal abstract class CommonLiveEventStatements : LiveEventStatements
 {
     /// <summary>The locking clause that holds the selected waits, instances and subscriptions until the transaction ends.</summary>
     private protected abstract string ShareWaits { get; }
@@ -100,11 +100,11 @@ internal abstract class CommonRootLiveEventStatements : RootLiveEventStatements
 /// The PostgreSQL live event statements: the shared text, waits held with FOR SHARE, the database clock reread before the
 /// receipt, and one enqueue statement for every delivery.
 /// </summary>
-internal sealed class PostgresRootLiveEventStatements : CommonRootLiveEventStatements
+internal sealed class PostgresLiveEventStatements : CommonLiveEventStatements
 {
-    internal static readonly PostgresRootLiveEventStatements Instance = new();
+    internal static readonly PostgresLiveEventStatements Instance = new();
 
-    private PostgresRootLiveEventStatements() { }
+    private PostgresLiveEventStatements() { }
 
     private protected override string ShareWaits => "FOR SHARE OF i, s";
 
@@ -138,11 +138,11 @@ internal sealed class PostgresRootLiveEventStatements : CommonRootLiveEventState
 /// The SQLite live event statements: the shared text, waits held by the write transaction, the clock its write transaction
 /// read, and the SQLite admission enqueue for each delivery.
 /// </summary>
-internal sealed class SqliteRootLiveEventStatements : CommonRootLiveEventStatements
+internal sealed class SqliteLiveEventStatements : CommonLiveEventStatements
 {
-    internal static readonly SqliteRootLiveEventStatements Instance = new();
+    internal static readonly SqliteLiveEventStatements Instance = new();
 
-    private SqliteRootLiveEventStatements() { }
+    private SqliteLiveEventStatements() { }
 
     private protected override string ShareWaits => "";
 

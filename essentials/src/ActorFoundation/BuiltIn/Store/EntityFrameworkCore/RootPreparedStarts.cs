@@ -174,7 +174,7 @@ internal static class RootPreparedStarts
     internal static async Task<bool> AdmitInlineBirthAsync(KernelDb db, PreparedRootStart stage, string? executable, long now, long until,
         CancellationToken token, Func<FormattableString, FormattableString>? bindSource, bool requiresPreparation = true)
     {
-        var statements = RootPreparedStartStatements.For(db);
+        var statements = PreparedStartStatements.For(db);
         if (now >= stage.Deadline || requiresPreparation && !await statements.ConsumeAsync(db, stage, token, bindSource)) return false;
         return await statements.ClaimInlineReceiptAsync(db, stage, now, until, token, bindSource) &&
             await statements.InsertInlineBirthAsync(db, stage, executable, token, bindSource);
@@ -184,7 +184,7 @@ internal static class RootPreparedStarts
         Func<FormattableString, FormattableString>? bindSource = null)
     {
         if (now < stage.Deadline) return;
-        await RootPreparedStartStatements.For(db).ConsumeAsync(db, stage, token, bindSource);
+        await PreparedStartStatements.For(db).ConsumeAsync(db, stage, token, bindSource);
     }
 
     internal static FormattableString Bind(KernelDb db, FormattableString query, Func<FormattableString, FormattableString>? bindSource)
