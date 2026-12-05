@@ -993,8 +993,9 @@ selects the exact active version in the URL and validates the tri-state inputs a
 pinned published contract, including defaults and explicit null. The selected version must
 describe a CLR leaf that declares `ReplaySafe` and runs to completion without a durable
 wait. The target Runtime must establish that its activation registration is for the same activity
-identity and exact effective version as the published template. Use the existing CLR
-reconciliation version rules. An activation alias alone or a version string from an
+identity and exact effective version as the published template. Use the existing
+[CLR reconciliation version rules](../../../essentials/src/Activities/Design/Reconciliation/Clr/Services/ActivityTypeVersionResolver.cs).
+An activation alias alone or a version string from an
 unrelated registration cannot establish the match. The contract does not require multiple
 versions of one CLR activity to be installed in the same Runtime.
 
@@ -1032,11 +1033,10 @@ semantics. Selected configured occurrences, CLR triggers, durable CLR waits, bac
 execution, and other side-effect profiles are separate work. Any new identity or durability
 guarantee beyond what the existing Runtime can establish requires a separate design decision.
 
-**Architecture review.** Confirm which installed identity the Runtime can authoritatively
-compare with the pinned template, and how the match is enforced at admission and activation
-across a deployment change. Confirm where the existing terminal commit carries the declared
-CLR outputs and outcome without a separate result store or inspection reconstruction. Record
-an independent disposition on this amendment before implementation starts.
+**Implementation checks.** Identify the authoritative installed identity to compare with the
+pinned template, and verify that admission and activation enforce the match across a deployment
+change. Verify that the existing terminal commit carries the declared CLR outputs and outcome
+without a separate result store or inspection reconstruction.
 
 **Acceptance for #6608.** Use an actual installed `ReplaySafe` CLR activity with benign
 inputs. In composed Studio, run the matching published version and verify the declared
