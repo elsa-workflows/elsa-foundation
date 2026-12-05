@@ -16,8 +16,8 @@ namespace Kernel.Native.Run;
 /// planner could not evaluate the volatile due bound, took a third of the not-done rows as due, and above
 /// <c>jit_above_cost</c> compiled the poll on every run (150 to 360 ms each, against under 1 ms of execution).
 /// Then, behind 10,000 and 100,000 timers that have come due, the poll still visits about one page: it reads each
-/// partition's due timers in due order and stops when the page is full, and a target's undelayed row waits while its
-/// earlier due timer is left out of the page. The check uses the plain connection string, so JIT stays at the server default.
+/// partition's due timers in due order and stops when the page is full, and each target's rows in the page are a Seq
+/// prefix of its due rows. The check uses the plain connection string, so JIT stays at the server default.
 /// </summary>
 internal static class PostgresRootPollPlanChecks
 {
@@ -110,28 +110,36 @@ internal static class PostgresRootPollPlanChecks
         // A backlog of due timers behind the page: the poll reads them in due order and stops, so the rows it visits do
         // not grow with the backlog (#6485: 215,417 due timers, each poll 1 to 8 s, the resume starved).
         const int limit = 500;
-        // One target whose earlier timer came due after the backlog's and whose later row has no delay. The page must not
-        // carry the later row without the earlier one: the target's turn settles its due rows as a Seq prefix.
+        // A target's page rows are a Seq prefix of its due rows, which its turn's settled read requires. One target has an
+        // undelayed row behind an earlier timer that came due late; another has more due timers than a page, all due
+        // before its own earliest one. The page carries the first target's timer with its later row, and starts the
+        // second target at its earliest row, so its partition's due-order window cannot hold it back.
         var arrived = await db.Database.SqlQueryRaw<long>("""SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value" """).SingleAsync(stop);
         await db.Database.ExecuteSqlRawAsync($"""
             INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
             VALUES (-1, 'order-timer', 0, 1, '1/order', 'kernel.publish', 'P', {arrived} - 1000, 0, 0, 0, false),
-                   (-1, 'order-later', 0, 1, '1/order', 'kernel.publish', 'P', 0, 0, 0, 0, false)
+                   (-1, 'order-later', 0, 1, '1/order', 'kernel.publish', 'P', 0, 0, 0, 0, false),
+                   (-1, 'stall-head', 0, 2, '2/stall', 'kernel.publish', 'P', {arrived} - 1000, 0, 0, 0, false);
+            INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
+            SELECT -1, 'stall-' || n, 0, 2, '2/stall', 'kernel.publish', 'P', {arrived} - 700000 + n, 0, 0, 0, false
+            FROM generate_series(1, {limit + 5}) AS n;
             """, stop);
+        var ordered = await PageIds();
+        Check(ordered.Contains("order-timer") && ordered.Contains("order-later"),
+            "a target's undelayed row comes with its earlier timer that came due later");
+        Check(ordered.Contains("stall-head") && !ordered.Contains($"stall-{limit + 5}"),
+            $"a target whose due-order window is all later rows starts at its earliest due row ({ordered.Count} rows)");
+        await db.Database.ExecuteSqlRawAsync("""UPDATE "Messages" SET "Done" = true WHERE "Id" LIKE 'order-%' OR "Id" LIKE 'stall-%'""", stop);
         var small = await PollDue(10_000);
-        var cut = await PageIds();
-        Check(cut.Count == limit && !cut.Contains("order-timer") && !cut.Contains("order-later"),
-            $"a target's undelayed row waits while its earlier due timer is left out of the page ({cut.Count} rows, later row {(cut.Contains("order-later") ? "read" : "left")})");
-        await db.Database.ExecuteSqlRawAsync("""UPDATE "Messages" SET "Done" = true WHERE "Id" = 'order-timer'""", stop);
-        Check((await PageIds()).Contains("order-later"), "once the earlier timer is settled, the later row is read");
         var large = await PollDue(100_000);
         Check(small.Returned == limit && large.Returned == limit, $"a poll over a backlog of due timers returns a full page ({small.Returned} and {large.Returned})");
-        Check(large.MessageRows <= 2 * limit,
+        // A page of rows to pick the targets, and each target's due rows from its earliest: one row each here.
+        Check(large.MessageRows <= 3 * limit,
             $"the poll visits about one page of due timers however long the backlog ({small.MessageRows} at 10,000 due, {large.MessageRows} at 100,000)");
-        // About five buffers per row of the page: its index entry, the birth it joins, and the probe for an earlier due row
-        // of its target. With a smaller backlog the planner may read the partition with a bitmap instead, which it chooses
-        // only while that is cheaper.
-        Check(large.Buffers <= 6 * limit,
+        // About seven buffers per row of the page: the due-order index entry and the birth that qualifies it, then the
+        // target's index descent, its row and the birth again. With a smaller backlog the planner may read the partition
+        // with a bitmap instead, which it chooses only while that is cheaper.
+        Check(large.Buffers <= 8 * limit,
             $"the poll touches a page's worth of buffers however long the backlog ({small.Buffers} at 10,000 due, {large.Buffers} at 100,000)");
         // Over due rows the planner prices each row's correlated filters high whether or not they run, so its estimate is
         // not a measure here, and is what the connection default jit=off is for (EfPostgresConnectionDefaults).

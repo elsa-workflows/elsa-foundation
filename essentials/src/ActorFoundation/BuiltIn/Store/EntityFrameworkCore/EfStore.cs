@@ -1339,42 +1339,41 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             .Select(column => $"page.\"{column}\"")
             .Append("""COALESCE(page."SplitEventPayload", FALSE) AS "SplitEventPayload" """));
 
-    // #6485: on PostgreSQL the poll's cost is bounded by its page, timers included. Rows sent without a delay (Due 0) are
-    // read as before: first in, first out by Seq across the owned set (PARTITIONS.md, fairness). Delayed rows that have
-    // come due are read per owned partition in due order on IX_Messages_Partition_Due, their filters applied row by row,
-    // and the reads stop once the page is full: sorting every due timer by Seq filtered and sorted the whole backlog on
-    // each poll, and behind 200,000 due timers each poll took seconds and the backlog grew. The partitions are read from a
-    // random start, so a backlog in one does not keep the others waiting. The order within a partition is the index's
-    // alone (a tie-break on Seq would sort every row of one due time). The page comes back in Seq order. A target's rows
-    // in a page are still a Seq prefix of its due rows, as the settled read of its turn requires: a row read while an
-    // earlier due row of its target was left out waits for a later page. That check is one probe per row read on
-    // IX_Messages_Partition_Target_Seq.
+    // #6485: on PostgreSQL the poll's cost is bounded by its page, timers included: sorting every due row by Seq filtered
+    // and sorted the whole backlog on each poll, and behind 200,000 due timers each poll took seconds. The poll first picks
+    // the targets to read. Rows sent without a delay (Due 0) pick theirs first in, first out by Seq across the owned set
+    // (PARTITIONS.md, fairness); delayed rows that have come due pick theirs per owned partition in due order on
+    // IX_Messages_Partition_Due, from a random start partition so a backlog in one does not keep the others waiting, and
+    // the reads stop once a page of rows is found. Each picked target then gives its due rows in Seq order on
+    // IX_Messages_Partition_Target_Seq, so a target's rows in a page are a Seq prefix of its due rows, as the settled read
+    // of its turn requires, and its earliest due row is always among them. The page comes back in Seq order.
     private string PostgresPollSql(KernelDb db) => $"""
          WITH owned AS MATERIALIZED (
              SELECT f.p, f.e, f.o FROM unnest({PostgresPollPartitions}) WITH ORDINALITY AS f(p, e, o)),
          start AS MATERIALIZED (SELECT 1 + floor(random() * (SELECT count(*) FROM owned))::bigint AS k),
          t AS NOT MATERIALIZED (SELECT {PollClock(db)} AS now),
          due AS MATERIALIZED (
-             (SELECT {PollColumns}, m."Partition" AS "PollPartition"
+             (SELECT m."Partition" AS p, m."Target" AS target
               FROM t, {PollMessages(db)}
               WHERE m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = {False} AND m."Due" <= 0 {PollQualifiedInputs(db)}
               ORDER BY m."Seq" LIMIT {"{3}"})
              UNION ALL
              (SELECT timers.* FROM t, (SELECT owned.p, owned.e FROM owned, start ORDER BY owned.o < start.k, owned.o) f
               CROSS JOIN LATERAL (
-                  SELECT {PollColumns}, m."Partition" AS "PollPartition"
+                  SELECT m."Partition" AS p, m."Target" AS target
                   FROM {PollMessages(db)}
                   WHERE m."Partition" = f.p AND m."Seen" < f.e AND m."Done" = {False} AND m."Due" > 0 AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
                   ORDER BY m."Due" LIMIT {"{3}"}) timers
               LIMIT {"{3}"})),
          page AS (
-             SELECT due.* FROM due
-             WHERE NOT EXISTS (
-                 SELECT 1 FROM t, owned o, {PollMessages(db)}
-                 WHERE o.p = due."PollPartition" AND m."Partition" = due."PollPartition" AND m."Target" = due."Target"
-                     AND m."Seq" < due."Seq" AND m."Seen" < o.e AND m."Done" = {False} AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
-                     AND NOT EXISTS (SELECT 1 FROM due taken WHERE taken."Id" = m."Id" AND taken."InboxScope" = m."InboxScope"))
-             ORDER BY due."Seq" LIMIT {"{3}"})
+             SELECT found.* FROM (SELECT DISTINCT p, target FROM due) d JOIN owned o ON o.p = d.p
+             CROSS JOIN LATERAL (
+                 SELECT {PollColumns}
+                 FROM t, {PollMessages(db)}
+                 WHERE m."Partition" = d.p AND m."Target" = d.target AND m."Seen" < o.e AND m."Done" = {False}
+                     AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
+                 ORDER BY m."Seq" LIMIT {"{3}"}) found
+             ORDER BY found."Seq" LIMIT {"{3}"})
          SELECT t.now AS "Now", {PageColumns}
          FROM t LEFT JOIN page ON TRUE
          ORDER BY page."Seq"
