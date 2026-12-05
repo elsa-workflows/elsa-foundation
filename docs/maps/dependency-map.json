@@ -25401,6 +25401,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Api.AspNetCore",
+          "path": "essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Api.Capabilities",
           "path": "essentials/src/Api/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj"
         },
@@ -25455,7 +25460,7 @@
           "version": "10.0.10"
         },
         {
-          "type": "pinned-transitive",
+          "type": "external",
           "id": "ValenceWorks.MinimalEndpoints",
           "version": "1.0.0"
         }
