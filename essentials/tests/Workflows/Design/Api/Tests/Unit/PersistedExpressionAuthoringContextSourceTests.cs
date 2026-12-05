@@ -447,13 +447,13 @@ public sealed class PersistedExpressionAuthoringContextSourceTests
         var authorization = new ExpressionAuthoringAuthorization(true, "author-1");
 
         var first = await service.ResolveAsync(request, authorization, CancellationToken.None);
-        var second = await service.ResolveAsync(request, authorization, CancellationToken.None);
-
         Assert.True(first.IsSuccess);
-        Assert.True(second.IsSuccess);
         var firstIds = first.Payload!.RootSymbols.Select(symbol => symbol.SymbolId).ToArray();
         Assert.Equal(500, firstIds.Length);
         Assert.Equal(500, firstIds.Distinct().Count());
+
+        var second = await service.ResolveAsync(request, authorization, CancellationToken.None);
+        Assert.True(second.IsSuccess);
         Assert.Equal(firstIds, second.Payload!.RootSymbols.Select(symbol => symbol.SymbolId));
     }
 
