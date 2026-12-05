@@ -283,7 +283,7 @@ export interface ActivityDraftTestRunView {
   draftRevision: number;
   artifactId?: string | null;
   sourceReferenceId?: string | null;
-  workflowExecutionId: string;
+  workflowExecutionId: string | null;
   outerActivityExecutionId?: string | null;
   status: string;
   commandDispatchStatus?: string | null;

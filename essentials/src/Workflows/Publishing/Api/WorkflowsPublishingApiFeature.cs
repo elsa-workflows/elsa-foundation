@@ -111,15 +111,19 @@ public class WorkflowsPublishingApiFeature : IWebShellFeature, IPostConfigureShe
         var directWorkflow = workflowScope && Has<IWorkflowDirectTestRunDispatcher>();
         var legacyWaits = legacyWorkflow && Has<IBookmarkStateStore>() && Has<IActivityExecutionStateStore>() && Has<IBookmarkResumeDispatcher>();
         var directWaits = directWorkflow && Has<IWorkflowTestRunWaitControl>();
-        var legacyActivity = legacyWorkflow && Has<IWorkflowExecutionActorProvider>() && Has<IActivityExecutionStateStore>() &&
-            Has<IWorkflowExecutionPartitionAccessor>() && Has<IRuntimeExecutionIdGenerator>() && Has<IActivityDefinitionStore>() &&
+        var activityStores = Has<IWorkflowExecutionPartitionAccessor>() && Has<IRuntimeExecutionIdGenerator>() && Has<IActivityDefinitionStore>() &&
             Has<IActivityDefinitionDraftStore>() && Has<IActivityDefinitionLayoutStore>();
+        var legacyActivity = activityStores && legacyWorkflow && Has<IWorkflowExecutionActorProvider>() && Has<IActivityExecutionStateStore>();
+        var directActivity = activityStores && directWorkflow && Has<IPublishedActivityTestRunReader>() &&
+            Has<IWorkflowExecutableInputValidator>() && Has<IActivityDefinitionVersionPublicationStore>();
 
         var workflow = Select(WorkflowRuns, legacyWorkflow || directWorkflow);
         var waits = Select(WorkflowWaits, workflow && (legacyWaits || directWaits)) && workflow;
-        var activity = Select(ActivityRuns, legacyActivity);
+        var activity = Select(ActivityRuns, legacyActivity || directActivity);
+        var customActivity = activity && !services.Contains(ActivityRuns);
         services.RemoveAll<PublishingTestRunRoutes>();
-        services.AddSingleton(new PublishingTestRunRoutes(workflow, waits, activity));
+        services.AddSingleton(new PublishingTestRunRoutes(workflow, waits,
+            activity && (legacyActivity || customActivity), activity));
 
         bool Has<T>() => services.Any(item => !item.IsKeyedService && item.ServiceType == typeof(T));
 
