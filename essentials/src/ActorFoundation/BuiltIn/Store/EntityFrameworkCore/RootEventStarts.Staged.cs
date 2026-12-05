@@ -1,6 +1,5 @@
-using System.Runtime.CompilerServices;
 using System.Text;
-using Microsoft.EntityFrameworkCore;
+using static Kernel.EntityFramework.StartTargetStatements;
 
 namespace Kernel.EntityFramework;
 
@@ -31,29 +30,16 @@ internal static partial class RootEventStarts
         if (matches.Count > available || bytes > availableBytes)
             throw new StoreException(Failure.Definite, "The author's protected start authorities exceed the checkpoint limit.");
         if (matches.Count == 0) return default;
-        var written = await db.Database.ExecuteSqlInterpolatedAsync(Bind($"""
-            WITH source AS MATERIALIZED (/*event-start-source*/)
-            INSERT INTO "FoundationPagedEventStarts" ("Occurrence", "Tenant", "Key", "Slot", "Node", "Revision", "Authority")
-            SELECT {ticket.Occurrence}, r."Tenant", r."Key", r."Slot", r."Node", slots."Revision", r."Authority"
-            FROM "FoundationEventStartRegistrations" r
-            JOIN "FoundationEventStartSlots" slots ON slots."Tenant" = r."Tenant" AND slots."Slot" = r."Slot"
-            WHERE r."Tenant" = {author.Tenant} AND r."Key" = {ticket.QualifiedKey} AND (SELECT "SourceReady" FROM source)
-            """, bind), token);
+        var written = await StartTargetStatements.For(db).StageMatchesAsync(db, ticket.Occurrence, author.Tenant, ticket.QualifiedKey,
+            bind, token);
         if (written != matches.Count) throw SourceChanged();
         return (written, bytes);
     }
 
-    private sealed record StagedStatus(bool SourceReady, bool HasMatches);
-
     internal static async Task<bool> HasStagedMatchesAsync(KernelDb db, string occurrence,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
-        var status = await db.Database.SqlQuery<StagedStatus>(Bind($"""
-            WITH source AS MATERIALIZED (/*event-start-source*/)
-            SELECT "SourceReady", "SourceReady" AND EXISTS (
-                SELECT 1 FROM "FoundationPagedEventStarts" WHERE "Occurrence" = {occurrence}) AS "HasMatches"
-            FROM source
-            """, bind)).SingleAsync(token);
+        var status = await StartTargetStatements.For(db).ReadStagedStatusAsync(db, occurrence, bind, token);
         if (!status.SourceReady) throw SourceChanged();
         return status.HasMatches;
     }
@@ -62,14 +48,8 @@ internal static partial class RootEventStarts
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         RequireTransaction(db, bind);
-        var rows = await db.Database.SqlQuery<MatchRow>(Bind($"""
-            WITH source AS MATERIALIZED (/*event-start-source*/), matches AS MATERIALIZED (
-                SELECT "Slot", "Node", "Revision", CAST(octet_length("Authority") AS BIGINT) AS "Bytes"
-                FROM "FoundationPagedEventStarts" WHERE "Occurrence" = {publication.Occurrence} AND (SELECT "SourceReady" FROM source)
-                ORDER BY "Slot", "Node" LIMIT {InMemoryStore.ParkPageLimit + 1}
-            )
-            SELECT source."SourceReady", matches.* FROM source LEFT JOIN matches ON true ORDER BY matches."Slot", matches."Node"
-            """, bind)).ToListAsync(token);
+        var statements = StartTargetStatements.For(db);
+        var rows = await statements.ReadStagedPageAsync(db, publication.Occurrence, bind, token);
         if (!rows[0].SourceReady) throw SourceChanged();
         if (rows is [{ Slot: null }]) return true;
 
@@ -89,12 +69,7 @@ internal static partial class RootEventStarts
             { FoundationTenant = publication.Tenant };
         await InsertMatchesAsync(db, material, publication.KeepUntil, matches, packed, bind, token, publication.Occurrence);
         var last = matches[^1];
-        var removed = await db.Database.ExecuteSqlInterpolatedAsync(Bind($"""
-            WITH source AS MATERIALIZED (/*event-start-source*/)
-            DELETE FROM "FoundationPagedEventStarts"
-            WHERE "Occurrence" = {publication.Occurrence} AND ("Slot", "Node") <= ({last.Slot}, {last.Node})
-                AND (SELECT "SourceReady" FROM source)
-            """, bind), token);
+        var removed = await statements.DeleteStagedPageAsync(db, publication.Occurrence, last.Slot!, last.Node!, bind, token);
         if (removed != matches.Count) throw SourceChanged();
         return matches.Count == rows.Count;
     }
@@ -102,21 +77,6 @@ internal static partial class RootEventStarts
     internal static async Task DiscardStagedMatchesAsync(KernelDb db, string occurrence,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
-        if (bind is null)
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "FoundationPagedEventStarts" WHERE "Occurrence" = {occurrence}
-                """, token);
-            return;
-        }
-
-        // A ready source with zero staged rows is valid. A false source must roll back the ticket transition.
-        var ready = (await db.Database.SqlQuery<bool>(Bind($"""
-            WITH source AS MATERIALIZED (/*event-start-source*/), discarded AS (
-                DELETE FROM "FoundationPagedEventStarts" WHERE "Occurrence" = {occurrence} AND (SELECT "SourceReady" FROM source)
-            )
-            SELECT "SourceReady" AS "Value" FROM source
-            """, bind)).ToListAsync(token)).Single();
-        if (!ready) throw SourceChanged();
+        if (!await StartTargetStatements.For(db).DiscardStagedAsync(db, occurrence, bind, token)) throw SourceChanged();
     }
 }
