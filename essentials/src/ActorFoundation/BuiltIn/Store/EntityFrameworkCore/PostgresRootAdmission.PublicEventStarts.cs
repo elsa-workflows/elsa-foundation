@@ -1,8 +1,6 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
-using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
 namespace Kernel.EntityFramework;
 
@@ -19,9 +17,9 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         db.Database.SetCommandTimeout(TimeSpan.FromSeconds(2));
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
+        var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: false, token) ??
             throw new StoreFormatException("Public event maintenance requires the pinned PostgreSQL store.");
-        await LockPublicEventStartTablesAsync(db, token);
+        await RootAdmissionStatements.For(db).LockPublicEventStartSourcesAsync(db, token);
         bool changed;
         if (work == RootPublicEventStarts.MaintenanceWork.Cleanup)
         {
@@ -49,7 +47,7 @@ internal sealed partial class PostgresRootAdmission
         await transaction.CommitAsync(token);
         return changed;
 
-        FormattableString Bind(FormattableString query) => BindPublicEventStarts(db, query, pin);
+        FormattableString Bind(FormattableString query) => RootAdmissionStatements.For(db).BindPublicEventStartSource(db, query, pin);
     }
 
     internal async Task<Contract.Admission> PublishPublicEventAsync(string tenant, string key, string id, string? payload,
@@ -59,8 +57,7 @@ internal sealed partial class PostgresRootAdmission
         for (var retry = 0; ; retry++)
         {
             try { return await PublishPublicEventOnceAsync(tenant, key, id, payload, options?.KeepFor ?? TimeSpan.Zero, token); }
-            catch (PostgresException error) when (retry < 2 &&
-                error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
+            catch (Exception error) when (retry < 2 && IsRetryableConflict(error))
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(10 * (retry + 1)), token);
             }
@@ -75,9 +72,9 @@ internal sealed partial class PostgresRootAdmission
         if (!db.UsesRootPublicEventStarts) throw new NotSupportedException("The public event profile is unavailable.");
         RequirePressureProfile(db);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
+        var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: false, token) ??
             throw new StoreFormatException("Public events require the pinned PostgreSQL store.");
-        await LockPublicEventStartTablesAsync(db, token);
+        await RootAdmissionStatements.For(db).LockPublicEventStartSourcesAsync(db, token);
         await RootAdmissionStatements.For(db).LockKeysAsync(db, [tenant + "_" + key], token);
         var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
         var result = await RootEventAdmission.PublishOutsideAsync(db, tenant, key, id, payload, now, retention, deduplicationWindow,
@@ -87,9 +84,8 @@ internal sealed partial class PostgresRootAdmission
         return result;
 
         FormattableString Bind(FormattableString query) => query.Format.Contains(RootPublicEventStarts.Source, StringComparison.Ordinal)
-            ? BindPublicEventStarts(db, query, pin)
-            : WithAdmissionSource(query, pin, "/*event-source*/", 5,
-                """('"Events"'), ('"Subscriptions"'), ('"FoundationRootBirths"'), ('"Instances"'), ('"Messages"')""");
+            ? RootAdmissionStatements.For(db).BindPublicEventStartSource(db, query, pin)
+            : RootAdmissionStatements.For(db).BindEventSource(query, pin);
     }
 
     internal async Task SetPublicEventStartAsync(string tenant, string key, string wait, Contract.StartSpec? spec, CancellationToken token)
@@ -97,13 +93,13 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         if (!db.UsesRootPublicEventStarts) throw new NotSupportedException("The public event start profile is unavailable.");
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
+        var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: false, token) ??
             throw new StoreFormatException("Public event starts require the pinned PostgreSQL store.");
-        await LockPublicEventStartTablesAsync(db, token);
+        await RootAdmissionStatements.For(db).LockPublicEventStartSourcesAsync(db, token);
         var qualified = tenant + "_" + key;
         await RootAdmissionStatements.For(db).LockKeysAsync(db, [qualified], token);
         var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
-        await RootPublicEventStarts.SetAsync(db, tenant, qualified, wait, spec, now, sql => BindPublicEventStarts(db, sql, pin), token);
+        await RootPublicEventStarts.SetAsync(db, tenant, qualified, wait, spec, now, sql => RootAdmissionStatements.For(db).BindPublicEventStartSource(db, sql, pin), token);
         await transaction.CommitAsync(token);
     }
 
@@ -112,10 +108,10 @@ internal sealed partial class PostgresRootAdmission
         if (!db.UsesRootPublicEventHost) return;
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
         // A host start: take the catalog proof whatever this process proved before.
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token, prove: true) ??
+        var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: false, token, prove: true) ??
             throw new StoreFormatException("The public Event host requires the pinned PostgreSQL store.");
-        await LockPublicEventStartTablesAsync(db, token);
-        FormattableString Bind(FormattableString sql) => BindPublicEventStarts(db, sql, pin);
+        await RootAdmissionStatements.For(db).LockPublicEventStartSourcesAsync(db, token);
+        FormattableString Bind(FormattableString sql) => RootAdmissionStatements.For(db).BindPublicEventStartSource(db, sql, pin);
         if (host is null)
             await RootPublicEventHost.ReadAsync(db, Bind, token);
         else
@@ -123,35 +119,5 @@ internal sealed partial class PostgresRootAdmission
         if (db.AllowsDisabledAuthoredStandaloneEvents)
             await RootAuthoredStandaloneEvents.ReadTenantAsync(db, Bind, token);
         await transaction.CommitAsync(token);
-    }
-
-    private static Task LockPublicEventStartTablesAsync(KernelDb db, CancellationToken token)
-    {
-        const string tables = """
-            LOCK TABLE ONLY "FoundationPublicEventStarts", ONLY "FoundationPublicEventTargets", ONLY "FoundationPublicEventPublications",
-                ONLY "FoundationPublicEventHorizons", ONLY "FoundationPublicEventLiveWaits", ONLY "FoundationPublicEventLiveReceipts",
-                ONLY "FoundationRootIssuer", ONLY "FoundationRootBirths", ONLY "Instances", ONLY "Subscriptions", ONLY "Messages"
-            """;
-        var host = db.UsesRootPublicEventHost ? """, ONLY "FoundationPublicEventHost" """ : "";
-        var dispatch = db.UsesRootPagedPublicEvents ? """, ONLY "FoundationPublicEventDispatch", ONLY "FoundationPagedEventStarts" """ : "";
-        var bridge = db.UsesAuthoredStandaloneEvents
-            ? """, ONLY "FoundationAuthoredStandaloneEventHost", ONLY "FoundationAuthoredStandaloneEventTransfers" """ : "";
-        return db.Database.ExecuteSqlRawAsync(tables + host + dispatch + bridge + " IN ACCESS SHARE MODE", token);
-    }
-
-    private static FormattableString BindPublicEventStarts(KernelDb db, FormattableString sql, PinnedRootSource pin)
-    {
-        const string tables = """
-            ('"FoundationPublicEventStarts"'), ('"FoundationPublicEventTargets"'), ('"FoundationPublicEventPublications"'), ('"FoundationPublicEventHorizons"'),
-            ('"FoundationPublicEventLiveWaits"'), ('"FoundationPublicEventLiveReceipts"'), ('"FoundationRootIssuer"'), ('"FoundationRootBirths"'),
-            ('"Instances"'), ('"Subscriptions"'), ('"Messages"')
-            """;
-        var host = db.UsesRootPublicEventHost ? """ , ('"FoundationPublicEventHost"') """ : "";
-        var dispatch = db.UsesRootPagedPublicEvents ? """ , ('"FoundationPublicEventDispatch"'), ('"FoundationPagedEventStarts"') """ : "";
-        var bridge = db.UsesAuthoredStandaloneEvents
-            ? """ , ('"FoundationAuthoredStandaloneEventHost"'), ('"FoundationAuthoredStandaloneEventTransfers"') """ : "";
-        return WithAdmissionSource(sql, pin, RootPublicEventStarts.Source,
-            11 + (db.UsesRootPublicEventHost ? 1 : 0) + (db.UsesRootPagedPublicEvents ? 2 : 0) + (db.UsesAuthoredStandaloneEvents ? 2 : 0),
-            tables + host + dispatch + bridge, requirePermanentDirectRelations: true);
     }
 }

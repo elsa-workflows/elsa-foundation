@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using static Kernel.EntityFramework.RootAdmissionWire;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
@@ -46,8 +45,7 @@ internal sealed partial class PostgresRootAdmission
         {
             try { return await PublishRequestOnceAsync(request, key, payload, window, token); }
             catch (RootEventAdmission.HeldPublicEventExpired) { return HeldRootAdmission.Expired; }
-            catch (PostgresException error) when (retry < 2 &&
-                error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
+            catch (Exception error) when (retry < 2 && IsRetryableConflict(error))
             {
                 // The database rolled back the whole attempt. Keep the caller's original deadline and operation id.
                 await Task.Delay(TimeSpan.FromMilliseconds(10 * (retry + 1)), token);
@@ -62,9 +60,9 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         RequirePressureProfile(db);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
+        var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: false, token) ??
             throw new StoreFormatException("Live event requests require the pinned root source.");
-        if (db.UsesRootPublicEventStarts) await LockPublicEventStartTablesAsync(db, token);
+        if (db.UsesRootPublicEventStarts) await RootAdmissionStatements.For(db).LockPublicEventStartSourcesAsync(db, token);
         await RootAdmissionStatements.For(db).LockKeysAsync(db, [request.Tenant + "_" + key], token);
         var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
         var result = db.UsesRootPublicEventStarts
@@ -75,9 +73,8 @@ internal sealed partial class PostgresRootAdmission
         return result;
 
         FormattableString Bind(FormattableString query) => query.Format.Contains(RootPublicEventStarts.Source, StringComparison.Ordinal)
-            ? BindPublicEventStarts(db, query, pin)
-            : WithAdmissionSource(query, pin, "/*event-source*/", 5,
-                """('"Events"'), ('"Subscriptions"'), ('"FoundationRootBirths"'), ('"Instances"'), ('"Messages"')""");
+            ? RootAdmissionStatements.For(db).BindPublicEventStartSource(db, query, pin)
+            : RootAdmissionStatements.For(db).BindEventSource(query, pin);
     }
 
     internal static async Task<Func<FormattableString, FormattableString>> PinAuthoredEventSourceAsync(
@@ -94,8 +91,7 @@ internal sealed partial class PostgresRootAdmission
         {
             if (sql.Format.Contains(RootEventStarts.Source, StringComparison.Ordinal)) return BindEventStarts(db, sql, pin);
             if (sql.Format.Contains(RootPublicEventStarts.Source, StringComparison.Ordinal)) return BindPublicEventStarts(db, sql, pin);
-            return WithAdmissionSource(sql, pin, "/*event-source*/", 5,
-                """('"Events"'), ('"Subscriptions"'), ('"FoundationRootBirths"'), ('"Instances"'), ('"Messages"')""");
+            return WithEventSource(sql, pin);
         };
     }
 

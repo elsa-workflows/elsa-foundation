@@ -40,9 +40,10 @@ internal abstract partial class RootAdmissionStatements
 
     /// <summary>
     /// Pins the root store for the rest of the current transaction and reads its issuer when <paramref name="loadIssuer"/> is
-    /// set. Null on a profile that pins its names without a source identity.
+    /// set. Null on a profile that pins its names without a source identity. <paramref name="prove"/> takes the catalog proof in
+    /// this transaction whatever the process has proved before.
     /// </summary>
-    internal abstract Task<RootSource?> PinAsync(KernelDb db, bool loadIssuer, CancellationToken token);
+    internal abstract Task<RootSource?> PinAsync(KernelDb db, bool loadIssuer, CancellationToken token, bool prove = false);
 
     /// <summary>
     /// The issuer, read under the store's format lock when <paramref name="guarded"/> is set, so the read and the transaction's
