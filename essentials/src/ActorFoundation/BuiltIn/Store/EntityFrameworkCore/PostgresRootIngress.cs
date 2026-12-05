@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -245,8 +244,8 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
             observation.CancelAfter(allowance);
             try { return await admission.ReadOperatorTimeoutStatusAsync(scope.Tenant, exact.Actor.Id, observation.Token); }
             catch (OperationCanceledException) when (observation.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { return null; }
-            catch (Exception error) when ((error is NpgsqlException or StoreFormatException or TimeoutException) &&
-                !cancellationToken.IsCancellationRequested) { return null; }
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
+                (error is StoreFormatException or TimeoutException || admission.IsProviderFailure(error))) { return null; }
         }
     }
 
