@@ -464,7 +464,7 @@ public sealed partial class EfStore
             throw new StoreFormatException("Inline promotion requires the prepared stable root profile.");
         if (db.Database.IsNpgsql())
         {
-            var (key, physical, bind) = await PostgresRootAdmission.PinInlineRootPreparationAsync(db, token);
+            var (key, physical, bind) = await PostgresRootAdmissionStatements.PinInlineRootPreparationAsync(db, token);
             return new(key, physical, bind);
         }
         if (!db.UsesSqliteRootRuntime)
