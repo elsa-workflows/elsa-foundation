@@ -111,7 +111,7 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
     {
         var request = context.Request;
         IReadOnlyDictionary<string, string> query, headers;
-        try { query = HttpFields.Query(QueryPairs(request.QueryString.Value)); }
+        try { query = HttpFields.Query(KernelHttpRequestFields.QueryPairs(request.QueryString.Value)); }
         catch (HttpFieldsException refused) { return Plain(refused.OverBound ? 414 : 400, refused.Message); }
         try { headers = HttpFields.RequestHeaders(request.Headers.SelectMany(field => field.Value.Select(value => KeyValuePair.Create(field.Key, value ?? "")))); }
         catch (HttpFieldsException refused) { return Plain(refused.OverBound ? 431 : 400, refused.Message); }
@@ -131,11 +131,11 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
                 {
                     // The charsets .NET ships (UTF-8, UTF-16, UTF-32, ASCII, Latin-1); UTF-8 without one.
                     var charset = type.CharSet?.Trim('"');
-                    if (EncodingOf(charset) is not { } encoding) return Plain(415, $"this endpoint does not read text in the charset {charset}");
+                    if (KernelHttpRequestFields.EncodingOf(charset) is not { } encoding) return Plain(415, $"this endpoint does not read text in the charset {charset}");
                     try { body = JsonValue.Create(encoding.GetString(read)); }
                     catch (DecoderFallbackException) { return Plain(400, $"the request body is not text in {encoding.WebName}"); }
                 }
-                else if (type?.MediaType is null || IsJson(type.MediaType))
+                else if (type?.MediaType is null || KernelHttpRequestFields.IsJson(type.MediaType))
                 {
                     try { body = JsonNode.Parse(read); }
                     catch (JsonException) { return Plain(400, "the request body is not JSON"); }
@@ -200,19 +200,6 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
         return buffer.ToArray();
     }
 
-    private static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
-    internal static bool IsJson(string mediaType) =>
-        mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase) || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
-
-    // The strict decoder of a charset this runtime ships, strict UTF-8 without one, or null for one it does not know.
-    internal static Encoding? EncodingOf(string? charset)
-    {
-        if (string.IsNullOrEmpty(charset)) return StrictUtf8;
-        try { return Encoding.GetEncoding(charset, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback); }
-        catch (ArgumentException) { return null; }
-    }
-
     // The path of the request target as the client sent it: without the scheme and authority of an absolute-form target
     // and without the query, and with the literal '.' and '..' segments removed as Kestrel removes them.
     private static string SentPath(string target)
@@ -225,13 +212,5 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
             if (segment == "..") { if (kept.Count > 1) kept.RemoveAt(kept.Count - 1); }
             else if (segment != ".") kept.Add(segment);
         return string.Join('/', kept);
-    }
-
-    internal static List<KeyValuePair<string, string>> QueryPairs(string? queryString)
-    {
-        var pairs = new List<KeyValuePair<string, string>>();
-        foreach (var pair in new Microsoft.AspNetCore.WebUtilities.QueryStringEnumerable(queryString))
-            pairs.Add(KeyValuePair.Create(pair.DecodeName().ToString(), pair.DecodeValue().ToString()));
-        return pairs;
     }
 }
