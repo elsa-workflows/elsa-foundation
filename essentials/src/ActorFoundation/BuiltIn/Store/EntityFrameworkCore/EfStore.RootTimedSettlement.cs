@@ -7,17 +7,12 @@ public sealed partial class EfStore
 {
     internal const string TimedJobPublicationClockQuery = "root-timed-job-publication-clock";
 
-    private static string TimedJobClock(KernelDb db) =>
-        db.UsesSqliteRootRuntime ? SqliteCommitDialect.MillisecondClock : RootClockMilliseconds;
-
     internal async ValueTask<long> ReadRootTimedJobPublicationTimeAsync(CancellationToken token)
     {
         await using var db = create();
         if (!RootTimedJobSettlementEnabled || !db.UsesRootTimedJobSettlement) throw RootShape();
         await RequireSqliteOperationalFormatAsync(db, token);
-        return await db.Database.SqlQueryRaw<long>($"""
-            SELECT {TimedJobClock(db)} AS "Value" /* {TimedJobPublicationClockQuery} */
-            """).SingleAsync(token);
+        return await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
     }
 
     private static string? DeadlineActor(InboxKey key)
@@ -119,38 +114,20 @@ public sealed partial class EfStore
     {
         if (!db.UsesRootTimedJobSettlement) return false;
         var ids = expected.Select(message => StoredJobId(message.InboxKey)).ToArray();
-        var home = new InstanceRef(actor.Id).Partition;
-        var pending = db.UsesSqliteRootRuntime ? SqlitePendingRootTimedInputs(db, actor, ids) : null;
-        var rows = pending is not null ? await pending.AsNoTracking().OrderBy(message => message.Seq).ToListAsync(token)
-            : await db.Messages.FromSqlInterpolated($"""
-            SELECT * FROM "Messages" WHERE "Target" = {actor.Id} AND "Partition" = {home}
-                AND "InboxScope" = {RootTimedJobScope} AND "Id" = ANY({ids}) AND NOT "Done"
-            ORDER BY "Seq" FOR UPDATE
-            """).AsNoTracking().ToListAsync(token);
+        var statements = RootSelfStatements.For(db);
+        var rows = await statements.ReadTimedInputsAsync(db, actor, ids, token);
         if (!rows.Select(DecodeRootTimedRow).SequenceEqual(expected)) return false;
         if (expected is [{ Due: { } deadline }, _] && completion is null &&
-            !await db.Database.SqlQueryRaw<bool>($"""SELECT {TimedJobClock(db)} >= {"{0}"} AS "Value" """, deadline).SingleAsync(token))
+            !await statements.IsDueAsync(db, deadline, token))
             return false;
         return await DeleteRootTimedRowsAsync(db, actor, ids, token);
     }
 
     private static async Task<bool> DeleteRootTimedRowsAsync(KernelDb db, CreationAddress actor, string[] ids, CancellationToken token)
     {
-        var home = new InstanceRef(actor.Id).Partition;
-        var removed = db.UsesSqliteRootRuntime ? await SqlitePendingRootTimedInputs(db, actor, ids).ExecuteDeleteAsync(token)
-            : await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "Target" = {actor.Id} AND "Partition" = {home}
-                AND "InboxScope" = {RootTimedJobScope} AND "Id" = ANY({ids}) AND NOT "Done"
-            """, token);
+        var removed = await RootSelfStatements.For(db).DeleteTimedInputsAsync(db, actor, ids, token);
         if (removed != ids.Length) return false;
         await ReleaseProtectedTimedJobsAsync(db, actor.Id, ids, token);
         return true;
-    }
-
-    private static IQueryable<MessageEntity> SqlitePendingRootTimedInputs(KernelDb db, CreationAddress actor, string[] ids)
-    {
-        var home = new InstanceRef(actor.Id).Partition;
-        return db.Messages.Where(message => message.Target == actor.Id && message.Partition == home &&
-            message.InboxScope == RootTimedJobScope && !message.Done && ids.Contains(message.Id));
     }
 }

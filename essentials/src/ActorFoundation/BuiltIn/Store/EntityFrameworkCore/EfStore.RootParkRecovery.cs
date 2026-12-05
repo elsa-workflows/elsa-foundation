@@ -218,7 +218,7 @@ public sealed partial class EfStore
     private static string KeptEnvelopeDigest(KernelDb db) => KeptDigestOf(db, "NULL::bigint", """k."FoundationKeptBy" """);
 
     // Each row's stored size, measured as the inbox inspection measures it: metadata plus payload in the stored encoding.
-    private static string KeptBytes(KernelDb db) => $"""
+    internal static string KeptBytes(KernelDb db) => $"""
         (CAST(octet_length(k."Id") AS bigint) + octet_length(k."Kind") + coalesce(octet_length(k."Start"), 0) + coalesce(octet_length(k."Payload"), 0)
             {(db.UsesRootPrivateParkInputs && db.Database.IsNpgsql() ? """+ coalesce(octet_length(k."FoundationSelfContent"), 0)""" : "")})
         """;
