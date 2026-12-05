@@ -97,6 +97,7 @@ const manifest = JSON.parse(await readFile(resolve(outputRoot, ".vite/manifest.j
 // editor open, answers a duplicated browser tab: about 1.2 kB on the entry, which moved the Definitions landing path
 // from 415.04 to 416.24 kB (local build). Raise that budget to 418.25 kB for the usual ~2 kB margin. The entry and the
 // Activity upgrades path (364.44 kB against 379 kB) stay under their budgets.
+// The standalone HTTP entry and request editor stay deferred; keep the explicit chunk guards below.
 const budgets = {
   entryJavaScript: 127_500,
   stylesheet: 185_000,
@@ -121,7 +122,9 @@ const deferredHeavySurfaces = [
   "WorkflowLibraryControls",
   "WorkflowTagsDialog",
   "WorkflowTagsPage",
-  "workflowTestHttpAction"
+  "workflowTestHttpAction",
+  "HttpEntryPoint",
+  "HttpTestRequestDialog"
 ];
 
 // Controls load automatically after capability discovery on a supported host.
