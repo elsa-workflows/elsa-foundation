@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -52,22 +50,8 @@ internal static partial class RootPublicEventPublications
     internal static async Task<Contract.PublicationReceipt?> ReadReplayAsync(KernelDb db, string tenant, string key, string id, string operation, long now,
         Func<FormattableString, FormattableString> bind, CancellationToken token)
     {
-        var status = db.UsesRootPagedPublicEvents ? """coalesce(d."Status", 1)""" : "1";
-        var dispatch = db.UsesRootPagedPublicEvents
-            ? """LEFT JOIN "FoundationPublicEventDispatch" d ON d."Occurrence" = p."Occurrence" """
-            : "";
-        FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
-            SELECT source."SourceReady", found."Incarnation", found."EventId", found."Status" FROM source LEFT JOIN (
-                SELECT p."Incarnation", p."EventId", p."ReceiptUntil", /*status*/ AS "Status"
-                FROM "FoundationPublicEventPublications" p /*dispatch*/
-                WHERE p."Tenant" = {tenant} AND p."Key" = {key} AND p."Operation" = {operation} AND p."ReceiptUntil" IS NOT NULL
-                ORDER BY p."Ordinal" DESC LIMIT 1
-            ) found ON source."SourceReady" AND (found."ReceiptUntil" >= {now} OR found."Status" = {(int)Contract.PublicationStatus.Pending})
-            """;
-        query = FormattableStringFactory.Create(query.Format.Replace("/*status*/", status, StringComparison.Ordinal)
-            .Replace("/*dispatch*/", dispatch, StringComparison.Ordinal), query.GetArguments());
-        var replay = await db.Database.SqlQuery<StoredPublication>(bind(query)).ToListAsync(token);
+        var replay = await PublicationStatements.For(db).ReadReplayAsync(db, tenant, key, operation, now, db.UsesRootPagedPublicEvents,
+            bind, token);
         if (replay is not [var row] || !row.SourceReady)
             throw new StoreFormatException("The pinned public event receipt is unavailable or no longer unique.");
         if (row.Incarnation is null) return null;
@@ -82,22 +66,12 @@ internal static partial class RootPublicEventPublications
         string? payload, long now, long? receiveThrough, long? keepThrough, Func<FormattableString, FormattableString> bind,
         CancellationToken token)
     {
+        var statements = PublicationStatements.For(db);
         if (receiveThrough is not null)
-            await db.Database.ExecuteSqlInterpolatedAsync(bind($"""
-                WITH source AS MATERIALIZED (/*public-event-start-source*/)
-                UPDATE "FoundationPublicEventPublications" SET "ReceiptUntil" = NULL
-                WHERE "Tenant" = {tenant} AND "Key" = {key} AND "Operation" = {operation} AND "ReceiptUntil" IS NOT NULL
-                    AND (SELECT "SourceReady" FROM source)
-                """), token);
+            await statements.ClearReceiptsAsync(db, tenant, key, operation, bind, token);
         var (text, escaped) = RootAdmissionWire.EncodePayload(keepThrough is not null ? payload : null);
-        if (await db.Database.ExecuteSqlInterpolatedAsync(bind($"""
-                WITH source AS MATERIALIZED (/*public-event-start-source*/)
-                INSERT INTO "FoundationPublicEventPublications"
-                    ("Tenant","Key","Operation","Incarnation","Occurrence","EventId","Payload","PayloadEscaped","ReceiptUntil","KeepUntil","CleanupAt")
-                SELECT {tenant}, {key}, {operation}, {incarnation.ToString("N")}, {occurrence}, {DurableKeyJson.Write(id)},
-                    CAST({text} AS TEXT), {escaped}, CAST({receiveThrough} AS BIGINT), CAST({keepThrough} AS BIGINT), {keepThrough ?? now}
-                FROM source WHERE "SourceReady"
-                """), token) != 1)
+        if (await statements.InsertAsync(db, tenant, key, id, operation, incarnation, occurrence, text, escaped, now, receiveThrough,
+                keepThrough, bind, token) != 1)
             throw new StoreFormatException("The public event receipt did not land in its pinned source.");
     }
 
@@ -111,33 +85,16 @@ internal static partial class RootPublicEventPublications
     internal static async Task<long> RetentionThresholdAsync(KernelDb db, string tenant, long now,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
-        await db.Database.ExecuteSqlInterpolatedAsync(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
-            INSERT INTO "FoundationPublicEventHorizons" ("Tenant", "Through")
-            SELECT {tenant}, 0 FROM source WHERE "SourceReady" ON CONFLICT ("Tenant") DO NOTHING
-            """, bind), token);
-        var query = bind is null
-            ? (FormattableString)$"""SELECT "Through" AS "Value" FROM "FoundationPublicEventHorizons" WHERE "Tenant" = {tenant}"""
-            : $"""
-                WITH source AS MATERIALIZED (/*public-event-start-source*/)
-                SELECT h."Through" AS "Value" FROM "FoundationPublicEventHorizons" h, source
-                WHERE h."Tenant" = {tenant} AND "SourceReady" FOR SHARE OF h
-                """;
-        var recorded = (await db.Database.SqlQuery<long>(RootPublicEventStarts.Bind(query, bind)).ToListAsync(token)).Single();
+        var statements = PublicationStatements.For(db);
+        await statements.EnsureHorizonAsync(db, tenant, bind, token);
+        var recorded = (await statements.ReadHorizonAsync(db, tenant, bind, token)).Single();
         return Math.Max(now, checked(recorded + 1));
     }
 
     private static async Task AdvanceRetentionAsync(KernelDb db, string tenant, long sweptThrough, Func<FormattableString, FormattableString>? bind,
         CancellationToken token)
     {
-        var rows = await db.Database.ExecuteSqlInterpolatedAsync(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
-            INSERT INTO "FoundationPublicEventHorizons" ("Tenant", "Through")
-            SELECT {tenant}, {sweptThrough} FROM source WHERE "SourceReady"
-            ON CONFLICT ("Tenant") DO UPDATE SET "Through" = CASE
-                WHEN "FoundationPublicEventHorizons"."Through" < excluded."Through" THEN excluded."Through"
-                ELSE "FoundationPublicEventHorizons"."Through" END
-            """, bind), token);
+        var rows = await PublicationStatements.For(db).AdvanceHorizonAsync(db, tenant, sweptThrough, bind, token);
         RequireCleanupSource(rows == 1);
     }
 }
