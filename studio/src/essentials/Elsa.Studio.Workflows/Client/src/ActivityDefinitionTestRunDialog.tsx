@@ -475,7 +475,9 @@ function ActivityTestRunEvidence({
 }) {
   const copy = stageCopy(stage, Boolean(sourceVersion));
   const resultStatus = sourceVersion ? publishedResultForVersion(view, sourceVersion.versionId) : null;
-  const publishedResult = resultStatus ? publishedResultCopy[resultStatus] : null;
+  const resultDescription = resultStatus && resultStatus !== "Available"
+    ? publishedResultDescriptions[resultStatus]
+    : null;
   const committedOutputs = resultStatus === "Available" ? Object.entries(view.outputs ?? {}) : [];
   const resultTitleId = useId();
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -534,9 +536,9 @@ function ActivityTestRunEvidence({
       <section className={`ad-test-run-evidence is-${stage}`} aria-label="Test run result">
         <div className="ad-test-run-summary">
           <span className="ad-test-run-stage" role="status" aria-live="polite"><StatusChip tone={dispatchPhase === "cancelling" ? "warning" : stageTone(stage)}>{dispatchPhase === "cancelling" ? "Cancellation requested" : copy.label}</StatusChip></span>
-          {publishedResult ? (
+          {resultStatus ? (
             <span className="ad-test-run-summary-fact" role="status" aria-label="Result status">
-              <span>Result</span><strong>{publishedResult.label}</strong>
+              <span>Result</span><strong>{resultStatus}</strong>
             </span>
           ) : null}
           {resultStatus === "Available" ? (
@@ -593,7 +595,7 @@ function ActivityTestRunEvidence({
                 })}
               </div>}
           </section>
-        ) : publishedResult ? <p className="ad-test-run-note">{publishedResult.description}</p> : null}
+        ) : resultDescription ? <p className="ad-test-run-note">{resultDescription}</p> : null}
         {!sourceVersion && stage === "completed" ? (
           <section className="ad-test-run-result" aria-labelledby={`${resultTitleId}-outputs`}>
             <h3 id={`${resultTitleId}-outputs`}>Outputs</h3>
@@ -725,12 +727,11 @@ function ExpirationEvidence({ view }: { view: ActivityDraftTestRunView }) {
   return <p className="ad-test-run-expiry"><strong>Test Run expired.</strong> Neither its Source Reference nor run data remains available.</p>;
 }
 
-const publishedResultCopy: Record<PublishedActivityTestRunResultStatus, { label: string; description: string }> = {
-  Pending: { label: "Pending", description: "Waiting for a committed result." },
-  Available: { label: "Available", description: "" },
-  Failed: { label: "Failed", description: "This Test Run ended without a successful result." },
-  Unavailable: { label: "Unavailable", description: "The committed result could not be read." },
-  Expired: { label: "Expired", description: "The committed result is no longer retained." }
+const publishedResultDescriptions: Record<Exclude<PublishedActivityTestRunResultStatus, "Available">, string> = {
+  Pending: "Waiting for a committed result.",
+  Failed: "This Test Run ended without a successful result.",
+  Unavailable: "The committed result could not be read.",
+  Expired: "The committed result is no longer retained."
 };
 
 function publishedResultForVersion(view: ActivityDraftTestRunView, versionId: string): PublishedActivityTestRunResultStatus {

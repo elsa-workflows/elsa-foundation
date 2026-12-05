@@ -17,7 +17,7 @@ type TestInput = { idempotencyKey: string; inputs: Record<string, { state: strin
 
 const startRoute = /\/publishing\/activity-versions\/[^/]+\/test-runs$/;
 const lookupRoute = /\/publishing\/activity-versions\/[^/]+\/test-runs\/idempotency\/[^/]+$/;
-const receiptRoute = /\/publishing\/activity-test-runs\/[^/]+$/;
+const receiptRoute = /\/publishing\/activity-test-runs\/([^/]+)$/;
 const pathOf = (url: string) => new URL(url).pathname;
 
 /** Every authored entity comes from normal Studio UI; the harness disposes of the stores. */
@@ -78,11 +78,21 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   await capture(page, info, "published-run-inputs");
 
   const starts: { version: string; data: TestInput }[] = [];
+  const polledReceipts = new Map<string, Promise<Receipt>[]>();
   page.on("request", request => {
     const path = pathOf(request.url());
     if (request.method() === "POST" && startRoute.test(path)) {
       starts.push({ version: decodeURIComponent(path.split("/").at(-2)!), data: request.postDataJSON() as TestInput });
     }
+  });
+  // Collect polls before either dispatch so a fast terminal response cannot be missed.
+  page.on("response", response => {
+    const match = receiptRoute.exec(pathOf(response.url()));
+    if (!match || response.request().method() !== "GET" || !response.ok()) return;
+    const id = decodeURIComponent(match[1]);
+    const receipts = polledReceipts.get(id) ?? [];
+    receipts.push(response.json() as Promise<Receipt>);
+    polledReceipts.set(id, receipts);
   });
   const result = dialog.getByRole("region", { name: "Test run result", exact: true });
   const available = result.getByRole("status", { name: "Result status", exact: true });
@@ -188,11 +198,15 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   }
 
   async function observeCommittedResult(started: Receipt, expectedNote: string) {
-    const committed = started.resultStatus === "Available" ? started : await readReceipt(await page.waitForResponse(async response => {
-      if (!response.ok() || !receiptRoute.test(pathOf(response.url()))) return false;
-      const view = await response.json() as Receipt;
-      return view.testRunId === started.testRunId && view.resultStatus === "Available";
-    }));
+    let committed = started.resultStatus === "Available" ? started : undefined;
+    if (!committed) {
+      await expect.poll(async () => {
+        const receipts = await Promise.all(polledReceipts.get(started.testRunId) ?? []);
+        committed = receipts.find(view => view.testRunId === started.testRunId && view.resultStatus === "Available");
+        return committed?.resultStatus;
+      }, { timeout: 18_000 }).toBe("Available");
+    }
+    if (!committed) throw new Error(`Missing committed receipt for ${started.testRunId}`);
     expect(committed).toMatchObject({
       status: "Completed", resultStatus: "Available", sourceVersionId: first.definitionVersionId,
       outcome: "Done", outputs: { echo: expectedNote },
