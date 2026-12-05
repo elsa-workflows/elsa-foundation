@@ -1244,8 +1244,9 @@ html[data-nav-mode="top"] .topbar-actions .user-menu {
 }
 
 .bottom-panel {
+  --bottom-panel-default-height: clamp(140px, calc(100dvh - 280px), 260px);
   grid-column: 1 / -1;
-  height: var(--bottom-panel-height, 260px);
+  height: var(--bottom-panel-height, var(--bottom-panel-default-height));
   min-height: 140px;
   display: grid;
   grid-template-rows: 10px 40px minmax(0, 1fr);
@@ -1253,6 +1254,13 @@ html[data-nav-mode="top"] .topbar-actions .user-menu {
   background: var(--card);
   color: var(--foreground);
   overflow: hidden;
+}
+
+@media (max-width: 600px) {
+  /* Phone workflow tabs share the viewport with the full workspace chrome and dock. */
+  .studio-shell:has(> .main-frame > .content > .studio-workspace-panel:not([hidden]) > .wf-editor) > .bottom-panel {
+    --bottom-panel-default-height: clamp(140px, calc(100dvh - 560px), 260px);
+  }
 }
 
 .bottom-panel.collapsed {

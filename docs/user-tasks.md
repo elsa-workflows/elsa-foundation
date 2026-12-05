@@ -1,8 +1,10 @@
 # User Tasks
 
-Studio's **Operate → User tasks** opens the authorized inbox in the built-in Actor Workbench.
-**Task forms** supports drafting, publishing and reopening immutable reusable forms. The inbox
-and forms use the shared Workbench database with SQLite or PostgreSQL.
+Studio's **Operate → User tasks** opens the authorized inbox. **Task forms** supports drafting,
+publishing and reopening immutable reusable forms. Both are included in the default
+[curated Essentials server](../docker/profiles/essentials-curated/README.md) and
+[Studio Essentials](../studio/docker/profiles/essentials/README.md) pair and are also available
+in the built-in Actor Workbench.
 
 ## Actor workflow tasks
 
@@ -19,10 +21,10 @@ Historical classic task records remain readable in the Actor inbox. The earlier 
 reassignment journey is available on the host documented in the
 [classic Workbench compatibility guide](contributing/workbench-compatibility-tests.md#classic-composed-studio-and-decision-runtime).
 
-### Upgrading a Workbench Actor store
+### Upgrading an Actor store
 
-Actor hosts use the same shipped store format on SQLite and PostgreSQL. Source Workbench
-and its PostgreSQL Compose shell also enable `ActorUserTaskWaits`, which requires the
+Actor hosts use the same shipped store format on SQLite and PostgreSQL. Curated Essentials,
+source Workbench and its PostgreSQL Compose shell enable `ActorUserTaskWaits`, which requires the
 durable task journal and User Tasks API. Use the same task-capable configuration for every
 owner of a task-bearing store. Owners without task support leave newer Native checkpoints
 for a matching owner.

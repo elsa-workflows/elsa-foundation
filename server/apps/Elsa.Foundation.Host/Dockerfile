@@ -163,7 +163,7 @@ LABEL io.valenceworks.image-profile.contract="1" \
 
 # curl gives the container a self-contained HTTP healthcheck (aspnet base ships none).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl tini \
     && rm -rf /var/lib/apt/lists/*
 
 # Kestrel listens on 8080 (aspnet base default).
@@ -190,4 +190,7 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=10 \
 
 USER $APP_UID
 
-ENTRYPOINT ["dotnet", "Elsa.Foundation.Host.dll"]
+# tini is PID 1 so a fatal startup error exits the container instead of hanging it (#2128). #2084 measured it:
+# with `dotnet` as PID 1, the container did not exit for over 10 minutes after a fatal startup exception; under an
+# init it exited 134 in about 2 seconds. tini also forwards SIGTERM to dotnet and reaps child processes.
+ENTRYPOINT ["tini", "--", "dotnet", "Elsa.Foundation.Host.dll"]

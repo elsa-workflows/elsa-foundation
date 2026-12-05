@@ -159,7 +159,16 @@ def verify_curated_profile(container, args):
     if f"access-control-allow-origin: {origin}" not in headers.splitlines():
         raise RuntimeError(f"CORS preflight for {origin} was refused")
 
+    user_tasks = next((item for item in read_json(container, "/capabilities")["capabilities"]
+                       if item["id"] == "elsa.api.user-tasks"), None)
+    required_links = {"tasks", "form-definitions", "publish-form", "targets", "complete"}
+    if user_tasks is None or not required_links.issubset(link["rel"] for link in user_tasks["links"]):
+        raise RuntimeError("Curated Essentials omitted User Tasks and Forms capability links")
+    if not matching_activities(container, "Elsa.Activities.Primitives.Activities.CreateUserTask"):
+        raise RuntimeError("Curated Essentials omitted Create User Task from the activity catalog")
+
     return {"tokenExchange": "verified", "bearerAuthorization": "verified", "corsOrigin": origin, "registryFeeds": feeds,
+            "userTaskLinks": sorted(required_links),
             "secrets": verify_secret_store(lambda path, data=None: read_json(container, path, data))}
 
 

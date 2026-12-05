@@ -256,7 +256,7 @@ public sealed class StudioEssentialsDriftGuardTests
         Assert.DoesNotContain("elsa.api.agent", served);
         Assert.DoesNotContain("elsa.api.studio-dashboard", served);
         Assert.DoesNotContain("elsa.api.identity.external-authentication", served);
-        Assert.DoesNotContain("elsa.api.user-tasks", served);
+        Assert.Contains("elsa.api.user-tasks", served);
 
         var modules = StudioModules();
         Assert.True(modules.Count >= 20, $"Only {modules.Count} Studio modules found.");
@@ -265,8 +265,8 @@ public sealed class StudioEssentialsDriftGuardTests
         var configured = ConfiguredStudioModules(modules);
         Assert.Contains("Elsa.Studio.Workflows", configured);
         Assert.Contains("Elsa.Studio.Workflows.Dashboard", configured);
-        Assert.DoesNotContain("Elsa.Studio.UserTasks", configured);
-        Assert.DoesNotContain("UserTasksStudio", EnabledFeatures(StudioProfile + "/settings/shells.json"));
+        Assert.Contains("Elsa.Studio.UserTasks", configured);
+        Assert.Contains("UserTasksStudio", EnabledFeatures(StudioProfile + "/settings/shells.json"));
     }
 
     private static bool IsServed(string module, IReadOnlySet<string> ids, IReadOnlySet<string> served) =>
