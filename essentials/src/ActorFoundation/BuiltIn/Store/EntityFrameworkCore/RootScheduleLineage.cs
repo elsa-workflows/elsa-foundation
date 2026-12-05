@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -15,9 +14,7 @@ internal static class RootScheduleLineage
 
     internal const string PostgresLock = """LOCK TABLE ONLY "FoundationScheduleLineage" IN ROW EXCLUSIVE MODE""";
 
-    // PostgreSQL can attach an inheritance child after the catalog check without taking a conflicting lock on the parent.
-    internal static string PhysicalTable(KernelDb db) => db.Database.IsNpgsql()
-        ? "ONLY \"" + Table + "\"" : "\"" + Table + "\"";
+    internal static string PhysicalTable(KernelDb db) => RootScheduleStatements.For(db).LineageTable;
 
     internal static string Columns(bool sqlite)
     {
@@ -103,20 +100,8 @@ internal static class RootScheduleLineage
         if (parent is null) return true;
         if (parent.Retired != false) return false;
 
-        FormattableString insert = db.UsesSqliteRootRuntime
-            ? (FormattableString)$"""
-                WITH source AS MATERIALIZED (/*lineage-source*/)
-                INSERT INTO "FoundationScheduleLineage" ("Tenant", "Reference", "RootReference", "Retired")
-                SELECT {tenant}, value, {parent.RootReference}, false FROM json_each({DurableKeyJson.Write(childReferences)}), source
-                WHERE source."Ready"
-                """
-            : $"""
-                WITH source AS MATERIALIZED (/*lineage-source*/)
-                INSERT INTO "FoundationScheduleLineage" ("Tenant", "Reference", "RootReference", "Retired")
-                SELECT {tenant}, reference, {parent.RootReference}, false FROM unnest({childReferences}::text[]) AS children(reference), source
-                WHERE source."Ready"
-                """;
-        return await db.Database.ExecuteSqlInterpolatedAsync(BindCommitSource(db, insert), token) == childReferences.Length;
+        return await RootScheduleStatements.For(db).InsertLineageChildrenAsync(db, tenant, parent.RootReference!, childReferences, token) ==
+            childReferences.Length;
     }
 
     internal static async Task<bool> MarkRetiredAsync(KernelDb db, string tenant, string reference, string actor, int partition,
@@ -126,51 +111,16 @@ internal static class RootScheduleLineage
         if (member is null) return true;
         if (member.Retired != false) return false;
 
-        FormattableString update = $"""
-            WITH source AS MATERIALIZED (/*lineage-source*/)
-            UPDATE /*lineage-table*/ SET "Retired" = true
-            WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
-                AND (SELECT "Ready" FROM source)
-                AND EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {actor} AND "Partition" = {partition}
-                    AND "Position" = {position} AND "Revision" = -1 AND "Entries" = '["delete"]')
-            """;
-        return await db.Database.ExecuteSqlInterpolatedAsync(BindCommitSource(db, update), token) == 1;
+        return await RootScheduleStatements.For(db).RetireLineageMemberAsync(db, tenant, reference, actor, partition, position, token) == 1;
     }
 
-    private sealed record Member(bool SourceReady, string? Tenant, string? RootReference, bool? Retired);
-
-    private static async Task<Member?> ReadMemberAsync(KernelDb db, string tenant, string reference, CancellationToken token)
+    private static async Task<RootScheduleStatements.LineageMember?> ReadMemberAsync(KernelDb db, string tenant, string reference,
+        CancellationToken token)
     {
-        FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*lineage-source*/)
-            SELECT source."Ready" AS "SourceReady", member."Tenant", member."RootReference", member."Retired"
-            FROM source LEFT JOIN /*lineage-table*/ member ON source."Ready" AND member."Reference" = {reference}
-            """;
-        var member = await db.Database.SqlQuery<Member>(BindCommitSource(db, query)).SingleAsync(token);
+        var member = await RootScheduleStatements.For(db).ReadLineageMemberAsync(db, reference, token);
         if (!member.SourceReady || member.RootReference is not null && member.Tenant != tenant)
             throw new StoreFormatException("The owned schedule lineage source does not match its actor.");
         return member.RootReference is null ? null : member;
-    }
-
-    private static FormattableString BindCommitSource(KernelDb db, FormattableString query)
-    {
-        var sql = query.Format.Replace("/*lineage-table*/", PhysicalTable(db), StringComparison.Ordinal);
-        if (db.UsesSqliteRootRuntime)
-            return FormattableStringFactory.Create(sql.Replace("/*lineage-source*/", """SELECT true AS "Ready" """,
-                StringComparison.Ordinal), query.GetArguments());
-        var marker = db.RootCommitMarker ?? throw new StoreFormatException("The PostgreSQL lineage owner has no pinned store.");
-        var source = $$"""
-            SELECT EXISTS (
-                SELECT 1 FROM pg_catalog.pg_class marker
-                JOIN pg_catalog.pg_class lineage ON lineage.oid = pg_catalog.to_regclass('"FoundationScheduleLineage"')
-                    AND lineage.relnamespace = marker.relnamespace
-                JOIN pg_catalog.pg_class journal ON journal.oid = pg_catalog.to_regclass('"Journal"')
-                    AND journal.relnamespace = marker.relnamespace
-                WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"') AND marker.oid::bigint = {{{query.ArgumentCount}}})
-            AS "Ready"
-            """;
-        return FormattableStringFactory.Create(sql.Replace("/*lineage-source*/", source, StringComparison.Ordinal),
-            [.. query.GetArguments(), (long)marker]);
     }
 
     internal const string RootMembershipProof = """
