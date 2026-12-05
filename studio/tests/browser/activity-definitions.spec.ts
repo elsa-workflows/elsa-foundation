@@ -217,7 +217,7 @@ for (const theme of ["light", "dark"]) {
       const centerContent = canvas.locator(".ad-graph-center-content");
       const centerView = canvas.locator(".ad-graph-authoring-view-host");
       const designerPanel = centerContent.getByRole("tabpanel", { name: "Designer" });
-      const paletteSearch = page.getByRole("searchbox", { name: "Search activity palette" });
+      const paletteSearch = page.getByRole("searchbox", { name: "Search activity palette", includeHidden: true });
       const palette = page.locator(".wf-palette");
       const inspector = page.locator(".wf-inspector");
       await expect(palette).toHaveCount(1);
@@ -264,16 +264,15 @@ for (const theme of ["light", "dark"]) {
       await inputsPanel.getByRole("textbox", { name: "Input name" }).fill("Greeting");
       await inputsPanel.getByRole("button", { name: "Add input", exact: true }).last().click();
       const greetingRow = inputsPanel.locator("tr[data-contract-row-kind='input'][data-contract-reference-key='greeting']");
-      const greetingName = greetingRow.locator("input[data-contract-field='name']");
+      const greetingDetails = inputsPanel.locator(".ad-contract-workbench-member[data-contract-kind='input'][data-contract-index='0']");
+      const greetingName = greetingDetails.locator("input[data-contract-field='name']");
       await expect(greetingName).toHaveValue("Greeting");
       await greetingName.fill("Greeting input");
       await greetingName.press("Enter");
       await expect(greetingName).toHaveValue("Greeting input");
-      await expect(greetingRow.getByRole("checkbox", { name: "Greeting input required" })).toBeVisible();
-      await expect(greetingRow.getByRole("combobox", { name: "Storage provider" })).toBeVisible();
+      await expect(greetingDetails.getByRole("checkbox", { name: "Greeting input required" })).toBeVisible();
       const greetingToggle = greetingRow.locator(".ad-contract-details-toggle");
       if (await greetingToggle.getAttribute("aria-expanded") !== "true") await greetingToggle.click();
-      const greetingDetails = inputsPanel.locator(".ad-contract-workbench-member[data-contract-kind='input'][data-contract-index='0']");
       await expect(greetingDetails).toBeVisible();
       const greetingDetailRow = greetingDetails.locator("xpath=ancestor::tr[contains(@class, 'ad-contract-detail-row')]");
       await expect(centerView).toHaveCSS("overflow-y", "auto");
@@ -298,12 +297,9 @@ for (const theme of ["light", "dark"]) {
       await inputsPanel.evaluate(element => element.querySelector("[data-test-scroll-probe]")?.remove());
       await centerView.evaluate(element => { element.scrollTop = 0; });
       await expect(palette).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      if (width > 600) {
-        await expect(paletteSearch).toHaveValue("Sequence");
-        await expect(paletteSearch).toBeEnabled();
-        await expect(page.locator(".wf-palette-category-toggle").first()).toBeEnabled();
-        await expect(page.locator(".wf-palette-activity").first()).toBeDisabled();
-      }
+      await expect(palette).toBeHidden();
+      await expect(inspector).toBeHidden();
+      if (width > 600) await expect(paletteSearch).toHaveValue("Sequence");
       await expect(inspector).toHaveAttribute("data-view-switch-sentinel", "mounted");
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await page.screenshot({ path: testInfo.outputPath(`graph-inputs-${theme}-${width}.png`) });
@@ -543,7 +539,9 @@ test("Activity editor starts a draft only on the first change and keeps that cha
   await expect(page).toHaveURL(/draft=activity-draft-browser-follow-up/);
   await page.reload();
   await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
-  await expect(page.getByRole("row", { name: /Customer note/ })).toBeVisible();
+  const input = page.getByRole("row", { name: /Customer note/ });
+  await expect(input).toBeVisible();
+  await input.getByRole("button", { name: "Edit input Customer note", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Customer note");
   expect(state.draftCreationRequests).toHaveLength(1);
   await page.screenshot({ path: testInfo.outputPath("first-change-persisted.png") });
@@ -1987,7 +1985,7 @@ for (const theme of ["light", "dark"]) {
       expect(a.height).toBe(b.height);
       if (width > 760) expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
       await page.screenshot({ path: info.outputPath("presentation.png"), fullPage: true });
-      await general.click();
+      await member.getByRole("tab", { name: "Advanced", exact: true }).click();
       const key = member.getByRole("textbox", { name: "Stable reference key", exact: true });
       await key.fill("writing-topic");
       const apply = member.getByRole("button", { name: "Apply key", exact: true });

@@ -1,0 +1,43 @@
+using System.Reflection;
+using Kernel.EntityFramework;
+using Kernel.Store.Conformance;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kernel.Ef.Conformance;
+
+internal static class ProviderBaselineChecks
+{
+    internal static async Task RunAsync(EfProvider provider)
+    {
+        const int partitionCount = 2;
+        const string instance = "0/provider-baseline";
+        const string state = """{"step":"waiting"}""";
+        const string journal = """["waiting"]""";
+        var leaseDuration = TimeSpan.FromSeconds(30);
+        await using var fixture = (EfProvider.Provided)await provider.CreateAsync(partitionCount, new());
+        var store = fixture.Store;
+        var lease = await store.TakeAsync(0, "provider-baseline", leaseDuration)
+            ?? throw new InvalidOperationException("The new store did not grant partition ownership.");
+        var checkpoint = Make.Row(instance, 1, state);
+        var result = await store.CommitAsync(new(0, lease.Epoch, lease.Position, leaseDuration, false,
+            [Make.Turn(instance, checkpoint, journal: journal)], [], []));
+        if (!result.Landed)
+            throw new InvalidOperationException("The initial checkpoint did not commit.");
+
+        await fixture.Reopen!(partitionCount);
+        var reopened = fixture.NewClient();
+        if ((await reopened.LoadAsync([instance])).Single() != checkpoint)
+            throw new InvalidOperationException("The reopened store did not read the committed checkpoint.");
+        if ((await reopened.ReadJournalOfAsync(0, instance, 0)).Single() != new JournalRow(0, 1, instance, 1, journal))
+            throw new InvalidOperationException("The reopened store did not read the committed journal entry.");
+
+        await using var db = fixture.CreateContext();
+        await db.Database.OpenConnectionAsync();
+        var connection = db.Database.GetDbConnection();
+        var driver = connection.GetType().Assembly;
+        var driverVersion = driver.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? driver.GetName().Version?.ToString();
+        Console.WriteLine($"{provider.Name}. Engine {connection.ServerVersion}. Driver {driver.GetName().Name} {driverVersion}.");
+        Console.WriteLine($"Base store {StoreFormat.Current}. Initialized {partitionCount} partitions, committed a checkpoint, and reopened the same checkpoint and journal.");
+    }
+}

@@ -36,6 +36,9 @@ All paths are relative to the Elsa shell route. The contract extends the existin
 | `POST` | `/design/activities/versions/{versionId}/restore` | Restore direct selection after retirement. |
 | `POST` | `/design/activities/versions/{versionId}/revoke` | Apply the stronger revocation policy. |
 | `POST` | `/publishing/activity-drafts/{draftId}/test-runs` | Compile and execute an exact draft revision through a synthetic wrapper workflow. |
+| `POST` | `/publishing/activity-versions/{versionId}/test-runs` | Test an exact published graph activity without authoring or publishing a workflow. |
+| `GET` | `/publishing/activity-versions/{versionId}/test-runs/idempotency/{idempotencyKey}` | Read the published activity Test Run receipt by its version and key. |
+| `GET` | `/publishing/activity-test-runs/{testRunId}` | Read the same Test Run receipt by its operation identity. |
 | `POST` | `/publishing/preflight` | Check Runtime requirements for retained active artifacts. |
 
 Version diff, dependency, upgrade, and runtime inspection routes are defined in their focused contracts.
@@ -905,6 +908,78 @@ Accepted response: `202 Accepted`.
 ```
 
 The wrapper workflow and outer activity execution are created through normal dispatch. `outerActivityExecutionId` may remain null until scheduling commits and is then discoverable through workflow-instance inspection. The expiring Source Reference, not a second artifact store, controls lifetime.
+
+### Published graph activity Test Run
+
+This amendment specifies the published-version behavior to be delivered in [#6507](https://github.com/elsa-workflows/elsa-foundation/issues/6507).
+The existing route and receipt do not by themselves prove this behavior is available on the default kernel.
+
+**Start and validate.** `POST /publishing/activity-versions/{versionId}/test-runs` accepts a
+client-generated `idempotencyKey`, tri-state `inputs`, and an optional `correlationId`, without a
+draft revision. A new invocation selects the exact active version in the route and its immutable,
+published template. It never substitutes the recommendation, latest version, or a draft. Apply
+the [activity Test Run input state rules](activity-draft-test-runs.md#dispatch) and validate against
+that version's declared reference keys, types, and required inputs. An absent input uses its
+published default, if any; a present JSON null stays explicit and must be allowed by the contract.
+Unknown arguments, invalid states or values, and missing required arguments without defaults
+produce structured validation diagnostics without starting Runtime execution.
+
+**Receipt and execution identity.** The start returns `202 Accepted` with the receipt projection;
+that response alone does not establish that Runtime admitted or completed the run. Both GET
+routes above project the same authorization-filtered receipt. `testRunId` remains the stable operation identity in the
+existing caller scope. The key binds the exact version and request within that scope; retrying the
+same request, including after a lost acknowledgement, reconciles the original operation and never
+starts a second execution while its receipt is retained. A different request with the same key
+for that version conflicts. A later change of recommendation does not change a retained receipt
+or the version it identifies in `sourceVersionId`.
+
+For these published graph activity runs, `workflowExecutionId` is null until the existing
+kernel Test Run scope has a committed execution binding for the operation. When projected it is
+the actual Runtime identity used by workflow-instance inspection, never a predicted, legacy,
+or receipt ID. `outerActivityExecutionId` identifies the root activity once its inspection
+evidence is available. Neither identifier is a promise that inspection evidence will remain
+available after Runtime retention removes it.
+
+**Committed result.** `status` continues to report dispatch or execution state. Separately,
+`resultStatus` describes the availability of the activity completion result:
+
+| Result status | Meaning |
+|---|---|
+| `Pending` | The receipt or bound execution is still awaiting admission or completion, and no terminal outcome has been established. Start acknowledgement or active execution is not completion. |
+| `Available` | The bound execution has a retained, committed successful terminal result for this invocation. |
+| `Failed` | A definitive validation or start rejection, or a committed fault or cancellation, ended the operation without a successful activity result. Existing status and safe diagnostics distinguish these cases. |
+| `Expired` | Existing retention facts establish that a successful result is no longer retained. |
+| `Unavailable` | The result cannot be read or projected, and there is no evidence that retention expired it. This is not a failure or an empty result. |
+
+Only `Available` projects `outputs` and `outcome`, together from the same committed terminal
+result of the exact bound execution. `outputs` contains only the graph's declared output
+reference keys: preserve explicit null, omit optional values that were not produced, and use
+an empty object when a successful result produced no output values. `outcome` identifies the
+declared outcome selected by the graph boundary; it is not the workflow execution status.
+Neither dispatch acknowledgement, partial activity state, nor a separately assembled
+inspection snapshot supplies either value. Existing Runtime value visibility rules still apply.
+
+**Retention and scope.** Report Source Reference expiry, receipt expiry, and retained Runtime
+Evidence independently, using their existing boundaries. Source Reference expiry can prevent
+new admission without making an already committed result expire. A receipt can outlive
+inspectable execution or result evidence; receipt expiry ends receipt lookup, not necessarily
+Runtime retention. Do not infer result expiry from missing evidence alone, and do not rerun
+the activity to fill a missing result.
+
+Reuse the immutable activity template and the existing internal Test Run execution envelope
+and terminal commit boundary. This contract does not create an authored or published workflow
+definition, a second executor, a separate result store, or a new Foundation durability
+guarantee. Ordinary workflow completion and [draft Test Run semantics](activity-draft-test-runs.md)
+are unchanged. If implementation requires a new Foundation durability contract, stop for a
+separate owner decision.
+
+**Acceptance for #6507.** With two published versions that give distinguishable results, test
+the older exact active version using valid synthetic inputs and observe its committed declared
+outputs, mapped outcome, and Runtime inspection identity. Repeat the same key and verify the
+same operation and execution; reject an invalid argument for the selected version without
+starting an execution. Verify the pending and failed projections, and distinguish a result
+known to have expired from one that cannot be read. Verify that expiring a Source Reference
+alone does not hide a retained result, and that no public workflow definition was created.
 
 ## 14. Runtime requirement preflight
 
