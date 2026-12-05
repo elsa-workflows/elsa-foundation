@@ -93,6 +93,10 @@ internal static class PostgresRootPollPlanChecks
         store.BindWorkerNode();
         var owned = await store.TakeAsync(Enumerable.Range(0, Partitions).ToArray(), "poll-plan", Defaults.Lease, stop);
         Check(owned.Taken.Count == Partitions, "one owner takes every partition, so its poll is the owned-set form");
+        // A store with no roots bound polls the owned set in the plain row form, with the same array parameters.
+        var unbound = new EfStore(Open, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
+        Check((await unbound.PollAsync(owned.Taken, TimeSpan.FromSeconds(10), 500, stop)).Messages.Count == 0,
+            "a store with no roots bound polls the owned set");
         var threshold = double.Parse(await db.Database.SqlQueryRaw<string>("SELECT current_setting('jit_above_cost') AS \"Value\"").SingleAsync(stop),
             System.Globalization.CultureInfo.InvariantCulture);
 

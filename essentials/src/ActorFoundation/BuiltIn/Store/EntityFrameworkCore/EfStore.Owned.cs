@@ -571,7 +571,7 @@ public sealed partial class EfStore
             var result = ToGeneratedPoll(await db.Database.SqlQueryRaw<GeneratedPollRow>(sql, args).ToListAsync(cancellationToken), root, db);
             return await WithRootParkFactsAsync(db, result, cancellationToken);
         }
-        return ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql).ToListAsync(cancellationToken));
+        return ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql, args).ToListAsync(cancellationToken));
     }
 }
 
