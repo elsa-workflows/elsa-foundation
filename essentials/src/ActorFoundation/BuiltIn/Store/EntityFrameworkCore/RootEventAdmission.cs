@@ -8,9 +8,6 @@ namespace Kernel.EntityFramework;
 
 internal static partial class RootEventAdmission
 {
-    private sealed record WaitTarget(bool SourceReady, string? Actor, string? Reference, int? Partition, string? Wait);
-    private sealed record ReceiptState(bool SourceReady, bool Duplicate);
-
     internal static bool IsValid(HeldRootRequest request, string key, string? payload) =>
         request.IsOpen && FoundationMetadataLimits.IsOutsideMessageId(request.Caller.Id) &&
         FoundationMetadataLimits.FitsLiveWaitName(key) && FoundationMetadataLimits.FitsContent(payload, FoundationMetadataLimits.EventContentBytes);
@@ -38,10 +35,10 @@ internal static partial class RootEventAdmission
         var qualified = request.Tenant + "_" + key;
         var id = request.Caller.Id;
         var digest = FoundationRootCreator.OperationDigest(id);
-        var postgres = bindPostgresSource is not null;
+        var statements = RootLiveEventStatements.For(db);
         if ((await ReadReceiptAsync()).Duplicate) return HeldRootAdmission.Duplicate;
 
-        var waits = await ReadWaitsAsync(db, request.Tenant, qualified, BindSource, postgres, token);
+        var waits = await ReadWaitsAsync(db, statements, request.Tenant, qualified, BindSource, token);
         if (waits.Count == 0) return HeldRootAdmission.NoWaiter;
         if (waits.Count > FoundationMetadataLimits.MaxTurnSends) throw FanoutFull();
         var messages = new List<MessageEntity>(waits.Count);
@@ -62,7 +59,7 @@ internal static partial class RootEventAdmission
             });
         }
         attempt?.Require(waits.Select(wait => wait.Partition!.Value).Distinct().ToArray());
-        if (postgres) now = await ReadPostgresClockAsync(db, token);
+        now = await statements.ReadPublishClockAsync(db, now, token);
         if (request.Caller.Deadline <= now)
         {
             attempt?.RolledBack();
@@ -71,12 +68,7 @@ internal static partial class RootEventAdmission
         var until = checked(now + (long)window.TotalMilliseconds);
 
         // A held publication stores an idempotency receipt only. The payload belongs to the matches that exist now.
-        var receipt = await db.Database.ExecuteSqlInterpolatedAsync(BindSource($"""
-            WITH source AS MATERIALIZED (/*event-source*/)
-            INSERT INTO "Events" ("Key", "Id", "KeepUntil") SELECT {qualified}, {digest}, {until} FROM source WHERE "SourceReady"
-            ON CONFLICT ("Key", "Id") DO UPDATE SET "KeepUntil" = excluded."KeepUntil"
-                WHERE "Events"."KeepUntil" < {now}
-            """), token);
+        var receipt = await statements.ClaimHeldReceiptAsync(db, qualified, digest, until, now, BindSource, token);
         if (receipt == 0)
         {
             _ = await ReadReceiptAsync(); // Distinguish a valid concurrent receipt from an invalid source.
@@ -84,19 +76,14 @@ internal static partial class RootEventAdmission
             return HeldRootAdmission.Duplicate;
         }
 
-        await EnqueueAsync(db, messages, until, BindSource, postgres, token);
+        await statements.EnqueueAsync(db, messages, until, BindSource, "/*event-source*/", token);
         return HeldRootAdmission.Accepted;
 
         FormattableString BindSource(FormattableString sql) => BindEventSource(sql, bindPostgresSource);
 
-        async Task<ReceiptState> ReadReceiptAsync()
+        async Task<RootLiveEventStatements.ReceiptState> ReadReceiptAsync()
         {
-            var result = await db.Database.SqlQuery<ReceiptState>(BindSource($"""
-                WITH source AS MATERIALIZED (/*event-source*/)
-                SELECT "SourceReady", "SourceReady" AND EXISTS (
-                    SELECT 1 FROM "Events" WHERE "Key" = {qualified} AND "Id" = {digest} AND "KeepUntil" >= {now}) AS "Duplicate"
-                FROM source
-                """)).SingleAsync(token);
+            var result = await statements.ReadHeldReceiptAsync(db, qualified, digest, now, BindSource, token);
             RequireSource(result.SourceReady);
             return result;
         }
@@ -107,7 +94,7 @@ internal static partial class RootEventAdmission
     {
         if (!db.UsesRootAuthoredEvents || db.Database.CurrentTransaction is null)
             throw new StoreFormatException("Authored event publication requires its fenced store format.");
-        var postgres = bindPostgresSource is not null;
+        var statements = RootLiveEventStatements.For(db);
         FormattableString BindSource(FormattableString sql) => BindEventSource(sql, bindPostgresSource);
 
         var count = 0;
@@ -118,7 +105,7 @@ internal static partial class RootEventAdmission
             var occurrence = db.UsesRootPublicEventStarts
                 ? FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new[] { "authored", publication.Key, publication.Id }))
                 : null;
-            var waits = await ReadWaitsAsync(db, publication.FoundationTenant!, publication.Key, BindSource, postgres, token);
+            var waits = await ReadWaitsAsync(db, statements, publication.FoundationTenant!, publication.Key, BindSource, token);
             count += waits.Count;
             if (count > FoundationMetadataLimits.MaxTurnSends) throw AuthoredFanoutFull();
             var messages = new List<MessageEntity>(waits.Count);
@@ -162,40 +149,16 @@ internal static partial class RootEventAdmission
                 await RootPublicEventLiveWaits.RememberPublishedAsync(db, occurrence, messages.Select(message => message.Id).ToArray(),
                     bindPostgresSource, token);
             }
-            var receipt = await db.Database.ExecuteSqlInterpolatedAsync(BindSource($"""
-                WITH source AS MATERIALIZED (/*event-source*/)
-                INSERT INTO "Events" ("Key", "Id", "KeepUntil")
-                SELECT {publication.Key}, {publication.Id}, {until} FROM source WHERE "SourceReady"
-                """), token);
+            var receipt = await statements.InsertAuthoredReceiptAsync(db, publication.Key, publication.Id, until, BindSource, token);
             if (receipt != 1) throw new StoreFormatException("The pinned authored event receipt could not be written.");
-            if (messages.Count != 0) await EnqueueAsync(db, messages, until, BindSource, postgres, token);
+            if (messages.Count != 0) await statements.EnqueueAsync(db, messages, until, BindSource, "/*event-source*/", token);
         }
     }
 
-    private static async Task<List<WaitTarget>> ReadWaitsAsync(KernelDb db, string tenant, string qualified,
-        Func<FormattableString, FormattableString> bindSource, bool postgres, CancellationToken token)
+    private static async Task<List<RootLiveEventStatements.WaitTarget>> ReadWaitsAsync(KernelDb db, RootLiveEventStatements statements,
+        string tenant, string qualified, Func<FormattableString, FormattableString> bindSource, CancellationToken token)
     {
-        // One snapshot selects the committed wait, state and exact generated actor address. The admission transaction
-        // retains that selection until it has reserved the operation and enqueued every matching delivery.
-        FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*event-source*/), matches AS MATERIALIZED (
-                SELECT i."Id" AS "Actor", b."Reference", i."Partition", s."Wait"
-                FROM "Subscriptions" s
-                JOIN "Instances" i ON i."Id" = s."Instance" AND i."Partition" = s."Partition"
-                JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                    AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference" AND b."Creation" = 1
-                WHERE s."Key" = {qualified} AND s."Start" IS NULL AND i."FoundationTenant" = {tenant}
-                    AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."FoundationParkAt" IS NULL
-                    AND (SELECT "SourceReady" FROM source)
-                ORDER BY i."Partition", i."Id", s."Wait" LIMIT {FoundationMetadataLimits.MaxTurnSends + 1}
-                /*share-waits*/
-            )
-            SELECT source."SourceReady", matches.* FROM source LEFT JOIN matches ON true
-            ORDER BY matches."Partition", matches."Actor", matches."Wait"
-            """;
-        query = FormattableStringFactory.Create(query.Format.Replace("/*share-waits*/", postgres ? "FOR SHARE OF i, s" : "", StringComparison.Ordinal),
-            query.GetArguments());
-        var waits = await db.Database.SqlQuery<WaitTarget>(bindSource(query)).ToListAsync(token);
+        var waits = await statements.ReadWaitsAsync(db, tenant, qualified, bindSource, token);
         RequireSource(waits[0].SourceReady);
         return waits is [{ Actor: null }] ? [] : waits;
 
@@ -203,37 +166,8 @@ internal static partial class RootEventAdmission
 
     internal static Task EnqueueRetainedLiveAsync(KernelDb db, MessageEntity message, long until,
         Func<FormattableString, FormattableString>? bind, CancellationToken token) =>
-        EnqueueAsync(db, [message], until, sql => RootPublicEventStarts.Bind(sql, bind), bind is not null, token,
-            RootPublicEventStarts.Source);
-
-    private static async Task EnqueueAsync(KernelDb db, List<MessageEntity> messages, long until,
-        Func<FormattableString, FormattableString> bindSource, bool postgres, CancellationToken token, string source = "/*event-source*/")
-    {
-        if (postgres)
-        {
-            FormattableString statement = $"""
-                WITH source AS MATERIALIZED (/*event-source*/)
-                INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Kind", "Start", "Payload", "Due", "Seen",
-                    "Attempts", "Trial", "Done", "KeepUntil", "ReplyTo", "JobGeneration")
-                SELECT item.id, {InboxKey.FoundationOccurrenceScope}, item.actor, item.home, {Kinds.Event}, item.header,
-                    {messages[0].Payload}::text, 0, 0, 0, 0, false, {until}, item.reply, 0
-                FROM unnest({messages.Select(m => m.Id).ToArray()}::text[], {messages.Select(m => m.Target).ToArray()}::text[],
-                    {messages.Select(m => m.Partition).ToArray()}::integer[], {messages.Select(m => m.Start!).ToArray()}::text[],
-                    {messages.Select(m => m.ReplyTo).ToArray()}::text[])
-                    WITH ORDINALITY AS item(id, actor, home, header, reply, position)
-                CROSS JOIN source WHERE "SourceReady" ORDER BY item.position
-                """;
-            if (source != "/*event-source*/")
-                statement = FormattableStringFactory.Create(statement.Format.Replace("/*event-source*/", source, StringComparison.Ordinal),
-                    statement.GetArguments());
-            var inserted = await db.Database.ExecuteSqlInterpolatedAsync(bindSource(statement), token);
-            if (inserted != messages.Count) throw new StoreFormatException("The pinned live event inbox changed during admission.");
-        }
-        else
-            foreach (var message in messages)
-                await SqliteRootAdmission.EnqueueAsync(db, message.Target, message.Partition, message.Id, message.InboxScope,
-                    message.Kind, message.Start!, message.Payload, null, until, message.ReplyTo, token);
-    }
+        RootLiveEventStatements.For(db).EnqueueAsync(db, [message], until, sql => RootPublicEventStarts.Bind(sql, bind),
+            RootPublicEventStarts.Source, token);
 
     private static StoreException AuthoredFanoutFull() =>
         new(Failure.Definite, "The authored event's live recipients exceed the atomic delivery limit.");
