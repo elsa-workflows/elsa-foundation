@@ -199,5 +199,8 @@ public enum Elsa3ValueContract
     /// matched names case-insensitively; Elsa 4 accepts only the names the target declares, spelled as declared. A literal
     /// map to a target in the same import is checked and its keys spelled as declared; any other binding is warned.
     /// </summary>
-    DispatchInputs
+    DispatchInputs,
+
+    /// <summary>A sequential ForEach collection. Elsa 3 converts literal JSON text to a collection before iterating.</summary>
+    ForEachCollection
 }

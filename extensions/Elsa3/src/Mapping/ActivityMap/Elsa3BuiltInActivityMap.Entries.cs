@@ -51,7 +51,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
             ],
             rewrite: Elsa3NodeRewriteKind.LoopVariableReferences),
         Catalog("ForEach", ForEach,
-            [Carry("Items", "Collection") with { OnNull = NullRefused("Elsa 3 faults on a null collection.") }, Slot("Body", "ForEach.Body"), Lost("CurrentValue")],
+            [Narrow("Items", "Collection", Elsa3ValueContract.ForEachCollection) with { OnNull = NullRefused("Elsa 3 faults on a null collection.") }, Slot("Body", "ForEach.Body"), Lost("CurrentValue")],
             rewrite: Elsa3NodeRewriteKind.LoopVariableReferences),
         NoCounterpart("ParallelForEach", "Elsa 4 has no parallel for-each.",
             Removed("Items"), Removed("Body", kind: Elsa3MemberKind.Port)),

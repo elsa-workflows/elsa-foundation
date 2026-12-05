@@ -937,6 +937,26 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// <summary>R5: returns the value to store when it provably fits the narrower contract, else reports and returns null.</summary>
     private static JsonElement? CheckContract(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)
     {
+        if (rule.Contract == Elsa3ValueContract.ForEachCollection && Elsa3TypedValues.TryGetLiteral(value, out var collectionText))
+        {
+            if (collectionText is not null)
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(collectionText);
+                    if (document.RootElement.ValueKind == JsonValueKind.Array)
+                        return value.ValueKind == JsonValueKind.Object
+                            ? Elsa3TypedValues.WithExpression(value, Elsa3TypedValues.Literal, document.RootElement)
+                            : Elsa3TypedValues.CreateLiteral("Object", JsonNode.Parse(collectionText));
+                }
+                catch (JsonException)
+                {
+                    // Report malformed and non-array literals at the originating input.
+                }
+            }
+
+            return Outside("requires a literal JSON array", "Supply Items as a JSON array, or use an expression that returns a collection.");
+        }
         if (rule.Contract == Elsa3ValueContract.HttpHeaderMap)
             return CheckHttpHeaderMap(context, propertyName, value);
         if (rule.Contract == Elsa3ValueContract.DispatchInputs)
