@@ -215,7 +215,28 @@ internal sealed class SyntheticRepository : IDisposable
         Git("-C", directory, "config", "maintenance.auto", "false");
     }
 
-    public void Dispose() => System.IO.Directory.Delete(Root, recursive: true);
+    public void Dispose()
+    {
+        var root = new DirectoryInfo(Root);
+        if (OperatingSystem.IsWindows())
+        {
+            // Git leaves loose objects read-only. Windows requires clearing that attribute before deleting them.
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = false
+            };
+            foreach (var file in root.EnumerateFiles("*", options))
+            {
+                var attributes = file.Attributes;
+                if ((attributes & FileAttributes.ReadOnly) != 0)
+                    file.Attributes = attributes & ~FileAttributes.ReadOnly;
+            }
+        }
+
+        root.Delete(recursive: true);
+    }
 
     private string Run(string? input, string[] arguments, bool allowFailure = false)
     {
