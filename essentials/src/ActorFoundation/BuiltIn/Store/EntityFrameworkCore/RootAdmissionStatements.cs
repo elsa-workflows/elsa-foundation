@@ -28,7 +28,7 @@ internal readonly record struct RootStartWrite(bool Claimed, bool Enqueued);
 /// replay, refusals) stays in the shared admission code. Each engine proves its physical source as that engine needs:
 /// PostgreSQL checks the pinned marker and namespace in every statement, because its unqualified names follow search_path.
 /// </summary>
-internal abstract class RootAdmissionStatements
+internal abstract partial class RootAdmissionStatements
 {
     internal static RootAdmissionStatements For(KernelDb db)
     {

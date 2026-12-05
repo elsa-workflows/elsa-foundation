@@ -9,7 +9,7 @@ namespace Kernel.EntityFramework;
 /// that the pinned marker and namespace still resolve: a schema rename can redirect unqualified names despite earlier table
 /// locks. A statement whose source changed is refused as a format error.
 /// </summary>
-internal sealed class PostgresRootAdmissionStatements : RootAdmissionStatements
+internal sealed partial class PostgresRootAdmissionStatements : RootAdmissionStatements
 {
     internal static readonly PostgresRootAdmissionStatements Instance = new();
 

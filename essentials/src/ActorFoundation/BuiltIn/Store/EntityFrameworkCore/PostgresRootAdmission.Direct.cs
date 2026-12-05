@@ -126,9 +126,7 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         if (!db.UsesRootReplyProtocol && !db.UsesRootOperatorReplies)
             throw new NotSupportedException("This profile does not hold requests.");
-        return await db.Database.SqlQueryRaw<long>("""
-            SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value"
-            """).SingleAsync(cancellationToken);
+        return await RootAdmissionStatements.For(db).ReadClockAsync(db, cancellationToken);
     }
 
     private sealed record DirectReply(string Address, long Deadline);
@@ -147,17 +145,16 @@ internal sealed partial class PostgresRootAdmission
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Input);
         await using var db = create();
         RequirePressureProfile(db);
+        var statements = RootAdmissionStatements.For(db);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
         if (db.RequiresPinnedRootNamespace)
-            await PinRootNamespaceAsync(db, cancellationToken);
+            await statements.PinAsync(db, loadIssuer: false, cancellationToken);
         if (reply is not null)
         {
             if (!db.UsesRootReplyProtocol) return await RefuseAsync(DirectResult.Refused);
             await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
         }
-        var address = lockOrdinaryWrites
-            ? await GuardedRootAddressAsync(db, tenant, reference, cancellationToken)
-            : await RootAddressAsync(db, tenant, reference, cancellationToken);
+        var address = await statements.ReadRootAddressAsync(db, tenant, reference, guarded: lockOrdinaryWrites, cancellationToken);
         if (address is null) return await RefuseAsync(DirectResult.MissingTarget);
         if (attempt?.IsBusy == true)
         {
@@ -176,15 +173,14 @@ internal sealed partial class PostgresRootAdmission
             var terminal = status == InstanceStatus.Finished ||
                 status == InstanceStatus.Faulted && db.UsesRootParkOpening ||
                 status is (InstanceStatus.Faulted or InstanceStatus.Cancelled) && db.RootStateFamily.Ends(status.Value) &&
-                await IsQualifiedTerminalAsync(db, address, tenant, reference, status.Value,
+                await statements.IsQualifiedTerminalAsync(db, address, tenant, reference, status.Value,
                     db.RootStateFamily.Prefix, cancellationToken);
             if (terminal && await HasReceiptAsync()) return await DuplicateAsync();
             return await RefuseAsync(DirectResult.Refused);
         }
 
-        if (reply is not null && !await db.Database.SqlQuery<bool>($"""
-            SELECT ({reply.Deadline} > floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
-            """).SingleAsync(cancellationToken)) return await RefuseAsync(DirectResult.Expired);
+        if (reply is not null && !await statements.IsBeforeDeadlineAsync(db, reply.Deadline, cancellationToken))
+            return await RefuseAsync(DirectResult.Expired);
 
         var target = new InstanceRef(address.Id);
         try { attempt?.Require(target.Partition); }
@@ -193,15 +189,8 @@ internal sealed partial class PostgresRootAdmission
             if (await HasReceiptAsync()) return await DuplicateAsync();
             throw;
         }
-        var receipt = await db.Database.SqlQuery<long>($"""
-            INSERT INTO "FoundationDirectReceipts" AS r ("Reference", "Operation", "Until")
-            VALUES ({reference}, {digest}, floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {windowMs})
-            ON CONFLICT ("Reference", "Operation") DO UPDATE
-                SET "Until" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {windowMs}
-            WHERE r."Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-            RETURNING "Until" AS "Value"
-            """).ToListAsync(cancellationToken);
-        if (receipt.Count == 0)
+        var until = await statements.ClaimDirectReceiptAsync(db, reference, digest, windowMs, cancellationToken);
+        if (until is null)
         {
             await transaction.CommitAsync(cancellationToken);
             return DirectResult.Duplicate;
@@ -216,18 +205,14 @@ internal sealed partial class PostgresRootAdmission
         {
             Id = occurrence, InboxScope = InboxKey.FoundationOccurrenceScope, Target = target.Id, Partition = target.Partition,
             Kind = storedKind, Payload = body, Start = header, Due = due ?? 0,
-            KeepUntil = receipt.Single(), ReplyTo = reply?.Address
+            KeepUntil = until.Value, ReplyTo = reply?.Address
         });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         attempt?.Committed();
         return DirectResult.Accepted;
 
-        Task<bool> HasReceiptAsync() => db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationDirectReceipts"
-                WHERE "Reference" = {reference} AND "Operation" = {digest}
-                    AND "Until" >= floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
-            """).SingleAsync(cancellationToken);
+        Task<bool> HasReceiptAsync() => statements.HasDirectReceiptAsync(db, reference, digest, cancellationToken);
 
         async Task<DirectResult> DuplicateAsync()
         {
@@ -246,60 +231,24 @@ internal sealed partial class PostgresRootAdmission
         InstanceStatus? status, bool held, CancellationToken token) =>
         status == InstanceStatus.Running ||
         db.UsesRootParkArrivals && status == InstanceStatus.Faulted && !held &&
-        await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference} AND NOT "Retired"
-                AND "FoundationParkAt" IS NOT NULL) AS "Value"
-            """).SingleAsync(token);
+        await RootAdmissionStatements.For(db).IsParkedAsync(db, address, tenant, reference, token);
 
     private static Task<CreationAddress?> RootAddressAsync(KernelDb db, string tenant, string reference, CancellationToken cancellationToken) =>
-        db.Database.SqlQuery<CreationAddress>($"""
-            SELECT "Actor" AS "Id", "Creation" FROM "FoundationRootBirths"
-            WHERE "Tenant" = {tenant} AND "Reference" = {reference}
-            """).SingleOrDefaultAsync(cancellationToken);
+        RootAdmissionStatements.For(db).ReadRootAddressAsync(db, tenant, reference, guarded: false, cancellationToken);
 
-    private static Task<CreationAddress?> GuardedRootAddressAsync(KernelDb db, string tenant, string reference, CancellationToken token)
-    {
-        var lookup = new NpgsqlBatchCommand("""
-            SELECT "Actor", "Creation" FROM "FoundationRootBirths" WHERE "Tenant" = $1 AND "Reference" = $2
-            """);
-        lookup.Parameters.Add(new NpgsqlParameter<string> { TypedValue = tenant });
-        lookup.Parameters.Add(new NpgsqlParameter<string> { TypedValue = reference });
-        return ReadGuardedAdmissionAsync(db, lookup, static reader => new CreationAddress(reader.GetString(0), reader.GetInt64(1)), token);
-    }
-
-    // AdmissionStatusAsync already holds a share lock on this exact checkpoint until the receipt lookup ends.
-    private static Task<bool> IsQualifiedTerminalAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        InstanceStatus status, string stateFamily, CancellationToken cancellationToken) =>
-        db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances"
-                WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                    AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference} AND NOT "Retired"
-                    AND "Status" = {(int)status} AND starts_with("State", {stateFamily})
-                    AND "FoundationTerminalAt" IS NOT NULL AND "FoundationTerminalRevision" = "Revision") AS "Value"
-            """).SingleAsync(cancellationToken);
+    private static Task<CreationAddress?> GuardedRootAddressAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
+        RootAdmissionStatements.For(db).ReadRootAddressAsync(db, tenant, reference, guarded: true, token);
 
     // A pending creator admits its first inputs. Re-read the checkpoint when the first commit wins the lock.
     private static async Task<InstanceStatus?> AdmissionStatusAsync(KernelDb db, CreationAddress address, string tenant, string reference,
         CancellationToken cancellationToken, bool requireCheckpoint = false)
     {
-        var status = await LockStatusAsync();
+        var statements = RootAdmissionStatements.For(db);
+        var status = await statements.LockRootStatusAsync(db, address, tenant, reference, cancellationToken);
         if (status is not null || requireCheckpoint) return status;
-        var pending = await db.Database.SqlQuery<string>($"""
-            SELECT m."Id" AS "Value" FROM "Messages" m
-            JOIN "FoundationRootBirths" b ON b."Creator" = m."Id" AND b."Actor" = m."Target"
-            WHERE b."Reference" = {reference} AND m."InboxScope" = 0 AND NOT m."Done"
-                AND NOT EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = b."Actor")
-            FOR SHARE OF m
-            """).ToListAsync(cancellationToken);
-        return pending.Count != 0 ? InstanceStatus.Running : await LockStatusAsync();
-
-        Task<InstanceStatus?> LockStatusAsync() =>
-            db.Database.SqlQuery<InstanceStatus?>($"""
-                SELECT "Status" AS "Value" FROM "Instances"
-                WHERE "Id" = {address.Id} AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference} AND NOT "Retired"
-                FOR SHARE
-                """).SingleOrDefaultAsync(cancellationToken);
+        return await statements.LockPendingCreatorAsync(db, reference, cancellationToken)
+            ? InstanceStatus.Running
+            : await statements.LockRootStatusAsync(db, address, tenant, reference, cancellationToken);
     }
 
     internal async Task<IReadOnlyList<Message>> ReadPendingDirectAsync(string tenant, string reference,
@@ -308,12 +257,7 @@ internal sealed partial class PostgresRootAdmission
         if (!FoundationRootCreator.IsGeneratedReference(reference)) return [];
         await using var db = create();
         if (db.UsesRootReplyProtocol) await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
-        var rows = await db.Messages.FromSqlInterpolated($"""
-            SELECT m.* FROM "Messages" m JOIN "FoundationRootBirths" b
-                ON b."Actor" = m."Target" AND b."Partition" = m."Partition" AND b."Creation" = 1
-            WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                AND m."EventMatch" IS NULL AND NOT m."Done" AND m."Id" NOT LIKE 'operator/%' ORDER BY m."Seq"
-            """).AsNoTracking().ToListAsync(cancellationToken);
+        var rows = await RootAdmissionStatements.For(db).ReadPendingDirectAsync(db, tenant, reference, cancellationToken);
         return rows.Select(row => DecodeDirect(row, reference, db.UsesRootReplyProtocol, db.UsesRootLiveEventWaits, db.UsesRootScheduleControls,
             db.UsesRootAuthoredEvents, db.UsesRootPublicEventStarts, db.UsesRootKeyedStarts)).ToArray();
     }
@@ -433,9 +377,7 @@ internal sealed partial class PostgresRootAdmission
     {
         await using var db = create();
         await using var pinned = db.UsesRootParkOpening ? await EfStore.BeginPinnedRootOperationAsync(db, cancellationToken) : null;
-        var removed = await db.Database.ExecuteSqlRawAsync("""
-            DELETE FROM "FoundationDirectReceipts" WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-            """, cancellationToken);
+        var removed = await RootAdmissionStatements.For(db).SweepDirectReceiptsAsync(db, cancellationToken);
         if (pinned is not null) await pinned.CommitAsync(cancellationToken);
         return removed;
     }
