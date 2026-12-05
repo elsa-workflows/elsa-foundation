@@ -133,7 +133,7 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
       await expectVisibleRecovery(page, expect);
       await capture(page, `saved-catalog-read-failed-${layout.name}`, { action: "real-save-followed-by-owned-transport-read503" });
     } finally { await page.unroute(catalogRoute, failCatalogRead); }
-    await page.getByRole("button", { name: "Refresh", exact: true }).click(); await confirm(page, "Discard unsaved changes?", "Discard changes");
+    await page.getByRole("button", { name: "Refresh external connections", exact: true }).click(); await confirm(page, "Discard unsaved changes?", "Discard changes");
     await expect(page.getByLabel("Display order", { exact: true })).toBeEnabled();
     await expect(page.getByLabel("Display order", { exact: true })).toHaveValue("8");
     await expect(page.locator(".external-auth-notice")).toHaveCount(0);
@@ -155,7 +155,7 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
       await expectVisibleRecovery(page, expect);
       await capture(page, `uncertain-committed-write-locked-${layout.name}`, { action: "owned-transport-lost-acknowledgement-after-real-commit" });
     } finally { await page.unroute(commandRoute, loseAcknowledgement); }
-    await page.getByRole("button", { name: "Refresh", exact: true }).click(); await confirm(page, "Discard unsaved changes?", "Discard changes");
+    await page.getByRole("button", { name: "Refresh external connections", exact: true }).click(); await confirm(page, "Discard unsaved changes?", "Discard changes");
     await expect(page.getByLabel("Display order", { exact: true })).toBeEnabled();
     await expect(page.getByLabel("Display order", { exact: true })).toHaveValue("9");
 
@@ -177,7 +177,7 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
       expect((await assessed).status()).toBe(409);
       await expect(page.locator(".external-auth-shell:visible").getByRole("alert")).toContainText("changed on the server");
       // Refresh is disabled during the request: this proves the recovery state has settled.
-      await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Refresh external connections", exact: true })).toBeEnabled();
       await expect(page.getByLabel("Display name", { exact: true })).toHaveValue("Preserved stale draft");
       await expect(page.getByLabel("Display name", { exact: true })).toBeDisabled();
       await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
@@ -187,7 +187,7 @@ export async function exerciseConnectionConflict({ page, admin, backend, compone
     } finally { page.off("request", observeCommands); }
     await expectVisibleRecovery(page, expect);
     await capture(page, `stale-assessment-refresh-required-${layout.name}`, { action: "real-catalog-assessment409-before-confirmation" });
-    await page.getByRole("button", { name: "Refresh", exact: true }).click(); await confirm(page, "Discard unsaved changes?", "Discard changes");
+    await page.getByRole("button", { name: "Refresh external connections", exact: true }).click(); await confirm(page, "Discard unsaved changes?", "Discard changes");
     await expect(page.getByLabel("Display name", { exact: true })).toBeEnabled();
     await expect(page.getByLabel("Display name", { exact: true })).toHaveValue("Studio company edited");
     await expect(page.getByLabel("Display order", { exact: true })).toHaveValue("10");

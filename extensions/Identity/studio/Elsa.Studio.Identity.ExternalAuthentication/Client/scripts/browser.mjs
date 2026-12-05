@@ -454,7 +454,7 @@ try {
       }).toBe(baselineEffective);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.getByText("Connection updated. The sign-in chooser uses the current effective configuration.", { exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Refresh external connections", exact: true })).toBeEnabled();
     }
     connectionLifecycle = { edited: true, retiredAndRestored: true, draftDoesNotShadow: true, explicitPromotion: true,
       disabledOverrideShadows: true, archiveRevealsBaseline: true, restoreShadowsAgain: true, removalRevealsBaseline: true,
