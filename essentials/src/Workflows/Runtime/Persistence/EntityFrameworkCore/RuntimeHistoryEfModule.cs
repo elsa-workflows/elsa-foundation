@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Reflection;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration;
@@ -17,12 +19,27 @@ internal static class RuntimeHistoryEfModule
     internal static readonly EfSchemaChain Chain = EfSchemaChain.Of(typeof(RuntimeHistoryEfModule).Assembly, SchemaFamily);
     private static readonly RequiredShape[] Shapes = RequiredShapes();
 
+    private static readonly ConditionalWeakTable<IModel, ConcurrentDictionary<string, bool>> ProjectionModels = new();
+
     // Metadata only: capability checks never inspect history rows or activate execution work.
     internal static bool HasProjectionModel(RuntimeDbContext context)
     {
+        var model = context.Model;
+        var provider = context.Database.ProviderName;
+        if (provider is null || model is not RuntimeModel)
+            return InspectProjectionModel(model, provider);
+
+        // A finalized EF runtime model is shared across contexts. Qualify each provider separately
+        // because SQL Server supplies a provider-specific comparer for string primary keys.
+        var results = ProjectionModels.GetOrCreateValue(model);
+        return results.GetOrAdd(provider, static (name, runtimeModel) => InspectProjectionModel(runtimeModel, name), model);
+    }
+
+    private static bool InspectProjectionModel(IModel model, string? provider)
+    {
         foreach (var shape in Shapes)
         {
-            var entity = context.Model.FindEntityType(shape.Entity);
+            var entity = model.FindEntityType(shape.Entity);
             if (entity is null || entity.FindPrimaryKey() is not { } key ||
                 !key.Properties.Select(property => property.Name).SequenceEqual(shape.Key)) return false;
             foreach (var required in shape.Properties)
@@ -38,7 +55,7 @@ internal static class RuntimeHistoryEfModule
                 var declared = (IReadOnlyProperty)property;
                 if (!HasOwnedConversion(declared.GetValueConverter(), member.Name) ||
                     !HasOwnedConversion(property.GetTypeMapping().Converter, member.Name) ||
-                    !HasDefaultComparer(context, property)) return false;
+                    !HasDefaultComparer(provider, property)) return false;
             }
             if (entity.FindProperty("Revision")?.IsConcurrencyToken != true) return false;
             var indexes = entity.GetIndexes().ToArray();
@@ -60,13 +77,13 @@ internal static class RuntimeHistoryEfModule
     private static bool HasOwnedConversion(ValueConverter? converter, string member) => converter is null ||
         member == "ContentJson" && converter is EfPayloadValueConverter;
 
-    private static bool HasDefaultComparer(RuntimeDbContext context, IProperty property)
+    private static bool HasDefaultComparer(string? provider, IProperty property)
     {
         var comparer = property.GetValueComparer();
         // SQL Server supplies this sealed-behavior first-party comparer for string keys.
         // Qualify its exact library type only at that provider/key boundary; application
         // comparers and subclasses must still refuse the history capability.
-        if (context.Database.ProviderName == "Microsoft.EntityFrameworkCore.SqlServer" &&
+        if (provider == "Microsoft.EntityFrameworkCore.SqlServer" &&
             property.IsPrimaryKey() && property.ClrType == typeof(string) &&
             comparer.GetType() == typeof(CaseInsensitiveValueComparer)) return true;
         return comparer.IsDefault() || comparer.GetType().Assembly == typeof(ValueComparer).Assembly &&
