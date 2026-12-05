@@ -106,6 +106,10 @@ pwsh ./e2e-tests/Test-WorkflowFlow.ps1 -BaseUrl http://localhost:5295
 pwsh ./e2e-tests/file-deployment/Test-FileBasedDeployment.ps1
 ```
 
+To qualify a published graph activity Test Run across a durable Delay, run
+`pwsh ./e2e-tests/reusable-activities/Test-PublishedActivityTestRunRestart.ps1` after building Workbench.
+It restarts its own Workbench on the same disposable store and checks the committed result and original receipt.
+
 **Run the two stock Actor workflow smokes against your Workbench on a non-default port.**
 They read the committed activity evidence through the retained Runtime API.
 
