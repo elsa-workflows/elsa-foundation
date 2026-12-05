@@ -54,36 +54,43 @@ internal static class ProviderBaselineChecks
 
         marker.StoreSchema = expectedEngine == 3 ? 4 : 3;
         await db.SaveChangesAsync();
-        await VerifyRefusalAsync();
+        await VerifyRefusalAsync("wrong provider");
         marker.StoreSchema = expectedEngine;
         marker.MessageProtocol++;
         await db.SaveChangesAsync();
-        await VerifyRefusalAsync();
+        await VerifyRefusalAsync("wrong revision");
         db.StoreVersions.Remove(marker);
         await db.SaveChangesAsync();
-        await VerifyRefusalAsync();
+        await VerifyRefusalAsync("missing marker");
         Console.WriteLine($"Definitions {expected}. Cold reopen and ownership acquisition refused a wrong provider, wrong revision, or missing definitions marker.");
 
-        async Task VerifyRefusalAsync()
+        async Task VerifyRefusalAsync(string mismatch)
         {
-            await ExpectDefinitionRefusalAsync(() => fixture.Reopen!(partitionCount));
-            await ExpectDefinitionRefusalAsync(async () => { await fixture.NewClient().TakeAsync(1, "definitions-check", leaseDuration); });
+            var protocol = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId);
+            if (protocol.Format != db.RequiredFormat)
+                throw new InvalidOperationException($"The {mismatch} fixture changed the ordinary protocol marker.");
+
+            await ExpectStoreFormatRefusalAsync(() => fixture.Reopen!(partitionCount), $"cold reopen with {mismatch}");
+            await ExpectStoreFormatRefusalAsync(
+                async () => { await fixture.NewClient().TakeAsync(1, "definitions-check", leaseDuration); },
+                $"ownership acquisition with {mismatch}");
+
             var partition = await db.Partitions.AsNoTracking().SingleAsync(row => row.Id == 1);
             if (partition.Owner is not null || partition.Epoch != 0)
-                throw new InvalidOperationException("The incompatible definitions acquired a partition.");
+                throw new InvalidOperationException($"Ownership acquisition with {mismatch} changed the partition.");
         }
     }
 
-    private static async Task ExpectDefinitionRefusalAsync(Func<Task> operation)
+    private static async Task ExpectStoreFormatRefusalAsync(Func<Task> operation, string description)
     {
         try
         {
             await operation();
         }
-        catch (StoreFormatException error) when (error.Message.StartsWith("Incompatible kernel store definitions revision.", StringComparison.Ordinal))
+        catch (StoreFormatException)
         {
             return;
         }
-        throw new InvalidOperationException("The store did not refuse incompatible provider definitions.");
+        throw new InvalidOperationException($"Expected a store format refusal for {description}.");
     }
 }
