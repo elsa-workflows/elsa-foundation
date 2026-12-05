@@ -139,7 +139,14 @@ class EtlQualificationTests(unittest.TestCase):
                 if base == head == qualified:
                     self.assertEqual(etl["filter"].split("&"), [
                         f"FullyQualifiedName!=Elsa.Etl.Tests.EtlRuntimeJourneyTests.{method}"
-                        for method in test_tiers.ETL_WORKER_METHODS])
+                        for method in (
+                            "Two_http_worker_processes_recover_each_durable_boundary",
+                            "Two_http_worker_processes_retry_error_route_after_main_ack_without_early_dispatch_or_double_accounting",
+                            "Two_http_worker_processes_honor_source_retry_after_before_capturing_the_page",
+                            "Two_http_worker_processes_replay_a_lost_response_with_stable_body_and_effect",
+                            "Continuous_worker_processes_resume_from_the_durable_cursor_after_a_kill",
+                            "Continuous_worker_processes_killed_repeatedly_keep_a_bounded_window_and_every_record_once",
+                        )])
                     self.assertEqual(sum(bool(run["filter"]) for run in runs),
                                      1 + sum(len(entry["split"]) for entry in entries))
                 else:
