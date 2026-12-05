@@ -41,6 +41,74 @@
                             "Suspended": "Running"
                         },
                         "description": "internal"
+                    },
+                    "httpStatusNames": {
+                        "type": "object",
+                        "required": false,
+                        "default": {
+                            "100": "Continue",
+                            "101": "SwitchingProtocols",
+                            "102": "Processing",
+                            "103": "EarlyHints",
+                            "200": "OK",
+                            "201": "Created",
+                            "202": "Accepted",
+                            "203": "NonAuthoritativeInformation",
+                            "204": "NoContent",
+                            "205": "ResetContent",
+                            "206": "PartialContent",
+                            "207": "MultiStatus",
+                            "208": "AlreadyReported",
+                            "226": "IMUsed",
+                            "300": "MultipleChoices",
+                            "301": "MovedPermanently",
+                            "302": "Found",
+                            "303": "SeeOther",
+                            "304": "NotModified",
+                            "305": "UseProxy",
+                            "306": "Unused",
+                            "307": "TemporaryRedirect",
+                            "308": "PermanentRedirect",
+                            "400": "BadRequest",
+                            "401": "Unauthorized",
+                            "402": "PaymentRequired",
+                            "403": "Forbidden",
+                            "404": "NotFound",
+                            "405": "MethodNotAllowed",
+                            "406": "NotAcceptable",
+                            "407": "ProxyAuthenticationRequired",
+                            "408": "RequestTimeout",
+                            "409": "Conflict",
+                            "410": "Gone",
+                            "411": "LengthRequired",
+                            "412": "PreconditionFailed",
+                            "413": "RequestEntityTooLarge",
+                            "414": "RequestUriTooLong",
+                            "415": "UnsupportedMediaType",
+                            "416": "RequestedRangeNotSatisfiable",
+                            "417": "ExpectationFailed",
+                            "421": "MisdirectedRequest",
+                            "422": "UnprocessableEntity",
+                            "423": "Locked",
+                            "424": "FailedDependency",
+                            "426": "UpgradeRequired",
+                            "428": "PreconditionRequired",
+                            "429": "TooManyRequests",
+                            "431": "RequestHeaderFieldsTooLarge",
+                            "451": "UnavailableForLegalReasons",
+                            "500": "InternalServerError",
+                            "501": "NotImplemented",
+                            "502": "BadGateway",
+                            "503": "ServiceUnavailable",
+                            "504": "GatewayTimeout",
+                            "505": "HttpVersionNotSupported",
+                            "506": "VariantAlsoNegotiates",
+                            "507": "InsufficientStorage",
+                            "508": "LoopDetected",
+                            "510": "NotExtended",
+                            "511": "NetworkAuthenticationRequired"
+                        },
+                        "description": "Names serialized by System.Net.HttpStatusCode. Unrecognized numeric values retain their captured representation."
                     }
                 },
                 "steps": [
@@ -73,8 +141,7 @@
                             "startedAt": "{{ $.this.body.startedAt }}",
                             "completedAt": "{{ $.this.body.completedAt }}",
                             "snapshots": "{{ $.this.body.valueSnapshots }}",
-                            "activityState": {},
-                            "outputs": {}
+                            "activityType": "{{ $.this.body.activityType }}"
                         }
                     },
                     {
@@ -96,6 +163,107 @@
                                 "save": {
                                     "$.activityState.{{ $.item.name }}": "{{ $.this.body.payload }}"
                                 }
+                            }
+                        ]
+                    },
+                    {
+                        "type": "for",
+                        "name": "Read the authored HTTP response body under the Elsa 3 Content name",
+                        "items": "{{ $.snapshots[?('{{ $.activityType }}' == 'Elsa.Activities.Http.Activities.WriteHttpResponse' && @.inputKey == 'Body' && @.subject == 'ActivityInput' && @.accessState == 'resolutionAvailable')] }}",
+                        "steps": [
+                            {
+                                "type": "http",
+                                "name": "Read the captured Body as plain JSON",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload?format=plain",
+                                "method": "GET",
+                                "headers": [
+                                    {
+                                        "name": "Authorization",
+                                        "value": "{{$.authHeader}}"
+                                    }
+                                ],
+                                "save": {
+                                    "responseValueReads": [
+                                        {
+                                            "status": "{{ $.this.status }}",
+                                            "value": "{{ $.this.body.payload }}"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "type": "for",
+                                "name": "Expose a complete response body",
+                                "items": "{{ $.responseValueReads[?(@.status == 200 && @.value != null)] }}",
+                                "steps": [
+                                    {
+                                        "type": "assert",
+                                        "name": "Expose the captured body",
+                                        "assert": [
+                                            {
+                                                "op": "exists",
+                                                "actualValue": "{{ $.item.value }}"
+                                            }
+                                        ],
+                                        "save": {
+                                            "$.activityState.Content": "{{ $.item.value }}"
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "for",
+                        "name": "Use the Elsa 3 HTTP status enum name for a captured response code",
+                        "items": "{{ $.snapshots[?('{{ $.activityType }}' == 'Elsa.Activities.Http.Activities.WriteHttpResponse' && @.inputKey == 'StatusCode' && @.subject == 'ActivityInput' && @.accessState == 'resolutionAvailable')] }}",
+                        "steps": [
+                            {
+                                "type": "http",
+                                "name": "Read the captured StatusCode as plain JSON",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload?format=plain",
+                                "method": "GET",
+                                "headers": [
+                                    {
+                                        "name": "Authorization",
+                                        "value": "{{$.authHeader}}"
+                                    }
+                                ],
+                                "save": {
+                                    "responseValueReads": [
+                                        {
+                                            "status": "{{ $.this.status }}",
+                                            "value": "{{ $.this.body.payload }}"
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "type": "for",
+                                "name": "Read a complete response status",
+                                "items": "{{ $.responseValueReads[?(@.status == 200)] }}",
+                                "steps": [
+                                    {
+                                        "type": "for",
+                                        "name": "Resolve a known HTTP status name",
+                                        "items": "{{ $.httpStatusNames['{{ $.item.value }}'] }}",
+                                        "steps": [
+                                            {
+                                                "type": "assert",
+                                                "name": "Expose the HTTP status name",
+                                                "assert": [
+                                                    {
+                                                        "op": "exists",
+                                                        "actualValue": "{{ $.item }}"
+                                                    }
+                                                ],
+                                                "save": {
+                                                    "$.activityState.StatusCode": "{{ $.item }}"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ]
                             }
                         ]
                     },

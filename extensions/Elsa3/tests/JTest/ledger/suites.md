@@ -40,7 +40,7 @@ One row per suite file under `tests/` (spec 1235, data-model.md). Results: see d
 | `javascript/variable-changes-tests.json` | javascript-variable-changes.json (S-15 addition, W3) | pass (run 59) | pass (run 62, migration host); the alias change differs by engine as designed (W3) | 40 |
 | `javascript/script-handler-functions-tests.json` | javascript-script-handler-functions.json | pass (run 59) | pass (run 62, migration host) | 11, 62 |
 | `javascript/specialized-methods-tests.json` | javascript-specialized-methods-workflow.json | pass (run 59) | pass (run 62, migration host) | 11, 62 |
-| `logging/logging-tests.json` | logging-workflow.json | pass (run 59) | fails (run 62, 4/7): log persistence settings (#1155) and activity state shapes (#6305) | 11, 62 |
+| `logging/logging-tests.json` | logging-workflow.json | pass (run 59) | fails (run 62, 4/7). Focused #6305 replay: 5/7 alone, 4/7 with #6304. The response body and status name are readable, and the set intrinsic has no outputs. Elsa 4 still captures endpoint inputs and response headers excluded in Elsa 3 (#1155). The set intrinsic has no captured Variable input (#6305). | 11, 62 |
 | `performance/baseline-dispatch-tests.json` | performance-baseline-dispatch-sub.json, performance-baseline-dispatch.json | excluded | excluded | - |
 | `performance/big-data-tests.json` | performance-bigdata.json | pass (run 59) | fails (run 62p, 1/2): the 6 MB values exceed the snapshot limits (#5647) | 11, 62 |
 | `performance/commit-after-every-activity-tests.json` | performance-commit-after-every-activity.json | pass (run 59) | fails (run 62p, 1/2): the 1000-pass run exceeds JTest's 100 s (#6277, #6278) | 11, 62 |
