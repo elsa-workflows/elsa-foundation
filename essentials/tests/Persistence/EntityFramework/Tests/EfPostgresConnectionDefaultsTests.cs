@@ -10,12 +10,23 @@ public sealed class EfPostgresConnectionDefaultsTests
     [Fact]
     public void A_string_without_the_settings_gets_every_default()
     {
-        var applied = EfPostgresConnectionDefaults.Apply(Plain);
+        var applied = EfPostgresConnectionDefaults.Apply(Plain, environmentOptions: null);
         Assert.StartsWith(Plain + ";", applied, StringComparison.Ordinal);
         Assert.Contains("Max Auto Prepare=256;", applied, StringComparison.Ordinal);
         Assert.Contains("Auto Prepare Min Usages=2;", applied, StringComparison.Ordinal);
         Assert.Contains("Minimum Pool Size=4;", applied, StringComparison.Ordinal);
         Assert.Contains("Options=-c jit=off;", applied, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Server_options_are_left_to_PGOPTIONS_where_the_process_sets_it()
+    {
+        // Npgsql sends PGOPTIONS only when the string has no Options, so a default there would replace it.
+        var applied = EfPostgresConnectionDefaults.Apply(Plain, "-c search_path=elsa");
+        Assert.DoesNotContain("Options=", applied, StringComparison.Ordinal);
+        Assert.Contains("Max Auto Prepare=256;", applied, StringComparison.Ordinal);
+        Assert.Contains("Options=-c jit=off;", EfPostgresConnectionDefaults.Apply(Plain, ""), StringComparison.Ordinal);
+        Assert.Contains("Options=-c jit=off;", EfPostgresConnectionDefaults.Apply(Plain, "  "), StringComparison.Ordinal);
     }
 
     [Theory]

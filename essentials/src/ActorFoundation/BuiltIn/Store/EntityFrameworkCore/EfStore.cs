@@ -1356,7 +1356,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             .Select(column => $"page.\"{column}\"")
             .Append("""COALESCE(page."SplitEventPayload", FALSE) AS "SplitEventPayload" """));
 
-    // #6485: on PostgreSQL profiles with the due-backlog index, the poll's cost is bounded by its page, timers included: sorting every due row by Seq filtered
+    // #6485: on PostgreSQL profiles with the due-backlog index, the rows the poll reads grow with its page, the due rows it
+    // skips (seen this epoch or filtered out) and its targets' earlier pending rows, not with the due backlog: sorting every due row by Seq filtered
     // and sorted the whole backlog on each poll, and behind 200,000 due timers each poll took seconds. The poll first picks
     // the targets to read. Rows sent without a delay (Due 0) pick theirs first in, first out by Seq across the owned set
     // (PARTITIONS.md, fairness); delayed rows that have come due pick theirs per owned partition in due order on

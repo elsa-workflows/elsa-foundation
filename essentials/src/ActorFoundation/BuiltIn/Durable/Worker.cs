@@ -4319,10 +4319,16 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 if (_items.TryGetValue(message.InboxKey, out var held))
                 {
                     held.Seq = seq;
-                    if (!hold)
+                    // Due after the batch's hand-over bound, the store wrote the row unseen as well (CommitBatch.HandsOver).
+                    var unseen = hold && durable && (message.Due ?? 0) > handOverDue;
+                    if (!hold || unseen)
                     {
                         // Keep the existing job/result, but do not mark or deliver it until poll reaches its row.
-                        if (message.Due is null || message.Due <= Now + (long)_options.Horizon.TotalMilliseconds) _behind[message.InboxKey] = message.Target.Partition;
+                        if (message.Due is null || message.Due <= Now + (long)_options.Horizon.TotalMilliseconds)
+                        {
+                            _behind[message.InboxKey] = message.Target.Partition;
+                            if (unseen) (_caughtUp, _woken) = (false, true);
+                        }
                         (held.Durable, held.Marked, held.AwaitPoll, held.Taken) = (true, false, true, false);
                         if (_slots.TryGetValue(Canonical(message.Target.Id), out var waiting))
                         {
