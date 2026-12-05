@@ -1,6 +1,6 @@
 """One #5800 SQLite upgrade and snapshot rollback on disposable Essentials data."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -30,34 +30,57 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def wait_for_no_owners(data, expected, definitions=None):
+@contextmanager
+def open_stopped_actor_database(data):
     # No SQLite connection (including sidecar creation) ever touches the stopped store.
     # Read a private copy of just the Actor database and WAL with normal WAL semantics.
     # Do not use immutable=1: it can miss committed data that has not checkpointed.
-    started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="actor-metadata-", dir=data.parent) as scratch:
         database = Path(scratch) / KERNEL_DB
-        require((data / KERNEL_DB).is_file(), "The Actor fixture database is missing")
         shutil.copyfile(data / KERNEL_DB, database)
         wal = f"{KERNEL_DB}-wal"
         if (data / wal).is_file():
             shutil.copyfile(data / wal, Path(scratch) / wal)
         with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as connection:
-            markers = {row[0]: row[1:] for row in connection.execute(
-                'SELECT "Id", "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" IN (1, 2)'
-            )}
-            require(markers.keys() == {1, 2}, "Expected both shipped Actor marker rows")
-            require(markers[1] == expected, f"Expected Actor format {expected}, observed {markers[1]}")
-            require(definitions is None or markers[2] == definitions, "Actor store definitions marker changed")
-            while time.monotonic() - started < 120:
-                live, = connection.execute('''
-                    SELECT COUNT(*) FROM "Nodes"
-                    WHERE "LeaseUntil" >= CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
-                ''').fetchone()
-                if live == 0:
-                    return {"format": markers[1], "definitions": markers[2], "liveOwnerLeases": live,
-                            "leaseWaitSeconds": round(time.monotonic() - started, 3)}
-                time.sleep(0.25)
+            yield connection
+
+
+def read_actor_store_markers(connection):
+    markers = {"format": None, "definitions": None}
+    names = {1: "format", 2: "definitions"}
+    for marker_id, *values in connection.execute('''
+        SELECT "Id", "StoreSchema", "MessageProtocol", "JournalCodec"
+        FROM "KernelStoreVersions" WHERE "Id" IN (1, 2)
+    '''):
+        if marker_id not in names or any(type(value) is not int or not -(2**31) <= value < 2**31 for value in values):
+            raise ValueError("Invalid Actor store marker")
+        markers[names[marker_id]] = tuple(values)
+    return markers
+
+
+def read_stopped_store_markers(data):
+    """Return the two Actor marker tuples (None for an absent row) from a stopped fixture."""
+    with open_stopped_actor_database(data) as connection:
+        return read_actor_store_markers(connection)
+
+
+def wait_for_no_owners(data, expected, definitions=None):
+    started = time.monotonic()
+    require((data / KERNEL_DB).is_file(), "The Actor fixture database is missing")
+    with open_stopped_actor_database(data) as connection:
+        markers = read_actor_store_markers(connection)
+        actual_format, actual_definitions = markers["format"], markers["definitions"]
+        require(actual_format is not None and actual_definitions is not None, "Expected both shipped Actor marker rows")
+        require(actual_format == expected, f"Expected Actor format {expected}, observed {actual_format}")
+        require(definitions is None or actual_definitions == definitions, "Actor store definitions marker changed")
+        while time.monotonic() - started < 120:
+            live, = connection.execute('''
+                SELECT COUNT(*) FROM "Nodes"
+                WHERE "LeaseUntil" >= CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
+            ''').fetchone()
+            if live == 0:
+                return {**markers, "liveOwnerLeases": live, "leaseWaitSeconds": round(time.monotonic() - started, 3)}
+            time.sleep(0.25)
     raise RuntimeError("Stopped Actor owner leases did not expire within 120s")
 
 
@@ -214,9 +237,12 @@ def prove_store_upgrade(start_server, receipt, *, work):
     copy_snapshot(original, rolled_back, manifest)
     receipt["bothCopiesEqualOriginalBeforeUse"] = True
 
-    receipt["upgrade"] = {}
-    with start_server("server", upgraded, upgrade=True) as container:
+    startup_diagnostics = {}
+    receipt["upgrade"] = {"startupDiagnostics": startup_diagnostics}
+    with start_server("server", upgraded, upgrade=True, startup_diagnostics=startup_diagnostics) as container:
         receipt["upgrade"]["oneTimeStartup"] = require_same_wait(before, inspect_run(container, fixture))
+    if not startup_diagnostics:
+        del receipt["upgrade"]["startupDiagnostics"]
     receipt["upgrade"]["storeAfterOneTimeStartup"] = wait_for_no_owners(upgraded, CURRENT, definitions)
 
     with start_server("server", upgraded) as container:

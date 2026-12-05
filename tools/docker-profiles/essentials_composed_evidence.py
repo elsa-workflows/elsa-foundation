@@ -7,7 +7,9 @@ from importlib import import_module
 import json
 import os
 from pathlib import Path
+import re
 import secrets
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -29,6 +31,38 @@ PREDECESSOR_PIN = (
 BROWSER_PROOF = native.BROWSER_PROOF.with_name("essentials-composed-tasks.mjs")
 UPGRADE_SETTING = f"{SHELL_FEATURES}WorkflowsRuntimeKernelHosting__UpgradeActorStoreFormat"
 SERVER_ALIAS = "essentials-server"
+ACTIVATION_FAILURE = re.compile(
+    r"Eager activation of shell 'default' "
+    r"(?:(?P<retry>failed because the returned shell was not current|failed|was refused) \(attempt "
+    r"|(?P<fatal>failed with a fatal exception|could not be classified because of a fatal exception|"
+    r"could not be recorded because of a fatal exception) on attempt )(?P<attempt>\d{1,3})(?:\)|;)"
+)
+LOG_BOUNDARY = re.compile(r"^\s*(?:trce|dbug|info|warn|fail|crit):")
+EXCEPTION_NAMES = re.compile(
+    r"(?:^|--->\s)(?:[A-Za-z][\w]*\.)*"
+    r"(StoreFormatException|SqliteException|SqliteHostLockException|DbUpdateException|InvalidOperationException|"
+    r"NotSupportedException|IOException|UnauthorizedAccessException|TimeoutException):"
+)
+ACTIVATION_LOG_BYTES = 256 * 1024
+ACTIVATION_REASONS = (
+    ("Cannot advance the kernel store from", "store-format-mismatch"),
+    ("Unsupported kernel store versions", "store-format-mismatch"),
+    ("cannot read the proposed kernel store format", "incompatible-live-owner"),
+    ("kernel store version marker changed during migration", "store-marker-changed"),
+    ("kernel store version marker is missing", "store-marker-missing"),
+    ("kernel store version marker table is missing", "store-marker-missing"),
+    ("installed SQLite store definitions differ", "sqlite-definitions-mismatch"),
+    ("Incompatible kernel store definitions revision", "sqlite-definitions-revision-mismatch"),
+    ("SQLite root issuer and partition count differ", "sqlite-issuer-or-partition-mismatch"),
+    ("Cannot acquire the SQLite host lock", "sqlite-host-lock-unavailable"),
+    ("SQLite Error 5:", "sqlite-busy"),
+    ("SQLite Error 6:", "sqlite-locked"),
+    ("SQLite Error 8:", "sqlite-read-only"),
+    ("SQLite Error 10:", "sqlite-io-error"),
+    ("SQLite Error 14:", "sqlite-open-failed"),
+    ("no such table:", "sqlite-table-missing"),
+    ("no such column:", "sqlite-column-missing"),
+)
 
 
 def server_settings(password):
@@ -81,18 +115,85 @@ def make_data_writable(data):
             path.chmod(0o666)
 
 
-def stop_and_remove(container):
+def first_activation_failure(logs):
+    # Match the pinned host's console template. Only fixed labels and the attempt number
+    # leave this function, even when exception text or an inner exception contains private data.
+    lines = logs.splitlines()
+    for index, line in enumerate(lines):
+        match = ACTIVATION_FAILURE.search(line)
+        if match is None:
+            continue
+        event = match["retry"]
+        result = {"attempt": int(match["attempt"])}
+        if event == "failed because the returned shell was not current":
+            return {**result, "category": "activation-failed", "reason": "shell-not-current"}
+        category = "activation-refused" if event == "was refused" else "activation-failed"
+        result["category"] = "activation-fatal" if match["fatal"] else category
+        block = [line]
+        for continuation in lines[index + 1:index + 49]:
+            if LOG_BOUNDARY.match(continuation) or ACTIVATION_FAILURE.search(continuation):
+                break
+            block.append(continuation)
+        result["exceptionTypes"] = list(dict.fromkeys(
+            name for record in block for name in EXCEPTION_NAMES.findall(record.strip())
+        ))
+        result["reason"] = next((reason for record in block for message, reason in ACTIVATION_REASONS
+                                 if message in record), "unclassified")
+        return result
+    return {"category": "not-observed", "reason": "activation-log-entry-missing"}
+
+
+def capture_activation_failure(container):
+    # Read a bounded prefix rather than a tail so a later retry cannot displace attempt one.
+    # Keep raw bytes inside this process. Only first_activation_failure's allowlisted fields are retained.
+    try:
+        result = subprocess.run(["bash", "-o", "pipefail", "-c", 'docker logs "$1" 2>&1 | head -c "$2"',
+                                 "activation-log", container, str(ACTIVATION_LOG_BYTES + 1)],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return {"category": "unavailable", "reason": "container-logs-unavailable"}
+    truncated = len(result.stdout) > ACTIVATION_LOG_BYTES
+    if result.returncode and not truncated:
+        return {"category": "unavailable", "reason": "container-logs-unavailable"}
+    observation = first_activation_failure(result.stdout[:ACTIVATION_LOG_BYTES].decode(errors="replace"))
+    if truncated:
+        observation["logPrefixTruncated"] = True
+    return observation
+
+
+def capture_stopped_markers(data):
+    from essentials_store_evidence import read_stopped_store_markers
+
+    try:
+        markers = read_stopped_store_markers(data)
+    except FileNotFoundError:
+        return {"status": "database-missing"}
+    except ValueError:
+        return {"status": "invalid-marker"}
+    except (OSError, sqlite3.Error):
+        return {"status": "database-unreadable"}
+    return {"status": "read", **markers}
+
+
+def stop_and_remove(container, on_stopped=None):
     try:
         if docker("inspect", "--format", "{{.State.Running}}", container) == "true":
             docker("stop", "--time", "30", container)
         code = docker("inspect", "--format", "{{.State.ExitCode}}", container)
+        if on_stopped is not None:
+            try:
+                stopped = docker("inspect", "--format", "{{.State.Running}}", container) == "false"
+            except (OSError, subprocess.SubprocessError):
+                stopped = False
+            if stopped:
+                on_stopped()
         native.require(code == "0", f"Fixture Server did not stop cleanly (exit {code})")
     finally:
         native.cleanup("rm", "-f", "-v", container)
 
 
 @contextmanager
-def start_store_server(reference, network, directory, data, password, *, upgrade=False):
+def start_store_server(reference, network, directory, data, password, *, upgrade=False, startup_diagnostics=None):
     data.mkdir(exist_ok=True)
     make_data_writable(data)
     settings = {
@@ -111,17 +212,33 @@ def start_store_server(reference, network, directory, data, password, *, upgrade
                            "--mount", f"type=bind,source={data},target=/app/data", reference)
     finally:
         path.unlink()
+    on_stopped = None
     try:
-        started = time.monotonic()
-        docker("start", container)
-        wait_ready(container, started, 150)
+        try:
+            started = time.monotonic()
+            docker("start", container)
+            wait_ready(container, started, 150)
+        except (RuntimeError, OSError, subprocess.SubprocessError):
+            if startup_diagnostics is not None:
+                startup_diagnostics["activation"] = capture_activation_failure(container)
+                startup_diagnostics["stoppedStore"] = {"status": "stop-not-confirmed"}
+
+                def on_stopped():
+                    startup_diagnostics["stoppedStore"] = capture_stopped_markers(data)
+
+            raise
         docker("exec", container, "mkdir", "-p", "-m", "700", COOKIE_DIRECTORY)
         login = read_json(container, LOGIN_PATH, {"username": "admin", "password": password}, authenticated=False)
         native.require(login["status"] == "authenticated", "The disposable Server login failed")
         prepare_cookie_header(container)
         yield container
     finally:
-        stop_and_remove(container)
+        try:
+            stop_and_remove(container, on_stopped)
+        except (RuntimeError, OSError, subprocess.SubprocessError):
+            if on_stopped is None:
+                raise
+            startup_diagnostics["cleanup"] = "failed"
 
 
 def qualify_sqlite(receipt):
@@ -139,8 +256,9 @@ def qualify_sqlite(receipt):
         native.require(docker("network", "inspect", "--format", "{{.Internal}}", network) == "true",
                        "The SQLite qualification network must be internal")
 
-        def start_server(role, data, *, upgrade=False):
-            return start_store_server(images[role]["reference"], network, directory, data, password, upgrade=upgrade)
+        def start_server(role, data, *, upgrade=False, startup_diagnostics=None):
+            return start_store_server(images[role]["reference"], network, directory, data, password,
+                                      upgrade=upgrade, startup_diagnostics=startup_diagnostics)
 
         prove_store_upgrade(start_server, receipt["sqlite"], work=directory)
 
