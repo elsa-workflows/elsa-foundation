@@ -5,7 +5,7 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     internal const string RootChildCascadeWire = "!kernel-child-cascade/1";
-    private static readonly string RootChildCascadeRow =
+    internal static readonly string RootChildCascadeRow =
         FormattableString.Invariant($"""(m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Start" = '{RootChildCascadeWire}')""");
     private static readonly string RootChildCascadePollFilter = $"""
         AND ({RootChildCascadeRow} OR NOT EXISTS (
