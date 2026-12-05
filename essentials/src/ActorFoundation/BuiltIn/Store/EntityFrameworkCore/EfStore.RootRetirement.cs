@@ -20,7 +20,7 @@ public sealed partial class EfStore
         var transaction = await db.Database.BeginTransactionAsync(token);
         try
         {
-            await PostgresRootAdmission.PinRootNamespaceAsync(db, token, genericPlans: genericPlans);
+            await RootAdmissionStatements.For(db).PinNamespaceAsync(db, token, genericPlans: genericPlans);
             return transaction;
         }
         catch

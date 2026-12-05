@@ -93,7 +93,7 @@ public sealed partial class EfStore
         // once they are prepared. The transaction is the Runtime store's, so the setting it had is put back after them.
         batch.BatchCommands.Add(new(
             "SELECT pg_catalog.set_config('elsa_kernel.plan_cache_mode', pg_catalog.current_setting('plan_cache_mode'), true)"));
-        batch.BatchCommands.Add(new("SELECT " + PostgresRootAdmission.GenericPlans));
+        batch.BatchCommands.Add(new("SELECT " + PostgresRootAdmissionStatements.GenericPlans));
         var admit = new NpgsqlBatchCommand(commands[0]);
         admit.Parameters.AddRange((NpgsqlParameter[])[
             Column(NpgsqlDbType.Text, item => item.Stage.Tenant),

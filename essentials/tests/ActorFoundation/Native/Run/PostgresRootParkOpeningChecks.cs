@@ -111,7 +111,7 @@ internal static class PostgresRootParkOpeningChecks
         await using (var db = OpenMixed())
         {
             await using var transaction = await db.Database.BeginTransactionAsync(stop);
-            await PostgresRootAdmission.PinRootNamespaceAsync(db, stop);
+            await PostgresRootAdmissionStatements.PinRootNamespaceAsync(db, stop);
             string[] tables = ["FoundationRootIssuer", "FoundationRootBirths", "Instances", "Messages", "Partitions", "Nodes",
                 "Journal", "Subscriptions", "FoundationDirectReceipts", "FoundationActorList", "FoundationRootReceipts", "Events"];
             if (db.UsesRootOperatorProtocol) tables = [.. tables, "FoundationOperatorReceipts"];

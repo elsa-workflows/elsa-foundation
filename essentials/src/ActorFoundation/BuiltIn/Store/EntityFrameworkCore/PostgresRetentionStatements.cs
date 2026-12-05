@@ -24,7 +24,7 @@ internal sealed class PostgresRetentionStatements : RetentionStatements
     internal override async Task<ActorRetentionPolicy> ReadPolicyAsync(KernelDb db, string tenant, string type, CancellationToken token)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        var marker = await PostgresRootAdmission.PinRetentionPolicySourceAsync(db, token);
+        var marker = await PostgresRootAdmissionStatements.PinRetentionPolicySourceAsync(db, token);
         var row = await ReadPolicyRowAsync(db, marker, tenant, token);
         return DecodePolicy(tenant, type, row);
     }
@@ -34,7 +34,7 @@ internal sealed class PostgresRetentionStatements : RetentionStatements
         CancellationToken token)
     {
         await using var postgresTransaction = await db.Database.BeginTransactionAsync(token);
-        var marker = await PostgresRootAdmission.PinRetentionPolicySourceAsync(db, token);
+        var marker = await PostgresRootAdmissionStatements.PinRetentionPolicySourceAsync(db, token);
         // Serialize policy CAS even while the tenant has no row. An unchanged policy never locks the actor projection.
         await db.Database.ExecuteSqlRawAsync("""LOCK TABLE "FoundationRetentionPolicies" IN SHARE ROW EXCLUSIVE MODE""", token);
         var stored = await ReadPolicyRowAsync(db, marker, tenant, token);
