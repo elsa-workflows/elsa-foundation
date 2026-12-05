@@ -51,7 +51,7 @@ public sealed partial class EfStore
             throw new StoreFormatException("The workflow terminal output history is incomplete in the installed root schema.");
     }
 
-    private sealed record RootTerminalOutputCheckpoint(WorkerRoot Root, long Revision, TerminalOutput Output)
+    internal sealed record RootTerminalOutputCheckpoint(WorkerRoot Root, long Revision, TerminalOutput Output)
         : QualifiedRootCheckpoint(0)
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
