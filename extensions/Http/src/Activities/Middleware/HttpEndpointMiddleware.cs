@@ -379,6 +379,16 @@ public sealed class HttpEndpointMiddleware(
                 responseSink?.MarkResponseWritten();
                 return;
             }
+
+            // A committed terminal fault cannot produce a later response. Keep 202 for suspended,
+            // deferred, missing and mixed outcomes that can still have outstanding work.
+            if (result.Resumes.All(resume => resume.Status != BookmarkResumeDispatchStatus.Deferred)
+                && context.RequestServices.GetService<IWorkflowExecutionStateStore>() is { } workflows
+                && await AllFaultedAsync(workflows, dispatchedIds, context.RequestAborted))
+            {
+                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+                return;
+            }
         }
 
         var response = sync
@@ -400,6 +410,14 @@ public sealed class HttpEndpointMiddleware(
         await context.Response.WriteAsync(
             JsonSerializer.Serialize(new { started = startedIds, resumed = resumedIds, response }, Elsa.Serialization.Core.JsonBaseline.Options),
             context.RequestAborted);
+    }
+
+    private static async Task<bool> AllFaultedAsync(IWorkflowExecutionStateStore store, string[] ids, CancellationToken cancellationToken)
+    {
+        foreach (var id in ids.Distinct(StringComparer.Ordinal))
+            if ((await store.FindAsync(id, cancellationToken))?.Status != WorkflowExecutionStatus.Faulted)
+                return false;
+        return ids.Length > 0;
     }
 
     /// <summary>

@@ -15,6 +15,8 @@ using Elsa.Http.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Services.ActivityExecutions;
+using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Services.Bookmarks;
 using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.AspNetCore.Http;
@@ -1056,6 +1058,35 @@ public sealed partial class HttpEndpointMiddlewareTests
         Assert.Equal(
             "The workflow may have suspended, reached no response activity, or continued on another worker. Inspect the run.",
             response.GetProperty("message").GetString());
+    }
+
+    [Theory]
+    [InlineData(WorkflowExecutionStatus.Faulted, StatusCodes.Status500InternalServerError)]
+    [InlineData(WorkflowExecutionStatus.Running, StatusCodes.Status202Accepted)]
+    [InlineData(WorkflowExecutionStatus.Completed, StatusCodes.Status202Accepted)]
+    [InlineData(null, StatusCodes.Status202Accepted)]
+    public async Task Sync_without_authored_response_reports_a_committed_workflow_fault(
+        WorkflowExecutionStatus? status, int expectedHttpStatus)
+    {
+        var workflows = new InMemoryWorkflowExecutionStateStore();
+        if (status.HasValue)
+        {
+            var now = DateTimeOffset.UtcNow;
+            await workflows.SaveAsync(new WorkflowExecutionState("wf-1", new("artifact", "definition", "version", "1", "hash"),
+                status.Value, null, now, now, now, null, null, null, null, new Dictionary<string, string>()));
+        }
+        using var services = new ServiceCollection()
+            .AddSingleton<IWorkflowExecutionStateStore>(workflows)
+            .AddSingleton(new HttpResponseInstructionDelivery(new InMemoryActivityExecutionStateStore(), []))
+            .BuildServiceProvider();
+        var router = new RecordingStimulusRouter(StimulusStartOutcome.Started("binding", "artifact", "wf-1"));
+        var route = await StoreWith(Binding("artifact", "orders", "POST", responseMode: ResponseMode.Sync));
+        var middleware = Middleware(router, route, "orders");
+        var context = NewContext("/workflows/http/orders", "POST", body: "{}", services: services);
+
+        await middleware.InvokeAsync(context, _ => Task.CompletedTask);
+
+        Assert.Equal(expectedHttpStatus, context.Response.StatusCode);
     }
 
     [Fact]
