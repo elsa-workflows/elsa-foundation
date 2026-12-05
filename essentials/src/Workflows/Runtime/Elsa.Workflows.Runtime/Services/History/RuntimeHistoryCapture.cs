@@ -67,7 +67,7 @@ internal sealed class RuntimeHistoryCapture(IWorkflowExecutionStateStore executi
             if (policy.Required) throw new RuntimeSchedulerWorkUnavailableException("runtime.history.capture-unavailable", "The current runtime cannot capture the retained history profile.");
             return commit with { HistorySourceFacts = null };
         }
-        var batch = Build(commit, policy);
+        var batch = BuildCandidates(commit, policy) with { SourceFingerprint = SourceFingerprint(commit) };
         return commit with { HistoryBatches = [batch] };
     }
 
@@ -90,7 +90,7 @@ internal sealed class RuntimeHistoryCapture(IWorkflowExecutionStateStore executi
             throw new InvalidOperationException("History must retain the actual admitted execution's capture policy.");
         if (!CanCapture(policy))
             throw new RuntimeSchedulerWorkUnavailableException("runtime.history.capture-unavailable", "The retained history capture chain is unavailable.");
-        var expected = Build(commit, policy);
+        var expected = BuildCandidates(commit, policy);
         if (expected.LogicalCheckpointId != batches[0].LogicalCheckpointId || !expected.OccurredAt.EqualsExact(batches[0].OccurredAt) ||
             expected.StartsAtRunStart != batches[0].StartsAtRunStart || !expected.Candidates.Select(RuntimeHistoryIdentity.Compute)
                 .SequenceEqual(batches[0].Candidates.Select(RuntimeHistoryIdentity.Compute), StringComparer.Ordinal))
@@ -161,7 +161,7 @@ internal sealed class RuntimeHistoryCapture(IWorkflowExecutionStateStore executi
         return true;
     }
 
-    private static RuntimeHistoryBatch Build(RuntimeCheckpointCommit commit, RuntimeHistoryCapturePolicy policy)
+    private static RuntimeHistoryBatch BuildCandidates(RuntimeCheckpointCommit commit, RuntimeHistoryCapturePolicy policy)
     {
         var result = new List<RuntimeHistoryCandidate>();
         var checkpoint = commit.Checkpoint;
@@ -331,7 +331,7 @@ internal sealed class RuntimeHistoryCapture(IWorkflowExecutionStateStore executi
             Add(checkpoint.Name, RuntimeHistoryEventCategory.OperationalLifecycle, commit.CommitId, owner: selectedActivity);
 
         return new RuntimeHistoryBatch(policy, checkpoint.CheckpointId, checkpoint.OccurredAt,
-            checkpoint.Name == RuntimeCheckpointNames.WorkflowStarted || checkpoint.HistoryStartsAtAdmission == true, result) { SourceFingerprint = SourceFingerprint(commit) };
+            checkpoint.Name == RuntimeCheckpointNames.WorkflowStarted || checkpoint.HistoryStartsAtAdmission == true, result);
 
         static bool IsBeforeOutput(RuntimeHistorySourceFact fact) => fact.Kind is
             RuntimeHistorySourceFactKind.ActivityContinuationStarted or RuntimeHistorySourceFactKind.ActivityContinuationReturned;
