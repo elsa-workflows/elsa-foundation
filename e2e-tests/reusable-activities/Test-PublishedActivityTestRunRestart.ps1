@@ -14,6 +14,12 @@ param(
 . "$PSScriptRoot/_ReusableCommon.ps1"
 . "$PSScriptRoot/../_ServerLifecycle.ps1"
 
+# Apply finite request timeouts to the shared authoring and login helpers as well.
+$PSDefaultParameterValues = @{ 'Invoke-RestMethod:TimeoutSec' = 15 }
+if ((Get-Command Invoke-RestMethod).Parameters.ContainsKey('OperationTimeoutSeconds')) {
+    $PSDefaultParameterValues['Invoke-RestMethod:OperationTimeoutSeconds'] = 15
+}
+
 function Wait-ActivityTestRunReceipt {
     param($Context, [string] $Path, [string] $ExpectedResultStatus)
 
@@ -117,10 +123,15 @@ try {
 
     $rootInspection = Invoke-RestMethod "$activitiesPath/$root" -WebSession $context.Session -TimeoutSec 10
     $children = Invoke-RestMethod $childrenPath -WebSession $context.Session -TimeoutSec 10
+    $completedDelay = $children.items[0].execution
     if ($rootInspection.activityExecutionId -cne $root -or $rootInspection.status -ne 'Completed' -or
-        $children.totalCount -ne 1 -or $children.items[0].execution.activityExecutionId -cne $delayId -or
-        $children.items[0].execution.status -ne 'Completed') {
+        $children.totalCount -ne 1 -or $completedDelay.activityExecutionId -cne $delayId -or
+        $completedDelay.status -ne 'Completed' -or $completedDelay.startedAt -ne $delay.startedAt) {
         throw 'Expected the original completed root and a single completed occurrence of the original Delay.'
+    }
+    if (-not $completedDelay.completedAt -or
+        ([DateTimeOffset]$completedDelay.completedAt - [DateTimeOffset]$delay.startedAt) -lt $duration) {
+        throw "The recorded Delay completed before its $duration duration elapsed."
     }
     $history = Invoke-RestMethod "$instancesPath/$actor/history?limit=100" -WebSession $context.Session -TimeoutSec 10
     foreach ($activityExecutionId in @($root, $delayId)) {
