@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run one test shard: its runs in parallel, one retry of the failed tests, then the verdict (spec 263).
 
-The shard job builds the solution first; this script only runs `dotnet test --no-build`. A shard is one matrix entry
+The shard job builds its projects first; this script only runs `dotnet test --no-build`. A shard is one matrix entry
 written by test_tiers.py: `whole` projects and `split` class-group runs. Each run is its own `dotnet test` process with
 its own results directory, try1/<index>/, so every outcome traces back to the run that produced it. Up to
 --parallel runs at a time, which is how `dotnet test` on a solution parallelises projects as well.
