@@ -1096,7 +1096,7 @@ export function ActivityGraphImplementationEditor({
   <div ref={editorRef} className="ad-graph-editor" data-provider-diagnostic-focus-root>
     <GraphAuthoringWorkbench
       resourceKind="activity-definition-graph"
-      className="ad-graph-workspace"
+      className={`ad-graph-workspace${designerViewIsActive ? "" : " ad-graph-interface-workspace"}`}
       layout={sidePanelLayout}
       palette={{
         ariaLabel: elements.length ? "Elements panel" : "Activities panel",
