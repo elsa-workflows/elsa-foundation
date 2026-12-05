@@ -555,14 +555,14 @@ internal sealed partial class PostgresRootAdmission
         if (pinInlinePreparation)
         {
             commands.Add(new("""SELECT issuer."Key", issuer."Partitions", marker.oid, prepared.oid::bigint """ +
-                RootIssuerSource + """
+                PostgresRootAdmissionStatements.RootIssuerSource + """
 
                 JOIN pg_catalog.pg_class prepared ON prepared.oid = pg_catalog.to_regclass('"FoundationPreparedRootStarts"')
                     AND prepared.relkind = 'r' AND prepared.relnamespace = marker.relnamespace
                 WHERE issuer."Singleton" FOR SHARE OF issuer
                 """));
         }
-        else if (loadIssuer) commands.Add(new("""SELECT issuer."Key", issuer."Partitions", marker.oid """ + RootIssuerSource));
+        else if (loadIssuer) commands.Add(new("""SELECT issuer."Key", issuer."Partitions", marker.oid """ + PostgresRootAdmissionStatements.RootIssuerSource));
         if (markRead is not null)
         {
             commands.Add(markRead.Bindings);
