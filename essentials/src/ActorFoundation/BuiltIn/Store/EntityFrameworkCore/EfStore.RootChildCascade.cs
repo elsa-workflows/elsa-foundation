@@ -16,7 +16,7 @@ public sealed partial class EfStore
             WHERE child."Id" = m."Target" AND child."Partition" = m."Partition" AND child."Suspended"
             AND {RootChildTerminatePredicate("m", "child")}) OR
         """;
-    private sealed record RootChildCascade(WorkerRoot Parent, long Revision, int Cursor, CreationAddress[] Children);
+    internal sealed record RootChildCascade(WorkerRoot Parent, long Revision, int Cursor, CreationAddress[] Children);
 
     private static RootChildEffects WithPendingChildCascade(WorkerRoot root, InstanceRow next, RootImage current,
         CascadeCommit cascade, RootChildEffects? effects)

@@ -48,7 +48,7 @@ public sealed partial class EfStore
         return WithRootChildEffects(prepared, effects, row.Parent);
     }
 
-    private static async Task<bool> BindPostgresCreatorParkAsync(KernelDb db, FirstRootCheckpoint park, CancellationToken token)
+    internal static async Task<bool> BindPostgresCreatorParkAsync(KernelDb db, FirstRootCheckpoint park, CancellationToken token)
     {
         var creator = park.Creator;
         if (creator.Start is not { } start) return false;
