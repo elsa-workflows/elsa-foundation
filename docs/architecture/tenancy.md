@@ -8,7 +8,7 @@
 
 Several tenants share one Cluster database, its 1,024 virtual partitions and its owners. This page defines how the
 kernel learns a tenant, how every name a caller can choose is kept apart per tenant, and what each ingress, match, read
-and administrative operation checks. It follows the product's [tenancy proposal, ADR 0097](../adr/0097-elsa-4-multi-tenancy-contract-level-scope.md):
+and administrative operation checks. It follows the product's [tenancy decision, ADR 0097](../adr/0097-elsa-4-multi-tenancy-contract-level-scope.md):
 the bound persistence scope is authoritative, it travels explicitly across every asynchronous boundary, tenant-owned
 data has one regular tenant, and a missing scope fails closed. Section (a) preserves the kernel's approved distinction
 between tenant-qualified caller-chosen identities and opaque kernel-generated identities (decision 4, below).
