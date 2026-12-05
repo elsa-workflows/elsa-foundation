@@ -437,7 +437,7 @@ internal sealed partial class PostgresRootAdmission
     // without the Park sources pins another way and does not take the request.
     internal const string GenericPlans = "pg_catalog.set_config('plan_cache_mode', 'force_generic_plan', true)";
 
-    private static async Task<PinnedRootSource?> PinRootNamespaceAsync(KernelDb db, bool loadIssuer, CancellationToken token,
+    internal static async Task<PinnedRootSource?> PinRootNamespaceAsync(KernelDb db, bool loadIssuer, CancellationToken token,
         bool writesJournal = false, bool genericPlans = false, bool prove = false)
     {
         EfStore.RefuseSqliteShippedRuntime(db);

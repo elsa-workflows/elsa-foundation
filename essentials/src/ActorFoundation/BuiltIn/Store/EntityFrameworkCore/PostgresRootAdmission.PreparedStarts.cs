@@ -66,36 +66,36 @@ internal sealed partial class PostgresRootAdmission
         if (!protectedStart)
         {
             await RootPreparedStarts.ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, deadline: null));
-            var winner = eventTarget is null ? await ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: true, token) : null;
-            var open = await IsBeforeDeadlineAsync(db, stage.Deadline, token);
+            var winner = eventTarget is null ? await RootAdmissionStatements.For(db).ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: true, token) : null;
+            var open = await RootAdmissionStatements.For(db).IsBeforeDeadlineAsync(db, stage.Deadline, token);
             await transaction.CommitAsync(token);
             if (!open) return null;
             if (winner is not null) return new(winner, true);
             throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
         }
 
-        if (!await IsBeforeDeadlineAsync(db, stage.Deadline, token)) return null;
+        if (!await RootAdmissionStatements.For(db).IsBeforeDeadlineAsync(db, stage.Deadline, token)) return null;
         if (!await RootPreparedStarts.ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, stage.Deadline)))
         {
-            var winner = eventTarget is null ? await ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: true, token) : null;
+            var winner = eventTarget is null ? await RootAdmissionStatements.For(db).ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: true, token) : null;
             return winner is null ? null : new(winner, true);
         }
 
         // The preparation stays consumed only if the original receipt, birth, and creator transaction commits.
-        var write = await WriteStartAsync(db, pin, tenant, digest, stage.Reference, windowMs, claimFirst: false,
-            plan.Creator, stage.Fingerprint, fits: true, plan.Header, plan.Payload, reply, token);
-        if (!await IsBeforeDeadlineAsync(db, stage.Deadline, token)) return null;
+        var write = await RootAdmissionStatements.For(db).WriteStartAsync(db, pin, new(tenant, digest, stage.Reference, windowMs,
+            ClaimFirst: false, plan.Creator, stage.Fingerprint, Fits: true, plan.Header, plan.Payload, reply?.Address), token);
+        if (!await RootAdmissionStatements.For(db).IsBeforeDeadlineAsync(db, stage.Deadline, token)) return null;
         if (!write.Claimed)
         {
             if (eventTarget is not null) throw new StoreFormatException("An event start receipt has no settled target.");
-            var winner = await ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: false, token)
+            var winner = await RootAdmissionStatements.For(db).ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: false, token)
                 ?? throw new InvalidOperationException("The conflicting root receipt no longer exists.");
             await transaction.CommitAsync(token);
             return new(winner, true);
         }
         if (!write.Enqueued) throw new InvalidOperationException("A protected root start must commit its creator with the receipt.");
         if (eventTarget is not null) await RootEventStarts.SettleAsync(db, tenant, eventTarget, spec, stage, bindEvent, token);
-        if (eventTarget is not null && !await IsBeforeDeadlineAsync(db, stage.Deadline, token)) return null;
+        if (eventTarget is not null && !await RootAdmissionStatements.For(db).IsBeforeDeadlineAsync(db, stage.Deadline, token)) return null;
         // Once COMMIT starts, local one-way expiry cannot turn a landed birth into a NodeBusy refusal.
         token.ThrowIfCancellationRequested();
         await transaction.CommitAsync(commitToken);
@@ -110,10 +110,10 @@ internal sealed partial class PostgresRootAdmission
             var (pin, source) = await PinPreparedStartSourceAsync(preparation, loadIssuer: true, token);
             if (eventTarget is not null) await LockEventStartTablesAsync(preparation, token);
             async Task<string?> ReadExistingAsync() => eventTarget is null
-                ? await ReadStartReceiptAsync(preparation, pin, tenant, digest, liveOnly: true, token)
+                ? await RootAdmissionStatements.For(preparation).ReadStartReceiptAsync(preparation, pin, tenant, digest, liveOnly: true, token)
                 : await RootEventStarts.CheckTargetAsync(preparation, tenant, eventTarget, spec,
                     sql => BindEventStarts(preparation, sql, pin), lockRow: false, token);
-            if (reply is not null && !await IsBeforeDeadlineAsync(preparation, reply.Deadline, token)) return (null, null);
+            if (reply is not null && !await RootAdmissionStatements.For(preparation).IsBeforeDeadlineAsync(preparation, reply.Deadline, token)) return (null, null);
             var existing = await ReadExistingAsync();
             if (existing is not null) return (new(existing, true), null);
 
@@ -215,8 +215,4 @@ internal sealed partial class PostgresRootAdmission
         return WithAdmissionSource(bound, pin, physical, includesReceipts ? 8 : 7,
             includesReceipts ? PreparedStartRelations + """, ('"FoundationRootReceipts"')""" : PreparedStartRelations);
     }
-
-    private static Task<bool> IsBeforeDeadlineAsync(KernelDb db, long deadline, CancellationToken token) => db.Database.SqlQuery<bool>($"""
-        SELECT ({deadline} > floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
-        """).SingleAsync(token);
 }
