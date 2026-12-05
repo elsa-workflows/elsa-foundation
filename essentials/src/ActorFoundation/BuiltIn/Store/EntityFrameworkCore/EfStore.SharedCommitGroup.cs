@@ -40,7 +40,7 @@ public sealed partial class EfStore
             ? group.SelectMany(step => step.Batch.DueBacklog ?? new Dictionary<int, int>()).ToDictionary(pair => pair.Key, pair => pair.Value)
             : null;
         var batch = CommitBatch.Owned([.. group.SelectMany(step => step.Batch.Fenced)], first.Lease, first.HandOver,
-            [.. group.SelectMany(step => step.Batch.Turns)], [], []) with { DueBacklog = backlog };
+            [.. group.SelectMany(step => step.Batch.Turns)], [], []) with { DueBacklog = backlog, HandOverDue = group.Min(step => step.Batch.HandOverDue) };
         var checkpoints = group[0].Checkpoints with
         {
             Commands = [.. group.SelectMany(step => step.Checkpoints.Commands)],

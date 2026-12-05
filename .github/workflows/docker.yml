@@ -464,7 +464,7 @@ jobs:
           archive_digest=$(sha256sum "$bundle/image.tar.gz" | cut -d ' ' -f 1)
           cp "docker/profiles/$PROFILE/"{Dockerfile,packages.txt,packages.lock.json,nuplane.lock.json,shells.json} "$bundle/"
           if [ "$PROFILE" = essentials-curated ]; then
-            cp -r "docker/profiles/$PROFILE/settings" "$bundle/"
+            cp -r "docker/profiles/$PROFILE/"{settings,presets} "$bundle/"
             cp "docker/profiles/$PROFILE/shells.Production.json" "$bundle/"
           fi
           printf '%s' "$PACKAGE_VERSIONS" | base64 -d | gunzip > "$bundle/package-versions.props"

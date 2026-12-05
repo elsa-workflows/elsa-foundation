@@ -65,8 +65,8 @@ public sealed class Context(ProvidedStore provided)
 
     public async Task<Stored?> Row(int partition, string id) => (await All(partition)).FirstOrDefault(m => m.Message.Id == id);
 
-    public Task<Committed> Commit(Lease lease, int partition, IReadOnlyList<TurnCommit> turns, IReadOnlyList<InboxKey>? seen = null, IReadOnlyList<InboxKey>? trial = null, bool handOver = false, TimeSpan? leaseFor = null) =>
-        S.CommitAsync(new CommitBatch(partition, lease.Epoch, lease.Position, leaseFor ?? LeaseOf(partition, lease.Epoch), handOver, turns, seen ?? [], trial ?? [])).AsTask();
+    public Task<Committed> Commit(Lease lease, int partition, IReadOnlyList<TurnCommit> turns, IReadOnlyList<InboxKey>? seen = null, IReadOnlyList<InboxKey>? trial = null, bool handOver = false, TimeSpan? leaseFor = null, long handOverDue = long.MaxValue) =>
+        S.CommitAsync(new CommitBatch(partition, lease.Epoch, lease.Position, leaseFor ?? LeaseOf(partition, lease.Epoch), handOver, turns, seen ?? [], trial ?? []) { HandOverDue = handOverDue }).AsTask();
 
     public Task<Committed> Commit(int partition, long epoch, long position, IReadOnlyList<TurnCommit> turns, IReadOnlyList<InboxKey>? seen = null, IReadOnlyList<InboxKey>? trial = null) =>
         S.CommitAsync(new CommitBatch(partition, epoch, position, LeaseOf(partition, epoch), false, turns, seen ?? [], trial ?? [])).AsTask();
@@ -481,6 +481,17 @@ public static class Semantics
             Context.Equal(lease.Epoch, (await c.Row(0, "0/i#1.0000"))!.Seen, "seen of a message handed over in its own partition");
             Context.Equal(0L, (await c.Row(1, "0/i#1.0001"))!.Seen, "seen of a message to another partition");
             Context.Equal(0L, (await c.Row(0, "0/j#1.0000"))!.Seen, "seen of an own message without hand-over");
+        }),
+        new("commit: a hand-over writes an own message due after its bound unseen", Level.Required, async c =>
+        {
+            // #6485: the owner does not hold a send due after the bound, so the store must leave it for the poll.
+            var lease = await c.Take(0);
+            var bound = await c.Now() + 60_000;
+            await c.Lands(() => c.Commit(lease, 0, [Make.New("0/i", [Make.M("0/i#1.0000", 0, due: bound),
+                Make.M("0/i#1.0001", 0, due: bound + 1), Make.M("0/i#1.0002", 0)])], handOver: true, handOverDue: bound));
+            Context.Equal(lease.Epoch, (await c.Row(0, "0/i#1.0000"))!.Seen, "seen of an own message due at the bound");
+            Context.Equal(0L, (await c.Row(0, "0/i#1.0001"))!.Seen, "seen of an own message due after the bound");
+            Context.Equal(lease.Epoch, (await c.Row(0, "0/i#1.0002"))!.Seen, "seen of an own message without a delay");
         }),
         new("commit: an empty commit leaves the node lease deadline alone", Level.Required, async c =>
         {

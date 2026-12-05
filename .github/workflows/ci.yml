@@ -39,7 +39,7 @@ on:
         description: Validation to run
         type: choice
         # kernel-gate and kernel-nightly run only the kernel prototype's gate or its nightly jobs.
-        options: [ci, studio, backend-source, weaver, published-images, studio-order, kernel-gate, kernel-nightly]
+        options: [ci, studio, studio-ux, backend-source, weaver, published-images, studio-order, kernel-gate, kernel-nightly]
         default: ci
       tier:
         description: Which tier to run
@@ -1221,14 +1221,42 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  studio-ux-acceptance:
-    name: UX acceptance (composed Studio)
+  studio-ux-plan:
+    name: Plan composed Studio UX
     needs: plan-scope
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && needs.plan-scope.outputs.studio-ux == 'true'
     runs-on: ubuntu-latest
-    # Allow time for the stock composed journeys, managed sign-in and artifact upload.
-    # Standard composed proof has an 80-minute owned envelope; subsequent qualified probes retain their own caps.
-    timeout-minutes: 120
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-studio
+      - name: Verify acceptance tooling and gate failure controls
+        run: |
+          python3 -m unittest discover -s tools/ux-acceptance -p 'test_*.py'
+          node --test tools/ux-acceptance/*.test.mjs
+      - name: Plan the full normal and supplemental journey inventory
+        id: plan
+        run: |
+          matrix=$(python3 tools/ux-acceptance/shards.py plan)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  studio-ux-shards:
+    name: UX acceptance (composed Studio, shard ${{ matrix.shard }})
+    needs: studio-ux-plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix: ${{ fromJSON(needs.studio-ux-plan.outputs.matrix) }}
+    # Each producer keeps its 80-minute owned deadline, then retains failure evidence.
+    timeout-minutes: 100
+    env:
+      UX_SHARD: ${{ matrix.shard }}
+      UX_PR_HEAD_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1241,31 +1269,92 @@ jobs:
         uses: ./.github/actions/install-chromium
         with:
           working-directory: studio
-      - name: Verify acceptance tooling and gate failure controls
-        run: |
-          python3 -m unittest discover -s tools/ux-acceptance -p 'test_*.py'
-          node --test tools/ux-acceptance/*.test.mjs
-      - name: Exercise real composed hosts with disposable stores
+      - name: Exercise the shard with fresh composed hosts and disposable stores
         id: composed-ux
-        env:
-          UX_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          node tools/identity/ExternalAuthentication.Probe/ui-build-provenance.mjs pin --output "$RUNNER_TEMP/external-auth-ui-toolchain.json"
-          node tools/identity/ExternalAuthentication.Probe/ui-build-provenance.mjs studio --root "$RUNNER_TEMP/external-auth-ui-build" --standard-output "$RUNNER_TEMP/ux-acceptance" --toolchain "$RUNNER_TEMP/external-auth-ui-toolchain.json"
+          tool=tools/identity/ExternalAuthentication.Probe/ui-build-provenance.mjs
+          node "$tool" pin --output "$RUNNER_TEMP/external-auth-ui-toolchain.json"
+          node "$tool" studio --root "$RUNNER_TEMP/external-auth-ui-build" --standard-output "$RUNNER_TEMP/ux-acceptance" \
+            --toolchain "$RUNNER_TEMP/external-auth-ui-toolchain.json" --studio-mode "$UX_SHARD"
+      - name: Record actual test cases, verdicts and artifact presence
+        if: ${{ always() }}
+        env:
+          PRODUCER_OUTCOME: ${{ steps.composed-ux.outcome }}
+        run: |
+          python3 tools/ux-acceptance/shards.py collect "$RUNNER_TEMP/ux-acceptance" "$UX_SHARD" "$PRODUCER_OUTCOME" \
+            > "$RUNNER_TEMP/result.json"
+      - name: Retain shard inventory receipt
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ux-result-${{ github.sha }}-${{ github.run_attempt }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/result.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain reviewable shard success and failure evidence
+        if: ${{ always() && contains(fromJSON('["success","failure","cancelled"]'), steps.composed-ux.outcome) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ux-${{ github.sha }}-${{ github.run_attempt }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ux-acceptance
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain shard producer command timing log
+        if: ${{ always() && contains(fromJSON('["success","failure","cancelled"]'), steps.composed-ux.outcome) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ux-command-${{ github.sha }}-${{ github.run_attempt }}-shard-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/external-auth-ui-build/studio-build-0.log
+            ${{ runner.temp }}/external-auth-ui-build/studio-build.json
+          if-no-files-found: error
+          retention-days: 14
+
+  studio-ux-external-auth:
+    name: UX acceptance (managed external sign-in)
+    needs: studio-ux-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      UX_PR_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/setup-studio
+      - name: Install Chromium
+        uses: ./.github/actions/install-chromium
+        with:
+          working-directory: studio
+      - name: Build source-bound Studio and managed sign-in probe
+        run: |
+          export TMPDIR="$RUNNER_TEMP"
+          export ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT="$RUNNER_TEMP/external-auth-ui-build"
+          tool=tools/identity/ExternalAuthentication.Probe/ui-build-provenance.mjs
+          node "$tool" pin --output "$RUNNER_TEMP/external-auth-ui-toolchain.json"
+          node "$tool" studio --root "$ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT" \
+            --toolchain "$RUNNER_TEMP/external-auth-ui-toolchain.json" --studio-mode external-auth
+          node "$tool" controls --root "$ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT"
+          node "$tool" probe --root "$ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT"
       - name: Exercise managed external sign-in on the full Studio host
-        env:
-          UX_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          TMPDIR: ${{ runner.temp }}
-          ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT: ${{ runner.temp }}/external-auth-ui-build
+        id: external-auth
         run: |
-          node tools/identity/ExternalAuthentication.Probe/ui-build-provenance.mjs controls --root "$RUNNER_TEMP/external-auth-ui-build"
-          node tools/identity/ExternalAuthentication.Probe/ui-build-provenance.mjs probe --root "$RUNNER_TEMP/external-auth-ui-build"
-          node tools/identity/ExternalAuthentication.Probe/qualify-studio.mjs
+          export TMPDIR="$RUNNER_TEMP"
+          export ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT="$RUNNER_TEMP/external-auth-ui-build"
+          failed=0
+          node tools/identity/ExternalAuthentication.Probe/qualify-studio.mjs || failed=1
           for profile in empty configuration provider-reader denied external-owned hybrid missing-api missing-sessions; do
-            node tools/identity/ExternalAuthentication.Probe/qualify-studio.mjs "$profile"
+            node tools/identity/ExternalAuthentication.Probe/qualify-studio.mjs "$profile" || failed=1
           done
+          exit "$failed"
+      - name: Verify every expected managed sign-in profile
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.external-auth.outcome) }}
+        run: python3 tools/ux-acceptance/shards.py verify-external "$RUNNER_TEMP"
       - name: Retain external sign-in screenshots and source-bound receipts
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.external-auth.outcome) }}
         uses: actions/upload-artifact@v4
         with:
           name: external-auth-ux-${{ github.sha }}-${{ github.run_attempt }}
@@ -1279,25 +1368,35 @@ jobs:
             ${{ runner.temp }}/elsa-3579-full-studio-*/build-provenance.json
             ${{ runner.temp }}/elsa-3579-full-studio-*/failure-*.json
             ${{ runner.temp }}/elsa-3579-full-studio-*/mode-failure.json
-      # Job timeouts are cancelled outcomes too; retain their partial evidence without accepting it.
-      # Restrict uploads to an attempted producer, so setup failures do not create empty artifacts.
-      - name: Retain reviewable success and failure evidence
-        if: ${{ always() && contains(fromJSON('["success","failure","cancelled"]'), steps.composed-ux.outcome) }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: studio-ux-${{ github.sha }}-${{ github.run_attempt }}-existing
-          path: ${{ runner.temp }}/ux-acceptance
-          if-no-files-found: error
-          retention-days: 14
 
-      - name: Retain composed producer command timing log
-        if: ${{ always() && (steps.composed-ux.outcome == 'success' || steps.composed-ux.outcome == 'failure' || steps.composed-ux.outcome == 'cancelled') }}
-        uses: actions/upload-artifact@v4
+  studio-ux-acceptance:
+    name: UX acceptance (composed Studio)
+    needs: [studio-ux-plan, studio-ux-shards, studio-ux-external-auth]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && (inputs.suite == 'studio' || inputs.suite == 'studio-ux')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: studio-ux-command-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/external-auth-ui-build/studio-build-0.log
-          if-no-files-found: warn
-          retention-days: 14
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: studio-ux-result-${{ github.sha }}-${{ github.run_attempt }}-shard-*
+          path: ${{ runner.temp }}/ux-receipts
+      - name: Reconcile complete case inventory and retained evidence
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MATRIX_RESULT: ${{ needs.studio-ux-shards.result }}
+          EXTERNAL_RESULT: ${{ needs.studio-ux-external-auth.result }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired == false and .size_in_bytes > 0) | .name' > "$RUNNER_TEMP/ux-artifacts.txt"
+          python3 tools/ux-acceptance/shards.py aggregate "$RUNNER_TEMP/ux-receipts" "$RUNNER_TEMP/ux-artifacts.txt" \
+            "$MATRIX_RESULT" "$EXTERNAL_RESULT"
 
   studio-dotnet-build-and-test:
     needs: plan-scope
@@ -2054,7 +2153,7 @@ jobs:
         run: |
           NAT=(dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll")
           failed=()
-          for run in "pg-preview-host-lifetime" "pg-runtime-cluster 4 wake" "pg-runtime-cluster 1024 wake" "pg-wake-sender"; do
+          for run in "pg-preview-host-lifetime" "pg-runtime-cluster 4 wake" "pg-runtime-cluster 1024 wake" "pg-wake-sender" "pg-root-poll-plan"; do
             db="k5_${run//[- ]/_}"
             echo "::group::$run"
             docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"

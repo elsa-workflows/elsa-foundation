@@ -46,11 +46,11 @@ try {
     const metadata = JSON.parse(readFileSync(join(root, "probe.json"), "utf8"));
     await page.getByLabel("Issuer URL", { exact: true }).fill(metadata.CompanyIssuer); await page.getByLabel("Client ID", { exact: true }).fill(metadata.ClientId);
     await page.getByLabel("Client secret reference", { exact: true }).fill(metadata.CompanySecret); await page.getByLabel("Secret scope (optional)", { exact: true }).fill("identity/external");
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Save draft", exact: true });
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Save", exact: true });
     await expect(dialog).toBeVisible();
     await uiEvidence.capture(page, "first-draft-confirmation", { region: '[role="dialog"]', action: "save-first-disabled-draft" });
-    await dialog.getByRole("button", { name: "Save draft", exact: true }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
     const row = page.locator(".external-auth-row").filter({ hasText: "First fixture" }); await expect(row).toBeEnabled(); await row.focus(); await page.keyboard.press("Enter");
     await expect(page.getByLabel("Connection key", { exact: true })).toHaveValue("first-fixture");
     await expect(page.getByRole("button", { name: "Enable sign-in", exact: true })).toBeDisabled();
