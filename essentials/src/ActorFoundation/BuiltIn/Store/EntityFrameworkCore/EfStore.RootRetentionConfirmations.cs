@@ -8,7 +8,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed class RetentionApproval(string tenant, string type, byte[] issuerKey)
+    internal sealed class RetentionApproval(string tenant, string type, byte[] issuerKey)
     {
         private const int Size = 6 * sizeof(long);
         private readonly FoundationReadCursor cursor = new(HMACSHA256.HashData(issuerKey, "elsa/retention-confirmation/1"u8));

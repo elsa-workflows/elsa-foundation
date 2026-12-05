@@ -16,7 +16,7 @@ public sealed partial class EfStore
             throw new NotSupportedException("The staged SQLite context is available for install verification and ingress only.");
     }
 
-    private static Task RequireSqliteOperationalFormatAsync(KernelDb db, CancellationToken token) =>
+    internal static Task RequireSqliteOperationalFormatAsync(KernelDb db, CancellationToken token) =>
         db.UsesSqliteRootRuntime ? RequireSqliteWorkerFormatAsync(db, token)
         : db.Database.IsSqlite() ? RequireStoreVersionsAsync(db, token) : Task.CompletedTask;
 
