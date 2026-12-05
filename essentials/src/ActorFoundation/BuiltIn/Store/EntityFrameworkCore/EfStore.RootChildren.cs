@@ -68,19 +68,7 @@ public sealed partial class EfStore
             var stored = RootChildNoticePrefix + DurableKeyJson.Write(new StoredChildNotice(notice.Id, notice.Payload!, final));
             if (!RootAdmissionWire.FitsEnvelope(stored, null))
                 throw new StoreException(Failure.Definite, "The child result exceeds its storage budget.");
-            var target = notice.Target;
-            // A finalized parent's registry still needs its final notice, even though the model has ended.
-            FormattableString insert = $"""
-                INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration"/*seq-column*/)
-                SELECT {notice.InboxKey.Id}, {InboxKey.FoundationOccurrenceScope}, b."Actor", b."Partition", {Kinds.ChildFinished}, 0,
-                    {stored}, {notice.Sender}, false, 0, 0, 0, 0/*seq*/
-                FROM "FoundationRootBirths" b
-                JOIN "Instances" i ON i."Partition" = b."Partition" AND i."Id" = b."Actor" AND i."FoundationReference" = b."Reference"
-                WHERE b."Tenant" = {tenant} AND b."Actor" = {target.Id} AND b."Partition" = {target.Partition}
-                    AND b."Creation" = {notice.TargetCreation} AND NOT i."Retired"
-                    AND (i."FoundationTerminalRevision" IS NULL OR i."Children" IS NOT NULL AND {final})
-                """;
-            await db.Database.ExecuteSqlInterpolatedAsync(RootChildDialectQuery(db, insert), token);
+            await RootChildStatements.For(db).InsertNoticeAsync(db, tenant, notice, stored, final, token);
             return true;
         }
     }
@@ -112,22 +100,7 @@ public sealed partial class EfStore
                 Creator = creator.InboxKey.Id, Fingerprint = fingerprint, Header = header, Payload = payload, creator.Sender
             };
         }));
-        if (db.UsesSqliteRootRuntime)
-            return await BindSqliteRootChildStartsAsync(db, tenant, envelopes, starts.Length, token);
-        return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            WITH inputs AS MATERIALIZED (
-                SELECT * FROM jsonb_to_recordset({envelopes}::jsonb) AS input("Ordinal" integer, "Reference" text,
-                    "Actor" text, "Partition" integer, "Creator" text, "Fingerprint" text, "Header" text, "Payload" text, "Sender" text)
-            ), birth AS (
-                INSERT INTO "FoundationRootBirths" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
-                SELECT {tenant}, "Reference", "Actor", "Partition", 1, "Creator", "Fingerprint" FROM inputs
-                RETURNING "Reference", "Actor", "Partition", "Creator"
-            )
-            INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Payload","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration")
-            SELECT birth."Creator", 0, birth."Actor", birth."Partition", {Kinds.Start}, 0, input."Payload", input."Header",
-                input."Sender", false, 0, 0, 0, 0
-            FROM birth JOIN inputs input ON input."Reference" = birth."Reference" ORDER BY input."Ordinal"
-            """, token) == starts.Length;
+        return await RootChildStatements.For(db).InsertStartsAsync(db, tenant, envelopes, starts.Length, token);
     }
 
     private static async Task BindRootChildInputsAsync(KernelDb db, string tenant, Message[] inputs, CancellationToken token)
@@ -138,27 +111,7 @@ public sealed partial class EfStore
             Ordinal = ordinal, input.InboxKey.Id, Actor = input.Target.Id, input.Target.Partition, input.Sender, input.TargetCreation, input.Kind,
             Header = EncodeChildInput(input)
         }));
-        if (db.UsesSqliteRootRuntime)
-        {
-            await BindSqliteRootChildInputsAsync(db, tenant, envelopes, token);
-            return;
-        }
-        // The child may still be a creator. A terminal or retired child no longer needs the input.
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration")
-            SELECT input."Id", {InboxKey.FoundationOccurrenceScope}, b."Actor", b."Partition", input."Kind", 0,
-                input."Header", input."Sender", false, 0, 0, 0, 0
-            FROM jsonb_to_recordset({envelopes}::jsonb) AS input("Ordinal" integer, "Id" text, "Actor" text, "Partition" integer,
-                "Sender" text, "TargetCreation" bigint, "Kind" text, "Header" text)
-            JOIN "FoundationRootBirths" b ON b."Tenant" = {tenant} AND b."Actor" = input."Actor"
-                AND b."Partition" = input."Partition" AND b."Creation" = input."TargetCreation"
-            LEFT JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition" AND i."FoundationReference" = b."Reference"
-            WHERE i."Parent" = input."Sender" AND i."FoundationTerminalRevision" IS NULL AND NOT i."Retired"
-                OR i."Id" IS NULL AND EXISTS (SELECT 1 FROM "Messages" creator
-                    WHERE creator."Id" = b."Creator" AND creator."Target" = b."Actor" AND creator."Partition" = b."Partition"
-                        AND creator."Sender" = input."Sender" AND creator."InboxScope" = 0 AND NOT creator."Done")
-            ORDER BY input."Ordinal"
-            """, token);
+        await RootChildStatements.For(db).InsertInputsAsync(db, tenant, envelopes, token);
     }
 
     private RootChildEffects? PrepareRootChildEffects(WorkerRoot root, InstanceRow row, IReadOnlyList<Message> sends,
