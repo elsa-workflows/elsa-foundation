@@ -8,10 +8,38 @@ standard configuration overlays. The default shell includes User Tasks and Forms
 The Docker Images workflow qualifies the architecture-specific build before publishing a candidate under
 `elsaworkflows/elsa-essentials-host:profile-$ELSA_VERSION`. Supply the same environment variables, signing keys,
 mounts and database settings as the existing Essentials host. In Production, prepare module schemas before
-starting the process with its default Validate policy. The default SQLite paths are relative to `/app`.
-If you mount a volume at `/app/data`, set `ConnectionStrings__Elsa` and
-`CShells__Shells__default__Features__FoundationIdentityOpenIddict__ConnectionString` to database paths on that
-volume. Use the same connection settings for the migration CLI and the running containers.
+starting the process with its default Validate policy. Use the same preset and connection settings
+for the migration CLI and the running containers.
+
+## Database presets
+
+Set `ELSA_VERSION` to the release tag suffix and pull the canonical Essentials image.
+Use the preset files from the build artifact for that same release.
+
+```sh
+image="elsaworkflows/elsa-essentials-host:profile-${ELSA_VERSION}"
+docker pull "$image"
+```
+
+| Preset | What to provide |
+| --- | --- |
+| [SQLite](presets/sqlite.env) | The default provider. Mount a writable volume at `/app/data` for the module, OpenIddict and Actor Foundation database files. Run one process per SQLite file. |
+| [PostgreSQL](presets/postgresql.env) | Two databases on an operator-supplied PostgreSQL service. The module database holds workflow definitions, publication, identity (including OpenIddict), and module tables. The separate Actor Foundation database holds workflow execution state. |
+
+In the Docker deployment command, pass `--env-file ./presets/sqlite.env` or
+`--env-file ./presets/postgresql.env` before `--env-file ./elsa.env`. Use the baked shell for the
+preset. In `elsa.env`, provide the usual [Production settings](../../../docs/docker.md#configuration).
+For the PostgreSQL preset, add both connection strings below. The Actor connection must override the preset placeholder.
+
+| Environment variable | Database |
+| --- | --- |
+| `ConnectionStrings__Elsa` | PostgreSQL module database |
+| `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString` | Dedicated PostgreSQL Actor Foundation database |
+
+The presets are intended for new deployments. Existing SQLite deployments may have files under `/app`
+or custom connection settings. Point the preset at those existing files if you want to keep using
+them, or move them to the new volume before switching paths. Switching a deployment from SQLite to
+PostgreSQL requires a separate data migration. Keep the same preset and database paths across restarts.
 
 For Production, supply the existing recovery continuation signing key under
 `CShells__Shells__default__Features__WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey`.
