@@ -1,3 +1,4 @@
+import { standaloneHttpTriggerJourney } from "./standaloneHttpTriggerJourney";
 import { timelineDiagnosticsJourney } from "./timelineDiagnosticsJourney";
 import { scopedExpressionReferencesJourney } from "./scopedExpressionReferencesJourney";
 import { activityValidationReportingJourney } from "./activityValidationReportingJourney";
@@ -1154,6 +1155,9 @@ for (const [title, mode] of [
   await activityDataCopyJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); }, mode);
 });
 
+test("standalone HTTP trigger endpoint and delivery", async ({ page }, info) => {
+  await standaloneHttpTriggerJourney(page, info, capture);
+});
 test("choose nested activity data", async ({ page }, info) => {
   await activityDataMembersJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
