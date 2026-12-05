@@ -20,6 +20,9 @@ internal abstract class RootSelfStatements
         : db.Database.IsSqlite() ? SqliteRootSelfStatements.Instance
         : throw new NotSupportedException("Root self-sends have no statements for this database engine.");
 
+    /// <summary>The relation that reads a self row with its private content, which an ordinary root with self-sends polls.</summary>
+    internal abstract string PrivateInbox { get; }
+
     /// <summary>The database clock in Unix milliseconds that publishes a timed job's result.</summary>
     internal abstract Task<long> ReadTimedJobClockAsync(KernelDb db, CancellationToken token);
 
