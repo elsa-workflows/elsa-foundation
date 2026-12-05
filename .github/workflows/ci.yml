@@ -2054,7 +2054,7 @@ jobs:
         run: |
           NAT=(dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll")
           failed=()
-          for run in "pg-preview-host-lifetime" "pg-runtime-cluster 4 wake" "pg-runtime-cluster 1024 wake" "pg-wake-sender"; do
+          for run in "pg-preview-host-lifetime" "pg-runtime-cluster 4 wake" "pg-runtime-cluster 1024 wake" "pg-wake-sender" "pg-root-poll-plan"; do
             db="k5_${run//[- ]/_}"
             echo "::group::$run"
             docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"

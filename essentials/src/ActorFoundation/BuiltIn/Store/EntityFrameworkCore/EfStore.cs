@@ -568,6 +568,8 @@ public class KernelDb : DbContext
             e.HasIndex(m => new { m.Partition, m.Seq });
             if (UsesRootDueBacklog)
                 e.HasIndex(m => new { m.Partition, m.Due }).HasFilter(Database.IsNpgsql() ? "\"Done\" = false" : "\"Done\" = 0");
+            // A target's pending rows in Seq order: the PostgreSQL poll keeps each target's page a Seq prefix of its due rows.
+            if (Database.IsNpgsql()) e.HasIndex(m => new { m.Partition, m.Target, m.Seq }).HasFilter("\"Done\" = false");
             e.Property(m => m.EventMatch).IsConcurrencyToken();
             e.Property(m => m.Done).IsConcurrencyToken();       // a consumed row must still be there and not done: the count check
             // seq: an identity column on PostgreSQL. SQLite has one writer, so the store assigns max + 1 under the write lock.
@@ -1343,30 +1345,38 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     // and the reads stop once the page is full: sorting every due timer by Seq filtered and sorted the whole backlog on
     // each poll, and behind 200,000 due timers each poll took seconds and the backlog grew. The partitions are read from a
     // random start, so a backlog in one does not keep the others waiting. The order within a partition is the index's
-    // alone (a tie-break on Seq would sort every row of one due time). The page comes back in Seq order, and the owner
-    // handles a target's rows in Seq order as before; a page that ends inside a target's due timers takes them in the
-    // order they came due, the order a timely owner reads them in.
+    // alone (a tie-break on Seq would sort every row of one due time). The page comes back in Seq order. A target's rows
+    // in a page are still a Seq prefix of its due rows, as the settled read of its turn requires: a row read while an
+    // earlier due row of its target was left out waits for a later page. That check is one probe per row read on
+    // IX_Messages_Partition_Target_Seq.
     private string PostgresPollSql(KernelDb db) => $"""
          WITH owned AS MATERIALIZED (
              SELECT f.p, f.e, f.o FROM unnest({PostgresPollPartitions}) WITH ORDINALITY AS f(p, e, o)),
-         start AS MATERIALIZED (SELECT 1 + floor(random() * (SELECT count(*) FROM owned))::bigint AS k)
-         SELECT t.now AS "Now", {PageColumns}
-         FROM (SELECT {PollClock(db)} AS now) t
-         LEFT JOIN LATERAL (
-             SELECT due.* FROM (
-                 (SELECT {PollColumns}
+         start AS MATERIALIZED (SELECT 1 + floor(random() * (SELECT count(*) FROM owned))::bigint AS k),
+         t AS NOT MATERIALIZED (SELECT {PollClock(db)} AS now),
+         due AS MATERIALIZED (
+             (SELECT {PollColumns}, m."Partition" AS "PollPartition"
+              FROM t, {PollMessages(db)}
+              WHERE m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = {False} AND m."Due" <= 0 {PollQualifiedInputs(db)}
+              ORDER BY m."Seq" LIMIT {"{3}"})
+             UNION ALL
+             (SELECT timers.* FROM t, (SELECT owned.p, owned.e FROM owned, start ORDER BY owned.o < start.k, owned.o) f
+              CROSS JOIN LATERAL (
+                  SELECT {PollColumns}, m."Partition" AS "PollPartition"
                   FROM {PollMessages(db)}
-                  WHERE m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = {False} AND m."Due" <= 0 {PollQualifiedInputs(db)}
-                  ORDER BY m."Seq" LIMIT {"{3}"})
-                 UNION ALL
-                 (SELECT timers.* FROM (SELECT owned.p, owned.e FROM owned, start ORDER BY owned.o < start.k, owned.o) f
-                  CROSS JOIN LATERAL (
-                      SELECT {PollColumns}
-                      FROM {PollMessages(db)}
-                      WHERE m."Partition" = f.p AND m."Seen" < f.e AND m."Done" = {False} AND m."Due" > 0 AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
-                      ORDER BY m."Due" LIMIT {"{3}"}) timers
-                  LIMIT {"{3}"})) due
-             ORDER BY due."Seq" LIMIT {"{3}"}) page ON TRUE
+                  WHERE m."Partition" = f.p AND m."Seen" < f.e AND m."Done" = {False} AND m."Due" > 0 AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
+                  ORDER BY m."Due" LIMIT {"{3}"}) timers
+              LIMIT {"{3}"})),
+         page AS (
+             SELECT due.* FROM due
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM t, owned o, {PollMessages(db)}
+                 WHERE o.p = due."PollPartition" AND m."Partition" = due."PollPartition" AND m."Target" = due."Target"
+                     AND m."Seq" < due."Seq" AND m."Seen" < o.e AND m."Done" = {False} AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
+                     AND NOT EXISTS (SELECT 1 FROM due taken WHERE taken."Id" = m."Id" AND taken."InboxScope" = m."InboxScope"))
+             ORDER BY due."Seq" LIMIT {"{3}"})
+         SELECT t.now AS "Now", {PageColumns}
+         FROM t LEFT JOIN page ON TRUE
          ORDER BY page."Seq"
          """;
 

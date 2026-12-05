@@ -326,9 +326,10 @@ The follow-ups that slice 2a recorded for this slice:
   query, in seq order, at most `PollLimit` rows. A message in a quiet partition therefore waits behind the rows of every
   partition of the node that arrived before it, and behind none that arrived after it. On PostgreSQL this holds for rows
   sent without a delay. Delayed rows that have come due are read per partition in due order, from a random partition
-  each poll, until the page is full (#6485): the poll's cost then stays bounded by its page behind any backlog of due
-  timers. A due timer waits behind the earlier due timers of its own partition, and the page is still handed over in
-  seq order. A full poll that read something
+  each poll, until the page is full (#6485): the rows the poll reads then grow with its page and with the due rows it
+  skips (seen this epoch or filtered out), not with the backlog of due timers. A due timer waits behind the earlier due timers of its own partition, and the page is still handed over in
+  seq order. A target's rows in a page stay a seq prefix of its due rows: a row whose target has an earlier due row
+  outside the page waits for a later page. A full poll that read something
   new is now read on at the next pass, without waiting for a hint or the poll interval: before, a node drained a
   backlog at `PollLimit` rows per poll interval across its whole set, where a worker per partition drained each
   partition at that rate. Once read, it takes its turn in
