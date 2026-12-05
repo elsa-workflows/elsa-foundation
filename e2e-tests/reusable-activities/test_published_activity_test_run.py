@@ -130,6 +130,14 @@ assert invalid["failure"]["kind"] == "Validation", invalid
 assert invalid["failure"]["diagnostics"][0]["location"]["referenceKey"] == "message", invalid
 assert "outputs" not in invalid and "outcome" not in invalid, invalid
 print("Invalid declared input rejected before execution.", flush=True)
+
+request["idempotencyKey"] = str(uuid4())
+request["inputs"]["message"] = None
+_, malformed = invoke(first, request)
+assert malformed["resultStatus"] == "Failed" and malformed["workflowExecutionId"] is None, malformed
+assert malformed["failure"]["code"] == "activity.test-run.input-state-invalid", malformed
+print("A missing input state produced a validation receipt.", flush=True)
+
 after = call(workflow_path)
 assert before == after, (before, after)
 print("Workflow definitions are unchanged.", flush=True)

@@ -114,7 +114,8 @@ internal sealed class KernelRunReader(KernelRuns runs, IWorkflowExecutableStore 
         if (test is null || testScopes is null || test.ScopeId != test.SourceReferenceId ||
             (test.Tenant ?? PersistenceScope.DefaultValue) != tenant ||
             test.Partition != (partitions?.Current.Value ?? WorkflowExecutionPartition.DefaultValue) ||
-            test.ExpiresAt <= (clock ?? TimeProvider.System).GetUtcNow())
+            test.ExpiresAt <= (clock ?? TimeProvider.System).GetUtcNow() &&
+                (header.Parent is not null || test.SourceKind != IPublishedActivityTestRunReader.SourceKind))
             return false;
         var stored = await testScopes.FindAsync(test.ScopeId, token);
         // The attached-birth transaction proved this stamp against the actual provider parent and the durable root binding.

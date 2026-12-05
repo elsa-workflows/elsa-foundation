@@ -58,10 +58,13 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Null(missing.Outputs);
         Assert.Null(missing.Outcome);
 
-        kernel.Observation = WorkflowDirectTestRunObservation.Retired;
+        Assert.Contains(pending.TestRunId,
+            await fixture.References.DeleteExpiredOrRetiredAsync(new(), fixture.Clock.GetUtcNow()));
+        kernel.Retired = true;
         var retired = await fixture.Service.StartVersionAsync(request);
         Assert.Equal("Expired", retired.ResultStatus);
         Assert.False(retired.Expiration.EvidenceRetained);
+        Assert.False(retired.Expiration.SourceReferenceRetained);
         Assert.Equal(1, kernel.DispatchCount);
     }
 
@@ -69,7 +72,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         IPublishedActivityTestRunReader
     {
         public PublishedActivityTestRunEvidence? Evidence { get; set; }
-        public WorkflowDirectTestRunObservation? Observation { get; set; }
+        public bool Retired { get; set; }
         public bool WasCalled => DispatchCount > 0;
         public int DispatchCount { get; private set; }
         public WorkflowExecutionStartDispatchRequest? LastRequest { get; private set; }
@@ -95,7 +98,10 @@ public sealed partial class ActivityDraftTestRunServiceTests
         public bool SupportsTrigger(string driverId) => false;
 
         public ValueTask<WorkflowDirectTestRunObservation?> ObserveAsync(WorkflowTestScopeRecord scope, WorkflowExecutableSourceReference source,
-            CancellationToken cancellationToken) => ValueTask.FromResult(Observation);
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public ValueTask<bool> WasCommittedRootRetiredAsync(WorkflowTestScopeRecord scope, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(Retired);
 
         public ValueTask RequestStopAsync(WorkflowTestScope scope, string workflowExecutionId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

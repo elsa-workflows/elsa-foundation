@@ -248,6 +248,14 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         return IsStopped(found.View) ? WorkflowDirectTestRunObservation.Ended : WorkflowDirectTestRunObservation.Started;
     }
 
+    public async ValueTask<bool> WasCommittedRootRetiredAsync(WorkflowTestScopeRecord scope, CancellationToken cancellationToken)
+    {
+        if ((scope.Scope.TenantId ?? PersistenceScope.DefaultValue) != persistence.Value || scope.IsolatedActor is not { } binding)
+            return false;
+        return await runtime.ConfirmPreparedTestAsync(new(binding.ActorReference), binding.Issuance,
+            cancellationToken) == RootStartProof.BirthRetired;
+    }
+
     public async ValueTask RequestStopAsync(WorkflowTestScope scope, string workflowExecutionId,
         CancellationToken cancellationToken = default)
     {

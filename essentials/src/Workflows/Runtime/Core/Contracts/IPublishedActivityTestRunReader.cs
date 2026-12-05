@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
-/// <summary>Reads committed evidence for a published graph activity in an existing Runtime Test Run scope.</summary>
+/// <summary>Single-implementation replacement contract for committed published graph activity Test Run evidence.</summary>
 public interface IPublishedActivityTestRunReader
 {
     const string SourceKind = "ActivityDefinitionVersionTestRun";

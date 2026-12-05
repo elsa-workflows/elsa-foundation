@@ -69,7 +69,8 @@ public sealed class ActivityDraftTestRunService(
     IWorkflowExecutionActorProvider? actorProvider = null,
     IActivityDefinitionVersionPublicationStore? versionPublications = null,
     IPublishedActivityTestRunReader? publishedResults = null,
-    IWorkflowExecutableInputValidator? inputValidator = null) : IActivityDraftTestRunService
+    IWorkflowExecutableInputValidator? inputValidator = null,
+    IWorkflowDirectTestRunDispatcher? directTestRuns = null) : IActivityDraftTestRunService
 {
     // Preserve the original CLR constructor. Direct callers retain the built-in lease defaults;
     // DI uses the additive constructor and the host's selected coordinator/options.
@@ -123,7 +124,7 @@ public sealed class ActivityDraftTestRunService(
         new Dictionary<string, RuntimeOutputCapture>(StringComparer.Ordinal);
     private const string ActivityVersionReceiptPrefix = "activity-version:";
     private IWorkflowDirectTestRunDispatcher? DirectActivityRuns =>
-        publishedResults is null ? null : startDispatcher as IWorkflowDirectTestRunDispatcher;
+        publishedResults is null ? null : directTestRuns;
 
     /// <inheritdoc />
     public async Task<ActivityDraftTestRunView> StartAsync(
@@ -1024,7 +1025,7 @@ public sealed class ActivityDraftTestRunService(
         string? resultStatus = null;
         if (direct is not null)
         {
-            if (evidence is { Outputs: not null, Outcome: not null })
+            if (evidence is { Execution.Status: WorkflowExecutionStatus.Completed, Outputs: not null, Outcome: not null })
             {
                 resultStatus = "Available";
                 receipt = await UpdateConditionallyAsync(receipt,
@@ -1042,12 +1043,12 @@ public sealed class ActivityDraftTestRunService(
                          or ActivityDraftTestRunReceiptStatus.DispatchRejected)
                 resultStatus = "Failed";
             else if (receipt.PublishedResultObserved &&
-                     scope is not null && sourceReference is not null &&
-                     await direct.ObserveAsync(scope, sourceReference, cancellationToken) == WorkflowDirectTestRunObservation.Retired)
+                     scope is not null && await direct.WasCommittedRootRetiredAsync(scope, cancellationToken))
                 resultStatus = "Expired";
             else if (execution?.Status is WorkflowExecutionStatus.Pending or WorkflowExecutionStatus.Running or WorkflowExecutionStatus.Suspended ||
                      execution is null && receipt.SourceReferenceExpiresAt > now &&
                      (receipt.SourceReferenceId is null || receipt.SourceReferenceId == receipt.TestRunId) &&
+                     scope is not { State: not WorkflowTestScopeState.Open } &&
                      !receipt.PublishedResultObserved)
                 resultStatus = "Pending";
             else
@@ -1183,41 +1184,32 @@ public sealed class ActivityDraftTestRunService(
 
     private static string RequestFingerprint(StartActivityDraftTestRun request)
     {
-        var inputs = (request.Inputs ?? new Dictionary<string, ActivityDraftTestRunInput>())
-            .OrderBy(x => x.Key, StringComparer.Ordinal)
-            .Select(x => new
-            {
-                name = x.Key,
-                state = x.Value.State,
-                value = x.Value.Value?.GetRawText()
-            });
         var canonical = JsonSerializer.Serialize(new
         {
             request.DraftId,
             request.ExpectedRevision,
             request.CorrelationId,
-            inputs
+            inputs = FingerprintInputs(request.Inputs)
         });
         return StableHash(canonical);
     }
 
     private static string RequestFingerprint(StartActivityVersionTestRun request)
     {
-        var inputs = (request.Inputs ?? new Dictionary<string, ActivityDraftTestRunInput>())
-            .OrderBy(x => x.Key, StringComparer.Ordinal)
-            .Select(x => new
-            {
-                name = x.Key,
-                state = x.Value.State,
-                value = x.Value.Value?.GetRawText()
-            });
         return StableHash(JsonSerializer.Serialize(new
         {
             request.VersionId,
             request.CorrelationId,
-            inputs
+            inputs = FingerprintInputs(request.Inputs)
         }));
     }
+
+    private static IEnumerable<object> FingerprintInputs(IReadOnlyDictionary<string, ActivityDraftTestRunInput>? inputs) =>
+        (inputs ?? new Dictionary<string, ActivityDraftTestRunInput>())
+        .OrderBy(x => x.Key, StringComparer.Ordinal)
+        .Select(x => x.Value is { } input
+            ? (object)new { name = x.Key, state = input.State, value = input.Value?.GetRawText() }
+            : new { name = x.Key, nullInput = true });
 
     private static string ActivityVersionReceiptId(string versionId) =>
         string.Concat(ActivityVersionReceiptPrefix, versionId);

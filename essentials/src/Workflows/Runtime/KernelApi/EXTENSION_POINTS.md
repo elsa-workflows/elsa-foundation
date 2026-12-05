@@ -31,6 +31,12 @@ with the locked `Elsa.Workflows.Runtime.KernelHost.Tests.csproj`.
 - **Implementations:** `KernelActivityExecutionBrowseSource` and `KernelActivityExecutionInspectionService`, scoped.
   They supply the exact run and its Full journal timeline to the normal runtime API browse and point routes.
 
+### `IPublishedActivityTestRunReader` *(Runtime Core contract)*
+
+- **Kind:** Replacement (one committed-result reader serves the shell).
+- **Implementation:** `KernelPublishedActivityTestRunReader`, scoped. It reads the exact bound activity Test Run and its
+  terminal result through the existing kernel evidence reader, applying the Runtime inspection policy.
+
 ## Host-composed state consumed
 
 - `KernelRuns` (`Elsa.Workflows.Runtime.KernelHost`): the foundation's reads and the tenant the host binds them to.

@@ -331,7 +331,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
                 new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]))),
             new WorkflowExecutableHasher(),
             artifacts,
-            dispatcher,
+            publishedRuntime is null ? dispatcher : new RejectIfDispatched(),
             WorkflowTestScopeStoreFactory.CreateInMemory(),
             new FixedPartitionAccessor(),
             receipts,
@@ -341,7 +341,8 @@ public sealed partial class ActivityDraftTestRunServiceTests
             rootWrites,
             workflowExecutions: new UnobservedTestRunStore(),
             versionPublications: publications,
-            publishedResults: publishedRuntime);
+            publishedResults: publishedRuntime,
+            directTestRuns: publishedRuntime);
         return new(service, draft, new(draft.Id, draft.Revision, "placement-fails"), receipts, dispatcher, templates, sourceReferences, artifacts, clock,
             rootTemplate, draftStore, publishedVersion);
     }
