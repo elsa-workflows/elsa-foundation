@@ -64,8 +64,8 @@ internal sealed partial class PostgresRootAdmission
         var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
             throw new StoreFormatException("Live event requests require the pinned root source.");
         if (db.UsesRootPublicEventStarts) await LockPublicEventStartTablesAsync(db, token);
-        await RootEventAdmission.LockPostgresKeysAsync(db, [request.Tenant + "_" + key], token);
-        var now = await RootEventAdmission.ReadPostgresClockAsync(db, token);
+        await RootAdmissionStatements.For(db).LockKeysAsync(db, [request.Tenant + "_" + key], token);
+        var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
         var result = db.UsesRootPublicEventStarts
             ? await RootEventAdmission.PublishHeldPublicAsync(db, request, key, payload, now, window, attempt, Bind, token)
             : await RootEventAdmission.PublishAsync(db, request, key, payload, now, window, attempt, token, Bind);

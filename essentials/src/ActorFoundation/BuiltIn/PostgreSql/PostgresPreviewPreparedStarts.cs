@@ -124,7 +124,7 @@ public static partial class PostgresPreviewHosting
             var (key, bind) = await PostgresRootAdmission.PinRootPreparedStartProofAsync(db, cancellationToken);
             if (RootPreparedStarts.Verify(key, scope, actor, issuance) is not { } stage)
                 return RootStartProof.Unresolved;
-            var now = await RootEventAdmission.ReadPostgresClockAsync(db, cancellationToken);
+            var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, cancellationToken);
             await RootPreparedStarts.ExpireAsync(db, stage, now, cancellationToken, bind);
             var proof = await PreparedStartStatements.For(db).ReadProofAsync(db, stage, cancellationToken, bind);
             await transaction.CommitAsync(cancellationToken);
@@ -196,7 +196,7 @@ public static partial class PostgresPreviewHosting
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", cancellationToken);
         var (_, bind) = await PostgresRootAdmission.PinRootPreparedStartProofAsync(db, cancellationToken);
-        var now = await RootEventAdmission.ReadPostgresClockAsync(db, cancellationToken);
+        var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, cancellationToken);
         var count = await PreparedStartStatements.For(db).PruneAsync(db, scope.Tenant, now, cancellationToken, bind);
         await transaction.CommitAsync(cancellationToken);
         return count;

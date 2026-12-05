@@ -24,25 +24,25 @@ internal sealed partial class PostgresRootAdmission
         bool changed;
         if (work == RootPublicEventStarts.MaintenanceWork.Cleanup)
         {
-            var sampled = await RootEventAdmission.ReadPostgresClockAsync(db, token);
+            var sampled = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
             var candidate = await RootPublicEventPublications.FindCleanupAsync(db, sampled, Bind, token);
             if (candidate is null) return false;
-            await RootEventAdmission.LockPostgresKeysAsync(db, [candidate.Key!], token);
-            var now = await RootEventAdmission.ReadPostgresClockAsync(db, token);
+            await RootAdmissionStatements.For(db).LockKeysAsync(db, [candidate.Key!], token);
+            var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
             changed = await RootPublicEventPublications.CleanupAsync(db, candidate, now, Bind, token);
         }
         else if (work == RootPublicEventStarts.MaintenanceWork.Live)
         {
             var candidate = await RootPublicEventLiveWaits.FindAsync(db, Bind, token);
             if (candidate is null) return false;
-            await RootEventAdmission.LockPostgresKeysAsync(db, [candidate.Key!], token);
+            await RootAdmissionStatements.For(db).LockKeysAsync(db, [candidate.Key!], token);
             changed = await RootPublicEventLiveWaits.CatchUpAsync(db, candidate, Bind, token);
         }
         else
         {
             var candidate = await RootPublicEventStarts.FindCatchUpAsync(db, Bind, token);
             if (candidate is null) return false;
-            await RootEventAdmission.LockPostgresKeysAsync(db, [candidate.Key!], token);
+            await RootAdmissionStatements.For(db).LockKeysAsync(db, [candidate.Key!], token);
             changed = await RootPublicEventStarts.CatchUpAsync(db, candidate, Bind, token);
         }
         await transaction.CommitAsync(token);
@@ -77,8 +77,8 @@ internal sealed partial class PostgresRootAdmission
         var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
             throw new StoreFormatException("Public events require the pinned PostgreSQL store.");
         await LockPublicEventStartTablesAsync(db, token);
-        await RootEventAdmission.LockPostgresKeysAsync(db, [tenant + "_" + key], token);
-        var now = await RootEventAdmission.ReadPostgresClockAsync(db, token);
+        await RootAdmissionStatements.For(db).LockKeysAsync(db, [tenant + "_" + key], token);
+        var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
         var result = await RootEventAdmission.PublishOutsideAsync(db, tenant, key, id, payload, now, retention, deduplicationWindow,
             attempt, Bind, token);
         await transaction.CommitAsync(token);
@@ -100,8 +100,8 @@ internal sealed partial class PostgresRootAdmission
             throw new StoreFormatException("Public event starts require the pinned PostgreSQL store.");
         await LockPublicEventStartTablesAsync(db, token);
         var qualified = tenant + "_" + key;
-        await RootEventAdmission.LockPostgresKeysAsync(db, [qualified], token);
-        var now = await RootEventAdmission.ReadPostgresClockAsync(db, token);
+        await RootAdmissionStatements.For(db).LockKeysAsync(db, [qualified], token);
+        var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
         await RootPublicEventStarts.SetAsync(db, tenant, qualified, wait, spec, now, sql => BindPublicEventStarts(db, sql, pin), token);
         await transaction.CommitAsync(token);
     }

@@ -1,6 +1,5 @@
 using System.Text;
 using Kernel.Foundation.Hosting;
-using Microsoft.EntityFrameworkCore;
 using static Kernel.EntityFramework.RootAdmissionWire;
 
 namespace Kernel.EntityFramework;
@@ -41,12 +40,7 @@ internal static partial class RootEventAdmission
         if (!db.UsesPreparedWaitDelivery || db.Database.CurrentTransaction is null)
             throw new NotSupportedException("Prepared waits require the selected Foundation admission transaction.");
         var request = FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new { sourceDigest, deliveries }));
-        if (await db.Database.SqlQuery<SavedWaitReceipt>(Apply($"""
-            WITH source AS MATERIALIZED (/*event-source*/)
-            SELECT receipt."Request", receipt."Cohort", receipt."Count"
-            FROM "FoundationPreparedWaitReceipts" receipt CROSS JOIN source
-            WHERE source."SourceReady" AND receipt."Tenant" = {tenant} AND receipt."Operation" = {operation}
-            """)).SingleOrDefaultAsync(token) is { } saved)
+        if (await LiveEventStatements.For(db).ReadWaitReceiptAsync(db, tenant, operation, Apply, token) is { } saved)
         {
             if (saved.Request != request) throw new InvalidOperationException("The source identity already names a different wait handoff.");
             return new(saved.Cohort, saved.Count);
@@ -96,16 +90,11 @@ internal static partial class RootEventAdmission
                 await LiveEventStatements.For(db).EnqueueAsync(db, batch.ToList(), until, Apply, "/*event-source*/", token);
         }
         var cohort = FoundationRootCreator.OperationDigest(DurableKeyJson.Write(selected.Select(message => message.Id).ToArray()));
-        if (await db.Database.ExecuteSqlInterpolatedAsync(Apply($"""
-            WITH source AS MATERIALIZED (/*event-source*/)
-            INSERT INTO "FoundationPreparedWaitReceipts" ("Tenant", "Operation", "Request", "Cohort", "Count")
-            SELECT {tenant}, {operation}, {request}, {cohort}, {selected.Length} FROM source WHERE "SourceReady"
-            """), token) != 1)
+        if (await LiveEventStatements.For(db).InsertWaitReceiptAsync(db, tenant, operation, request, cohort, selected.Length, Apply,
+                token) != 1)
             throw new StoreFormatException("The prepared wait receipt did not commit in the pinned source.");
         return new(cohort, selected.Length);
 
         FormattableString Apply(FormattableString sql) => BindEventSource(sql, bind);
     }
-
-    private sealed record SavedWaitReceipt(string Request, string Cohort, int Count);
 }
