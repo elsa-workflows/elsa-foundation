@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
+using static Kernel.EntityFramework.StartTargetStatements;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -66,8 +67,8 @@ internal static partial class RootEventStarts
     internal const string ScanIndex = "IX_FoundationEventStartTargets_Scan";
     internal const string ScanColumns = """("Tenant", "Ordinal") WHERE "Reference" IS NULL""";
     internal const string Source = "/*event-start-source*/";
-    private const long ReplayWindowMilliseconds = 60 * 60 * 1000;
-    private const int PageSize = 64;
+    internal const long ReplayWindowMilliseconds = 60 * 60 * 1000;
+    internal const int PageSize = 64;
 
     internal static string SlotColumns(bool sqlite)
     {
@@ -112,14 +113,9 @@ internal static partial class RootEventStarts
     private static (string Text, string Number) Types(bool sqlite) => sqlite
         ? ("TEXT COLLATE BINARY", "INTEGER") : ("""text COLLATE "C" """, "bigint");
 
-    private sealed record SlotState(bool SourceReady, long? Revision, string? Fingerprint);
     private sealed record RegistrationRow(string Node, string Key, string Authority);
-    private sealed record MatchRow(bool SourceReady, string? Slot, string? Node, long? Revision, long? Bytes);
-    private sealed record TargetRow(bool SourceReady, string? Id, string? Slot, long? Revision, string? EventId, string? Key,
-        string? Payload, string? Authority, string? Reference, bool Birth);
-    private sealed record SettlementRow(bool SourceReady, string? Id, string? Authority, string? Reference, string? Intent, bool Birth);
 
-    // A slot update and authored publisher take the same event-key locks. PostgreSQL guards the slot first so
+    // A slot update and authored publisher take the same event-key locks. The slot is guarded first so
     // a concurrent higher revision cannot replace the old key set before it has been locked.
     internal static async Task<EventRegistrationResult> ApplyAsync(KernelDb db, string tenant, string slot, long revision,
         IReadOnlyList<EventStartRegistration> registrations, Func<FormattableString, FormattableString>? bind, CancellationToken token)
@@ -132,65 +128,24 @@ internal static partial class RootEventStarts
         var envelope = JsonSerializer.Serialize(rows);
         var fingerprint = FoundationRootCreator.OperationDigest(envelope);
 
-        if (bind is not null)
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended({tenant + "_" + slot} COLLATE "C", 558160543))
-                """, token);
-        var prior = await db.Database.SqlQuery<SlotState>(Bind($"""
-            WITH source AS MATERIALIZED (/*event-start-source*/)
-            SELECT source."SourceReady", s."Revision", s."Fingerprint" FROM source
-            LEFT JOIN "FoundationEventStartSlots" s ON source."SourceReady" AND s."Tenant" = {tenant} AND s."Slot" = {slot}
-            """, bind)).SingleAsync(token);
+        var statements = StartTargetStatements.For(db);
+        await statements.LockSlotAsync(db, tenant, slot, token);
+        var prior = await statements.ReadSlotAsync(db, tenant, slot, bind, token);
         if (!prior.SourceReady) throw SourceChanged();
         if (revision < prior.Revision) return EventRegistrationResult.Stale;
         if (revision == prior.Revision)
             return prior.Fingerprint == fingerprint ? EventRegistrationResult.Duplicate : EventRegistrationResult.Conflict;
 
-        if (bind is not null)
-        {
-            var keys = await db.Database.SqlQuery<string>(Bind($"""
-                WITH source AS MATERIALIZED (/*event-start-source*/)
-                SELECT DISTINCT r."Key" AS "Value" FROM "FoundationEventStartRegistrations" r, source
-                WHERE source."SourceReady" AND r."Tenant" = {tenant} AND r."Slot" = {slot}
-                """, bind)).ToArrayAsync(token);
-            var all = keys.Concat(rows.Select(row => row.Key)).Distinct(StringComparer.Ordinal).ToArray();
-            if (all.Length != 0) await RootEventAdmission.LockPostgresKeysAsync(db, all, token);
-        }
-        if (await db.Database.ExecuteSqlInterpolatedAsync(Bind($"""
-                WITH source AS MATERIALIZED (/*event-start-source*/)
-                INSERT INTO "FoundationEventStartSlots" ("Tenant", "Slot", "Revision", "Fingerprint")
-                SELECT {tenant}, {slot}, {revision}, {fingerprint} FROM source WHERE "SourceReady"
-                ON CONFLICT ("Tenant", "Slot") DO UPDATE SET "Revision" = excluded."Revision", "Fingerprint" = excluded."Fingerprint"
-                WHERE "FoundationEventStartSlots"."Revision" < excluded."Revision"
-                """, bind), token) != 1) throw SourceChanged();
-        await db.Database.ExecuteSqlInterpolatedAsync(Bind($"""
-            WITH source AS MATERIALIZED (/*event-start-source*/)
-            DELETE FROM "FoundationEventStartRegistrations" WHERE "Tenant" = {tenant} AND "Slot" = {slot}
-                AND (SELECT "SourceReady" FROM source)
-            """, bind), token);
+        await statements.LockKeysAsync(db, tenant, slot, rows.Select(row => row.Key), bind, token);
+        if (await statements.UpsertSlotAsync(db, tenant, slot, revision, fingerprint, bind, token) != 1) throw SourceChanged();
+        await statements.DeleteRegistrationsAsync(db, tenant, slot, bind, token);
         if (rows.Count == 0)
         {
-            if (bind is not null && !await db.Database.SqlQuery<bool>(Bind($"""
-                    WITH source AS MATERIALIZED (/*event-start-source*/)
-                    SELECT "SourceReady" AS "Value" FROM source
-                    """, bind)).SingleAsync(token)) throw SourceChanged();
+            if (!await statements.IsSourceReadyAsync(db, bind, token)) throw SourceChanged();
             return EventRegistrationResult.Applied;
         }
 
-        var insert = bind is not null
-            ? (FormattableString)$"""
-                WITH source AS MATERIALIZED (/*event-start-source*/)
-                INSERT INTO "FoundationEventStartRegistrations" ("Tenant", "Slot", "Node", "Key", "Authority")
-                SELECT {tenant}, {slot}, row."Node", row."Key", row."Authority"
-                FROM jsonb_to_recordset({envelope}::jsonb) row("Node" text, "Key" text, "Authority" text), source
-                WHERE source."SourceReady"
-                """
-            : $"""
-                INSERT INTO "FoundationEventStartRegistrations" ("Tenant", "Slot", "Node", "Key", "Authority")
-                SELECT {tenant}, {slot}, json_extract(row.value, '$.Node'), json_extract(row.value, '$.Key'), json_extract(row.value, '$.Authority')
-                FROM json_each({envelope}) row
-                """;
-        if (await db.Database.ExecuteSqlInterpolatedAsync(Bind(insert, bind), token) != rows.Count) throw SourceChanged();
+        if (await statements.InsertRegistrationsAsync(db, tenant, slot, envelope, bind, token) != rows.Count) throw SourceChanged();
         return EventRegistrationResult.Applied;
     }
 
@@ -237,24 +192,9 @@ internal static partial class RootEventStarts
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         RequireTransaction(db, bind);
-        var length = bind is not null ? """octet_length(r."Authority")::bigint""" : """length(CAST(r."Authority" AS BLOB))""";
-        var quote = Bind($"""
-            WITH source AS MATERIALIZED (/*event-start-source*/)
-            , matches AS MATERIALIZED (
-                SELECT r."Slot", r."Node", slots."Revision", /*authority-bytes*/ AS "Bytes"
-                FROM "FoundationEventStartRegistrations" r
-                JOIN "FoundationEventStartSlots" slots ON slots."Tenant" = r."Tenant" AND slots."Slot" = r."Slot"
-                WHERE r."Tenant" = {tenant} AND r."Key" = {key} AND (SELECT "SourceReady" FROM source)
-                ORDER BY r."Slot", r."Node" LIMIT {limit}
-            )
-            SELECT source."SourceReady", matches.* FROM source LEFT JOIN matches ON true
-            ORDER BY matches."Slot", matches."Node"
-            """, bind);
-        quote = FormattableStringFactory.Create(quote.Format.Replace("/*authority-bytes*/", length, StringComparison.Ordinal), quote.GetArguments());
-        var matches = await db.Database.SqlQuery<MatchRow>(quote).ToListAsync(token);
+        var matches = await StartTargetStatements.For(db).FindMatchesAsync(db, tenant, key, limit, bind, token);
         if (!matches[0].SourceReady) throw SourceChanged();
         return matches is [{ Slot: null }] ? [] : matches;
-
     }
 
     private static async Task InsertMatchesAsync(KernelDb db, EventRow publication, long publicationUntil,
@@ -268,35 +208,9 @@ internal static partial class RootEventStarts
             match.Slot, match.Node, match.Revision,
             Id = TargetId(tenant, publication.Id, match.Slot!, match.Node!)
         }));
-        var table = bind is not null
-            ? """jsonb_to_recordset({0}::jsonb) selected("Slot" text, "Node" text, "Revision" bigint, "Id" text)"""
-            : """
-                (SELECT json_extract(value, '$.Slot') AS "Slot", json_extract(value, '$.Node') AS "Node",
-                    json_extract(value, '$.Revision') AS "Revision", json_extract(value, '$.Id') AS "Id" FROM json_each({0})) selected
-                """;
-        var payload = bind is not null ? "{4}::text" : "{4}";
-        var receiptColumn = db.UsesRootEventStartReceipts ? """, "ReceiptUntil" """ : "";
-        var receiptValue = db.UsesRootEventStartReceipts ? ", {5}" : "";
-        var matchedRows = stagedOccurrence is null ? """
-            JOIN "FoundationEventStartRegistrations" r
-                ON r."Tenant" = {1} AND r."Slot" = selected."Slot" AND r."Node" = selected."Node" AND r."Key" = {2}
-            JOIN "FoundationEventStartSlots" slots ON slots."Tenant" = r."Tenant" AND slots."Slot" = r."Slot"
-                AND slots."Revision" = selected."Revision"
-            """ : """
-            JOIN "FoundationPagedEventStarts" r ON r."Occurrence" = {6} AND r."Tenant" = {1}
-                AND r."Slot" = selected."Slot" AND r."Node" = selected."Node" AND r."Key" = {2} AND r."Revision" = selected."Revision"
-            """;
-        object?[] parameters = [identities, tenant, publication.Key, publication.Id, packedPayload];
-        if (db.UsesRootEventStartReceipts) parameters = [.. parameters, publicationUntil];
-        if (stagedOccurrence is not null) parameters = [.. parameters, stagedOccurrence];
-        var insert = FormattableStringFactory.Create($$"""
-            WITH source AS MATERIALIZED (/*event-start-source*/)
-            INSERT INTO "FoundationEventStartTargets" ("Tenant", "Id", "Slot", "Node", "Revision", "Key", "EventId", "Authority", "Payload"{{receiptColumn}})
-            SELECT r."Tenant", selected."Id", r."Slot", r."Node", selected."Revision", r."Key", {3}, r."Authority", {{payload}}{{receiptValue}}
-            FROM {{table}} {{matchedRows}}
-            WHERE (SELECT "SourceReady" FROM source)
-            """, parameters);
-        if (await db.Database.ExecuteSqlInterpolatedAsync(Bind(insert, bind), token) != matches.Count) throw SourceChanged();
+        var written = await StartTargetStatements.For(db).InsertMatchesAsync(db, identities, tenant, publication.Key, publication.Id,
+            packedPayload, publicationUntil, stagedOccurrence, bind, token);
+        if (written != matches.Count) throw SourceChanged();
     }
 
     // The cursor belongs to one scan. A new sweep must restart from null so a later publication behind it is found.
@@ -304,28 +218,7 @@ internal static partial class RootEventStarts
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         RequireTransaction(db, bind);
-        var size = bind is not null
-            ? """octet_length("Authority")::bigint + coalesce(octet_length("Payload"), 0)"""
-            : """length(CAST("Authority" AS BLOB)) + coalesce(length(CAST("Payload" AS BLOB)), 0)""";
-        var query = Bind($"""
-            WITH source AS MATERIALIZED (/*event-start-source*/), sized AS MATERIALIZED (
-                SELECT "Id", /*target-bytes*/ AS "Bytes" FROM "FoundationEventStartTargets"
-                WHERE "Tenant" = {tenant} AND "Id" > {after ?? ""} AND "Reference" IS NULL
-                    AND (SELECT "SourceReady" FROM source)
-                ORDER BY "Id" LIMIT {PageSize}
-            ), quoted AS MATERIALIZED (
-                SELECT "Id", sum("Bytes") OVER (ORDER BY "Id") AS "Through",
-                    row_number() OVER (ORDER BY "Id") AS "Ordinal" FROM sized
-            ), page AS MATERIALIZED (
-                SELECT t."Id", t."Slot", t."Revision", t."EventId", t."Key", t."Payload", t."Authority"
-                FROM quoted q JOIN "FoundationEventStartTargets" t ON t."Tenant" = {tenant} AND t."Id" = q."Id"
-                WHERE q."Ordinal" = 1 OR q."Through" <= {FoundationMetadataLimits.MessageContentBytes}
-            )
-            SELECT source."SourceReady", page.*, CAST(NULL AS TEXT) AS "Reference", false AS "Birth"
-            FROM source LEFT JOIN page ON true ORDER BY page."Id"
-            """, bind);
-        query = FormattableStringFactory.Create(query.Format.Replace("/*target-bytes*/", size, StringComparison.Ordinal), query.GetArguments());
-        var rows = await db.Database.SqlQuery<TargetRow>(query).ToArrayAsync(token);
+        var rows = await StartTargetStatements.For(db).ListTargetsAsync(db, tenant, after, bind, token);
         if (!rows[0].SourceReady) throw SourceChanged();
         return rows[0].Id is null ? [] : rows.Select(row => Project(tenant, row)).ToArray();
     }
@@ -334,13 +227,7 @@ internal static partial class RootEventStarts
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         RequireTransaction(db, bind);
-        var row = await db.Database.SqlQuery<TargetRow>(Bind($"""
-            WITH source AS MATERIALIZED (/*event-start-source*/)
-            SELECT source."SourceReady", t."Id", t."Slot", t."Revision", t."EventId", t."Key", t."Payload", t."Authority",
-                t."Reference", EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Tenant" = t."Tenant"
-                    AND b."Reference" = t."Reference" AND b."Fingerprint" = t."BirthFingerprint" AND b."Creation" = 1) AS "Birth"
-            FROM source LEFT JOIN "FoundationEventStartTargets" t ON source."SourceReady" AND t."Tenant" = {tenant} AND t."Id" = {target}
-            """, bind)).SingleAsync(token);
+        var row = await StartTargetStatements.For(db).ReadTargetAsync(db, tenant, target, bind, token);
         if (!row.SourceReady || row.Reference is not null && !row.Birth) throw SourceChanged();
         if (row.Id is null) throw Refused();
         return row.Reference is { } reference ? (null, reference) : (Project(tenant, row), null);
@@ -361,28 +248,15 @@ internal static partial class RootEventStarts
         Func<FormattableString, FormattableString>? bind, bool lockRow, CancellationToken token)
     {
         RequireTransaction(db, bind);
-        FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*event-start-source*/), selected AS MATERIALIZED (
-                SELECT t."Tenant", t."Id", t."Authority", t."Reference", t."Intent", t."BirthFingerprint"
-                FROM "FoundationEventStartTargets" t
-                WHERE t."Tenant" = {tenant} AND t."Id" = {id} AND (SELECT "SourceReady" FROM source) /*lock-target*/
-            )
-            SELECT source."SourceReady", target."Id", target."Authority", target."Reference", target."Intent",
-                EXISTS (SELECT 1 FROM "FoundationRootBirths" b
-                    WHERE b."Tenant" = target."Tenant" AND b."Reference" = target."Reference"
-                        AND b."Fingerprint" = target."BirthFingerprint" AND b."Creation" = 1) AS "Birth"
-            FROM source LEFT JOIN selected target ON true
-            """;
-        query = FormattableStringFactory.Create(query.Format.Replace("/*lock-target*/", bind is not null && lockRow ? "FOR UPDATE OF t" : "",
-            StringComparison.Ordinal), query.GetArguments());
-        var row = await db.Database.SqlQuery<SettlementRow>(Bind(query, bind)).SingleAsync(token);
+        var statements = StartTargetStatements.For(db);
+        var row = await statements.CheckTargetAsync(db, tenant, id, lockRow, bind, token);
         if (!row.SourceReady) throw SourceChanged();
         if (row.Id is null) throw Refused();
         if (row.Reference is { } reference)
         {
-            // PostgreSQL can refresh the locked target after the winner commits while its birth is still
+            // A locked target can be refreshed after the winner commits while its birth is still
             // outside this statement's earlier snapshot. Read the proof again while holding the target.
-            if (!row.Birth && (bind is null || !lockRow ||
+            if (!row.Birth && (!statements.LocksTarget(lockRow) ||
                 (await ReadWorkAsync(db, tenant, id, bind, token)).Settled != reference)) throw SourceChanged();
             return row.Intent == Intent(spec) ? reference : throw Refused();
         }
@@ -395,54 +269,16 @@ internal static partial class RootEventStarts
     internal static async Task SettleAsync(KernelDb db, string tenant, string id, StartSpec spec, PreparedRootStart stage,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
-        var intent = Intent(spec);
-        FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*event-start-source*/)
-            UPDATE "FoundationEventStartTargets"
-            SET "Reference" = {stage.Reference}, "Intent" = {intent}, "BirthFingerprint" = {stage.Fingerprint},
-                "Authority" = NULL, "Payload" = NULL /*event-start-receipt*/
-            WHERE "Tenant" = {tenant} AND "Id" = {id} AND "Reference" IS NULL AND (SELECT "SourceReady" FROM source)
-                AND EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Tenant" = {tenant} AND b."Reference" = {stage.Reference}
-                    AND b."Actor" = {stage.Actor} AND b."Partition" = {stage.Partition} AND b."Creation" = 1
-                    AND b."Creator" = {"root:" + stage.Actor} AND b."Fingerprint" = {stage.Fingerprint})
-            """;
-        var deadline = "";
-        if (db.UsesRootEventStartReceipts)
-        {
-            var maximum = bind is null ? "max" : "greatest";
-            deadline = FormattableString.Invariant($""", "ReceiptUntil" = {maximum}("ReceiptUntil", {Clock(bind)} + {ReplayWindowMilliseconds})""");
-        }
-        query = FormattableStringFactory.Create(query.Format.Replace("/*event-start-receipt*/", deadline, StringComparison.Ordinal), query.GetArguments());
-        if (await db.Database.ExecuteSqlInterpolatedAsync(Bind(query, bind), token) != 1) throw SourceChanged();
+        if (await StartTargetStatements.For(db).SettleAsync(db, tenant, id, stage, Intent(spec), bind, token) != 1)
+            throw SourceChanged();
     }
 
     internal static Task<int> PruneSettledAsync(KernelDb db, string tenant,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         RequireTransaction(db, bind);
-        if (!db.UsesRootEventStartReceipts) return Task.FromResult(0);
-
-        // A target's ID is bound to its publisher's origin, checkpoint revision and effect ordinal.
-        // Capture ran in that fenced checkpoint, so even after its publication receipt expires a later turn
-        // cannot recreate this entitlement. Missing targets are refused, including under the final birth lock.
-        FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*event-start-source*/),
-                cutoff AS MATERIALIZED (SELECT /*event-start-clock*/ AS "Now"),
-                expired AS MATERIALIZED (
-                    SELECT "Id" FROM "FoundationEventStartTargets"
-                    WHERE "Tenant" = {tenant} AND "Reference" IS NOT NULL AND "ReceiptUntil" < (SELECT "Now" FROM cutoff)
-                        AND (SELECT "SourceReady" FROM source)
-                    ORDER BY "ReceiptUntil", "Id" LIMIT {PageSize}
-                )
-            DELETE FROM "FoundationEventStartTargets"
-            WHERE "Tenant" = {tenant} AND "Reference" IS NOT NULL AND "Id" IN (SELECT "Id" FROM expired)
-            """;
-        query = FormattableStringFactory.Create(query.Format.Replace("/*event-start-clock*/", Clock(bind), StringComparison.Ordinal), query.GetArguments());
-        return db.Database.ExecuteSqlInterpolatedAsync(Bind(query, bind), token);
+        return db.UsesRootEventStartReceipts ? StartTargetStatements.For(db).PruneSettledAsync(db, tenant, bind, token) : Task.FromResult(0);
     }
-
-    private static string Clock(Func<FormattableString, FormattableString>? bind) =>
-        bind is null ? "/*sqlite-root-clock*/" : "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
     internal static async Task<Contract.Admission> RelayAsync(string target, Func<EventStartTarget, Contract.StartSpec> start,
         Func<CancellationToken, Task<(EventStartTarget? Pending, string? Settled)>> read,
@@ -472,21 +308,7 @@ internal static partial class RootEventStarts
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         RequireTransaction(db, bind);
-        FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*event-start-source*/)
-            SELECT "SourceReady" AND EXISTS (SELECT 1 FROM "FoundationEventStartSlots" WHERE "Tenant" = {tenant}
-                    AND "Slot" = {slot} AND "Revision" > {revision})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationEventStartTargets" WHERE "Tenant" = {tenant}
-                    AND "Slot" = {slot} AND "Revision" = {revision} AND "Reference" IS NULL)
-                /*staged*/ AS "Value"
-            FROM source
-            """;
-        var extra = db.UsesRootPagedPublicEvents ? """
-            AND NOT EXISTS (SELECT 1 FROM "FoundationPagedEventStarts" WHERE "Tenant" = {0} AND "Slot" = {1} AND "Revision" = {2})
-            """ : "";
-        // Use the first slot and revision's exact values, independently of the provider's parameter deduplication.
-        query = FormattableStringFactory.Create(query.Format.Replace("/*staged*/", extra, StringComparison.Ordinal), query.GetArguments());
-        return await db.Database.SqlQuery<bool>(Bind(query, bind)).SingleAsync(token);
+        return await StartTargetStatements.For(db).ConfirmDrainedAsync(db, tenant, slot, revision, bind, token);
     }
 
     internal static string Operation(string target) => "~prepared-event-start/1:" + target;
@@ -532,7 +354,7 @@ internal static partial class RootEventStarts
             throw new StoreFormatException("Event starts require the selected provider transaction and profile.");
     }
 
-    private static FormattableString Bind(FormattableString query, Func<FormattableString, FormattableString>? bind) =>
+    internal static FormattableString Bind(FormattableString query, Func<FormattableString, FormattableString>? bind) =>
         bind?.Invoke(query) ?? EfStore.UseSqliteRootClock(FormattableStringFactory.Create(
             query.Format.Replace(Source, """SELECT true AS "SourceReady" """, StringComparison.Ordinal), query.GetArguments()));
 }
