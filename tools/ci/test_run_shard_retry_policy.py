@@ -123,5 +123,28 @@ class RetryPolicyTests(unittest.TestCase):
         self.assertIs(runs[1]["retryOnFailure"], True)
 
 
+class EtlQualificationTests(unittest.TestCase):
+    def test_only_exact_worker_methods_in_the_qualified_pr_tree_are_filtered(self):
+        manifest = test_tiers.load(Path(__file__).with_name("test-tiers.json").read_text())
+        qualified = test_tiers.ETL_TREE
+        for base, head, status in [(qualified, qualified, 0), (qualified, "new", 0),
+                                   ("older", qualified, 0), ("", "", 128)]:
+            with self.subTest(base=base, head=head, status=status):
+                entries = test_tiers.select(manifest, "pr")["pr"]["include"]
+                result = subprocess.CompletedProcess([], status, f"{base}\n{head}\n")
+                with patch.object(test_tiers.subprocess, "run", return_value=result):
+                    test_tiers.defer_etl_worker_tests(entries, "base", "head")
+                runs = [run for entry in entries for run in run_shard.runs_of(entry)]
+                etl = next(run for run in runs if run["project"] == test_tiers.ETL_PROJECT)
+                if base == head == qualified:
+                    self.assertEqual(etl["filter"].split("&"), [
+                        f"FullyQualifiedName!=Elsa.Etl.Tests.EtlRuntimeJourneyTests.{method}"
+                        for method in test_tiers.ETL_WORKER_METHODS])
+                    self.assertEqual(sum(bool(run["filter"]) for run in runs),
+                                     1 + sum(len(entry["split"]) for entry in entries))
+                else:
+                    self.assertEqual(etl["filter"], "")
+
+
 if __name__ == "__main__":
     unittest.main()
