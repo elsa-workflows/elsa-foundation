@@ -277,6 +277,22 @@
   color: var(--studio-danger);
 }
 
+.studio-reveal-field-toggle {
+  position: relative;
+}
+
+.studio-reveal-toggle-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .studio-reveal-toggle {
   display: grid;
   gap: 8px;

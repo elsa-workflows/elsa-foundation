@@ -234,6 +234,20 @@ describe("AddOption", () => {
 });
 
 describe("RevealToggle", () => {
+  it("names a field-masking toggle distinctly from the labelled control", () => {
+    const host = mount(
+      <RevealToggle label="Show value" checked={false} onCheckedChange={() => undefined} controlsId="secret-value">
+        unused
+      </RevealToggle>
+    );
+    const toggle = host.querySelector<HTMLButtonElement>("button")!;
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBeNull();
+    expect(toggle.getAttribute("aria-label")).toBeNull();
+    expect(toggle.getAttribute("title")).toBe("Show value");
+    expect(toggle.querySelector(".studio-reveal-toggle-sr-only")?.textContent).toBe("Show value");
+  });
+
   it("reveals the group when on and greys it out with a note when forced off", () => {
     function Harness() {
       const [checked, setChecked] = useState(false);

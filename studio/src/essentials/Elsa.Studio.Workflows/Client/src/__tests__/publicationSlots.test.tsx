@@ -534,6 +534,114 @@ describe("publication channel UX", () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
+  it("restores focus to the opener when Close or Escape dismisses the success confirmation", () => {
+    const opener = document.createElement("button");
+    opener.textContent = "Review & publish";
+    document.body.append(opener);
+    opener.focus();
+
+    const success = review({
+      phase: "success",
+      proposedVersion: "2.1.0",
+      published: {
+        publicationId: "publication-2",
+        definitionId: "definition-1",
+        versionId: "version-2",
+        artifactId: "artifact-2",
+        slotName: "default",
+        sourceReferenceId: "reference-2",
+        status: "active"
+      }
+    });
+    try {
+      const container = render(success, { onCancel: () => unmount() });
+      expect(document.activeElement).toBe(container.querySelector("#publication-success-title"));
+
+      flushSync(() => button(container, "Close").click());
+      expect(document.activeElement).toBe(opener);
+      expect(document.querySelector("[role='dialog']")).toBeNull();
+
+      opener.focus();
+      const again = render(success, { onCancel: () => unmount() });
+      expect(document.activeElement).toBe(again.querySelector("#publication-success-title"));
+      flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+      expect(document.activeElement).toBe(opener);
+      expect(document.querySelector("[role='dialog']")).toBeNull();
+    } finally {
+      opener.remove();
+    }
+  });
+
+  it("restores focus to the toolbar trigger when the opener is the document body", () => {
+    const toolbar = document.createElement("header");
+    toolbar.className = "wf-editor-toolbar";
+    const trigger = document.createElement("button");
+    trigger.className = "studio-split-button-primary";
+    trigger.textContent = "Review & publish";
+    toolbar.append(trigger);
+    document.body.append(toolbar);
+    document.body.tabIndex = -1;
+    document.body.focus();
+
+    try {
+      render(review({
+        phase: "success",
+        proposedVersion: "2.1.0",
+        published: {
+          publicationId: "publication-2",
+          definitionId: "definition-1",
+          versionId: "version-2",
+          artifactId: "artifact-2",
+          slotName: "default",
+          sourceReferenceId: "reference-2",
+          status: "active"
+        }
+      }), { onCancel: () => unmount() });
+      flushSync(() => button(mounted!.container, "Close").click());
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      toolbar.remove();
+      document.body.removeAttribute("tabindex");
+    }
+  });
+
+  it("falls back to the toolbar Review & publish trigger when the opener is gone", () => {
+    const opener = document.createElement("button");
+    opener.textContent = "Review & publish";
+    document.body.append(opener);
+    opener.focus();
+
+    const toolbar = document.createElement("header");
+    toolbar.className = "wf-editor-toolbar";
+    const fallback = document.createElement("button");
+    fallback.className = "studio-split-button-primary";
+    fallback.textContent = "Review & publish";
+    toolbar.append(fallback);
+    document.body.append(toolbar);
+
+    try {
+      render(review({
+        phase: "success",
+        proposedVersion: "2.1.0",
+        published: {
+          publicationId: "publication-2",
+          definitionId: "definition-1",
+          versionId: "version-2",
+          artifactId: "artifact-2",
+          slotName: "default",
+          sourceReferenceId: "reference-2",
+          status: "active"
+        }
+      }), { onCancel: () => unmount() });
+      opener.remove();
+      flushSync(() => button(mounted!.container, "Close").click());
+      expect(document.activeElement).toBe(fallback);
+    } finally {
+      opener.remove();
+      toolbar.remove();
+    }
+  });
+
   it("renders retained-promotion recovery without the review form", () => {
     const container = render(review({
       phase: "partialFailure",
@@ -587,6 +695,7 @@ function render(
     ) => Promise<void>;
     onPublish?: (intent: PublicationIntent, version?: PublicationVersionSelection) => Promise<void>;
     onOpenPublishedExecutable?: () => void;
+    onCancel?: () => void;
   } = {}
 ) {
   const container = document.createElement("div");
@@ -599,7 +708,7 @@ function render(
       busy={options.busy ?? false}
       onReview={options.onReview}
       onPublish={options.onPublish ?? vi.fn(async () => undefined)}
-      onCancel={() => undefined}
+      onCancel={options.onCancel ?? (() => undefined)}
       onOpenPublishedExecutable={options.onOpenPublishedExecutable}
     />));
   return container;

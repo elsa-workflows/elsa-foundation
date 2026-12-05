@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { describeActivationSource, type PublicationIntent } from "../api/publishing";
 import {
   publicationBaselineFor,
@@ -84,7 +84,18 @@ export function PublicationReviewDialog({
       || review.versionSelection.mode === "exact"
       && review.versionSelection.requestedVersion.trim() === versionSelection.requestedVersion.trim());
   const successPhase = review.phase === "success";
-  const closeOnEscape = !busy && review.phase !== "publishing" ? onCancel : null;
+  const openerRef = useRef<HTMLElement | null>(null);
+  const capturedOpenerRef = useRef(false);
+  if (!capturedOpenerRef.current && typeof document !== "undefined") {
+    openerRef.current = usefulFocusTarget(document.activeElement);
+    capturedOpenerRef.current = true;
+  }
+  const dismiss = () => {
+    const opener = openerRef.current;
+    onCancel();
+    if (successPhase) queueMicrotask(() => restorePublicationTriggerFocus(opener));
+  };
+  const closeOnEscape = !busy && review.phase !== "publishing" ? dismiss : null;
   useDialogFocus(dialogRef, closeOnEscape, true, undefined, !successPhase);
 
   useEffect(() => {
@@ -97,6 +108,15 @@ export function PublicationReviewDialog({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [successPhase, closeOnEscape]);
+
+  useLayoutEffect(() => {
+    if (!successPhase) return;
+    return () => {
+      const opener = openerRef.current;
+      restorePublicationTriggerFocus(opener);
+      queueMicrotask(() => restorePublicationTriggerFocus(opener));
+    };
+  }, [successPhase]);
 
   useEffect(() => {
     if (!onReview || !editableReview || !channelIsValid || review.validationErrors.length > 0) return;
@@ -479,7 +499,7 @@ export function PublicationReviewDialog({
           <StudioDialogFooter
             className="wf-publication-footer wf-dialog-actions"
             cancelLabel={review.phase === "review" || review.phase === "validationBlocked" ? "Cancel" : "Close"}
-            onCancel={onCancel}
+            onCancel={dismiss}
             cancelDisabled={busy}
             confirmLabel={publicationConfirmLabel(review, busy)}
             confirmDisabled={review.phase === "success" ? undefined : submitDisabled}
@@ -586,6 +606,23 @@ function compactChangeSummary(changes: PublicationReviewState["changes"], trigge
     const count = value.added + value.changed + value.removed;
     return count ? [`${count} ${count === 1 ? single : plural}`] : [];
   }).join(" · ") || (triggersChecked ? "No structural changes." : "No activity, input or output changes.");
+}
+
+function usefulFocusTarget(element: Element | null) {
+  return element instanceof HTMLElement
+    && element !== document.body
+    && element !== document.documentElement
+    ? element
+    : null;
+}
+
+function restorePublicationTriggerFocus(opener: HTMLElement | null) {
+  const toolbar = document.querySelector<HTMLElement>(".wf-editor-toolbar");
+  const toolbarTrigger = toolbar?.querySelector<HTMLElement>(".studio-split-button-primary");
+  const target = toolbarTrigger
+    ?? (usefulFocusTarget(opener)?.isConnected ? opener : null)
+    ?? toolbar?.querySelector<HTMLElement>("button:not([disabled])");
+  target?.focus();
 }
 
 function publicationConfirmLabel(review: PublicationReviewState, busy: boolean) {

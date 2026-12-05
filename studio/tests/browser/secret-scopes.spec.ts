@@ -55,6 +55,23 @@ async function beginCustomScopeRefresh(dialog: import("@playwright/test").Locato
   return custom;
 }
 
+test("gives the secret Value textbox and Show/Hide toggle distinct accessible names", async ({ page }) => {
+  const { dialog } = await openCreateSecret(page);
+  const value = dialog.getByLabel("Value");
+  await expect(value).toHaveCount(1);
+  await expect(value).toHaveAttribute("type", "password");
+  await expect(dialog.getByRole("textbox", { name: "Value", exact: true })).toHaveCount(1);
+  const show = dialog.getByRole("button", { name: "Show value", exact: true });
+  await expect(show).toHaveCount(1);
+  await expect(show).toHaveAttribute("aria-pressed", "false");
+  await show.click();
+  const hide = dialog.getByRole("button", { name: "Hide value", exact: true });
+  await expect(hide).toHaveCount(1);
+  await expect(hide).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByLabel("Value")).toHaveCount(1);
+  await expect(dialog.getByLabel("Value")).toHaveAttribute("type", "text");
+});
+
 test("filter controls stay aligned above their descriptions at wide and wrapped widths", async ({ page }) => {
   for (const paneWidth of [1280, 760]) {
     await page.setViewportSize({ width: 1280, height: 800 });
