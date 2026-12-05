@@ -547,33 +547,72 @@ test("Activity editor starts a draft only on the first change and keeps that cha
   await page.screenshot({ path: testInfo.outputPath("first-change-persisted.png") });
 });
 
-test("Activity Definition Test Run runs the exact published version without creating a draft", async ({ page }) => {
-  const state = await mockActivityDefinitionAuthoring(page);
-  await createBrowserActivity(page);
-  state.draft.status = "published";
-  state.draftsById.set(state.draft.draftId, state.draft);
-  state.headVersionId = "published-version-newer";
-  state.recommendedVersionId = "published-version-newer";
-  state.testRunStatuses = ["Completed"];
-  state.publishedVersions.push(
-    { versionId: "published-version-exact", version: "1.2.3", draft: structuredClone(state.draft) },
-    { versionId: "published-version-newer", version: "3.4.5", draft: structuredClone(state.draft) }
-  );
-  await mockEditorEntry(page, state);
-  await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version-exact");
+for (const includePublishedResult of [true, false]) {
+  const testName = includePublishedResult
+    ? "runs the exact published version without creating a draft"
+    : "reports a completed published receipt without a result as unavailable";
 
-  const runButton = page.getByRole("button", { name: "Test Run", exact: true });
-  await expect(runButton).toBeEnabled();
-  expect(state.draftCreationRequests).toHaveLength(0);
-  await runButton.click();
-  const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
-  await expect(dialog.getByText("Runs published version 1.2.3 without publishing.")).toBeVisible();
-  await dialog.getByRole("button", { name: "Run test" }).click();
-  await expect(dialog.getByText("Outputs", { exact: true })).toBeVisible();
-  expect(state.testRunSourceVersionId).toBe("published-version-exact");
-  expect(state.draftCreationRequests).toHaveLength(0);
-  expect(state.testRunWrites).toBe(1);
-});
+  test(`Activity Definition Test Run ${testName}`, async ({ page }, testInfo) => {
+    const state = await mockActivityDefinitionAuthoring(page);
+    await createBrowserActivity(page);
+    state.draft.status = "published";
+    state.draft.contract.outputs.push({
+      referenceKey: "greeting",
+      name: "Greeting",
+      type: { alias: "String", collectionKind: "Single" },
+      storageDriverKey: "elsa.json",
+      isNullable: false
+    });
+    state.draft.contract.outcomes.push({ referenceKey: "greeted", name: "Greeted", isEmitted: true, description: null });
+    state.draftsById.set(state.draft.draftId, state.draft);
+    state.headVersionId = "published-version-newer";
+    state.recommendedVersionId = "published-version-newer";
+    state.testRunStatuses = ["Completed"];
+    state.testRunIncludePublishedResult = includePublishedResult;
+    state.publishedVersions.push(
+      { versionId: "published-version-exact", version: "1.2.3", draft: structuredClone(state.draft) },
+      { versionId: "published-version-newer", version: "3.4.5", draft: structuredClone(state.draft) }
+    );
+    await mockEditorEntry(page, state);
+    await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version-exact");
+
+    const runButton = page.getByRole("button", { name: "Test Run", exact: true });
+    await expect(runButton).toBeEnabled();
+    expect(state.draftCreationRequests).toHaveLength(0);
+    await runButton.click();
+    const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
+    await expect(dialog.getByText("Runs published version 1.2.3. It does not use or change any draft.")).toBeVisible();
+    const startResponse = page.waitForResponse(response => response.request().method() === "POST"
+      && new URL(response.url()).pathname === "/publishing/activity-versions/published-version-exact/test-runs");
+    await dialog.getByRole("button", { name: "Run test", exact: true }).click();
+    const start = await (await startResponse).json();
+    await expect(dialog.getByText("Completed", { exact: true })).toBeVisible();
+    const result = dialog.getByRole("status", { name: "Result status" });
+    const outcome = dialog.getByLabel("Outcome", { exact: true });
+    const outputs = dialog.getByRole("list", { name: "Outputs", exact: true });
+    if (includePublishedResult) {
+      expect(start.resultStatus).toBe("Pending");
+      await expect(result).toContainText("Available");
+      await expect(outcome).toContainText("Greeted");
+      await expect(dialog.getByRole("heading", { name: "Committed outputs" })).toBeVisible();
+      await expect(outputs.getByRole("listitem")).toHaveCount(1);
+      await expect(outputs.getByRole("listitem")).toContainText("Greeting");
+      await expect(outputs.getByRole("listitem")).toContainText("Hello from the committed result!");
+    } else {
+      expect(start).not.toHaveProperty("resultStatus");
+      await expect(result).toContainText("Unavailable");
+      await expect(dialog.getByText("The committed result could not be read.")).toBeVisible();
+      await expect(outcome).toHaveCount(0);
+      await expect(outputs).toHaveCount(0);
+    }
+    await expect(dialog.getByText("Hello, Ada!", { exact: true })).toHaveCount(0);
+    expect(state.testRunSourceVersionId).toBe("published-version-exact");
+    expect(state.draftCreationRequests).toHaveLength(0);
+    expect(state.testRunWrites).toBe(1);
+    expect(state.testRunStatusReads).toBeGreaterThan(0);
+    await dialog.screenshot({ path: testInfo.outputPath(includePublishedResult ? "published-result-available.png" : "published-result-unavailable.png") });
+  });
+}
 
 for (const missingRelation of ["activity-version-test-run-dispatch", "activity-version-test-run-idempotency-status"] as const) {
   test(`Activity Definition Test Run explains missing ${missingRelation} before asking for inputs`, async ({ page }) => {
@@ -1548,7 +1587,7 @@ test("Activity Definition Test Run opens as a modal and shows compact results wi
     };
   });
   expect(modalLayout.position).toBe("fixed");
-  expect(modalLayout.backdropFilter).toBe("brightness(0.55)");
+  expect(modalLayout.backdropFilter).toBe("blur(2px)");
   expect(modalLayout.backdropTop).toBe(0);
   expect(modalLayout.backdropHeight).toBe(modalLayout.viewportHeight);
   expect(modalLayout.dialogTop).toBeGreaterThanOrEqual(0);
@@ -3400,6 +3439,7 @@ async function mockActivityDefinitionAuthoring(page: Page) {
     testRunMode: "normal" as "normal" | "ambiguous" | "dispatch-rejected" | "preparation-rejected",
     testRunStatuses: [] as string[],
     testRunExpired: false,
+    testRunIncludePublishedResult: true,
     testRunInspectionMode: "normal" as "normal" | "empty" | "unavailable",
     testRunOutputCount: 1,
     testRunOrdinal: 0,
@@ -3731,7 +3771,8 @@ async function mockActivityDefinitionAuthoring(page: Page) {
     state.lastTestRunRequest = body;
     state.testRunIdempotencyKeys.push(body.idempotencyKey);
     const status = state.testRunMode === "preparation-rejected" ? "ValidationRejected" : state.testRunMode === "dispatch-rejected" ? "DispatchRejected" : "DispatchAccepted";
-    state.latestTestRun = browserActivityTestRun(state.testRunOrdinal, status, state.testRunExpired, 0, versionId);
+    state.latestTestRun = browserActivityTestRun(
+      state.testRunOrdinal, status, state.testRunExpired, 0, versionId, state.testRunIncludePublishedResult);
     if (state.testRunMode === "ambiguous") {
       state.testRunMode = "normal";
       return route.abort("connectionreset");
@@ -3770,7 +3811,8 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       "Cancelled",
       state.testRunExpired,
       state.latestTestRun?.draftRevision ?? state.draft.revision,
-      state.latestTestRun?.sourceVersionId);
+      state.latestTestRun?.sourceVersionId,
+      state.testRunIncludePublishedResult);
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(state.latestTestRun) });
   });
   await page.route(/\/publishing\/activity-test-runs\/[^/]+$/, async route => {
@@ -3782,7 +3824,8 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       status,
       state.testRunExpired,
       state.latestTestRun?.draftRevision ?? state.draft.revision,
-      state.latestTestRun?.sourceVersionId);
+      state.latestTestRun?.sourceVersionId,
+      state.testRunIncludePublishedResult);
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(state.latestTestRun) });
   });
   await page.route(/\/runtime\/workflows\/instances\/[^/]+\/activity-executions\?.*$/, async route => {
@@ -4714,7 +4757,8 @@ function browserActivityTestRun(
   status: string,
   expired = false,
   draftRevision = 1,
-  sourceVersionId: string | null = null
+  sourceVersionId: string | null = null,
+  includePublishedResult = true
 ) {
   const hasExecution = ["Running", "Suspended", "Completed", "Faulted", "Cancelled"].includes(status);
   const terminal = ["Completed", "Faulted", "Cancelled", "DispatchRejected", "ValidationRejected"].includes(status);
@@ -4723,6 +4767,7 @@ function browserActivityTestRun(
     draftId: sourceVersionId ? "" : "activity-draft-browser",
     draftRevision,
     sourceVersionId,
+    ...(sourceVersionId && includePublishedResult ? browserPublishedActivityResult(status, expired, terminal) : {}),
     artifactId: status === "ValidationRejected" ? null : `wrapper-artifact-${"a".repeat(48)}-${ordinal}`,
     sourceReferenceId: status === "ValidationRejected" ? null : `source-reference-${"b".repeat(48)}-${ordinal}`,
     workflowExecutionId: `workflow-execution-${"c".repeat(48)}`,
@@ -4761,6 +4806,18 @@ function browserActivityTestRun(
     requestedAt: "2026-07-19T12:00:00Z",
     updatedAt: "2026-07-19T12:00:01Z"
   };
+}
+
+function browserPublishedActivityResult(status: string, expired: boolean, terminal: boolean) {
+  if (status === "Completed") {
+    if (expired) return { resultStatus: "Expired" };
+    return {
+      resultStatus: "Available",
+      outputs: { greeting: "Hello from the committed result!" },
+      outcome: "Greeted"
+    };
+  }
+  return { resultStatus: terminal ? "Failed" : "Pending" };
 }
 
 function initialGraphPayload() { return { rootActivity: { nodeId: "root", activityVersionId: "", inputs: [], outputs: [], structure: null }, variables: [], outputMappings: [] }; }
