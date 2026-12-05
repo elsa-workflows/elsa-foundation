@@ -1045,7 +1045,7 @@ internal static class InlineRootPromotionChecks
                 if (postgres) return await Kernel.Foundation.Postgres.PostgresPreviewHosting.HasLiveExecutableAsync(Open, scope, executable, token);
                 await using var db = Open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                return await RootPreparedStarts.HasLiveExecutableAsync(db, scope.Tenant, executable, token);
+                return await RootPreparedStartStatements.For(db).HasLiveExecutableAsync(db, scope.Tenant, executable, token);
             }
 
             async Task<int> CountAsync(Message message, string table, string column, CancellationToken ct)

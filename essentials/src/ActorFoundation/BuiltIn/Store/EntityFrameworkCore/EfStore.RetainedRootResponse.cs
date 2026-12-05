@@ -182,7 +182,7 @@ public sealed partial class EfStore
         if (!db.UsesRetainedRootResponse || db.Database.CurrentTransaction is null)
             return null;
         if (db.Database.IsNpgsql()) await RequirePostgresRetainedRootResponsesAsync(db, token);
-        if (!await RootPreparedStarts.HasAcceptedBirthAsync(db, birth, token, bindSource))
+        if (!await RootPreparedStartStatements.For(db).HasAcceptedBirthAsync(db, birth, token, bindSource))
             return null;
         return await db.Database.SqlQuery<Response>($"""
             SELECT "CapturedAt", "Present", "Payload" FROM "FoundationRootResponses"

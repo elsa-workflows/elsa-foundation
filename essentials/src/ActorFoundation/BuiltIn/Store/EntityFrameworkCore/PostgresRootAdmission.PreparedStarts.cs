@@ -58,14 +58,14 @@ internal sealed partial class PostgresRootAdmission
             bindEvent = sql => BindEventStarts(db, sql, pin);
             if (await RootEventStarts.CheckTargetAsync(db, tenant, eventTarget, spec, bindEvent, lockRow: true, token) is { } settled)
             {
-                await RootPreparedStarts.ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, deadline: null));
+                await RootPreparedStartStatements.For(db).ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, deadline: null));
                 await transaction.CommitAsync(token);
                 return new(settled, true);
             }
         }
         if (!protectedStart)
         {
-            await RootPreparedStarts.ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, deadline: null));
+            await RootPreparedStartStatements.For(db).ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, deadline: null));
             var winner = eventTarget is null ? await RootAdmissionStatements.For(db).ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: true, token) : null;
             var open = await RootAdmissionStatements.For(db).IsBeforeDeadlineAsync(db, stage.Deadline, token);
             await transaction.CommitAsync(token);
@@ -75,7 +75,7 @@ internal sealed partial class PostgresRootAdmission
         }
 
         if (!await RootAdmissionStatements.For(db).IsBeforeDeadlineAsync(db, stage.Deadline, token)) return null;
-        if (!await RootPreparedStarts.ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, stage.Deadline)))
+        if (!await RootPreparedStartStatements.For(db).ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, stage.Deadline)))
         {
             var winner = eventTarget is null ? await RootAdmissionStatements.For(db).ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: true, token) : null;
             return winner is null ? null : new(winner, true);
@@ -144,7 +144,7 @@ internal sealed partial class PostgresRootAdmission
             var deadline = reply?.Deadline ?? RootPreparedStarts.OneWayDeadline(await RootEventAdmission.ReadPostgresClockAsync(preparation, token));
             var stage = new PreparedRootStart(tenant, reference, actor.Id, actor.Partition, digest, fingerprint, deadline);
             var offer = RootPreparedStarts.Offer(stage, spec, issuer.Key);
-            if (!await RootPreparedStarts.RecordAsync(preparation, stage, StartLabels.Executable(spec), token, query => BindPreparedStart(query, pin, source.Table, stage.Deadline)))
+            if (!await RootPreparedStartStatements.For(preparation).RecordAsync(preparation, stage, StartLabels.Executable(spec), token, query => BindPreparedStart(query, pin, source.Table, stage.Deadline)))
                 return (null, null);
             await transaction.CommitAsync(token);
             return (null, new(stage, source, offer, creator, header, payload));
