@@ -26,6 +26,7 @@ import {
 import type {
   ActivityDefinitionDraftView,
   ActivityDefinitionVersionView,
+  ActivityOutputContract,
   ActivityDraftValidationView
 } from "./activityDefinitionTypes";
 import {
@@ -35,7 +36,8 @@ import {
   getActivityVersionTestRunByIdempotencyKey,
   startActivityDraftTestRun,
   startActivityVersionTestRun,
-  type ActivityDraftTestRunView
+  type ActivityDraftTestRunView,
+  type PublishedActivityTestRunResultStatus
 } from "./api/publishing";
 import {
   activityTestRunActivityUrl,
@@ -54,7 +56,7 @@ import { observeActivityDefinitions } from "./activityDefinitionObservability";
 import { getActivityExecutionInspection } from "./api/runtime";
 import type { ActivityExecutionInspection, ActivityExecutionInspectionValueSnapshot } from "./workflowTypes";
 import { evaluationSequence } from "./inputInspectionRows";
-import { runtimeValueContextId, RuntimeValueEvidenceCard, RuntimeValueEvidenceResolutionProvider } from "./workflow-editor/RuntimeValueEvidence";
+import { runtimeValueContextId, RuntimeCapturedValue, RuntimeValueEvidenceCard, RuntimeValueEvidenceResolutionProvider } from "./workflow-editor/RuntimeValueEvidence";
 import { WorkflowRunInputField } from "./workflow-editor/WorkflowRunInputDialog";
 import { CopyValueButton } from "./workflow-editor/executableShared";
 import { StudioLink } from "./StudioLink";
@@ -214,8 +216,12 @@ export function ActivityDefinitionTestRunDialog({
     ? classifyActivityTestRun(currentRun, reconciledAfterAcceptance)
     : null;
 
+  const runFinished = stage !== null && (sourceVersion && currentRun?.resultStatus
+    ? currentRun.resultStatus !== "Pending"
+    : isTerminalActivityTestRun(stage));
+
   useEffect(() => {
-    if (!currentRun || !stage || isTerminalActivityTestRun(stage)) return;
+    if (!currentRun || !stage || runFinished) return;
     let active = true;
     pollTimerRef.current = window.setTimeout(async () => {
       try {
@@ -238,7 +244,7 @@ export function ActivityDefinitionTestRunDialog({
       active = false;
       if (pollTimerRef.current !== null) window.clearTimeout(pollTimerRef.current);
     };
-  }, [context, currentRun, recordRun, stage]);
+  }, [context, currentRun, recordRun, runFinished, stage]);
 
   const dispatch = async () => {
     if (!prepared?.validation.isValid || dispatchPhase === "dispatching" || dispatchPhase === "reconciling") return;
@@ -287,7 +293,7 @@ export function ActivityDefinitionTestRunDialog({
       }
       if (error instanceof StudioHttpError && error.status < 500) {
         setDispatchPhase("idle");
-        setOperationError(dispatchRejectionDescription(error.status));
+        setOperationError(dispatchRejectionDescription(error.status, Boolean(sourceVersion)));
         observeActivityDefinitions({ event: "test-run", surface: "editor", outcome: "dispatch-rejected" });
         return;
       }
@@ -312,13 +318,12 @@ export function ActivityDefinitionTestRunDialog({
 
   const validation = publishedRunAvailability ? undefined : prepared?.validation;
   const busy = blocksClose;
-  const canRerun = Boolean(stage && isTerminalActivityTestRun(stage));
 
   return (
     <StudioDialog open className="ad-test-run-dialog wf-tokens" title={`Test run: ${definitionLabel}`} onClose={onClose}
       closeLabel="Close Test Run" dismissDisabled={busy}
       onCloseAutoFocus={restoreFocus ? event => { event.preventDefault(); restoreFocus(); } : undefined}
-      description={sourceVersion ? `Runs published version ${sourceVersion.version} without publishing.` : `Runs draft revision ${prepared?.revision ?? draft.revision} without publishing.`}>
+      description={sourceVersion ? `Runs published version ${sourceVersion.version}. It does not use or change any draft.` : `Runs draft revision ${prepared?.revision ?? draft.revision} without publishing.`}>
 
         <div className="ad-test-run-body">
           {publishedRunAvailability ? (
@@ -422,6 +427,7 @@ export function ActivityDefinitionTestRunDialog({
               key={currentRun.testRunId}
               context={context}
               sourceVersion={sourceVersion}
+              outputContract={draft.contract.outputs}
               view={currentRun}
               stage={stage}
               dispatchPhase={dispatchPhase}
@@ -435,11 +441,11 @@ export function ActivityDefinitionTestRunDialog({
 
         <StudioDialogFooter
           confirmType="button"
-          leading={currentRun?.cancellation.capabilityAdvertised && currentRun.cancellation.available && stage && !isTerminalActivityTestRun(stage) ?
+          leading={currentRun?.cancellation.capabilityAdvertised && currentRun.cancellation.available && stage && !runFinished ?
             <StudioButton onClick={() => void cancel()} disabled={busy}><CircleStop size={16} aria-hidden /> {dispatchPhase === "cancelling" ? "Requesting cancellation…" : "Cancel Test Run"}</StudioButton> : null}
           onCancel={onClose} cancelDisabled={busy} cancelLabel="Close"
-          confirmLabel={canRerun ? "Run again" : !currentRun && validation?.isValid ?
-            (dispatchPhase === "dispatching" ? "Starting…" : dispatchPhase === "reconciling" ? "Reconciling…" : "Run test") : undefined}
+          confirmLabel={runFinished || !currentRun && validation?.isValid ?
+            (dispatchPhase === "dispatching" ? "Starting…" : dispatchPhase === "reconciling" ? "Reconciling…" : currentRun ? "Run again" : "Run test") : undefined}
           confirmDisabled={busy} onConfirm={() => void dispatch()}
         />
     </StudioDialog>
@@ -449,6 +455,7 @@ export function ActivityDefinitionTestRunDialog({
 function ActivityTestRunEvidence({
   context,
   sourceVersion,
+  outputContract,
   view,
   stage,
   dispatchPhase,
@@ -457,13 +464,17 @@ function ActivityTestRunEvidence({
 }: {
   context: StudioEndpointContext;
   sourceVersion: Pick<ActivityDefinitionVersionView, "versionId" | "version" | "publishedAt"> | null;
+  outputContract: ActivityOutputContract[];
   view: ActivityDraftTestRunView;
   stage: ActivityTestRunStage;
   dispatchPhase: DispatchPhase;
   history: ActivityDraftTestRunView[];
   onOpenRun(path: string): void;
 }) {
-  const copy = stageCopy(stage);
+  const copy = stageCopy(stage, Boolean(sourceVersion));
+  const resultStatus = sourceVersion ? publishedResultForVersion(view, sourceVersion.versionId) : null;
+  const publishedResult = resultStatus ? publishedResultCopy[resultStatus] : null;
+  const committedOutputs = resultStatus === "Available" ? Object.entries(view.outputs ?? {}) : [];
   const resultTitleId = useId();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
@@ -510,7 +521,7 @@ function ActivityTestRunEvidence({
     };
   }, [activityExecutionId, context, inspectionIdentity, stage, workflowExecutionId]);
 
-  const outputSnapshots = latestSnapshotPerValue(inspection?.valueSnapshots.filter(snapshot => snapshot.subject === "ActivityOutput") ?? []);
+  const outputSnapshots = sourceVersion ? [] : latestSnapshotPerValue(inspection?.valueSnapshots.filter(snapshot => snapshot.subject === "ActivityOutput") ?? []);
   const inputSnapshots = latestSnapshotPerValue(inspection?.valueSnapshots.filter(snapshot => snapshot.subject === "ActivityInput") ?? []);
   const firstIncident = inspection?.incidents.find(incident => incident.message.trim());
   const outcomeNames = inspectionStatus === "ready" ? inspection?.outcomeNames ?? [] : [];
@@ -521,7 +532,14 @@ function ActivityTestRunEvidence({
       <section className={`ad-test-run-evidence is-${stage}`} aria-label="Test run result">
         <div className="ad-test-run-summary">
           <span className="ad-test-run-stage" role="status" aria-live="polite"><StatusChip tone={dispatchPhase === "cancelling" ? "warning" : stageTone(stage)}>{dispatchPhase === "cancelling" ? "Cancellation requested" : copy.label}</StatusChip></span>
-          {stage === "completed" ? (
+          {publishedResult ? (
+            <span className="ad-test-run-summary-fact" role="status" aria-label="Result status">
+              <span>Result</span><strong>{publishedResult.label}</strong>
+            </span>
+          ) : null}
+          {resultStatus === "Available" ? (
+            <span className="ad-test-run-summary-fact" aria-label="Outcome"><span>Outcome</span><strong>{view.outcome}</strong></span>
+          ) : !sourceVersion && stage === "completed" ? (
             <span className="ad-test-run-summary-fact" aria-label="Outcome">
               <span>Outcome</span>
               <strong>{inspectionStatus === "loading" ? "Loading…"
@@ -544,7 +562,8 @@ function ActivityTestRunEvidence({
             <p>{view.failure.message}</p>
             {stage === "validation-rejected" ? <p>{view.failure.code === "activity.test-run.required-input"
               ? "No Runtime execution was started."
-              : "No Runtime execution was started. Review the draft, then try again."}</p> : null}
+              : sourceVersion ? "No Runtime execution was started. Review the published version and its inputs."
+                : "No Runtime execution was started. Review the draft, then try again."}</p> : null}
           </div>
         ) : null}
         {view.failure?.diagnostics.length ? (
@@ -558,7 +577,22 @@ function ActivityTestRunEvidence({
           />
         ) : null}
 
-        {stage === "completed" ? (
+        {resultStatus === "Available" ? (
+          <section className="ad-test-run-result" aria-labelledby={`${resultTitleId}-outputs`}>
+            <h3 id={`${resultTitleId}-outputs`}>Committed outputs</h3>
+            {committedOutputs.length === 0 ? <p className="ad-test-run-note">This execution produced no declared output values.</p>
+              : <div className="wf-runtime-input-list ad-test-run-value-list" role="list" aria-label="Outputs">
+                {committedOutputs.map(([key, value]) => {
+                  const output = outputContract.find(member => member.referenceKey === key);
+                  return <div key={key} role="listitem" className="wf-runtime-input ad-test-run-committed-output">
+                    <header><strong>{output?.displayName?.trim() || output?.name || key}</strong></header>
+                    <RuntimeCapturedValue value={value} />
+                  </div>;
+                })}
+              </div>}
+          </section>
+        ) : publishedResult ? <p className="ad-test-run-note">{publishedResult.description}</p> : null}
+        {!sourceVersion && stage === "completed" ? (
           <section className="ad-test-run-result" aria-labelledby={`${resultTitleId}-outputs`}>
             <h3 id={`${resultTitleId}-outputs`}>Outputs</h3>
             {inspectionStatus === "loading" ? <p className="ad-test-run-note" role="status">Loading output evidence…</p>
@@ -606,7 +640,7 @@ function ActivityTestRunEvidence({
                 {workflowExecutionId ? <ActivityTestRunTechnicalIdentity label={activityExecutionId ? "Workflow execution" : "Reserved workflow execution"} value={workflowExecutionId} href={activityExecutionId ? activityTestRunWorkflowUrl(view) : null} onOpenRun={onOpenRun} copiedLabel="workflow execution ID" onCopied={markCopied} onCopyFailed={markCopyFailed} /> : null}
                 {view.failure?.code ? <div><dt>Failure code</dt><dd><code>{safeCode(view.failure.code)}</code></dd></div> : null}
                 {view.outerActivityExecutionId ? <ActivityTestRunTechnicalIdentity label="Outer activity execution" value={view.outerActivityExecutionId} href={activityTestRunActivityUrl(view)} onOpenRun={onOpenRun} copiedLabel="outer activity execution ID" onCopied={markCopied} onCopyFailed={markCopyFailed} /> : null}
-                {view.artifactId ? <ActivityTestRunTechnicalIdentity label="Wrapper executable" value={view.artifactId} href={executableUrl} onOpenRun={onOpenRun} copiedLabel="wrapper artifact ID" onCopied={markCopied} onCopyFailed={markCopyFailed} /> : null}
+                {view.artifactId ? <ActivityTestRunTechnicalIdentity label={sourceVersion ? "Executable" : "Wrapper executable"} value={view.artifactId} href={executableUrl} onOpenRun={onOpenRun} copiedLabel={sourceVersion ? "executable ID" : "wrapper artifact ID"} onCopied={markCopied} onCopyFailed={markCopyFailed} /> : null}
                 {view.sourceReferenceId ? <ActivityTestRunTechnicalIdentity label="Source Reference" value={view.sourceReferenceId} href={executableUrl} onOpenRun={onOpenRun} copiedLabel="Source Reference ID" onCopied={markCopied} onCopyFailed={markCopyFailed} /> : null}
                 {view.commandDispatchStatus ? <div><dt>Command dispatch</dt><dd>{view.commandDispatchStatus}</dd></div> : null}
               </dl>
@@ -622,7 +656,7 @@ function ActivityTestRunEvidence({
                     {history.map(item => <li key={item.testRunId}>
                       <code title={item.testRunId}>{shortenActivityTestRunIdentifier(item.testRunId)}</code>
                       <CopyValueButton scope={`activity-test-run-history:${item.testRunId}`} value={item.testRunId} ariaLabel="Copy historical Test Run ID" copiedLabel="historical Test Run ID" onCopied={markCopied} onCopyFailed={markCopyFailed} />
-                      <span>revision {item.draftRevision} · {item.status}</span>
+                      <span>{sourceVersion ? `version ${sourceVersion.version}` : `revision ${item.draftRevision}`} · {item.status}</span>
                     </li>)}
                   </ol>
                 </section>
@@ -689,7 +723,28 @@ function ExpirationEvidence({ view }: { view: ActivityDraftTestRunView }) {
   return <p className="ad-test-run-expiry"><strong>Test Run expired.</strong> Neither its Source Reference nor run data remains available.</p>;
 }
 
-function stageCopy(stage: ActivityTestRunStage) {
+const publishedResultCopy: Record<PublishedActivityTestRunResultStatus, { label: string; description: string }> = {
+  Pending: { label: "Pending", description: "Waiting for a committed result." },
+  Available: { label: "Available", description: "" },
+  Failed: { label: "Failed", description: "This Test Run ended without a successful result." },
+  Unavailable: { label: "Unavailable", description: "The committed result could not be read." },
+  Expired: { label: "Expired", description: "The committed result is no longer retained." }
+};
+
+function publishedResultForVersion(view: ActivityDraftTestRunView, versionId: string): PublishedActivityTestRunResultStatus {
+  // Published output and outcome travel together on the exact-version receipt, not the inspection API.
+  if (view.sourceVersionId !== versionId) return "Unavailable";
+  switch (view.resultStatus) {
+    case "Available": return view.outputs && typeof view.outcome === "string" ? "Available" : "Unavailable";
+    case "Pending":
+    case "Failed":
+    case "Expired":
+    case "Unavailable": return view.resultStatus;
+    default: return "Unavailable";
+  }
+}
+
+function stageCopy(stage: ActivityTestRunStage, published: boolean) {
   switch (stage) {
     case "accepted": return { label: "Dispatch accepted", description: "Waiting for scheduling details." };
     case "waiting": return { label: "Waiting for scheduling", description: "Waiting for the Activity Definition to start." };
@@ -698,7 +753,9 @@ function stageCopy(stage: ActivityTestRunStage) {
     case "completed": return { label: "Completed", description: "" };
     case "faulted": return { label: "Activity Definition faulted", description: "" };
     case "cancelled": return { label: "Cancelled", description: "The Activity Definition was cancelled." };
-    case "validation-rejected": return { label: "Draft validation rejected", description: "The saved revision was rejected before dispatch." };
+    case "validation-rejected": return published
+      ? { label: "Validation rejected", description: "The published activity failed validation before dispatch." }
+      : { label: "Draft validation rejected", description: "The saved revision was rejected before dispatch." };
     case "dispatch-rejected": return { label: "Runtime rejected dispatch", description: "" };
     case "dispatch-ambiguous": return { label: "Reconciling", description: "Checking the dispatch receipt; no duplicate run will be started." };
     case "expired": return { label: "Test Run data expired", description: "" };
@@ -760,15 +817,19 @@ function preparationDescription(phase: PreparationPhase) {
   return "The exact saved revision could not be confirmed. No Runtime dispatch was attempted.";
 }
 
-function dispatchRejectionDescription(status: number) {
+function dispatchRejectionDescription(status: number, published: boolean) {
   if (status === 401 || status === 403) {
     return "You are not authorized to dispatch this Test Run. No draft or Runtime identifiers were disclosed.";
   }
   if (status === 404) {
-    return "The exact authorized draft is no longer available. No Runtime dispatch was accepted.";
+    return published
+      ? "The selected published version is no longer available. No Runtime dispatch was accepted."
+      : "The exact authorized draft is no longer available. No Runtime dispatch was accepted.";
   }
   if (status === 409) {
-    return "The exact draft revision changed before dispatch. Reopen Test Run to validate the latest saved revision.";
+    return published
+      ? "Runtime did not accept the Test Run for this version. Close the dialog and check the selected version before trying again."
+      : "The exact draft revision changed before dispatch. Reopen Test Run to validate the latest saved revision.";
   }
   return "Runtime rejected the Test Run request before a durable receipt was accepted.";
 }

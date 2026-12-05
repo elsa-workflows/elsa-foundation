@@ -13,6 +13,7 @@ import { nativeDashboardsJourney } from "./nativeDashboardsJourney";
 import { dashboardComparisonJourney } from "./dashboardComparisonJourney";
 import { dashboardHomeJourney } from "./dashboardHomeJourney";
 import { activityDefinitionTitleJourney } from "./activityDefinitionTitleJourney";
+import { publishedActivityTestRunJourney } from "./publishedActivityTestRunJourney";
 import { tabbedSecretsJourney } from "./tabbedSecretsJourney";
 import { templateToastJourney } from "./templateToastJourney";
 import { executableActivityBindingsJourney, executableDesignerJourney } from "./executableDesignerJourney";
@@ -118,6 +119,8 @@ test("set output assigns reusable activity output", async ({ page }, info) => {
     creations.push({ url: `${process.env.UX_BACKEND_URL}/design/workflows/definitions`, id });
   });
 });
+
+test("exact published activity Test Run shows committed results", async ({ page }, info) => publishedActivityTestRunJourney(page, info, capture));
 
 test("activity definition identity survives reopening", async ({ page }, info) => activityDefinitionTitleJourney(page, info, capture));
 
