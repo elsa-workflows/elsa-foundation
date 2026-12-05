@@ -237,7 +237,8 @@ public sealed partial class ActivityDraftTestRunServiceTests
             (IExecutableActivityTemplateStore Templates, IWorkflowExecutableSourceReferenceStore References)>? selectRootPorts = null,
         bool includePublishedVersion = false,
         bool acceptDispatch = false,
-        string? publishedVersionTenantId = null)
+        string? publishedVersionTenantId = null,
+        PublishedTestRuntime? publishedRuntime = null)
     {
         var now = new DateTimeOffset(2026, 10, 17, 9, 0, 0, TimeSpan.Zero);
         var clock = runtimeServices is null ? new FakeTimeProvider(now) : (FakeTimeProvider)runtimeServices.GetRequiredService<TimeProvider>();
@@ -304,10 +305,14 @@ public sealed partial class ActivityDraftTestRunServiceTests
         var layout = new ActivityDefinitionDraftLayout { Id = "layout-1", DraftId = draft.Id, Revision = draft.Revision };
         receipts ??= new InMemoryActivityDraftTestRunStore();
         var publications = new PublicationStore(publishedVersion is null ? [childPublication] : [childPublication, publishedVersion]);
-        ITestRunDispatcher dispatcher = acceptDispatch
-            ? new CapturingAcceptedDispatcher(artifacts, now)
-            : new RejectIfDispatched();
+        ITestRunDispatcher dispatcher = publishedRuntime is not null ? publishedRuntime
+            : acceptDispatch ? new CapturingAcceptedDispatcher(artifacts, now) : new RejectIfDispatched();
         var draftStore = new DraftStore(draft);
+        var rootWrites = wrapRootWrites?.Invoke(new WorkflowExecutableRootWriteLeaseManager(artifacts,
+                Microsoft.Extensions.Options.Options.Create(new Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions()), clock))
+            ?? runtimeServices?.GetRequiredService<IWorkflowExecutableRootWriteLeaseManager>()
+            ?? new WorkflowExecutableRootWriteLeaseManager(artifacts,
+                Microsoft.Extensions.Options.Options.Create(new Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions()), clock);
         var service = new ActivityDraftTestRunService(
             new DefinitionStore(definition),
             draftStore,
@@ -330,18 +335,13 @@ public sealed partial class ActivityDraftTestRunServiceTests
             WorkflowTestScopeStoreFactory.CreateInMemory(),
             new FixedPartitionAccessor(),
             receipts,
-            new UnobservedTestRunStore(),
-            null!,
             new DefaultActivityDraftTestRunCancellationPolicy(),
             null!,
-            null!,
             clock,
-            wrapRootWrites?.Invoke(new WorkflowExecutableRootWriteLeaseManager(artifacts,
-                Microsoft.Extensions.Options.Options.Create(new Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions()), clock))
-            ?? runtimeServices?.GetRequiredService<IWorkflowExecutableRootWriteLeaseManager>()
-            ?? new WorkflowExecutableRootWriteLeaseManager(artifacts,
-                Microsoft.Extensions.Options.Options.Create(new Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions()), clock),
-            publications);
+            rootWrites,
+            workflowExecutions: new UnobservedTestRunStore(),
+            versionPublications: publications,
+            publishedResults: publishedRuntime);
         return new(service, draft, new(draft.Id, draft.Revision, "placement-fails"), receipts, dispatcher, templates, sourceReferences, artifacts, clock,
             rootTemplate, draftStore, publishedVersion);
     }

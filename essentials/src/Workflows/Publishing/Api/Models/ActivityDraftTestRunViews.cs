@@ -4,7 +4,22 @@ using Elsa.Mediator.Core.Contracts;
 
 namespace Elsa.Workflows.Publishing.Api.Models;
 
-public sealed record ActivityDraftTestRunInput(string State, JsonElement? Value = null);
+public sealed record ActivityDraftTestRunInput(string State,
+    [property: JsonConverter(typeof(ActivityTestRunInputValueConverter)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Value = null);
+
+internal sealed class ActivityTestRunInputValueConverter : JsonConverter<JsonElement?>
+{
+    public override bool HandleNull => true;
+
+    public override JsonElement? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        JsonElement.ParseValue(ref reader);
+
+    public override void Write(Utf8JsonWriter writer, JsonElement? value, JsonSerializerOptions options)
+    {
+        if (value is { } element) element.WriteTo(writer);
+        else writer.WriteNullValue();
+    }
+}
 
 public sealed record StartActivityDraftTestRun(
     [property: JsonIgnore] string DraftId,
@@ -25,7 +40,7 @@ public sealed record ActivityDraftTestRunView(
     long DraftRevision,
     string? ArtifactId,
     string? SourceReferenceId,
-    string WorkflowExecutionId,
+    string? WorkflowExecutionId,
     string? OuterActivityExecutionId,
     string Status,
     string? CommandDispatchStatus,
@@ -37,6 +52,12 @@ public sealed record ActivityDraftTestRunView(
     DateTimeOffset UpdatedAt)
 {
     public string? SourceVersionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResultStatus { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Outputs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Outcome { get; init; }
 }
 
 public sealed record ActivityDraftTestRunFailureView(

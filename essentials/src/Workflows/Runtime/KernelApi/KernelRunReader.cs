@@ -4,6 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Foundation.Contracts;
+using Kernel.Native;
 using Kernel.WorkflowActor;
 
 namespace Elsa.Workflows.Runtime.KernelApi;
@@ -74,6 +75,38 @@ internal sealed class KernelRunReader(KernelRuns runs, IWorkflowExecutableStore 
         var (view, run) = kernel;
         var executable = await executables.FindAsync(run.Workflow, cancellationToken);
         return new Run(KernelRunStates.From(view, run, executable?.Identity, tenant), run, executable, view);
+    }
+
+    internal async ValueTask<Run?> GetPublishedActivityTestAsync(WorkflowTestScopeRecord scope, string artifactId,
+        string definitionId, string versionId, CancellationToken token)
+    {
+        var exact = scope.Scope;
+        if (testRuns is not { Reads: { } isolated } || testScopes is null ||
+            !KernelRunStates.CanReadTenant(access.Current, runs.Tenant) ||
+            (exact.TenantId ?? PersistenceScope.DefaultValue) != runs.Tenant.Tenant ||
+            exact.Partition.Value != (partitions?.Current.Value ?? WorkflowExecutionPartition.DefaultValue) ||
+            scope.IsolatedActor is not { } binding)
+            return null;
+
+        var actor = new ActorRef(binding.ActorReference);
+        var found = await isolated.GetAsync(actor, token);
+        if (found.Run is not { View.Header.Parent: null, Run: { Model: NativeExecutionModel.ModelKey, TestStart: { } selected } } root ||
+            root.Run.Workflow != artifactId || root.Run.Definition != definitionId ||
+            selected.SourceKind != IPublishedActivityTestRunReader.SourceKind || selected.SourceId != versionId ||
+            selected.DefinitionVersionId != versionId || selected.ScopeId != exact.ScopeId ||
+            selected.SourceReferenceId != exact.ScopeId || selected.Tenant != exact.TenantId ||
+            selected.Partition != exact.Partition.Value || selected.ExpiresAt != exact.ExpiresAt)
+            return null;
+
+        // Expiry closes admission, while result inspection through the retained receipt
+        // can still see the exact bound root as long as its evidence is retained.
+        var current = await testScopes.FindAsync(exact.ScopeId, token);
+        if (current is null || current.IsolatedActor != binding || !WorkflowTestScope.ContextEquals(current.Scope, exact))
+            return null;
+
+        var executable = await executables.FindAsync(artifactId, token);
+        return new Run(KernelRunStates.From(root.View, root.Run, executable?.Identity, runs.Tenant.Tenant),
+            root.Run, executable, root.View, isolated);
     }
 
     private async ValueTask<bool> HasTestScopeAsync(ActorHeader header, WorkflowTestStart? test, string tenant, CancellationToken token)

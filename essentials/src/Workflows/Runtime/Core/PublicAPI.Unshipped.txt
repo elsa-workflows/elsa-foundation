@@ -13326,3 +13326,19 @@ override Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp.GetHashCo
 override Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp.ToString() -> string!
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp.operator !=(Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? left, Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp.operator ==(Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? left, Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? right) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader
+Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.ReadAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord! scope, string! artifactId, string! definitionId, string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence?>
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.<Clone>$() -> Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence!
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.PublishedActivityTestRunEvidence(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! Execution, string? OuterActivityExecutionId, System.Text.Json.JsonElement? Outputs, string? Outcome) -> void
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! Execution, out string? OuterActivityExecutionId, out System.Text.Json.JsonElement? Outputs, out string? Outcome) -> void
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Execution.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState!
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Execution.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.OuterActivityExecutionId.get -> string?
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.OuterActivityExecutionId.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Outcome.get -> string?
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Outcome.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Outputs.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Outputs.init -> void
+const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.SourceKind = "ActivityDefinitionVersionTestRun" -> string!
+const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.ExecutableScope = "activity-version-test-run" -> string!
