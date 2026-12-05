@@ -238,6 +238,21 @@ public sealed record CommitBatch(
     /// <summary>Counted clears of pending job trials at this batch's exact fence epochs.</summary>
     public IReadOnlyList<InboxKey> ClearJobTrials { get; init; } = [];
 
+    /// <summary>
+    /// The latest due time of a send the owner hands over in memory. A send due later is written unseen even under
+    /// <c>HandOver</c>: the owner's poll reads it once it comes within the poll's horizon, so an actor waiting on a long
+    /// timer is not kept in memory until then. <see cref="long.MaxValue"/> hands over every send.
+    /// </summary>
+    public long HandOverDue { get; init; } = long.MaxValue;
+
+    /// <summary>
+    /// Whether the store writes this send seen at its partition's epoch, when the batch fences that partition: the owner
+    /// holds it in memory. A merged batch keeps the smallest <see cref="HandOverDue"/> of its parts, so a row written seen
+    /// is always one its owner holds. The reverse need not hold: a send due between two parts' bounds is written unseen
+    /// while its owner holds it, so the poll offers it again until it is consumed, and the owner skips it as held.
+    /// </summary>
+    public bool HandsOver(Message message) => HandOver && (message.Due ?? 0) <= HandOverDue;
+
     internal FoundationPublicationReservation? PublicationReservation { get; init; }
 
     /// <summary>Optional due-depth estimates written under the exact fences of this batch.</summary>

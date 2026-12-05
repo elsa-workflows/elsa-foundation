@@ -18,9 +18,15 @@ Set `Max Auto Prepare` (256 is enough) on the PostgreSQL connection string given
 
 A connection pooler in transaction mode in front of PostgreSQL must support prepared statements (PgBouncer 1.21 or later with `max_prepared_statements`) or be bypassed. The kernel needs a direct session for other reasons too: advisory locks and notifications.
 
-A prepared statement is still planned again on every call when PostgreSQL keeps preferring a plan made for the values it is given. That happens to statements that take their rows as array parameters. Two groups of them seek each row by key and have one good plan whatever the array holds: the three statements of the one-transaction first turn, and the load of actors that the owner runs in a transaction of its own. Their transactions ask for generic plans (`plan_cache_mode = force_generic_plan`). For the first turn the setting is put back after the three statements, because the transaction belongs to the Runtime store. Other kernel statements keep PostgreSQL's own choice, because some depend on partial indexes that a generic plan cannot use.
+A prepared statement is still planned again on every call when PostgreSQL keeps preferring a plan made for the values it is given. That happens to statements that take their rows as array parameters. Three groups of them have one good plan whatever the array holds, and their transactions ask for generic plans (`plan_cache_mode = force_generic_plan`):
 
-Not covered: the owner's poll, which also takes arrays and may still be planned on each call, and the load of actors that the poll does in its own transaction; and the owner's commit, which writes partition, position, epoch and revision numbers into its statement text, so its statements differ on each call and are never prepared. The commit's statements are cheap to plan.
+- the three statements of the one-transaction first turn, which seek each row by key; the setting is put back after them, because the transaction belongs to the Runtime store;
+- the load of actors that the owner runs in a transaction of its own, which also seeks by key;
+- the owner's poll, which takes its owned partitions and epochs as arrays and is the same statement for every owner. Its generic plan reads the same rows and pages as a custom one (`pg-root-poll-plan`), and planning it took 7.5 ms against 0.2 ms of execution. The setting stays on for the rest of the poll's transaction, whose reads after the poll seek by key: the load of the polled actors, and the Park facts of an operator message.
+
+Other kernel statements keep PostgreSQL's own choice, because some depend on partial indexes that a generic plan cannot use.
+
+Not covered: the owner's commit, which writes partition, position, epoch and revision numbers into its statement text, so its statements differ on each call and are never prepared. The commit's statements are cheap to plan.
 
 ## Published starts on PostgreSQL reach their owner at once
 

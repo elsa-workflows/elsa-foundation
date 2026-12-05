@@ -3443,6 +3443,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 batch = new CommitBatch(only, held.Epoch, held.Position, _options.Lease, handOver, turns, seen, tried);
             }
             else batch = CommitBatch.Owned(Touched(units, marks.Concat(trial).Concat(clearedJobs ?? []), handOver, beat), _options.Lease, handOver, turns, seen, tried);
+            if (handOver) batch = batch with { HandOverDue = Now + (long)_options.Horizon.TotalMilliseconds };
             if (_backlog?.ForCommit(batch.Fenced) is { } estimates) batch = batch with { DueBacklog = estimates };
             if (clearedJobs is not null) batch = batch with { ClearJobTrials = [.. clearedJobs.Select(ticket => ticket.Message.InboxKey)] };
             if (trial is [var ticket] && ticket.Message.FoundationPublish is not null)
@@ -3588,7 +3589,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
                     unit.Cancelled.AddRange(removed);
                     _woken = true;
                 }
-                Apply(unit, seqs, handOver, cancellationToken, ReplyRelease.AfterCommit, fenced);
+                Apply(unit, seqs, handOver, cancellationToken, ReplyRelease.AfterCommit, fenced, batch.HandOverDue);
                 if (!LeaseUsable()) return Outcome.Lost;
             }
             foreach (var retired in result.RetiredReplies)
@@ -3914,7 +3915,8 @@ public sealed class Worker : IScopeActivation, ITurnServices
     }
 
     /// <summary>The commit landed (or there was nothing to write): now, and only now, memory follows.</summary>
-    private void Apply(TurnOutcome unit, Queue<long>? seqs, bool handOver, CancellationToken cancellationToken, ReplyRelease release, IReadOnlySet<int>? fenced = null)
+    private void Apply(TurnOutcome unit, Queue<long>? seqs, bool handOver, CancellationToken cancellationToken, ReplyRelease release, IReadOnlySet<int>? fenced = null,
+        long handOverDue = long.MaxValue)
     {
         TaskCompletionSource<InlineRootResult>? inlineReceipt = null;
         if (!unit.InMemory && (unit.Slot?.Row?.FoundationInlineBirth is not null ||
@@ -4136,7 +4138,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
             PublishJobEligibility(committed);
             ReleaseJobRestriction(unit);
         }
-        HandOver(unit, seqs, hold: handOver && !Has(Flaw.DeliverBeforeCommit), cancellationToken, fenced);
+        HandOver(unit, seqs, hold: handOver && !Has(Flaw.DeliverBeforeCommit), cancellationToken, fenced, handOverDue);
         if (unit.Slot is not { } slot) return;
         if (unit.InMemory)       // decision 4: kept in memory, not written
         {
@@ -4291,7 +4293,8 @@ public sealed class Worker : IScopeActivation, ITurnServices
     }
 
     /// <summary>For a recipient in the same partition the owner hands the message over in memory; its row says seen already.</summary>
-    private void HandOver(TurnOutcome unit, Queue<long>? seqs, bool hold, CancellationToken cancellationToken, IReadOnlySet<int>? fenced = null)
+    private void HandOver(TurnOutcome unit, Queue<long>? seqs, bool hold, CancellationToken cancellationToken, IReadOnlySet<int>? fenced = null,
+        long handOverDue = long.MaxValue)
     {
         foreach (var message in unit.Sent)
         {
@@ -4338,6 +4341,18 @@ public sealed class Worker : IScopeActivation, ITurnServices
                         if (!slot.Inbox.Contains(held)) Insert(slot, held);
                     }
                     if (held.Ticket && held.Key is not null && held.Cancel is null) StartJob(held, cancellationToken);
+                }
+                continue;
+            }
+            if (hold && durable && (message.Due ?? 0) > handOverDue)
+            {
+                // Due after the batch's hand-over bound: the store wrote the row unseen (CommitBatch.HandOverDue), and the
+                // poll reads it once it comes within the horizon. Holding it would keep the actor in memory until then.
+                if (message.Due <= Now + (long)_options.Horizon.TotalMilliseconds && Holds(message.Target.Partition))
+                {
+                    _behind[message.InboxKey] = message.Target.Partition;
+                    _caughtUp = false;
+                    _woken = true;
                 }
                 continue;
             }
