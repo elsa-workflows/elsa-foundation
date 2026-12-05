@@ -10,6 +10,10 @@ internal abstract class RootScheduleStatements
 {
     internal sealed record LineageMember(bool SourceReady, string? Tenant, string? RootReference, bool? Retired);
     internal sealed record OwnerMode(bool SourceReady, int? Singleton, string? ScheduleActor);
+    internal sealed record InventoryRow(bool SourceReady, string? Key, string? Definition, string? Reference, string? ActorType,
+        string? BirthTenant, string? BirthActor, int? BirthPartition, long? BirthCreation, string? BirthCreator);
+    internal sealed record OccurrenceBirth(bool SourceReady, string? Reference, string? Tenant, string? Actor, int? Partition,
+        long? Creation, string? Creator, string? Fingerprint, bool HasLineage, bool Retired);
 
     internal static RootScheduleStatements For(KernelDb db) =>
         db.Database.IsNpgsql() ? PostgresRootScheduleStatements.Instance
@@ -39,6 +43,43 @@ internal abstract class RootScheduleStatements
     /// <summary>Binds an unbound owner mode to <paramref name="expected"/>. A bound mode is left as it is.</summary>
     internal abstract Task BindOwnerModeAsync(KernelDb db, string expected, Func<FormattableString, FormattableString>? bindSource,
         CancellationToken token);
+
+    /// <summary>
+    /// The tenant's schedule root for the key with its birth, if any, with whether the schedule source is ready. The single row
+    /// names no key when there is none.
+    /// </summary>
+    internal abstract Task<InventoryRow> FindRootAsync(KernelDb db, string tenant, string key,
+        Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
+
+    /// <summary>
+    /// Up to <paramref name="take"/> of the tenant's schedule roots of the definition after <paramref name="firstKey"/> in key
+    /// order, with their births. Every row carries whether the schedule source is ready; with no root the single row names no key.
+    /// </summary>
+    internal abstract Task<List<InventoryRow>> ListRootsAsync(KernelDb db, string tenant, string definition, string firstKey, int take,
+        Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
+
+    /// <summary>The tenant's control watermark for the key, if any, with whether the schedule source is ready.</summary>
+    internal abstract Task<RootScheduleControls.Watermark> ReadControlAsync(KernelDb db, string tenant, string key,
+        Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
+
+    /// <summary>Writes the first control watermark for the key. Returns 0 when one exists or the source is not ready.</summary>
+    internal abstract Task<int> InsertControlAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent,
+        string fingerprint, string? reference, Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
+
+    /// <summary>
+    /// Moves the control watermark from <paramref name="prior"/> to the intent's later revision. Returns 0 when the watermark has
+    /// changed since <paramref name="prior"/> was read or the source is not ready.
+    /// </summary>
+    internal abstract Task<int> AdvanceControlAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent,
+        string fingerprint, string? reference, RootScheduleControls.Watermark prior, Func<FormattableString, FormattableString>? bindSource,
+        CancellationToken token);
+
+    /// <summary>
+    /// The birth an accepted occurrence names, if any, with whether its lineage receipt exists and, with
+    /// <paramref name="confirmRetirement"/>, whether the birth and its descendants are retired.
+    /// </summary>
+    internal abstract Task<OccurrenceBirth> ReadOccurrenceBirthAsync(KernelDb db, string reference, bool confirmRetirement,
+        Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
 
     /// <summary>The store's owner mode row, if any, with whether the schedule source is ready.</summary>
     internal abstract Task<OwnerMode> ReadOwnerModeAsync(KernelDb db, Func<FormattableString, FormattableString>? bindSource,

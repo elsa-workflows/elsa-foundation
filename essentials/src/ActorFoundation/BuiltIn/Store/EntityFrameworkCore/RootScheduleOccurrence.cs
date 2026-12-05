@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -51,9 +49,6 @@ internal sealed record ScheduledWorkflowBirth(string Reference, Message Creator,
         return new(reference, creator, CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!);
     }
 
-    private sealed record Receipt(bool SourceReady, string? Reference, string? Tenant, string? Actor, int? Partition,
-        long? Creation, string? Creator, string? Fingerprint, bool HasLineage, bool Retired);
-
     /// <summary>Root birth survives retirement, so an admitted occurrence never depends on an expiring ingress receipt.</summary>
     internal async Task<bool> ReadReceiptAsync(KernelDb db, string tenant, CancellationToken token,
         Func<FormattableString, FormattableString>? bindSource = null) =>
@@ -64,33 +59,10 @@ internal sealed record ScheduledWorkflowBirth(string Reference, Message Creator,
         Func<FormattableString, FormattableString>? bindSource = null) =>
         (await ReadAsync(db, tenant, true, token, bindSource))?.Retired == true;
 
-    private async Task<Receipt?> ReadAsync(KernelDb db, string tenant, bool confirmRetirement, CancellationToken token,
+    private async Task<RootScheduleStatements.OccurrenceBirth?> ReadAsync(KernelDb db, string tenant, bool confirmRetirement, CancellationToken token,
         Func<FormattableString, FormattableString>? bindSource)
     {
-        var retirement = confirmRetirement ? """
-            birth."Reference" IS NOT NULL AND EXISTS (
-                SELECT 1 FROM "Instances" instance
-                JOIN "Journal" tombstone ON tombstone."Instance" = instance."Id"
-                    AND tombstone."Partition" = instance."Partition" AND tombstone."Revision" = -1
-                WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition"
-                    AND instance."FoundationTenant" = birth."Tenant" AND instance."FoundationReference" = birth."Reference"
-                    AND instance."Retired" AND tombstone."Entries" = '["delete"]')
-            """ + (db.UsesRootScheduleLineage ? "\n" + RootScheduleLineage.RootMembershipProof : "") : "false";
-        FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*schedule-source*/)
-            SELECT source."SourceReady", birth."Reference", birth."Tenant", birth."Actor", birth."Partition",
-                birth."Creation", birth."Creator", birth."Fingerprint", /*lineage-receipt*/ AS "HasLineage",
-                /*retirement-proof*/ AS "Retired"
-            FROM source LEFT JOIN "FoundationRootBirths" birth ON source."SourceReady" AND birth."Reference" = {Reference}
-            """;
-        query = FormattableStringFactory.Create(query.Format
-            .Replace("/*lineage-receipt*/", db.UsesRootScheduleLineage ? """
-                EXISTS (SELECT 1 FROM /*lineage-table*/ lineage WHERE lineage."Reference" = birth."Reference"
-                    AND lineage."Tenant" = birth."Tenant" AND lineage."RootReference" = birth."Reference")
-                """ : "true", StringComparison.Ordinal)
-            .Replace("/*retirement-proof*/", retirement, StringComparison.Ordinal)
-            .Replace("/*lineage-table*/", RootScheduleLineage.PhysicalTable(db), StringComparison.Ordinal), query.GetArguments());
-        var row = await db.Database.SqlQuery<Receipt>(RootScheduleInventory.Bind(query, bindSource)).SingleAsync(token);
+        var row = await RootScheduleStatements.For(db).ReadOccurrenceBirthAsync(db, Reference, confirmRetirement, bindSource, token);
         if (!row.SourceReady) throw new StoreFormatException("The pinned schedule store changed during occurrence lookup.");
         if (row.Reference is null) return null;
         if (row.Tenant != tenant || row.Actor != Creator.Target.Id || row.Partition != Creator.Target.Partition || row.Creation != 1 ||
