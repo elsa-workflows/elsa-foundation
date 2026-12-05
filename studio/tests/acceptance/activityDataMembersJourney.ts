@@ -93,7 +93,8 @@ export async function activityDataMembersJourney(page: Page, info: TestInfo, cap
       await s.codeApply(created); await expect(s.reference()).toContainText("customerId");
       await capture(page, info, "customer-code-reopened");
       await s.assertComposition("Activity output member");
-      await s.publishRun(created, "cust-1042", {}, true);
+      const result = await s.publishRun(created, "cust-1042", {}, true);
+      await s.captureCommittedRun(created, result, capture, `customer-${kind}-run`);
 
       // Current unsaved snapshot must refuse the deleted producer without discarding the existing authored value.
       await page.getByRole("button", { name: "More workflow actions", exact: true }).click();
@@ -114,7 +115,9 @@ export async function activityDataMembersJourney(page: Page, info: TestInfo, cap
       await page.setViewportSize(viewport);
     } else {
       await s.open(created); await expect(s.reference()).toContainText("customerId");
-      await capture(page, info, "customer-flowchart"); await s.publishRun(created, "cust-1042", {}, true);
+      await capture(page, info, "customer-flowchart");
+      const result = await s.publishRun(created, "cust-1042", {}, true);
+      await s.captureCommittedRun(created, result, capture, `customer-${kind}-run`);
     }
   }
 }

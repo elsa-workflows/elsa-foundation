@@ -137,10 +137,20 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       activities, startNodeId: activities[0].nodeId, nodeMetadata: {}, connectionMetadata: {},
       connections: activities.slice(1).map((activity, index) => ({ id: `edge-${index}`, source: { nodeId: activities[index].nodeId, port: "Done" }, target: { nodeId: activity.nodeId } }))
     } } });
-  async function seed(name: string, rootActivity: Node, inputs: unknown[] = [], variables: unknown[] = [], outputs: unknown[] = []) {
-    const created = await api<Created>("/design/workflows/definitions/submit", "POST", {
-      name: `Activity data ${name} ${info.project.name} ${Date.now()}`, state: { rootActivity, inputs, variables, outputs }
-    }); definitions.push(created.definition.id);
+  async function seed(name: string, rootActivity: Node, inputs: unknown[] = [], variables: unknown[] = [], outputs: unknown[] = [], mode: "submit" | "draft" = "submit") {
+    const displayName = `Activity data ${name} ${info.project.name} ${Date.now()}`;
+    const state = { rootActivity, inputs, variables, outputs };
+    let created: Created;
+    if (mode === "draft") {
+      // An unfinished expression belongs in an editable draft. Submit now validates before creating a version (#2792).
+      const result = await api<{ definition: Created["definition"]; draft: { id: string } }>("/design/workflows/definitions", "POST", {
+        name: displayName, initialState: state, layout: [], activityPresentation: []
+      });
+      created = { definition: result.definition, draftId: result.draft.id };
+    } else {
+      created = await api<Created>("/design/workflows/definitions/submit", "POST", { name: displayName, state });
+    }
+    definitions.push(created.definition.id);
     if (rootActivity.structure?.payload.activities.some(node => node.nodeId === "observed")) observedDefinitions.add(created.definition.id);
     return created;
   }
@@ -298,6 +308,50 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     expect(await stored(created), "Publication/runtime did not change the authored input").toEqual(authoredBinding);
     return { instance, consumerInput: payload.payload, publication, run };
   }
+  // Read the exact committed workflow output through the operator's Runs journey.
+  async function captureCommittedRun(created: Created, result: Awaited<ReturnType<typeof publishRun>>, capture: Capture, name: string) {
+    const id = result.run.workflowExecutionId;
+    await settleContext();
+    await page.goto(studioBackendLink(page, `/workflows/instances?workflowExecutionId=${encodeURIComponent(id)}`));
+    const runName = new RegExp(`^Inspect workflow run ${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · `);
+    const row = page.getByRole("row", { name: runName });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByText("Completed", { exact: true })).toBeVisible();
+    await row.scrollIntoViewIfNeeded();
+    await capture(page, info, `${name}-list`);
+    await row.getByRole("button", { name: runName }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe(`/workflows/instances/${encodeURIComponent(id)}`);
+    // Phones open in Timeline; navigate to Diagram before keyboard-selecting the activity.
+    if (page.viewportSize()!.width < 600) {
+      const diagram = page.getByRole("tablist", { name: "Run workspace views", exact: true }).getByRole("tab", { name: "Diagram", exact: true });
+      await diagram.click();
+      await expect(diagram).toHaveAttribute("aria-selected", "true");
+    }
+    const runCanvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });
+    await expect(runCanvas).toBeVisible();
+    await runCanvas.locator('.wf-sequence-step[data-id="consumer"], .react-flow__node[data-id="consumer"]').first().press("Enter");
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    const maximize = page.getByRole("button", { name: "Maximize run details panel", exact: true });
+    const maximizedByJourney = await maximize.isVisible();
+    if (maximizedByJourney) await maximize.click();
+    const outputs = page.getByRole("region", { name: "Workflow outputs", exact: true });
+    const output = outputs.getByRole("listitem").filter({ has: page.getByText("Observed", { exact: true }) });
+    await expect(output).toHaveCount(1);
+    const value = output.locator("code");
+    await expect(value).toHaveText(result.consumerInput.preview);
+    await expect(output.getByText("Observed", { exact: true })).toBeVisible();
+    await output.scrollIntoViewIfNeeded();
+    await expect(output.getByText("Observed", { exact: true })).toBeInViewport();
+    await expect(value).toBeInViewport({ ratio: 1 });
+    await capture(page, info, name);
+    observations.push(`${name}: exact run ${id} displayed Observed=${result.consumerInput.preview}`);
+    // The panel preference survives navigation to the next run. Restore only the change this helper made.
+    if (maximizedByJourney) {
+      await page.getByRole("button", { name: "Restore run details panel", exact: true }).click();
+      await expect(maximize).toBeVisible();
+    }
+    await open(created);
+  }
   async function assertComposition(expectedNativeSyntax: "Activity output member" | "Variable member" | "Activity output…") {
     await contextResponses.settle();
     expect(contexts.some(item => item.response.analysis?.memberReadsEnabled === (composition !== "default-off")), "Measured member capability").toBe(true);
@@ -321,5 +375,5 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     }
   }
   return { api, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, canvas, select, open, chooser, trigger, replace, reference, memberName, path, chooseWholeExpressionSource,
-    commit, history, codeApply, publishRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
+    commit, history, codeApply, publishRun, captureCommittedRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
 }
