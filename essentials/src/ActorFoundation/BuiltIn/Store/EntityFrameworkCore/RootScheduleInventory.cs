@@ -92,28 +92,13 @@ internal static class RootScheduleInventory
         if (!valid) throw new StoreFormatException("The PostgreSQL schedule inventory definitions are incomplete.");
     }
 
-    private sealed record Entry(bool SourceReady, string? Key, string? Definition, string? Reference, string? ActorType, string? BirthTenant,
-        string? BirthActor, int? BirthPartition, long? BirthCreation, string? BirthCreator);
     internal sealed record Root(string Key, string Reference);
     internal sealed record Page(IReadOnlyList<Root> Roots, string? Next);
-
-    private const string Projection = """
-        schedule."Key", schedule."Definition", schedule."Reference", schedule."ActorType", birth."Tenant" AS "BirthTenant",
-        birth."Actor" AS "BirthActor", birth."Partition" AS "BirthPartition", birth."Creation" AS "BirthCreation", birth."Creator" AS "BirthCreator"
-        """;
 
     internal static async Task<string?> FindAsync(KernelDb db, string tenant, ScheduleRootKey key, string actorType, CancellationToken token,
         Func<FormattableString, FormattableString>? bindSource = null)
     {
-        FormattableString query = FormattableStringFactory.Create($$"""
-            WITH source AS MATERIALIZED (/*schedule-source*/)
-            SELECT source."SourceReady", {{Projection}}
-            FROM source
-            LEFT JOIN "FoundationScheduleRoots" schedule
-                ON source."SourceReady" AND schedule."Tenant" = {0} AND schedule."Key" = {1}
-            LEFT JOIN "FoundationRootBirths" birth ON birth."Reference" = schedule."Reference"
-            """, tenant, key.Key);
-        var entry = await db.Database.SqlQuery<Entry>(Bind(query, bindSource)).SingleAsync(token);
+        var entry = await RootScheduleStatements.For(db).FindRootAsync(db, tenant, key.Key, bindSource, token);
         if (!entry.SourceReady) throw new StoreFormatException("The pinned schedule store changed during admission.");
         if (entry.Key is null) return null;
         if (entry.Key != key.Key)
@@ -129,18 +114,7 @@ internal static class RootScheduleInventory
         if (!FoundationMetadataLimits.FitsLiveWaitName(definition) || after is not null && !FoundationMetadataLimits.FitsLiveWaitName(after))
             throw new ArgumentException("Invalid schedule root inventory query.");
         var firstKey = after ?? "";
-        FormattableString query = FormattableStringFactory.Create($$"""
-            WITH source AS MATERIALIZED (/*schedule-source*/), page AS MATERIALIZED (
-                SELECT {{Projection}}
-                FROM "FoundationScheduleRoots" schedule
-                LEFT JOIN "FoundationRootBirths" birth ON birth."Reference" = schedule."Reference"
-                WHERE (SELECT "SourceReady" FROM source) AND schedule."Tenant" = {0} AND schedule."Definition" = {1}
-                    AND schedule."Key" > {2}
-                ORDER BY schedule."Key" LIMIT {3}
-            )
-            SELECT source."SourceReady", page.* FROM source LEFT JOIN page ON true ORDER BY page."Key"
-            """, tenant, definition, firstKey, limit + 1);
-        var rows = await db.Database.SqlQuery<Entry>(Bind(query, bindSource)).ToListAsync(token);
+        var rows = await RootScheduleStatements.For(db).ListRootsAsync(db, tenant, definition, firstKey, limit + 1, bindSource, token);
         if (rows.Any(row => !row.SourceReady)) throw new StoreFormatException("The pinned schedule store changed during inventory read.");
         if (rows is [{ Key: null }]) return new([], null);
         var entries = rows.Select(row => new Root(row.Key!, RequireReference(row, tenant, definition, actorType))).ToArray();
@@ -151,7 +125,7 @@ internal static class RootScheduleInventory
         bindSource?.Invoke(query) ?? FormattableStringFactory.Create(
             query.Format.Replace("/*schedule-source*/", """SELECT true AS "SourceReady" """, StringComparison.Ordinal), query.GetArguments());
 
-    private static string RequireReference(Entry entry, string tenant, string definition, string actorType)
+    private static string RequireReference(RootScheduleStatements.InventoryRow entry, string tenant, string definition, string actorType)
     {
         if (entry.BirthTenant != tenant || entry.Definition != definition || entry.ActorType != actorType ||
             !FoundationRootCreator.IsGeneratedReference(entry.Reference) ||

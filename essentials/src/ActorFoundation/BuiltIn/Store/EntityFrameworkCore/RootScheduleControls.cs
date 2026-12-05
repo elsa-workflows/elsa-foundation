@@ -146,41 +146,18 @@ internal static class RootScheduleControls
     }
 
     internal static Task<Watermark> ReadAsync(KernelDb db, string tenant, ScheduleRootKey key, CancellationToken token,
-        Func<FormattableString, FormattableString>? bind = null)
-    {
-        FormattableString read = $"""
-            WITH source AS MATERIALIZED (/*schedule-source*/)
-            SELECT source."SourceReady", c."Tenant", c."Key", c."Definition", c."ActorType",
-                c."Revision", c."Kind", c."Fingerprint", c."Reference"
-            FROM source LEFT JOIN "FoundationScheduleControls" c
-                ON source."SourceReady" AND c."Tenant" = {tenant} AND c."Key" = {key.Key}
-            """;
-        return db.Database.SqlQuery<Watermark>(RootScheduleInventory.Bind(read, bind)).SingleAsync(token);
-    }
+        Func<FormattableString, FormattableString>? bind = null) =>
+        RootScheduleStatements.For(db).ReadControlAsync(db, tenant, key.Key, bind, token);
+
     internal static async Task WriteAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent, string? reference,
         Watermark prior, CancellationToken token, Func<FormattableString, FormattableString>? bind = null)
     {
         var fingerprint = intent.Fingerprint(tenant, actorType);
-        FormattableString write;
-        if (prior.Revision is null)
-            write = $"""
-                WITH source AS MATERIALIZED (/*schedule-source*/)
-                INSERT INTO "FoundationScheduleControls" ("Tenant", "Key", "Definition", "ActorType", "Revision", "Kind", "Fingerprint", "Reference")
-                SELECT {tenant}, {intent.Key.Key}, {intent.Key.Definition}, {actorType}, {intent.Revision}, {intent.KindName}, {fingerprint}, {reference}
-                FROM source WHERE source."SourceReady"
-                ON CONFLICT ("Tenant", "Key") DO NOTHING
-                """;
-        else
-            write = $"""
-                WITH source AS MATERIALIZED (/*schedule-source*/)
-                UPDATE "FoundationScheduleControls" SET "Revision" = {intent.Revision}, "Kind" = {intent.KindName},
-                    "Fingerprint" = {fingerprint}, "Reference" = {reference}
-                WHERE (SELECT "SourceReady" FROM source) AND "Tenant" = {tenant} AND "Key" = {intent.Key.Key}
-                    AND "Definition" = {intent.Key.Definition} AND "ActorType" = {actorType}
-                    AND "Revision" = {prior.Revision} AND "Revision" < {intent.Revision} AND "Kind" = {prior.Kind}
-                    AND "Fingerprint" = {prior.Fingerprint} AND coalesce("Reference", '') = {prior.Reference ?? ""}
-                """;
-        if (await db.Database.ExecuteSqlInterpolatedAsync(RootScheduleInventory.Bind(write, bind), token) != 1)
+        var statements = RootScheduleStatements.For(db);
+        var written = prior.Revision is null
+            ? await statements.InsertControlAsync(db, tenant, actorType, intent, fingerprint, reference, bind, token)
+            : await statements.AdvanceControlAsync(db, tenant, actorType, intent, fingerprint, reference, prior, bind, token);
+        if (written != 1)
             throw new StoreFormatException("The schedule control watermark changed before its atomic write.");
     }
 }
