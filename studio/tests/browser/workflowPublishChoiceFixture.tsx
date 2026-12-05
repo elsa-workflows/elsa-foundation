@@ -47,6 +47,7 @@ export function WorkflowPublishChoiceFixture() {
   const [autosaveEnabled, setAutosaveEnabled] = useState(true);
   const [publishedArtifact, setPublishedArtifact] = useState<string | null>(null);
   const [publicationStatus, setPublicationStatus] = useState<WorkflowPublicationStatus>();
+  const [startedAction, setStartedAction] = useState<string | null>(null);
   const [apiCalls, setApiCalls] = useState<ApiCall[]>([]);
   const busy = operation !== "idle";
   const outcome = new URLSearchParams(window.location.search).get("outcome") ?? "success";
@@ -115,7 +116,13 @@ export function WorkflowPublishChoiceFixture() {
         onBack={() => undefined}
         onSave={() => void operations.save()}
         onPublish={mode => void operations.preparePublication(mode)}
-        onRun={() => operations.run()}
+        onRun={() => {
+          setStartedAction("test-run");
+          operations.run();
+        }}
+        onRunPublished={() => setStartedAction("run")}
+        canRunPublished
+        runPublishedTitle="Run the published workflow"
         canRun
         runTitle="Run a transient test of the current design"
         moreActions={[]}
@@ -124,6 +131,7 @@ export function WorkflowPublishChoiceFixture() {
         {errorMessage ? <p role="alert">{errorMessage}</p> : null}
         <p>Autosave {autosavePaused ? "paused" : "enabled"}</p>
         {publishedArtifact ? <p>Published artifact: {publishedArtifact}</p> : null}
+        {startedAction ? <p>Started {startedAction}</p> : null}
         <details>
           <summary>Fixture API request log</summary>
           <output data-testid="workflow-publish-api-log">{apiCalls.map(call => `${call.method} ${call.path}`).join("\n")}</output>

@@ -478,6 +478,37 @@ describe("publication channel UX", () => {
     expect(onPublish).not.toHaveBeenCalled();
   });
 
+  it("does not trap pointer events or modal focus after a successful publication", () => {
+    const container = render(review({
+      phase: "success",
+      proposedVersion: "2.1.0",
+      published: {
+        publicationId: "publication-2",
+        definitionId: "definition-1",
+        versionId: "version-2",
+        artifactId: "artifact-2",
+        slotName: "default",
+        sourceReferenceId: "reference-2",
+        status: "active"
+      }
+    }));
+
+    const backdrop = container.querySelector(".wf-dialog-backdrop")!;
+    const dialog = container.querySelector("[role='dialog']")!;
+    expect(backdrop.hasAttribute("data-pass-through")).toBe(true);
+    expect(dialog.getAttribute("aria-modal")).toBe("false");
+    expect(document.body.style.overflow).not.toBe("hidden");
+  });
+
+  it("keeps the review backdrop modal until publication succeeds", () => {
+    const container = render(review());
+    const backdrop = container.querySelector(".wf-dialog-backdrop")!;
+    const dialog = container.querySelector("[role='dialog']")!;
+    expect(backdrop.hasAttribute("data-pass-through")).toBe(false);
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(document.body.style.overflow).toBe("hidden");
+  });
+
   it("renders success as a compact outcome with both visible footer actions", () => {
     const onOpen = vi.fn();
     const container = render(review({

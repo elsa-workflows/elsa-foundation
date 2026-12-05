@@ -83,8 +83,20 @@ export function PublicationReviewDialog({
     && (versionSelection.mode === "automatic"
       || review.versionSelection.mode === "exact"
       && review.versionSelection.requestedVersion.trim() === versionSelection.requestedVersion.trim());
+  const successPhase = review.phase === "success";
   const closeOnEscape = !busy && review.phase !== "publishing" ? onCancel : null;
-  useDialogFocus(dialogRef, closeOnEscape);
+  useDialogFocus(dialogRef, closeOnEscape, true, undefined, !successPhase);
+
+  useEffect(() => {
+    if (!successPhase || !closeOnEscape) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      closeOnEscape();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [successPhase, closeOnEscape]);
 
   useEffect(() => {
     if (!onReview || !editableReview || !channelIsValid || review.validationErrors.length > 0) return;
@@ -155,12 +167,12 @@ export function PublicationReviewDialog({
   }, [review.phase]);
 
   return (
-    <div className="wf-dialog-backdrop" role="presentation">
+    <div className="wf-dialog-backdrop" role="presentation" data-pass-through={successPhase ? "" : undefined}>
       <section
         ref={dialogRef}
         className="wf-dialog wf-publication-review"
         role="dialog"
-        aria-modal="true"
+        aria-modal={successPhase ? false : true}
         aria-labelledby="publication-review-title"
         aria-describedby="publication-review-status"
         tabIndex={-1}
