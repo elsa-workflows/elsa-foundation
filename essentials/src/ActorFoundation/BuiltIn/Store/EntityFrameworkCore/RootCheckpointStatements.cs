@@ -7,8 +7,8 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// The database operations a root checkpoint adds after its turn for one engine (#6350 step 3): the workflow terminal output
 /// and the retained root response with their reads; the source pin, key locks and clock of a public event publication page;
-/// the first root and root turn binders; the inline promotion source and shared inline commit; and the settlement of a
-/// turn's due inputs.
+/// the first root and root turn binders; the inline promotion source and shared inline commit; the settlement of a
+/// turn's due inputs; and the first root image and physical root reads.
 /// A member owns one operation's statements, parameters and result reading.
 /// </summary>
 internal abstract class RootCheckpointStatements
@@ -17,6 +17,20 @@ internal abstract class RootCheckpointStatements
         db.Database.IsNpgsql() ? PostgresRootCheckpointStatements.Instance
         : db.Database.IsSqlite() ? SqliteRootCheckpointStatements.Instance
         : throw new NotSupportedException("Root checkpoints have no statements for this database engine.");
+
+    /// <summary>
+    /// The statements for a root read. A SQLite store reads roots only through the SQLite root runtime: the staged context keeps
+    /// its own refusal, and any other SQLite store is refused.
+    /// </summary>
+    internal static RootCheckpointStatements ForRootReads(KernelDb db)
+    {
+        if (db.Database.IsSqlite() && !db.UsesSqliteRootRuntime)
+        {
+            EfStore.RefuseSqliteShippedRuntime(db);
+            throw new NotSupportedException("Root reads require the SQLite root runtime.");
+        }
+        return For(db);
+    }
 
     /// <summary>Checks that the terminal output relations belong to the installed root schema, on engines that check it at run time.</summary>
     internal abstract Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token);
@@ -95,4 +109,14 @@ internal abstract class RootCheckpointStatements
     internal abstract Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
         Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken token, bool includePrivateInputs,
         bool parked, long? retentionMarker);
+
+    /// <summary>
+    /// Binds the birth join and logical keys of the first root image read.
+    /// </summary>
+    internal abstract FormattableString BindFirstRootImage(FormattableString query);
+
+    /// <summary>
+    /// Completes a physical root read with its state wire, Park time and read clock columns.
+    /// </summary>
+    internal abstract FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query);
 }

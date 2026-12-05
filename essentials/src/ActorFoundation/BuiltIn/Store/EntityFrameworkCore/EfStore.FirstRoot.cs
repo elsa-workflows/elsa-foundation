@@ -218,28 +218,13 @@ public sealed partial class EfStore
             WHERE /*root-tenant*/ = {tenant} AND /*root-reference*/ = {reference}
                 AND i."Partition" = b."Partition" AND NOT i."Retired"
             """;
-        // PostgreSQL can seek the birth by its logical key and the checkpoint by its primary key.
-        // Keep the ordinal comparison as well, since the primary-key collation need not be ordinal.
-        var postgres = db.Database.IsNpgsql();
-        query = FormattableStringFactory.Create(query.Format
-            .Replace("/*root-actor-address*/", postgres
-                ? """i."Id" = b."Actor" COLLATE pg_catalog."default" AND i."Id" COLLATE pg_catalog."C" = b."Actor" """
-                : """b."Actor" = i."Id" """, StringComparison.Ordinal)
-            .Replace("/*root-tenant*/", postgres ? """b."Tenant" """ : """i."FoundationTenant" """, StringComparison.Ordinal)
-            .Replace("/*root-reference*/", postgres ? """b."Reference" """ : """i."FoundationReference" """, StringComparison.Ordinal),
-            query.GetArguments());
+        query = RootCheckpointStatements.ForRootReads(db).BindFirstRootImage(query);
         var physical = await db.Database.SqlQuery<PhysicalRoot>(WithPhysicalRootColumns(db, query)).SingleOrDefaultAsync(cancellationToken);
         return physical is null ? null : DecodePhysicalRoot(db, physical);
     }
 
     private static FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
-        FormattableStringFactory.Create(
-            query.Format.Replace("/*root-wire*/", db.UsesRootStableBody ? """i."FoundationStateWire" """ : "NULL::bytea", StringComparison.Ordinal)
-                .Replace("/*root-park-at*/", db.UsesSqliteRootRuntime || db.UsesRootParkOpening && db.UsesRootTimedJobSettlement
-                    ? """i."FoundationParkAt" """ : "NULL::bigint", StringComparison.Ordinal)
-                .Replace("/*root-read-clock*/", db.UsesSqliteRootRuntime ? SqliteCommitDialect.MillisecondClock : "floor(extract(epoch from statement_timestamp()) * 1000)::bigint",
-                    StringComparison.Ordinal),
-            query.GetArguments());
+        RootCheckpointStatements.ForRootReads(db).WithPhysicalRootColumns(db, query);
 
     private static RootImage DecodePhysicalRoot(KernelDb db, PhysicalRoot physical)
     {
