@@ -1,7 +1,17 @@
+/* A body-portaled stacking root so page empty-states cannot paint through the modal. */
+.studio-dialog-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  isolation: isolate;
+  pointer-events: none;
+}
+
 .studio-dialog-overlay {
   position: fixed;
   inset: 0;
   z-index: 1200;
+  pointer-events: auto;
   background: color-mix(in srgb, var(--studio-text) 14%, transparent);
   backdrop-filter: blur(2px);
 }
@@ -16,6 +26,8 @@
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 1201;
+  isolation: isolate;
+  pointer-events: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
