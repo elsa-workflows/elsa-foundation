@@ -1,8 +1,7 @@
 using Elsa.Primitives.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Api.Models;
-using Elsa.Workflows.Design.Persistence.Core.Contracts;
-using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Design.Api.Tests.Support;
 using Elsa.Workflows.Design.Persistence.Core.Services;
 using Xunit;
 using Elsa.Workflows.Design.Api.Endpoints.Definitions.Add;
@@ -16,10 +15,11 @@ public sealed class AddDefinitionCommandHandlerTests
     public async Task Creation_persists_the_supplied_authored_state_and_layout_without_requiring_a_root()
     {
         var identities = new SequentialIdentityGenerator();
-        var persistence = new RecordingAddWorkflowDefinitionCommand();
+        var persistence = new RecordingWorkflowDefinitionCreation();
         var handler = new Endpoint(
             new WorkflowDefinitionFactory(identities),
             new WorkflowDefinitionDraftFactory(identities),
+            persistence,
             persistence,
             CredentialLiteralTestSupport.Validator());
         var layout = new WorkflowDefinitionLayoutRecordView("node-1", 10, 20, 100, 80, null);
@@ -45,36 +45,6 @@ public sealed class AddDefinitionCommandHandlerTests
         Assert.Null(result.Draft.State.RootActivity);
         Assert.Equal(layout, Assert.Single(result.Draft.Layout));
         Assert.Equal(new DesignOperationKey("create-request-1"), persistence.OperationKey);
-    }
-
-    private sealed class RecordingAddWorkflowDefinitionCommand : IAddWorkflowDefinitionCommand
-    {
-        public WorkflowDefinition? Definition { get; private set; }
-        public WorkflowDefinitionDraft? Draft { get; private set; }
-        public IReadOnlyCollection<DesignMetadataRecord>? Layout { get; private set; }
-
-        public DesignOperationKey? OperationKey { get; private set; }
-
-        public Task<WorkflowDefinitionCreated> Execute(
-            DesignOperationKey operationKey,
-            WorkflowDefinition workflowDefinition,
-            WorkflowDefinitionDraft draft,
-            CancellationToken cancellation) =>
-            throw new InvalidOperationException("The API must use the layout-aware creation operation.");
-
-        public Task<WorkflowDefinitionCreated> Execute(
-            DesignOperationKey operationKey,
-            WorkflowDefinition workflowDefinition,
-            WorkflowDefinitionDraft draft,
-            IReadOnlyCollection<DesignMetadataRecord> layout,
-            CancellationToken cancellation)
-        {
-            OperationKey = operationKey;
-            Definition = workflowDefinition;
-            Draft = draft;
-            Layout = layout;
-            return Task.FromResult(new WorkflowDefinitionCreated(workflowDefinition.Id, draft.Id));
-        }
     }
 
     private sealed class SequentialIdentityGenerator : IIdentityGenerator

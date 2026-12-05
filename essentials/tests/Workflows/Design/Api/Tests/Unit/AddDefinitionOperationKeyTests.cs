@@ -1,8 +1,6 @@
 using Elsa.Primitives.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Models;
-using Elsa.Workflows.Design.Api.Models;
-using Elsa.Workflows.Design.Persistence.Core.Contracts;
-using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Design.Api.Tests.Support;
 using Elsa.Workflows.Design.Persistence.Core.Services;
 using Xunit;
 using Elsa.Workflows.Design.Api.Endpoints.Definitions.Add;
@@ -20,7 +18,7 @@ namespace Elsa.Workflows.Design.Api.Tests.Unit;
 /// </summary>
 public sealed class AddDefinitionOperationKeyTests
 {
-    private readonly RecordingAddWorkflowDefinitionCommand _persistence = new();
+    private readonly RecordingWorkflowDefinitionCreation _persistence = new();
     private readonly Endpoint _handler;
 
     public AddDefinitionOperationKeyTests()
@@ -29,6 +27,7 @@ public sealed class AddDefinitionOperationKeyTests
         _handler = new Endpoint(
             new WorkflowDefinitionFactory(identities),
             new WorkflowDefinitionDraftFactory(identities),
+            _persistence,
             _persistence,
             CredentialLiteralTestSupport.Validator());
     }
@@ -65,29 +64,6 @@ public sealed class AddDefinitionOperationKeyTests
             CancellationToken.None);
 
         Assert.Equal(new DesignOperationKey("create-request-1"), _persistence.OperationKey);
-    }
-
-    private sealed class RecordingAddWorkflowDefinitionCommand : IAddWorkflowDefinitionCommand
-    {
-        public DesignOperationKey? OperationKey { get; private set; }
-
-        public Task<WorkflowDefinitionCreated> Execute(
-            DesignOperationKey operationKey,
-            WorkflowDefinition workflowDefinition,
-            WorkflowDefinitionDraft draft,
-            CancellationToken cancellation) =>
-            throw new InvalidOperationException("The API must use the layout-aware creation operation.");
-
-        public Task<WorkflowDefinitionCreated> Execute(
-            DesignOperationKey operationKey,
-            WorkflowDefinition workflowDefinition,
-            WorkflowDefinitionDraft draft,
-            IReadOnlyCollection<DesignMetadataRecord> layout,
-            CancellationToken cancellation)
-        {
-            OperationKey = operationKey;
-            return Task.FromResult(new WorkflowDefinitionCreated(workflowDefinition.Id, draft.Id));
-        }
     }
 
     private sealed class SequentialIdentityGenerator : IIdentityGenerator

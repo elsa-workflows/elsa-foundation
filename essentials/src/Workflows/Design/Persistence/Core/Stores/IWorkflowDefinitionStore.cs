@@ -17,6 +17,13 @@ public interface IWorkflowDefinitionStore
     /// <summary>Finds the definition with the given id, or <c>null</c> if it does not exist.</summary>
     Task<WorkflowDefinition?> FindByIdAsync(string id, CancellationToken cancellationToken = default);
 
+    /// <summary>Reads the persisted timestamps for a definition, including after a write in the same scope.</summary>
+    async Task<(DateTimeOffset CreatedAt, DateTimeOffset LastModifiedAt)> GetTimestampsAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var definition = await GetAsync(id, cancellationToken);
+        return (definition.CreatedAt, definition.LastModifiedAt);
+    }
+
     /// <summary>Lists the definitions matching the supplied filter.</summary>
     Task<IReadOnlyList<WorkflowDefinition>> ListAsync(WorkflowDefinitionFilter filter, CancellationToken cancellationToken = default);
 }

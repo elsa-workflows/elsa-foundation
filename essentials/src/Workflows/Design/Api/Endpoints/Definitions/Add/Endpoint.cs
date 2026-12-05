@@ -26,6 +26,7 @@ public sealed class Endpoint(
     IWorkflowDefinitionFactory definitionFactory,
     IWorkflowDefinitionDraftFactory draftFactory,
     IAddWorkflowDefinitionCommand addCommand,
+    IWorkflowDefinitionStore definitionStore,
     ICredentialLiteralValidator credentialLiterals,
     IWorkflowLibraryStore? library = null) : ApiEndpoint<AddDefinition, WorkflowDefinitionDetailsView>
 {
@@ -79,19 +80,19 @@ public sealed class Endpoint(
             command.FolderId is null ? string.Empty : (await WorkflowLibraryAccess.SubjectAsync(HttpContext, true, cancellationToken))!,
             cancellationToken);
 
-        var authoritativeDefinition = WorkflowDefinition.From(definition);
-        authoritativeDefinition.Id = result.DefinitionId;
         var authoritativeDraft = WorkflowDefinitionDraft.From(draft);
         authoritativeDraft.Id = result.DraftId;
         authoritativeDraft.WorkflowDefinitionId = result.DefinitionId;
-        var definitionView = authoritativeDefinition.ToView();
+        var definitionView = definition.ToView() with { Id = result.DefinitionId };
         if (library is not null && await library.GetOrganizationAsync(result.DefinitionId, cancellationToken) is { } organization)
         {
             await WorkflowLibraryAccess.RequireOrganizationReadAsync(HttpContext, organization, cancellationToken);
             definitionView = WorkflowLibraryProjection.WithOrganization(definitionView, organization, WorkflowLibraryAccess.OrganizationEnabled(HttpContext));
         }
+        // A retry can return a previously committed ID; the factory instance never has the stored timestamps.
+        var (createdAt, lastModifiedAt) = await definitionStore.GetTimestampsAsync(result.DefinitionId, cancellationToken);
         return new WorkflowDefinitionDetailsView(
-            definitionView,
+            definitionView with { CreatedAt = createdAt, LastModifiedAt = lastModifiedAt },
             WorkflowDraftView.From(authoritativeDraft, layout, activityPresentation),
             Versions: []);
     }

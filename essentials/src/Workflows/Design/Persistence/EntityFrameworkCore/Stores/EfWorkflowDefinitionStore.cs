@@ -23,6 +23,21 @@ public sealed class EfWorkflowDefinitionStore(WorkflowsDesignDbContext db, IPers
         }
         return row;
     }
+
+    public async Task<(DateTimeOffset CreatedAt, DateTimeOffset LastModifiedAt)> GetTimestampsAsync(string id, CancellationToken cancellationToken = default)
+    {
+        const string operation = "workflow definition timestamp lookup";
+        var lookupHash = EfDesignSupport.LookupHash(EfDesignSupport.SearchKey(id));
+        // The database can normalize timestamp precision on write. Do not return the tracked in-memory entity.
+        var row = await EfDesignSupport.ReadAsync(operation, () => Query().AsNoTracking()
+            .Where(x => x.IdLookupHash == lookupHash)
+            .Select(x => new { Definition = x, ScopeKey = EF.Property<string>(x, EfDesignSupport.ScopeKeyProperty) })
+            .SingleOrDefaultAsync(cancellationToken)) ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinition), id);
+        EfDesignSupport.EnsurePhysicalScope(row.ScopeKey, row.Definition, operation);
+        EfDesignSupport.EnsureDefinitionIdentity(id, row.Definition.Id, operation);
+        return (row.Definition.CreatedAt, row.Definition.LastModifiedAt);
+    }
+
     public async Task<IReadOnlyList<WorkflowDefinition>> ListAsync(WorkflowDefinitionFilter filter, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
