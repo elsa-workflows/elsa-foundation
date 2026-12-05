@@ -143,7 +143,7 @@ internal static class PostgresRootStateFamilyChecks
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Accepted,
                 $"the running {name} root of the {set} admits a direct input and keeps its receipt");
             await End(db, root.Actor, status, ct);
-            Check(await EfStore.LockQualifiedTerminalAsync(db, root, ct) is [2], $"the worker's terminal lock finds the {name} root of the {set} at revision 2");
+            Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, root, ct) is [2], $"the worker's terminal lock finds the {name} root of the {set} at revision 2");
             var path = status == InstanceStatus.Faulted && park ? "through Park opening" : "by the family prefix";
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Duplicate,
                 $"admission treats the {name} root of the {set} as terminal {path} and answers its receipt as a duplicate");
@@ -167,7 +167,7 @@ internal static class PostgresRootStateFamilyChecks
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Accepted,
                 $"the running {kind} {status} root of the {set} admits a direct input");
             await End(db, root.Actor, status, ct);
-            Check(await EfStore.LockQualifiedTerminalAsync(db, root, ct) is [],
+            Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, root, ct) is [],
                 $"the worker's terminal lock does not end a {kind} {status} root of the {set} under {prefix}");
             try
             {
