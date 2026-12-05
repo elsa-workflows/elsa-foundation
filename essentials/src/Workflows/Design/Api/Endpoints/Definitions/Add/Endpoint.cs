@@ -81,6 +81,8 @@ public sealed class Endpoint(
 
         var authoritativeDefinition = WorkflowDefinition.From(definition);
         authoritativeDefinition.Id = result.DefinitionId;
+        authoritativeDefinition.CreatedAt = result.CreatedAt;
+        authoritativeDefinition.LastModifiedAt = result.LastModifiedAt;
         var authoritativeDraft = WorkflowDefinitionDraft.From(draft);
         authoritativeDraft.Id = result.DraftId;
         authoritativeDraft.WorkflowDefinitionId = result.DefinitionId;
