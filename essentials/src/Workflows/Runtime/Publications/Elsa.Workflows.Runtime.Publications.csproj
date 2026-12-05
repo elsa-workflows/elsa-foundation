@@ -5,7 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHosting" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelInProcessHosting" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore" />
