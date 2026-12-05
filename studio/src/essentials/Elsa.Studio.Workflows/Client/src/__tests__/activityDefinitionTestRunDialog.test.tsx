@@ -151,8 +151,8 @@ describe("ActivityDefinitionTestRunDialog", () => {
 
     await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
     flushSync(() => buttonByText("Run test").click());
-    await waitFor(() => expect(container.querySelector("details.ad-test-run-details")).not.toBeNull());
-    const details = container.querySelector<HTMLDetailsElement>("details.ad-test-run-details")!;
+    await waitFor(() => expect(document.body.querySelector("details.ad-test-run-details")).not.toBeNull());
+    const details = document.body.querySelector<HTMLDetailsElement>("details.ad-test-run-details")!;
     flushSync(() => {
       details.open = true;
       details.dispatchEvent(new Event("toggle"));
