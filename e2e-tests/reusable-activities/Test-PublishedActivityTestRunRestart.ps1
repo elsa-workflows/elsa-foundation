@@ -14,10 +14,11 @@ param(
 . "$PSScriptRoot/_ReusableCommon.ps1"
 . "$PSScriptRoot/../_ServerLifecycle.ps1"
 
-# Apply finite request timeouts to the shared authoring and login helpers as well.
+# Apply finite request timeouts to the shared readiness, authoring, and login helpers as well.
 $PSDefaultParameterValues = @{ 'Invoke-RestMethod:TimeoutSec' = 15 }
 if ((Get-Command Invoke-RestMethod).Parameters.ContainsKey('OperationTimeoutSeconds')) {
     $PSDefaultParameterValues['Invoke-RestMethod:OperationTimeoutSeconds'] = 15
+    $PSDefaultParameterValues['Invoke-WebRequest:OperationTimeoutSeconds'] = 15
 }
 
 function Wait-ActivityTestRunReceipt {
