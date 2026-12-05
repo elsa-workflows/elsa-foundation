@@ -479,13 +479,13 @@ function ActivityTestRunEvidence({
     inspection?: ActivityExecutionInspection;
   } | null>(null);
   const currentInspection = inspectionState?.identity === inspectionIdentity ? inspectionState : null;
-  const inspectionStatus = currentInspection?.status ?? (activityExecutionId && stage !== "expired" ? "loading" : "unavailable");
+  const inspectionStatus = currentInspection?.status ?? (workflowExecutionId && activityExecutionId && stage !== "expired" ? "loading" : "unavailable");
   const inspection = currentInspection?.inspection;
   const activityUrl = activityTestRunActivityUrl(view);
-  const resolutionScope = activityExecutionId ? { context, workflowExecutionId, activityExecutionId } : null;
+  const resolutionScope = workflowExecutionId && activityExecutionId ? { context, workflowExecutionId, activityExecutionId } : null;
 
   useEffect(() => {
-    if (!activityExecutionId || stage === "expired") {
+    if (!workflowExecutionId || !activityExecutionId || stage === "expired") {
       setInspectionState({ identity: inspectionIdentity, status: "unavailable" });
       return;
     }
@@ -603,7 +603,7 @@ function ActivityTestRunEvidence({
                 {inspection?.startedAt ? <div><dt>Started</dt><dd>{formatTime(inspection.startedAt)}</dd></div> : null}
                 {inspection?.completedAt ? <div><dt>Completed</dt><dd>{formatTime(inspection.completedAt)}</dd></div> : null}
                 <ActivityTestRunTechnicalIdentity label="Test Run" value={view.testRunId} copiedLabel="Test Run ID" onCopied={markCopied} onCopyFailed={markCopyFailed} />
-                <ActivityTestRunTechnicalIdentity label={activityExecutionId ? "Workflow execution" : "Reserved workflow execution"} value={view.workflowExecutionId} href={activityExecutionId ? activityTestRunWorkflowUrl(view) : null} onOpenRun={onOpenRun} copiedLabel="workflow execution ID" onCopied={markCopied} onCopyFailed={markCopyFailed} />
+                {workflowExecutionId ? <ActivityTestRunTechnicalIdentity label={activityExecutionId ? "Workflow execution" : "Reserved workflow execution"} value={workflowExecutionId} href={activityExecutionId ? activityTestRunWorkflowUrl(view) : null} onOpenRun={onOpenRun} copiedLabel="workflow execution ID" onCopied={markCopied} onCopyFailed={markCopyFailed} /> : null}
                 {view.failure?.code ? <div><dt>Failure code</dt><dd><code>{safeCode(view.failure.code)}</code></dd></div> : null}
                 {view.outerActivityExecutionId ? <ActivityTestRunTechnicalIdentity label="Outer activity execution" value={view.outerActivityExecutionId} href={activityTestRunActivityUrl(view)} onOpenRun={onOpenRun} copiedLabel="outer activity execution ID" onCopied={markCopied} onCopyFailed={markCopyFailed} /> : null}
                 {view.artifactId ? <ActivityTestRunTechnicalIdentity label="Wrapper executable" value={view.artifactId} href={executableUrl} onOpenRun={onOpenRun} copiedLabel="wrapper artifact ID" onCopied={markCopied} onCopyFailed={markCopyFailed} /> : null}

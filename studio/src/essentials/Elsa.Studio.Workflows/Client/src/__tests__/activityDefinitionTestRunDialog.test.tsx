@@ -121,6 +121,48 @@ describe("ActivityDefinitionTestRunDialog", () => {
     flushSync(() => root.unmount());
   });
 
+  it("opens details for a rejected published run that has no execution identity", async () => {
+    api.getActivityExecutionInspection.mockClear();
+    const receipt = completedRun();
+    api.startActivityVersionTestRun.mockResolvedValue({
+      ...receipt,
+      status: "ValidationRejected",
+      workflowExecutionId: null,
+      outerActivityExecutionId: null,
+      expiration: { ...receipt.expiration, evidenceRetained: false }
+    } satisfies ActivityDraftTestRunView);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    flushSync(() => root.render(
+      <ActivityDefinitionTestRunDialog
+        context={{} as StudioEndpointContext}
+        draft={{ ...draft(), status: "published" }}
+        sourceVersion={{ versionId: "version-1", version: "1.1.0", publishedAt: "2026-07-20T00:00:00Z" }}
+        definitionLabel="Greeter"
+        inputEditors={[]}
+        expressionEditors={[]}
+        prepareExactRevision={vi.fn()}
+        onFocusDiagnostic={vi.fn()}
+        onClose={vi.fn()}
+        onOpenRun={vi.fn()}
+      />
+    ));
+
+    await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
+    flushSync(() => buttonByText("Run test").click());
+    await waitFor(() => expect(document.body.querySelector("details.ad-test-run-details")).not.toBeNull());
+    const details = document.body.querySelector<HTMLDetailsElement>("details.ad-test-run-details")!;
+    flushSync(() => {
+      details.open = true;
+      details.dispatchEvent(new Event("toggle"));
+    });
+    expect(details.textContent).toContain(receipt.testRunId);
+    expect(details.textContent).not.toContain("Reserved workflow execution");
+    expect(api.getActivityExecutionInspection).not.toHaveBeenCalled();
+    flushSync(() => root.unmount());
+  });
+
   it("renders required input validation errors inside StudioField for omitted and value modes", async () => {
     api.startActivityVersionTestRun.mockClear();
     const requiredInput = (referenceKey: string, name: string, alias = "String") => ({

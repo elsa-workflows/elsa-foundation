@@ -254,6 +254,8 @@ Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus.Dispatch
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus.Dispatching = 2 -> Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus.DispatchRejected = 5 -> Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus.Preparing = 0 -> Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus
+Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceipt.PublishedResultObserved.get -> bool
+Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceipt.PublishedResultObserved.init -> void
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus.ValidationRejected = 1 -> Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunStorageException
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunStorageException.ActivityDraftTestRunStorageException(string! testRunId, System.Exception! innerException) -> void
