@@ -576,6 +576,7 @@
     <Project Path="essentials/src/Workflows/Runtime/KernelApi/Elsa.Workflows.Runtime.KernelApi.csproj" />
     <Project Path="essentials/src/Workflows/Runtime/KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj" />
     <Project Path="essentials/src/Workflows/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj" />
+    <Project Path="essentials/src/Workflows/Runtime/KernelInProcessHosting/Elsa.Workflows.Runtime.KernelInProcessHosting.csproj" />
     <Project Path="essentials/src/Workflows/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
     <Project Path="essentials/src/Workflows/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
   </Folder>
