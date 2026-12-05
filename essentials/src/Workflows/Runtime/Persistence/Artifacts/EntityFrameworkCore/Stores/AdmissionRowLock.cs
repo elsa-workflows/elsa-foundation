@@ -64,15 +64,19 @@ internal sealed class AdmissionRowLock
         var store = StoreObjectIdentifier.Table(table, schema);
         var idColumn = entity.FindProperty(keyProperty)?.GetColumnName(store) ?? throw new InvalidOperationException("Missing admission ID mapping.");
         var quote = context.GetService<ISqlGenerationHelper>();
-        var sql = "SELECT * FROM " + quote.DelimitIdentifier(table, schema) + " WHERE " + quote.DelimitIdentifier(idColumn) + " = {0}" +
-            engine.Clause(forUpdate);
+        var sql = engine.SelectLocked(quote.DelimitIdentifier(table, schema), quote.DelimitIdentifier(idColumn) + " = {0}", forUpdate);
         var rows = context.Set<TEntity>().FromSqlRaw(sql, id);
         return forUpdate ? rows : rows.AsNoTracking();
     }
 
-    /// <summary>The clause that locks the rows a statement reads, shared or for update.</summary>
-    internal string Clause(bool forUpdate) =>
-        (forUpdate ? _update : _share) ?? throw new NotSupportedException("This engine fences admission rows with updates.");
+    /// <summary>
+    /// A select of every column of <paramref name="table"/> that locks the rows it reads until the transaction ends, shared or
+    /// for update. The engine owns the whole statement because engines place the lock differently: PostgreSQL and MySQL
+    /// after the filter, SQL Server as a hint on the table.
+    /// </summary>
+    internal string SelectLocked(string table, string filter, bool forUpdate) =>
+        "SELECT * FROM " + table + " WHERE " + filter +
+        ((forUpdate ? _update : _share) ?? throw new NotSupportedException("This engine fences admission rows with updates."));
 
     /// <summary>
     /// Calls the Actor Foundation write on the admission transaction. On PostgreSQL the borrowed Actor DbContext pins its

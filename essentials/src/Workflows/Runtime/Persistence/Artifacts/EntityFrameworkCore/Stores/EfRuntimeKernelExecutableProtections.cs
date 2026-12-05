@@ -83,8 +83,9 @@ internal static class EfRuntimeKernelExecutableProtections
         var sql = context.GetService<ISqlGenerationHelper>();
         string Column(string property) => sql.DelimitIdentifier(entity.FindProperty(property)!.GetColumnName(store)!);
         return context.KernelExecutableProtections.FromSqlRaw(
-            $"SELECT * FROM {sql.DelimitIdentifier(store.Name, store.Schema)} WHERE {Column(nameof(RuntimeKernelExecutableProtectionEntity.ScopeKeyHash))} = {{0}} " +
-            $"AND {Column(nameof(RuntimeKernelExecutableProtectionEntity.ArtifactIdHash))} = {{1}}{AdmissionRowLock.For(context).Clause(forUpdate: false)}",
+            AdmissionRowLock.For(context).SelectLocked(sql.DelimitIdentifier(store.Name, store.Schema),
+                $"{Column(nameof(RuntimeKernelExecutableProtectionEntity.ScopeKeyHash))} = {{0}} " +
+                $"AND {Column(nameof(RuntimeKernelExecutableProtectionEntity.ArtifactIdHash))} = {{1}}", forUpdate: false),
             scopeHash, artifactHash).AsNoTracking();
     }
 
