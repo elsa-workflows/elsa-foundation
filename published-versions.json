@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "c542591eb5661a812ef69715117f17003b646191",
+  "last_publish_commit": "b6d8284dd0c1ec70367e512d911c46e08bb41916",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -1054,8 +1054,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Design.Api",
-      "version": "4.0.49-preview",
-      "commit": "5f45a3b687874c9137742f8633c30649106824a8"
+      "version": "4.0.50-preview",
+      "commit": "b6d8284dd0c1ec70367e512d911c46e08bb41916"
     },
     {
       "package_id": "Elsa.Workflows.Design.CodeGeneration",
@@ -1074,13 +1074,13 @@
     },
     {
       "package_id": "Elsa.Workflows.Design.Persistence.Core",
-      "version": "4.0.31-preview",
-      "commit": "5f45a3b687874c9137742f8633c30649106824a8"
+      "version": "4.0.32-preview",
+      "commit": "b6d8284dd0c1ec70367e512d911c46e08bb41916"
     },
     {
       "package_id": "Elsa.Workflows.Design.Persistence.EntityFrameworkCore",
-      "version": "4.0.46-preview",
-      "commit": "5f45a3b687874c9137742f8633c30649106824a8"
+      "version": "4.0.47-preview",
+      "commit": "b6d8284dd0c1ec70367e512d911c46e08bb41916"
     },
     {
       "package_id": "Elsa.Workflows.Design.Reconciliation",
