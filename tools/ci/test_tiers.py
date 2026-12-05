@@ -244,7 +244,7 @@ def summary_table(matrices: dict[str, dict]) -> str:
                 groups = ", ".join(run["group"] for run in entry["split"])
                 lines.append(f"| {name} | {entry['shard']} | {len(entry['whole'])} | {groups} |")
     if any(entry.get("wholeTestFilters") for entry in matrices["pr"]["include"]):
-        lines.extend(["", "The ETL test project runs except for the six qualified worker methods (#6604)."])
+        lines.extend(["", "The ETL test project runs except for the worker methods listed in #6604."])
     return "\n".join(lines) + "\n"
 
 
