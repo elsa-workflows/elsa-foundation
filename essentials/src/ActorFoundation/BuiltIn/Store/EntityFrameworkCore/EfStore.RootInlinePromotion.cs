@@ -7,7 +7,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record InlineRootSource(byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
+    internal sealed record InlineRootSource(byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
         Func<FormattableString, FormattableString>? Bind);
     private sealed record InlineStarts(Contract.BoundScope Scope, byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
         Func<StartSpec, object, bool> Validate, ProtectRootStartAsync Protect, TimeSpan ReceiptWindow,
@@ -36,8 +36,8 @@ public sealed partial class EfStore
         if ((additionalScope is null) != (allowsAdditionalWriteFreeCompletion is null) || additionalScope?.Tenant == scope.Tenant)
             throw new ArgumentException("An additional inline tenant requires its own completion policy.", nameof(additionalScope));
         await using var db = create();
-        var supportsAtomic = postgres && db.Database.IsNpgsql() && db.UsesRootPreparedStarts &&
-            db.UsesRootStableBody && db.UsesRootLiveEventWaits;
+        var supportsAtomic = postgres && db.UsesRootPreparedStarts && db.UsesRootStableBody && db.UsesRootLiveEventWaits &&
+            RootCheckpointStatements.For(db).CommitsInlineStartsAtomically;
         if ((!db.UsesRootInlinePromotion && (atomicPrimary is null || !supportsAtomic)) || !OwnedCommit ||
             atomicPrimary is not null && !supportsAtomic ||
             additionalScope is not null && !db.UsesRootEphemeralTestRuns)
@@ -462,15 +462,7 @@ public sealed partial class EfStore
     {
         if (!db.UsesRootPreparedStarts || !db.UsesRootLiveEventWaits || !db.UsesRootStableBody)
             throw new StoreFormatException("Inline promotion requires the prepared stable root profile.");
-        if (db.Database.IsNpgsql())
-        {
-            var (key, physical, bind) = await PostgresRootAdmissionStatements.PinInlineRootPreparationAsync(db, token);
-            return new(key, physical, bind);
-        }
-        if (!db.UsesSqliteRootRuntime)
-            throw new StoreFormatException("Inline promotion requires an installed SQLite owner context.");
-        await RequireSqliteOperationalFormatAsync(db, token);
-        return new(await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token), null, null);
+        return await RootCheckpointStatements.For(db).PinInlineSourceAsync(db, token);
     }
 
     private static Task<long> ReadInlineClockAsync(KernelDb db, CancellationToken token) =>
