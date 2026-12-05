@@ -72,7 +72,7 @@ internal abstract class CommonRootCheckpointStatements : RootCheckpointStatement
 /// PostgreSQL root checkpoint statements: the shared text, with the run-time physical schema checks. A publication page pins the
 /// authored event source, locks its event key and reads the server clock.
 /// </summary>
-internal sealed class PostgresRootCheckpointStatements : CommonRootCheckpointStatements
+internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheckpointStatements
 {
     internal static readonly PostgresRootCheckpointStatements Instance = new();
 
@@ -115,4 +115,7 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
 
     internal override Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token) =>
         SqliteRootAdmission.ReadClockAsync(db, token);
+
+    internal override Task<bool> BindFirstRootAsync(KernelDb db, EfStore.FirstRootCheckpoint first, CancellationToken token) =>
+        EfStore.BindSqliteFirstRootAsync(db, first, token);
 }
