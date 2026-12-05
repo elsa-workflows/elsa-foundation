@@ -88,7 +88,7 @@ public sealed partial class EfStore
     private const string RootOutcomeEntry = "\"Entries\" LIKE '{{\"Outcome\":%'";
 
     // While released rows of the current generation are pending, the poll offers only them, in Seq order.
-    private static string RootReleasedCohortFilter(KernelDb db) => " AND " + WithParkInputScopes(db, NoEarlierReleasedCohort);
+    internal static string RootReleasedCohortFilter(KernelDb db) => " AND " + WithParkInputScopes(db, NoEarlierReleasedCohort);
     private const string NoEarlierReleasedCohort = """
         NOT EXISTS (SELECT 1 FROM "Messages" c WHERE c."Partition" = m."Partition" AND c."Target" = m."Target"
             AND c."InboxScope" IN (/*park-input-scopes*/) AND c."EventMatch" IS NULL AND NOT c."Done" AND c."FoundationReleasedBy" = i."FoundationParkGeneration"

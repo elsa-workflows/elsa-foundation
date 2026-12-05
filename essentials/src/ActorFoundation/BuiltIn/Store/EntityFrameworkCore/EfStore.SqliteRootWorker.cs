@@ -190,7 +190,7 @@ public sealed partial class EfStore
         return rows is [var message] ? message : null;
     }
 
-    private static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
+    internal static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
     {
         var timedFault = turn.Status == InstanceStatus.Faulted && db.RootStateFamily.Ends(turn.Status);
         var terminated = db.UsesRootTermination && turn.Status == InstanceStatus.Cancelled &&

@@ -109,7 +109,7 @@ public sealed partial class EfStore
         return prepared with { JournalTurn = prepared.JournalTurn! with { Sent = wires } };
     }
 
-    private static async Task<bool> ConsumeRootTimedInputsAsync(KernelDb db, CreationAddress actor, Message[] expected,
+    internal static async Task<bool> ConsumeRootTimedInputsAsync(KernelDb db, CreationAddress actor, Message[] expected,
         RootJobCompletion? completion, CancellationToken token)
     {
         if (!db.UsesRootTimedJobSettlement) return false;
@@ -123,7 +123,7 @@ public sealed partial class EfStore
         return await DeleteRootTimedRowsAsync(db, actor, ids, token);
     }
 
-    private static async Task<bool> DeleteRootTimedRowsAsync(KernelDb db, CreationAddress actor, string[] ids, CancellationToken token)
+    internal static async Task<bool> DeleteRootTimedRowsAsync(KernelDb db, CreationAddress actor, string[] ids, CancellationToken token)
     {
         var removed = await RootSelfStatements.For(db).DeleteTimedInputsAsync(db, actor, ids, token);
         if (removed != ids.Length) return false;
