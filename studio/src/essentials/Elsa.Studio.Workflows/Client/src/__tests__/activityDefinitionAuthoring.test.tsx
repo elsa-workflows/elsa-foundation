@@ -863,7 +863,7 @@ describe("Activity Definition authoring", () => {
     expect(doneOutcome.querySelector('[data-contract-field="isEmitted"]')).toBeNull();
     const customerNote = selectContractMember(rendered.container, "input", "customer-note");
     expect(controlByAriaLabel<HTMLSelectElement>(rendered.container, "Storage provider").value).toBe("elsa.json");
-    const required = contractMemberRow(rendered.container, "input", "customer-note").querySelector<HTMLInputElement>("[data-contract-field='isRequired']")!;
+    const required = customerNote.querySelector<HTMLInputElement>("[data-contract-field='isRequired']")!;
     const nullable = controlByLabel<HTMLInputElement>(rendered.container, "Allow null");
     expect(required.checked).toBe(false);
     expect(nullable.checked).toBe(true);
@@ -1016,7 +1016,7 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(document.activeElement).toBe(inputAdd));
 
     const customer = contractListButton(rendered.container, "input", "customer-id");
-    expect((contractMemberRow(rendered.container, "input", "customer-id").querySelector("input[data-contract-field='name']") as HTMLInputElement).value).toBe("Customer id");
+    expect(contractMemberRow(rendered.container, "input", "customer-id").textContent).toContain("Customer id");
     const customerPane = selectContractMember(rendered.container, "input", "customer-id");
     expect(customerPane.dataset.contractSelected).toBe("true");
     const quantityPane = contractMemberPane(rendered.container, "input", "quantity");
@@ -1035,7 +1035,7 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(contractListButton(rendered.container, "input", "approver").getAttribute("aria-expanded")).toBe("true"));
     const approverPane = contractMemberPane(rendered.container, "input", "approver");
     expect(approverPane.dataset.contractSelected).toBe("true");
-    await waitFor(() => expect(document.activeElement).toBe(contractMemberRow(rendered.container, "input", "approver").querySelector("input[data-contract-field='name']")));
+    await waitFor(() => expect(document.activeElement).toBe(approverPane.querySelector("input[data-contract-field='name']")));
 
     const outputAdd = categoryAddButton(rendered.container, "output");
     outputAdd.focus();
@@ -1190,7 +1190,7 @@ describe("Activity Definition authoring", () => {
     change(controlByLabel<HTMLSelectElement>(quantityPane, "Default"), "literal");
     change(controlByLabel<HTMLInputElement>(quantityPane, "Value"), "-");
     await waitForText(rendered.container, "Enter one finite number. This text is not saved.");
-    await waitForText(rendered.container, "Apply or correct the highlighted default value before leaving this editor, testing, or publishing.");
+    await waitForText(rendered.container, "Apply or correct the highlighted input fields before leaving this editor, testing, or publishing.");
     click(contractListButton(rendered.container, "input", "message"));
     const messagePane = contractMemberPane(rendered.container, "input", "message");
     expect(quantityPane.dataset.contractSelected).toBe("true");
@@ -1202,7 +1202,7 @@ describe("Activity Definition authoring", () => {
     expect(quantityPane.querySelector<HTMLInputElement>("[data-contract-field='default.value']")?.value).toBe("-");
     expect(quantityPane.querySelector("[data-contract-field='default.value']")?.getAttribute("aria-invalid")).toBe("true");
     expect(contractMemberRow(rendered.container, "input", "quantity").querySelector(".ad-contract-default-status")?.textContent).toBe("Correction needed");
-    expect(rendered.container.querySelector(".ad-save-state")?.textContent).toContain("Apply or correct the highlighted default value before leaving this editor, testing, or publishing.");
+    expect(rendered.container.querySelector(".ad-save-state")?.textContent).toContain("Apply or correct the highlighted input fields before leaving this editor, testing, or publishing.");
     expect((buttonByText(rendered.container, "Validate saved revision") as HTMLButtonElement).disabled).toBe(true);
     expect((buttonByText(rendered.container, "Save now") as HTMLButtonElement).disabled).toBe(true);
     expect((buttonByText(rendered.container, "Designer") as HTMLButtonElement).disabled).toBe(true);
@@ -1412,13 +1412,15 @@ describe("Activity Definition authoring", () => {
 
     await waitForText(rendered.container, "Published baseline");
     showContractView(rendered.container);
-    click(buttonByText(rendered.container, "Presentation"));
-    change(controlByLabel<HTMLInputElement>(rendered.container, "Display name"), "Friendly message");
+    const messagePane = selectContractMember(rendered.container, "input", "message");
+    click(buttonByText(messagePane, "Presentation"));
+    change(controlByLabel<HTMLInputElement>(messagePane, "Display name"), "Friendly message");
     await waitFor(() => expect(putJson).toHaveBeenCalledTimes(1));
     expect(rendered.container.textContent).not.toContain("Review breaking input change");
     await waitForText(rendered.container, "Saved revision 4");
 
-    const technicalName = contractMemberRow(rendered.container, "input", "message").querySelector<HTMLInputElement>("input[data-contract-field='name']")!;
+    click(buttonByText(messagePane, "General"));
+    const technicalName = messagePane.querySelector<HTMLInputElement>("input[data-contract-field='name']")!;
     change(technicalName, "Renamed message");
     pressKey(technicalName, "Enter");
     await waitForText(rendered.container, "Review breaking input change");

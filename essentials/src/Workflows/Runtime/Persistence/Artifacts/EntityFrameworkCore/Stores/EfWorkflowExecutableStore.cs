@@ -490,7 +490,7 @@ public sealed partial class EfWorkflowExecutableStore(
         // Only the material row's stamp is read under the lock: its content never changes under one incarnation and schema
         // version (rows are inserted with a fresh incarnation and deleted, never updated), so a remembered validation of that
         // stamp stands for the bytes (#6350). The body is read only when this process has not validated the stamp yet.
-        var pair = await (from coordination in PostgresAdmissionRowLock.Query<WorkflowExecutableCoordinationEntity>(context, id)
+        var pair = await (from coordination in AdmissionRowLock.Query<WorkflowExecutableCoordinationEntity>(context, id)
             join artifact in context.WorkflowExecutables.AsNoTracking() on coordination.Id equals artifact.Id into artifacts
             from artifact in artifacts.DefaultIfEmpty()
             select new { Coordination = coordination, Incarnation = artifact == null ? null : artifact.IncarnationId,

@@ -17,6 +17,8 @@ export interface HttpTestResult {
   acceptedMessage: string | null;
   responseReason?: string | null;
   workflowExecutionId?: string | null;
+  deliveryId?: string;
+  standalone?: boolean;
 }
 
 export function HttpTestResponse({ result, context }: { result: HttpTestResult; context?: StudioEndpointContext }) {
@@ -49,7 +51,7 @@ export function HttpTestResponse({ result, context }: { result: HttpTestResult; 
       <AlertTriangle size={15} aria-hidden="true" />
       <div>
         <p>{acceptedMessage}</p>
-        {runLink ?? <StudioLink href="/workflows/instances">Inspect workflow runs</StudioLink>}
+        {result.deliveryId ? <StudioLink href={`/workflows/triggers/deliveries/${encodeURIComponent(result.deliveryId)}`}>Inspect delivery</StudioLink> : runLink ?? (!result.standalone ? <StudioLink href="/workflows/instances">Inspect workflow runs</StudioLink> : null)}
       </div>
     </div> : runLink ? <p className="wf-http-test-hint">{runLink}</p> : null}
     <StudioTabs

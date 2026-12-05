@@ -298,7 +298,7 @@ public sealed partial class EfStore
         });
     }
 
-    // The presence read of a root executable (RootPreparedStarts.HasLiveExecutableAsync) seeks births by this index.
+    // The presence read of a root executable (RootPreparedStartStatements.HasLiveExecutableAsync) seeks births by this index.
     private const string BirthExecutableIndex = "IX_FoundationRootBirths_Executable";
     private const string BirthExecutableColumns = """("Tenant", "Executable") WHERE "Executable" IS NOT NULL""";
 

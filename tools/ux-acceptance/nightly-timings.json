@@ -1,0 +1,53 @@
+{
+  "sourceRuns": {
+    "47023208622": 133,
+    "47253738914": 136,
+    "47431988140": 131
+  },
+  "setupSeconds": {
+    "47023208622": 437.414,
+    "47253738914": 408.3,
+    "47431988140": 521.398
+  },
+  "journeys": {
+    "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "activity definition identity survives reopening": {"maxTraceSeconds": 12.105, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "activity validation explains and locates graph settings": {"maxTraceSeconds": 10.779, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "agent authoring and navigation": {"maxTraceSeconds": 120.868, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
+    "choose data for activity outputs": {"maxTraceSeconds": 3.004, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "choose declared and scoped activity data": {"maxTraceSeconds": 2.629, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "choose nested activity data": {"maxTraceSeconds": 54.44, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "collections and connection creation": {"maxTraceSeconds": 10.274, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
+    "complete typed collection items in JavaScript": {"maxTraceSeconds": 2.794, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "complete typed variable members in JavaScript": {"maxTraceSeconds": 2.657, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "copy activity data pairs": {"maxTraceSeconds": 2.676, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "copy scoped and portable activity data": {"maxTraceSeconds": 82.923, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "copy sequence activity data pairs": {"maxTraceSeconds": 2.865, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "executable activity bindings fit the inspector": {"maxTraceSeconds": 120.415, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
+    "feature filtering and settings dialogs": {"maxTraceSeconds": 7.713, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
+    "grouped navigation and moved destinations": {"maxTraceSeconds": 7.867, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
+    "hide installed activities the kernel host cannot run": {"maxTraceSeconds": 2.871, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "insert JavaScript activity data": {"maxTraceSeconds": 3.105, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "insert Liquid activity data": {"maxTraceSeconds": 49.705, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "named blocks across graph authoring": {"maxTraceSeconds": 2.674, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "named blocks preserve declared expression results": {"maxTraceSeconds": 3.45, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "named blocks promote to reusable activities": {"maxTraceSeconds": 9.774, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "native BPMN reusable blocks retain authoring boundaries": {"maxTraceSeconds": 5.736, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "native block validation errors and retry": {"maxTraceSeconds": 120.636, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "native dashboard questions and sharing": {"maxTraceSeconds": 5.443, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "open the user task inbox and publish a reusable form": {"maxTraceSeconds": 120.484, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "phone authoring and settings content priority": {"maxTraceSeconds": 16.407, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "preserve external activity references on copy": {"maxTraceSeconds": 10.38, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "publication blockers explain how to correct agent settings": {"maxTraceSeconds": 120.89, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 10},
+    "repair scoped JavaScript references": {"maxTraceSeconds": 120.657, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "save template toast": {"maxTraceSeconds": 9.981, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 10},
+    "saved dashboard period comparison and membership": {"maxTraceSeconds": 3.221, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "set output assigns reusable activity output": {"maxTraceSeconds": 29.711, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "settings tabs and preserved edits": {"maxTraceSeconds": 120.58, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "structured logs readability and recovery": {"maxTraceSeconds": 8.934, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "structured logs table accessibility": {"maxTraceSeconds": 5.978, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "tabbed Secrets authoring and metadata": {"maxTraceSeconds": 120.925, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "workflow template metadata defaults": {"maxTraceSeconds": 17.023, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "workflow toolbar retains publication and draft status": {"maxTraceSeconds": 8.564, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 10}
+  }
+}

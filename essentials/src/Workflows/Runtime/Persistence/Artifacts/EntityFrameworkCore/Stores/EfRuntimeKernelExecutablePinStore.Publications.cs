@@ -35,9 +35,9 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
             if (pins.Count == 0 || pins.Select(pin => pin.Executable.ArtifactId).Distinct(StringComparer.Ordinal).Count() != 1)
                 throw new ArgumentException("The starts of one publication name one executable.", nameof(publications));
         }
-        if (context.Database.ProviderName != EfProviderNames.PostgreSql || context.Database.CurrentTransaction is not null ||
-            context.ChangeTracker.HasChanges())
-            throw new NotSupportedException("Admitting several publications at once requires one clean PostgreSQL Runtime transaction.");
+        var engine = AdmissionRowLock.For(context);
+        if (!engine.LocksRows || context.Database.CurrentTransaction is not null || context.ChangeTracker.HasChanges())
+            throw new NotSupportedException("Admitting several publications at once requires one clean Runtime transaction on an engine with row locks.");
         var physical = RequirePhysicalSourceStore();
         // One order for every transaction that takes these locks: slots and their sources by slot, then protection rows.
         var ordered = publications.OrderBy(publication => publication.Authority.DefinitionId, StringComparer.Ordinal)
@@ -56,7 +56,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
         async ValueTask<bool> TryAdmitAsync()
         {
             budget.ThrowIfCancellationRequested();
-            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, budget);
+            await using var transaction = await context.Database.BeginTransactionAsync(engine.Isolation, budget);
             try
             {
                 var sources = new List<WorkflowExecutableSourceReference>(ordered.Length);
@@ -72,7 +72,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
                 foreach (var artifact in artifacts)
                     if (!await EfRuntimeKernelExecutableProtections.IsOpenAsync(context, scope.Value, artifact, shareLock: true, budget))
                         return false;
-                if (!await WriteSharedAdmissionAsync(transaction, admit, budget)) return false;
+                if (!await engine.WriteSharedAdmissionAsync(context, transaction, admit, budget)) return false;
                 if (sources.Any(source => !source.IsLive(clock.GetUtcNow())) || canCommit?.Invoke() == false) return false;
                 budget.ThrowIfCancellationRequested();
                 await transaction.CommitAsync(caller);
@@ -80,18 +80,5 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
             }
             finally { context.ChangeTracker.Clear(); }
         }
-    }
-
-    // Calls the Actor Foundation write on this transaction. The borrowed Actor DbContext pins its own namespace with
-    // SET LOCAL, so the original Runtime path is restored before any Runtime row is resolved again, also when the
-    // modules use different schemas.
-    private async ValueTask<bool> WriteSharedAdmissionAsync(IDbContextTransaction transaction,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, CancellationToken token)
-    {
-        var path = await context.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_setting('search_path') AS "Value" """)
-            .SingleAsync(token);
-        if (!await admit(transaction.GetDbTransaction(), token)) return false;
-        await context.Database.ExecuteSqlInterpolatedAsync($"""SELECT pg_catalog.set_config('search_path', {path}, true)""", token);
-        return true;
     }
 }

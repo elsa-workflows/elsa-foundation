@@ -974,7 +974,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
 
   const historyResetKey = `${historyIdentity}:${draft.provider.providerKey}:${draft.provider.schemaVersion}:${status === "conflict" ? `conflict-${conflictRevision ?? "unknown"}` : documentEditable ? "active" : "published"}`;
   const saveStatusNeedsAttention = status === "offline" || status === "failed" || !contractLocallyValid;
-  const saveStatusDetail = draftIsActive || status !== "saved" ? <div className={`ad-save-state is-${contractLocallyValid ? status : "failed"}`} role={status === "failed" || status === "conflict" || !contractLocallyValid || status === "offline" ? "alert" : "status"} aria-live="polite"><strong>{startFailure ? "Your changes are still here" : contractLocallyValid ? saveStatusLabel(status, draft.revision) : "An input needs attention"}</strong><span>{startFailure ? "A draft could not be confirmed. Retry to save your changes; keep this editor open." : contractLocallyValid ? saveStatusDescription(status, revisionSensitiveActionsBlocked) : "Apply or correct the highlighted default value before leaving this editor, testing, or publishing."}</span>{startFailure ? <button type="button" onClick={saveNow} disabled={starting || !effectiveAllowStartEditing}>Retry saving changes</button> : null}</div> : null;
+  const saveStatusDetail = draftIsActive || status !== "saved" ? <div className={`ad-save-state is-${contractLocallyValid ? status : "failed"}`} role={status === "failed" || status === "conflict" || !contractLocallyValid || status === "offline" ? "alert" : "status"} aria-live="polite"><strong>{startFailure ? "Your changes are still here" : contractLocallyValid ? saveStatusLabel(status, draft.revision) : "An input needs attention"}</strong><span>{startFailure ? "A draft could not be confirmed. Retry to save your changes; keep this editor open." : contractLocallyValid ? saveStatusDescription(status, revisionSensitiveActionsBlocked) : "Apply or correct the highlighted input fields before leaving this editor, testing, or publishing."}</span>{startFailure ? <button type="button" onClick={saveNow} disabled={starting || !effectiveAllowStartEditing}>Retry saving changes</button> : null}</div> : null;
   const visibleSaveStatus = saveStatusNeedsAttention ? saveStatusDetail : null;
   const advancedSaveStatus = saveStatusNeedsAttention || status === "conflict" ? null : saveStatusDetail;
 
@@ -1003,6 +1003,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         baselineContract={publishedBaselineContract ?? initialVersion?.contract ?? (baselineQuery.data?.definition.definitionId === draft.definitionId ? baselineQuery.data.contract : undefined)}
         capabilities={capabilitiesQuery.data}
         expressions={expressionsQuery.data ?? []}
+        propertyEditors={propertyEditors}
         providerRequiredOutcomes={capabilitiesQuery.data?.providers.find(provider => provider.providerKey === draft.provider.providerKey)?.requiredOutcomes ?? []}
         sourceVersionId={draft.sourceVersionId}
         baselineUnavailable={baselineQuery.isError}
@@ -1071,7 +1072,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     </section>
   </>;
 
-  return <main className={`ad-page ad-draft-editor${graphWorkbenchActive ? " is-graph-designer wf-editor" : ""}`} aria-labelledby="activity-draft-title">
+  return <main className={`ad-page ad-draft-editor${graphWorkbenchActive ? " is-graph-designer wf-editor" : ""}${graphWorkbenchActive && !graphDesignerViewActive ? " is-interface-workspace" : ""}`} aria-labelledby="activity-draft-title">
     <div className={`ad-draft-editor-body${workspaceContribution ? " has-workspace-contribution" : ""}${hasWorkspaceTestHost ? " has-workspace-test-host" : ""}`} data-active-panel={workspaceTestHostPanel}>
     {hasWorkspaceTestHost ? <div className="ad-workspace-test-tabs" role="tablist" aria-label="Agent workspace panels">
       <button type="button" role="tab" aria-selected={workspaceTestHostPanel === "editor"} aria-controls="agent-workspace-editor-panel" onClick={() => setWorkspaceTestHostPanel("editor")}>Instructions</button>
@@ -1104,7 +1105,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
           </button> : null}
         </div>}
         actions={<div className="ad-header-actions ad-authoring-toolbar-actions">
-          {graphWorkbenchActive ? <span ref={setCanvasToolsHost} className="wf-canvas-command-host" /> : null}
+          {graphDesignerViewActive ? <span ref={setCanvasToolsHost} className="wf-canvas-command-host" /> : null}
           <button type="button" className="wf-icon-button wf-save-button" aria-label="Save" title="Save Activity Definition" onClick={saveNow} disabled={!documentEditable || publicationPending || !contractLocallyValid || status === "saved" || status === "saving" || status === "conflict" || proposalApplying || codeBufferState.dirty}><Save size={15} aria-hidden="true" /><span className="wf-toolbar-sr-only">Save</span></button>
           {draft.draftId && draftIsActive ? <ActivityDefinitionPublicationReview
             context={context}

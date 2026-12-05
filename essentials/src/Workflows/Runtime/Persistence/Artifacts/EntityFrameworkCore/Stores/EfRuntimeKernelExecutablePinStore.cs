@@ -34,11 +34,11 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         return TryPinPublicationAsync([pin], slot, source, cancellationToken);
     }
 
-    string? IAtomicPublishedExecutablePins.PostgresConnectionString =>
-        context.Database.ProviderName == EfProviderNames.PostgreSql ? context.Database.GetConnectionString() : null;
+    string? IAtomicPublishedExecutablePins.SharedConnectionString =>
+        AdmissionRowLock.For(context).SharesKernelTransaction ? context.Database.GetConnectionString() : null;
 
     bool IAtomicPublishedExecutablePins.CanShareTransaction(string connectionString) =>
-        context.Database.ProviderName == EfProviderNames.PostgreSql &&
+        AdmissionRowLock.For(context).SharesKernelTransaction &&
         string.Equals(context.Database.GetConnectionString(), connectionString, StringComparison.Ordinal);
 
     bool IAtomicPublishedExecutablePins.HasPhysicalPublicationAuthority(IWorkflowActivationAuthority slots, IWorkflowExecutableSourceReferenceStore sources) =>
@@ -201,7 +201,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         {
             // Every accepting authority is an existing row locked through commit. A missing row refuses or
             // falls back, so no successful admission relies on protecting an absent row or predicate here.
-            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            await using var transaction = await context.Database.BeginTransactionAsync(AdmissionRowLock.For(context).Isolation, cancellationToken);
             try
             {
                 var current = await ReadBatchAsync(desired, cancellationToken);
@@ -273,7 +273,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         }
 
         ValueTask<bool> WriteAdmissionAsync(IDbContextTransaction transaction, SharedAdmission admission, CancellationToken token) =>
-            WriteSharedAdmissionAsync(transaction, admission.Write, token);
+            AdmissionRowLock.For(context).WriteSharedAdmissionAsync(context, transaction, admission.Write, token);
 
         // The artifact of a root start of a published activation, the starts the activation's protection row covers
         // (#6350); null for every other pin, which stays a per-start pin.
@@ -293,9 +293,9 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         // earlier attempt committed, or refuses it, as it always did.
         async ValueTask<bool?> TryProtectedAsync(string artifact)
         {
-            var postgres = context.Database.ProviderName == EfProviderNames.PostgreSql;
-            await using var transaction = await context.Database.BeginTransactionAsync(
-                postgres ? IsolationLevel.ReadCommitted : IsolationLevel.Serializable, cancellationToken);
+            var engine = AdmissionRowLock.For(context);
+            var locks = engine.LocksRows;
+            await using var transaction = await context.Database.BeginTransactionAsync(engine.Isolation, cancellationToken);
             try
             {
                 WorkflowExecutableSourceReference source;
@@ -308,13 +308,13 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
                 {
                     var authority = published!;
                     if (!await EfAdmissionTargetFence.LockSlotAsync(context, scope.Value, authority.Slot.WorkflowDefinitionId,
-                            authority.Slot.SlotName, authority.Slot, cancellationToken, postgres) ||
-                        !await EfAdmissionTargetFence.LockSourceAsync(authority.Physical, scope.Value, authority.Source, cancellationToken, postgres) ||
+                            authority.Slot.SlotName, authority.Slot, cancellationToken, locks) ||
+                        !await EfAdmissionTargetFence.LockSourceAsync(authority.Physical, scope.Value, authority.Source, cancellationToken, locks) ||
                         !authority.Source.IsLive(clock.GetUtcNow()))
                         return null;
                     source = authority.Source;
                 }
-                if (!await EfRuntimeKernelExecutableProtections.IsOpenAsync(context, scope.Value, artifact, postgres, cancellationToken))
+                if (!await EfRuntimeKernelExecutableProtections.IsOpenAsync(context, scope.Value, artifact, locks, cancellationToken))
                     return null;
                 if (shared is { } admission && !await WriteAdmissionAsync(transaction, admission, cancellationToken)) return false;
                 if (!source.IsLive(clock.GetUtcNow()) || shared?.CanCommit?.Invoke() == false) return false;

@@ -7,7 +7,8 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 internal sealed record AtomicPublishedExecutableAuthority(string DefinitionId, string SlotName, string SourceReferenceId,
     Func<WorkflowActivationSlot, WorkflowExecutableSourceReference, bool> Matches);
 
-// A PostgreSQL Runtime store can admit the prepared root on its own physical transaction.
+// A Runtime store whose engine the kernel store can share (PostgreSQL today) admits the prepared root on its own physical
+// transaction (#6350).
 // The pins identify the admission: two calls with the same pins are attempts of the same admission, with the same write.
 // A pin row does not record which write it committed with, so the pins of one actor and issuance must only ever be
 // written through this contract, never also through the unshared pin methods.
@@ -21,9 +22,9 @@ internal interface IAtomicPublishedExecutablePins
 {
     bool CanShareTransaction(string connectionString);
 
-    /// <summary>The Runtime store's PostgreSQL connection string, or null on another provider. A PostgreSQL kernel configured
-    /// without a connection string of its own shares this one (#6350).</summary>
-    string? PostgresConnectionString { get; }
+    /// <summary>The Runtime store's connection string when the kernel store can share its transactions, otherwise null. A
+    /// kernel configured without a connection string of its own shares this one (#6350).</summary>
+    string? SharedConnectionString { get; }
 
     bool HasPhysicalPublicationAuthority(IWorkflowActivationAuthority slots, IWorkflowExecutableSourceReferenceStore sources);
 

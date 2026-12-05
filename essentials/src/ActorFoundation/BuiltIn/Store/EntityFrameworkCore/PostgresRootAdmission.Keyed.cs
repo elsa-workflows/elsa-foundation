@@ -46,13 +46,7 @@ internal sealed partial class PostgresRootAdmission
             if (await RootPublicEventHost.ReadAsync(db, sql => BindPublicEventStarts(db, sql, pin), token) is { ProtectsStarts: true })
                 throw new NotSupportedException("Starting a caller-key root requires a host without root start protection.");
         }
-        await db.Database.ExecuteSqlRawAsync("""
-            LOCK TABLE "FoundationKeyBindings", "FoundationKeyReceipts", "FoundationRootChildCascades" IN ACCESS SHARE MODE
-            """, token);
-        var keyLock = tenant + "/" + FoundationRootCreator.OperationDigest(target.CallerKey);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended({keyLock}, 48602345))
-            """, token);
+        await RootAdmissionStatements.For(db).LockCallerKeyAsync(db, tenant + "/" + FoundationRootCreator.OperationDigest(target.CallerKey), token);
         var result = await RootKeyedAdmission.ApplyAsync(db, request, issuer.Key, issuer.Partitions, caller, Fence, CanReceiveAsync, attempt, token);
         await transaction.CommitAsync(token);
         if (result?.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();

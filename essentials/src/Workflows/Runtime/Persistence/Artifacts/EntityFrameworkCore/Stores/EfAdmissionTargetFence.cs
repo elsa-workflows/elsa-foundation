@@ -16,7 +16,7 @@ internal static class EfAdmissionTargetFence
         RequireTransaction(context, shareLock && expected is not null);
         var id = CompositeId(scope, WorkflowActivationSlotIdentity.Create(definitionId, slotName));
         var row = shareLock
-            ? await PostgresAdmissionRowLock.ReadAsync<WorkflowActivationSlotEntity>(context, id, cancellationToken)
+            ? await AdmissionRowLock.ReadAsync<WorkflowActivationSlotEntity>(context, id, cancellationToken)
             : await context.WorkflowActivationSlots.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         // SERIALIZABLE retains the indexed absence until the admission's commit; no authority row is invented.
         if (row is null) return expected is null;
@@ -31,7 +31,7 @@ internal static class EfAdmissionTargetFence
         string definitionId, string slotName, CancellationToken cancellationToken)
     {
         var id = CompositeId(scope, WorkflowActivationSlotIdentity.Create(definitionId, slotName));
-        var row = await PostgresAdmissionRowLock.ReadAsync<WorkflowActivationSlotEntity>(context, id, cancellationToken);
+        var row = await AdmissionRowLock.ReadAsync<WorkflowActivationSlotEntity>(context, id, cancellationToken);
         return row is null ? null : EfWorkflowActivationAuthority.Read(row, scope, definitionId, slotName);
     }
 

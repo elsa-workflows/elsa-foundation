@@ -2794,6 +2794,16 @@
   padding: 20px;
 }
 
+/* After a successful publish, keep Close / View published but do not cover Run and Test Run (#6520). */
+.wf-dialog-backdrop[data-pass-through] {
+  pointer-events: none;
+  background: transparent;
+}
+
+.wf-dialog-backdrop[data-pass-through] .wf-dialog {
+  pointer-events: auto;
+}
+
 .wf-dialog {
   width: min(560px, 100%);
   border: 1px solid var(--wf-border);

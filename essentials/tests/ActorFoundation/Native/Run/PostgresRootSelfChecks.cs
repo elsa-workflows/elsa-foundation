@@ -303,8 +303,10 @@ internal static class PostgresRootSelfChecks
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
+            // The poll reads statement_timestamp() and the settlement clock_timestamp(): both are pinned.
             if (At is not null && command.CommandText.Contains("\"Due\" <=", StringComparison.Ordinal))
-                command.CommandText = command.CommandText.Replace("clock_timestamp()", At, StringComparison.Ordinal);
+                command.CommandText = command.CommandText.Replace("clock_timestamp()", At, StringComparison.Ordinal)
+                    .Replace("statement_timestamp()", At, StringComparison.Ordinal);
             return new(result);
         }
     }

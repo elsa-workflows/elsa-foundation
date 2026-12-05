@@ -59,14 +59,20 @@ evidence.
 
 ## Use a released profile
 
-Select a published profile and set `ELSA_VERSION` to its release tag suffix, such as `4.0.0-preview.1234.1`. The same release pairs `elsaworkflows/elsa-foundation-host:$ELSA_VERSION` with `elsaworkflows/elsa-foundation-host:builder-$ELSA_VERSION`. Each Elsa NuGet package has its own version, selected by the builder's release plan.
+To use the lean profile recipe, set `ELSA_VERSION` to its release tag suffix, such as `4.0.0-preview.1234.1`. The same release pairs `elsaworkflows/elsa-foundation-host:$ELSA_VERSION` with `elsaworkflows/elsa-foundation-host:builder-$ELSA_VERSION`. Each Elsa NuGet package has its own version, selected by the builder's release plan.
 
 ```sh
 image="elsaworkflows/elsa-foundation-host:essentials-${ELSA_VERSION}"
 docker pull "$image"
 ```
 
-Use that image with the deployment settings below. The `elsa3-import` profile uses the same tag pattern. For existing Full deployments, use the [archived image pin](full-compatibility.md).
+Use the [lean deployment settings](#configure-a-deployment) with this image. The `elsa3-import` profile uses the same tag pattern. For existing Full deployments, use the [archived image pin](full-compatibility.md).
+
+## Choose an Essentials database preset
+
+The [published Essentials profile](essentials-curated/README.md) includes [SQLite](essentials-curated/presets/sqlite.env)
+and [PostgreSQL](essentials-curated/presets/postgresql.env) deployment presets. Use the files from the
+matching build artifact with the same versioned image.
 
 ## Change only the shell defaults
 
@@ -175,7 +181,7 @@ the import profile.
 
 ## Build in GitHub Actions
 
-Use **build_profiles** on a manual **Docker Images** dispatch to build only the profile builder and profiles. The workflow publishes a run-specific Foundation base tag for the build. That mode uses release-specific Foundation tags. It generates one lock set per profile for the native Linux AMD64 and ARM64 builds. Each image runs the profile smoke with networking disabled and an empty Nuplane cache before export. Essentials also runs with mounted shells that exercise each trigger family independently.
+Use **build_profiles** on a manual **Docker Images** dispatch to build only the profile builder and profiles. The workflow publishes a run-specific Foundation base tag for the build. That mode uses release-specific Foundation tags. It generates one lock set per profile for the native Linux AMD64 and ARM64 builds. Each image runs the profile smoke with networking disabled and an empty Nuplane cache before export. The lean recipe also runs with mounted shells that exercise each trigger family independently. The published Essentials composition runs both database presets on the same image in Production over HTTPS. The SQLite smoke runs without a network. The PostgreSQL smoke uses an internal Docker network. Both must retain completed Actor history and resume a suspended workflow after restart.
 
 Artifacts are retained for seven days. Download the artifact for your architecture and run `docker load -i image.tar.gz` to import the tested runtime image. The profile files and both locks are the build context for replay. To replay using the artifact references, load the native builder artifact's `image.tar.gz` too. Use the `builderImage`, `foundationImage` and `platform` values in the profile artifact's `build.json` as the `PROFILE_BUILDER_IMAGE` and `FOUNDATION_IMAGE` build arguments and the `--platform` option.
 
