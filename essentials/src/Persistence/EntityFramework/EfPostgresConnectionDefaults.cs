@@ -53,7 +53,7 @@ public static class EfPostgresConnectionDefaults
         var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
         var named = builder.Keys.Cast<string>().Select(Normalize).ToHashSet(StringComparer.Ordinal);
         var missing = Defaults.Where(setting => !setting.Spellings.Any(named.Contains)).ToArray();
-        if (!string.IsNullOrEmpty(environmentOptions))
+        if (!string.IsNullOrWhiteSpace(environmentOptions))
             missing = missing.Where(setting => setting.Keyword != "Options").ToArray();
         // A string that sets its pool maximum, under any spelling, sizes its own pool: a minimum added beside it could exceed
         // the maximum, which Npgsql refuses, and the parsed builder no longer tells which of repeated assignments wins.

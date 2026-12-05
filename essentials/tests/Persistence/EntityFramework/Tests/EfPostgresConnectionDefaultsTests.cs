@@ -26,6 +26,7 @@ public sealed class EfPostgresConnectionDefaultsTests
         Assert.DoesNotContain("Options=", applied, StringComparison.Ordinal);
         Assert.Contains("Max Auto Prepare=256;", applied, StringComparison.Ordinal);
         Assert.Contains("Options=-c jit=off;", EfPostgresConnectionDefaults.Apply(Plain, ""), StringComparison.Ordinal);
+        Assert.Contains("Options=-c jit=off;", EfPostgresConnectionDefaults.Apply(Plain, "  "), StringComparison.Ordinal);
     }
 
     [Theory]

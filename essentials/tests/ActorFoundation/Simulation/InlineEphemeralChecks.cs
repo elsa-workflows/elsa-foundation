@@ -112,7 +112,7 @@ internal static class InlineEphemeralChecks
                 _now = Start + 5_000;
                 await Pass(owner);
                 check(await reads.GetAsync(_scope, reference) is { Header.Status: Contract.ActorStatus.Finished } && store.Messages.Count == 0,
-                    "the promoted long timer continues the same actor once");
+                    "the promoted long timer finishes the same actor and leaves no row");
                 return;
             }
 
