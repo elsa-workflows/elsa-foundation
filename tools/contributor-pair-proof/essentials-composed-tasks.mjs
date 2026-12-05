@@ -47,6 +47,65 @@ async function until(read, matches, description) {
   throw new Error(`Timed out waiting for ${description}`);
 }
 
+function safeValue(value, allowed) {
+  return value == null ? "missing" : allowed.includes(value) ? value : "different";
+}
+
+function valueMatch(value, expected) {
+  return value == null ? "missing" : value === expected ? "match" : "different";
+}
+
+function inspectOutput(outputs, outputName, note) {
+  const keys = outputs == null ? undefined : Object.keys(outputs);
+  const result = outputs?.[outputName];
+  const value = result?.value;
+  const properties = Array.isArray(value?.properties) ? value.properties : undefined;
+  const field = `${outputName}.value.properties[0]`;
+  const outputKeysMatch = keys?.length === 1 && keys[0] === outputName;
+  return {
+    checks: [
+      { field: "outputs.keys", expected: [outputName], actual: keys ? { count: keys.length, containsExpected: keys.includes(outputName) } : "missing", matched: outputKeysMatch },
+      { field: `${outputName}.isRedacted`, expected: false, actual: safeValue(result?.isRedacted, [true, false]), matched: result?.isRedacted === false },
+      { field: `${outputName}.captureMode`, expected: "DiagnosticSnapshot", actual: safeValue(result?.captureMode, ["None", "MetadataOnly", "DiagnosticSnapshot", "Payload"]), matched: result?.captureMode === "DiagnosticSnapshot" },
+      { field: `${outputName}.value.kind`, expected: "object", actual: safeValue(value?.kind, ["null", "scalar", "number", "string", "object", "array", "redacted", "truncated", "unsupported", "error", "permissionHidden", "payloadReference"]), matched: value?.kind === "object" },
+      { field: `${outputName}.value.properties.length`, expected: 1, actual: properties?.length ?? (value?.properties == null ? "missing" : "different"), matched: properties?.length === 1 },
+      { field: `${field}.name`, expected: "Note", actual: safeValue(properties?.[0]?.name, ["Note"]), matched: properties?.[0]?.name === "Note" },
+      { field: `${field}.value.preview`, expected: note, actual: valueMatch(properties?.[0]?.value?.preview, note), matched: properties?.[0]?.value?.preview === note },
+    ],
+    // JSON in the terminal output may provide Note directly. Record only whether it is the fixture value.
+    directPayloadNote: valueMatch(value?.Note, note),
+  };
+}
+
+function inspectHistory(history, executionId, activities, readStatus) {
+  const items = Array.isArray(history?.items) ? history.items : undefined;
+  const safeId = (id, pattern) => id == null ? "missing" : typeof id === "string" && pattern.test(id) ? id : "different";
+  const historyId = /^history:[a-f0-9]{64}$/;
+  return {
+    readStatus,
+    executionId,
+    expected: { policyId: "kernel-activity-journal-v1", scopeComplete: true, eventName: "ActivityCompleted", authority: "CommittedTransition" },
+    policyId: safeValue(history?.coverage?.policyId, ["kernel-activity-journal-v1", "runtime-history-v5"]),
+    coverage: safeValue(history?.coverage?.state, ["captured", "partial", "pending", "uncaptured", "disabled", "unsupported", "invalid"]),
+    scopeComplete: safeValue(history?.scopeComplete, [true, false]),
+    nextContinuation: history?.nextContinuationToken === null ? "none" : history?.nextContinuationToken === undefined ? "missing" : "present",
+    eventCount: items?.length ?? "missing",
+    allRowsMatchExecution: items?.every(item => item?.workflowExecutionId === executionId) ?? "missing",
+    activities: activities.map(([activity, executableNodeId]) => ({
+      activity, executableNodeId,
+      observed: (items ?? []).filter(item => item?.name === "ActivityCompleted" && item.executableNodeId === executableNodeId).map(item => ({
+        name: "ActivityCompleted",
+        sameExecution: item.workflowExecutionId === executionId,
+        authority: safeValue(item.authority, ["CommittedTransition", "DeliveryObservation", "Unspecified"]),
+        historyEventId: safeId(item.historyEventId, historyId),
+        activityExecutionId: safeId(item.activityExecutionId, /^f[1-9]\d{0,14}$/),
+        physicalCommitId: safeId(item.physicalCommitId, historyId),
+        sequence: Number.isSafeInteger(item.sequence) ? item.sequence : item.sequence == null ? "missing" : "different",
+      })),
+    })),
+  };
+}
+
 try {
   assert.ok(output, "an evidence output directory is required");
   assert.notEqual(server, studio, "server and Studio require distinct loopback origins");
@@ -270,71 +329,113 @@ try {
   await visible(taskHistory.getByText("completed · Approve", { exact: true }));
   await capture("tasks-06-completed-task-history.png");
 
-  stage = "inspect the same run and exact output in Studio";
-  const result = completed.outputs[outputName];
-  assert.deepEqual(Object.keys(completed.outputs), [outputName]);
-  assert.equal(result.isRedacted, false);
-  assert.equal(result.captureMode, "DiagnosticSnapshot");
-  assert.equal(result.value.kind, "object");
-  assert.deepEqual(result.value.properties.map(({ name, value }) => [name, value.preview]), [["Note", note]]);
-  await page.goto(runUrl);
-  await visible(page.getByRole("heading", { name: `Run · ${workflow}`, exact: true }));
-  await visible(page.getByRole("group", { name: "Run workspace actions", exact: true }).getByText(/^Completed(?: · .+)?$/));
-  await page.getByRole("button", { name: /Create User Task.*Run state: Completed/ }).press("Enter");
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
-  const maximize = button("Maximize run details panel");
-  if (await maximize.isVisible()) await maximize.click();
-  const outputs = page.getByRole("region", { name: "Workflow outputs", exact: true });
-  const outputRow = outputs.getByRole("listitem").filter({ has: page.getByText(outputName, { exact: true }) });
-  await visible(outputRow.filter({ hasText: note }));
-  assert.match(await outputRow.innerText(), /\bNote\b/);
-  await outputs.scrollIntoViewIfNeeded();
-  await capture("tasks-07-completed-run-output.png");
+  stage = "record output diagnostics";
+  const activities = [["Create User Task", taskNodeId], ["Set Output", outputNodeId]];
+  const outputDiagnostics = inspectOutput(completed.outputs, outputName, note);
+  const failedOutputChecks = outputDiagnostics.checks.filter(check => !check.matched);
+  const diagnostics = {
+    output: outputDiagnostics,
+    workflowHistory: inspectHistory(undefined, executionId, activities, "pending"),
+    studio: { output: failedOutputChecks.length ? "blocked-by-output-assertions" : "pending", history: "pending" },
+    screenshots,
+  };
+  const writeDiagnostics = () => writeFile(join(output, "tasks-forms-partial.json"), `${JSON.stringify(diagnostics, null, 2)}\n`);
+  await writeDiagnostics();
+  for (const check of failedOutputChecks)
+    process.stderr.write(`Tasks and Forms output check failed: ${JSON.stringify(check)}\n`);
 
-  stage = "inspect committed history for the same execution";
-  const history = await until(() => get(`${instancePath}/history?name=ActivityCompleted&limit=100`),
-    page => [taskNodeId, outputNodeId].every(node => page.items.some(item => item.executableNodeId === node)),
-    "both committed activity completions");
-  assert.equal(history.coverage.policyId, "kernel-activity-journal-v1");
-  assert.equal(history.scopeComplete, true);
-  assert.equal(history.nextContinuationToken, null, "the fixture history should fit within one page");
-  assert.ok(history.items.every(event => event.workflowExecutionId === executionId), "history contains a different execution");
-  const events = [["Create User Task", taskNodeId], ["Set Output", outputNodeId]].map(([activity, executableNodeId]) => {
-    const matching = history.items.filter(event => event.name === "ActivityCompleted" && event.executableNodeId === executableNodeId);
-    assert.equal(matching.length, 1, `expected exactly one committed completion for ${activity}`);
-    const { name, historyEventId, activityExecutionId, physicalCommitId, sequence, authority } = matching[0];
-    assert.ok(historyEventId && activityExecutionId && physicalCommitId && Number.isSafeInteger(sequence) && sequence > 0);
-    assert.equal(authority, "CommittedTransition");
-    return { activity, executableNodeId, name, historyEventId, activityExecutionId, physicalCommitId, sequence, authority };
+  // Only capture Studio output after the API proves its exact fixture content.
+  const checkStudio = async (check, description, verify) => {
+    stage = description;
+    try {
+      await verify();
+      diagnostics.studio[check] = "passed";
+    } catch {
+      diagnostics.studio[check] = "failed";
+      process.stderr.write(`Tasks and Forms evidence failed at ${stage}\n`);
+    }
+    await writeDiagnostics();
+  };
+  if (failedOutputChecks.length === 0) await checkStudio("output", "inspect the same run and exact output in Studio", async () => {
+    await page.goto(runUrl);
+    await visible(page.getByRole("heading", { name: `Run · ${workflow}`, exact: true }));
+    await visible(page.getByRole("group", { name: "Run workspace actions", exact: true }).getByText(/^Completed(?: · .+)?$/));
+    await page.getByRole("button", { name: /Create User Task.*Run state: Completed/ }).press("Enter");
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    const maximize = button("Maximize run details panel");
+    if (await maximize.isVisible()) await maximize.click();
+    const outputs = page.getByRole("region", { name: "Workflow outputs", exact: true });
+    const outputRow = outputs.getByRole("listitem").filter({ has: page.getByText(outputName, { exact: true }) });
+    await visible(outputRow.filter({ hasText: note }));
+    assert.match(await outputRow.innerText(), /\bNote\b/);
+    await outputs.scrollIntoViewIfNeeded();
+    await capture("tasks-07-completed-run-output.png");
   });
-  assert.ok(events[0].sequence < events[1].sequence, "Set Output completion did not follow task completion");
-  await page.goto(`${runUrl}?view=timeline`);
-  await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
-  const timeline = page.getByRole("region", { name: "Run timeline", exact: true });
-  for (const [index, event] of events.entries()) {
-    const row = `[data-history-event-id=${JSON.stringify(event.historyEventId)}]`;
-    await timeline.locator(row).click();
-    await visible(timeline.locator(`${row}[aria-pressed="true"]`));
-    const details = page.getByRole("region", { name: "History event details", exact: true });
-    await visible(details.getByTitle(`Recorded position #${event.sequence}`, { exact: true }));
-    await visible(details.getByText("Committed runtime transition", { exact: true }));
-    await capture(`tasks-0${8 + index}-canonical-${index === 0 ? "task" : "set-output"}-history.png`);
+
+  // Preserve the usual timing by reading history after the eligible output inspection.
+  stage = "read committed activity history";
+  let history;
+  let historyReadStatus = "matched";
+  try {
+    await until(async () => {
+      history = await get(`${instancePath}/history?name=ActivityCompleted&limit=100`);
+      return history;
+    }, page => Array.isArray(page?.items) && activities.every(([, node]) => page.items.some(item => item?.executableNodeId === node)),
+    "both committed activity completions");
+  } catch {
+    historyReadStatus = history === undefined ? "unavailable" : "incomplete";
   }
+  diagnostics.workflowHistory = inspectHistory(history, executionId, activities, historyReadStatus);
+  await writeDiagnostics();
+
+  let events;
+  await checkStudio("history", "verify and inspect committed history for the same execution", async () => {
+    assert.equal(historyReadStatus, "matched");
+    assert.equal(history.coverage.policyId, "kernel-activity-journal-v1");
+    assert.equal(history.scopeComplete, true);
+    assert.equal(history.nextContinuationToken, null, "the fixture history should fit within one page");
+    assert.ok(history.items.every(event => event.workflowExecutionId === executionId), "history contains a different execution");
+    events = activities.map(([activity, executableNodeId]) => {
+      const matching = history.items.filter(event => event.name === "ActivityCompleted" && event.executableNodeId === executableNodeId);
+      assert.equal(matching.length, 1, `expected exactly one committed completion for ${activity}`);
+      const { name, historyEventId, activityExecutionId, physicalCommitId, sequence, authority } = matching[0];
+      assert.ok(historyEventId && activityExecutionId && physicalCommitId && Number.isSafeInteger(sequence) && sequence > 0);
+      assert.equal(authority, "CommittedTransition");
+      return { activity, executableNodeId, name, historyEventId, activityExecutionId, physicalCommitId, sequence, authority };
+    });
+    assert.ok(events[0].sequence < events[1].sequence, "Set Output completion did not follow task completion");
+    await page.goto(`${runUrl}?view=timeline`);
+    await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
+    const timeline = page.getByRole("region", { name: "Run timeline", exact: true });
+    for (const [index, event] of events.entries()) {
+      const row = `[data-history-event-id=${JSON.stringify(event.historyEventId)}]`;
+      await timeline.locator(row).click();
+      await visible(timeline.locator(`${row}[aria-pressed="true"]`));
+      const details = page.getByRole("region", { name: "History event details", exact: true });
+      await visible(details.getByTitle(`Recorded position #${event.sequence}`, { exact: true }));
+      await visible(details.getByText("Committed runtime transition", { exact: true }));
+      await capture(`tasks-0${8 + index}-canonical-${index === 0 ? "task" : "set-output"}-history.png`);
+    }
+  });
+
+  stage = "check for uncaught Studio page errors";
   assert.equal(pageErrors, 0, "unexpected uncaught Studio page errors");
+  stage = "qualify output and canonical history";
+  assert.equal(failedOutputChecks.length, 0);
+  assert.equal(diagnostics.studio.output, "passed");
+  assert.equal(diagnostics.studio.history, "passed");
+  stage = "write complete qualification receipt";
   await writeFile(join(output, "tasks-forms.json"), `${JSON.stringify({
     form: { id: formId, version, fields: ["Note"] },
     workflow: { name: workflow, definitionId, artifactId: artifact.artifactId, executionId, status: completed.instance.status },
     task: { id: open.id, executionId: completedTask.workflowExecutionId, status: completedTask.status, history: completionEntries, action: "Approve" },
     workflowHistory: { executionId, policyId: history.coverage.policyId, coverage: history.coverage.state, scopeComplete: history.scopeComplete, events },
-    output: { [outputName]: { Note: note }, captureMode: result.captureMode },
+    output: { [outputName]: { Note: note }, captureMode: completed.outputs[outputName].captureMode },
     screenshots
   }, null, 2)}\n`);
-} catch (error) {
-  // Playwright may echo fill text in call logs. Keep fixture setup/login opaque;
-  // elsewhere emit only the first diagnostic line, never bodies or raw requests.
-  const detail = stage === "fixture setup" || stage === "fixture sign-in" ? "" :
-    `: ${String(error.message).split(/\r?\n/, 1)[0].split(password).join("[redacted]")}`;
-  process.stderr.write(`Tasks and Forms evidence failed at ${stage}${detail}\n`);
+} catch {
+  // A raw assertion or Playwright error can include response values or sign-in input.
+  process.stderr.write(`Tasks and Forms evidence failed at ${stage}\n`);
   process.exitCode = 1;
 } finally {
   try { await browser?.close(); }
