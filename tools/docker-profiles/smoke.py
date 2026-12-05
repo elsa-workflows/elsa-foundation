@@ -603,6 +603,10 @@ def verify_postgres_preset(args, directory):
                            "-Atc", "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
             if int(count) == 0:
                 raise RuntimeError(f"The Essentials preset did not initialize PostgreSQL database {name}")
+        token_store = docker("exec", database, "psql", "-U", "postgres", "-d", module_database, "-Atc",
+                             """SELECT to_regclass('"Identity"."__EFMigrationsHistory_OpenIddict"') IS NOT NULL""")
+        if token_store != "t":
+            raise RuntimeError("The PostgreSQL preset did not initialize the durable OpenIddict store")
     finally:
         try:
             if database:

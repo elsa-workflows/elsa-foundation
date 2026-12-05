@@ -13,24 +13,30 @@ for the migration CLI and the running containers.
 
 ## Database presets
 
-Choose a preset from the build artifact for the exact published Essentials image you are deploying.
+Set `ELSA_VERSION` to the release tag suffix and pull the canonical Essentials image.
+Use the preset files from the build artifact for that same release.
+
+```sh
+image="elsaworkflows/elsa-essentials-host:profile-${ELSA_VERSION}"
+docker pull "$image"
+```
 
 | Preset | What to provide |
 | --- | --- |
 | [SQLite](presets/sqlite.env) | The default provider. Mount a writable volume at `/app/data` for the module, OpenIddict and Actor Foundation database files. Run one process per SQLite file. |
 | [PostgreSQL](presets/postgresql.env) | Two databases on an operator-supplied PostgreSQL service. The module database holds workflow definitions, publication, identity (including OpenIddict), and module tables. The separate Actor Foundation database holds workflow execution state. |
 
-In the Docker deployment command, pass **--env-file ./presets/sqlite.env** or
-**--env-file ./presets/postgresql.env** before **--env-file ./elsa.env**. Use the baked shell for the
-preset. In **elsa.env**, provide the usual [Production settings](../../../docs/docker.md#configuration)
-and these two connection strings when using PostgreSQL.
+In the Docker deployment command, pass `--env-file ./presets/sqlite.env` or
+`--env-file ./presets/postgresql.env` before `--env-file ./elsa.env`. Use the baked shell for the
+preset. In `elsa.env`, provide the usual [Production settings](../../../docs/docker.md#configuration)
+and both PostgreSQL connection strings. The Actor connection must override the preset placeholder.
 
 | Environment variable | Database |
 | --- | --- |
 | `ConnectionStrings__Elsa` | PostgreSQL module database |
 | `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString` | Dedicated PostgreSQL Actor Foundation database |
 
-The presets are intended for new deployments. Existing SQLite deployments may have files under /app
+The presets are intended for new deployments. Existing SQLite deployments may have files under `/app`
 or custom connection settings. Point the preset at those existing files if you want to keep using
 them, or move them to the new volume before switching paths. Switching a deployment from SQLite to
 PostgreSQL requires a separate data migration. Keep the same preset and database paths across restarts.
