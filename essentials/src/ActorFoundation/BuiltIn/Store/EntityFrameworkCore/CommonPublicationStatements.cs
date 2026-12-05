@@ -44,6 +44,13 @@ internal abstract class CommonPublicationStatements : PublicationStatements
         return db.Database.SqlQuery<StoredPublication>(bindSource(query)).ToListAsync(token);
     }
 
+    internal override Task<List<int>> ReadPartitionsAsync(KernelDb db, Func<FormattableString, FormattableString> bindSource,
+        CancellationToken token) =>
+        db.Database.SqlQuery<int>(bindSource($"""
+            WITH source AS MATERIALIZED (/*public-event-start-source*/)
+            SELECT "Partitions" AS "Value" FROM "FoundationRootIssuer", source WHERE "SourceReady"
+            """)).ToListAsync(token);
+
     internal override Task<int> ClearReceiptsAsync(KernelDb db, string tenant, string key, string operation,
         Func<FormattableString, FormattableString> bindSource, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync(bindSource($"""

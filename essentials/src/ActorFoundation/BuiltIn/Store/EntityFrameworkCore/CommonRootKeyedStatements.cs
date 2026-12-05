@@ -80,7 +80,7 @@ internal sealed class PostgresRootKeyedStatements : CommonRootKeyedStatements
 
     private PostgresRootKeyedStatements() { }
 
-    internal override Task<long> ReadClockAsync(KernelDb db, CancellationToken token) => RootEventAdmission.ReadPostgresClockAsync(db, token);
+    internal override Task<long> ReadClockAsync(KernelDb db, CancellationToken token) => RootAdmissionStatements.For(db).ReadClockAsync(db, token);
 
     internal override async Task EnqueueAsync(KernelDb db, string actor, int partition, string id, long scope, string kind,
         string header, string? payload, long? due, long? keepUntil, string? replyTo, Func<FormattableString, FormattableString> fence,

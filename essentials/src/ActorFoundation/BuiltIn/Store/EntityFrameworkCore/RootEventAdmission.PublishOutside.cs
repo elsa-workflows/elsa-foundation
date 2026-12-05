@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using System.Text;
 using Contract = Kernel.Foundation.Contracts;
 using static Kernel.EntityFramework.RootAdmissionWire;
@@ -54,10 +53,7 @@ internal static partial class RootEventAdmission
         var keepInputsThrough = keepThrough ?? receiptThrough;
         if (caller is null && db.UsesRootPagedPublicEvents)
         {
-            var partitions = await db.Database.SqlQuery<int>(BindPublic($"""
-                WITH source AS MATERIALIZED (/*public-event-start-source*/)
-                SELECT "Partitions" AS "Value" FROM "FoundationRootIssuer", source WHERE "SourceReady"
-                """)).ToListAsync(token);
+            var partitions = await PublicationStatements.For(db).ReadPartitionsAsync(db, BindPublic, token);
             if (partitions is not [> 0 and var count]) throw new StoreFormatException("The public Event publisher has no installed partition source.");
             var publication = new EventRow(qualified, id, payload, keepInputsThrough);
             var dispatch = RootPublicEventTicket.Outside(publication, incarnation, occurrence, count, receiptThrough);
@@ -116,7 +112,7 @@ internal static partial class RootEventAdmission
         }
         if (caller is not null)
         {
-            var committedAt = bind is null ? await SqliteRootAdmission.ReadClockAsync(db, token) : await ReadPostgresClockAsync(db, token);
+            var committedAt = bind is null ? await SqliteRootAdmission.ReadClockAsync(db, token) : await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
             if (!caller.IsOpen || caller.Caller.Deadline <= committedAt) throw new HeldPublicEventExpired();
             caller.Caller.ExpectEventRecipients(liveRecipients + startCount);
         }

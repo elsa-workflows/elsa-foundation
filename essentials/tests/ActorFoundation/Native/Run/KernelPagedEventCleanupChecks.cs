@@ -99,7 +99,7 @@ internal static partial class KernelAuthoredEventChecks
                 if (!db.Database.IsNpgsql()) return null;
                 var marker = await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
                 var bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
-                await RootEventAdmission.LockPostgresKeysAsync(db, [key], token);
+                await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
                 return bind;
             }
         }

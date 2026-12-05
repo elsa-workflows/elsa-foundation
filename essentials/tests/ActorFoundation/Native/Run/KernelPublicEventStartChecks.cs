@@ -308,7 +308,7 @@ internal static partial class KernelAuthoredEventChecks
                     SELECT pg_catalog.to_regclass('"KernelStoreVersions"')::oid::bigint AS "Value"
                     """).SingleAsync(token);
                 var bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, checked((uint)marker), token);
-                await RootEventAdmission.LockPostgresKeysAsync(db, keys, token);
+                await RootAdmissionStatements.For(db).LockKeysAsync(db, keys, token);
                 return bind;
             }
 
@@ -579,7 +579,7 @@ internal static partial class KernelAuthoredEventChecks
             async Task<long> ReadClockAsync()
             {
                 await using var db = open();
-                return provider == "postgres" ? await RootEventAdmission.ReadPostgresClockAsync(db, token)
+                return provider == "postgres" ? await RootAdmissionStatements.For(db).ReadClockAsync(db, token)
                     : await SqliteRootAdmission.ReadClockAsync(db, token);
             }
 

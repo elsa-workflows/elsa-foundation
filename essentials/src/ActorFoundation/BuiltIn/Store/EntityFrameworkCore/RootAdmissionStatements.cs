@@ -50,6 +50,12 @@ internal abstract partial class RootAdmissionStatements
     /// </summary>
     internal abstract Task<RootIssuer> ReadIssuerAsync(KernelDb db, bool guarded, CancellationToken token);
 
+    /// <summary>
+    /// Locks the qualified event <paramref name="keys"/> for the rest of the current transaction, in one order for every
+    /// transaction that registers or publishes on them.
+    /// </summary>
+    internal abstract Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token);
+
     /// <summary>Whether <paramref name="deadline"/>, in Unix milliseconds, is still ahead of the database clock.</summary>
     internal abstract Task<bool> IsBeforeDeadlineAsync(KernelDb db, long deadline, CancellationToken token);
 

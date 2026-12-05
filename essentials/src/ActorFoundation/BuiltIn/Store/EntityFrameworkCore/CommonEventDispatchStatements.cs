@@ -132,7 +132,7 @@ internal sealed class PostgresEventDispatchStatements : CommonEventDispatchState
 
     private protected override string NextSequence => "DEFAULT";
 
-    internal override Task<long> ReadClockAsync(KernelDb db, CancellationToken token) => RootEventAdmission.ReadPostgresClockAsync(db, token);
+    internal override Task<long> ReadClockAsync(KernelDb db, CancellationToken token) => RootAdmissionStatements.For(db).ReadClockAsync(db, token);
 
     internal override Task<int> EnqueueTicketAsync(KernelDb db, RootPublicEventTicket ticket, string header,
         Func<FormattableString, FormattableString>? bind, CancellationToken token) =>

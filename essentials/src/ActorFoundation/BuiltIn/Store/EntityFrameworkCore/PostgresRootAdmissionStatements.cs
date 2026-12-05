@@ -42,6 +42,16 @@ internal sealed partial class PostgresRootAdmissionStatements : RootAdmissionSta
         return issuer ?? throw new StoreFormatException(RootIssuerMissing);
     }
 
+    // All registrations and publications of a qualified key enter the same transaction order. The sorted lock IDs
+    // also give a multi-wait checkpoint one acquisition order even if two keys share a hash.
+    internal override Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT pg_catalog.pg_advisory_xact_lock(ordered.lock_id)
+            FROM (SELECT DISTINCT pg_catalog.hashtextextended(key COLLATE "C", 625728219) AS lock_id
+                FROM unnest({keys}::text[]) AS waits(key)) ordered
+            ORDER BY ordered.lock_id
+            """, token);
+
     internal override Task<bool> IsBeforeDeadlineAsync(KernelDb db, long deadline, CancellationToken token) => db.Database.SqlQuery<bool>($"""
         SELECT ({deadline} > floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
         """).SingleAsync(token);

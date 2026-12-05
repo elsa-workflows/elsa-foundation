@@ -66,7 +66,7 @@ internal sealed class PostgresInlineParkStatements : CommonInlineParkStatements
 
     private PostgresInlineParkStatements() { }
 
-    internal override Task<long> ReadClockAsync(KernelDb db, CancellationToken token) => RootEventAdmission.ReadPostgresClockAsync(db, token);
+    internal override Task<long> ReadClockAsync(KernelDb db, CancellationToken token) => RootAdmissionStatements.For(db).ReadClockAsync(db, token);
 
     private protected override string InlineRows => """
         SELECT * FROM jsonb_to_recordset(/*rows*/::jsonb) AS x("Id" text, "Kind" text, "Payload" text, "Due" bigint, "Position" integer)

@@ -193,7 +193,7 @@ internal static class RootPreparedStarts
             throw new NotSupportedException("Held root preparation requires a bound provider transaction.");
 
         // Keep the source selection in the same statement as the query.
-        var format = query.Format.Replace("/*prepared-only*/", db.UsesSqliteShippedInstall ? "" : "ONLY ", StringComparison.Ordinal);
+        var format = query.Format.Replace("/*prepared-only*/", PreparedStartStatements.For(db).PreparedOnly, StringComparison.Ordinal);
         query = FormattableStringFactory.Create(format, query.GetArguments());
         return bindSource is not null ? bindSource(query) : FormattableStringFactory.Create(
             format.Replace(Source, """SELECT true AS "SourceReady" """, StringComparison.Ordinal), query.GetArguments());
