@@ -22,4 +22,13 @@ internal abstract partial class RootAdmissionStatements
 
     /// <summary>Asks for generic plans for the rest of the current transaction.</summary>
     internal abstract Task UseGenericPlansAsync(KernelDb db, CancellationToken token);
+
+    /// <summary>
+    /// Pins the root source of a mark plan and reads the first-generation bindings of <paramref name="actors"/> and
+    /// <paramref name="references"/> in <paramref name="partition"/>. With <paramref name="checkedFences"/> it also locks those
+    /// unchanged fences and returns the database time, or null when one changed.
+    /// </summary>
+    internal abstract Task<(IReadOnlyList<EfStore.WorkerRoot> Roots, PostgresRootAdmission.PinnedMarkSource Source, long? FenceTime)>
+        PinMarkBindingsAsync(KernelDb db, int? partition, string[] actors, string[] references,
+            IReadOnlyList<PartitionFence>? checkedFences, CancellationToken token);
 }
