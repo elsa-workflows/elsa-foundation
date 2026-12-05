@@ -1,6 +1,5 @@
-# Engine, optional trigger packages, and providers for both deployment presets.
+# Engine and available trigger packages for shells.json.
 @actor-engine
 @http-trigger
 @schedule-trigger
 @sqlite
-Npgsql.EntityFrameworkCore.PostgreSQL [10.0.0]

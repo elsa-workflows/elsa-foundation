@@ -31,7 +31,7 @@ public sealed partial class EfStore
         var initial = new InstanceRow(root.Actor, start.Model, start.Definition, InstanceStatus.Faulted, "null", 1, start.Parent,
             Fault: fault, History: start.History, Creation: 1, StartIntent: root.Fingerprint,
             ParentCreation: start.ParentCreation) { FoundationNullState = true };
-        if (row != initial || header.TypeData != start.Definition || header.Labels.Count != 0 ||
+        if (row != initial || header.TypeData != start.Definition || !StartLabels.Match(header.Labels, start.Labels) ||
             postgres && _ordinaryRoots?.PublishesAuthoredEvents != true && (!creator.BindFoundationChild || start.Parent is null))
             throw RootShape();
         RootChildEffects? effects = null;
@@ -87,6 +87,7 @@ public sealed partial class EfStore
             )
             SELECT kept.* FROM kept JOIN bound ON bound."Id" = kept."Target"
             """, park.Wire)).AsNoTracking().ToListAsync(token);
+        if (retained.Count == 1) await WriteRootListAsync(db, creator.Target.Id, park.Header, token);
         return retained is [var envelope] && park.MatchesCreator(PostgresRootAdmission.DecodeCreator(envelope, children: true)) &&
             (effects is null || await effects.BindAsync(db, park.Tenant, token));
     }

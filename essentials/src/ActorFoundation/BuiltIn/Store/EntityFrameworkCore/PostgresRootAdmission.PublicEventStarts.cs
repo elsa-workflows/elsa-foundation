@@ -106,15 +106,19 @@ internal sealed partial class PostgresRootAdmission
         await transaction.CommitAsync(token);
     }
 
-    internal static async Task RequirePublicEventHostAsync(KernelDb db, RootPublicEventHost host, CancellationToken token)
+    internal static async Task RequirePublicEventHostAsync(KernelDb db, RootPublicEventHost? host, CancellationToken token)
     {
         if (!db.UsesRootPublicEventHost) return;
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
+        // A host start: take the catalog proof whatever this process proved before.
+        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token, prove: true) ??
             throw new StoreFormatException("The public Event host requires the pinned PostgreSQL store.");
         await LockPublicEventStartTablesAsync(db, token);
         FormattableString Bind(FormattableString sql) => BindPublicEventStarts(db, sql, pin);
-        await RootPublicEventHost.RequireAsync(db, host, Bind, token);
+        if (host is null)
+            await RootPublicEventHost.ReadAsync(db, Bind, token);
+        else
+            await RootPublicEventHost.RequireAsync(db, host, Bind, token);
         if (db.AllowsDisabledAuthoredStandaloneEvents)
             await RootAuthoredStandaloneEvents.ReadTenantAsync(db, Bind, token);
         await transaction.CommitAsync(token);

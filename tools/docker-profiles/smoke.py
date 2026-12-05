@@ -2,6 +2,7 @@
 """Exercise one immutable profile image through its authenticated workflow API."""
 
 import argparse
+import base64
 import copy
 import json
 import os
@@ -21,10 +22,10 @@ from profile_acceptance import (
 
 CURATED = "essentials-curated"
 LEAN = "essentials"
-ESSENTIALS_PRESETS = Path(__file__).resolve().parents[2] / "docker/profiles/essentials/presets"
+ESSENTIALS_PRESETS = Path(__file__).resolve().parents[2] / "docker/profiles/essentials-curated/presets"
 POSTGRES_IMAGE = "postgres:17-alpine"
 SHELL_FEATURES = "CShells__Shells__default__Features__"
-POSTGRES_KERNEL_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeKernelOptionalHttpHosting__PostgresConnectionString"
+POSTGRES_KERNEL_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeKernelHosting__PostgresConnectionString"
 SMOKE_TLS_DIRECTORY = "/run/elsa-smoke-tls"
 ACTOR_PROFILES = {LEAN, CURATED, "elsa3-import"}
 WRITE_LINE = "Elsa.Activities.Primitives.Activities.WriteLine"
@@ -43,6 +44,7 @@ OPTIONAL_TRIGGER_ACTIVITIES = {
     "cron": "Elsa.Activities.Scheduling.Activities.Cron",
     "timer": "Elsa.Activities.Scheduling.Activities.Timer",
 }
+STANDALONE_TRIGGER_CAPABILITY = "elsa.api.standalone-triggers"
 ALL_OPTIONAL_TRIGGER_TYPES = [kind for family in OPTIONAL_TRIGGER_TYPES.values() for kind in family]
 OPTIONAL_TRIGGER_FEATURE_NAMES = {name for group in OPTIONAL_TRIGGER_FEATURES.values() for name in group}
 
@@ -54,7 +56,7 @@ def docker(*args, input_text=None, strip=True):
     return output.strip() if strip else output
 
 
-def request(container, path, data=None, *, authenticated=True, header_file=COOKIE_HEADER):
+def request(container, path, data=None, *, method=None, authenticated=True, header_file=COOKIE_HEADER):
     # Send the session cookie only to the same loopback origin used for sign-in.
     script = '''path=$1; shift
 if [ -n "${ELSA_PROFILE_SMOKE_HTTPS:-}" ]; then
@@ -63,6 +65,8 @@ fi
 exec curl "$@" "http://127.0.0.1:8080$path"'''
     args = ["exec", "-i", container, "sh", "-ec", script, "sh", path, "-sS", "--max-time", "5",
             "-w", "\n%{http_code}\n%{redirect_url}"]
+    if method:
+        args.extend(["-X", method])
     if authenticated:
         args.extend(["-H", f"@{header_file}"])
     elif path == LOGIN_PATH:
@@ -166,7 +170,16 @@ def verify_curated_profile(container, args):
     if f"access-control-allow-origin: {origin}" not in headers.splitlines():
         raise RuntimeError(f"CORS preflight for {origin} was refused")
 
+    user_tasks = next((item for item in read_json(container, "/capabilities")["capabilities"]
+                       if item["id"] == "elsa.api.user-tasks"), None)
+    required_links = {"tasks", "form-definitions", "publish-form", "targets", "complete"}
+    if user_tasks is None or not required_links.issubset(link["rel"] for link in user_tasks["links"]):
+        raise RuntimeError("Curated Essentials omitted User Tasks and Forms capability links")
+    if not matching_activities(container, "Elsa.Activities.Primitives.Activities.CreateUserTask"):
+        raise RuntimeError("Curated Essentials omitted Create User Task from the activity catalog")
+
     return {"tokenExchange": "verified", "bearerAuthorization": "verified", "corsOrigin": origin, "registryFeeds": feeds,
+            "userTaskLinks": sorted(required_links),
             "secrets": verify_secret_store(lambda path, data=None: read_json(container, path, data))}
 
 
@@ -194,8 +207,16 @@ def run_workflow(container, args):
 
     trigger_types = None
     if args.expect_trigger or args.omit_trigger:
-        page = read_json(container, "/runtime/standalone-trigger-types")
-        trigger_types = sorted({item["typeKey"] for item in page["items"]})
+        path = "/runtime/standalone-trigger-types"
+        status, body, _ = request(container, path)
+        if (status == 404 and not args.expect_trigger and all(
+                item["id"] != STANDALONE_TRIGGER_CAPABILITY
+                for item in read_json(container, "/capabilities")["capabilities"])):
+            trigger_types = []
+        elif 200 <= status < 300:
+            trigger_types = sorted({item["typeKey"] for item in json.loads(body)["items"]})
+        else:
+            raise ProfileRequestError(path, status, body)
         if set(args.expect_trigger).difference(trigger_types) or set(args.omit_trigger).intersection(trigger_types):
             raise RuntimeError(f"Unexpected standalone trigger types: {trigger_types}")
 
@@ -270,7 +291,7 @@ def submit_lean_sequence(container, name, activities):
     return draft["definition"]["id"], version
 
 
-def verify_lean_triggers(container, expected_types):
+def verify_lean_triggers(container, expected_types, expects_trigger_api):
     marker = f"elsa-lean-trigger-{uuid4().hex}"
     route = f"/workflows/http/{marker}"
     catalog = read_json(container, "/design/activities/catalog?availability=Addable")
@@ -285,7 +306,20 @@ def verify_lean_triggers(container, expected_types):
     if missing_definitions:
         raise RuntimeError(f"Lean Essentials omitted underlying trigger definitions: {sorted(missing_definitions)}")
 
-    capabilities = {value["id"] for value in read_json(container, "/capabilities")["capabilities"]}
+    capabilities = {value["id"]: value for value in read_json(container, "/capabilities")["capabilities"]}
+    if (STANDALONE_TRIGGER_CAPABILITY in capabilities) != expects_trigger_api:
+        raise RuntimeError("Lean Essentials advertised the wrong standalone trigger API capability")
+    if not expects_trigger_api:
+        status, _, _ = request(container, "/runtime/standalone-trigger-types")
+        if status != 404:
+            raise RuntimeError(f"Lean Essentials served the standalone trigger catalog with HTTP {status}")
+
+    workflow_design = capabilities["elsa.api.workflow-design"]
+    if any(link["rel"] == "workflow-templates" for link in workflow_design["links"]):
+        raise RuntimeError("Lean Essentials advertised the workflow template catalog")
+    if "elsa.api.elsa3-import" in capabilities or "elsa.api.attention" in capabilities:
+        raise RuntimeError("Lean Essentials advertised Elsa 3 import or Attention")
+
     expects_http = "http" in expected_types
     if ("elsa.http.workflow-endpoints" in capabilities) != expects_http:
         raise RuntimeError("Lean Essentials advertised the wrong authored HTTP endpoint capability")
@@ -301,38 +335,47 @@ def verify_lean_triggers(container, expected_types):
         read_json(container, f"/publishing/workflows/{version}/publish", {})
         status, body, _ = request(container, route, {})
         if status != 201 or body.strip('"') != marker:
-            raise RuntimeError(f"The mounted Actor HTTP endpoint returned HTTP {status}: {body}")
+            raise RuntimeError(f"The authored Actor HTTP endpoint returned HTTP {status}: {body}")
         result["authoredHttp"] = "verified"
     elif request(container, route, {})[0] != 404:
-        raise RuntimeError("Lean Essentials served the authored HTTP route without the mounted feature")
+        raise RuntimeError("Lean Essentials served the authored HTTP route without the HTTP feature")
 
-    definition, version = submit_lean_sequence(container, marker + "-timer", [
-        profile_activity(container, OPTIONAL_TRIGGER_ACTIVITIES["timer"], "timer", {"Interval": "PT4S"}),
+    result["authoredCron"] = verify_authored_schedule(
+        container, marker, "cron", {"Expression": "*/4 * * * * *"}, "cron" in expected_types)
+    result["authoredTimer"] = verify_authored_schedule(
+        container, marker, "timer", {"Interval": "PT4S"}, "timer" in expected_types)
+    return result
+
+
+def verify_authored_schedule(container, marker, kind, inputs, enabled):
+    definition, version = submit_lean_sequence(container, f"{marker}-{kind}", [
+        profile_activity(container, OPTIONAL_TRIGGER_ACTIVITIES[kind], kind, inputs),
         profile_activity(container, WRITE_LINE, WRITE_LINE_NODE, {"text": marker}),
     ])
     publish = f"/publishing/workflows/{version}/publish"
-    if "timer" in expected_types:
-        publication = read_json(container, publish, {})
-        query = urlencode({"definitionId": definition, "take": 10})
-        deadline = time.monotonic() + 35
-        while time.monotonic() < deadline:
-            instances = read_json(container, f"/runtime/workflows/instances/page?{query}")["items"]
-            for instance in instances:
-                if instance["status"] not in ("Completed", "Finished"):
-                    continue
-                execution = instance["workflowExecutionId"]
-                full = read_json(container, f"/runtime/workflows/instances/{execution}")["instance"]
-                history_event = verify_actor_workflow_history(container, full, execution, version, publication, scheduled=True)
-                result["authoredTimer"] = history_event
-                return result
-            time.sleep(0.25)
-        raise RuntimeError("The mounted Actor Timer did not complete its published workflow")
+    if not enabled:
+        status, body, _ = request(container, publish, {})
+        if status < 400 or "definition_unsupported" not in body:
+            raise RuntimeError(f"Lean Essentials accepted an authored {kind} with scheduling disabled: HTTP {status}: {body}")
+        return "disabled"
 
-    status, body, _ = request(container, publish, {})
-    if status < 400 or "definition_unsupported" not in body:
-        raise RuntimeError(f"Lean Essentials accepted an authored Timer with scheduling disabled: HTTP {status}: {body}")
-    result["authoredTimer"] = "disabled"
-    return result
+    publication = read_json(container, publish, {})
+    query = urlencode({"definitionId": definition, "take": 10})
+    deadline = time.monotonic() + 35
+    while time.monotonic() < deadline:
+        instances = read_json(container, f"/runtime/workflows/instances/page?{query}")["items"]
+        for instance in instances:
+            if instance["status"] not in ("Completed", "Finished"):
+                continue
+            execution = instance["workflowExecutionId"]
+            full = read_json(container, f"/runtime/workflows/instances/{execution}")["instance"]
+            history_event = verify_actor_workflow_history(container, full, execution, version, publication, scheduled=True)
+            status, body, _ = request(container, f"/publishing/workflows/{definition}/slots/default", method="DELETE")
+            if not 200 <= status < 300:
+                raise RuntimeError(f"Could not retire the {kind} smoke workflow: HTTP {status}: {body}")
+            return history_event
+        time.sleep(0.25)
+    raise RuntimeError(f"The authored Actor {kind} did not complete its published workflow")
 
 
 def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_resume=False):
@@ -346,6 +389,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
     if preset:
         create.extend([
             "-e", "ELSA_PROFILE_SMOKE_HTTPS=1",
+            "-e", "Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate",
+            "-e", f"{SHELL_FEATURES}FoundationIdentityOpenIddict__SigningKey={args.signing_key}",
             "-e", "ASPNETCORE_URLS=http://+:8080;https://+:8443",
             "-e", f"ASPNETCORE_Kestrel__Certificates__Default__Path={SMOKE_TLS_DIRECTORY}/cert.pem",
             "-e", f"ASPNETCORE_Kestrel__Certificates__Default__KeyPath={SMOKE_TLS_DIRECTORY}/key.pem",
@@ -353,7 +398,7 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
             "--mount", f"type=bind,source={args.tls_directory},target={SMOKE_TLS_DIRECTORY},readonly",
         ])
     if args.shells:
-        create.extend(["--mount", f"type=bind,source={args.shells.resolve()},target=/app/shells.json,readonly"])
+        create.extend(["--mount", f"type=bind,source={args.shells.resolve()},target={args.shell_settings},readonly"])
     if migrated_directory:
         create.extend(["--mount", f"type=bind,source={migrated_directory},target=/app/migrated,readonly"])
     container = docker(*create, args.image_id)
@@ -395,8 +440,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                     results.update(run_workflow(container, args))
                     results.update(verify_variant(args.variant, request_json))
                     if args.variant == LEAN:
-                        results.update(verify_lean_triggers(container, args.expect_trigger))
-                    if args.variant == CURATED:
+                        results.update(verify_lean_triggers(container, args.lean_authored_triggers, bool(args.expect_trigger)))
+                    if args.variant == CURATED and not preset:
                         results.update(verify_curated_profile(container, args))
                 lines = docker("logs", container).splitlines()
                 if migrated_directory and results["migratedFiles"]["output"] not in lines:
@@ -434,10 +479,17 @@ def verify_run_after_restart(container, args, results, preset):
     instance = read_json(container, f"/runtime/workflows/instances/{results['executionId']}")["instance"]
     if instance["status"] != results["workflowStatus"] or instance["incidentCount"] != 0:
         raise RuntimeError(f"The {preset} preset lost the completed workflow after restart: {instance}")
+    event = verify_actor_workflow_history(
+        container, instance, results["executionId"], instance["definitionVersionId"], instance)
+    if event != results["activityHistoryEventId"]:
+        raise RuntimeError(f"The {preset} preset lost the committed Actor history event after restart")
     if preset == "sqlite":
-        docker("exec", container, "sh", "-ec", "test -s /app/data/elsa.db && test -s /app/data/elsa-kernel.db")
+        docker("exec", container, "sh", "-ec",
+               "test -s /app/data/elsa-essentials.db && test -s /app/data/elsa-kernel.db && test -s /app/data/elsa-identity.db")
     else:
-        docker("exec", container, "sh", "-ec", "test ! -e /app/data/elsa.db && test ! -e /app/data/elsa-kernel.db")
+        database_files = docker("exec", container, "find", "/app", "-maxdepth", "2", "-name", "*.db", "-print")
+        if database_files:
+            raise RuntimeError(f"The PostgreSQL preset created SQLite database files: {database_files}")
     results["completedRunAfterRestart"] = "verified"
 
 
@@ -494,7 +546,26 @@ def verify_delayed_run_after_restart(container, args):
     raise RuntimeError(f"The delayed workflow did not resume after restart: {execution}")
 
 
-def verify_postgres_preset(args, directory, scheduling):
+def verify_essentials_presets(args, directory):
+    args.tls_directory = directory / "tls"
+    args.tls_directory.mkdir()
+    cert, key = (args.tls_directory / filename for filename in ("cert.pem", "key.pem"))
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+                    "-out", str(cert), "-keyout", str(key)], capture_output=True, check=True)
+    # The fixture directory is private on the host. The container user reads the TLS key through a read-only mount.
+    key.chmod(0o644)
+    signing_key = subprocess.check_output(
+        ["openssl", "pkcs8", "-topk8", "-nocrypt", "-outform", "DER", "-in", str(key)])
+    args.signing_key = base64.b64encode(signing_key).decode("ascii")
+    sqlite = copy.copy(args)
+    if args.log:
+        sqlite.log = args.log.with_suffix(".sqlite.log")
+    smoke(sqlite, preset="sqlite", verify_resume=True)
+    verify_postgres_preset(args, directory)
+
+
+def verify_postgres_preset(args, directory):
     if subprocess.run(["docker", "image", "inspect", POSTGRES_IMAGE], capture_output=True).returncode:
         docker("pull", POSTGRES_IMAGE)
     password = secrets.token_hex(24)
@@ -515,26 +586,23 @@ def verify_postgres_preset(args, directory, scheduling):
         def connection(database_name):
             return f"Host=postgres;Database={database_name};Username=postgres;Password={password}"
 
-        # The Actor store binds its schedule owner at initialization. Qualify
-        # the default and scheduling shells against separate fresh databases.
-        for label, variant, verify_resume in (("default", args, False), ("scheduling", scheduling, True)):
-            module_database, actor_database = f"elsa_{label}", f"elsa_{label}_kernel"
-            for name in (module_database, actor_database):
-                docker("exec", database, "createdb", "-U", "postgres", name)
-            postgres = copy.copy(variant)
-            postgres.env_file = directory / f"postgresql-{label}.env"
-            postgres.env_file.write_text(args.env_file.read_text() + (
-                f"ConnectionStrings__Elsa={connection(module_database)}\n"
-                f"{POSTGRES_KERNEL_CONNECTION}={connection(actor_database)}\n"
-            ))
-            if args.log:
-                postgres.log = args.log.with_suffix(f".postgresql-{label}.log")
-            smoke(postgres, preset="postgresql", network=network, verify_resume=verify_resume)
-            for name in (module_database, actor_database):
-                count = docker("exec", database, "psql", "-U", "postgres", "-d", name,
-                               "-Atc", "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
-                if int(count) == 0:
-                    raise RuntimeError(f"The Essentials preset did not initialize PostgreSQL database {name}")
+        module_database, actor_database = "elsa_modules", "elsa_actor"
+        for name in (module_database, actor_database):
+            docker("exec", database, "createdb", "-U", "postgres", name)
+        postgres = copy.copy(args)
+        postgres.env_file = directory / "postgresql.env"
+        postgres.env_file.write_text(args.env_file.read_text() + (
+            f"ConnectionStrings__Elsa={connection(module_database)}\n"
+            f"{POSTGRES_KERNEL_CONNECTION}={connection(actor_database)}\n"
+        ))
+        if args.log:
+            postgres.log = args.log.with_suffix(".postgresql.log")
+        smoke(postgres, preset="postgresql", network=network, verify_resume=True)
+        for name in (module_database, actor_database):
+            count = docker("exec", database, "psql", "-U", "postgres", "-d", name,
+                           "-Atc", "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
+            if int(count) == 0:
+                raise RuntimeError(f"The Essentials preset did not initialize PostgreSQL database {name}")
     finally:
         try:
             if database:
@@ -548,7 +616,10 @@ def read_image_file(image_id, path):
                   "--entrypoint", "cat", image_id, path)
 
 
-def verify_pinned_packages(image_id, allow_add_ons, required_packages=()):
+def verify_pinned_packages(image_id, allow_add_ons, image_builder=False, required_packages=()):
+    if image_builder:
+        return verify_manifest(image_id, "/app/profile/profile-desired.json", "/app/profile/nuplane.lock.json", required_packages)
+
     settings = json.loads(read_image_file(image_id, "/app/appsettings.json"))["Nuplane"]
     feed_name = "profile-packages"
     manifest_path = "/app/profile-desired.json"
@@ -572,6 +643,10 @@ def verify_pinned_packages(image_id, allow_add_ons, required_packages=()):
         raise RuntimeError("Unexpected profile offline policy")
     if settings["Reconciliation"]["StartupFailurePolicy"] != "FailHost":
         raise RuntimeError("Expected startup to fail if package admission fails")
+    return verify_manifest(image_id, manifest_path, lock_path, required_packages)
+
+
+def verify_manifest(image_id, manifest_path, lock_path, required_packages=()):
     lock = json.loads(read_image_file(image_id, lock_path))
     manifest = json.loads(read_image_file(image_id, manifest_path))
     pins = [
@@ -599,10 +674,18 @@ def smoke_migrated_files(args, directory):
     smoke(mounted, MIGRATED_FIXTURE)
 
 
+def verify_lean_foundation(image_id):
+    libraries = json.loads(read_image_file(image_id, "/app/Elsa.Foundation.Host.deps.json"))["libraries"]
+    if any(package.split("/", 1)[0].casefold() == "elsa.attention.core" for package in libraries):
+        raise RuntimeError("The Foundation host carries Elsa.Attention.Core")
+
+
 def verify_profile(args):
-    providers = ("microsoft.entityframeworkcore.sqlite", "npgsql.entityframeworkcore.postgresql") if args.variant == LEAN else ()
+    providers = ("microsoft.entityframeworkcore.sqlite", "npgsql.entityframeworkcore.postgresql") if args.variant == CURATED else ()
     args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == CURATED,
-                                                     required_packages=providers)
+                                                       image_builder=args.image_builder, required_packages=providers)
+    if args.variant == LEAN:
+        verify_lean_foundation(args.image_id)
     with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:
         directory = Path(temporary)
         args.env_file = directory / "smoke.env"
@@ -615,6 +698,7 @@ def verify_profile(args):
         if args.variant == CURATED:
             settings["Secrets__EncryptionKey"] = secrets.token_hex(32)
         lines = [f"{SHELL_FEATURES}{name}={value}\n" for name, value in settings.items()]
+        lines.append("Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command=Warning\n")
         if args.variant == CURATED:
             args.management_key = secrets.token_hex(32)
             lines.append(f"Elsa__ModuleManagement__ApiKey={args.management_key}\n")
@@ -625,28 +709,22 @@ def verify_profile(args):
             smoke(args)
             if args.variant == "elsa3-import":
                 smoke_migrated_files(args, directory)
+            elif args.variant == CURATED:
+                verify_essentials_presets(args, directory)
             return
 
-        args.omit_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
+        args.lean_authored_triggers = ALL_OPTIONAL_TRIGGER_TYPES
         smoke(args)
-        args.tls_directory = directory / "tls"
-        args.tls_directory.mkdir()
-        cert, key = (args.tls_directory / filename for filename in ("cert.pem", "key.pem"))
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                        "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
-                        "-out", str(cert), "-keyout", str(key)], capture_output=True, check=True)
-        # The container user reads the fixture key through a read-only mount. The parent temp directory is private.
-        key.chmod(0o644)
-        sqlite = copy.copy(args)
-        if args.log:
-            sqlite.log = args.log.with_suffix(".sqlite.log")
-        smoke(sqlite, preset="sqlite")
-        shell_file = read_image_file(args.image_id, "/app/shells.json")
+        shell_file = read_image_file(args.image_id, args.shell_settings)
         for trigger, feature_names in OPTIONAL_TRIGGER_FEATURES.items():
             mounted = copy.copy(args)
             enabled_types = OPTIONAL_TRIGGER_TYPES[trigger]
+            mounted.lean_authored_triggers = enabled_types
             mounted.expect_trigger = [*args.expect_trigger, *enabled_types]
-            mounted.omit_trigger = [name for name in args.omit_trigger if name not in enabled_types]
+            mounted.omit_trigger = [
+                name for name in dict.fromkeys([*args.omit_trigger, *ALL_OPTIONAL_TRIGGER_TYPES])
+                if name not in enabled_types
+            ]
             mounted.shells = directory / f"{trigger}.json"
             if args.log:
                 mounted.log = args.log.with_suffix(f".{trigger}-enabled.log")
@@ -654,13 +732,10 @@ def verify_profile(args):
             features = composition["CShells"]["Shells"]["default"]["Features"]
             for name in OPTIONAL_TRIGGER_FEATURE_NAMES:
                 features.pop(name, None)
+            features["StandaloneTriggersApi"] = {}
             features.update({name: {} for name in feature_names})
             mounted.shells.write_text(json.dumps(composition))
-            if trigger == "cron":
-                smoke(mounted, preset="sqlite", verify_resume=True)
-                verify_postgres_preset(args, directory, mounted)
-            else:
-                smoke(mounted)
+            smoke(mounted)
 
 
 def main():
@@ -683,7 +758,10 @@ def main():
         parser.error("--variant generates its own test configuration and always runs a workflow")
     args.password = os.environ.get("ELSA_SMOKE_PASSWORD", "Password123!")
     try:
-        args.image_id = docker("image", "inspect", "--format", "{{.Id}}", args.image)
+        image = json.loads(docker("image", "inspect", "--format", "{{json .}}", args.image))
+        args.image_id = image["Id"]
+        args.image_builder = "io.valenceworks.image-profile.base-id" in (image["Config"]["Labels"] or {})
+        args.shell_settings = "/app/profile/shells.json" if args.image_builder else "/app/shells.json"
         if args.variant:
             verify_profile(args)
         else:

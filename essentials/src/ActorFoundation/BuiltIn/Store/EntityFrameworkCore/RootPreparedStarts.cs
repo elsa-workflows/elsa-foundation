@@ -14,8 +14,12 @@ internal sealed record PreparedRootStart(string Tenant, string Reference, string
     string Operation, string Fingerprint, long Deadline,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? FirstRevision = null);
 
+/// <param name="readBirthFingerprint">Reads the stored creation fingerprint of an exact root birth in the bound tenant,
+/// or null when the store has no birth row for it. A duplicate whose birth differs from this start, or cannot be
+/// compared, is a conflict.</param>
 internal sealed class BoundProtectedRootStarts(string actorType,
-    Func<string, StartSpec, CancellationToken, CancellationToken, Task<Contract.Admission?>> admit) : IProtectedRootStarts
+    Func<string, StartSpec, CancellationToken, CancellationToken, Task<Contract.Admission?>> admit,
+    Func<string, CancellationToken, Task<string?>> readBirthFingerprint) : IProtectedRootStarts
 {
     public async ValueTask<Contract.Admission> StartAsync(string operationId, Contract.StartSpec spec,
         CancellationToken cancellationToken = default)
@@ -24,14 +28,23 @@ internal sealed class BoundProtectedRootStarts(string actorType,
         ArgumentNullException.ThrowIfNull(spec);
         cancellationToken.ThrowIfCancellationRequested();
         if (spec.Type != actorType || spec.Ephemeral || !Enum.IsDefined(spec.History) ||
-            !FoundationMetadataLimits.IsOutsideMessageId(operationId))
+            !FoundationMetadataLimits.IsOutsideMessageId(operationId) || !TryEncodeLabels(spec, out var labels))
             return new(Contract.AdmissionOutcome.Refused);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(RootPreparedStarts.OneWayBudget);
         try
         {
-            var admission = await admit(operationId, new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History),
-                budget.Token, cancellationToken);
+            var start = new StartSpec(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: labels);
+            var admission = await admit(operationId, start, budget.Token, cancellationToken);
+            // An operation id names one start. A repeat that would start something else must not be told it is the first.
+            if (admission is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } first })
+            {
+                var fingerprint = await readBirthFingerprint(first.Id, budget.Token);
+                if (fingerprint is null ||
+                    !StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.OneWayFingerprint(operationId, start)) &&
+                    !StringComparer.Ordinal.Equals(fingerprint, RootPreparedStarts.CommittedInlineFingerprint(operationId, spec)))
+                    return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict);
+            }
             if (admission is not null) return admission;
             cancellationToken.ThrowIfCancellationRequested();
             return Unavailable();
@@ -42,6 +55,12 @@ internal sealed class BoundProtectedRootStarts(string actorType,
         }
         catch (RootAdmissionRefused refusal) { return refusal.Admission; }
         catch (MetadataLimitExceeded) { return new(Contract.AdmissionOutcome.Refused); }
+    }
+
+    private static bool TryEncodeLabels(Contract.StartSpec spec, out string? labels)
+    {
+        try { labels = StartLabels.Encode(spec.Labels); return true; }
+        catch (ArgumentException) { labels = null; return false; }
     }
 
     private static Contract.Admission Unavailable() =>
@@ -63,6 +82,36 @@ internal static class RootPreparedStarts
 
     // Ordinary ingress cannot submit this reserved id or win a protected operation's receipt.
     internal static string OneWayOperation(string operation) => "~prepared-start/1:" + FoundationRootCreator.OperationDigest(operation);
+
+    /// <summary>The creation fingerprint a one-way protected start records with its birth.</summary>
+    internal static string OneWayFingerprint(string operation, StartSpec spec)
+    {
+        var digest = FoundationRootCreator.OperationDigest(OneWayOperation(operation));
+        var creator = FoundationRootCreator.Create(new InstanceRef("0/fingerprint"), OneWayOperation(operation), digest, spec, null, null);
+        return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
+    }
+
+    /// <summary>
+    /// The creation fingerprint a durable start records when its first turn commits on a local owner
+    /// (<see cref="InlineRootRequests.StartCommittedAsync"/>), or null when that route would not take the start.
+    /// It is built from the same spec and creator as that route, so the two cannot drift apart.
+    /// </summary>
+    internal static string? CommittedInlineFingerprint(string operation, Contract.StartSpec spec)
+    {
+        if (EfStore.CreateInlineRootSpec(operation, spec with { Ephemeral = true }) is not { } inline) return null;
+        var creator = InlineCreator(new InstanceRef("0/fingerprint"), operation, inline, null);
+        return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
+    }
+
+    /// <summary>The creator of a start offered to a local owner, under the operation id the caller gave.</summary>
+    internal static Message InlineCreator(InstanceRef actor, string operation, StartSpec start, string? replyTo)
+    {
+        var inline = InlineOperation(operation);
+        return FoundationRootCreator.Create(actor, inline, FoundationRootCreator.OperationDigest(inline), start, null, replyTo);
+    }
+
+    // The receipt key of a one-way start: the same value for durable admission and for a first turn committed inline.
+    internal static string OneWayOperationDigest(string operation) => FoundationRootCreator.OperationDigest(OneWayOperation(operation));
     internal static string InlineOperation(string operation) => FoundationInlineRetry.Operation(operation);
     internal static bool IsInlineOperation(string operation) => FoundationInlineRetry.IsOperation(operation);
 
@@ -122,12 +171,16 @@ internal static class RootPreparedStarts
         FoundationRootCreator.IsGeneratedReference(fingerprint[3..]) &&
         FoundationRootCreator.ReferenceFor(key, stage.Tenant, new(stage.Actor, 1)) == stage.Reference;
 
-    internal static Task<bool> RecordAsync(KernelDb db, PreparedRootStart stage, CancellationToken token,
+    /// <summary>
+    /// Records the preparation with the <c>executable</c> label of the start it prepares (#6350), so that
+    /// <see cref="HasLiveExecutableAsync"/> sees a start that selected the executable before its birth commits.
+    /// </summary>
+    internal static Task<bool> RecordAsync(KernelDb db, PreparedRootStart stage, string? executable, CancellationToken token,
         Func<FormattableString, FormattableString>? bindSource = null) =>
         ChangeAsync(db, WithFirstRevision(db, stage, $$"""
             WITH source AS MATERIALIZED (/*prepared-start-source*/)
-            INSERT INTO "FoundationPreparedRootStarts" ("Tenant", "Reference", "Actor", "Partition", "Operation", "Fingerprint", "Deadline"/*first-column*/)
-            SELECT {{stage.Tenant}}, {{stage.Reference}}, {{stage.Actor}}, {{stage.Partition}}, {{stage.Operation}}, {{stage.Fingerprint}}, {{stage.Deadline}}/*first-value*/
+            INSERT INTO "FoundationPreparedRootStarts" ("Tenant", "Reference", "Actor", "Partition", "Operation", "Fingerprint", "Executable", "Deadline"/*first-column*/)
+            SELECT {{stage.Tenant}}, {{stage.Reference}}, {{stage.Actor}}, {{stage.Partition}}, {{stage.Operation}}, {{stage.Fingerprint}}, {{executable}}, {{stage.Deadline}}/*first-value*/
             WHERE (SELECT "SourceReady" FROM source)
             """), token, bindSource);
 
@@ -154,10 +207,10 @@ internal static class RootPreparedStarts
                 /*first-match*/
             """), bindSource)).SingleOrDefaultAsync(token);
 
-    internal static async Task<bool> AdmitInlineBirthAsync(KernelDb db, PreparedRootStart stage, long now, long until,
-        CancellationToken token, Func<FormattableString, FormattableString>? bindSource)
+    internal static async Task<bool> AdmitInlineBirthAsync(KernelDb db, PreparedRootStart stage, string? executable, long now, long until,
+        CancellationToken token, Func<FormattableString, FormattableString>? bindSource, bool requiresPreparation = true)
     {
-        if (now >= stage.Deadline || !await ConsumeAsync(db, stage, token, bindSource)) return false;
+        if (now >= stage.Deadline || requiresPreparation && !await ConsumeAsync(db, stage, token, bindSource)) return false;
         if (!await ChangeAsync(db, $"""
             WITH source AS MATERIALIZED (/*prepared-start-source*/)
             INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
@@ -167,8 +220,8 @@ internal static class RootPreparedStarts
             """, token, bindSource)) return false;
         return await ChangeAsync(db, WithFirstRevision(db, stage, $"""
             WITH source AS MATERIALIZED (/*prepared-start-source*/)
-            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint"/*first-column*/)
-            SELECT {stage.Tenant}, {stage.Reference}, {stage.Actor}, {stage.Partition}, 1, {"root:" + stage.Actor}, {stage.Fingerprint}/*first-value*/
+            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable"/*first-column*/)
+            SELECT {stage.Tenant}, {stage.Reference}, {stage.Actor}, {stage.Partition}, 1, {"root:" + stage.Actor}, {stage.Fingerprint}, {executable}/*first-value*/
             FROM source WHERE "SourceReady"
             """), token, bindSource);
     }
@@ -218,6 +271,25 @@ internal static class RootPreparedStarts
                     AND b."Fingerprint" = {stage.Fingerprint}) AS "Value"
             FROM source
             """), bindSource)).SingleAsync(token);
+
+    /// <summary>
+    /// Whether a root of the tenant born with the executable label is not retired: its birth has no retired Instances row,
+    /// which includes a birth whose creator has not yet turned. Reads the (Tenant, Executable) birth index. Null when the
+    /// pinned root source is not the installed one.
+    /// </summary>
+    internal static Task<bool?> HasLiveExecutableAsync(KernelDb db, string tenant, string executable, CancellationToken token,
+        Func<FormattableString, FormattableString>? bindSource = null) =>
+        db.Database.SqlQuery<bool?>(Bind(db, $"""
+            WITH source AS MATERIALIZED (/*prepared-start-source*/)
+            SELECT CASE WHEN source."SourceReady" THEN EXISTS (
+                SELECT 1 FROM /*prepared-only*/"FoundationRootBirths" b
+                WHERE b."Tenant" = {tenant} AND b."Executable" = {executable}
+                    AND NOT EXISTS (SELECT 1 FROM /*prepared-only*/"Instances" i
+                        WHERE i."Id" = b."Actor" AND i."Partition" = b."Partition" AND i."Retired"))
+                OR EXISTS (SELECT 1 FROM /*prepared-only*/"FoundationPreparedRootStarts" p
+                    WHERE p."Tenant" = {tenant} AND p."Executable" = {executable}) END AS "Value"
+            FROM source
+            """, bindSource)).SingleAsync(token);
 
     internal static async Task<RootStartProof> ReadProofAsync(KernelDb db, PreparedRootStart stage, CancellationToken token,
         Func<FormattableString, FormattableString>? bindSource = null)
@@ -276,6 +348,7 @@ internal static class RootPreparedStarts
             "Partition" integer NOT NULL REFERENCES "Partitions" ("Id"),
             "Operation" {{text}} NOT NULL CHECK (length("Operation") = 64),
             "Fingerprint" {{text}} NOT NULL CHECK (length("Fingerprint") = 67),
+            "Executable" {{text}},
             "Deadline" {{deadline}} NOT NULL CHECK ("Deadline" > 0){{firstRevision}}
             """;
     }

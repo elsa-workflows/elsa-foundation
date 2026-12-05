@@ -26,6 +26,7 @@ import { writeFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { userTaskAuthoringJourney } from "./userTaskAuthoringJourney";
 import { userTasksJourney } from "./userTasksJourney";
+import { userTaskFormsJourney } from "./userTaskFormsJourney";
 import { decisionsJourney } from "./decisionsJourney";
 import { settingsTabsJourney } from "./settingsTabsJourney";
 import { assertToastPlacementHolds, holdToastForPlacement, releaseToastPlacementHolds } from "./toastPlacementControl";
@@ -38,6 +39,7 @@ import { numericBindingJourney } from "./numericBindingJourney";
 import { typedVariableCompletionJourney } from "./typedVariableCompletionJourney";
 import { typedCollectionCompletionJourney } from "./typedCollectionCompletionJourney";
 import { chooseDataJourney } from "./chooseDataJourney";
+import { hiddenInstalledActivityJourney } from "./installedActivityJourney";
 import { structuredLogsReadabilityJourney } from "./structuredLogsReadabilityJourney";
 import { phoneContentJourney } from "./phoneContentJourney";
 
@@ -94,6 +96,7 @@ test("recorded activity playback ordinal seeking", async ({ page }, info) => pla
 test("recorded activity playback live bounds and waits", async ({ page }, info) => playbackLiveWaitJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 test("recorded activity playback coverage and access", async ({ page }, info) => playbackCoverageJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 
+test("open the user task inbox and publish a reusable form", async ({ page }, info) => userTaskFormsJourney(page, info, capture));
 test("user tasks inbox and response", async ({ page }, info) => userTasksJourney(page, info, capture));
 test("native dashboard questions and sharing", async ({ page }, info) => nativeDashboardsJourney(page, info, capture));
 test("saved dashboard period comparison and membership", async ({ page }, info) => dashboardComparisonJourney(page, info, capture));
@@ -939,6 +942,86 @@ test("save template toast", async ({ page }, info) => {
   await templateToastJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
+test("workflow toolbar retains publication and draft status", async ({ page }, info) => {
+  const name = `Publication status ${info.project.name}`;
+  await expect(page.locator("html")).toHaveAttribute("data-theme-mode", info.project.use.colorScheme ?? "light");
+  await page.getByRole("button", { name: "New workflow", exact: true }).first().click();
+  const create = page.getByRole("dialog", { name: "New workflow", exact: true });
+  await create.getByRole("textbox", { name: "Display name", exact: true }).fill(name);
+  const sequence = create.getByRole("radio", { name: "Sequence", exact: true });
+  await expect(sequence).toBeEnabled();
+  await sequence.focus();
+  await sequence.press("Space");
+  await expect(sequence).toBeChecked();
+  const created = page.waitForResponse(response => response.request().method() === "POST"
+    && new URL(response.url()).pathname.endsWith("/design/workflows/definitions"));
+  await create.getByRole("button", { name: "Create", exact: true }).click();
+  const definition = await created;
+  expect(definition.ok(), await definition.text()).toBe(true);
+  createdWorkflows.set(page, [{
+    id: (await definition.json()).definition.id,
+    url: definition.url(),
+    authorization: definition.request().headers().authorization
+  }]);
+
+  const toolbar = page.locator(".wf-workflow-toolbar");
+  const workingDraft = toolbar.getByText("Working draft", { exact: true });
+  const active = toolbar.locator(".wf-workflow-publication-status");
+  await expect(workingDraft).toBeVisible({ timeout: 30_000 });
+  await expect(active).toHaveText("No active published version");
+  await toolbar.getByRole("button", { name: "Review & publish", exact: true }).click();
+  const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
+  const publish = review.getByRole("button", { name: "Publish", exact: true });
+  await expect(publish).toBeEnabled({ timeout: 60_000 });
+  await publish.click();
+  const confirmation = page.getByRole("dialog", { name: "Published", exact: true });
+  const versionHeading = confirmation.getByRole("heading", { name: /^Version .+ is active in default\.$/ });
+  await expect(versionHeading).toBeVisible({ timeout: 30_000 });
+  await expect(confirmation.getByRole("button", { name: "View published workflow", exact: true })).toBeVisible();
+  const version = (await versionHeading.innerText()).match(/^Version (.+) is active in default\.$/)![1];
+  await capture(page, info, "publish-confirmation");
+  await confirmation.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(confirmation).toBeHidden();
+
+  async function checkToolbar() {
+    await expect(workingDraft).toBeInViewport({ ratio: 1 });
+    await expect(active).toHaveAttribute("role", "status");
+    await expect(active).toHaveText(`Version ${version} active in default`);
+    await expect(active).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => active.evaluate(element => {
+      const toolbarBounds = element.closest("header")!.getBoundingClientRect();
+      const bounds = element.getBoundingClientRect();
+      return element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight
+        && bounds.left >= toolbarBounds.left && bounds.right <= toolbarBounds.right;
+    })).toBe(true);
+  }
+
+  await checkToolbar();
+  await capture(page, info, "after-close");
+  await page.reload();
+  await checkToolbar();
+  await capture(page, info, "reopened");
+
+  await toolbar.getByRole("button", { name: "More workflow actions", exact: true }).click();
+  const autosave = page.getByRole("menuitemcheckbox", { name: /^Autosave/ });
+  await expect(autosave).toHaveAttribute("aria-checked", "true");
+  await autosave.click();
+  await page.keyboard.press("Escape");
+  const views = page.getByRole("tablist", { name: "Editor view tabs" });
+  await views.getByRole("tab", { name: "Inputs", exact: true }).click();
+  await page.getByRole("button", { name: "Add input", exact: true }).click();
+  await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Order");
+  // Return to the Designer surface from the original publication audit with the draft still dirty.
+  await views.getByRole("tab", { name: "Designer", exact: true }).click();
+  const unsaved = toolbar.getByRole("status").filter({ hasText: /^Unsaved changes$/ });
+  await expect(unsaved).toBeInViewport({ ratio: 1 });
+  await checkToolbar();
+  await capture(page, info, "unsaved-draft");
+  await toolbar.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(unsaved).toBeHidden();
+  await checkToolbar();
+});
+
 test("workflow template metadata defaults", async ({ page }, info) => {
   const stamp = `Metadata ${info.project.name} ${Date.now()}`;
   const templateNames = [`${stamp} greeting`, `${stamp} order`];
@@ -1099,6 +1182,9 @@ test("complete typed variable members in JavaScript", async ({ page }, info) => 
 });
 test("complete typed collection items in JavaScript", async ({ page }, info) => {
   await typedCollectionCompletionJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+test("hide installed activities the kernel host cannot run", async ({ page }, info) => {
+  await hiddenInstalledActivityJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 if (process.env.UX_ACTIVITY_DATA_COMPOSITION === "minimal") {
   test("preserve expression data without optional modules", async ({ page }, info) => {

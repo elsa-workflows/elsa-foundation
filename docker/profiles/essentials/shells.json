@@ -29,7 +29,9 @@
             }
           },
           "WorkflowsDesignApi": {},
-          "WorkflowsDesignEntityFrameworkCore": {},
+          "WorkflowsDesignEntityFrameworkCore": {
+            "WorkflowTemplatesEnabled": false
+          },
           "WorkflowDesignValidations": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
@@ -44,7 +46,7 @@
           "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
           "WorkflowsRuntimePreparedStandaloneSourcePump": {},
-          "StandaloneTriggersApi": {},
+          "StandaloneTriggersApi": false,
           "StandaloneEventTriggerAuthoring": false,
           "FoundationIdentityAbstractions": {},
           "FoundationIdentityAspNetCoreIdentity": {
@@ -54,11 +56,11 @@
             "SeedAdminUserName": "admin"
           },
           "IdentityIamEntityFrameworkCore": {},
-          "Http": false,
-          "KernelActivitiesHttp": false,
-          "WorkflowsRuntimeStandaloneHttp": false,
+          "Http": {},
+          "KernelActivitiesHttp": {},
+          "WorkflowsRuntimeStandaloneHttp": {},
           "StandaloneHttpTriggerAuthoring": false,
-          "KernelActivitiesScheduling": false,
+          "KernelActivitiesScheduling": {},
           "StandaloneScheduleTriggerAuthoring": false,
           "PreparedStandaloneScheduleTriggers": false
         },

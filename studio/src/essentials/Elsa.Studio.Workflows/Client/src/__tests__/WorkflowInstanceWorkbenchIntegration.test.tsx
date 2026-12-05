@@ -2274,8 +2274,11 @@ it("retires prepared playback evidence if the mounted exact-event read subsequen
   await switchToEventsMode();
   await openPlayback();
   await vi.waitFor(() => expect(count).toBeGreaterThan(1));
-  await vi.waitFor(() => expect(container.querySelector(".wf-playback-details")).toBeNull());
-  expect(container.querySelector(".wf-playback-selected-observation")).toBeNull();
+  // The details and the selected observation retire in separate renders.
+  await vi.waitFor(() => {
+    expect(container.querySelector(".wf-playback-details")).toBeNull();
+    expect(container.querySelector(".wf-playback-selected-observation")).toBeNull();
+  });
 });
 
 it.each(["ActivityCompleted", "ActivityScheduled"])("keeps exact %s playback identity through explicit owning Activity Data and Timeline return", async name => {

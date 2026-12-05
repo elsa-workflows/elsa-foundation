@@ -185,8 +185,10 @@ public sealed class KernelShellChildExecutableTests
                 Check((await pins.ListPinnedExecutableArtifactIdsAsync(token)).Count == 0,
                     "installed housekeeping released the exact retired birth's pin");
                 var materials = stores.GetRequiredService<IWorkflowExecutableStore>();
-                Check(!(await materials.ListMaterialRetentionRootIdsAsync(token)).Contains(child.Identity.ArtifactId),
-                    "the retired child no longer holds a physical material retention root");
+                // The slot still serves the child's activation, so its executable protection row (#6350) keeps the
+                // material rooted after the birth's pin is gone; only a superseded and released row lets it go.
+                Check((await materials.ListMaterialRetentionRootIdsAsync(token)).Contains(child.Identity.ArtifactId),
+                    "the child's activation keeps its material rooted through the protection row once the pin is released");
             }
             finally { await StopAsync(shell); }
         }

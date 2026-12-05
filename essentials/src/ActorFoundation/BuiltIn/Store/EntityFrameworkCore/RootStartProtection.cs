@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using Kernel.Durable;
 using Kernel.EntityFramework;
@@ -16,6 +17,15 @@ public sealed record PendingRootStart(string Tenant, ActorRef Actor, string Type
 
 /// <summary>Protects the selected executable after preparation commits and before its root is admitted.</summary>
 public delegate ValueTask<bool> ProtectRootStartAsync(PendingRootStart start, CancellationToken cancellationToken);
+
+/// <summary>
+/// Protects the selected executable and admits its root on the protector's own PostgreSQL transaction. The protector
+/// calls <paramref name="admit"/> with that transaction after it holds its publication locks. A false result, from
+/// <paramref name="admit"/> or from the protector, means nothing was committed. <paramref name="budget"/> bounds the work
+/// before COMMIT, and COMMIT observes <paramref name="caller"/>. An exception means the outcome is not known.
+/// </summary>
+public delegate ValueTask<bool> ProtectAndAdmitRootStartAsync(PendingRootStart start,
+    Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, CancellationToken budget, CancellationToken caller);
 
 /// <summary>Admits a protected workflow root on an installed provider bound to one tenant and actor type.</summary>
 public interface IProtectedRootStarts
@@ -49,6 +59,13 @@ public interface IPreparedRootStartHandoff
     ValueTask<PreparedWaitReceipt> DeliverWaitsAsync(string operation, string sourceDigest, IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew,
         CancellationToken cancellationToken = default) =>
         ValueTask.FromException<PreparedWaitReceipt>(new NotSupportedException("This Foundation owner does not support prepared wait delivery."));
+
+    /// <summary>
+    /// Whether this scope has a root whose birth carries the <c>executable</c> label <paramref name="executable"/> and that is
+    /// not retired, a birth whose first turn has not run included. Null when the store could not tell.
+    /// </summary>
+    ValueTask<bool?> HasLiveExecutableAsync(string executable, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult<bool?>(null);
 }
 
 internal sealed class BoundPreparedRootStartHandoff(
@@ -56,8 +73,15 @@ internal sealed class BoundPreparedRootStartHandoff(
     Func<ActorRef, string, CancellationToken, Task<bool>> accepted,
     Func<ActorRef, string, CancellationToken, Task<RootStartProof>> lifetime,
     Func<ActorRef, string, string, CancellationToken, Task<PreparedRootResponse?>> readResponse,
-    Func<string, string, IReadOnlyList<PreparedWaitDelivery>, bool, CancellationToken, Task<PreparedWaitReceipt>> deliverWaits) : IPreparedRootStartHandoff
+    Func<string, string, IReadOnlyList<PreparedWaitDelivery>, bool, CancellationToken, Task<PreparedWaitReceipt>> deliverWaits,
+    Func<string, CancellationToken, Task<bool?>> liveExecutable) : IPreparedRootStartHandoff
 {
+    public async ValueTask<bool?> HasLiveExecutableAsync(string executable, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(executable);
+        return await liveExecutable(executable, cancellationToken);
+    }
+
     public ValueTask<Admission> StartAsync(string operationId, Kernel.Foundation.Contracts.StartSpec spec, ProtectRootStartAsync protect, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(protect);

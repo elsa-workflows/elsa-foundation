@@ -11,7 +11,7 @@ internal static class RootKeyedAdmission
     internal const string BindingTable = "FoundationKeyBindings";
     internal const string ReceiptTable = "FoundationKeyReceipts";
     internal const string Source = "/*key-source*/";
-    private const int AuthorityMarkerId = 3;
+    internal const int AuthorityMarkerId = 3;
 
     internal sealed record Request(string Tenant, string Key, string Operation, string Kind, string? Payload,
         StartSpec? Start, long? Due, long Window);
@@ -65,18 +65,31 @@ internal static class RootKeyedAdmission
 
     internal static async Task InstallPostgresAsync(KernelDb db, bool createAuthority, CancellationToken token)
     {
-        var transaction = db.Database.CurrentTransaction ?? throw new InvalidOperationException("Caller-key definitions require the install transaction.");
         if (createAuthority)
             await db.Database.ExecuteSqlRawAsync(RenderPostgresTables(BindingTable, ReceiptTable), token);
         else
             await db.Database.ExecuteSqlRawAsync("""LOCK TABLE "FoundationKeyBindings", "FoundationKeyReceipts" IN ACCESS SHARE MODE""", token);
+        await VerifyPostgresDefinitionsAsync(db, token);
+        var format = db.RequiredFormat;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec")
+            VALUES ({AuthorityMarkerId}, {format.StoreSchema}, {format.MessageProtocol}, {format.JournalCodec})
+            ON CONFLICT ("Id") DO NOTHING
+            """, token);
+    }
+
+    internal static async Task VerifyPostgresDefinitionsAsync(KernelDb db, CancellationToken token, PostgresDefinitionReferences? references = null)
+    {
+        var transaction = db.Database.CurrentTransaction ?? throw new InvalidOperationException("Caller-key definitions require the install transaction.");
         // PostgreSQL renders both schemas from the same DDL, including the indexes that implement primary and unique keys.
         var suffix = Guid.NewGuid().ToString("N");
         var twinBinding = BindingTable + "_" + suffix;
         var twinReceipt = ReceiptTable + "_" + suffix;
         const string savepoint = "kernel_keyed_definition_twin";
         await transaction.CreateSavepointAsync(savepoint, token);
-        await db.Database.ExecuteSqlRawAsync(RenderPostgresTables(twinBinding, twinReceipt), token);
+        var definition = RenderPostgresTables(twinBinding, twinReceipt);
+        await db.Database.ExecuteSqlRawAsync(references?.Rewrite(definition) ?? definition, token);
+        var prefix = references?.Prefix ?? "";
         var valid = await db.Database.SqlQuery<bool>($"""
             WITH relation(layout, installed, oid) AS (
                 VALUES ('binding', true, pg_catalog.to_regclass('"FoundationKeyBindings"')),
@@ -91,8 +104,8 @@ internal static class RootKeyedAdmission
                         FROM pg_catalog.pg_attribute a LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = r.oid AND d.adnum = a.attnum
                         WHERE a.attrelid = r.oid AND a.attnum > 0 AND NOT a.attisdropped) AS column_definitions,
                     (SELECT array_agg(c.definition ORDER BY c.definition) FROM (
-                        SELECT pg_catalog.format('%s %s', c.convalidated, pg_catalog.replace(pg_catalog.pg_get_constraintdef(c.oid),
-                            {twinBinding}, {BindingTable})) AS definition
+                        SELECT pg_catalog.format('%s %s', c.convalidated, pg_catalog.replace(pg_catalog.replace(pg_catalog.pg_get_constraintdef(c.oid),
+                            '"' || {prefix}, '"'), {twinBinding}, {BindingTable})) AS definition
                         FROM pg_catalog.pg_constraint c WHERE c.conrelid = r.oid) c) AS constraint_definitions,
                     (SELECT array_agg(i.definition ORDER BY i.definition) FROM (
                         SELECT pg_catalog.format('%s %s %s %s %s %s', i.indisvalid, i.indisready, i.indisprimary, i.indisunique, i.indimmediate,
@@ -109,12 +122,6 @@ internal static class RootKeyedAdmission
             """).SingleAsync(token);
         await transaction.RollbackToSavepointAsync(savepoint, token);
         if (!valid) throw new StoreFormatException("The installed PostgreSQL caller-key tables or indexes differ from the profile definitions.");
-        var format = db.RequiredFormat;
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec")
-            VALUES ({AuthorityMarkerId}, {format.StoreSchema}, {format.MessageProtocol}, {format.JournalCodec})
-            ON CONFLICT ("Id") DO NOTHING
-            """, token);
     }
 
     private static string RenderPostgresTables(string bindings, string receipts) => $$"""
@@ -128,8 +135,8 @@ internal static class RootKeyedAdmission
         StartSpec? start = null;
         if (target.Spec is { } publicStart)
         {
-            if (publicStart.Type != actorType || publicStart.Ephemeral) return null;
-            start = new(publicStart.Type, publicStart.TypeData, publicStart.Input, History: (History)publicStart.History);
+            if (publicStart.Type != actorType || publicStart.Ephemeral || !StartLabels.TryEncode(publicStart.Labels, out var labels)) return null;
+            start = new(publicStart.Type, publicStart.TypeData, publicStart.Input, History: (History)publicStart.History, Labels: labels);
         }
         if (string.IsNullOrEmpty(target.CallerKey) || string.IsNullOrEmpty(id) ||
             !FoundationKeyAdmission.FitsRequest(target.CallerKey, id, kind, payload, start) ||
@@ -217,8 +224,9 @@ internal static class RootKeyedAdmission
             attempt?.Require(partition);
             var birth = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload);
             await WriteAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
-                SELECT {request.Tenant}, {life.Reference}, {life.Address.Id}, {partition}, 1, {creator.InboxKey.Id}, {birth}
+                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+                SELECT {request.Tenant}, {life.Reference}, {life.Address.Id}, {partition}, 1, {creator.InboxKey.Id}, {birth},
+                    {StartLabels.Executable(creator.Start)}
                 WHERE (/*key-source*/)
                 """);
             if (current is null)

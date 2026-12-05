@@ -428,10 +428,20 @@ public sealed partial class KernelPublishedExecuteTests
 
             using var native = await ExecuteAsync(alias.Identity.ArtifactId, new { sourceReferenceId = target });
             var completed = await VerifyAsync(native, alias, canonical.Identity, "blue", "authored-input", "authored-variable");
+            // A published root is born with its definition and executable labels, and its birth row records the executable.
+            var born = Assert.IsType<Contract.ActorView>(await reads.GetAsync(bound, new(completed), token)).Header.Labels;
+            Assert.Equal(canonical.Identity.ArtifactId, born["executable"]);
+            Assert.Equal(alias.Identity.DefinitionId, born["definition"]);
+            Assert.Equal(canonical.Identity.ArtifactId, await BirthExecutableAsync(completed));
             using var flow = await ExecuteAsync(flowchart.Identity.ArtifactId, new { inputs = new { message = "flowchart-input" } }, tenant: "default");
             await VerifyAsync(flow, flowchart, flowchart.Identity, "default", "flowchart-input");
-            Assert.Equal(new[] { canonical.Identity.ArtifactId, flowchart.Identity.ArtifactId }.Order(StringComparer.Ordinal),
-                (await pins.ListPinnedExecutableArtifactIdsAsync(token)).Order(StringComparer.Ordinal));
+            // The activations' open protection rows cover both published starts (#6350): neither writes a pin, and the
+            // rows keep both executables rooted.
+            Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync(token));
+            var rooted = await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token);
+            Assert.Contains(canonical.Identity.ArtifactId, rooted);
+            Assert.Contains(flowchart.Identity.ArtifactId, rooted);
+            await VerifyIdempotencyKeyAsync();
 
             var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
             Assert.True((await coordinator.DeactivateAsync(new(alias, "blue", WorkflowActivationSource.Publishing, 1), token)).Succeeded);
@@ -508,6 +518,54 @@ public sealed partial class KernelPublishedExecuteTests
                 }
             }
 
+            async Task VerifyIdempotencyKeyAsync()
+            {
+                const string key = "order-42:attempt";
+                var keyed = new { inputs = new { message = "keyed-input" }, idempotencyKey = key };
+                var runs = (await reads.ListAsync(bound, new(), cancellationToken: token)).Items.Count;
+                using var first = await ExecuteAsync(flowchart.Identity.ArtifactId, keyed);
+                var id = await VerifyAsync(first, flowchart, flowchart.Identity, "default", "keyed-input");
+
+                // A retry with the same key and request answers with the first run, not a second one.
+                using var retry = await ExecuteAsync(flowchart.Identity.ArtifactId, keyed);
+                Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+                var repeated = Assert.IsType<WorkflowExecutionStartDispatchView>(
+                    await retry.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Duplicate), repeated.CommandDispatchStatus);
+                Assert.Equal(id, repeated.WorkflowExecutionId);
+                Assert.Equal(id, repeated.AgentId);
+                Assert.Equal(flowchart.Identity.ArtifactId, repeated.ArtifactId);
+                Assert.Equal(flowchart.Identity.ArtifactHash, repeated.ArtifactHash);
+                Assert.Equal(WorkflowActivationSlotIdentity.Create(flowchart.Identity.DefinitionId, "default"), repeated.SlotId);
+                Assert.Null(repeated.Reason);
+
+                // The same key with different inputs is a conflict, never the first run.
+                using var changed = await ExecuteAsync(flowchart.Identity.ArtifactId,
+                    new { inputs = new { message = "other-input" }, idempotencyKey = key });
+                Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+                var conflict = Assert.IsType<WorkflowExecutionStartDispatchView>(
+                    await changed.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Rejected), conflict.CommandDispatchStatus);
+                Assert.Equal("IdempotencyKeyConflict", conflict.Reason);
+                Assert.NotEqual(id, conflict.WorkflowExecutionId);
+                // Every attempt with this key carries the same derived operation id.
+                var envelope = KernelStartIdempotency.OperationId(Scope.Value, flowchart.Identity.ArtifactId, key);
+                Assert.Equal(envelope, repeated.EnvelopeId);
+                Assert.Equal(envelope, conflict.EnvelopeId);
+                Assert.Equal(envelope, conflict.WorkflowExecutionId);
+
+                foreach (var invalidKey in new[] { "", "has space", new string('k', 129), "naïve" })
+                {
+                    using var invalid = await ExecuteAsync(flowchart.Identity.ArtifactId, new { inputs = new { message = "x" }, idempotencyKey = invalidKey });
+                    Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+                    // The dispatch request itself refuses an empty key; every other invalid key gets the key rule.
+                    var problem = await invalid.Content.ReadAsStringAsync(token);
+                    Assert.True(invalidKey.Length == 0 || problem.Contains("idempotency key must be 1 to 128", StringComparison.Ordinal),
+                        $"[{invalidKey}] {problem}");
+                }
+                Assert.Equal(runs + 1, (await reads.ListAsync(bound, new(), cancellationToken: token)).Items.Count);
+            }
+
             async Task VerifyInlineAsync()
             {
                 var scope = EmbeddedTenant.Bind(Scope.Value);
@@ -528,6 +586,20 @@ public sealed partial class KernelPublishedExecuteTests
                     Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
                 Assert.Equal(initial, await DurableRowCountAsync());
                 Assert.Equal(pinTail, await pinRead.ReadOpenTailAsync(Scope, token));
+
+                // An inline start keeps no durable receipt, so it refuses an idempotency key instead of ignoring it.
+                using (var keyed = await ExecuteAsync(pure.Identity.ArtifactId, new
+                {
+                    sourceReferenceId = WorkflowActivationReferenceIdentity.Create("publish-" + pure.Identity.DefinitionId),
+                    idempotencyKey = "inline-key"
+                }))
+                {
+                    Assert.Equal(HttpStatusCode.Conflict, keyed.StatusCode);
+                    var refusal = Assert.IsType<WorkflowExecutionStartDispatchView>(
+                        await keyed.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+                    Assert.Equal("IdempotencyKeyRequiresDurableStart", refusal.Reason);
+                }
+                Assert.Equal(initial, await DurableRowCountAsync());
 
                 var rateReceipt = await InlineAsync(pure, HttpStatusCode.TooManyRequests, "Unavailable", RateLimitedSubject);
                 Assert.True(rateReceipt.Shed);
@@ -561,7 +633,9 @@ public sealed partial class KernelPublishedExecuteTests
                     Assert.Equal(nameof(PersistenceMode.Ephemeral), details.PersistenceMode);
                     Assert.Equal("boundary-level", details.InspectionGranularity);
                 }
-                Assert.Contains(slow.Identity.ArtifactId, await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
+                // The activation's open protection row covers the promoted start (#6350): no pin, and the material stays rooted.
+                Assert.DoesNotContain(slow.Identity.ArtifactId, await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
+                Assert.Contains(slow.Identity.ArtifactId, await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token));
                 while ((row = (await read.GetAsync(scope, actor, token))!).Header.Status == Contract.ActorStatus.Running)
                     await Task.Delay(25, token);
                 Assert.Equal(Contract.ActorStatus.Finished, row.Header.Status);
@@ -575,7 +649,8 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted), parked.CommandDispatchStatus);
                 var parkedActor = new Contract.ActorRef(Assert.IsType<string>(parked.WorkflowExecutionId));
                 Assert.True(await read.GetAsync(scope, parkedActor, token) is { Header: { Status: Contract.ActorStatus.Faulted, EndedAt: null } });
-                Assert.Contains(initialFault.Identity.ArtifactId, await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
+                Assert.DoesNotContain(initialFault.Identity.ArtifactId, await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
+                Assert.Contains(initialFault.Identity.ArtifactId, await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token));
 
                 try
                 {
@@ -633,6 +708,20 @@ public sealed partial class KernelPublishedExecuteTests
                         return receipt;
                     }
                 }
+            }
+
+            async Task<string?> BirthExecutableAsync(string reference)
+            {
+                await using System.Data.Common.DbConnection db = directory is null
+                    ? new Npgsql.NpgsqlConnection(foundation)
+                    : new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory, "foundation.db"), Pooling = false }.ToString());
+                await db.OpenAsync(token);
+                await using var command = db.CreateCommand();
+                command.CommandText = "SELECT \"Executable\" FROM \"FoundationRootBirths\" WHERE \"Reference\" = @reference";
+                var parameter = command.CreateParameter();
+                (parameter.ParameterName, parameter.Value) = ("reference", reference);
+                command.Parameters.Add(parameter);
+                return await command.ExecuteScalarAsync(token) as string;
             }
 
             async Task<long> DurableRowCountAsync(bool birthsOnly = false)

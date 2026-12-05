@@ -23,14 +23,14 @@ internal static partial class SqliteHostLifetimeChecks
             var file = Path.Combine(directory.FullName, "park.db");
             if (fenceInBatch)
             {
-                await using var utf16 = OpenFoundationDb(file);
+                await using var utf16 = OpenFoundationDb(file, publicEventHost: new(ParkKind, ProtectsStarts: false));
                 await utf16.Database.OpenConnectionAsync(token);
                 await utf16.Database.ExecuteSqlRawAsync("PRAGMA encoding = 'UTF-16le'", token);
                 await EfStore.InstallSqliteShippedAsync(utf16, 1, token);
                 Require(await utf16.Database.SqlQueryRaw<string>("""SELECT encoding AS "Value" FROM pragma_encoding""")
                     .SingleAsync(token) == "UTF-16le", "the in-batch inspection fixture uses a UTF-16 SQLite file");
             }
-            else await InstallFoundationAsync(file, token);
+            else await InstallFoundationAsync(file, ParkKind, token);
             var scope = EmbeddedTenant.Bind("sqlite-park-inspection");
             var other = ContractScopes.Bind("sqlite-park-inspection-other");
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(file, ParkKind, cancellationToken: token);
@@ -122,7 +122,7 @@ internal static partial class SqliteHostLifetimeChecks
             if (!OperatingSystem.IsWindows())
             {
                 var alternate = Path.Combine(directory.FullName, "alternate.db");
-                await InstallFoundationAsync(alternate, token);
+                await InstallFoundationAsync(alternate, ParkKind, token);
                 var link = Path.Combine(directory.FullName, "view.db");
                 File.CreateSymbolicLink(link, file);
                 var throughLink = SqliteEmbeddedHosting.CreateFoundationReads(link);
@@ -131,9 +131,10 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(await throughLink.GetAsync(scope, actor, token) is { Header.Fault: ContinuationFault },
                     "an existing read edge remains bound to its original file when its symlink is retargeted");
             }
-            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER kernel_project_root_actor_list", token);
+            // Since #6350 the writer keeps the list; a changed list definition is still refused.
+            await db.Database.ExecuteSqlRawAsync("DROP INDEX \"IX_FoundationActorList_Parked\"", token);
             await ExpectFoundationFailureAsync<StoreFormatException>(() => reads.GetAsync(scope, actor, token).AsTask(),
-                "the point read refuses changed actor projection definitions");
+                "the point read refuses changed actor list definitions");
             await ExpectFoundationFailureAsync<StoreFormatException>(() => reads.InboxAsync(scope, actor, cancellationToken: token).AsTask(),
                 "the inbox read refuses changed store definitions");
             return 0;

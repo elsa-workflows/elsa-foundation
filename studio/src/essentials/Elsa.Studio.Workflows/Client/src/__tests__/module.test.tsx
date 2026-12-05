@@ -9,7 +9,7 @@ import { authSessionEndedEvent, requestStudioNavigation, StudioWorkspaceTabProvi
 import { register, type WorkflowDesignerPanelContext } from "../module";
 import { activationSlotReadsUnavailableReason, type Publication } from "../api/publishing";
 import type { WorkflowActivationSlot } from "../api/runtime";
-import { activationSlot, deactivatedActivationSlot, importedActivationSlot, publicationRecord } from "./fixtures/publicationSlots";
+import { activationSlot, deactivatedActivationSlot, importedActivationSlot, publicationRecord, versionDetails } from "./fixtures/publicationSlots";
 import { createEnumWorkflowRunInputEditorContribution } from "../workflowRunInputEditorContributions";
 import { isConnectEndOverExistingWorkflowNode, resolveConnectEndSource } from "../workflow-editor/connectEndHelpers";
 import { createDraftSnapshotId, insertSequenceNodeAfter } from "../workflow-editor/editorHelpers";
@@ -162,6 +162,30 @@ describe("workflows module", () => {
     expect(nodes[2].position.x).toBe(600);
   });
 
+  it("does not register the importer from Workflows even when the backend supports it", () => {
+    const api = testApi();
+    const capabilities = capabilityDocument();
+    capabilities.capabilities.push({
+      id: "elsa.api.elsa3-import",
+      contractVersion: "1",
+      links: [
+        { rel: "import-collections", href: "migration/elsa3/reusable-activities/collections" },
+        { rel: "apply-drafts", href: "migration/elsa3/reusable-activities/collections/{collectionHandle}/apply-drafts" }
+      ]
+    });
+    const session = {
+      key: "test", profile: { id: "test", name: "Test", baseUrl: api.backend.baseUrl, environment: "Test", source: "configuration" },
+      context: api.backend, identity: { status: "anonymous", roles: [], permissions: [] }, capabilities,
+      pendingWrites: 0, disposed: false, refreshCapabilities: async () => capabilities
+    } satisfies StudioBackendSession;
+    Object.defineProperty(api, "backendSession", { value: session });
+    register(api);
+
+    const importPath = "/workflows/activity-definitions/import-elsa3";
+    expect(api.navigation.list().some(item => item.path === importPath)).toBe(false);
+    expect(api.routes.list().some(route => route.path === importPath)).toBe(false);
+  });
+
   it("registers Runs navigation while preserving instance routes", () => {
     const api = testApi();
 
@@ -177,7 +201,6 @@ describe("workflows module", () => {
       expect.objectContaining({ id: "workflows-executables", path: "/workflows/executables", placement: "build", parentId: "workflows" }),
       expect.objectContaining({ id: "workflows-activity-definitions", label: "Activity definitions", path: "/workflows/activity-definitions", placement: "build", parentId: "library" }),
       expect.objectContaining({ id: "workflows-activity-upgrades", label: "Activity upgrades", parentId: "library" }),
-      expect.objectContaining({ id: "workflows-elsa3-import", label: "Import from Elsa 3", parentId: "library" }),
       expect.objectContaining({ id: "workflows-templates", label: "Templates", path: "/workflows/templates", placement: "build", parentId: "library" }),
       expect.objectContaining({ id: "workflows-runtime-diagnostics", label: "Runtime diagnostics", path: "/workflows/runtime-diagnostics", placement: "runtime", parentId: undefined }),
       expect.objectContaining({ id: "workflows-activity-availability", label: "Activity availability", path: "/workflows/activity-availability", placement: "authoring", parentId: undefined }),
@@ -193,7 +216,6 @@ describe("workflows module", () => {
       expect.objectContaining({ id: "workflows-tags-edit", path: "/workflows/tags/:tagId" }),
       expect.objectContaining({ id: "workflows-views", label: "Saved views", path: "/workflows/views", requiresBackend: [{ id: "elsa.api.workflow-design", contractVersion: "1", relations: ["workflow-views", "workflow-view"] }] }),
       expect.objectContaining({ id: "workflows-templates", path: "/workflows/templates" }),
-      expect.objectContaining({ id: "workflows-elsa3-import", path: "/workflows/activity-definitions/import-elsa3" }),
       expect.objectContaining({ id: "workflows-activity-upgrades", path: "/workflows/activity-definitions/upgrades" }),
       expect.objectContaining({ id: "workflows-activity-definitions", path: "/workflows/activity-definitions" }),
       expect.objectContaining({ id: "agent-activity-definition", path: "/agents/definitions" }),
@@ -2112,6 +2134,23 @@ describe("workflows module", () => {
     await unmount();
   });
 
+  it("updates toolbar publication status when a slot is unpublished and restored in the editor", async () => {
+    const active = publishedSlot("artifact-current");
+    const slots = [active];
+    const { container, unmount } = await renderArtifactsPanel(slots, publicationSlotLifecycleCapabilities(), method => {
+      slots[0] = method === "DELETE" ? { view: deactivatedActivationSlot("default") } : active;
+    });
+
+    await waitForText(container, "Version 1.0.0 active in default");
+    await click(buttonByLabel(container, "Unpublish publication slot default"));
+    await waitForText(container, "No active published version");
+    await waitForText(container, "Restore");
+    await click(buttonByLabel(container, "Restore publication slot default"));
+    await waitForText(container, "Version 1.0.0 active in default");
+
+    await unmount();
+  });
+
   it("surfaces the backend's 404 when a deactivated slot has no retired publication to restore", async () => {
     const { container, fetchMock, unmount } = await renderArtifactsPanel(
       [{ view: deactivatedActivationSlot("default") }],
@@ -3535,9 +3574,9 @@ describe("workflows module", () => {
     await click(buttonByText(container, "Start Test Run"));
     await waitForText(container, "test-run-1");
     expect(api.notifications!.notify).toHaveBeenCalledWith(expect.objectContaining({
-      level: "success", title: "Test run started",
-      link: { label: "Open run", path: "/workflows/instances/wfexec-1" }
+      level: "success", title: "Test run started"
     }));
+    expect(vi.mocked(api.notifications!.notify).mock.calls[0]?.[0].link).toBeUndefined();
     expect(container.querySelector(".wf-editor-run-status")).toBeNull();
     expect(buttonByText(container, "Open run")).not.toBeNull();
 
@@ -4850,7 +4889,7 @@ describe("workflows module", () => {
       title: "Moved 2 workflow definitions",
       link: { label: "Open folder", path: "/workflows/definitions?folderId=folder-root" }
     })));
-    expect(container.querySelector(".wf-status-line")).toBeNull();
+    await vi.waitFor(() => expect(container.querySelector(".wf-status-line")).toBeNull());
     await vi.waitFor(() => expect(container.querySelector(".wf-selection-bar")).toBeNull());
     expect(document.activeElement).toBe(buttonByText(container, "Refresh"));
     await unmount();
@@ -5881,9 +5920,12 @@ describe("workflows module", () => {
     await click(buttonByText(container, "Delete"));
 
     await vi.waitFor(() => expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "success", title: `Deleted folder ${deletedChild.name}` })));
-    expect(folderItem(deletedChild.id)).toBeUndefined();
-    expect(folderItem(expandableChild.id)?.getAttribute("aria-expanded")).toBe("true");
-    expect(container.textContent).toContain(grandchild.name);
+    // The tree refreshes after the notification.
+    await vi.waitFor(() => {
+      expect(folderItem(deletedChild.id)).toBeUndefined();
+      expect(folderItem(expandableChild.id)?.getAttribute("aria-expanded")).toBe("true");
+      expect(container.textContent).toContain(grandchild.name);
+    });
     await vi.waitFor(() => expect(document.activeElement?.getAttribute("data-folder-id")).toBe(parent.id));
     await unmount();
   });
@@ -6088,7 +6130,7 @@ function publicationSlotLifecycleCapabilities() {
   return capabilities;
 }
 
-async function renderArtifactsPanel(slots: ActivationSlotFixture[], capabilities = capabilityDocument()) {
+async function renderArtifactsPanel(slots: ActivationSlotFixture[], capabilities = capabilityDocument(), onMutation?: (method: "DELETE" | "POST") => void) {
   vi.stubGlobal("ResizeObserver", class {
     observe() {}
     unobserve() {}
@@ -6096,7 +6138,11 @@ async function renderArtifactsPanel(slots: ActivationSlotFixture[], capabilities
   });
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (init?.method === "DELETE" || init?.method === "POST") return response(null, 204);
+    if (init?.method === "DELETE" || init?.method === "POST") {
+      onMutation?.(init.method);
+      return response({});
+    }
+    if (url.endsWith("/design/workflows/versions/version-1")) return response(versionDetails("version-1"));
     const slotResponse = publicationSlotResponse(url, slots);
     if (slotResponse) return slotResponse;
     if (url.includes("/runtime/workflows/executables")) return response([

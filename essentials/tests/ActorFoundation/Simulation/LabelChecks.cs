@@ -92,7 +92,8 @@ internal static class LabelChecks
         var lateHeader = await Header(late);
         check(answered.Outcome == Contract.AdmissionOutcome.Accepted && afterMigration.Status == Contract.ActorStatus.Running &&
               afterMigration.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == "order-42" &&
-              lateHeader.Status == Contract.ActorStatus.Running && lateHeader.Labels.GetValueOrDefault(NativeLabels.InstanceName) == "Late" && lateHeader.Labels.Count == 4 &&
+              lateHeader.Status == Contract.ActorStatus.Running && lateHeader.Labels.GetValueOrDefault(NativeLabels.InstanceName) == "Late" && lateHeader.Labels.Count == 5 &&
+              lateHeader.Labels.ContainsKey("executable") &&
               lateHeader.Labels.ContainsKey("migration-plan") && afterMigration.Labels.ContainsKey("migration-plan"),
             $"an instance with both labels takes a migration plan, and one that answered a plan sets both labels ({afterMigration.Status}, {lateHeader.Status}, {string.Join(", ", lateHeader.Labels.Keys)})");
 

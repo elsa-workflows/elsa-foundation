@@ -40,6 +40,41 @@ public static partial class PostgresPreviewHosting
             new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant });
     }
 
+    /// <summary>Advances a stopped PostgreSQL store to the current shipped format.</summary>
+    public static async Task<bool> UpgradeShippedFormatAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
+        Contract.BoundScope? publisherScope, CancellationToken cancellationToken)
+    {
+        if (publisherScope is { IsHostIsolated: true })
+            throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
+        RootPublicEventHost.RequireConfiguredActorType(actorType);
+        var host = new RootPublicEventHost(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant };
+        var previous = new EfStore(() => KernelDb.ForPostgresRootShippedBeforeUserTasks(options, host), postgres: true);
+        var changed = await previous.UpgradeShippedRootFormatAsync(cancellationToken);
+
+        // An established shard count belongs to the store. Verify the current physical source instead of
+        // asking initial installation to create its default number of partitions.
+        await using var current = CreateShippedContext(options, actorType, protectsStarts, publisherScope);
+        await using var transaction = await current.Database.BeginTransactionAsync(cancellationToken);
+        await EfStore.LockCompatibleStoreFormatAsync(current, cancellationToken, exclusive: true);
+        await PostgresRootAdmission.VerifyEstablishedShippedSourceAsync(current, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return changed;
+    }
+
+    /// <summary>Reads the committed checkpoint of an exact ordinary Actor life for task reconciliation.</summary>
+    public static async ValueTask<Contract.CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(Func<KernelDb> open, Contract.BoundScope scope,
+        Contract.ActorRef actor, CancellationToken cancellationToken)
+    {
+        if (scope.IsHostIsolated) return null;
+        await using var db = open();
+        if (db.RequiredFormat != StoreFormat.RootShipped)
+            throw new InvalidOperationException("This store does not support Actor user task waits.");
+        var store = new EfStore(open, postgres: true);
+        return await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken) is { } checkpoint
+            ? new(checkpoint.State, (Contract.ActorStatus)checkpoint.Status, checkpoint.ParkAt is not null)
+            : null;
+    }
+
     /// <summary>Selects the dedicated preview format for qualifying indexed playback.</summary>
     public static KernelDb CreatePlaybackQualificationContext(DbContextOptions<KernelDb> options) =>
         KernelDb.ForPostgresRootPlaybackQualification(options);
@@ -140,13 +175,23 @@ public static partial class PostgresPreviewHosting
 
     /// <summary>Installs or verifies the shipped PostgreSQL format with the configured standalone Event publisher mode.</summary>
     public static Task InstallShippedAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
-        Contract.BoundScope? publisherScope, CancellationToken cancellationToken)
+        Contract.BoundScope? publisherScope, CancellationToken cancellationToken) =>
+        InstallShippedAsync(options, actorType, protectsStarts, publisherScope, sharedDatabase: false, cancellationToken);
+
+    /// <summary>
+    /// Installs or verifies the shipped PostgreSQL format. With <paramref name="sharedDatabase"/> the store installs beside
+    /// other modules' tables in the database it shares with them (#6350): it refuses only a database that already holds one
+    /// of its own tables without its store marker.
+    /// </summary>
+    public static Task InstallShippedAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
+        Contract.BoundScope? publisherScope, bool sharedDatabase, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return InstallPreviewFormatAsync(() => CreateShippedContext(options, actorType, protectsStarts, publisherScope), cancellationToken);
+        return InstallPreviewFormatAsync(() => CreateShippedContext(options, actorType, protectsStarts, publisherScope), cancellationToken,
+            sharedDatabase);
     }
 
-    private static async Task InstallPreviewFormatAsync(Func<KernelDb> open, CancellationToken cancellationToken)
+    private static async Task InstallPreviewFormatAsync(Func<KernelDb> open, CancellationToken cancellationToken, bool sharedDatabase = false)
     {
         await using var guard = open();
         if (!guard.Database.IsNpgsql())
@@ -155,6 +200,7 @@ public static partial class PostgresPreviewHosting
         // apart from the transaction lock the install steps take themselves.
         await guard.Database.OpenConnectionAsync(cancellationToken);
         await guard.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(48602345, 2)", cancellationToken);
+        var sharedFresh = false;
         try
         {
             await using (var db = open())
@@ -163,9 +209,21 @@ public static partial class PostgresPreviewHosting
                     throw new InvalidOperationException(
                         "The Actor Foundation PostgreSQL search path has no schema. Configure a dedicated database with an empty schema.");
                 var found = await ObjectsAsync(db, cancellationToken);
-                if (found.Count > 0)
+                var installed = found.Count > 0 &&
+                    await db.Database.SqlQueryRaw<bool>("""SELECT to_regclass('"KernelStoreVersions"') IS NOT NULL AS "Value" """).SingleAsync(cancellationToken);
+                if (found.Count > 0 && !installed && sharedDatabase)
                 {
-                    if (!await db.Database.SqlQueryRaw<bool>("""SELECT to_regclass('"KernelStoreVersions"') IS NOT NULL AS "Value" """).SingleAsync(cancellationToken))
+                    // Other modules' tables only: the store installs beside them, unless one of its own tables is already there.
+                    var own = await OwnTablesAsync(db, cancellationToken);
+                    if (own.Count > 0)
+                        throw new InvalidOperationException(
+                            $"The shared PostgreSQL database holds {string.Join(", ", own.Take(5))} without an Actor Foundation store marker. " +
+                            "Remove those tables or give the kernel a database of its own.");
+                    sharedFresh = true;
+                }
+                else if (found.Count > 0)
+                {
+                    if (!installed)
                         throw new InvalidOperationException(
                             $"The PostgreSQL database holds {string.Join(", ", found.Take(5))}{(found.Count > 5 ? " and more" : "")} without an Actor Foundation store. " +
                             "Configure a dedicated empty database for Actor Foundation.");
@@ -177,12 +235,18 @@ public static partial class PostgresPreviewHosting
                             "Use an empty dedicated database for this version, or open the existing database with its matching version.",
                             refused);
                     }
+
+                    // Shipped history installs last and publishes its format marker with its triggers. A normal
+                    // replica startup must only validate an established store. Reapplying idempotent DDL still
+                    // locks live tables and can deadlock with a status read.
+                    if (db.RequiredFormat == StoreFormat.RootShipped &&
+                        await EfStore.VerifyInstalledShippedRootAsync(db, cancellationToken))
+                        return;
                 }
             }
-            // Both steps are idempotent: on a store already whole they change nothing, and on one a cut-short first install
-            // left (its marker seeded, the rest not yet) they complete it.
+            // Complete a fresh install or one interrupted before the shipped history marker committed.
             var store = new EfStore(open, postgres: true);
-            await store.CreateAsync();
+            await store.CreateAsync(partitions: null, sharedDatabase: sharedFresh);
             await store.InstallPreviewRootSchemaAsync(cancellationToken);
         }
         finally
@@ -194,6 +258,19 @@ public static partial class PostgresPreviewHosting
 
     // The objects in the database's own schemas, described, apart from PostgreSQL extensions and what they own: none means
     // the database is empty, so nothing is refused.
+    // The store's own tables that already exist in its schema: those of its model, and every "Foundation…" relation its
+    // install creates by DDL of its own (FoundationRootBirths, FoundationActorList, …). No other module uses that prefix.
+    private static async Task<List<string>> OwnTablesAsync(KernelDb database, CancellationToken cancellationToken)
+    {
+        var model = database.Model.GetEntityTypes().Select(entity => entity.GetTableName()).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        return await database.Database.SqlQuery<string>($"""
+            SELECT c.relname AS "Value" FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = pg_catalog.current_schema() AND c.relkind IN ('r', 'p', 'v', 'm')
+                AND (c.relname = ANY({model}) OR c.relname LIKE 'Foundation%')
+            ORDER BY 1
+            """).ToListAsync(cancellationToken);
+    }
+
     private static Task<List<string>> ObjectsAsync(KernelDb database, CancellationToken cancellationToken) =>
         database.Database.SqlQueryRaw<string>("""
             WITH user_schema AS (
@@ -432,6 +509,7 @@ public static partial class PostgresPreviewHosting
 
         int partitions;
         bool nativeJobs, selfSends, liveReplyRelay, publicEventMaintenance;
+        string? wakeConnection = null;
         int terminalOutputLimit;
         await using (var db = create())
         {
@@ -457,6 +535,7 @@ public static partial class PostgresPreviewHosting
             if (db.UsesRootScheduleControls) await RootScheduleControls.RequirePostgresDefinitionsAsync(db, cancellationToken);
             partitions = await PostgresRootAdmission.ReadInstalledPartitionCountAsync(db, cancellationToken);
             await PostgresRootAdmission.BindScheduleOwnerAsync(db, auxiliaryActor?.Type, cancellationToken);
+            if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
         }
 
         var pressure = requestEdge?.Pressure;
@@ -490,7 +569,11 @@ public static partial class PostgresPreviewHosting
         var relayStop = relay is null ? null : new CancellationTokenSource();
         Task? relaying = null;
         var relayStopping = 0;
-        var runtime = new RuntimeNode(node, watched, partitions, options, beside: RunBesideAsync,
+        // One-way starts are committed by the request edge of whichever node receives the request. That node tells the
+        // owner of the start's partition, on this node or another, through PostgreSQL notifications.
+        var wake = wakeConnection is null ? null : new PostgresWakeSignal(wakeConnection, partitions,
+            error => Volatile.Read(ref reporter)?.RecordLoopError(error));
+        var runtime = new RuntimeNode(node, watched, partitions, options, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
         {
             AfterReleaseAsync = relay is null ? null : relay.FlushAsync
@@ -504,6 +587,7 @@ public static partial class PostgresPreviewHosting
                 relaying = Task.Run(() => relay.RunAsync(relayStop!.Token), CancellationToken.None);
                 await relay.ReadyAsync(cancellationToken);
             }
+            if (wake is not null) requestEdge!.AttachStartWake(wake);
             await runtime.StartAsync(host, cancellationToken);
             inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                 runtime.WakeLocal, requestEdge?.HeldEdge);
@@ -512,12 +596,16 @@ public static partial class PostgresPreviewHosting
         catch
         {
             StopRelay();
+            if (wake is not null) requestEdge!.DetachStartWake(wake);
             await runtime.KillAsync();
             throw;
         }
 
         async Task RunBesideAsync(CancellationToken stop)
         {
+            // Hints are best effort and never own durable work. A wake that fails is reported at once, and the node goes
+            // on with its periodic poll.
+            var waking = wake is null ? Task.CompletedTask : RunWakeAsync(wake, stop);
             try
             {
                 var watching = watchdog.RunAsync(stop);
@@ -525,7 +613,21 @@ public static partial class PostgresPreviewHosting
                 else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
                     error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
             }
-            finally { StopRelay(); }
+            finally
+            {
+                if (wake is not null) requestEdge!.DetachStartWake(wake);
+                StopRelay();
+                // A node that stops closes its wake sessions before the stop returns. A watchdog that ended on its own
+                // is not held up by them.
+                if (stop.IsCancellationRequested) await waking;
+            }
+        }
+
+        async Task RunWakeAsync(PostgresWakeSignal signal, CancellationToken stop)
+        {
+            try { await signal.RunAsync(stop); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            catch (Exception error) { Volatile.Read(ref reporter)?.RecordLoopError(error); }
         }
 
         void StopRelay()

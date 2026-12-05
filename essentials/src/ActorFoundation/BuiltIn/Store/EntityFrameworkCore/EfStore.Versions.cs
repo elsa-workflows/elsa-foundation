@@ -102,7 +102,10 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     // S7: the shipped format, composed of every capability qualified together (RootProfiles.Shipped). The formats above are
     // qualification profiles, kept for their checks until K14. A widening takes the next shared protocol number.
     // A change to an engine's definitions advances its own StoreDefinitionsRevision.
-    internal static StoreFormat RootShipped => Current with { MessageProtocol = 38 };
+    public static StoreFormat RootShipped => Current with { MessageProtocol = 39 };
+
+    // The previous composed format is used only by the coordinated upgrade and compatibility checks.
+    internal static StoreFormat RootShippedBeforeUserTasks => Current with { MessageProtocol = 38 };
 
     public override string ToString() =>
         $"schema={StoreSchema}, message protocol={MessageProtocol}, journal codec={JournalCodec}";
@@ -162,7 +165,8 @@ internal enum RootCapabilities : long
     HeldEphemeralHttpTestRuns = 1L << 46,
     RetainedRootResponse = 1L << 47,
     AuthoredStandaloneEvents = 1L << 48,
-    PreparedWaitDelivery = 1L << 49
+    PreparedWaitDelivery = 1L << 49,
+    UserTaskWaits = 1L << 50
 }
 
 internal static class RootProfiles
@@ -191,7 +195,7 @@ internal static class RootProfiles
     /// The shared shipped format includes owned children, durable self-sends and timers, one-page Park Resume,
     /// fenced due pressure, sequenced workflow history, live event waits, tenant retention policy and ranked workflow Playback.
     /// The growth rule: each widening of this set takes a new protocol number, and a database installed with an older set
-    /// is refused. Before GA a preview database is recreated; after GA a widening migrates, with a rollback floor (K12).
+    /// is refused by an ordinary open. A supported upgrade advances the exact prior marker with an ownership fence.
     /// </summary>
     private const RootCapabilities Shipped29 = TimerRearmQualification | RootCapabilities.DueBacklog | RootCapabilities.TerminalOutput;
     private const RootCapabilities Shipped31 = Shipped29 | RootCapabilities.Children | RootCapabilities.SequencedJournal;
@@ -199,12 +203,12 @@ internal static class RootProfiles
     private const RootCapabilities Shipped34 = Shipped33 | RootCapabilities.Playback | RootCapabilities.PlaybackDescendants;
     private const RootCapabilities Shipped37 = KeyedStartsQualification | PublicEventHostQualification | PagedPublicEventsQualification |
         RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns;
-    internal const RootCapabilities Shipped = Shipped38;
+    internal const RootCapabilities Shipped = ShippedBeforeUserTasks | RootCapabilities.UserTaskWaits;
     internal const RootCapabilities RetainedResponseQualification = Shipped37 | RootCapabilities.RetainedRootResponse;
     internal const RootCapabilities AuthoredStandaloneEventQualification = Shipped37 | RootCapabilities.AuthoredStandaloneEvents;
-    private const RootCapabilities Shipped38 =
+    internal const RootCapabilities ShippedBeforeUserTasks =
         AuthoredStandaloneEventQualification | RootCapabilities.RetainedRootResponse | RootCapabilities.PreparedWaitDelivery;
-    internal const RootCapabilities OptionalAuthoredStandaloneEventsQualification = Shipped38;
+    internal const RootCapabilities OptionalAuthoredStandaloneEventsQualification = ShippedBeforeUserTasks;
     internal const RootCapabilities PreparedWaitQualification = RetainedResponseQualification | RootCapabilities.PreparedWaitDelivery;
     // Freeze this private profile to the base it qualified. Playback has its own qualification profile.
     internal const RootCapabilities ScheduleInventoryQualification = Shipped31 | RootCapabilities.LiveEventWaits |
@@ -303,6 +307,8 @@ internal static class RootProfiles
         [RootCapabilities.PublicEventHost] = RootCapabilities.PublicEventStarts,
         [RootCapabilities.PagedPublicEvents] = RootCapabilities.PublicEventStarts,
         [RootCapabilities.PreparedWaitDelivery] = RootCapabilities.PreparedStarts | RootCapabilities.LiveEventWaits,
+        [RootCapabilities.UserTaskWaits] = RootCapabilities.TimedJobPreview | RootCapabilities.StableBody |
+            RootCapabilities.Timers | RootCapabilities.ParkRecovery,
         [RootCapabilities.RetainedRootResponse] = RootCapabilities.PreparedStarts | RootCapabilities.StableBody,
         [RootCapabilities.AuthoredStandaloneEvents] = RootCapabilities.PagedPublicEvents | RootCapabilities.PublicEventHost,
         [RootCapabilities.DirectTestRuns] = RootCapabilities.PreparedStarts | RootCapabilities.LiveEventWaits,
@@ -449,6 +455,14 @@ public sealed partial class EfStore
         List<StoreVersionEntity> rows;
         try
         {
+            // The exclusive side takes the advisory lock before the rows. A pinned READ COMMITTED operation holds only
+            // the advisory lock, so this is what makes a migration wait for it and makes it wait for a migration.
+            if (formatLock == FormatLock.Exclusive && db.Database.IsNpgsql())
+            {
+                if (db.Database.CurrentTransaction is null)
+                    throw new InvalidOperationException("The exclusive store format lock is held by a transaction.");
+                await StoreFormatLock.TakeExclusiveAsync(db, cancellationToken);
+            }
             var sql = FormatReadSql(db, formatLock, withDefinitions);
             rows = sql is null
                 ? await db.StoreVersions.AsNoTracking().Where(row => row.Id == StoreVersionEntity.MarkerId ||
@@ -461,6 +475,9 @@ public sealed partial class EfStore
             throw new StoreFormatException("The kernel store version marker table is missing.", error);
         }
 
+        // The rows just locked must be those of the table whose advisory lock is held.
+        if (formatLock == FormatLock.Exclusive && db.Database.IsNpgsql())
+            await StoreFormatLock.RequireLockedMarkerAsync(db, cancellationToken);
         var stored = rows.SingleOrDefault(row => row.Id == StoreVersionEntity.MarkerId)
             ?? throw new StoreFormatException("The kernel store version marker is missing.");
         return (stored, rows.SingleOrDefault(row => row.Id == StoreDefinitionsRevision.MarkerId));
@@ -490,6 +507,70 @@ public sealed partial class EfStore
             sqlite.Message.Contains("no such table: " + StoreVersionEntity.Table, StringComparison.Ordinal),
         _ => false
     };
+}
+
+// PostgreSQL only. A pinned operation at READ COMMITTED holds the shared form of one transaction-level advisory lock,
+// keyed from the marker table, from its first statement to its end. A migration, the root installer of those profiles
+// and the workflow-history installer hold the exclusive form, and still lock the marker rows FOR UPDATE: an operation at REPEATABLE READ
+// or SERIALIZABLE keeps the shared row locks, because its snapshot is fixed by the statement that would take the
+// advisory lock, and so does a node of an earlier build. The row locks gave every pinned transaction a transaction id
+// and a WAL record; the advisory lock gives it neither.
+//
+// The key is the marker table's OID, so two stores in one database have two locks. The class is apart from the
+// installer's own advisory locks (48602345).
+internal static class StoreFormatLock
+{
+    internal const int GenerationMarkerId = 7;
+    private const string Key = """48602346, (marker.oid::bigint - 2147483648)::integer""";
+    private const string Marker = """pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')""";
+
+    // Returns the OID the lock was keyed from. The marker read that follows must come from that table.
+    internal const string SharedSql = "SELECT marker.oid, pg_catalog.pg_advisory_xact_lock_shared(" + Key + ") FROM " + Marker;
+    private const string ExclusiveSql = """SELECT marker.oid::bigint AS "Value" FROM pg_catalog.pg_class marker, """ +
+        "LATERAL (SELECT pg_catalog.pg_advisory_xact_lock(" + Key + ")) taken " +
+        """WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')""";
+    private const string Changed = "The kernel store version marker changed its physical table.";
+
+    // The lock is keyed from the table that the name led to when the statement ran. A schema renamed while the
+    // statement waited makes the name lead to another table, whose pinned operations this lock does not exclude. So the
+    // holder remembers the table, checks the rows it locks next, and checks every marker write by the table it reports.
+    internal static async Task TakeExclusiveAsync(KernelDb db, CancellationToken token) =>
+        db.ExclusiveFormatMarker = (await db.Database.SqlQueryRaw<long>(ExclusiveSql).ToListAsync(token)) is [var marker] ? marker : null;
+
+    internal static async Task RequireLockedMarkerAsync(KernelDb db, CancellationToken token)
+    {
+        var tables = await db.Database.SqlQueryRaw<long>(
+            """SELECT DISTINCT v.tableoid::bigint AS "Value" FROM "KernelStoreVersions" v""").ToListAsync(token);
+        // An empty marker table has no row to lock. The caller reports the missing marker.
+        if (tables is []) return;
+        if (tables is not [var table] || table != db.ExclusiveFormatMarker) throw new StoreFormatException(Changed);
+    }
+
+    private static void RequireLockedWrite(KernelDb db, List<long> written)
+    {
+        if (db.ExclusiveFormatMarker is not { } locked)
+            throw new InvalidOperationException("A marker write requires the exclusive store format lock.");
+        if (written is not [var table] || table != locked) throw new StoreFormatException(Changed);
+    }
+
+    internal static async Task WriteMarkerAsync(KernelDb db, StoreFormat next, CancellationToken token) =>
+        RequireLockedWrite(db, await db.Database.SqlQuery<long>($"""
+            UPDATE "KernelStoreVersions" SET "StoreSchema" = {next.StoreSchema}, "MessageProtocol" = {next.MessageProtocol},
+                "JournalCodec" = {next.JournalCodec}
+            WHERE "Id" = {StoreVersionEntity.MarkerId} RETURNING tableoid::bigint AS "Value"
+            """).ToListAsync(token));
+
+    // The generation counts the changes that a migration or an installer made to an established store. It has a row of
+    // its own: the three fields of row 2 are the definitions stamp, which every reader compares whole. No row means 0.
+    internal const string GenerationSql = """coalesce((SELECT g."StoreSchema" FROM "KernelStoreVersions" g WHERE g."Id" = 7), 0)""";
+
+    // The caller holds the exclusive lock, taken through this context.
+    internal static async Task IncrementGenerationAsync(KernelDb db, CancellationToken token) =>
+        RequireLockedWrite(db, await db.Database.SqlQueryRaw<long>("""
+            INSERT INTO "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec") VALUES (7, 1, 0, 0)
+            ON CONFLICT ("Id") DO UPDATE SET "StoreSchema" = "KernelStoreVersions"."StoreSchema" + 1
+            RETURNING tableoid::bigint AS "Value"
+            """).ToListAsync(token));
 }
 
 // Row 1 retains the shared protocol marker. Row 2 uses the three existing fields for engine, revision and reserved zero.
@@ -597,6 +678,7 @@ internal static class StoreDefinitionsRevision
                 _ when db.RequiredFormat == StoreFormat.RootAuthoredStandaloneEventQualification =>
                     sqlite ? SqliteAuthoredStandaloneEventRevision : PostgreSqlAuthoredStandaloneEventRevision,
                 _ when db.RequiredFormat == StoreFormat.RootShipped ||
+                    db.RequiredFormat == StoreFormat.RootShippedBeforeUserTasks ||
                     db.RequiredFormat == StoreFormat.RootOptionalAuthoredStandaloneEventsQualification =>
                     sqlite ? SqliteOptionalAuthoredStandaloneEventsRevision : PostgreSqlOptionalAuthoredStandaloneEventsRevision,
                 _ when db.RequiredFormat == StoreFormat.RootPreparedWaitQualification =>
@@ -610,7 +692,12 @@ internal static class StoreDefinitionsRevision
                 _ when db.RequiredFormat == StoreFormat.RootPagedPublicEventsQualification => sqlite ? 33 : 30,
                 _ => sqlite ? SqliteRevision : PostgreSqlRevision
             },
-            JournalCodec = 0
+            // The writer writes the projections, with no projection triggers (#6350): 1 the sequenced journal's ranges,
+            // 2 also the Playback rows (a Parent column, no projector or deferred validator); 2 more where it also keeps the
+            // actor list and workflow history (EfStore.RootListWriter.cs, no projection triggers on Instances). 20 more (past every
+            // earlier value, so no older store collides) for the Executable columns of the root birth and the root
+            // preparation (#6350).
+            JournalCodec = (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) + (EfStore.WritesRootList(db) ? 2 : 0) + 20
         };
     }
 

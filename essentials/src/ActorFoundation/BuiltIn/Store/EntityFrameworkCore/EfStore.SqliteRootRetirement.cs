@@ -64,6 +64,7 @@ public sealed partial class EfStore
                 "FoundationTerminalRevision" = {terminalRevision}, "FoundationTerminalAt" = {terminalAt}
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {current.Revision}
             """, token) != 1) return false;
+        await WriteRootListAsync(db, root.Actor, null, token);
 
         var waiting = await db.Messages.AsNoTracking().Where(message => message.InboxScope == scope && message.Target == root.Actor &&
             message.Partition == root.Partition && !message.Done && message.ReplyTo != null).OrderBy(message => message.Seq).ToListAsync(token);

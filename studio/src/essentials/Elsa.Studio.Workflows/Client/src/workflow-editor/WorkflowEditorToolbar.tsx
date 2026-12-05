@@ -3,6 +3,7 @@ import { createContext, type ReactNode } from "react";
 import { AlertTriangle, Check, LoaderCircle, MoreHorizontal, Network, Play, Redo2, Save, Undo2 } from "lucide-react";
 import { StatusChip, StudioButton, OverflowMenu, StudioShellBreadcrumbs } from "@elsa-workflows/studio-ui";
 import { StudioLink } from "../StudioLink";
+import type { WorkflowPublicationStatus } from "./useWorkflowEditorData";
 import { PublishActionButton, type WorkflowPublishMode } from "./PublishActionButton";
 
 export interface WorkflowToolbarActionGroup {
@@ -42,7 +43,7 @@ export function WorkflowEditorSaveStatus({ status, saving, success, attention }:
   attention?: boolean;
 }) {
   const pending = saving || /^(Autosaving|Saving|Preparing|Starting|Exporting|Promoting|Publishing)/.test(status);
-  const needsAttention = attention ?? /offline|conflict|failed|failure|error|unavailable/i.test(status);
+  const needsAttention = attention ?? /offline|conflict|failed|failure|error|unavailable|can't|cannot|could not|couldn't/i.test(status);
   const isSuccess = success ?? (!pending && !needsAttention);
 
   return (
@@ -119,6 +120,8 @@ interface WorkflowEditorToolbarProps {
   runPublishedTitle?: string;
   canRun: boolean;
   publicationUnavailableReason?: string;
+  publicationStatus?: WorkflowPublicationStatus;
+  hasUnsavedChanges?: boolean;
   directBpmnPublication?: ReactNode;
   canvasToolsSlot?: (element: HTMLElement | null) => void;
   runTitle: string;
@@ -128,6 +131,7 @@ interface WorkflowEditorToolbarProps {
 export function WorkflowEditorToolbar(props: WorkflowEditorToolbarProps) {
   return (
     <WorkflowEditorToolbarFrame
+      className="wf-workflow-toolbar"
       identity={
         <><StudioShellBreadcrumbs
           items={[{ href: props.templateMode ? "/workflows/templates" : "/workflows/definitions", label: props.templateMode ? "Templates" : "Definitions" }]}
@@ -139,12 +143,23 @@ export function WorkflowEditorToolbar(props: WorkflowEditorToolbarProps) {
           }}>{item.label}</StudioLink>} />
           <span className="wf-editor-title">
             <strong role="heading" aria-level={2} title={props.name}>{props.name}</strong>
-            <StatusChip tone={props.templateMode ? "neutral" : "warning"}>{props.templateMode ? "Template" : "Draft"}</StatusChip>
+            <StatusChip tone="neutral">{props.templateMode ? "Template" : "Working draft"}</StatusChip>
           </span></>
       }
-      metadata={
-        <WorkflowEditorSaveStatus status={props.status} saving={props.saving} />
-      }
+      metadata={<WorkflowEditorSaveStatus status={props.status} saving={props.saving} />}
+      afterActions={!props.templateMode && (props.publicationStatus || props.hasUnsavedChanges) ? (
+        <div className="wf-workflow-toolbar-details">
+          {props.publicationStatus ? (
+            <span className="wf-workflow-publication-status" role="status" aria-atomic="true"
+              title={props.publicationStatus.status === "unavailable" ? props.publicationStatus.reason : undefined}>
+              {publicationStatusText(props.publicationStatus)}
+            </span>
+          ) : null}
+          {props.hasUnsavedChanges && !props.status.startsWith("Autosaving") && !props.saving ? (
+            <span className="wf-workflow-unsaved-status" role="status">Unsaved changes</span>
+          ) : null}
+        </div>
+      ) : null}
       actions={
         <>
         <WorkflowCanvasCommandBar
@@ -175,4 +190,19 @@ export function WorkflowEditorToolbar(props: WorkflowEditorToolbarProps) {
       }
     />
   );
+}
+
+function publicationStatusText(status: WorkflowPublicationStatus) {
+  switch (status.status) {
+    case "loading":
+      return "Checking active publications…";
+    case "unavailable":
+      return "Publication status unavailable";
+    case "empty":
+      return "No active published version";
+    case "active":
+      return status.slots.map(({ slotName, version }) => (
+        <span key={slotName}>{version ? `Version ${version} active in ${slotName}` : `Published version active in ${slotName}`}</span>
+      ));
+  }
 }

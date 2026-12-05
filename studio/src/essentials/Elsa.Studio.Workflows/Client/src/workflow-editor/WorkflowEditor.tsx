@@ -157,6 +157,7 @@ import { isHttpEndpointType } from "./httpTestRequest";
 import { useWorkflowEditorSaveCommands } from "./useWorkflowEditorSaveCommands";
 import { createLazyExpressionToolingClient } from "../expression-tooling/lazyExpressionToolingClient";
 import type { ExpressionToolingCacheIdentity } from "../expression-tooling/expressionToolingClient";
+import type { ActivityClipboardScope } from "./activityClipboardOrigin";
 
 const SaveWorkflowTemplateDialog = React.lazy(() => import("./SaveWorkflowTemplateDialog").then(module => ({ default: module.SaveWorkflowTemplateDialog })));
 
@@ -183,6 +184,7 @@ export function WorkflowEditor({
   runRelatedLinks = [],
   expressionTooling,
   expressionToolingIdentity,
+  clipboardScope = expressionToolingIdentity,
   runInputEditors,
   testStimulusEditors,
   workflowDesignerPanels,
@@ -203,6 +205,8 @@ export function WorkflowEditor({
   runRelatedLinks?: StudioWorkflowRunRelatedLinkContribution[];
   expressionTooling?: StudioExpressionToolingClient;
   expressionToolingIdentity?: ExpressionToolingCacheIdentity;
+  /** The backend and principal whose activity copy record this editor uses; defaults to the expression tooling identity. */
+  clipboardScope?: ActivityClipboardScope;
   runInputEditors: StudioWorkflowRunInputEditorContribution[];
   testStimulusEditors: StudioTestStimulusEditorContribution[];
   workflowDesignerPanels: StudioWorkflowDesignerPanelContribution[];
@@ -320,6 +324,8 @@ export function WorkflowEditor({
     details,
     setDetails,
     refreshCatalog,
+    publicationStatus,
+    reloadPublicationStatus,
     catalog,
     paletteCatalog: availablePaletteCatalog,
     recommendedDefinitions,
@@ -341,7 +347,7 @@ export function WorkflowEditor({
   const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun, setPublishedArtifact } = editorDoc;
   // Debounced metadata saves still belong to the editable definition.
   const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta } = useDefinitionMetadata({ context, documentAdapter, details, setDetails, setStatus });
-  useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : "Draft");
+  useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : undefined);
   const updateDefinitionMeta: typeof updateEditableDefinitionMeta = (...args) => { if (editorDoc.canEdit()) updateEditableDefinitionMeta(...args); };
 
   // Resolve the current scope + selection (designer mode, selected activity, descriptor/availability,
@@ -581,7 +587,7 @@ export function WorkflowEditor({
   const runSelection = useAttachedExecutionSelection({ context, attachmentId: JSON.stringify([testRun?.view.testRunId, testRun?.view.artifactId, testRun?.draftSignature]),
     workflowExecutionId: testRun?.view.workflowExecutionId ?? "", nodeId: inspectedNode?.nodeId ?? null,
     observationRevision: observation.revision, canvasOwnerId: scopeOwner?.nodeId, visibleNodeIds: authoringNodes.map(node => node.data.runtimeNodeId ?? node.id), activityCatalog: catalog,
-    enabled: Boolean(testRun?.snapshot && testRun.endpointContext === context && draft && testRun.draftSignature === getDraftSignature(draft)
+    enabled: Boolean(observation.details && testRun?.snapshot && testRun.endpointContext === context && draft && testRun.draftSignature === getDraftSignature(draft)
       && testRun.view.definitionId === definitionId && testRun.snapshot.definitionId === definitionId) });
   const runScope = [...runSelection.scopes].reverse().find(item => item.execution.authoredActivityId === scopeOwner?.nodeId)?.execution;
   const runCanvas: ReturnType<typeof useEditorRunCanvas> = useEditorRunCanvas({ context, definitionId, testRun, observation, snapshotView: editorDoc.pinned, draftSignature: editableDraft ? getDraftSignature(editableDraft) : "", catalog, nodes: authoringNodes, edges: authoringEdges, mode: scope?.slot.mode, selectedNodeId,
@@ -663,7 +669,8 @@ export function WorkflowEditor({
       select(nodeId);
       if (nodeId) queueCanvasNodeFocus(nodeId);
     },
-    setStatus
+    setStatus,
+    storageScope: clipboardScope
   });
 
   const deleteCanvasNode = useCallback((nodeId: string) => {
@@ -1486,6 +1493,7 @@ export function WorkflowEditor({
           runInputEditors={runInputEditors}
           definitionId={details.definition.id}
           publishedArtifactId={publishedArtifactId}
+          onPublicationChanged={reloadPublicationStatus}
         />
       )
     },
@@ -1529,11 +1537,16 @@ export function WorkflowEditor({
     }
   };
 
+  const hasUnsavedChanges = !documentAdapter && !!editableDraft && !!persistedDraft
+    && getDraftSignature(editableDraft) !== getDraftSignature(persistedDraft);
+
   return (
     <section ref={editorRootRef} className="wf-editor" data-studio-workflow-editor="" data-studio-workspace-backdrop="none" inert={templateNavigationPending} aria-busy={templateNavigationPending}>
       <WorkflowEditorToolbar
         templateMode={!!documentAdapter}
         name={details.definition.name}
+        publicationStatus={publicationStatus}
+        hasUnsavedChanges={hasUnsavedChanges}
         status={visibleStatus}
         saving={saving}
         busy={busy}
@@ -1734,9 +1747,19 @@ export function WorkflowEditor({
           {canvasView === "code" ? (
             <WorkflowCodeView draft={editableDraft ?? draft} inspectionSnapshot={editorDoc.pinned ? draft : undefined} onApply={applyEditedJson} />
           ) : canvasView === "properties" ? (
-            <>{!documentAdapter ? <React.Suspense fallback={null}><WorkflowOrganizationButton context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} /></React.Suspense> : null}<fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}><WorkflowPropertiesView details={details} draft={draft} context={context} onStateChange={updateDraftState} onDefinitionMetaChange={updateDefinitionMeta} /></fieldset></>
+            <WorkflowPropertiesView
+              details={details}
+              draft={draft}
+              context={context}
+              organization={!documentAdapter && <React.Suspense fallback={null}>
+                <WorkflowOrganizationButton context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} />
+              </React.Suspense>}
+              readOnly={editorDoc.pinned}
+              onStateChange={updateDraftState}
+              onDefinitionMetaChange={updateDefinitionMeta}
+            />
           ) : canvasView === "versions" ? (
-            <div className="wf-properties-view">
+            <div className="wf-properties-view wf-versions-view">
               <section className="wf-properties-section">
                 <h3>Versions</h3>
                 <WorkflowVersionHistory

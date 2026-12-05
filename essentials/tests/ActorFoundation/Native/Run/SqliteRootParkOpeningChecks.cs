@@ -24,7 +24,7 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var file = Path.Combine(directory.FullName, "park.db");
-            await InstallFoundationAsync(file, token);
+            await InstallFoundationAsync(file, ParkKind, token);
             var scope = EmbeddedTenant.Bind(ParkKind);
             var definitions = new SqliteAdmissionDefinitions();
             var store = new EfStore(() => OpenFoundationDb(file, definitions), postgres: false, fenceInBatch);

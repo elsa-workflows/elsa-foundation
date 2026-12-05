@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type SetStateAction } from "react";
 import { getNotifications, notifySuccess, useNotificationGuard } from "./notifications";
-import { qualifyStudioBackendPath, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ValidationError, WorkflowDefinitionDetails, WorkflowDraft, WorkflowExecutionInputs, WorkflowTestRunStart, WorkflowTestRunView } from "../workflowTypes";
 import {
   getWorkflowDefinitionVersion,
@@ -102,7 +102,7 @@ export function useWorkflowOperations({
   setAutosavePaused,
   collectLocalValidation
 }: WorkflowOperationsParams) {
-  const captureExportFeedback = useNotificationGuard(notificationScope);
+  const captureOperationFeedback = useNotificationGuard(notificationScope);
   const exportOwnerRef = useRef({ scope: notificationScope, request: 0 });
   if (exportOwnerRef.current.scope !== notificationScope) exportOwnerRef.current = { scope: notificationScope, request: 0 };
   const [publicationReview, setPublicationReview] = useState<PublicationReviewState | null>(null);
@@ -123,10 +123,10 @@ export function useWorkflowOperations({
   const exportJson = useCallback(() => {
     if (!draft) return;
     const name = details?.definition.name;
-    const canNotify = captureExportFeedback();
+    const canNotify = captureOperationFeedback();
     downloadWorkflowJson(buildExportPayload(draft, name), name);
     if (canNotify()) notifySuccess("Exported workflow as JSON.");
-  }, [captureExportFeedback, draft, details]);
+  }, [captureOperationFeedback, draft, details]);
 
   // Distinct from `exportJson` above: that serializes the design draft, this downloads the *compiled*
   // artifact closure the server produced for the published version (foundation #1304). The payload is
@@ -137,7 +137,7 @@ export function useWorkflowOperations({
       setError({ message: publishFirstMessage });
       return;
     }
-    const canNotify = captureExportFeedback();
+    const canNotify = captureOperationFeedback();
     const owner = exportOwnerRef.current;
     const request = ++owner.request;
     const ownsExport = () => exportOwnerRef.current === owner && owner.request === request;
@@ -161,7 +161,7 @@ export function useWorkflowOperations({
         setStatus(current => current === "Exporting executable artifact..." ? "" : current);
       }
     }
-  }, [busy, captureExportFeedback, context, publishedExecutable, setError, setOperation, setStatus]);
+  }, [busy, captureOperationFeedback, context, publishedExecutable, setError, setOperation, setStatus]);
 
   /** Saves this render's draft; a caller that captured the history line when the author acted passes it. */
   const save = useCallback(async (options?: { lineage?: Iterable<string> }) => {
@@ -280,6 +280,7 @@ export function useWorkflowOperations({
     }
     if (publicationMutationInFlight.current) return;
     publicationMutationInFlight.current = true;
+    const canNotify = captureOperationFeedback();
     setOperation("publishing");
     setError("");
     let promotedVersionId = publicationReview.promotedVersionId;
@@ -342,7 +343,12 @@ export function useWorkflowOperations({
         promotedVersionId,
         published
       } : current);
-      setStatus(`Published to ${published.slotName}`);
+      if (direct) {
+        setStatus("");
+        if (canNotify()) notifySuccess(`Published to ${published.slotName}`);
+      } else {
+        setStatus(`Published to ${published.slotName}`);
+      }
       try {
         // Direct publication leaves the editor usable. Refresh only if the author has not made
         // newer edits since the published snapshot; autosave will persist those edits after resuming.
@@ -355,7 +361,7 @@ export function useWorkflowOperations({
         };
         await reload({ shouldLoadDraft });
         if (!shouldLoadDraft()) {
-          setStatus(`Published to ${published.slotName}; newer edits remain in your draft.`);
+          setStatus("Newer edits remain in your draft.");
         }
       } catch (reloadError) {
         setError(`Publication succeeded, but the editor could not refresh: ${reloadError instanceof Error ? reloadError.message : String(reloadError)}`);
@@ -421,7 +427,7 @@ export function useWorkflowOperations({
       publicationMutationInFlight.current = false;
       setOperation("idle");
     }
-  }, [context, reload, reviewPublication, saveDraft, setAutosavePaused, setError, setOperation, setPublishedArtifact, setStatus]);
+  }, [captureOperationFeedback, context, reload, reviewPublication, saveDraft, setAutosavePaused, setError, setOperation, setPublishedArtifact, setStatus]);
 
   const confirmPublication = useCallback(async (
     intent: PublicationIntent,
@@ -522,24 +528,30 @@ export function useWorkflowOperations({
     }
   }, [collectLocalValidation, draft, details, catalog, busy, context, executePublication, flushPendingSave, lineage, setAutosavePaused, setError, setOperation, setStatus]);
 
-  const cancelPublication = useCallback(() => {
+  const dismissPublicationReview = useCallback(() => {
     publicationReviewRequest.current += 1;
     setPublicationReview(null);
     setAutosavePaused(false);
+    if (publicationReview?.phase === "success") {
+      setStatus(current => current === `Published to ${publicationReview.published?.slotName}` ? "" : current);
+    }
+  }, [publicationReview, setAutosavePaused, setStatus]);
+
+  const cancelPublication = useCallback(() => {
+    dismissPublicationReview();
+    if (publicationReview?.phase === "success") return;
     setStatus(publicationReview?.promotedVersionId
       ? "Publication review closed; the promoted version remains available."
       : publicationReview?.savedDraft
         ? "Publication review closed; the draft was saved, but no version was promoted or published."
         : "Publication cancelled; no changes were saved, promoted, or published.");
-  }, [publicationReview, setAutosavePaused, setStatus]);
+  }, [dismissPublicationReview, publicationReview, setStatus]);
 
   const openPublishedExecutable = useCallback(() => {
-    publicationReviewRequest.current += 1;
-    setPublicationReview(null);
-    setAutosavePaused(false);
+    dismissPublicationReview();
     setActiveRightPanelId("artifacts");
     setInspectorCollapsed(false);
-  }, [setActiveRightPanelId, setAutosavePaused, setInspectorCollapsed]);
+  }, [dismissPublicationReview, setActiveRightPanelId, setInspectorCollapsed]);
 
   const dispatchTestRun = useCallback(async (
     draftSnapshot: WorkflowDraft,
@@ -550,7 +562,7 @@ export function useWorkflowOperations({
     onStarted?: (view: WorkflowTestRunView) => Promise<void>,
     acknowledgeUnavailableExpressionValidation = false
   ): Promise<WorkflowTestRunView | null> => {
-    const canNotify = captureExportFeedback();
+    const canNotify = captureOperationFeedback();
     draftSnapshot = structuredClone(draftSnapshot);
     const draftSignature = getDraftSignature(draftSnapshot);
     setStatus("Preparing test run...");
@@ -590,8 +602,7 @@ export function useWorkflowOperations({
       if (canNotify() && !rejected && !runtimeIssue) getNotifications().notify({
         level: deferred || duplicate ? "info" : "success",
         title: completedWithoutRecord ? "Test run completed" : prepared ? "Test trigger prepared" : deferred ? "Test run dispatch deferred" : duplicate ? "Test run already dispatched" : "Test run started",
-        message: prepared ? "Waiting for a test event. Follow progress in the Runtime panel." : undefined,
-        ...(nextTestRun.workflowExecutionId ? { link: { label: "Open run", path: qualifyStudioBackendPath(`/workflows/instances/${encodeURIComponent(nextTestRun.workflowExecutionId)}`) } } : {})
+        message: prepared ? "Waiting for a test event. Follow progress in the Runtime panel." : undefined
       });
       if (onStarted && !isRejectedTestRun(nextTestRun)) await onStarted(nextTestRun);
       return nextTestRun;
@@ -602,7 +613,7 @@ export function useWorkflowOperations({
     } finally {
       setOperation("idle");
     }
-  }, [captureExportFeedback, context, startTestRun, setActiveRightPanelId, setInspectorCollapsed, setOperation, setStatus, setError]);
+  }, [captureOperationFeedback, context, startTestRun, setActiveRightPanelId, setInspectorCollapsed, setOperation, setStatus, setError]);
 
   const run = useCallback(() => {
     if (!draft?.state.rootActivity || busy) return;

@@ -1,9 +1,11 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { createHttpClient, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { updateDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/workflowDesign";
+import { listPublicationSlots, type Publication } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/publishing";
+import { getWorkflowDefinitionVersion, updateDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/workflowDesign";
 import { PublicationReviewDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/PublicationReviewDialog";
 import { WorkflowEditorToolbar } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowEditorToolbar";
 import type { WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestRunState } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorTypes";
+import type { WorkflowPublicationStatus } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowEditorData";
 import { useWorkflowOperations } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowOperations";
 import type { WorkflowDefinitionDetails, WorkflowDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
 
@@ -44,6 +46,7 @@ export function WorkflowPublishChoiceFixture() {
   const [autosavePaused, setAutosavePaused] = useState(false);
   const [autosaveEnabled, setAutosaveEnabled] = useState(true);
   const [publishedArtifact, setPublishedArtifact] = useState<string | null>(null);
+  const [publicationStatus, setPublicationStatus] = useState<WorkflowPublicationStatus>();
   const [apiCalls, setApiCalls] = useState<ApiCall[]>([]);
   const busy = operation !== "idle";
   const outcome = new URLSearchParams(window.location.search).get("outcome") ?? "success";
@@ -65,7 +68,22 @@ export function WorkflowPublishChoiceFixture() {
     busy,
     saveDraft,
     flushPendingSave: async () => undefined,
-    reload: async () => undefined,
+    reload: async () => {
+      const view = await listPublicationSlots(context, workflowDraft.definitionId);
+      if (!view.available) {
+        setPublicationStatus({ status: "unavailable", reason: view.reason });
+        return;
+      }
+
+      const publication = view.slots.find(slot => slot.slotName === "default")?.publication;
+      if (!publication) {
+        setPublicationStatus({ status: "empty" });
+        return;
+      }
+
+      const { version } = await getWorkflowDefinitionVersion(context, publication.versionId);
+      setPublicationStatus({ status: "active", slots: [{ slotName: publication.slotName, version }] });
+    },
     startTestRun: (_testRun: WorkflowTestRunState) => undefined,
     setPublishedArtifact,
     setOperation,
@@ -83,6 +101,7 @@ export function WorkflowPublishChoiceFixture() {
       <WorkflowEditorToolbar
         name={workflowDetails.definition.name}
         status={status}
+        publicationStatus={publicationStatus}
         saving={operation === "saving"}
         busy={busy}
         autosaveEnabled={autosaveEnabled}
@@ -131,6 +150,15 @@ interface ApiCall {
 
 function createPublicationContext(baseUrl: string, outcome: string, recordCall: (call: ApiCall) => void): StudioEndpointContext {
   let publishAttempts = 0;
+  let activePublication: Publication = {
+    publicationId: "publication-existing",
+    definitionId: workflowDraft.definitionId,
+    versionId: "version-1",
+    artifactId: "artifact-1",
+    slotName: "default",
+    sourceReferenceId: "reference-1",
+    status: "active"
+  };
   const http = createHttpClient(baseUrl, {
     fetch: async (input, init) => {
       const requestUrl = input instanceof Request ? input.url : String(input);
@@ -149,26 +177,24 @@ function createPublicationContext(baseUrl: string, outcome: string, recordCall: 
           slotId: "activation-slot:definition-browser:default",
           definitionId: "definition-browser",
           slotName: "default",
-          activeActivationId: "publication-existing",
+          activeActivationId: activePublication.publicationId,
           sourceKind: "publishing",
           sourceId: null,
           revision: 1,
           updatedAt: "2026-09-01T00:00:00Z"
         }] });
       }
-      if (method === "GET" && path === "/publishing/publications/publication-existing") {
-        return response({
-          publicationId: "publication-existing",
-          definitionId: "definition-browser",
-          versionId: "version-1",
-          artifactId: "artifact-1",
-          slotName: "default",
-          sourceReferenceId: "reference-1",
-          status: "active"
-        });
+      if (method === "GET" && path === `/publishing/publications/${activePublication.publicationId}`) {
+        return response(activePublication);
       }
-      if (method === "GET" && path === "/design/workflows/versions/version-1") {
-        return response({ id: "version-1", version: "1.0.0", definition: workflowDetails.definition, state: workflowDraft.state, layout: [] });
+      if (method === "GET" && path === `/design/workflows/versions/${activePublication.versionId}`) {
+        return response({
+          id: activePublication.versionId,
+          version: activePublication.versionId === "version-2" ? "2.0.0" : "1.0.0",
+          definition: workflowDetails.definition,
+          state: workflowDraft.state,
+          layout: []
+        });
       }
       if (method === "PUT" && path === "/design/workflows/drafts/draft-browser") {
         return response({ ...workflowDraft, state: requestBody.state ?? workflowDraft.state, layout: requestBody.layout ?? [] });
@@ -215,15 +241,16 @@ function createPublicationContext(baseUrl: string, outcome: string, recordCall: 
         if (outcome === "publish-failure" && publishAttempts === 1) {
           return response({ title: "Activation timed out", status: 503, detail: "activation timed out" }, 503);
         }
-        return response({
+        activePublication = {
           publicationId: "publication-2",
-          definitionId: "definition-browser",
+          definitionId: workflowDraft.definitionId,
           versionId: "version-2",
           artifactId: "artifact-2",
-          slotName: "default",
+          slotName: String(requestBody.slotName),
           sourceReferenceId: "reference-2",
           status: "active"
-        });
+        };
+        return response(activePublication);
       }
       return response({ title: "Unexpected fixture API request", status: 404, detail: `${method} ${path}` }, 404);
     }

@@ -1,3 +1,5 @@
+using Elsa.Persistence.EntityFramework;
+using Elsa.Workflows.Runtime.Core.Extensions;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
@@ -8,6 +10,7 @@ using Kernel.Foundation.Postgres;
 using Kernel.Foundation.Sqlite;
 using Kernel.WorkflowActor;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -15,6 +18,36 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal abstract class KernelShellStorage
 {
+    /// <summary>A published start commits its executable protection and its birth in one PostgreSQL transaction. Decided at
+    /// start by <see cref="ResolveAtomicModeAsync"/>: on when the kernel shares the Runtime store's connection, unless set.</summary>
+    internal bool AtomicPostgresAdmission { get; set; }
+    /// <summary>An eligible published Balanced start runs its first turn on a local owner and commits it with its protection.</summary>
+    internal bool AtomicPostgresFirstTurn { get; set; }
+    /// <summary>How many independent owners this host runs for the atomic first turn.</summary>
+    internal int AtomicPostgresFirstTurnOwners { get; set; } = 1;
+    /// <summary>Whether the local owners share their first-turn commits under load (group commit).</summary>
+    internal bool AtomicPostgresGroupCommit { get; set; } = true;
+    internal int AtomicPostgresGroupCommitInFlight { get; set; } = InlineRootRequests.DefaultGroupCommitInFlight;
+    /// <summary>The host's explicit settings; null leaves the choice to <see cref="ResolveAtomicModeAsync"/>.</summary>
+    internal bool? AtomicPostgresAdmissionSetting { get; set; }
+    internal bool? AtomicPostgresFirstTurnSetting { get; set; }
+    internal int? AtomicPostgresFirstTurnOwnersSetting { get; set; }
+    /// <summary>Whether this is the PostgreSQL kernel.</summary>
+    internal virtual bool IsPostgres => false;
+    /// <summary>Whether the PostgreSQL kernel uses the Runtime store's connection string, after <see cref="ResolveAtomicModeAsync"/>.</summary>
+    internal bool SharesRuntimeConnection { get; private set; }
+    private bool _resolved;
+    /// <summary>Installs the kernel store into a database the Runtime store shares, before the EF modules migrate into it:
+    /// the Actor Foundation installs only into an empty database or its own store.</summary>
+    internal virtual Task InstallBeforeMigrationsAsync(CancellationToken token) => Task.CompletedTask;
+    /// <summary>Binds a PostgreSQL kernel configured without a connection string to the Runtime store's; false when it has its own.</summary>
+    internal virtual bool BindRuntimeConnection(string connectionString) => false;
+    /// <summary>The kernel's connection string when it can share a transaction with the Runtime store, otherwise null.</summary>
+    internal virtual string? AtomicAdmissionConnectionString => null;
+    /// <summary>How long durable admission keeps the receipt of a published start. Read after the store is installed.</summary>
+    internal virtual TimeSpan PublishedStartDeduplicationWindow => TimeSpan.FromHours(1);
+    internal virtual IProtectedRootStarts BindAtomicPublishedStarts(BoundScope scope, KernelExecutableProtection protection) =>
+        throw new InvalidOperationException("Atomic admission requires the PostgreSQL kernel.");
     private enum Profile { Shipped, ManagedSchedules, PreparedStarts, InlineStarts, EventStarts, EventStartReceipts, EventStartScan, SharedActivation, DirectTestRuns, EphemeralTestRuns, PublicEventHost, AttachedTestRuns, HeldEphemeralHttp, RetainedHttpResponse, PreparedHttpWaits }
 
     public abstract bool TakesSelfSends { get; }
@@ -22,6 +55,7 @@ internal abstract class KernelShellStorage
     public abstract bool TakesChildren { get; }
     public abstract bool TakesHttpWaits { get; }
     public abstract bool TakesManagedSchedules { get; }
+    internal virtual bool CanSharePublicationState => false;
     public abstract ValueTask<KernelScheduleProvider> OpenSchedulesAsync(BoundScope scope, CancellationToken token);
     public abstract bool TakesPreparedStarts { get; }
     internal abstract bool TakesDirectTestRuns { get; }
@@ -30,6 +64,9 @@ internal abstract class KernelShellStorage
     internal abstract bool TakesHeldEphemeralHttp { get; }
     internal abstract bool TakesRetainedHttpResponse { get; }
     internal abstract bool TakesAuthoredStandaloneEvents { get; }
+    internal virtual bool TakesUserTaskWaits => false;
+    internal virtual ValueTask<CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(BoundScope scope, ActorRef actor, CancellationToken token) =>
+        throw new InvalidOperationException("This store does not support Actor user task waits.");
     internal abstract IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope);
     internal abstract bool TakesPreparedHttpWaits { get; }
     internal virtual bool TakesEventStarts => false;
@@ -53,9 +90,59 @@ internal abstract class KernelShellStorage
         Func<ActorHeader, TimeSpan?> retentionWindow, IActorType? schedule = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null);
 
-    public static KernelShellStorage Create(string provider, string? sqlitePath, string? postgresConnectionString,
-        BoundScope? publisherScope = null) =>
-        Create(provider, sqlitePath, postgresConnectionString, Profile.Shipped, publisherScope);
+    /// <summary>
+    /// Decides the PostgreSQL kernel's connection and atomic mode once, before the store is installed (#6350). A kernel without
+    /// a connection string of its own binds the Runtime store's. When the two share one connection string, atomic admission
+    /// and the atomic first turn are on and the host runs four owners; otherwise published starts take the
+    /// two-step path. An explicit setting wins, and an explicit true that cannot hold is refused.
+    /// </summary>
+    internal async Task ResolveAtomicModeAsync(IServiceScopeFactory scopes, Elsa.Workflows.Runtime.Core.Models.PersistenceScope scope,
+        ILogger logger, CancellationToken token)
+    {
+        if (!IsPostgres || _resolved) return;
+        await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
+        var pins = runtime.ServiceProvider.GetService<Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinStore>()
+            as Elsa.Workflows.Runtime.Core.Contracts.IAtomicPublishedExecutablePins;
+        if (AtomicAdmissionConnectionString is null)
+        {
+            if (pins?.PostgresConnectionString is not { Length: > 0 } runtimeConnection)
+                throw new InvalidOperationException(
+                    "Set PostgresConnectionString for the PostgreSQL kernel, or put the Runtime store on PostgreSQL so the kernel shares its connection.");
+            BindRuntimeConnection(runtimeConnection);
+        }
+        SharesRuntimeConnection = pins is not null && pins.CanShareTransaction(AtomicAdmissionConnectionString!);
+        var shared = TakesPreparedStarts && SharesRuntimeConnection;
+        if (AtomicPostgresAdmissionSetting == true && !shared)
+            throw new InvalidOperationException("Atomic PostgreSQL admission requires the Runtime and Actor Foundation to use the same PostgreSQL connection string.");
+        AtomicPostgresAdmission = AtomicPostgresAdmissionSetting ?? shared;
+        if (AtomicPostgresFirstTurnSetting == true && !AtomicPostgresAdmission)
+            throw new InvalidOperationException(shared
+                ? "The atomic PostgreSQL first turn requires atomic PostgreSQL admission."
+                : "The atomic PostgreSQL first turn requires atomic PostgreSQL admission, which requires the Runtime and Actor Foundation to use the same PostgreSQL connection string.");
+        AtomicPostgresFirstTurn = AtomicPostgresFirstTurnSetting ?? AtomicPostgresAdmission;
+        if (AtomicPostgresFirstTurnOwnersSetting > 1 && !AtomicPostgresFirstTurn)
+            throw new InvalidOperationException("More than one local owner requires the atomic PostgreSQL first turn.");
+        AtomicPostgresFirstTurnOwners = AtomicPostgresFirstTurnOwnersSetting ?? (AtomicPostgresFirstTurn ? DefaultOwners : 1);
+        if (AtomicPostgresAdmission)
+            logger.LogInformation("The PostgreSQL kernel shares the Runtime store's connection: published starts commit atomically, " +
+                "the first turn {FirstTurn} on {Owners} local owner(s).", AtomicPostgresFirstTurn ? "runs" : "does not run", AtomicPostgresFirstTurnOwners);
+        else
+            logger.LogInformation("The PostgreSQL kernel {Reason}: published starts take the two-step path.",
+                shared ? "has atomic admission turned off" : SharesRuntimeConnection
+                    ? "shares the Runtime store's connection without protected published starts"
+                    : "uses another connection string than the Runtime store");
+        _resolved = true;
+    }
+
+    /// <summary>
+    /// The owners a host runs for the atomic first turn by default: four, whatever the core count. Measured on two-core
+    /// hosts (#6350), fewer owners lose tail latency under load, and four match the tuned configuration.
+    /// </summary>
+    internal const int DefaultOwners = 4;
+
+    public static KernelShellStorage CreateBuiltIn(string provider, string? sqlitePath, string? postgresConnectionString,
+        BoundScope? publisherScope = null, bool actorUserTaskWaits = false, bool upgradeActorStoreFormat = false) =>
+        Create(provider, sqlitePath, postgresConnectionString, Profile.Shipped, publisherScope, actorUserTaskWaits, upgradeActorStoreFormat);
 
     internal static KernelShellStorage CreateManagedSchedulesQualification(string provider, string? sqlitePath, string? postgresConnectionString) =>
         Create(provider, sqlitePath, postgresConnectionString, Profile.ManagedSchedules);
@@ -100,17 +187,19 @@ internal abstract class KernelShellStorage
         Create(provider, sqlitePath, postgresConnectionString, Profile.PreparedHttpWaits);
 
     private static KernelShellStorage Create(string provider, string? sqlitePath, string? postgresConnectionString, Profile profile,
-        BoundScope? publisherScope = null)
+        BoundScope? publisherScope = null, bool actorUserTaskWaits = false, bool upgradeActorStoreFormat = false)
     {
         var node = $"foundation-kernel-{Environment.ProcessId}-{Guid.NewGuid():N}";
         return provider?.Trim().ToLowerInvariant() switch
         {
             "sqlite" when !string.IsNullOrWhiteSpace(sqlitePath) && string.IsNullOrWhiteSpace(postgresConnectionString) =>
-                new Sqlite(node, Path.GetFullPath(sqlitePath), profile, publisherScope),
-            "postgresql" when !string.IsNullOrWhiteSpace(postgresConnectionString) && string.IsNullOrWhiteSpace(sqlitePath) =>
-                new Postgres(node, postgresConnectionString, profile, publisherScope),
+                new Sqlite(node, Path.GetFullPath(sqlitePath), profile, publisherScope, actorUserTaskWaits, upgradeActorStoreFormat),
+            // Without a connection string of its own, the PostgreSQL kernel shares the Runtime store's (bound at start).
+            "postgresql" when string.IsNullOrWhiteSpace(sqlitePath) =>
+                new Postgres(node, string.IsNullOrWhiteSpace(postgresConnectionString) ? null : postgresConnectionString, profile,
+                    publisherScope, actorUserTaskWaits, upgradeActorStoreFormat),
             "sqlite" => throw new InvalidOperationException("Set SqlitePath to a dedicated local database file and leave PostgresConnectionString empty."),
-            "postgresql" => throw new InvalidOperationException("Set PostgresConnectionString for the dedicated kernel database and leave SqlitePath empty."),
+            "postgresql" => throw new InvalidOperationException("Leave SqlitePath empty for the PostgreSQL kernel."),
             _ => throw new InvalidOperationException("Use SQLite or PostgreSQL for WorkflowsRuntimeKernelHosting's Provider.")
         };
     }
@@ -146,7 +235,7 @@ internal abstract class KernelShellStorage
         new(occurrence.Executable.DefinitionId, occurrence.ScheduleKey, new(occurrence.ScheduleReference),
             occurrence.ArmGeneration, occurrence.TimerDeliveryId, occurrence.Due.ToUnixTimeMilliseconds());
 
-    private sealed class Sqlite(string node, string path, Profile profile, BoundScope? publisherScope) : KernelShellStorage
+    private sealed class Sqlite(string node, string path, Profile profile, BoundScope? publisherScope, bool actorUserTaskWaits, bool upgradeActorStoreFormat) : KernelShellStorage
     {
         private SqliteEmbeddedFoundation? _foundation = profile switch
         {
@@ -177,6 +266,10 @@ internal abstract class KernelShellStorage
         internal override bool TakesPreparedHttpWaits => UsesShippedStandaloneSources ||
             profile == Profile.PreparedHttpWaits;
         internal override bool TakesAuthoredStandaloneEvents => UsesShippedStandaloneSources;
+        internal override bool TakesUserTaskWaits => actorUserTaskWaits;
+        internal override ValueTask<CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(BoundScope scope, ActorRef actor, CancellationToken token) =>
+            Foundation.ReadUserTaskCheckpointAsync(scope, actor, token);
+
         internal override IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>
             Foundation.BindAuthoredStandaloneEvents(scope);
         internal override bool TakesHeldEphemeralHttp => profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits
@@ -202,7 +295,7 @@ internal abstract class KernelShellStorage
         public override ValueTask<KernelScheduleProvider> OpenSchedulesAsync(BoundScope scope, CancellationToken token) =>
             ValueTask.FromResult(BindSchedules(scope, Foundation.BindScheduleControls(ScheduleActor.ActorType),
                 Foundation.BindScheduleOccurrences(scope, ScheduleActor.ActorType)));
-        public override Task InstallAsync(CancellationToken token, ProtectRootStartAsync? protectRootStart = null)
+        public override async Task InstallAsync(CancellationToken token, ProtectRootStartAsync? protectRootStart = null)
         {
             if (TakesPreparedStarts)
             {
@@ -225,7 +318,8 @@ internal abstract class KernelShellStorage
                     _ => SqliteEmbeddedFoundation.WithRootStartProtection(path, node, WorkflowActor.ActorType, protectRootStart, publisherScope)
                 };
             }
-            return Foundation.InstallShippedAsync(token);
+            if (upgradeActorStoreFormat) await Foundation.UpgradeShippedFormatAsync(token);
+            await Foundation.InstallShippedAsync(token);
         }
 
         public override Task<RootStartProof> ConfirmPreparedStartAsync(BoundScope scope, ActorRef actor, string issuance,
@@ -270,18 +364,25 @@ internal abstract class KernelShellStorage
 
     private sealed class Postgres : KernelShellStorage
     {
-        private readonly DbContextOptions<KernelDb> _options;
+        private DbContextOptions<KernelDb> _options;
         private PostgresDirectRequests? _requests;
+        private ProtectRootStartAsync? _protectRootStart;
         private readonly string _node;
         private readonly Profile _profile;
         private readonly BoundScope? _publisherScope;
+        private readonly bool _actorUserTaskWaits, _upgradeActorStoreFormat;
+        private string? _connectionString;
 
-        public Postgres(string node, string connectionString, Profile profile, BoundScope? publisherScope)
+        public Postgres(string node, string? connectionString, Profile profile, BoundScope? publisherScope, bool actorUserTaskWaits, bool upgradeActorStoreFormat)
         {
             _node = node;
             _profile = profile;
             _publisherScope = publisherScope;
-            _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
+            _actorUserTaskWaits = actorUserTaskWaits;
+            _upgradeActorStoreFormat = upgradeActorStoreFormat;
+            // The same defaults every Elsa EF module applies, so a string shared with the Runtime store stays one string.
+            _connectionString = connectionString is null ? null : EfPostgresConnectionDefaults.Apply(connectionString);
+            _options = Options(_connectionString);
             if (!TakesPreparedStarts) _requests = PostgresPreviewHosting.CreateRequests(OpenDatabase, node, WorkflowActor.ActorType);
         }
 
@@ -290,6 +391,7 @@ internal abstract class KernelShellStorage
         public override bool TakesChildren => PostgresPreviewHosting.TakesChildren(OpenDatabase);
         public override bool TakesHttpWaits => PostgresPreviewHosting.TakesHttpWaits(OpenDatabase);
         public override bool TakesManagedSchedules => PostgresPreviewHosting.TakesManagedSchedules(OpenDatabase);
+        internal override bool CanSharePublicationState => true;
         public override bool TakesPreparedStarts => PostgresPreviewHosting.TakesPreparedStarts(OpenDatabase);
         internal override bool TakesDirectTestRuns => _profile == Profile.DirectTestRuns || TakesEphemeralTestRuns;
         internal override bool TakesEphemeralTestRuns => _profile == Profile.EphemeralTestRuns || TakesAttachedTestRuns;
@@ -300,6 +402,10 @@ internal abstract class KernelShellStorage
         internal override bool TakesPreparedHttpWaits => UsesShippedStandaloneSources ||
             _profile == Profile.PreparedHttpWaits;
         internal override bool TakesAuthoredStandaloneEvents => UsesShippedStandaloneSources;
+        internal override bool TakesUserTaskWaits => _actorUserTaskWaits;
+        internal override ValueTask<CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(BoundScope scope, ActorRef actor, CancellationToken token) =>
+            PostgresPreviewHosting.ReadUserTaskCheckpointAsync(OpenDatabase, scope, actor, token);
+
         internal override IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>
             PostgresPreviewHosting.BindAuthoredStandaloneEvents(OpenDatabase, scope);
         internal override bool TakesHeldEphemeralHttp => PostgresPreviewHosting.TakesHeldEphemeralHttpTestRuns(OpenDatabase);
@@ -309,6 +415,30 @@ internal abstract class KernelShellStorage
         internal override IEventStartAdmissions BindEventStarts(BoundScope scope) => PostgresPreviewHosting.BindEventStarts(OpenDatabase, scope, Requests);
         public override bool TakesInlineStarts => PostgresPreviewHosting.TakesInlineStarts(OpenDatabase);
         public override IProtectedRootStarts BindPublishedStarts(BoundScope scope) => Requests.BindProtectedRootStarts(scope);
+        internal override string? AtomicAdmissionConnectionString => _connectionString;
+        internal override bool IsPostgres => true;
+
+        internal override Task InstallBeforeMigrationsAsync(CancellationToken token) => _profile == Profile.Shipped && !_upgradeActorStoreFormat
+            ? PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
+                sharedDatabase: true, token)
+            : Task.CompletedTask;
+
+        internal override bool BindRuntimeConnection(string connectionString)
+        {
+            if (_connectionString is not null) return false;
+            // The Runtime store's string already carries the shared defaults; it is used as it is.
+            _connectionString = connectionString;
+            _options = Options(connectionString);
+            return true;
+        }
+
+        // Before a shared connection is bound, contexts serve capability reads only and never connect.
+        private static DbContextOptions<KernelDb> Options(string? connectionString) => connectionString is null
+            ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql().Options
+            : new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
+        internal override TimeSpan PublishedStartDeduplicationWindow => Requests.DeduplicationWindow;
+        internal override IProtectedRootStarts BindAtomicPublishedStarts(BoundScope scope, KernelExecutableProtection protection) =>
+            Requests.BindAtomicPublishedStarts(scope, protection.ProtectAndCommitAsync);
         internal override IPreparedRootStartHandoff BindPreparedStartQualification(BoundScope scope) =>
             PostgresPreviewHosting.BindPreparedRootStartQualification(OpenDatabase, Requests, scope);
         private PostgresDirectRequests Requests => _requests ??
@@ -361,12 +491,19 @@ internal abstract class KernelShellStorage
                     await PostgresPreviewHosting.InstallManagedSchedulesQualificationAsync(_options, token);
                     break;
                 default:
-                    await PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope, token);
+                    if (_upgradeActorStoreFormat)
+                        await PostgresPreviewHosting.UpgradeShippedFormatAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope, token);
+                    else
+                        // A store that shares the Runtime database installs beside the tables other modules (or host-owned
+                        // migrations such as OpenIddict's) created before the shell started (#6350).
+                        await PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
+                            sharedDatabase: SharesRuntimeConnection, token);
                     break;
             }
             if (TakesPreparedStarts)
             {
                 ArgumentNullException.ThrowIfNull(protectRootStart);
+                _protectRootStart = protectRootStart;
                 _requests ??= PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenDatabase, _node,
                     WorkflowActor.ActorType, protectRootStart);
             }
@@ -407,9 +544,23 @@ internal abstract class KernelShellStorage
             var logger = logs.CreateLogger<PostgresPreviewHostedService>();
             if (inlineStarts is not null)
             {
-                var inlineOwner = PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, _node, actor, schedule,
-                    Requests, protectChildBirths!, inlineStarts, Environment.FailFast, retentionWindow, logger);
-                return (inlineOwner, inlineOwner);
+                var first = CreateInline(_node, Requests);
+                if (AtomicPostgresFirstTurnOwners == 1) return (first, first);
+                // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
+                var owners = new List<PostgresPreviewHostedService> { first };
+                for (var index = 1; index < AtomicPostgresFirstTurnOwners; index++)
+                {
+                    var node = $"{_node}-local-{index}";
+                    var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenDatabase, node,
+                        WorkflowActor.ActorType, _protectRootStart!);
+                    owners.Add(CreateInline(node, requests));
+                }
+                var group = new ParallelLocalOwners(owners);
+                return (group, group);
+
+                PostgresPreviewHostedService CreateInline(string node, PostgresDirectRequests requests) =>
+                    PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, node, actor, schedule,
+                        requests, protectChildBirths!, inlineStarts, Environment.FailFast, retentionWindow, logger);
             }
             if (protectChildBirths is not null)
             {
@@ -423,6 +574,42 @@ internal abstract class KernelShellStorage
                 : PostgresPreviewHostedService.CreateWithAuxiliaryActorAndRetention(OpenDatabase, _node, actor, schedule,
                     Environment.FailFast, retentionWindow, logger: logger, requests: Requests);
             return (owner, owner);
+        }
+
+        private sealed class ParallelLocalOwners(IReadOnlyList<PostgresPreviewHostedService> owners) : IHostedService, IAsyncDisposable
+        {
+            public async Task StartAsync(CancellationToken token)
+            {
+                var started = new List<PostgresPreviewHostedService>();
+                try
+                {
+                    foreach (var owner in owners)
+                    {
+                        await owner.StartAsync(token);
+                        started.Add(owner);
+                    }
+                }
+                catch
+                {
+                    // Do not leave a part of the group owning partitions for a host that failed to start. The owner
+                    // that failed may have started in part, so it is stopped too. A failing stop must not hide the
+                    // start failure, and each stop is bounded.
+                    foreach (var owner in owners.Take(started.Count + 1))
+                    {
+                        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                        try { await owner.StopAsync(limit.Token); }
+                        catch (Exception) { }
+                    }
+                    throw;
+                }
+            }
+
+            public Task StopAsync(CancellationToken token) => Task.WhenAll(owners.Select(owner => owner.StopAsync(token)));
+
+            public async ValueTask DisposeAsync()
+            {
+                foreach (var owner in owners.Reverse()) await owner.DisposeAsync();
+            }
         }
 
         private KernelDb OpenDatabase() => _profile switch

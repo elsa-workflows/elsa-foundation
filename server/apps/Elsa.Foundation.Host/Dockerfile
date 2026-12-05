@@ -51,7 +51,6 @@ COPY *.props *.targets .editorconfig NuGet.config ./
 COPY server/apps/ComputedProductionSettings.targets server/apps/
 COPY server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj server/apps/Elsa.Foundation.Host/packages.lock.json server/apps/Elsa.Foundation.Host/
 COPY essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj essentials/src/Api/AspNetCore/packages.lock.json essentials/src/Api/AspNetCore/
-COPY essentials/src/Attention/Core/Elsa.Attention.Core.csproj essentials/src/Attention/Core/packages.lock.json essentials/src/Attention/Core/
 COPY essentials/src/Caching/Core/Elsa.Caching.Core.csproj essentials/src/Caching/Core/packages.lock.json essentials/src/Caching/Core/
 COPY essentials/src/Cluster/Core/Elsa.Cluster.Core.csproj essentials/src/Cluster/Core/packages.lock.json essentials/src/Cluster/Core/
 COPY essentials/src/Cluster/EntityFrameworkCore/Elsa.Cluster.EntityFrameworkCore.csproj essentials/src/Cluster/EntityFrameworkCore/packages.lock.json essentials/src/Cluster/EntityFrameworkCore/
@@ -89,7 +88,6 @@ RUN dotnet restore server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj 
 # Now the host and shared infrastructure sources.
 COPY server/apps/Elsa.Foundation.Host/ server/apps/Elsa.Foundation.Host/
 COPY essentials/src/Api/AspNetCore/ essentials/src/Api/AspNetCore/
-COPY essentials/src/Attention/Core/ essentials/src/Attention/Core/
 COPY essentials/src/Caching/Core/ essentials/src/Caching/Core/
 COPY essentials/src/Cluster/Core/ essentials/src/Cluster/Core/
 COPY essentials/src/Cluster/EntityFrameworkCore/ essentials/src/Cluster/EntityFrameworkCore/
@@ -159,10 +157,13 @@ RUN set -- \
 # ---- Runtime stage ----------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
+LABEL io.valenceworks.image-profile.contract="1" \
+      io.valenceworks.image-profile.deps="/app/Elsa.Foundation.Host.deps.json" \
+      io.valenceworks.image-profile.tfm="net10.0"
 
 # curl gives the container a self-contained HTTP healthcheck (aspnet base ships none).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl tini \
     && rm -rf /var/lib/apt/lists/*
 
 # Kestrel listens on 8080 (aspnet base default).
@@ -178,7 +179,7 @@ COPY --from=build /app/publish ./
 # Elsa:DataProtection:EntityFrameworkCore:Enabled keeps it in the platform database, ASP.NET Core keeps it in the
 # runtime user's home directory, which no volume covers, so a recreated container signs everyone out
 # (docs/docker.md, "Data Protection keys").
-RUN mkdir -p /app/packages /app/.nuplane && chown -R $APP_UID:$APP_UID /app
+RUN mkdir -p /app/packages /app/.nuplane /app/data /app/profile-activities && chown -R $APP_UID:$APP_UID /app
 
 # Liveness probe (process up + Kestrel serving). Deliberately /health/live, NOT
 # /health/ready: readiness reports 503 while a shell is (re)activating, which is a
@@ -189,4 +190,7 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=10 \
 
 USER $APP_UID
 
-ENTRYPOINT ["dotnet", "Elsa.Foundation.Host.dll"]
+# tini is PID 1 so a fatal startup error exits the container instead of hanging it (#2128). #2084 measured it:
+# with `dotnet` as PID 1, the container did not exit for over 10 minutes after a fatal startup exception; under an
+# init it exited 134 in about 2 seconds. tini also forwards SIGTERM to dotnet and reaps child processes.
+ENTRYPOINT ["tini", "--", "dotnet", "Elsa.Foundation.Host.dll"]

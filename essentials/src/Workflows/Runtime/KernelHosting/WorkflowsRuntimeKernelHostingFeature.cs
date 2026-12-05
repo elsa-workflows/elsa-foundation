@@ -1,8 +1,11 @@
+using System.ComponentModel;
 using System.Data.Common;
 using CShells;
 using CShells.AspNetCore.Features;
 using CShells.Features;
 using CShells.Lifecycle;
+using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
@@ -17,6 +20,7 @@ using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
+using Elsa.Workflows.Runtime.Core.UserTasks;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.KernelApi;
 using Elsa.Workflows.Runtime.KernelHost;
@@ -49,14 +53,51 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
     internal virtual bool RequiresHttp => true;
     internal virtual bool RequiresScheduleActivities => false;
 
-    [ManifestSetting(DisplayName = "Provider", Description = "Use SQLite or PostgreSQL.", Category = "Persistence", DefaultValue = "SQLite")]
+    [ManifestSetting(DisplayName = "Actor Foundation", Description = "Select the Actor Foundation implementation. This host provides BuiltIn.",
+        Category = "Runtime", DefaultValue = "BuiltIn")]
+    public string Foundation { get; set; } = "BuiltIn";
+
+    [ManifestSetting(DisplayName = "Provider", Description = "Use SQLite or PostgreSQL for the built-in Actor Foundation.", Category = "Persistence", DefaultValue = "SQLite")]
     public string Provider { get; set; } = "SQLite";
 
     [ManifestSetting(DisplayName = "SQLite file", Description = "Path to a dedicated local SQLite kernel database. Relative paths are resolved against the process working directory, and the parent directory must already exist.", Category = "Persistence")]
     public string? SqlitePath { get; set; }
 
-    [ManifestSetting(DisplayName = "PostgreSQL connection string", Description = "Connection string to a dedicated PostgreSQL kernel database.", Category = "Persistence", Secret = true)]
+    [ManifestSetting(DisplayName = "PostgreSQL connection string",
+        Description = "Connection string to the PostgreSQL kernel database. Leave empty to share the Runtime store's PostgreSQL connection, which lets published starts commit atomically.",
+        Category = "Persistence", Secret = true)]
     public string? PostgresConnectionString { get; set; }
+
+    /// <summary>Unset: on when Runtime and the kernel share one PostgreSQL connection string. True refuses startup otherwise.</summary>
+    [ManifestSetting(DisplayName = "Atomic PostgreSQL admission",
+        Description = "Commit executable protection and a published start together. Unset turns it on when Runtime and the kernel share one PostgreSQL connection string; false turns it off.",
+        Category = "Persistence")]
+    public bool? AtomicPostgresAdmission { get; set; }
+
+    /// <summary>Unset: follows <see cref="AtomicPostgresAdmission"/>. True requires it.</summary>
+    [ManifestSetting(DisplayName = "Atomic PostgreSQL first turn",
+        Description = "Run the first turn of an eligible published Balanced workflow on a local owner and commit it together with executable protection. Unset follows atomic admission.",
+        Category = "Persistence")]
+    public bool? AtomicPostgresFirstTurn { get; set; }
+
+    /// <summary>One to four. Unset: four with the atomic first turn, else one. More than one requires the atomic first turn.</summary>
+    [ManifestSetting(DisplayName = "Atomic first-turn local owners",
+        Description = "Run several independent PostgreSQL owners in this host for the atomic first turn. Unset runs four with the atomic first turn, one without it.",
+        Category = "Performance")]
+    public int? AtomicPostgresFirstTurnOwners { get; set; }
+
+    /// <summary>
+    /// Unset or true: under load, the first turns that the local owners commit at the same time go in one transaction (group
+    /// commit). A first turn that finds no commit in flight still commits at once. False commits each owner's first turns
+    /// on their own. Applies with more than one local owner.
+    /// </summary>
+    [ManifestSetting(DisplayName = "Atomic first-turn group commit",
+        Description = "Commit the first turns of the local owners together under load. Unset turns it on; false commits each owner's first turns on their own.",
+        Category = "Performance")]
+    public bool? AtomicPostgresGroupCommit { get; set; }
+
+    // How many group commits may be in flight; for measurements only, so not a manifest setting.
+    internal int? AtomicPostgresGroupCommitInFlight { get; set; }
 
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's kernel ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
@@ -65,6 +106,14 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         Description = "Bind standalone Event, HTTP, Timer and Cron sources to this shell with prepared Runtime persistence.",
         Category = "Runtime")]
     public bool PreparedStandaloneStarts { get; set; }
+
+    /// <summary>Enables ordinary Actor user tasks for a shell with the durable task journal and authorized inbox.</summary>
+    [ManifestSetting(DisplayName = "Actor user tasks", Description = "Enable Actor user tasks with a durable task journal.", Category = "Runtime")]
+    public bool ActorUserTaskWaits { get; set; }
+
+    /// <summary>Explicitly advances an existing, stopped Actor store to the current shipped format.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool UpgradeActorStoreFormat { get; set; }
 
     /// <summary>Private opt-in for qualifying standalone asynchronous HTTP fan-out.</summary>
     internal bool PreparedStandaloneHttpFanOut { get; set; }
@@ -86,8 +135,26 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
 
     public void ConfigureServices(IServiceCollection services)
     {
+        if (!string.Equals(Foundation?.Trim(), "BuiltIn", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("This workflow host provides the BuiltIn Actor Foundation. Set Foundation to BuiltIn.");
+
         var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
-        var storage = KernelShellStorage.Create(Provider, SqlitePath, PostgresConnectionString, publisherScope);
+        var storage = KernelShellStorage.CreateBuiltIn(Provider, SqlitePath, PostgresConnectionString, publisherScope,
+            ActorUserTaskWaits, UpgradeActorStoreFormat);
+        // The settings that contradict each other or the store are refused here; the rest is decided at start, once the kernel
+        // knows whether it shares the Runtime store's connection (KernelShellStorage.ResolveAtomicModeAsync).
+        if (AtomicPostgresAdmission == true && (!storage.IsPostgres || !storage.TakesPreparedStarts))
+            throw new InvalidOperationException("Atomic PostgreSQL admission requires the PostgreSQL kernel with protected published starts.");
+        if (AtomicPostgresFirstTurn == true && (AtomicPostgresAdmission == false || !storage.IsPostgres))
+            throw new InvalidOperationException("The atomic PostgreSQL first turn requires atomic PostgreSQL admission.");
+        if (AtomicPostgresFirstTurnOwners is < 1 or > 4 ||
+            AtomicPostgresFirstTurnOwners > 1 && (AtomicPostgresFirstTurn == false || AtomicPostgresAdmission == false || !storage.IsPostgres))
+            throw new InvalidOperationException("One to four local owners can be selected, and more than one only with the atomic PostgreSQL first turn.");
+        storage.AtomicPostgresAdmissionSetting = AtomicPostgresAdmission;
+        storage.AtomicPostgresFirstTurnSetting = AtomicPostgresFirstTurn;
+        storage.AtomicPostgresFirstTurnOwnersSetting = AtomicPostgresFirstTurnOwners;
+        storage.AtomicPostgresGroupCommit = AtomicPostgresGroupCommit ?? true;
+        storage.AtomicPostgresGroupCommitInFlight = AtomicPostgresGroupCommitInFlight ?? Kernel.Foundation.Hosting.InlineRootRequests.DefaultGroupCommitInFlight;
         PreparedStandaloneHttpFanOut = storage.TakesRetainedHttpResponse;
         PreparedStandaloneHttpResponses = storage.TakesRetainedHttpResponse;
         ConfigureServices(services, storage, protectChildExecutables: storage.TakesPreparedStarts);
@@ -119,7 +186,18 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
             RetentionWindow(FaultedRetentionSeconds, nameof(FaultedRetentionSeconds)));
         var retention = new KernelRetentionActivation(tenant, proposedRetention, RetentionConfirmation);
         services.AddSingleton(storage);
+        if (storage.TakesUserTaskWaits)
+        {
+            services.AddSingleton(sp => new KernelUserTaskRuntime(storage, sp.GetRequiredService<IServiceScopeFactory>(),
+                persistenceScope, tenant, sp.GetService<TimeProvider>() ?? TimeProvider.System,
+                sp.GetRequiredService<ILogger<KernelUserTaskRuntime>>()));
+            services.AddSingleton<IActorUserTaskRuntime>(sp => sp.GetRequiredService<KernelUserTaskRuntime>());
+        }
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, ActivityOutputIntrinsicCapability>());
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync));
+        // A singleton, as the shell's KernelServing that holds it in its capabilities is: it keeps no state of a run, and each
+        // run takes its services from a scope of its own (KernelShellRuntime.ScopedInstalledActivities).
+        services.AddSingleton(sp => new InstalledActivities(sp.GetService<Elsa.Serialization.Core.IWellKnownTypeRegistry>()));
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
         var httpSelection = new KernelHttpEndpointSelection(RequiresHttp);
@@ -133,7 +211,10 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
                 capabilities: new KernelHostCapabilities(Schedules: servesSchedules, Timers: storage.TakesTimers,
                     Children: storage.TakesChildren, SelfSends: storage.TakesSelfSends, HttpWaits: storage.TakesHttpWaits)
                 {
-                    HttpEndpoints = httpSelection.IsSelected(sp)
+                    HttpEndpoints = httpSelection.IsSelected(sp),
+                    UserTaskWaits = storage.TakesUserTaskWaits,
+                    Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions)),
+                    HostedActivities = sp.GetRequiredService<InstalledActivities>()
                 },
                 publicationScope: persistenceScope)
             {
@@ -143,6 +224,8 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         services.AddSingleton<IScheduleActors>(sp => sp.GetRequiredService<KernelServing>().Capabilities.Schedules
             ? new RuntimeManagedScheduleActors()
             : new UnavailableScheduleActors(KernelHostCapabilities.SchedulesUnavailable));
+        if (storage.CanSharePublicationState)
+            services.AddScoped<IWorkflowActivationRouteGuard, KernelPeerRouteGuard>();
         if (storage.TakesEventStarts)
         {
             services.AddSingleton(sp => new KernelEventPublicationRelay(sp.GetRequiredService<IServiceScopeFactory>(),
@@ -155,7 +238,7 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         services.AddSingleton(sp => new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, protectChildExecutables, testTenant,
-            sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts));
+            sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, sp.GetService<KernelUserTaskRuntime>()));
         if (storage.TakesAuthoredStandaloneEvents)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, KernelStandaloneEventAvailability>();
         if (PreparedStandaloneStarts)
@@ -174,12 +257,16 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
                     sp.GetRequiredService<KernelShellRuntime>().StandaloneStarts));
         }
         if (storage.TakesPreparedStarts)
+            services.TryAddSingleton<KernelPublishedSourceCache>();
+        if (storage.TakesPreparedStarts)
             services.Replace(ServiceDescriptor.Scoped<IWorkflowExecutionStartService>(sp =>
             {
                 var runtime = sp.GetRequiredService<KernelShellRuntime>();
                 var dispatcher = new KernelPublishedRunDispatcher(sp.GetRequiredService<IServiceScopeFactory>(),
                     sp.GetRequiredService<KernelServing>(), persistenceScope, runtime.StartPublishedAsync,
-                    storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null);
+                    storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null, storage.AtomicPostgresAdmission,
+                    storage.AtomicPostgresFirstTurn ? runtime.StartDurableInlinePublishedAsync : null,
+                    sourceCache: sp.GetRequiredService<KernelPublishedSourceCache>());
                 return new WorkflowExecutionStartService(dispatcher, tenant.Tenant, sp.GetService<IHttpContextAccessor>(),
                     sp.GetService<NormalizedPrincipalValidator>());
             }));
@@ -211,11 +298,21 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         KernelToolbox.Register(services);
 
         services.AddShellInitializer<PrepareKernelShell>(LifecyclePhase.Prepare, order: -100);
+        // Before the EF modules migrate (order 0) and after the composition validators (-100 to -49): a kernel sharing the
+        // Runtime store's database installs its store first.
+        services.AddShellInitializer<InstallSharedKernelStore>(LifecyclePhase.Prepare, order: InstallSharedKernelStore.PrepareOrder);
         // Prepare-phase migrations make committed slots readable before the startup tasks reconcile new publications.
         services.AddShellInitializer<PrepareKernelPublications>(LifecyclePhase.Start, order: -1);
         // Start the owner after the task initializer has completed.
         services.AddShellInitializer<StartKernelShell>(LifecyclePhase.Start, order: 100);
         services.AddShellTerminator<StopKernelShell>(LifecyclePhase.Start, order: 100);
+    }
+
+    private sealed class ActivityOutputIntrinsicCapability : IRuntimeActivityConsumerCapability
+    {
+        public string ConsumerKey => WellKnownRuntimeActivityConsumers.Intrinsic;
+
+        public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [WorkflowIntrinsicDescriptorSchemas.ActivityOutput];
     }
 
     private static TimeSpan? RetentionWindow(int? seconds, string setting) => seconds switch

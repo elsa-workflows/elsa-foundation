@@ -42,6 +42,28 @@ Elsa 4 is an unreleased preview. The review measured where its complexity budget
 
 ### D0 — Focus
 
+**Owner amendment, 4 December 2026:** [multi-tenancy #4131](../program-goals/multi-tenancy.md) and
+[fixed-tenant embedding #4132](../program-goals/embedding.md) are active programs, authorized on 11 November
+2026 and confirmed as GA requirements in the owner's December 3 decisions for
+[multi-tenancy](https://github.com/elsa-workflows/elsa-foundation/issues/4131#issuecomment-7362914883) and
+[embedding](https://github.com/elsa-workflows/elsa-foundation/issues/4132#issuecomment-7379245975).
+The [four design answers](https://github.com/elsa-workflows/elsa-foundation/issues/4131#issuecomment-7423741697)
+and [integrated handoff](https://github.com/elsa-workflows/elsa-foundation/issues/4131#issuecomment-7424819207)
+record their agreed direction and dependencies. Sipke is the architectural decision owner for this track;
+the usual design, review, CI and branch protection requirements remain.
+
+Sequencing: run beside the active programs, preserve consolidation's priority one and coordinate shared
+implementation with existing owners. Bring tenant-aware identity, request resolution and store isolation
+forward alongside parity #2771; qualify the default kernel #4229 on SQLite, PostgreSQL, SQL Server and MySQL,
+using #6252 for SQLite/PostgreSQL receipt mapping and #6253 for SQL Server/MySQL qualification. Embedding
+consumes the same fixed-tenant scope and authorization contracts and simplification program #2559's single
+`AddElsa` entry point #2570. The two programs
+reuse the existing draft ADR #4156 and embedding design #4157, and coordinate package composition through
+the existing GA composition work #5800. The earlier #2892 execution program was superseded by #4229.
+This amendment authorizes only the recorded GA scope; detailed design and implementation remain subject to
+their respective owning records and acceptance gates. No other program changes status, and no releases,
+deployments or production credentials are authorized here.
+
 **Owner amendment, 17 November 2026:** the [clean-slate execution kernel #4229](../program-goals/clean-slate-kernel.md)
 is an active program, under the owner's goal of 12 November 2026 and his instruction of 17 November to record it now,
 with the proposal. Its scope is the goal's: build the kernel, prove it in the prototype, get the design approved

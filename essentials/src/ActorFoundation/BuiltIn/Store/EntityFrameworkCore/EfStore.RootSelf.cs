@@ -37,21 +37,7 @@ public sealed partial class EfStore
         await using (var pinned = await BeginPinnedRootOperationAsync(db, token))
         {
             if (pinned is null) await RequireStoreVersionsAsync(db, token);
-            install = await db.Database.SqlQueryRaw<SelfInstallation>("""
-                SELECT "Key", EXISTS (
-                    SELECT 1 FROM pg_catalog.pg_trigger hook
-                    JOIN pg_catalog.pg_class messages ON messages.oid = hook.tgrelid
-                    JOIN pg_catalog.pg_proc writer ON writer.oid = hook.tgfoid
-                    JOIN pg_catalog.pg_class inbox ON inbox.oid = pg_catalog.to_regclass('"FoundationRootMessages"')
-                    WHERE messages.oid = pg_catalog.to_regclass('"Messages"')
-                        AND messages.relnamespace = issuer.relnamespace AND messages.relkind = 'r'
-                        AND inbox.relnamespace = issuer.relnamespace AND inbox.relkind = 'v'
-                        AND hook.tgname = 'kernel_root_self_insert' AND hook.tgenabled IN ('O', 'A')
-                        AND writer.pronamespace = issuer.relnamespace AND writer.proname = 'kernel_root_self_insert_v3'
-                        AND writer.pronargs = 0) AS "Installed"
-                FROM "FoundationRootIssuer" root_key
-                JOIN pg_catalog.pg_class issuer ON issuer.oid = root_key.tableoid
-                """).SingleAsync(token);
+            install = await ReadPostgresRootSelfInstallationAsync(db, token);
         }
         if (!install.Installed)
         {
@@ -70,11 +56,7 @@ public sealed partial class EfStore
         await db.Database.ExecuteSqlRawAsync("""
             ALTER TABLE "Messages" ADD COLUMN IF NOT EXISTS "FoundationSelfContent" bytea
             """, token);
-        if (await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "InboxScope" = {RootSelfScope}
-                AND "EventMatch" IS NOT NULL AND "FoundationSelfContent" IS NOT NULL) AS "Value"
-            """).SingleAsync(token))
-            throw SplitEventPayload();
+        await RequireUnsplitRootEventPayloadsAsync(db, token);
 
         var parkColumns = db.UsesRootPrivateParkInputs ? """, "FoundationKeptBy", "FoundationReleasedBy" """ : "";
         await db.Database.ExecuteSqlRawAsync($"""
@@ -101,6 +83,39 @@ public sealed partial class EfStore
                 CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_ParkTimers" ON "Messages" {ParkTimerIndex};
                 CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_TerminalSelf" ON "Messages" {TerminalRootSelfIndex(db)};
                 """, token);
+    }
+
+    internal static async Task VerifyInstalledRootSelfAsync(KernelDb db, CancellationToken token)
+    {
+        if (!(await ReadPostgresRootSelfInstallationAsync(db, token)).Installed)
+            throw new StoreFormatException("The shipped store requires its installed private inbox view and insert trigger.");
+        await RequireUnsplitRootEventPayloadsAsync(db, token);
+    }
+
+    private static Task<SelfInstallation> ReadPostgresRootSelfInstallationAsync(KernelDb db, CancellationToken token) =>
+        db.Database.SqlQueryRaw<SelfInstallation>("""
+        SELECT "Key", EXISTS (
+            SELECT 1 FROM pg_catalog.pg_trigger hook
+            JOIN pg_catalog.pg_class messages ON messages.oid = hook.tgrelid
+            JOIN pg_catalog.pg_proc writer ON writer.oid = hook.tgfoid
+            JOIN pg_catalog.pg_class inbox ON inbox.oid = pg_catalog.to_regclass('"FoundationRootMessages"')
+            WHERE messages.oid = pg_catalog.to_regclass('"Messages"')
+                AND messages.relnamespace = issuer.relnamespace AND messages.relkind = 'r'
+                AND inbox.relnamespace = issuer.relnamespace AND inbox.relkind = 'v'
+                AND hook.tgname = 'kernel_root_self_insert' AND hook.tgenabled IN ('O', 'A')
+                AND writer.pronamespace = issuer.relnamespace AND writer.proname = 'kernel_root_self_insert_v3'
+                AND writer.pronargs = 0) AS "Installed"
+        FROM "FoundationRootIssuer" root_key
+        JOIN pg_catalog.pg_class issuer ON issuer.oid = root_key.tableoid
+        """).SingleAsync(token);
+
+    private static async Task RequireUnsplitRootEventPayloadsAsync(KernelDb db, CancellationToken token)
+    {
+        if (await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "InboxScope" = {RootSelfScope}
+                AND "EventMatch" IS NOT NULL AND "FoundationSelfContent" IS NOT NULL) AS "Value"
+            """).SingleAsync(token))
+            throw SplitEventPayload();
     }
 
     private static StoreFormatException SplitEventPayload() => new(

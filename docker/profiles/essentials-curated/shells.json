@@ -84,6 +84,7 @@
           },
           "JavaScriptJintEngine": {},
           "JavaScriptActivities": {},
+          "ActivitiesScripting": {},
           "JavaScriptWorkflowsDesign": {},
           "JavaScriptEndpoints": {},
           "HttpJavaScript": {},
@@ -111,11 +112,14 @@
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
           "WorkflowsRuntimeKernelHosting": {
+            "Foundation": "BuiltIn",
             "Provider": "SQLite",
             "SqlitePath": "/app/data/elsa-kernel.db",
             "Tenant": "default",
-            "PreparedStandaloneStarts": true
+            "PreparedStandaloneStarts": true,
+            "ActorUserTaskWaits": true
           },
+          "WorkflowsRuntimeKernelUserTasksApi": {},
           "StandaloneTriggersApi": {},
           "StandaloneHttpTriggerAuthoring": {},
           "StandaloneEventTriggerAuthoring": {},

@@ -65,6 +65,11 @@ public sealed class KernelServing
 
     public KernelServedSlot? Find(string slotId) => _state.Slots.GetValueOrDefault(slotId);
 
+    private long _generation;
+
+    /// <summary>The served snapshot's generation: it moves whenever the served slots are replaced.</summary>
+    internal long Generation => Interlocked.Read(ref _generation);
+
     internal (NativeHttpRouteMatch Route, KernelServedSlot? Slot)? MatchHttp(string method, string path)
     {
         var snapshot = _state;
@@ -164,6 +169,27 @@ public sealed class KernelServing
         {
             if (plan.Served is { } served) Registry.Add(served.Workflow);
             _state = plan.State;
+            Interlocked.Increment(ref _generation);
+        }
+    }
+
+    internal ServingState PlanPeerPublications(IEnumerable<KernelServedSlot> publications)
+    {
+        // Host-owned workflows have no publication revision and remain installed on this node.
+        var slots = _state.Slots.Values.Where(slot => slot.Revision == 0).Concat(publications);
+        return Build(slots.ToDictionary(slot => slot.SlotId, StringComparer.Ordinal));
+    }
+
+    internal void ApplyPeerPublications(ServingState state)
+    {
+        lock (_lock)
+        {
+            foreach (var slot in state.Slots.Values)
+                if (!_state.Slots.TryGetValue(slot.SlotId, out var previous) || previous.Workflow != slot.Workflow)
+                    Registry.Add(slot.Workflow);
+            // Keep prior artifacts in the registry for actors that have already admitted them.
+            _state = state;
+            Interlocked.Increment(ref _generation);
         }
     }
 

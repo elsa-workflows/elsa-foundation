@@ -16,12 +16,8 @@ namespace Elsa.Persistence.EntityFrameworkCore.CliAcceptance.ProviderTests;
 public sealed class CliAcceptanceLegTests
 {
     /// <summary>
-    /// Every EF module Workbench's own committed <c>shells.json</c> enables by default -- the 13-name
-    /// vocabulary minus <c>Elsa3.Activities.Design.Import</c>, which that composition does not turn on, plus the
-    /// <c>Agent</c> turn journal, <c>Decisions</c> extension and <c>Studio.Dashboard</c> resources it does. This
-    /// is what lets the last step's host-wide <c>Migrate:Policy=Validate</c> mean something: every module the
-    /// running host actually activates has to already be migrated, not just the modules this test happened
-    /// to pick.
+    /// Every EF migration module that Workbench's committed <c>shells.json</c> enables by default.
+    /// The host-wide <c>Migrate:Policy=Validate</c> check requires all of these modules to be migrated.
     /// </summary>
     private static readonly string[] Modules =
     [
@@ -29,6 +25,7 @@ public sealed class CliAcceptanceLegTests
         "Decisions",
         "Diagnostics.OpenTelemetry",
         "Diagnostics.StructuredLogs",
+        "Elsa3.Activities.Design.Import",
         "Identity.Iam",
         "Identity.ProviderConfiguration",
         "Secrets",
@@ -43,7 +40,7 @@ public sealed class CliAcceptanceLegTests
     /// <summary>
     /// The Workbench shell feature keys that back <see cref="Modules"/> above, read from
     /// <c>server/apps/Elsa.Workbench.Host/shells.json</c>: every enabled feature there whose name contains
-    /// <c>EntityFrameworkCore</c> except <c>WorkflowsDashboardEntityFrameworkCore</c>, which declares no
+    /// <c>EntityFrameworkCore</c> except <c>WorkflowsDashboardPortfolioEntityFrameworkCore</c>, which declares no
     /// <c>Provider</c> setting of its own and is skipped by the provider-agreement comparison the same way.
     /// Two keys -- <c>FoundationIdentityAspNetCoreIdentityEntityFrameworkCore</c>
     /// and <c>IdentityIamEntityFrameworkCore</c> -- back the same <c>Identity.Iam</c> module and context, so
@@ -56,6 +53,7 @@ public sealed class CliAcceptanceLegTests
         "DecisionsEntityFrameworkCore",
         "DiagnosticsOpenTelemetryEntityFrameworkCore",
         "DiagnosticsStructuredLogsEntityFrameworkCore",
+        "Elsa3ImportActivitiesEntityFrameworkCore",
         "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore",
         "IdentityIamEntityFrameworkCore",
         "IdentityProviderConfigurationEntityFrameworkCore",

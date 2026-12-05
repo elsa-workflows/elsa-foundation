@@ -29,10 +29,15 @@ internal static class ShippedDelayRecoveryChecks
     private const int NativeDelay = 10_000;
     private const int FlowDelay = 4_000;
     private const int FarFutureDelay = 120_000;
+    private const string RaceDefinition = "authored-delay-race";
+    private const string AfterEndDefinition = "authored-delay-after-end";
+    private const int RaceWin = 1_000;
+    private const int RaceLose = 2_500;
+    private const int AfterEndDelay = 1_000;
 
     internal static async Task<int> RunAsync(bool postgres, bool inBatch, bool sequencedJournal = false)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
         var directory = postgres ? null : Directory.CreateTempSubdirectory("shipped-delay");
         try
@@ -59,7 +64,8 @@ internal static class ShippedDelayRecoveryChecks
                 await cold.CreateAsync(1);
                 await cold.InstallPreviewRootSchemaAsync(token);
             }
-            else await SqliteEmbeddedHosting.InstallShippedFileAsync(path, token, qualification);
+            else await SqliteEmbeddedHosting.InstallShippedFileAsync(path, token, qualification,
+                publicEventHost: new(PublicActor.ActorType, ProtectsStarts: false));
 
             var scope = EmbeddedTenant.Bind("shipped-delay");
             bool Authorize(Contract.BoundScope caller, Contract.ActorRef _, string kind) =>
@@ -102,6 +108,11 @@ internal static class ShippedDelayRecoveryChecks
             await serving.ServeHostWorkflowAsync(flowchart, token);
             await serving.ServeHostWorkflowAsync(Wf.Workflow(TerminalDefinition, Wf.Sequence("root",
                 Wf.Delay("wait", FarFutureDelay), Wf.Set("never-reached", "finished", true))), token);
+            await serving.ServeHostWorkflowAsync(Wf.Workflow(RaceDefinition, Wf.Sequence("root",
+                Wf.Parallel("race", 1, Wf.Delay("quick", RaceWin), Wf.Delay("slow", RaceLose)),
+                Wf.Set("after-race", "finished", true))), token);
+            await serving.ServeHostWorkflowAsync(Wf.Workflow(AfterEndDefinition, Wf.Sequence("root",
+                Wf.Delay("wait", AfterEndDelay), Wf.Set("after-delay", "finished", true))), token);
             Check(capabilities is { Timers: true, SelfSends: true, Schedules: false, Children: false, HttpWaits: false },
                 "the shipped capabilities serve Native and mapped Flowchart Delay with no schedule-actor dependency");
 
@@ -216,6 +227,8 @@ internal static class ShippedDelayRecoveryChecks
                         "an earlier upper bound catches up with dense run-local sequences after ownership replacement");
                 }
             }
+            // PostgreSQL runs this on its own owner below, where whole-set polls can be counted.
+            if (!postgres) await CheckFinishedEndAsync(null, null);
             await CheckTerminationAsync();
             Contract.ActorRef? oversizedActor = null;
             if (sequencedJournal)
@@ -258,21 +271,33 @@ internal static class ShippedDelayRecoveryChecks
                 if (postgres)
                 {
                     await CheckSourceNamespaceAsync(retaining);
-                    await CheckProjectorRefusalAsync(oversizedActor!.Value);
+                    await CheckSequencedRangesAsync(oversizedActor!.Value);
                 }
+            }
+            if (postgres && !sequencedJournal)
+            {
+                // A poll interval longer than the check: every whole-set poll in it comes from a wake or a forced re-read.
+                var polls = new WholeSetPolls();
+                var counted = new DbContextOptionsBuilder<KernelDb>(options.Options).AddInterceptors(polls).Options;
+                await using var quiet = await StartOwnerAsync("delay-quiet-poll", () => OpenWith(counted),
+                    loop with { PollInterval = TimeSpan.FromMinutes(5) });
+                await CheckFinishedEndAsync(polls, quiet);
+                await quiet.StopAsync(token);
             }
             Check(failures.IsEmpty, "the retained provider owners stop cleanly");
             return 0;
 
-            async Task<RuntimeNode> StartOwnerAsync(string node)
+            async Task<RuntimeNode> StartOwnerAsync(string node, Func<KernelDb>? open = null, LoopOptions? with = null)
             {
+                open ??= Open;
+                with ??= loop;
                 var model = new NativeExecutionModel(serving.Registry, new() { SelfSends = serving.Capabilities.SelfSends });
                 var actor = new ParkProbe(new PublicActor([model]), timers);
                 void Faulted(Exception error) => failures.Enqueue(error.Message);
                 return postgres
-                    ? await PostgresPreviewHosting.StartAsync(Open, node, actor, failures.Enqueue, loop, token, Faulted,
-                        (IReplyTransport)PostgresPreviewHosting.CreateRequests(Open, node, PublicActor.ActorType), fenceInBatch: inBatch)
-                    : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, failures.Enqueue, loop, inBatch,
+                    ? await PostgresPreviewHosting.StartAsync(open, node, actor, failures.Enqueue, with, token, Faulted,
+                        (IReplyTransport)PostgresPreviewHosting.CreateRequests(open, node, PublicActor.ActorType), fenceInBatch: inBatch)
+                    : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, failures.Enqueue, with, inBatch,
                         token, Faulted, SqliteEmbeddedHosting.CreateRequests(path, node, PublicActor.ActorType,
                             qualificationFormat: qualification));
             }
@@ -354,91 +379,15 @@ internal static class ShippedDelayRecoveryChecks
                 }
             }
 
-            async Task CheckProjectorRefusalAsync(Contract.ActorRef actor)
+            async Task CheckSequencedRangesAsync(Contract.ActorRef actor)
             {
-                var prior = await reads.TailAsync(scope, actor, cancellationToken: token);
-                var root = (await cold.ReadFirstRootAsync(scope.Tenant, actor.Id, token))!;
-                var writer = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-                await writer.EnableRootSelfSendsAsync(token);
-                await writer.EnableRootJobsAsync(token);
-                await writer.EnableRootChildrenAsync(token);
-                var model = new ParkProbe(new PublicActor([new NativeExecutionModel(serving.Registry)]), timers);
-                var roots = writer.BindWorkerNode(model.Withholds);
-                var adapter = new ActorAdapter(writer.WorkerHeaders(roots), model, writer.RootSelfIssuer,
-                    rootJobHandle: writer.RootJobHandle, rootTimedJobClock: writer.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
-                var observed = System.Reflection.DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-                var proxy = (PostgresRootParkOpeningChecks.ObservedCommit)observed;
-                proxy.Store = writer;
-                var refusedUnsequencedWrite = false;
-                proxy.Write = async (batch, writeToken) =>
-                {
-                    try { return await writer.CommitAsync(batch, writeToken); }
-                    catch (StoreFormatException error) when (error.Message == "The installed sequenced journal projection is incomplete." &&
-                        batch.Turns.Any(turn => turn.Instance == root.Actor.Id && turn.Journal is not null))
-                    {
-                        refusedUnsequencedWrite = true;
-                        return new Committed(false, 0, []);
-                    }
-                };
-                await using var live = new Worker("before-projector-disabled", 0, observed, adapter, new WorkerOptions { PassTurnBudget = 1 });
-                Check(await new DurableHost([live]).ActivateAsync(0, token) == live,
-                    "the worker owns the partition while the sequenced projector is still enabled");
-                await db.Database.ExecuteSqlRawAsync("""
-                    ALTER TABLE "Journal" DISABLE TRIGGER kernel_project_root_sequenced_journal
-                    """, token);
-                try
-                {
-                    var readRefused = false;
-                    try { await runs.ReadSequencedJournalAsync(actor, 0, null, 1, token); }
-                    catch (StoreFormatException) { readRefused = true; }
-                    var ownerRefused = false;
-                    try { await using var blocked = await StartOwnerAsync("disabled-projector"); }
-                    catch (StoreFormatException) { ownerRefused = true; }
-                    Check(readRefused && ownerRefused,
-                        "a disabled journal projector fails both an exact history read and a replacement owner start");
-                    await using (var mutation = await db.Database.BeginTransactionAsync(token))
-                    {
-                        var rawRefused = false;
-                        try
-                        {
-                            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                                INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
-                                SELECT "Id", "Position" + 1, {root.Actor.Id}, {root.Revision + 1}, '["unsequenced"]'
-                                FROM "Partitions" WHERE "Id" = 0
-                                """, token);
-                        }
-                        catch (PostgresException error) when (error.ConstraintName == "kernel_require_root_sequenced_journal")
-                        {
-                            rawRefused = true;
-                        }
-                        await mutation.RollbackAsync(token);
-                        Check(rawRefused, "the independent insert guard refuses a qualified raw row without its projected segment");
-                    }
-                    await db.Database.ExecuteSqlRawAsync("""
-                        ALTER TABLE "Journal" DISABLE TRIGGER kernel_require_root_sequenced_journal
-                        """, token);
-                    Check(await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "journal-without-projector", Oversized,
-                        cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
-                        "the fixture admits an input while the existing owner is running and both journal triggers are disabled");
-                    while (!refusedUnsequencedWrite)
-                    {
-                        await live.WokenAsync(null, token);
-                        await live.RunAsync(token);
-                        if (!refusedUnsequencedWrite) await Task.Delay(25, token);
-                    }
-                    var rejectedTail = await reads.TailAsync(scope, actor, cancellationToken: token);
-                    Check(rejectedTail.JournalHeadRevision == prior.JournalHeadRevision && rejectedTail.Items.SequenceEqual(prior.Items),
-                        "the owned transaction pin refuses an actual journal commit with both triggers disabled and preserves its checkpoint");
-                }
-                finally
-                {
-                    await db.Database.ExecuteSqlRawAsync("""
-                        ALTER TABLE "Journal" ENABLE TRIGGER kernel_project_root_sequenced_journal
-                            , ENABLE TRIGGER kernel_require_root_sequenced_journal
-                        """, token);
-                }
-                Check(await runs.ReadSequencedJournalAsync(actor, 0, null, 1, token) is { UpperSequence: > 0 },
-                    "reenabling the two journal triggers restores the same retained page");
+                // Since #6350 the owned writer writes each qualified journal row's sequenced range in its own commit; there is
+                // no projector trigger left to disable. The actor's committed journal reads back as one gap-free range.
+                var page = await runs.ReadSequencedJournalAsync(actor, 0, null, 500, token);
+                Check(page is { UpperSequence: > 0 } && page.ScannedThroughSequence == page.UpperSequence &&
+                    page.Items.Count == page.UpperSequence && page.Items.Select(item => item.Sequence).SequenceEqual(
+                        Enumerable.Range(1, page.Items.Count).Select(sequence => (long)sequence)),
+                    "the writer's sequenced ranges serve the exact history read without gaps");
             }
 
             async Task<Contract.ActorRef> AdmitAsync(string definition, string? operation = null)
@@ -447,6 +396,45 @@ internal static class ShippedDelayRecoveryChecks
                 Check(receipt is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the public ingress admits " + definition);
                 return receipt.Actor!.Value;
             }
+
+            // A Finished end forgets the root's other private timers without forcing a whole-set re-poll (#6350).
+            async Task CheckFinishedEndAsync(WholeSetPolls? polls, RuntimeNode? owner)
+            {
+                var race = await AdmitAsync(RaceDefinition, "finished-race");
+                if (owner is not null) await owner.WakeAsync(Kernel.Runtime.InstanceRef.In(0, race.Id), token);
+                var armed = await UntilAsync(async () => await cold.ReadFirstRootAsync(scope.Tenant, race.Id, token)
+                    is { Status: InstanceStatus.Running } image &&
+                    Json.Read<NativeState>(image.State!).Waits.Values.Count(wait => wait.Kind == "timer") == 2 ? image : null);
+                Check(await LiveTimersAsync(armed.Actor.Id) == 2, "both race branches arm a private timer");
+                var pollsBeforeEnd = polls?.Count ?? 0;
+                var finished = await UntilAsync(async () => await cold.ReadFirstRootAsync(scope.Tenant, race.Id, token)
+                    is { Status: InstanceStatus.Finished } row ? row : null);
+                Check(await LiveTimersAsync(armed.Actor.Id) == 0,
+                    "the Finished end leaves no live private timer for the losing branch");
+                if (polls is not null)
+                {
+                    await Task.Delay(300, token);
+                    Check(polls.Count == pollsBeforeEnd, "a plain Finished end with no poll in flight forces no whole-set re-poll");
+                }
+                await Task.Delay(RaceLose + 500, token);
+                Check(await cold.ReadFirstRootAsync(scope.Tenant, race.Id, token) is { Status: InstanceStatus.Finished } after &&
+                    after.Revision == finished.Revision && await LiveTimersAsync(armed.Actor.Id) == 0 &&
+                    timers.Count(timer => timer.Actor == race) == 1,
+                    "the timer forgotten at the Finished end is not redelivered after its due time");
+
+                var next = await AdmitAsync(AfterEndDefinition, "hand-over-after-end");
+                if (owner is not null) await owner.WakeAsync(Kernel.Runtime.InstanceRef.In(0, next.Id), token);
+                var wait = await WaitingAsync(next, AfterEndDelay);
+                Check(await db.Messages.AsNoTracking().Where(row => row.Target == wait.Actor && row.InboxScope == EfStore.RootSelfScope &&
+                    row.Id == wait.PhysicalKey).Select(row => row.Seen).SingleAsync(token) == await EpochAsync(),
+                    "a timer armed after a Finished end is handed over in memory, written seen at the owner's epoch");
+                await UntilAsync(async () => await cold.ReadFirstRootAsync(scope.Tenant, next.Id, token)
+                    is { Status: InstanceStatus.Finished } done ? done : null);
+                Check(timers.Count(timer => timer.Actor == next) == 1, "the handed-over timer is delivered once");
+            }
+
+            Task<int> LiveTimersAsync(string actor) => db.Messages.AsNoTracking()
+                .CountAsync(row => row.Target == actor && row.InboxScope == EfStore.RootSelfScope && !row.Done, token);
 
             async Task CheckTerminationAsync()
             {
@@ -615,6 +603,21 @@ internal static class ShippedDelayRecoveryChecks
             }
         }
         finally { directory?.Delete(recursive: true); }
+    }
+
+    private sealed class WholeSetPolls : DbCommandInterceptor
+    {
+        private int _count;
+        internal int Count => Volatile.Read(ref _count);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            // The owner's poll page; with one partition every poll reads the whole owned set.
+            if (command.CommandText.Contains("""t.now AS "Now", m."Id",""", StringComparison.Ordinal))
+                Interlocked.Increment(ref _count);
+            return ValueTask.FromResult(result);
+        }
     }
 
     private sealed record DelayWait(string Actor, string PhysicalKey, string Key, long Due, long Sequence);

@@ -40,8 +40,9 @@ internal sealed class KernelWorkflowExecutableRetentionReader(KernelRuns runs, I
                     await AddAsync(view, run, isIsolated: true);
         }
 
-        // An accepted actor's definition label is projected by its first turn. For point reads, open
-        // material pins identify potential unlabelled births. Each candidate still needs a committed ActorView.
+        // A published root is born with its definition label; other births get theirs at their first turn. For point
+        // reads, open material pins identify potential unlabelled births (published roots covered by their activation's
+        // protection row have no pin, and need none: they are labelled). Each candidate still needs a committed ActorView.
         if (query.ArtifactId is { } artifact && seen is not null && pins is not null &&
             await pins.ReadOpenTailAsync(scope, cancellationToken) is { } tail)
         {

@@ -42,6 +42,37 @@ test("native task form designer supports recipient preview and accessible editin
   await page.screenshot({ path: testInfo.outputPath("form-designer-phone.png") });
 });
 
+// #6383: at 390px, opening Field properties left a 0px form canvas beside a palette rail, with no way back.
+test("phone-width form designer opens Field properties as a sheet with a way back", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/form-designer.html");
+  await page.getByRole("button", { name: "New form", exact: true }).click();
+  await confirmNewResource(page, "form", "New form");
+  const canvas = page.getByRole("region", { name: "Form canvas", exact: true });
+  const properties = page.getByRole("complementary", { name: "Field properties", exact: true });
+  await expect(canvas).toBeVisible();
+  await page.getByRole("button", { name: "Expand controls panel", exact: true }).click();
+  await page.getByRole("button", { name: "Text input", exact: true }).click();
+  await page.getByRole("button", { name: "Collapse controls panel", exact: true }).click();
+  await page.getByRole("button", { name: "Select Text field 1", exact: true }).click();
+
+  const open = page.getByRole("button", { name: "Expand properties panel", exact: true });
+  const back = page.getByRole("button", { name: "Back to canvas", exact: true });
+  for (const leave of ["Escape", "Back"] as const) {
+    await open.click();
+    await expect(back).toBeVisible();
+    await expect(canvas).toBeHidden();
+    await expect(page.getByRole("complementary", { name: "Field palette", exact: true })).toBeHidden();
+    await expect.poll(async () => Math.round((await properties.boundingBox())!.width)).toBeGreaterThanOrEqual(370);
+    await page.screenshot({ path: testInfo.outputPath(`form-properties-sheet-${leave}.png`) });
+    if (leave === "Escape") await page.getByRole("textbox", { name: "Label", exact: true }).press("Escape");
+    else await back.click();
+    await expect(canvas).toBeVisible();
+    await expect(page.getByRole("button", { name: "Select Text field 1", exact: true })).toBeFocused();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test("native task form designer reorders fields by pointer drag", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/form-designer.html");

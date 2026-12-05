@@ -115,8 +115,8 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
                 if (prepared != expected || !await RootPreparedStarts.ConsumeAsync(db, prepared, ct)) return null;
             }
             RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
-                VALUES ({tenant}, {reference}, {actor.Id}, {actor.Partition}, 1, {creator.InboxKey.Id}, {fingerprint})
+                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+                VALUES ({tenant}, {reference}, {actor.Id}, {actor.Partition}, 1, {creator.InboxKey.Id}, {fingerprint}, {StartLabels.Executable(spec)})
                 """, ct));
             RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
@@ -166,7 +166,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
 
             var stage = new PreparedRootStart(tenant, FoundationRootCreator.ReferenceFor(key, tenant, new(actor.Id, 1)),
                 actor.Id, actor.Partition, digest, CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!, deadline);
-            if (!await RootPreparedStarts.RecordAsync(db, stage, ct))
+            if (!await RootPreparedStarts.RecordAsync(db, stage, StartLabels.Executable(spec), ct))
                 throw new StoreFormatException("The SQLite root preparation was not recorded.");
             return (null, stage, RootPreparedStarts.Offer(stage, spec, key));
         }, token, attempt);
@@ -216,6 +216,11 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             return birth is null ? null : await EfStore.ReadRetainedRootResponseAsync(db, birth, key, ct);
         }, token, readOnly: true);
 
+    internal Task<string?> ReadRootBirthFingerprintAsync(string tenant, string reference, CancellationToken token) =>
+        InAdmissionTransactionAsync((db, ct) => db.Database.SqlQuery<string>($"""
+            SELECT "Fingerprint" AS "Value" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
+            """).SingleOrDefaultAsync(ct), token, readOnly: true);
+
     internal Task<bool> HasAcceptedPreparedStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
         CancellationToken token) =>
         InAdmissionTransactionAsync(async (db, ct) =>
@@ -223,6 +228,10 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             var stage = RootPreparedStarts.Verify(await ReadRootIssuerKeyAsync(db, ct), scope, actor, issuance);
             return stage is not null && await RootPreparedStarts.HasAcceptedBirthAsync(db, stage, ct);
         }, token, readOnly: true);
+
+    internal Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
+        InAdmissionTransactionAsync((db, ct) => RootPreparedStarts.HasLiveExecutableAsync(db, scope.Tenant, executable, ct),
+            token, readOnly: true);
 
     internal Task<RootStartProof> ConfirmHeldStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
         CancellationToken token) =>

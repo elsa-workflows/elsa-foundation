@@ -17,6 +17,8 @@
   <ItemGroup><InternalsVisibleTo Include="Kernel.Native.Legacy" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelApi" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="Elsa.Workflows.Runtime.Native.Migration.Run" /></ItemGroup>
+  <!-- The kernel host maps installed .NET activities onto hosted nodes (same domain, Workflows/Runtime). -->
+  <ItemGroup><InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost" /><InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" /></ItemGroup>
   <ItemGroup>
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

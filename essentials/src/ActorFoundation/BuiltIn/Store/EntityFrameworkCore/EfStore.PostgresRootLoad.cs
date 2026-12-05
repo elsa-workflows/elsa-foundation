@@ -38,7 +38,9 @@ public sealed partial class EfStore
     {
         var actors = ids.Distinct(StringComparer.Ordinal).ToArray();
         if (actors.Length == 0) return [];
-        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
+        // The load is this transaction's only statement. It takes the actors as an array and seeks each birth and
+        // checkpoint by key.
+        await using var pinned = await BeginPinnedRootOperationAsync(db, token, genericPlans: true);
         return await LoadPinnedPostgresWorkerRootsAsync(db, scope, actors, token);
     }
 
@@ -46,6 +48,7 @@ public sealed partial class EfStore
         string[] actors, CancellationToken token)
     {
         // Pending and retired actors retain a birth but have no loadable checkpoint. An unknown birth is a malformed worker lookup.
+        // Seek the checkpoint using the Instances primary-key collation, then require the exact ordinal birth address.
         var rows = await db.Database.SqlQuery<WorkerRootLoad>(WithPhysicalRootColumns(db, $"""
             SELECT b."Tenant", b."Reference", b."Actor", b."Partition", b."Fingerprint",
                 i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision",
@@ -55,7 +58,8 @@ public sealed partial class EfStore
                 i."Parent", i."Children"
             FROM unnest({actors}::text[]) WITH ORDINALITY AS request(actor, ordinal)
             JOIN "FoundationRootBirths" b ON b."Actor" = request.actor AND b."Creation" = 1
-            LEFT JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+            LEFT JOIN "Instances" i ON i."Id" = b."Actor" COLLATE pg_catalog."default"
+                AND i."Id" COLLATE pg_catalog."C" = b."Actor" AND i."Partition" = b."Partition"
                 AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant" AND NOT i."Retired"
             WHERE ({scope.FixedPartition}::integer IS NULL OR b."Partition" = {scope.FixedPartition})
             ORDER BY request.ordinal

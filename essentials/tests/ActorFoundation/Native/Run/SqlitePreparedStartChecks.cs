@@ -33,8 +33,12 @@ internal static class SqlitePreparedStartChecks
             var allowOneWay = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var calls = 0;
+            // The presence read during a labelled start's protection, when only its preparation row exists (#6350).
+            bool? preparedPresence = null;
+            SqliteEmbeddedFoundation? presenceReader = null;
             var path = Path.Combine(folder.FullName, "held.db");
             var foundation = OpenFoundation();
+            presenceReader = foundation;
             StoreFormat? format = shipped ? null : StoreFormat.RootPreparedStartsQualification;
             await foundation.InstallShippedAsync(token);
             if (!shipped) await CheckDeadlineAfterEnqueueAsync(path, foundation, scope, token);
@@ -70,6 +74,9 @@ internal static class SqlitePreparedStartChecks
             Require(await oneWay.StartAsync(oneWayOperation, oneWaySpec, token) is
                     { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } replay } && replay == oneWayOffer.Actor,
                 "one-way duplicate returns its exact durable receipt without repinning");
+            Require(await oneWay.StartAsync(oneWayOperation, oneWaySpec with { TypeData = "one-way-changed" }, token) is
+                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict, Actor: null },
+                "a one-way repeat that would start something else is a conflict, never the first birth");
             Require(await oneWay.StartAsync("one-way-wrong-type", oneWaySpec with { Type = "other-model" }, token) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Actor: null }, "one-way start is bound to the configured actor type");
             Require(calls == 1, "the one-way receipt and wrong-type refusal make no additional protection offers");
@@ -96,6 +103,31 @@ internal static class SqlitePreparedStartChecks
                         Volatile.Read(ref calls) == 1,
                     "the one-way budget bounds contended SQLite BEGIN IMMEDIATE retries before preparation");
             }
+
+            // Birth labels: the executable label lands on the birth row, and the presence read sees a birth not yet turned.
+            var labelled = new Dictionary<string, Contract.ActorRef>();
+            foreach (var kind in new[] { "finish", "wait", "park" })
+            {
+                var spec = new Contract.StartSpec(ActorType, "labelled-" + kind,
+                    Labels: new Dictionary<string, string> { ["definition"] = "labelled", ["executable"] = "exe-" + kind });
+                var birth = await oneWay.StartAsync("labelled-" + kind, spec, token);
+                Require(birth is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"a labelled one-way start is admitted ({kind})");
+                labelled.Add(kind, birth.Actor!.Value);
+            }
+            Require(preparedPresence == true,
+                "a prepared start that selected an executable is present while only its preparation exists, before its birth");
+            Require(await BirthExecutableAsync(path, format, labelled["finish"].Id, token) == "exe-finish" &&
+                    await BirthExecutableAsync(path, format, oneWayOffer.Actor.Id, token) is null &&
+                    await foundation.HasLiveExecutableAsync(scope, "exe-finish", token) == true &&
+                    await foundation.HasLiveExecutableAsync(scope, "exe-other", token) == false &&
+                    await foundation.HasLiveExecutableAsync(ContractScopes.Bind("other"), "exe-finish", token) == false,
+                "a labelled birth records its executable, and a birth that has not turned is present in its own tenant only");
+            Require(await oneWay.StartAsync("labelled-finish", new(ActorType, "labelled-finish", Labels: new Dictionary<string, string>
+                        { ["definition"] = "labelled", ["executable"] = "exe-other" }), token) is
+                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict },
+                "a repeat with other birth labels is a conflict: the labels are part of the creation fingerprint");
+            Require(!Json.Write(new StartSpec("model", "definition")).Contains("Labels", StringComparison.Ordinal),
+                "a label-free start serializes as before, so its creation fingerprint is unchanged");
 
             await using var owner = foundation.CreateHostedServiceWithAuxiliaryActor(new TerminalActor(), new Kernel.WorkflowActor.ScheduleActor(),
                 reason => throw new InvalidOperationException(reason), _ => TimeSpan.FromMilliseconds(1), fenceInBatch: fenceInBatch);
@@ -174,6 +206,30 @@ internal static class SqlitePreparedStartChecks
                 await Task.Delay(25, token);
             Require(await foundation.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "the retained birth survives terminal actor retirement and receipt removal");
+
+            var reads = foundation.CreateReads();
+            var views = new Dictionary<string, Contract.ActorView>();
+            foreach (var (kind, root) in labelled)
+            {
+                Contract.ActorView? view;
+                while ((view = await reads.GetAsync(scope, root, token)) is null ||
+                       kind == "park" && view.Park is null || kind == "finish" && view.Header.Status != Contract.ActorStatus.Finished)
+                    await Task.Delay(25, token);
+                views.Add(kind, view);
+            }
+            Require(views.Values.All(view => view.Header.Labels.Count == 2 && view.Header.Labels["definition"] == "labelled") &&
+                    views.All(pair => pair.Value.Header.Labels["executable"] == "exe-" + pair.Key) &&
+                    views["wait"].Header.Status == Contract.ActorStatus.Running &&
+                    views["park"] is { Header.Status: Contract.ActorStatus.Faulted, Park: not null },
+                "the first header carries the birth labels, a creator park included");
+            foreach (var kind in labelled.Keys)
+                Require(await foundation.HasLiveExecutableAsync(scope, "exe-" + kind, token) == true,
+                    $"a non-retired root keeps its executable present ({kind})");
+            Require((await foundation.AdmitRetentionDeleteAsync(scope, views["finish"].Header.Ref, views["finish"].Selection!, token)).Outcome ==
+                    Contract.AdmissionOutcome.Accepted, "retention admits deletion of the finished labelled root");
+            while (await foundation.HasLiveExecutableAsync(scope, "exe-finish", token) != false) await Task.Delay(25, token);
+            Require(await foundation.HasLiveExecutableAsync(scope, "exe-wait", token) == true,
+                "retiring the only root of an executable leaves it absent, and other executables stay present");
             await owner.StopAsync(token);
             Require(owner.LastError is null, "the SQLite owner stops cleanly with prepared starts installed");
             var reopened = OpenFoundation();
@@ -188,6 +244,12 @@ internal static class SqlitePreparedStartChecks
 
             async ValueTask<bool> ProtectAsync(PendingRootStart start, CancellationToken ct)
             {
+                if (start.TypeData.StartsWith("labelled-", StringComparison.Ordinal))
+                {
+                    if (start.TypeData == "labelled-finish" && presenceReader is { } reader)
+                        preparedPresence = await reader.HasLiveExecutableAsync(scope, "exe-finish", ct);
+                    return true;
+                }
                 Interlocked.Increment(ref calls);
                 if (start.TypeData == "one-way")
                 {
@@ -231,6 +293,14 @@ internal static class SqlitePreparedStartChecks
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()).Options;
         return KernelDb.ForSqliteRootShipped(options, format);
+    }
+
+    private static async Task<string?> BirthExecutableAsync(string path, StoreFormat? format, string reference, CancellationToken token)
+    {
+        await using var db = Open(path, format);
+        return await db.Database.SqlQuery<string?>($"""
+            SELECT "Executable" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {reference}
+            """).SingleAsync(token);
     }
 
     private static async Task<bool> HasOneWayCreatorAsync(string path, StoreFormat? format, PendingRootStart offer, CancellationToken token)
@@ -309,6 +379,12 @@ internal static class SqlitePreparedStartChecks
 
         public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
         {
+            if (turn.Header.TypeData == "labelled-park") throw new InvalidOperationException("The labelled root parks at birth.");
+            if (turn.Header.TypeData == "labelled-wait")
+            {
+                turn.State = "\"waiting\"";
+                return ValueTask.CompletedTask;
+            }
             turn.State = "\"started\"";
             turn.Emit(Request.Response, "started");
             turn.End(Contract.ActorStatus.Finished);

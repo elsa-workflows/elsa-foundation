@@ -183,6 +183,7 @@ export function register(api: ElsaStudioModuleApi) {
 
   api.navigation.add({
     id: "open-telemetry", requiresBackend:[{id:"elsa.api.open-telemetry",contractVersion:"1"}],
+    requiresPermission: "diagnostics/opentelemetry:read",
     label: "OpenTelemetry",
     path: "/diagnostics/open-telemetry",
     activePathPrefix: "/diagnostics/open-telemetry",

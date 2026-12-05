@@ -1,7 +1,16 @@
+using System.Data.Common;
 using Kernel.EntityFramework;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Foundation.Hosting;
+
+/// <summary>
+/// Protects the executables of inline starts whose first turn already ran, and commits their checkpoints on the
+/// protector's own PostgreSQL transaction. The protector calls <paramref name="write"/> with that transaction and asks
+/// <paramref name="canCommit"/> just before COMMIT. False means nothing was committed.
+/// </summary>
+public delegate ValueTask<bool> ProtectInlineCommitAsync(IReadOnlyList<PendingRootStart> starts,
+    Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token);
 
 /// <summary>The owner's observed outcome for a qualified inline root start.</summary>
 public enum InlineStartDisposition { Volatile, Committed, Refused, Unavailable, Unknown }
@@ -24,10 +33,38 @@ public readonly record struct InlineHeldStartOutcome(InlineStartOutcome Start, C
 public sealed class InlineRootRequests(Contract.BoundScope scope, string actorType,
     Func<Contract.StartSpec, object, bool> validate, ProtectRootStartAsync protect)
 {
+    /// <summary>When set, <see cref="StartCommittedAsync"/> commits a first turn together with its executable protection.</summary>
+    public ProtectInlineCommitAsync? AtomicPrimaryProtection { get; init; }
+    /// <summary>How many local owners attach to this edge. Committed starts rotate over them.</summary>
+    public int CommitOwners { get; init; } = 1;
+    /// <summary>
+    /// Whether the attached owners share their committed first turns: under load, the first turns that several owners
+    /// commit at the same time go in one transaction (group commit). On by default; it applies only with
+    /// <see cref="AtomicPrimaryProtection"/> and more than one owner.
+    /// </summary>
+    public bool GroupCommit { get; init; } = true;
+    /// <summary>The default of <see cref="GroupCommitInFlight"/>.</summary>
+    public const int DefaultGroupCommitInFlight = Kernel.EntityFramework.CommitGroup.DefaultInFlight;
+    /// <summary>
+    /// How many group commits may be in flight at once. A first turn that finds a free place commits at once; the others
+    /// wait and go together. Without <see cref="GroupCommit"/> every first turn commits at once.
+    /// </summary>
+    public int GroupCommitInFlight { get; init; } = DefaultGroupCommitInFlight;
+    /// <summary>The most first turns one group commit takes.</summary>
+    public int GroupCommitStarts { get; init; } = Kernel.EntityFramework.CommitGroup.DefaultMaxStarts;
+    /// <summary>
+    /// How long a start's receipt answers a repeated operation. A host whose starts can also take durable admission sets
+    /// the window of that admission here, because both routes keep one receipt per operation.
+    /// </summary>
+    public TimeSpan DeduplicationWindow { get; init; } = TimeSpan.FromHours(1);
+
     private readonly object _gate = new();
+    private Kernel.EntityFramework.CommitGroup? _commitGroup;
     private readonly Contract.BoundScope? _additionalScope;
     private readonly Func<Contract.ActorStatus, bool>? _allowAdditionalWriteFreeCompletion;
-    private (EfStore Store, Worker Worker, Action<Kernel.Runtime.InstanceRef> Wake, HeldRootRequests? Replies)? _owner;
+    private sealed record Owner(EfStore Store, Worker Worker, Action<Kernel.Runtime.InstanceRef> Wake, HeldRootRequests? Replies);
+    private readonly List<Owner> _owners = [];
+    private int _nextCommitOwner;
     private bool _closed;
     private int _pendingSettlements;
     private TaskCompletionSource? _settlementsDrained;
@@ -53,15 +90,59 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         return store.EnableInlinePromotionAsync(scope,
             (spec, material) => spec.Model == actorType &&
                 validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), material),
-            protect, TimeSpan.FromHours(1), token, _additionalScope, _allowAdditionalWriteFreeCompletion);
+            protect, DeduplicationWindow, token, _additionalScope, _allowAdditionalWriteFreeCompletion, AtomicPrimaryProtection,
+            AtomicPrimaryProtection is not null && CommitOwners > 1 ? SharedCommitGroup() : null);
+    }
+
+    private Kernel.EntityFramework.CommitGroup SharedCommitGroup()
+    {
+        // Without group commit every step finds a free place, so it commits at once and alone; the diagnostics still count.
+        lock (_gate) return _commitGroup ??= new(GroupCommitStarts, GroupCommit ? GroupCommitInFlight : int.MaxValue);
+    }
+
+    /// <summary>
+    /// Diagnostics of the owners' group commit: group commits of two or more first-turn steps, the steps they took,
+    /// and steps committed alone. Zero with one owner.
+    /// </summary>
+    public (long Groups, long GroupedSteps, long AloneSteps) GroupCommitCounts
+    {
+        get { lock (_gate) return _commitGroup?.Counts ?? default; }
+    }
+
+    /// <summary>
+    /// Diagnostics of the owners' first-turn commits: landed commits by their starts (buckets 1, 2, 3-4, 5-8, 9-16,
+    /// 17-32, 33-64, 65+) and merged writes by their steps (index 1 holds 2 steps, ..., 8 holds 9 or more).
+    /// </summary>
+    public (long[] StartsPerCommit, long[] StepsPerGroup) GroupCommitSizes
+    {
+        get { lock (_gate) return _commitGroup?.Sizes ?? (new long[8], new long[9]); }
+    }
+
+    /// <summary>Diagnostics: the first-turn steps waiting for the group commit in flight.</summary>
+    public int GroupCommitWaiting
+    {
+        get { lock (_gate) return _commitGroup?.Waiting ?? 0; }
+    }
+
+    /// <summary>Diagnostics: how many attached owners hold a partition, and so can take a start. Owners take partitions over time.</summary>
+    public int OwnersHoldingPartitions
+    {
+        get { lock (_gate) return _owners.Count(owner => owner.Worker.Owns); }
+    }
+
+    /// <summary>How many instances the attached owners keep in memory, together. A diagnostic; see <see cref="Worker.Resident"/>.</summary>
+    public int ResidentActors
+    {
+        get { lock (_gate) return _owners.Sum(owner => owner.Worker.Resident); }
     }
 
     internal void Attach(EfStore store, Worker worker, Action<Kernel.Runtime.InstanceRef> wake, HeldRootRequests? replies = null)
     {
         lock (_gate)
         {
-            if (_closed || _owner is not null) throw new InvalidOperationException("The local start edge cannot be attached twice.");
-            _owner = (store, worker, wake, replies);
+            if (_closed || _owners.Count >= CommitOwners || _owners.Exists(owner => ReferenceEquals(owner.Worker, worker)))
+                throw new InvalidOperationException("The local start edge received an unexpected owner attachment.");
+            _owners.Add(new(store, worker, wake, replies));
         }
     }
 
@@ -71,7 +152,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         lock (_gate)
         {
             _closed = true;
-            _owner = null;
+            _owners.Clear();
         }
     }
 
@@ -89,6 +170,15 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     /// <summary>Offers an exact start and its trusted local material to this owner, then observes its outcome.</summary>
     public ValueTask<InlineStartOutcome> StartAsync(string operationId, Contract.StartSpec start, object material,
         CancellationToken token) => StartCoreAsync(scope, operationId, start, material, null, token);
+
+    /// <summary>
+    /// Runs the first turn of a durable start on a local owner and commits it with its executable protection.
+    /// The start itself is not Ephemeral: the outcome is Committed, Refused, Unavailable (nothing ran) or Unknown.
+    /// </summary>
+    public ValueTask<InlineStartOutcome> StartCommittedAsync(string operationId, Contract.StartSpec start, object material,
+        CancellationToken token) => AtomicPrimaryProtection is not null && !start.Ephemeral
+        ? StartCoreAsync(scope, operationId, start with { Ephemeral = true }, material, null, token, requiresCommit: true)
+        : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Refused));
 
     /// <summary>Offers an exact start and its trusted local material to the additional scope bound at composition.</summary>
     /// <remarks>Settlement of an accepted owner receipt continues when the caller stops waiting.</remarks>
@@ -111,7 +201,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         ArgumentNullException.ThrowIfNull(settle);
         ArgumentNullException.ThrowIfNull(settleUnqueued);
         HeldRootRequests? replies;
-        lock (_gate) replies = _owner?.Replies;
+        lock (_gate) replies = _owners.FirstOrDefault()?.Replies;
         var offer = new InlineOffer(new(InlineStartDisposition.Unavailable));
         if (_additionalScope is not { } scope || replies is null)
         {
@@ -176,9 +266,10 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     }
 
     private async ValueTask<InlineStartOutcome> StartCoreAsync(Contract.BoundScope selectedScope, string operationId,
-        Contract.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle, CancellationToken token)
+        Contract.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle, CancellationToken token,
+        bool requiresCommit = false)
     {
-        var offer = Offer(selectedScope, operationId, start, material, settle, token);
+        var offer = Offer(selectedScope, operationId, start, material, settle, token, requiresCommit: requiresCommit);
         if (offer.Receipt is not { } receipt)
         {
             // Before the queue accepts work, a cancelled caller still has a definite no-actor outcome.
@@ -201,14 +292,30 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
 
     private InlineOffer Offer(Contract.BoundScope selectedScope,
         string operationId, Contract.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
-        CancellationToken token, HeldRootRequest? held = null)
+        CancellationToken token, HeldRootRequest? held = null, bool requiresCommit = false)
     {
         if (token.IsCancellationRequested) return new(new(InlineStartDisposition.Unavailable));
         if (start.Type != actorType || EfStore.CreateInlineRootSpec(operationId, start) is not { } trusted || !validate(start, material))
             return new(new(InlineStartDisposition.Refused));
         lock (_gate)
         {
-            if (token.IsCancellationRequested || _owner is not { } owner) return new(new(InlineStartDisposition.Unavailable));
+            if (token.IsCancellationRequested || _owners.Count == 0) return new(new(InlineStartDisposition.Unavailable));
+            if (requiresCommit && _owners.Count > 1)
+            {
+                var startAt = _nextCommitOwner;
+                _nextCommitOwner = (_nextCommitOwner + 1) % _owners.Count;
+                for (var offset = 0; offset < _owners.Count; offset++)
+                {
+                    var outcome = OfferTo(_owners[(startAt + offset) % _owners.Count]);
+                    if (outcome.Receipt is not null) return outcome;
+                }
+                return new(new(InlineStartDisposition.Unavailable));
+            }
+            return OfferTo(_owners[0]);
+        }
+
+        InlineOffer OfferTo(Owner owner)
+        {
             using var attempt = owner.Store.AdmissionPressure!.BeginInlineStart(selectedScope.Tenant);
             try { attempt.RequireInlineTenantRate(); }
             catch (RootAdmissionRefused refusal)
@@ -217,7 +324,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
                 return new(new(InlineStartDisposition.Unavailable)
                     { RefusalReason = admission.Reason, RetryAfter = admission.RetryAfter });
             }
-            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted, material, owner.Wake, selectedScope, held) is not { } admitted)
+            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted with { InlineCommitOperation = requiresCommit ? RootPreparedStarts.OneWayOperationDigest(operationId) : null }, material, owner.Wake, selectedScope, held) is not { } admitted)
                 return new(new(InlineStartDisposition.Unavailable));
             // Queued authored work spends its start permit even if it finishes without a checkpoint.
             attempt.Committed();

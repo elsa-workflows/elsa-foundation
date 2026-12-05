@@ -62,9 +62,16 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
     public EfWorkflowActivationSwitch(IWorkflowActivationAuthority authority, IWorkflowTriggerBindingStore triggerBindingStore,
         IWorkflowExecutableSourceReferenceStore sourceReferenceStore, IPersistenceAccessContextAccessor accessContextAccessor,
         TimeProvider timeProvider, IEnumerable<IIngressReservationPolicy> reservationPolicies, IRecurringTriggerScheduleStore? recurringScheduleStore,
-        WorkflowScheduleCutoverClock? scheduleCutoverClock)
+        WorkflowScheduleCutoverClock? scheduleCutoverClock) : this(authority, triggerBindingStore, sourceReferenceStore, accessContextAccessor,
+            timeProvider, reservationPolicies, recurringScheduleStore, scheduleCutoverClock, null) { }
+
+    public EfWorkflowActivationSwitch(IWorkflowActivationAuthority authority, IWorkflowTriggerBindingStore triggerBindingStore,
+        IWorkflowExecutableSourceReferenceStore sourceReferenceStore, IPersistenceAccessContextAccessor accessContextAccessor,
+        TimeProvider timeProvider, IEnumerable<IIngressReservationPolicy> reservationPolicies, IRecurringTriggerScheduleStore? recurringScheduleStore,
+        WorkflowScheduleCutoverClock? scheduleCutoverClock, IWorkflowActivationRouteGuard? routeGuard)
     {
         _scheduleCutoverClock = scheduleCutoverClock;
+        _routeGuard = routeGuard;
         _reservationPolicies = RuntimeIngressReservationRules.Policies(reservationPolicies);
         _authority = authority as EfWorkflowActivationAuthority ?? throw Unsupported(authority);
         _context = _authority.Context;
@@ -74,6 +81,9 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
         _accessContextAccessor = accessContextAccessor ?? throw new ArgumentNullException(nameof(accessContextAccessor));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
     }
+
+    private readonly IWorkflowActivationRouteGuard? _routeGuard;
+    private bool GuardsPeerRoutes => _routeGuard is not null && ((IWorkflowActivationSnapshot)_authority).SupportsPeerRefresh;
 
     public ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default)
     {
@@ -85,16 +95,20 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 var transition = await _authority.StageActivationAsync(request, cancellationToken);
                 if (!transition.Succeeded)
                     return Step.Discard(transition);
+                await ValidateRoutesAsync(transition.Slot, cancellationToken);
                 var replaced = ReplacedActivation(transition);
                 if (await StageSwitchAsync(scope, request.ActivationId, replaced, deleteReplaced: false, cancellationToken))
                     return Step.Moved<WorkflowActivationTransition>();
                 await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(request.ActivationId), current => ResumeFailed(current, request.ActivationId), cancellationToken);
                 if (replaced is not null)
                     await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(replaced), current => RetireReplaced(current, request.UpdatedAt), cancellationToken);
+                var protectedArtifact = await StageProtectAsync(scope, request.ActivationId, cancellationToken);
+                if (replaced is not null)
+                    await StageSupersedeAsync(scope, replaced, transition.Slot.SlotId, protectedArtifact, cancellationToken);
                 var afterSave = await StageReservationsAsync(transition.Slot, cancellationToken, slotFenced: true);
                 return Step.Commit(transition, afterSave);
             },
-            cancellationToken);
+            cancellationToken, retryStageConflicts: GuardsPeerRoutes);
     }
 
     public ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default)
@@ -115,6 +129,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                         cancellationToken);
                 if (!reverted.Succeeded)
                     return Step.Discard(false);
+                await ValidateRoutesAsync(reverted.Slot, cancellationToken);
                 var moved = replaced is null
                     ? await StageDeletionAsync(scope, candidate, unlessServing: false, cancellationToken) == ProjectionStaging.Moved
                     : await StageSwitchAsync(scope, replaced, candidate, deleteReplaced: true, cancellationToken);
@@ -123,10 +138,24 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 if (replaced is not null)
                     await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(replaced), current => RestoreReplaced(current, replaced), cancellationToken);
                 await _references.StageMoveAsync(revert.Reference.SourceReferenceId, current => RetireFailed(current, revert.Reference, _timeProvider.GetUtcNow()), cancellationToken);
+                var restoredArtifact = replaced is null ? null : await StageProtectAsync(scope, replaced, cancellationToken);
+                await StageSupersedeAsync(scope, candidate, reverted.Slot.SlotId, restoredArtifact, cancellationToken);
                 var afterSave = await StageReservationsAsync(reverted.Slot, cancellationToken, slotFenced: true);
                 return Step.Commit(true, afterSave);
             },
-            cancellationToken);
+            cancellationToken, retryStageConflicts: GuardsPeerRoutes);
+    }
+
+    private async ValueTask ValidateRoutesAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken)
+    {
+        IWorkflowActivationSnapshot authority = _authority;
+        if (!GuardsPeerRoutes || slot.ActiveActivationId is not { } activationId) return;
+
+        // This predicate read and the slot write share the switch's Serializable transaction. A
+        // concurrent commit through a different slot forces a retry against the new route set.
+        var active = await authority.ListActiveAsync(cancellationToken);
+        await _routeGuard!.ValidateAsync(new(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activationId, slot.Revision),
+            active, cancellationToken);
     }
 
     public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(
@@ -144,9 +173,12 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 if (!transition.Succeeded)
                     return Step.Discard(transition);
                 string?[] serving = [transition.ReplacedActivationId, .. alsoServing];
-                foreach (var activationId in serving.OfType<string>().Distinct(StringComparer.Ordinal))
+                var switchedOff = serving.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+                foreach (var activationId in switchedOff)
                     if (await StageDeletionAsync(scope, activationId, unlessServing: false, cancellationToken) == ProjectionStaging.Moved)
                         return Step.Moved<WorkflowActivationTransition>();
+                foreach (var activationId in switchedOff)
+                    await StageSupersedeAsync(scope, activationId, transition.Slot.SlotId, stillServed: null, cancellationToken);
                 var afterSave = await StageReservationsAsync(transition.Slot, cancellationToken, slotFenced: true);
                 return Step.Commit(transition, afterSave);
             },
@@ -206,6 +238,9 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
         await _references.StageMoveAsync(plan.ReferenceId, plan.ResumeOwn, token);
         foreach (var (referenceId, retire) in plan.Retirements(_timeProvider.GetUtcNow()))
             await _references.StageMoveAsync(referenceId, retire, token);
+        var protectedArtifact = await StageProtectAsync(scope, plan.ActivationId, token);
+        foreach (var other in plan.ServingInItsPlace)
+            await StageSupersedeAsync(scope, other, plan.Slot.SlotId, protectedArtifact, token);
         return false;
     }
 

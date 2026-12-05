@@ -395,6 +395,26 @@ public sealed class EfReusableActivityImportCommand(
                 entry.State == EntityState.Unchanged && StringComparer.Ordinal.Equals(entry.Entity.Id, version.Id)), WorkflowVersionKind, version.Id);
         }
 
+        foreach (var version in preflight.NewWorkflowVersions)
+        {
+            if (!plan.WorkflowLayouts.TryGetValue(version.Id, out var records) || records.Count == 0)
+                continue;
+
+            var layout = new WorkflowDefinitionVersionLayout
+            {
+                Id = ReusableActivityImportIdentity.Create("workflow-version-layout", version.Id),
+                TenantId = tenantId,
+                WorkflowDefinitionVersionId = version.Id,
+                Records = records,
+                RecordsJson = JsonSerializer.Serialize(records, Json),
+                CreatedAt = version.CreatedAt,
+                LastModifiedAt = version.LastModifiedAt
+            };
+            workflows.VersionLayouts.Add(layout);
+            await workflows.SaveChangesAsync(cancellationToken);
+            EnsureWritten(workflows.Entry(layout).State == EntityState.Unchanged, "workflowVersionLayout", version.Id);
+        }
+
         if (plan.PublishImportedActivities.HasValue)
         {
             var drafts = new EfWorkflowDefinitionDraftStore(workflows, payloadSerializer, accessContextAccessor);
@@ -407,13 +427,19 @@ public sealed class EfReusableActivityImportCommand(
                 if (current is not null)
                 {
                     if (current.SourceVersionId != newest.Id)
-                        throw new ReusableActivityImportCollisionException($"Workflow '{group.Key}' has an existing current draft. Review it before importing another version.");
+                        throw new ReusableActivityWorkflowDraftConflictException(
+                            group.Key,
+                            current.Id,
+                            $"Workflow '{group.Key}' has an existing current draft '{current.Id}'. Review the existing workflow draft before importing another version.");
                     continue;
                 }
                 var draftId = await clone.Execute(OperationKey(commitAttemptId, "workflowDraft", newest.Id), newest.Id, cancellationToken);
                 var cloned = await drafts.FindByWorkflowDefinitionIdAsync(group.Key, cancellationToken);
                 if (cloned?.Id != draftId || cloned.SourceVersionId != newest.Id)
-                    throw new ReusableActivityImportCollisionException($"Workflow '{group.Key}' changed while its imported draft was being created.");
+                    throw new ReusableActivityWorkflowDraftConflictException(
+                        group.Key,
+                        cloned?.Id ?? draftId,
+                        $"Workflow '{group.Key}' changed while its imported draft was being created. Review the existing workflow draft before importing another version.");
             }
         }
 
@@ -596,6 +622,9 @@ public sealed class EfReusableActivityImportCommand(
 
         // Coalescing is outside the serialization guard: one identity bound to two contents is a collision.
         var coalescedVersions = Coalesce(workflowVersions.Select(entry => (entry.Version, entry.Material)), WorkflowVersionKind, scoped);
+        var workflowLayouts = mutation.Workflows
+            .GroupBy(workflow => workflow.Version.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Layout, StringComparer.Ordinal);
         return new ImportPlan(
             activities,
             Coalesce(activities.Select(activity => (activity.Definition, ActivityDefinitionMaterial(activity.Definition))), ActivityDefinitionKind, scoped),
@@ -607,6 +636,7 @@ public sealed class EfReusableActivityImportCommand(
                 version => version.Id,
                 version => workflowVersions.First(entry => ReferenceEquals(entry.Version, version)).StateJson,
                 StringComparer.Ordinal),
+            workflowLayouts,
             CoalesceBindings(bindings, scoped), mutation.PublishImportedActivities);
     }
 
@@ -1125,6 +1155,7 @@ public sealed class EfReusableActivityImportCommand(
         IReadOnlyList<WorkflowDefinition> WorkflowDefinitions,
         IReadOnlyList<WorkflowDefinitionVersion> WorkflowVersions,
         IReadOnlyDictionary<string, string> WorkflowStateJson,
+        IReadOnlyDictionary<string, IReadOnlyList<DesignMetadataRecord>> WorkflowLayouts,
         IReadOnlyList<ReusableActivityImportDefinitionBinding> Bindings,
         bool? PublishImportedActivities)
     {

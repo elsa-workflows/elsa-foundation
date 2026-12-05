@@ -57,16 +57,13 @@ COPY extensions/FeatureManagement/studio/ ./extensions/FeatureManagement/studio/
 RUN test -f studio/src/essentials/Elsa.Studio.Hosting/wwwroot/studio/index.html
 
 # Restore and publish only the web host; project references are pulled in transitively.
-# WarningsNotAsErrors=NU1603 keeps TreatWarningsAsErrors while tolerating the restore-only
-# NU1603 warning, as the Workbench image does.
+# The Studio props allow the NU1603 restore warning in both Studio host images.
 RUN dotnet restore studio/src/apps/Elsa.Studio.Foundation.Host/Elsa.Studio.Foundation.Host.csproj \
         --configfile studio/NuGet.config \
-        -p:WarningsNotAsErrors=NU1603 \
         -p:Version=$STUDIO_VERSION
 RUN dotnet publish studio/src/apps/Elsa.Studio.Foundation.Host/Elsa.Studio.Foundation.Host.csproj \
         -c Release \
         --no-restore \
-        -p:WarningsNotAsErrors=NU1603 \
         -p:Version=$STUDIO_VERSION \
         -o /app/publish
 

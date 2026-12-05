@@ -205,6 +205,8 @@ public static class NativeExecutableMapper
             {
                 if (!unsupported.Hidden && MappedClrAlias(node) is { } mapped)
                     return mapped;
+                if (!unsupported.Hidden && HostedRef(node) is not null)
+                    return typeof(Native.HostedActivity);
 
                 var type = node.ActivityType[(node.ActivityType.LastIndexOf('.') + 1)..];
                 throw NativeMappingRefusedException.Activity(id, unsupported.Hidden
@@ -215,7 +217,25 @@ public static class NativeExecutableMapper
 
         // A reconciled catalog may give a built-in a different key. Only its pinned CLR contract can
         // select an alias already handled by the Native mapper.
-        private static Type? MappedClrAlias(ExecutableNode node)
+        private static Type? MappedClrAlias(ExecutableNode node) =>
+            ClrAlias(node) is { } alias ? Native.NativeActivityCatalog.Supported.GetValueOrDefault(alias) : null;
+
+        // A .NET activity a host or module installs: a CLR node whose pinned contract names its type by an alias that is no
+        // built-in's. The host runs it (Native.HostedActivity); which aliases it runs is the host's to say where it maps
+        // (KernelHostCapabilities.HostedActivities).
+        private static Native.HostedActivityRef? HostedRef(ExecutableNode node) =>
+            ClrAlias(node) is { } alias && !Native.NativeActivityCatalog.IsBuiltIn(alias)
+                ? new(alias, External: node.ActivityContract!.SideEffectProfile != SideEffectProfile.ReplaySafe)
+                {
+                    Outcomes = [.. node.ActivityContract.Outcomes],
+                    ResultRequired = node.ActivityContract.Result.IsRequired,
+                    RequiredPaths = [.. node.ActivityContract.Result.Projections.Values.Where(projection => projection.IsRequired)
+                        .OrderBy(projection => projection.Key, StringComparer.Ordinal).Select(projection => projection.Path == "$" ? "" : projection.Path)]
+                }
+                : null;
+
+        // The type alias of a CLR node whose descriptor, pinned contract and activation agree on it; null for any other node.
+        private static string? ClrAlias(ExecutableNode node)
         {
             var kind = typeof(ClrActivityDescriptor).FullName;
             if (node.DescriptorType != WellKnownRuntimeActivityConsumers.ClrActivity ||
@@ -226,11 +246,11 @@ public static class NativeExecutableMapper
                 node.DescriptorPayload.ValueKind != JsonValueKind.Object ||
                 node.DescriptorPayload.EnumerateObject().Count() != 1 ||
                 !node.DescriptorPayload.TryGetProperty("typeAlias", out var value) ||
-                value.ValueKind != JsonValueKind.String || value.GetString() is not { } alias ||
+                value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 } alias ||
                 contract.Activation.Capability != alias || !JsonElement.DeepEquals(contract.DescriptorPayload, node.DescriptorPayload))
                 return null;
 
-            return Native.NativeActivityCatalog.Supported.GetValueOrDefault(alias);
+            return alias;
         }
 
         // ---- nodes -----------------------------------------------------------------------------------------------
@@ -239,13 +259,20 @@ public static class NativeExecutableMapper
         {
             var id = source.ExecutableNodeId;
             var type = _types[id];
+            if (type == typeof(Native.EvaluateDecision)) RequireDecisionBindings(source, scope);
+            if (type == typeof(Native.CreateUserTask)) RequireUserTaskBindings(source);
             var child = type == typeof(Native.DispatchWorkflow) ? ReadTestRunChild(source) : null;
             if (type == typeof(Native.DispatchWorkflow) && requireTestRunChildren &&
                 (child is null || source.InputBindings.GetValueOrDefault("WaitForCompletion") is not
                     { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.True }))
                 throw NativeMappingRefusedException.Activity(id,
                     "A Test Run can dispatch only an exactly pinned child with Wait for completion enabled.");
-            var node = new Native.Node(id, type) { TestRunChild = child };
+            if (type == typeof(Native.HostedActivity)) RequireHostedShape(source);
+            var node = new Native.Node(id, type)
+            {
+                TestRunChild = child,
+                Hosted = type == typeof(Native.HostedActivity) ? HostedRef(source) : null
+            };
             if (source.IntrinsicKind is not null)
             {
                 if (source.ChildSlots.Any(slot => slot.Activities.Count != 0))
@@ -261,6 +288,65 @@ public static class NativeExecutableMapper
             }
             MapCaptures(source, node, scope);
             return node;
+        }
+
+        // This host runs installed activities that run once and finish, inline. What else the pinned contract or the node asks
+        // for is refused here, naming the node, until the host runs it; the host refuses a type that waits where it maps.
+        private static void RequireHostedShape(ExecutableNode source)
+        {
+            var id = source.ExecutableNodeId;
+            if (source.ExecutionPlacement != ActivityExecutionPlacement.Inline)
+                throw NativeMappingRefusedException.Activity(id,
+                    "This node runs in the background, which this host does not run for installed activities yet. Turn off running it in the background.");
+            foreach (var input in source.ActivityContract!.Inputs.Values.OrderBy(input => input.Key, StringComparer.Ordinal))
+            {
+                var gap = input.IsStructureInput ? InstalledActivityGap.StructureInput
+                    : input.IsCredential ? InstalledActivityGap.CredentialInput
+                    : input.ConnectionType is not null ? InstalledActivityGap.ConnectionInput
+                    : (InstalledActivityGap?)null;
+                if (gap is { } needed)
+                    throw NativeMappingRefusedException.Binding(id, input.Key,
+                        $"This activity {InstalledActivities.Describe(needed)} ('{input.Key}'), which this host does not run for installed activities yet. " +
+                        "Remove the node, or replace it with an activity this host runs.");
+            }
+        }
+
+        private static void RequireDecisionBindings(ExecutableNode source, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            if (source.ActivityType != Native.EvaluateDecision.ActivityType ||
+                ExecutableDecisionPinMetadata.Read(source.Metadata) is null ||
+                source.InputBindings.GetValueOrDefault(nameof(Native.EvaluateDecision.Decision)) is not
+                    { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.String })
+                throw NativeMappingRefusedException.Activity(id, "Evaluate Decision needs an exact published decision selection.");
+
+            foreach (var binding in source.InputBindings.Values)
+            {
+                var safeSource = binding.Source == RuntimeInputBindingSource.Literal ||
+                    scope.Graph is null && IsWorkflowRequest(binding);
+                if (!safeSource)
+                    throw NativeMappingRefusedException.Binding(id, binding.InputKey,
+                        "Use a plain literal or an unprotected workflow input for Evaluate Decision.");
+            }
+        }
+
+        private static void RequireUserTaskBindings(ExecutableNode source)
+        {
+            var id = source.ExecutableNodeId;
+            const string actions = nameof(Native.CreateUserTask.Actions);
+            if (source.InputBindings.GetValueOrDefault(actions) is not
+                { Source: RuntimeInputBindingSource.Literal, LiteralValue: { ValueKind: JsonValueKind.Array } values } ||
+                values.GetArrayLength() == 0 || values.EnumerateArray().Any(value =>
+                    value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(value.GetString())))
+                throw NativeMappingRefusedException.Binding(id, actions, "Set the user task actions to a fixed list of action names.");
+
+            foreach (var binding in source.InputBindings.Values)
+            {
+                if (binding.Source != RuntimeInputBindingSource.Literal || UnsupportedOutputPolicy(binding.EffectivePolicy) ||
+                    binding.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy))
+                    throw NativeMappingRefusedException.Binding(id, binding.InputKey,
+                        "Use a plain literal for a user task field.");
+            }
         }
 
         private Native.TestRunChildSelection? ReadTestRunChild(ExecutableNode source)
@@ -497,8 +583,11 @@ public static class NativeExecutableMapper
                     node.Inputs["Value"] = Input(WorkflowIntrinsicInputKeys.Value);
                     break;
                 case WorkflowIntrinsicKind.SetOutput:
-                    node.Inputs["Name"] = LiteralText(WorkflowIntrinsicInputKeys.Name);
-                    node.Inputs["Value"] = Input(WorkflowIntrinsicInputKeys.Value);
+                    var outputName = LiteralText(WorkflowIntrinsicInputKeys.Name);
+                    node.Inputs[nameof(Native.SetOutput.Name)] = source.Descriptor.SchemaVersion == WorkflowIntrinsicDescriptorSchemas.ActivityOutput
+                        ? MapScopedOutput(source, node, scope)
+                        : outputName;
+                    node.Inputs[nameof(Native.SetOutput.Value)] = Input(WorkflowIntrinsicInputKeys.Value);
                     break;
                 case WorkflowIntrinsicKind.SetCorrelationId or WorkflowIntrinsicKind.SetInstanceName:
                     node.Inputs["Value"] = Input(WorkflowIntrinsicInputKeys.Value);
@@ -509,15 +598,91 @@ public static class NativeExecutableMapper
             }
         }
 
+        private static Native.Binding MapScopedOutput(ExecutableNode source, Native.Node node, Scope scope)
+        {
+            var id = source.ExecutableNodeId;
+            if (scope.Graph is null)
+                throw NativeMappingRefusedException.Activity(id, "This Set Output requires an enclosing reusable activity.");
+
+            // Published Graph outputs are addressed by the pinned reference key. The authored name is display text.
+            var descriptor = source.DescriptorPayload;
+            if (descriptor.ValueKind != JsonValueKind.Object ||
+                !descriptor.TryGetProperty("referenceKey", out var key) ||
+                key.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(key.GetString()))
+                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Name,
+                    "This Set Output has no pinned output reference. Publish the reusable activity and workflow again.");
+            if (!descriptor.TryGetProperty("storageDriverKey", out var driver) ||
+                driver.ValueKind != JsonValueKind.String || !driver.ValueEquals(WellKnownRuntimeDurableValueStorageDrivers.Json))
+                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
+                    $"This Set Output requires the '{WellKnownRuntimeDurableValueStorageDrivers.Json}' storage driver. Change the reusable output's storage driver.");
+            if (!descriptor.TryGetProperty("isNullable", out var nullable) || nullable.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
+                    "This Set Output has no pinned output nullability. Publish the reusable activity and workflow again.");
+
+            var value = source.InputBindings[WorkflowIntrinsicInputKeys.Value];
+            if (UnsupportedOutputPolicy(value.EffectivePolicy) || value.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy))
+                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
+                    "This Set Output cannot preserve its value's protection policy. Bind a value that can be stored inline.");
+
+            TypeReference? type;
+            try
+            {
+                type = descriptor.TryGetProperty("type", out var typePayload) ? typePayload.Deserialize<TypeReference>(PayloadOptions) : null;
+            }
+            catch (JsonException)
+            {
+                type = null;
+            }
+            if (type is null || string.IsNullOrWhiteSpace(type.Alias) || !Enum.IsDefined(type.CollectionKind))
+                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
+                    "This Set Output has no supported pinned output type. Publish the reusable activity and workflow again.");
+
+            node.OutputAssignment = new(type.Alias, type.CollectionKind.ToString(), nullable.GetBoolean());
+            return Native.Binding.Literal(key.GetString());
+        }
+
+        private static bool UnsupportedOutputPolicy(ValueProtectionPolicy policy) =>
+            policy.HidesValue() || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
+            policy.Storage is DurableValueStorage.External or DurableValueStorage.Custom;
+
+        private static bool RequiresProtectedValue(RuntimeInputBinding binding) =>
+            UnsupportedOutputPolicy(binding.EffectivePolicy) ||
+            binding.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy);
+
+        private static bool IsWorkflowRequest(RuntimeInputBinding binding) =>
+            binding.Source is RuntimeInputBindingSource.WorkflowRequest or RuntimeInputBindingSource.WorkflowRequestMember;
+
         // ---- inputs, captures ------------------------------------------------------------------------------------
 
         private void MapInputs(ExecutableNode source, Native.Node node, IReadOnlySet<string> consumed, Scope scope)
         {
             var id = source.ExecutableNodeId;
+            if (node.Hosted is not null)
+            {
+                // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
+                foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                {
+                    if (consumed.Contains(key) || MapBinding(binding, id, key, scope) is not { } mapped) continue;
+                    if (!node.Inputs.TryAdd(key, mapped))
+                        throw NativeMappingRefusedException.Binding(id, key,
+                            $"Two inputs of this activity are named '{key}' apart from case, which this host does not tell apart. Rename one of them.");
+                }
+                return;
+            }
             var shape = NativeActivityShape.For(node.Type);
+            var decision = node.Type == typeof(Native.EvaluateDecision);
+            var verifiedDecisionInputs = decision && source.InputBindings.Values.Any(IsWorkflowRequest) &&
+                !source.InputBindings.Values.Any(RequiresProtectedValue) &&
+                source.InputBindings.GetValueOrDefault(nameof(Native.EvaluateDecision.Decision))?.LiteralValue is
+                    { ValueKind: JsonValueKind.String } selector &&
+                ExecutableDecisionPinMetadata.HasVerifiedWorkflowInputs(source.Metadata, selector.GetString()!);
             foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
                 if (consumed.Contains(key)) continue;
+                // An old publication can still be restored and republished. Its Decision runner refuses the
+                // invocation, and the Native model never hydrates these unchecked values or snapshots them.
+                if (decision && (RequiresProtectedValue(binding) || !verifiedDecisionInputs && IsWorkflowRequest(binding)))
+                    continue;
                 var mapped = MapBinding(binding, id, key, scope);
                 switch (shape.RuleFor(key))
                 {
@@ -726,6 +891,19 @@ public static class NativeExecutableMapper
         {
             if (!_types.TryGetValue(producer, out var type))
                 throw NativeMappingRefusedException.Binding(node, input, $"The result of '{producer}', which is not a node of this workflow, is read. Read the result of one of its activities.");
+            if (type == typeof(Native.HostedActivity))
+            {
+                // The host answers an installed activity's result as its contract serializes it, so a projection reads at the
+                // contract's path, and the whole result at the root.
+                var projections = executable.NodesById[producer].ActivityContract!.Result.Projections;
+                // "$" is the result itself, as the contract's projector and the CLR shape read it.
+                var path = projection == WholeResult ? ""
+                    : projections.TryGetValue(projection, out var declared) ? declared.Path == "$" ? "" : declared.Path
+                    : throw NativeMappingRefusedException.Binding(node, input,
+                        $"The activity '{producer}' has no result '{projection}'. Read one of its results: {string.Join(", ", projections.Keys.Order(StringComparer.Ordinal))}.");
+                foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
+                return Join(path, segments) ?? "";
+            }
             var shape = NativeActivityShape.For(type);
             if (shape.Results.TryGetValue(projection, out var mapped))
             {

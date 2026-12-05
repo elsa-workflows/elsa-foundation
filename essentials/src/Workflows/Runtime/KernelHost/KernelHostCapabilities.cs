@@ -20,11 +20,30 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers = true, bool Children = true, bool SelfSends = true,
     bool HttpWaits = true)
 {
-    /// <summary>A host whose foundation runs everything a published workflow may need.</summary>
+    /// <summary>A host whose foundation runs the complete built-in workflow capability set.</summary>
     public static KernelHostCapabilities All { get; } = new();
 
     /// <summary>Whether this shell serves authored HTTP endpoints.</summary>
     public bool HttpEndpoints { get; init; } = true;
+
+    /// <summary>Whether the shell composes the exact decision execution port.</summary>
+    public bool Decisions { get; init; }
+
+    /// <summary>Whether this shell serves durable Actor user task waits and responses.</summary>
+    public bool UserTaskWaits { get; init; }
+
+    /// <summary>
+    /// The installed .NET activities this shell runs, which refuse one it does not; null where mapping only reconstructs a
+    /// workflow published before, whose installed activities were checked when it was published.
+    /// </summary>
+    internal InstalledActivities? HostedActivities { get; init; }
+
+    /// <summary>
+    /// These capabilities for a slot that is already published: without the installed-activity check, which ran when it was
+    /// published. A shell restores its publications before its startup tasks fill the type registry that check reads, so the
+    /// check would refuse them all after a restart. An installed activity that has gone since faults when it runs.
+    /// </summary>
+    internal KernelHostCapabilities Published => HostedActivities is null ? this : this with { HostedActivities = null };
 
     /// <summary>Why a Timer or Cron is refused on a host without schedule actors.</summary>
     public const string SchedulesUnavailable =
@@ -53,9 +72,12 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
             var activity = node.Type;
+            if (node.Hosted is { } hosted && HostedActivities?.Refusal(hosted.Activity) is { } refused) return (node.Id, refused);
             var reason = !Schedules && (activity == typeof(Kernel.Native.Timer) || activity == typeof(Kernel.Native.Cron)) ? SchedulesUnavailable :
                 !Timers && activity == typeof(Kernel.Native.Delay) ? DelayUnavailable :
-                !Children && activity == typeof(Kernel.Native.DispatchWorkflow) ? DispatchUnavailable : null;
+                !Children && activity == typeof(Kernel.Native.DispatchWorkflow) ? DispatchUnavailable :
+                !Decisions && activity == typeof(Kernel.Native.EvaluateDecision) ? "Select Actor Decision Workflows on this shell to use Evaluate Decision." :
+                !UserTaskWaits && activity == typeof(Kernel.Native.CreateUserTask) ? "This shell must serve Actor User Tasks to create a user task or form wait." : null;
             if (reason is not null) return (node.Id, reason);
             if (activity != typeof(Kernel.Native.HttpEndpoint)) continue;
             if (!HttpEndpoints)

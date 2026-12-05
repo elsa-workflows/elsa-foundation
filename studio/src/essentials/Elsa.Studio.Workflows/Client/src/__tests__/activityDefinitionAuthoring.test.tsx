@@ -2294,7 +2294,7 @@ describe("Activity Definition authoring", () => {
       expect(focused.getAttribute("aria-label")).toBe("Done emitted");
       expect((focused as HTMLLabelElement).querySelector<HTMLInputElement>("input")?.checked).toBe(true);
     });
-    expect(rendered.container.textContent).toContain("exact provider-neutral contract location");
+    await waitForText(rendered.container, "exact provider-neutral contract location");
     await rendered.unmount();
   });
 

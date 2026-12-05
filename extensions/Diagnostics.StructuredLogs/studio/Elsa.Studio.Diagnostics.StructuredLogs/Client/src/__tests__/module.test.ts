@@ -76,6 +76,7 @@ describe("structured logs module", () => {
       {
         id: "structured-logs",
         label: "Structured logs",
+        requiresPermission: "diagnostics/structured-logs:read",
         path: "/diagnostics/structured-logs",
         parentId: "diagnostics"
       }

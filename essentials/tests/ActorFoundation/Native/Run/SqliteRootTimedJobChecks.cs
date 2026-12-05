@@ -20,7 +20,7 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var path = Path.Combine(directory.FullName, "timed.db");
-            await InstallFoundationAsync(path, token);
+            await InstallFoundationAsync(path, TimedJobKind, token);
             var scope = EmbeddedTenant.Bind(TimedJobKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
             var actor = new TimedJobActor();
@@ -120,7 +120,7 @@ internal static partial class SqliteHostLifetimeChecks
 
     private static async Task CheckTimedTakeoverAsync(string path, Contract.BoundScope scope, bool fenceInBatch, CancellationToken token)
     {
-        await InstallFoundationAsync(path, token);
+        await InstallFoundationAsync(path, TimedJobKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
         var receipt = await ingress.SendAsync(scope, new Contract.Target.Start(new(TimedJobKind, "takeover")),
             "takeover", Contract.Kinds.Start, cancellationToken: token);

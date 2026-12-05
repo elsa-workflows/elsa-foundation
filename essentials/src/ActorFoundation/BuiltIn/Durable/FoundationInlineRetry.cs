@@ -28,8 +28,10 @@ internal static class FoundationInlineRetry
             message.InboxKey != Key(issuer, row.Id) || !FoundationSelfSend.IsSelfInput(message, row.Id, 1)) return false;
         var operation = message.Kind[KindPrefix.Length..];
         if (!IsOperation(operation)) return false;
+        // A root whose first turn never committed still has the header its start gave it, so its labels are the start's.
         var spec = new StartSpec(row.Model, row.Definition, message.Payload, Ephemeral: true, History: row.History,
-            Creation: new(1, 0, FoundationRootCreator.OperationDigest(operation)));
+            Creation: new(1, 0, FoundationRootCreator.OperationDigest(operation)),
+            Labels: row.FoundationDispatchHeader is { } dispatch ? StartLabels.Encode(dispatch.Header.Labels) : null);
         return CreationProtocol.Fingerprint(spec, payload: message.Payload) == row.StartIntent;
     }
 }

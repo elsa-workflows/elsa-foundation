@@ -40,9 +40,13 @@ afterEach(() => {
 
 describe("Executable Inspector page layout", () => {
   it("uses the shared Definition toolbar and inset workbench without a page heading", async () => {
+    // React.lazy caches the resolved workbench on the page module's component.
+    // Start with a fresh lazy component so this assertion always tests a cold load.
+    vi.resetModules();
+    const { WorkflowExecutableInspectorPage: ColdInspectorPage } = await import("../workflow-editor/executableInspectorPage");
     window.history.replaceState({}, "", "/workflows/executables/artifact-1");
     flushSync(() => root.render(
-      <WorkflowExecutableInspectorPage
+      <ColdInspectorPage
         context={{} as StudioEndpointContext}
         ai={{} as StudioWeaverRegistry}
         runInputEditors={[]}
@@ -52,10 +56,11 @@ describe("Executable Inspector page layout", () => {
     const loadingPage = container.querySelector(".wf-page.wf-page--run-workbench");
     expect(loadingPage?.getAttribute("data-studio-workspace-backdrop")).toBe("none");
     expect(loadingPage?.classList.contains("wf-page--executable-inspector")).toBe(true);
-    expect(loadingPage?.querySelector(".wf-lazy-state")).toBeTruthy();
+    expect(loadingPage?.querySelector(".wf-lazy-state[role='status']")?.textContent).toContain("Loading executable inspector");
     await vi.waitFor(() => expect(container.textContent).toContain("inspector workbench"));
     const page = container.querySelector(".wf-page.wf-page--run-workbench");
-    expect(page).toBeTruthy();
+    expect(page).toBe(loadingPage);
+    expect(page?.querySelector(".wf-lazy-state")).toBeNull();
     expect(page?.querySelector(":scope > .wf-executable-toolbar.wf-editor-toolbar")).toBeTruthy();
     expect(page?.querySelector(":scope > .studio-page-header")).toBeNull();
     expect(page?.querySelector(":scope > .wf-executable-workbench.graph-authoring-workspace")).toBeTruthy();

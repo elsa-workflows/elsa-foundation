@@ -78,7 +78,8 @@ public static partial class SqliteEmbeddedHosting
 
         internal IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope, ProtectRootStartAsync protect) =>
             new BoundProtectedRootStarts(actorType,
-                (operation, spec, token, _) => admission.StartProtectedOneWayAsync(scope, operation, spec, protect, token));
+                (operation, spec, token, _) => admission.StartProtectedOneWayAsync(scope, operation, spec, protect, token),
+                (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
 
         internal Task<EventRegistrationResult> ApplyEventStartsAsync(Contract.BoundScope scope, string slot, long revision,
             IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>
@@ -124,6 +125,9 @@ public static partial class SqliteEmbeddedHosting
             CancellationToken token) => admission.HasAcceptedPreparedStartAsync(scope, actor, issuance, token);
 
         internal Task<int> PruneHeldStartsAsync(Contract.BoundScope scope, CancellationToken token) => admission.PruneHeldStartsAsync(scope, token);
+
+        internal Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
+            admission.HasLiveExecutableAsync(scope, executable, token);
 
         void IReplyTransport.Send(string destination, Reply reply) => edge.Send(destination, reply);
 
@@ -314,6 +318,21 @@ public static partial class SqliteEmbeddedHosting
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
                     (admission, ct) => admission.HasAcceptedPreparedStartAsync(scope, actor, issuance, ct), token), token);
 
+            // A busy file is retried by the write path; a lookup that stays busy past its bound answers unknown.
+            internal async Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token)
+            {
+                using var bounded = CancellationTokenSource.CreateLinkedTokenSource(token);
+                bounded.CancelAfter(LiveExecutableBound);
+                try
+                {
+                    return await OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
+                        (admission, ct) => admission.HasLiveExecutableAsync(scope, executable, ct), bounded.Token), bounded.Token);
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+            }
+
+            private static readonly TimeSpan LiveExecutableBound = TimeSpan.FromSeconds(5);
+
             internal Task<int> PruneHeldStartsAsync(Contract.BoundScope scope, CancellationToken token) =>
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
                     (admission, ct) => admission.PruneHeldStartsAsync(scope, ct), token), token);
@@ -340,6 +359,12 @@ public static partial class SqliteEmbeddedHosting
             {
                 using var file = AcquireFile(path);
                 return await ForFile(file).ReadOperatorStatusAsync(tenant, reference, token);
+            }
+
+            internal async Task<string?> ReadRootBirthFingerprintAsync(string tenant, string reference, CancellationToken token)
+            {
+                using var file = AcquireFile(path);
+                return await ForFile(file).ReadRootBirthFingerprintAsync(tenant, reference, token);
             }
 
             private SqliteRootAdmission ForFile(FileLease file) =>

@@ -29,7 +29,7 @@ cannot do this itself, since runtime projects take no design reference.
   routes and schedules over the serving set (`KernelServing`), moves the slot through `IWorkflowActivationSwitch` with
   schedule claims for adapters that require them, then serves. A mapping refusal fails at `Mapping`, a serving refusal at `ServingCheck`.
   `ServeActiveSlotsAsync` serves every active slot when a host starts.
-- **Replaces:** `WorkflowActivationCoordinator`, the [Runtime catalog's](../Elsa.Workflows.Runtime/EXTENSION_POINTS.md) default, through the feature only.
+- **Replaces:** `WorkflowActivationCoordinator`, the [publication package's](../Publications/Executables/WorkflowActivationCoordinator.cs) default, through the feature only.
 
 ### `IWorkflowTriggerBindingExtractor` *(Core contract — `Elsa.Workflows.Runtime.Core`; kernel implementation here)*
 - **Kind:** Replacement (one extractor derives trigger bindings from a published executable).
@@ -60,7 +60,10 @@ cannot do this itself, since runtime projects take no design reference.
   `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` over its executable store as
   `NativeExecutionOptions.ResolveWorkflow`, so an instance started on a version no slot serves after a restart still runs.
 - `KernelHostCapabilities` is a value the host gives its `KernelServing`, not a contract: what its foundation runs
-  (schedules, timers, child workflows, self-sends, and whether its HTTP edge serves wait routes). The coordinator maps with it, so a node that needs more is refused
+  (schedules, timers, child workflows, self-sends, whether its HTTP edge serves wait routes, and which installed .NET
+  activities it runs, through `InstalledActivities`). The coordinator maps with it, so a node that needs more is refused
   as `definition_unsupported`.
+- Installed .NET activities are the shell's registered `IActivity` types, run through the host's
+  `INativeHostedActivities` runner, which the host passes as `NativeExecutionOptions.HostedActivities` ([mapping rules](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules)).
 - The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
   what a definition serves changes.

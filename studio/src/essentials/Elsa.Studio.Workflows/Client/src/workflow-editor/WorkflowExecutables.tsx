@@ -584,7 +584,14 @@ function WorkflowExecutableOrigins({ executable, definitionNames }: { executable
   );
 }
 
-export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitionId, publishedArtifactId }: { context: StudioEndpointContext; ai: StudioWeaverRegistry; runInputEditors: StudioWorkflowRunInputEditorContribution[]; definitionId: string; publishedArtifactId: string | null }) {
+export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitionId, publishedArtifactId, onPublicationChanged }: {
+  context: StudioEndpointContext;
+  ai: StudioWeaverRegistry;
+  runInputEditors: StudioWorkflowRunInputEditorContribution[];
+  definitionId: string;
+  publishedArtifactId: string | null;
+  onPublicationChanged(): Promise<void>;
+}) {
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -653,7 +660,7 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
     try {
       await unpublishSlot(context, definitionId, slot.slotName);
       if (canNotify()) getNotifications().notify({ level: "success", title: `Unpublished ${slot.slotName}` });
-      await load();
+      await Promise.all([load(), onPublicationChanged()]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -667,7 +674,7 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
     try {
       await restorePublicationSlot(context, definitionId, slot.slotName);
       if (canNotify()) getNotifications().notify({ level: "success", title: `Restored ${slot.slotName}` });
-      await load();
+      await Promise.all([load(), onPublicationChanged()]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -707,7 +714,7 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
       ) : null}
       <div className="wf-artifacts-toolbar">
         <span>{artifacts.length} artifact{artifacts.length === 1 ? "" : "s"}</span>
-        <StudioButton type="button" onClick={() => void load()}><RotateCcw size={13} /> Refresh</StudioButton>
+        <StudioButton type="button" onClick={() => void Promise.all([load(), onPublicationChanged()])}><RotateCcw size={13} /> Refresh</StudioButton>
         <StudioButton type="button" onClick={openExecutablePage}>Open list</StudioButton>
       </div>
       {state === "failed" || error ? <div className="wf-alert compact"><AlertCircle size={14} /> {error}</div> : null}

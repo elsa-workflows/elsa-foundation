@@ -47,6 +47,10 @@ dotnet test essentials/tests/Activities/Runtime/Tests/Elsa.Activities.Runtime.Te
   -c Release -p:RestoreLockedMode=true
 ```
 
+Use `ec59d1b6728599c7fa44cf0b66eb55cfb2775ece` for the classic named Event
+checkpoint executor registration. In that checkout, run the activity test project
+above with `--filter FullyQualifiedName~PublishStimulusRegistrationTests`.
+
 Current source keeps the typed activity and state contracts, schedule metadata,
 Event wire and source-registration checks, and scope-name behavior. Actor
 Foundation qualifies the supported activity execution paths against its own
@@ -68,20 +72,28 @@ The retained suite verifies contracts and publication services through their
 current owners. Physical provider and Actor cases continue to exercise
 publication pins, History, prepared starts and protected material across restart.
 
-## Classic Runtime tracing producer
+## Classic workflow tracing bridge
 
-Replay the classic engine tracer and its OpenTelemetry bridge on the pinned
-source. The current bridge tests exercise the stable activity source and tags
-directly, including per-drain batching, aged flush and nested traces.
+The classic scheduler emitted `Elsa.Workflows.Runtime` spans through
+`WorkflowsRuntimeTracing`. The optional `DiagnosticsOpenTelemetryEngineBridge`
+listener collected those spans into the generic ingestion store. Use
+`18a16dee878106ac525aa9a861d851a200e43c55` for the matching producer, bridge,
+and Workbench profile that selects both. Use `ec59d1b6728599c7fa44cf0b66eb55cfb2775ece`
+for the bridge's final lifecycle and ingestion tests.
 
 ```sh
+archive="$(mktemp -d)"
+git -c core.fsmonitor=false worktree add --detach "$archive/source" ec59d1b6728599c7fa44cf0b66eb55cfb2775ece
 (
-  git -c core.fsmonitor=false worktree add --detach "$compatibility_root/classic-tracing" ef70e5acd7fa8b07cfad4a6c0ca9a229a039f20a
-  cd "$compatibility_root/classic-tracing"
+  cd "$archive/source"
   dotnet test extensions/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj \
-    -c Release -p:RestoreLockedMode=true --filter FullyQualifiedName~EngineTracingBridgeTests
+    -c Release -p:RestoreLockedMode=true --filter 'FullyQualifiedName~EngineTracingBridge'
 )
 ```
+
+See [classic engine telemetry](../reference/engine-telemetry.md) for span
+names and tags. Current hosts can select `DiagnosticsOpenTelemetry` and its
+persistence feature for independent OTLP ingestion and query.
 
 ## Classic Publishing and Runtime integration
 
@@ -163,4 +175,44 @@ cd "$archive/source"
 dotnet test extensions/Agent/tests/Tests/Elsa.Agent.Tests.csproj -c Release -p:RestoreLockedMode=true
 dotnet test essentials/tests/Activities/DispatchWorkflow/Tests/Elsa.Activities.DispatchWorkflow.Tests.csproj \
   -c Release -p:RestoreLockedMode=true
+```
+
+## Classic Dashboard EF selector
+
+The `WorkflowsDashboardEntityFrameworkCore` shell selector composed the classic
+checkpoint-backed run-health projection and the workflow portfolio in one
+feature. It called `AddWorkflowRunHealthEntityFrameworkCore` in the Dashboard
+EF package's `DependencyInjection/WorkflowRunHealthEntityFrameworkCoreRegistration.cs`.
+Use `385008d6459580ecf0c4566f0e8412bf9b10cf8c` for both the selector and the
+registration's complete-provider and refusal tests.
+
+```sh
+archive="$(mktemp -d)"
+git -c core.fsmonitor=false worktree add --detach "$archive/source" 385008d6459580ecf0c4566f0e8412bf9b10cf8c
+(
+  cd "$archive/source"
+  dotnet test essentials/tests/Workflows/Dashboard/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Tests.csproj \
+    -c Release -p:RestoreLockedMode=true \
+    --filter 'FullyQualifiedName~WorkflowsDashboardEntityFrameworkCoreFeatureTests|FullyQualifiedName~Registration_requires_runtime_ef_context_and_replaces_source'
+)
+```
+
+Current shells select `WorkflowsDashboardPortfolioEntityFrameworkCore` for
+portfolio queries. The retained Dashboard reports Actor run-health statistics
+as unavailable. The EF package keeps the historical run-health reader, its
+original projection, and physical provider tests.
+
+The classic Workbench multi-selector case needs the older
+[`workbench-classic-default` checkout](workbench-compatibility-tests.md)
+at `18a16dee878106ac525aa9a861d851a200e43c55`. Its stock shell supplies the
+comprehensive Runtime feature that the test replaces. It also owns the two
+shared-resource workflow journeys that verify classic physical execution rows
+and the live named-resource replacement test.
+Run the archived cases from that checkout.
+
+```sh
+ELSA_SHARED_PERSISTENCE_REQUIRE_POSTGRESQL=1 \
+  dotnet test essentials/tests/Persistence/EntityFrameworkCore/SharedResources/Tests/Elsa.Persistence.EntityFrameworkCore.SharedResources.Tests.csproj \
+  -c Release -p:RestoreLockedMode=true \
+  --filter 'FullyQualifiedName~Partial_opt_in_runtime_stores_activate_without_the_comprehensive_execution_profile|FullyQualifiedName~Shared_resource_preserves_reusable_activity_published_workflow_and_execution_after_restart|FullyQualifiedName~Separate_diagnostics_resource_keeps_representative_workflow_on_primary_after_restart|FullyQualifiedName~Authored_resource_reload_moves_the_target_and_failed_candidate_keeps_the_active_generation'
 ```

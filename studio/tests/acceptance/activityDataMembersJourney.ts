@@ -15,7 +15,7 @@ export async function activityDataMembersJourney(page: Page, info: TestInfo, cap
   const member = () => s.chooser().getByRole("option", { name: /^customerId/ });
   for (const kind of ["sequence", "flowchart"]) {
     const producer: Node = { nodeId: "producer", activityVersionId: producerVersion, inputs: [], outputs: [] };
-    const created = await s.seed(`Customer ${kind}`, s.root([producer, s.line()], kind));
+    const created = await s.seed(`Customer ${kind}`, s.root([producer, await s.observer(), s.observed()], kind), [], [], [s.observedOutput]);
     await s.open(created); await s.trigger().press("Enter");
     await expect(customer()).toHaveCount(1);
     if (kind === "sequence") {

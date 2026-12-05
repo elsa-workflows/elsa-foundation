@@ -35,7 +35,10 @@ public interface IRuntimeKernelExecutablePinStore
     /// </summary>
     ValueTask<bool> TryPinAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, CancellationToken cancellationToken = default);
 
-    /// <summary>Protects one prepared root and verifies its exact live publication in the same Runtime transaction.</summary>
+    /// <summary>
+    /// Protects one prepared root and verifies its exact live publication in the same Runtime transaction. When the
+    /// publication's executable protection row is open, that row protects the root and no pin is written (#6350).
+    /// </summary>
     ValueTask<bool> TryPinPublishedAsync(RuntimeKernelExecutablePin pin, WorkflowActivationSlot slot,
         WorkflowExecutableSourceReference source, CancellationToken cancellationToken = default) =>
         ValueTask.FromException<bool>(new NotSupportedException("The Runtime provider does not fence published executable pins."));

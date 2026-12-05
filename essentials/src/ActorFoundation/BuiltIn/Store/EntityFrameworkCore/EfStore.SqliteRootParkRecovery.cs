@@ -130,6 +130,7 @@ public sealed partial class EfStore
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {turn.Expected}
             """, turn.Recovered);
         if (await db.Database.ExecuteSqlInterpolatedAsync(update, token) != 1) return false;
+        await WriteRootListAsync(db, root.Actor, null, token);
         if (!turn.Recovered) return true;
         if (!await RequeueParkPublicationsAsync(db, root, token)) return false;
 

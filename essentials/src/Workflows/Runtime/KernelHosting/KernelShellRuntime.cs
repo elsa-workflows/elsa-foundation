@@ -1,7 +1,9 @@
+using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CShells.Lifecycle;
 using Elsa.Expressions.JavaScript.Core.Contracts;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -22,10 +24,12 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
-    bool protectChildExecutables = false, BoundScope? testTenant = null, KernelEventPublicationRelay? events = null, bool preparedStandaloneStarts = false)
+    bool protectChildExecutables = false, BoundScope? testTenant = null, KernelEventPublicationRelay? events = null,
+    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null)
     : IAsyncDisposable
 {
     private static readonly TimeSpan MaintenanceStopBudget = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan PeerPublicationRefreshInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan InlineSettlementBudget = TimeSpan.FromSeconds(5);
 
     private IHostedService? _owner;
@@ -33,6 +37,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private HttpClient? _client;
     private KernelShellFoundation? _foundation;
     private KernelExecutableProtection? _protection;
+    internal KernelExecutableProtection? Protection => _protection;
     private (KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar)? _schedules;
     private bool _prepared;
     private IProtectedRootStarts? _publishedStarts;
@@ -79,9 +84,21 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         public void Dispose() => SecretMask.Release(executionId);
     }
 
+    /// <summary>
+    /// Prepare phase, before the EF modules migrate (#6350): decides the kernel's connection and, when it shares the Runtime
+    /// store's database, installs the kernel store into it first. The Actor Foundation installs only into an empty database
+    /// or its own store, so one connection string works from an empty database.
+    /// </summary>
+    internal async Task InstallSharedStoreFirstAsync(CancellationToken token)
+    {
+        await storage.ResolveAtomicModeAsync(scopes, persistenceScope, logs.CreateLogger<KernelShellRuntime>(), token);
+        if (storage.SharesRuntimeConnection) await storage.InstallBeforeMigrationsAsync(token);
+    }
+
     internal async Task PreparePublicationsAsync(CancellationToken token)
     {
         if (_prepared) return;
+        await storage.ResolveAtomicModeAsync(scopes, persistenceScope, logs.CreateLogger<KernelShellRuntime>(), token);
 
         if (preparedStandaloneStarts)
         {
@@ -95,8 +112,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             ? new KernelExecutableProtection(scopes, persistenceScope, tenant, serving, storage, clock,
                 logs.CreateLogger<KernelExecutableProtection>(), testTenant)
             : null;
+        if (userTasks is not null) await userTasks.RequireJournalAsync(token);
         await storage.InstallAsync(token, storage.TakesPreparedStarts ? _protection!.ProtectHeldStartAsync : null);
         _foundation = await storage.OpenAsync(token);
+        userTasks?.Bind(_foundation.Ingress);
         _schedules = await CreateScheduleWorkerAsync(token);
         if (_protection is not null) await _protection.RequireAsync(token);
         await ServePublicationsAsync(token);
@@ -119,9 +138,13 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             Scripts = new ScopedScripts(scopes),
+            Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
+            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope),
+            UserTaskJobs = userTasks,
             ConsoleOutput = Console.Out,
             Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
             Expressions = expressions,
+            ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
             UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
             AuthoredEventStarts = storage.TakesDirectTestRuns || storage.TakesEventStarts,
@@ -137,10 +160,26 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             var recordCompletion = runtime.ServiceProvider.GetRequiredService<PersistenceModeOptions>().RecordCompletion;
             inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync,
                 testTenant ?? throw new InvalidOperationException("Inline Test Runs require the isolated tenant."),
-                status => !recordCompletion && status == ActorStatus.Finished);
+                status => !recordCompletion && status == ActorStatus.Finished)
+            {
+                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
+                CommitOwners = storage.AtomicPostgresFirstTurnOwners,
+                GroupCommit = storage.AtomicPostgresGroupCommit,
+                GroupCommitInFlight = storage.AtomicPostgresGroupCommitInFlight,
+                // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
+                DeduplicationWindow = storage.AtomicPostgresFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
+            };
         }
-        else if (storage.TakesInlineStarts)
-            inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync);
+        else if (storage.TakesInlineStarts || storage.AtomicPostgresFirstTurn)
+            inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync)
+            {
+                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
+                CommitOwners = storage.AtomicPostgresFirstTurnOwners,
+                GroupCommit = storage.AtomicPostgresGroupCommit,
+                GroupCommitInFlight = storage.AtomicPostgresGroupCommitInFlight,
+                // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
+                DeduplicationWindow = storage.AtomicPostgresFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
+            };
 
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
@@ -149,7 +188,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model]), logs, retention.Window, auxiliary,
             protectChildExecutables || inline is not null ? protection!.ProtectAsync : null, inline);
         await _owner.StartAsync(token);
-        if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.BindPublishedStarts(tenant));
+        if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.AtomicPostgresAdmission
+            ? storage.BindAtomicPublishedStarts(tenant, protection!) : storage.BindPublishedStarts(tenant));
         if (testTenant is not null) Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));
         if (inline is not null) Volatile.Write(ref _publishedInlineStarts, new(inline, model));
@@ -160,6 +200,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             retention.Unavailable, logs.CreateLogger<KernelRetentionWorker>());
         var maintenanceToken = _maintenanceStop.Token;
         List<Task> maintenance = [Task.Run(() => worker.RunAsync(maintenanceToken))];
+        if (storage.CanSharePublicationState && schedules is not null)
+            maintenance.Add(Task.Run(() => RefreshPeerPublicationsAsync(maintenanceToken)));
         if (schedules is { } managed) maintenance.Add(Task.Run(() => managed.Worker.RunAsync(maintenanceToken)));
         if (protection is not null) maintenance.Add(Task.Run(() => protection.RunAsync(maintenanceToken)));
         if (testTenant is not null)
@@ -169,6 +211,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             maintenance.Add(Task.Run(() => expired.RunAsync(maintenanceToken)));
         }
         if (events is not null) maintenance.Add(Task.Run(() => events.RunAsync(protection!, maintenanceToken)));
+        if (userTasks is not null) maintenance.Add(Task.Run(() => userTasks.RunAsync(maintenanceToken)));
         if (storage.TakesAuthoredStandaloneEvents)
         {
             var outbox = storage.BindAuthoredStandaloneEvents(tenant);
@@ -228,6 +271,20 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     }
 
     public ValueTask<IIngress> IngressAsync(CancellationToken token) => ValueTask.FromResult(Foundation.Ingress);
+
+    // The instances the local owners keep in memory, for the host tests. Only the owners of first-turn starts are counted.
+    internal int ResidentActors => Volatile.Read(ref _publishedInlineStarts)?.Requests.ResidentActors ?? 0;
+
+    // The local owners' group commit of first turns (#6350), for the host tests: merged writes, the steps they took, and steps committed alone.
+    internal (long Groups, long GroupedSteps, long AloneSteps) GroupCommitCounts =>
+        Volatile.Read(ref _publishedInlineStarts)?.Requests.GroupCommitCounts ?? default;
+
+    internal (long[] StartsPerCommit, long[] StepsPerGroup) GroupCommitSizes =>
+        Volatile.Read(ref _publishedInlineStarts)?.Requests.GroupCommitSizes ?? (new long[8], new long[9]);
+
+    internal int OwnersHoldingPartitions => Volatile.Read(ref _publishedInlineStarts)?.Requests.OwnersHoldingPartitions ?? 0;
+
+    internal int GroupCommitWaiting => Volatile.Read(ref _publishedInlineStarts)?.Requests.GroupCommitWaiting ?? 0;
 
     public ValueTask<Admission> StartPublishedAsync(string operationId, StartSpec start, CancellationToken token)
     {
@@ -360,6 +417,16 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable));
     }
 
+    // The first turn of a durable published start, run on a local owner and committed with its executable pin.
+    internal ValueTask<InlineStartOutcome> StartDurableInlinePublishedAsync(string operationId, StartSpec start, Workflow executable,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return Volatile.Read(ref _publishedInlineStarts) is { } inline
+            ? inline.Requests.StartCommittedAsync(operationId, start, inline.Model.CaptureInlineMaterial(executable), token)
+            : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable));
+    }
+
     public ValueTask<IActorReads> ReadAsync(CancellationToken token) => ValueTask.FromResult(Foundation.Reads);
 
     public ValueTask<KernelRetentionStatus> ReadRetentionStatusAsync(CancellationToken token) =>
@@ -399,14 +466,69 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             throw new InvalidOperationException("The kernel shell could not serve all active publications. See the host log for the affected slots.");
     }
 
+    private async Task RefreshPeerPublicationsAsync(CancellationToken token)
+    {
+        var logger = logs.CreateLogger<KernelShellRuntime>();
+        using var timer = new PeriodicTimer(PeerPublicationRefreshInterval, clock);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                try
+                {
+                    await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+                    if (scope.ServiceProvider.GetRequiredService<IWorkflowActivationCoordinator>() is not KernelActivationCoordinator
+                        { CanRefreshPeerPublications: true } coordinator)
+                        return;
+                    await coordinator.RefreshPeerPublicationsAsync(token);
+                }
+                catch (Exception error) when (error is DbException { IsTransient: true } or TimeoutException or ArgumentException or InvalidOperationException)
+                {
+                    logger.LogWarning(error, "Kernel publication refresh failed for tenant {Tenant}. The next pass will retry.", tenant.Tenant);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            logger.LogError(error, "Kernel publication refresh stopped for tenant {Tenant}. Restart the shell after correcting the fault.", tenant.Tenant);
+        }
+    }
+
     private async ValueTask<Workflow?> ResolveWorkflowAsync(string artifactId, CancellationToken token)
     {
         await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
         var executable = await scope.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>().FindAsync(artifactId, token);
         // A stored actor already passed admission. The runtime only rebuilds its execution model here. Published
         // routes still use their strict mapping and separate serving authority.
-        return executable is null ? null : NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null,
+        var reconstruction = KernelHostCapabilities.All with
+        {
+            Decisions = serving.Capabilities.Decisions,
+            UserTaskWaits = serving.Capabilities.UserTaskWaits
+        };
+        return executable is null ? null : NativeExecutableMapper.Map(executable, reconstruction, definition: null,
             scopedHttpTransport: testTenant is not null);
+    }
+
+    private bool ValidateGraphOutput(GraphOutputAssignment output, JsonNode value)
+    {
+        using var scope = scopes.CreateScope();
+        return IsValidGraphOutput(scope.ServiceProvider.GetRequiredService<IWorkflowExecutableInputValidator>(), output, value);
+    }
+
+    internal static bool IsValidGraphOutput(IWorkflowExecutableInputValidator validator, GraphOutputAssignment output, JsonNode value)
+    {
+        if (!Enum.TryParse<CollectionKind>(output.CollectionKind, out var collectionKind) || !Enum.IsDefined(collectionKind))
+            return false;
+        var isAny = output.TypeAlias == "Elsa.Any";
+        if (isAny && collectionKind == CollectionKind.Single)
+            return true;
+
+        const string name = "value";
+        var type = new TypeReference(isAny ? "Object" : output.TypeAlias, collectionKind);
+        var contract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
+            [new WorkflowDeclaredInput(name, type, isRequired: true)]);
+        return validator.Validate(contract, [KeyValuePair.Create(name, JsonSerializer.SerializeToElement(value))]).IsValid;
     }
 
     private async ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateTestRunChildInputsAsync(
@@ -464,6 +586,27 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }
     }
 
+    private sealed class ScopedDecisions(IServiceScopeFactory scopes, PersistenceScope persistenceScope) : INativeDecisions
+    {
+        public async ValueTask<NativeDecisionResult> EvaluateAsync(NativeDecisionInvocation invocation, CancellationToken cancellationToken)
+        {
+            if (!string.Equals(invocation.Tenant, persistenceScope.Value, StringComparison.Ordinal))
+                return new("Refused", null, new("decisions.invalid-pin", "The decision invocation belongs to another tenant."));
+            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+            return await scope.ServiceProvider.GetRequiredService<INativeDecisions>().EvaluateAsync(invocation, cancellationToken);
+        }
+    }
+
+    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does.
+    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope) : INativeHostedActivities
+    {
+        public async ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken)
+        {
+            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunAsync(scope.ServiceProvider, call, cancellationToken);
+        }
+    }
+
     private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
     {
         public async ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments,
@@ -493,6 +636,13 @@ internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, 
             _ = WorkflowsRuntimeKernelHostingFeature.HttpBasePath(WorkflowsRuntimeKernelHostingFeature.RequireHttpSettings(services));
         return Task.CompletedTask;
     }
+}
+
+internal sealed class InstallSharedKernelStore(KernelShellRuntime runtime) : IShellInitializer
+{
+    internal const int PrepareOrder = -40;
+
+    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.InstallSharedStoreFirstAsync(cancellationToken);
 }
 
 internal sealed class PrepareKernelPublications(KernelShellRuntime runtime) : IShellInitializer

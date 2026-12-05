@@ -28,6 +28,7 @@ internal sealed class CandidateInspectionFixture : IDisposable
     public const string PrivateEnvironmentCanary = "candidate-environment-private-canary-2292";
     public const string SafePrivateEnvironmentCanary = "PrivateEnvironmentValue2292";
     public const string WorkbenchModularityApiFeatureId = "ModularityApi";
+    public const string WorkbenchActorUserTaskAuthoringFeatureId = "WorkbenchActorUserTaskAuthoring";
     public const string WorkbenchRuntimeFaultStackTraceFeatureId = "RuntimeFaultStackTrace";
 
     public static byte[] EnvironmentDocument(params (string Key, string Value)[] entries) =>
@@ -151,6 +152,7 @@ internal sealed class CandidateInspectionFixture : IDisposable
         {
             [ApiCapabilitiesFeatureId] = new JsonObject(),
             [WorkbenchModularityApiFeatureId] = new JsonObject(),
+            [WorkbenchActorUserTaskAuthoringFeatureId] = new JsonObject(),
             [WorkbenchRuntimeFaultStackTraceFeatureId] = new JsonObject(),
             [StructuredLogsFeatureId] = new JsonObject(),
             [StructuredLogsEfFeatureId] = new JsonObject()

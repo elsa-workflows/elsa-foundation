@@ -43,7 +43,7 @@ public sealed partial class EfStore
     private sealed record RootHeader(string Model, string Definition, string TypeData, KeyValuePair<string, string>[] Labels, bool EscapedState);
 
     // DurableKeyJson writes JSON escapes of up to six bytes per admitted UTF-8 byte.
-    // A tagged UTF-16 wire is smaller than that bound. Charge all four label wrappers
+    // A tagged UTF-16 wire is smaller than that bound. Charge all five label wrappers
     // as well as the two bounded label strings in each wrapper.
     private static readonly int RootVariableHeaderBytes = 6 * HeaderLimits.VariableHeaderReserve +
         DurableKeyJson.Write(Enumerable.Repeat(new KeyValuePair<string, string>("", ""), HeaderLimits.MaxLabels).ToArray()).Length - 2;
@@ -120,6 +120,7 @@ public sealed partial class EfStore
                 SELECT consumed.* FROM consumed JOIN bound ON bound."Id" = consumed."Target"
                 """, Wire)).AsNoTracking().ToListAsync(cancellationToken);
             if (candidates.Count != 1) return false;
+            await WriteRootListAsync(db, Creator.Target.Id, Header, cancellationToken);
             return MatchesCreator(PostgresRootAdmission.DecodeCreator(candidates[0], db.UsesRootChildren)) &&
                 (ChildEffects is null || await ChildEffects.BindAsync(db, Tenant, cancellationToken));
         }
@@ -172,9 +173,9 @@ public sealed partial class EfStore
         var captured = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (key, value) in labels)
         {
-            if (captured.Count == 4 || key is null || value is null || Encoding.UTF8.GetByteCount(key) > 1024 ||
+            if (captured.Count == HeaderLimits.MaxLabels || key is null || value is null || Encoding.UTF8.GetByteCount(key) > 1024 ||
                 Encoding.UTF8.GetByteCount(value) > 1024 || !captured.TryAdd(key, value))
-                throw new ArgumentException("A root checkpoint accepts four ordinally distinct labels of at most 1,024 UTF-8 bytes per key and value.", nameof(labels));
+                throw new ArgumentException("A root checkpoint accepts five ordinally distinct labels of at most 1,024 UTF-8 bytes per key and value.", nameof(labels));
         }
 
         if (journal is not null)
@@ -244,15 +245,32 @@ public sealed partial class EfStore
         if (transaction is null && !db.UsesSqliteRootRuntime &&
             (db.UsesRootValueProtocol || db.UsesRootTimedJobIssuance || db.UsesRootTimedJobSettlement || db.UsesRootReplyProtocol || db.UsesRootStableBody))
             await RequireStoreVersionsAsync(db, cancellationToken);
+        return await ReadFirstRootImageAsync(db, tenant, reference, cancellationToken);
+    }
+
+    private static async Task<RootImage?> ReadFirstRootImageAsync(KernelDb db, string tenant, string reference,
+        CancellationToken cancellationToken)
+    {
         FormattableString query = $"""
             SELECT i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision", i."FoundationHeader" AS "Header",
                 i."History", i."Status", i."Suspended", i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationTerminalAt" AS "TerminalAt",
                 /*root-read-clock*/ AS "AsOf",
                 i."Jobs", i."NextJobGeneration", i."Fault", /*root-park-at*/ AS "ParkAt", i."Parent", i."Children"
             FROM "Instances" i JOIN "FoundationRootBirths" b ON b."Reference" = i."FoundationReference"
-                AND b."Actor" = i."Id" AND b."Tenant" = i."FoundationTenant"
-            WHERE i."FoundationTenant" = {tenant} AND i."FoundationReference" = {reference} AND i."Partition" = b."Partition" AND NOT i."Retired"
+                AND /*root-actor-address*/ AND b."Tenant" = i."FoundationTenant"
+            WHERE /*root-tenant*/ = {tenant} AND /*root-reference*/ = {reference}
+                AND i."Partition" = b."Partition" AND NOT i."Retired"
             """;
+        // PostgreSQL can seek the birth by its logical key and the checkpoint by its primary key.
+        // Keep the ordinal comparison as well, since the primary-key collation need not be ordinal.
+        var postgres = db.Database.IsNpgsql();
+        query = FormattableStringFactory.Create(query.Format
+            .Replace("/*root-actor-address*/", postgres
+                ? """i."Id" = b."Actor" COLLATE pg_catalog."default" AND i."Id" COLLATE pg_catalog."C" = b."Actor" """
+                : """b."Actor" = i."Id" """, StringComparison.Ordinal)
+            .Replace("/*root-tenant*/", postgres ? """b."Tenant" """ : """i."FoundationTenant" """, StringComparison.Ordinal)
+            .Replace("/*root-reference*/", postgres ? """b."Reference" """ : """i."FoundationReference" """, StringComparison.Ordinal),
+            query.GetArguments());
         var physical = await db.Database.SqlQuery<PhysicalRoot>(WithPhysicalRootColumns(db, query)).SingleOrDefaultAsync(cancellationToken);
         return physical is null ? null : DecodePhysicalRoot(db, physical);
     }
