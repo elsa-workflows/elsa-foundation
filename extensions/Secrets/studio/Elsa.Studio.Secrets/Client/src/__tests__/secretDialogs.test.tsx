@@ -76,7 +76,7 @@ describe("entered secret visibility", () => {
     expect(input.labels?.[0].control).toBe(input);
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(toggle.getAttribute("aria-label")).not.toBe("Value");
-    expect(toggle.getAttribute("aria-controls")).toBeNull();
+    expect(toggle.getAttribute("aria-controls")).toBe(input.id);
     expect(toggle.textContent).toContain("Show value");
     expect([...container.querySelectorAll("label")].filter(label => directLabelText(label) === "Value")).toHaveLength(1);
     flushSync(() => toggle.click());
@@ -105,7 +105,7 @@ describe("entered secret visibility", () => {
     expect(input.labels?.[0].control).toBe(input);
 
     const toggle = valueToggle(container, "Show value");
-    expect(toggle.getAttribute("aria-controls")).toBeNull();
+    expect(toggle.getAttribute("aria-controls")).toBe(input.id);
     expect(toggle.getAttribute("aria-label")).toBeNull();
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     flushSync(() => toggle.click());

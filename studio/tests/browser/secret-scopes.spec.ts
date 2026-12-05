@@ -64,6 +64,7 @@ test("gives the secret Value textbox and Show/Hide toggle distinct accessible na
   const show = dialog.getByRole("button", { name: "Show value", exact: true });
   await expect(show).toHaveCount(1);
   await expect(show).toHaveAttribute("aria-pressed", "false");
+  await expect(show).toHaveAttribute("aria-controls", await value.evaluate(element => element.id));
   await show.click();
   const hide = dialog.getByRole("button", { name: "Hide value", exact: true });
   await expect(hide).toHaveCount(1);

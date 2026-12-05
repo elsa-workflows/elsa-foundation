@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { describeActivationSource, type PublicationIntent } from "../api/publishing";
 import {
   publicationBaselineFor,
@@ -93,7 +93,9 @@ export function PublicationReviewDialog({
   const dismiss = () => {
     const opener = openerRef.current;
     onCancel();
-    if (successPhase) queueMicrotask(() => restorePublicationTriggerFocus(opener));
+    if (!successPhase) return;
+    restorePublicationTriggerFocus(opener);
+    queueMicrotask(() => restorePublicationTriggerFocus(opener));
   };
   const closeOnEscape = !busy && review.phase !== "publishing" ? dismiss : null;
   useDialogFocus(dialogRef, closeOnEscape, true, undefined, !successPhase);
@@ -108,15 +110,6 @@ export function PublicationReviewDialog({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [successPhase, closeOnEscape]);
-
-  useLayoutEffect(() => {
-    if (!successPhase) return;
-    return () => {
-      const opener = openerRef.current;
-      restorePublicationTriggerFocus(opener);
-      queueMicrotask(() => restorePublicationTriggerFocus(opener));
-    };
-  }, [successPhase]);
 
   useEffect(() => {
     if (!onReview || !editableReview || !channelIsValid || review.validationErrors.length > 0) return;
@@ -616,11 +609,17 @@ function usefulFocusTarget(element: Element | null) {
     : null;
 }
 
+function enabledConnectedTarget(element: HTMLElement | null) {
+  if (!usefulFocusTarget(element)?.isConnected) return null;
+  if (element instanceof HTMLButtonElement && element.disabled) return null;
+  return element;
+}
+
 function restorePublicationTriggerFocus(opener: HTMLElement | null) {
   const toolbar = document.querySelector<HTMLElement>(".wf-editor-toolbar");
   const toolbarTrigger = toolbar?.querySelector<HTMLElement>(".studio-split-button-primary");
-  const target = toolbarTrigger
-    ?? (usefulFocusTarget(opener)?.isConnected ? opener : null)
+  const target = enabledConnectedTarget(opener)
+    ?? enabledConnectedTarget(toolbarTrigger ?? null)
     ?? toolbar?.querySelector<HTMLElement>("button:not([disabled])");
   target?.focus();
 }

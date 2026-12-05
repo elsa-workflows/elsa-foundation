@@ -242,7 +242,7 @@ describe("RevealToggle", () => {
     );
     const toggle = host.querySelector<HTMLButtonElement>("button")!;
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    expect(toggle.getAttribute("aria-controls")).toBeNull();
+    expect(toggle.getAttribute("aria-controls")).toBe("secret-value");
     expect(toggle.getAttribute("aria-label")).toBeNull();
     expect(toggle.getAttribute("title")).toBe("Show value");
     expect(toggle.querySelector(".studio-reveal-toggle-sr-only")?.textContent).toBe("Show value");

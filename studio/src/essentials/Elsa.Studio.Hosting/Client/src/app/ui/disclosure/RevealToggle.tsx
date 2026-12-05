@@ -29,7 +29,8 @@ export function RevealToggle({
   const ignored = revealed && !checked;
 
   if (controlsId) return <button type="button" className="studio-reveal-field-toggle" disabled={disabled}
-    title={typeof label === "string" ? label : undefined} aria-pressed={checked} onClick={() => onCheckedChange(!checked)}>
+    title={typeof label === "string" ? label : undefined} aria-controls={controlsId} aria-pressed={checked}
+    onClick={() => onCheckedChange(!checked)}>
     {checked ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
     {typeof label === "string" ? <span className="studio-reveal-toggle-sr-only">{label}</span> : label}
   </button>;

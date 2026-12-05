@@ -73,6 +73,8 @@ test("lets Run and Test Run work on the first click after Review & publish", asy
 
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByText("Started run", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Review & publish", exact: true })).not.toBeFocused();
 });
 
 test("remembers Publish across reload without starting another publication", async ({ page }) => {
