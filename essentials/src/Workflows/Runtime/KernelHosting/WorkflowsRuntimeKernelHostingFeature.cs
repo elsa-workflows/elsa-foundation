@@ -68,23 +68,24 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         Category = "Persistence", Secret = true)]
     public string? PostgresConnectionString { get; set; }
 
-    /// <summary>Unset: on when Runtime and the kernel share one PostgreSQL connection string. True refuses startup otherwise.</summary>
-    [ManifestSetting(DisplayName = "Atomic PostgreSQL admission",
-        Description = "Commit executable protection and a published start together. Unset turns it on when Runtime and the kernel share one PostgreSQL connection string; false turns it off.",
+    /// <summary>Unset: on when Runtime and the kernel share one connection string on a store that supports it (PostgreSQL).
+    /// True refuses startup otherwise.</summary>
+    [ManifestSetting(DisplayName = "Atomic admission",
+        Description = "Commit executable protection and a published start together. Unset turns it on when Runtime and the kernel share one connection string on PostgreSQL; false turns it off.",
         Category = "Persistence")]
-    public bool? AtomicPostgresAdmission { get; set; }
+    public bool? AtomicAdmission { get; set; }
 
-    /// <summary>Unset: follows <see cref="AtomicPostgresAdmission"/>. True requires it.</summary>
-    [ManifestSetting(DisplayName = "Atomic PostgreSQL first turn",
+    /// <summary>Unset: follows <see cref="AtomicAdmission"/>. True requires it.</summary>
+    [ManifestSetting(DisplayName = "Atomic first turn",
         Description = "Run the first turn of an eligible published Balanced workflow on a local owner and commit it together with executable protection. Unset follows atomic admission.",
         Category = "Persistence")]
-    public bool? AtomicPostgresFirstTurn { get; set; }
+    public bool? AtomicFirstTurn { get; set; }
 
     /// <summary>One to four. Unset: four with the atomic first turn, else one. More than one requires the atomic first turn.</summary>
     [ManifestSetting(DisplayName = "Atomic first-turn local owners",
-        Description = "Run several independent PostgreSQL owners in this host for the atomic first turn. Unset runs four with the atomic first turn, one without it.",
+        Description = "Run several independent owners in this host for the atomic first turn. Unset runs four with the atomic first turn, one without it.",
         Category = "Performance")]
-    public int? AtomicPostgresFirstTurnOwners { get; set; }
+    public int? AtomicFirstTurnOwners { get; set; }
 
     /// <summary>
     /// Unset or true: under load, the first turns that the local owners commit at the same time go in one transaction (group
@@ -94,10 +95,10 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
     [ManifestSetting(DisplayName = "Atomic first-turn group commit",
         Description = "Commit the first turns of the local owners together under load. Unset turns it on; false commits each owner's first turns on their own.",
         Category = "Performance")]
-    public bool? AtomicPostgresGroupCommit { get; set; }
+    public bool? AtomicGroupCommit { get; set; }
 
     // How many group commits may be in flight; for measurements only, so not a manifest setting.
-    internal int? AtomicPostgresGroupCommitInFlight { get; set; }
+    internal int? AtomicGroupCommitInFlight { get; set; }
 
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's kernel ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
@@ -143,18 +144,18 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
             ActorUserTaskWaits, UpgradeActorStoreFormat);
         // The settings that contradict each other or the store are refused here; the rest is decided at start, once the kernel
         // knows whether it shares the Runtime store's connection (KernelShellStorage.ResolveAtomicModeAsync).
-        if (AtomicPostgresAdmission == true && (!storage.IsPostgres || !storage.TakesPreparedStarts))
-            throw new InvalidOperationException("Atomic PostgreSQL admission requires the PostgreSQL kernel with protected published starts.");
-        if (AtomicPostgresFirstTurn == true && (AtomicPostgresAdmission == false || !storage.IsPostgres))
-            throw new InvalidOperationException("The atomic PostgreSQL first turn requires atomic PostgreSQL admission.");
-        if (AtomicPostgresFirstTurnOwners is < 1 or > 4 ||
-            AtomicPostgresFirstTurnOwners > 1 && (AtomicPostgresFirstTurn == false || AtomicPostgresAdmission == false || !storage.IsPostgres))
-            throw new InvalidOperationException("One to four local owners can be selected, and more than one only with the atomic PostgreSQL first turn.");
-        storage.AtomicPostgresAdmissionSetting = AtomicPostgresAdmission;
-        storage.AtomicPostgresFirstTurnSetting = AtomicPostgresFirstTurn;
-        storage.AtomicPostgresFirstTurnOwnersSetting = AtomicPostgresFirstTurnOwners;
-        storage.AtomicPostgresGroupCommit = AtomicPostgresGroupCommit ?? true;
-        storage.AtomicPostgresGroupCommitInFlight = AtomicPostgresGroupCommitInFlight ?? Kernel.Foundation.Hosting.InlineRootRequests.DefaultGroupCommitInFlight;
+        if (AtomicAdmission == true && (!storage.SupportsAtomicAdmission || !storage.TakesPreparedStarts))
+            throw new InvalidOperationException("Atomic admission requires a kernel store that supports it (PostgreSQL) with protected published starts.");
+        if (AtomicFirstTurn == true && (AtomicAdmission == false || !storage.SupportsAtomicAdmission))
+            throw new InvalidOperationException("The atomic first turn requires atomic admission.");
+        if (AtomicFirstTurnOwners is < 1 or > 4 ||
+            AtomicFirstTurnOwners > 1 && (AtomicFirstTurn == false || AtomicAdmission == false || !storage.SupportsAtomicAdmission))
+            throw new InvalidOperationException("One to four local owners can be selected, and more than one only with the atomic first turn.");
+        storage.AtomicAdmissionSetting = AtomicAdmission;
+        storage.AtomicFirstTurnSetting = AtomicFirstTurn;
+        storage.AtomicFirstTurnOwnersSetting = AtomicFirstTurnOwners;
+        storage.AtomicGroupCommit = AtomicGroupCommit ?? true;
+        storage.AtomicGroupCommitInFlight = AtomicGroupCommitInFlight ?? Kernel.Foundation.Hosting.InlineRootRequests.DefaultGroupCommitInFlight;
         PreparedStandaloneHttpFanOut = storage.TakesRetainedHttpResponse;
         PreparedStandaloneHttpResponses = storage.TakesRetainedHttpResponse;
         ConfigureServices(services, storage, protectChildExecutables: storage.TakesPreparedStarts);
@@ -264,8 +265,8 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
                 var runtime = sp.GetRequiredService<KernelShellRuntime>();
                 var dispatcher = new KernelPublishedRunDispatcher(sp.GetRequiredService<IServiceScopeFactory>(),
                     sp.GetRequiredService<KernelServing>(), persistenceScope, runtime.StartPublishedAsync,
-                    storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null, storage.AtomicPostgresAdmission,
-                    storage.AtomicPostgresFirstTurn ? runtime.StartDurableInlinePublishedAsync : null,
+                    storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null, storage.AtomicAdmission,
+                    storage.AtomicFirstTurn ? runtime.StartDurableInlinePublishedAsync : null,
                     sourceCache: sp.GetRequiredService<KernelPublishedSourceCache>());
                 return new WorkflowExecutionStartService(dispatcher, tenant.Tenant, sp.GetService<IHttpContextAccessor>(),
                     sp.GetService<NormalizedPrincipalValidator>());

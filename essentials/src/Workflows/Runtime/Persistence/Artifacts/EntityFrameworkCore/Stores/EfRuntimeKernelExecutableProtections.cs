@@ -84,7 +84,8 @@ internal static class EfRuntimeKernelExecutableProtections
         string Column(string property) => sql.DelimitIdentifier(entity.FindProperty(property)!.GetColumnName(store)!);
         return context.KernelExecutableProtections.FromSqlRaw(
             $"SELECT * FROM {sql.DelimitIdentifier(store.Name, store.Schema)} WHERE {Column(nameof(RuntimeKernelExecutableProtectionEntity.ScopeKeyHash))} = {{0}} " +
-            $"AND {Column(nameof(RuntimeKernelExecutableProtectionEntity.ArtifactIdHash))} = {{1}} FOR SHARE", scopeHash, artifactHash).AsNoTracking();
+            $"AND {Column(nameof(RuntimeKernelExecutableProtectionEntity.ArtifactIdHash))} = {{1}}{AdmissionRowLock.For(context).Clause(forUpdate: false)}",
+            scopeHash, artifactHash).AsNoTracking();
     }
 
     private static bool Matches(RuntimeKernelExecutableProtectionEntity row, string scope) =>

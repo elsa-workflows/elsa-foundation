@@ -162,23 +162,23 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
                 testTenant ?? throw new InvalidOperationException("Inline Test Runs require the isolated tenant."),
                 status => !recordCompletion && status == ActorStatus.Finished)
             {
-                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
-                CommitOwners = storage.AtomicPostgresFirstTurnOwners,
-                GroupCommit = storage.AtomicPostgresGroupCommit,
-                GroupCommitInFlight = storage.AtomicPostgresGroupCommitInFlight,
+                AtomicPrimaryProtection = storage.AtomicFirstTurn ? protection.ProtectInlineCommitAsync : null,
+                CommitOwners = storage.AtomicFirstTurnOwners,
+                GroupCommit = storage.AtomicGroupCommit,
+                GroupCommitInFlight = storage.AtomicGroupCommitInFlight,
                 // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
-                DeduplicationWindow = storage.AtomicPostgresFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
+                DeduplicationWindow = storage.AtomicFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
             };
         }
-        else if (storage.TakesInlineStarts || storage.AtomicPostgresFirstTurn)
+        else if (storage.TakesInlineStarts || storage.AtomicFirstTurn)
             inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync)
             {
-                AtomicPrimaryProtection = storage.AtomicPostgresFirstTurn ? protection.ProtectInlineCommitAsync : null,
-                CommitOwners = storage.AtomicPostgresFirstTurnOwners,
-                GroupCommit = storage.AtomicPostgresGroupCommit,
-                GroupCommitInFlight = storage.AtomicPostgresGroupCommitInFlight,
+                AtomicPrimaryProtection = storage.AtomicFirstTurn ? protection.ProtectInlineCommitAsync : null,
+                CommitOwners = storage.AtomicFirstTurnOwners,
+                GroupCommit = storage.AtomicGroupCommit,
+                GroupCommitInFlight = storage.AtomicGroupCommitInFlight,
                 // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
-                DeduplicationWindow = storage.AtomicPostgresFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
+                DeduplicationWindow = storage.AtomicFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
             };
 
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
@@ -188,7 +188,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model]), logs, retention.Window, auxiliary,
             protectChildExecutables || inline is not null ? protection!.ProtectAsync : null, inline);
         await _owner.StartAsync(token);
-        if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.AtomicPostgresAdmission
+        if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
             ? storage.BindAtomicPublishedStarts(tenant, protection!) : storage.BindPublishedStarts(tenant));
         if (testTenant is not null) Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));

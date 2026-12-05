@@ -50,7 +50,7 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
-/// <summary>Atomic PostgreSQL admission: a published start's birth commits in the transaction that share-locks its activation's open protection row, with no pin (#6350).</summary>
+/// <summary>Atomic admission (PostgreSQL): a published start's birth commits in the transaction that share-locks its activation's open protection row, with no pin (#6350).</summary>
 public sealed partial class KernelPublishedExecuteTests
 {
     private const string SharedDatabase = "KERNEL_EXECUTE_SHARED_POSTGRES";
@@ -60,9 +60,9 @@ public sealed partial class KernelPublishedExecuteTests
     {
         var refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeKernelHostingFeature
         {
-            Provider = "Sqlite", SqlitePath = "atomic-admission-refused.db", AtomicPostgresAdmission = true
+            Provider = "Sqlite", SqlitePath = "atomic-admission-refused.db", AtomicAdmission = true
         }.ConfigureServices(new ServiceCollection()));
-        Assert.Contains("Atomic PostgreSQL admission", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Atomic admission requires a kernel store that supports it", refused.Message, StringComparison.Ordinal);
     }
 
     [SkippableFact]
@@ -79,7 +79,7 @@ public sealed partial class KernelPublishedExecuteTests
         try
         {
             var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => shell.StartAsync(deadline.Token));
-            Assert.Contains("same PostgreSQL connection string", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("same database and connection string", refused.Message, StringComparison.Ordinal);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
@@ -375,9 +375,9 @@ public sealed partial class KernelPublishedExecuteTests
         kernel.ConfigureServices(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
-            Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicPostgresAdmission = atomicAdmission,
-            AtomicPostgresFirstTurn = firstTurn, AtomicPostgresFirstTurnOwners = owners, AtomicPostgresGroupCommit = groupCommit,
-            AtomicPostgresGroupCommitInFlight = groupCommitInFlight
+            Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicAdmission = atomicAdmission,
+            AtomicFirstTurn = firstTurn, AtomicFirstTurnOwners = owners, AtomicGroupCommit = groupCommit,
+            AtomicGroupCommitInFlight = groupCommitInFlight
         };
         kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
