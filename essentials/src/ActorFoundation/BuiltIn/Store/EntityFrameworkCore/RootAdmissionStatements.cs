@@ -30,9 +30,13 @@ internal readonly record struct RootStartWrite(bool Claimed, bool Enqueued);
 /// </summary>
 internal abstract class RootAdmissionStatements
 {
-    internal static RootAdmissionStatements For(KernelDb db) => db.Database.IsNpgsql()
-        ? PostgresRootAdmissionStatements.Instance
-        : throw new NotSupportedException("Root admission has no statements for this database engine.");
+    internal static RootAdmissionStatements For(KernelDb db)
+    {
+        if (db.Database.IsNpgsql()) return PostgresRootAdmissionStatements.Instance;
+        // The staged SQLite context keeps its own refusal.
+        EfStore.RefuseSqliteShippedRuntime(db);
+        throw new NotSupportedException("Root admission has no statements for this database engine.");
+    }
 
     /// <summary>
     /// Pins the root store for the rest of the current transaction and reads its issuer when <paramref name="loadIssuer"/> is
