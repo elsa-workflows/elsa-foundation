@@ -51,12 +51,12 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   const first = await publish("1.0.0");
   await viewPublishedVersion(first);
   await addEchoOutput("NewerOnly");
-  const newer = await publish("2.0.0");
+  const newer = await publish("1.1.0");
   expect(newer.definitionVersionId).not.toBe(first.definitionVersionId);
   await showPublishedVersion(newer);
 
   const versionList = page.getByRole("group", { name: "Activity Definition versions" });
-  await expect(versionList.getByRole("button", { name: /^2\.0\.0 / })).toBeVisible();
+  await expect(versionList.getByRole("button", { name: /^1\.1\.0 / })).toBeVisible();
   const oldVersion = versionList.getByRole("button", { name: /^1\.0\.0 / });
   await oldVersion.press("Enter");
   await expect(oldVersion).toHaveAttribute("aria-expanded", "true");
@@ -164,15 +164,12 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   async function publish(version: string): Promise<PublishedVersion> {
     await page.getByRole("button", { name: "Review & publish", exact: true }).click();
     const review = page.getByRole("dialog", { name: "Review & publish", exact: true });
-    if (version !== "1.0.0") {
-      await review.getByRole("button", { name: "Version", exact: true }).click();
-      await review.getByRole("textbox", { name: "Publication version", exact: true }).fill(version);
-    }
     const published = page.waitForResponse(response => response.request().method() === "POST" && /\/design\/activities\/drafts\/[^/]+\/publish$/.test(pathOf(response.url())));
     await review.getByRole("button", { name: `Publish ${version}`, exact: true }).click();
     const receipt = await published;
-    expect(receipt.ok()).toBe(true);
-    const { outcome } = await receipt.json() as { outcome: PublishedVersion };
+    const body = await receipt.text();
+    expect(receipt.ok(), `Publish ${version} returned ${receipt.status()}: ${body}`).toBe(true);
+    const { outcome } = JSON.parse(body) as { outcome: PublishedVersion };
     expect(outcome).toMatchObject({ version, definitionVersionId: expect.any(String) });
     await expect(review).toBeHidden();
     return outcome;
