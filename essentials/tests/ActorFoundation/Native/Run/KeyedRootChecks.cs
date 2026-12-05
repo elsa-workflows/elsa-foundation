@@ -302,7 +302,7 @@ internal static class KeyedRootChecks
             await ExpectAsync<ArgumentException>(() => PostgresPreviewHosting.OpenFoundationAsync(OpenSeparately, ActorType, requests,
                 cancellationToken: token), "same PostgreSQL store factory");
             await ExpectAsync<ArgumentException>(() => PostgresPreviewHosting.OpenFoundationAsync(OpenShipped, ActorType, requests,
-                cancellationToken: token), "same PostgreSQL store factory");
+                cancellationToken: token), "share the PostgreSQL store factory");
             var protectedRequests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node, ActorType, ProtectAsync);
             var protectedFoundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, ActorType, protectedRequests, cancellationToken: token);
             await VerifyProtectedStartRefusalAsync(protectedFoundation, protectedRequests.ReadClockAsync, token);

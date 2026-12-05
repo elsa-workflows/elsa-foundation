@@ -16,11 +16,7 @@ internal static class RootKeyedAdmission
     internal sealed record Request(string Tenant, string Key, string Operation, string Kind, string? Payload,
         StartSpec? Start, long? Due, long Window);
 
-    private sealed record StoredBinding(bool SourceReady, byte[]? KeyBytes, string? Actor, int? Partition,
-        long? Generation, string? Reference, long? ReuseAfter);
     internal sealed record Life(InstanceRef Address, long Generation, string Reference);
-    private sealed record Receipt(bool SourceReady, string? Fingerprint, long? Generation, string? Reference);
-    private sealed record Predecessor(bool SourceReady, bool Retired, bool HasCascadeObligation);
     private sealed record PostgresInstallState(bool Bindings, bool Receipts, bool RootSchema, bool AuthorityMarker);
 
     internal static string BindingColumns(bool sqlite) => $$"""
@@ -149,13 +145,10 @@ internal static class RootKeyedAdmission
         HeldRootRequest? caller, Func<FormattableString, FormattableString> fence, Func<Life, CancellationToken, Task<bool>> canReceive,
         RootAdmissionPressure.Attempt? attempt, CancellationToken token)
     {
+        var statements = RootKeyedStatements.For(db);
         var keyBytes = DurableKeyJson.CodeUnits(request.Key);
         var keyDigest = FoundationRootCreator.OperationDigest(request.Key);
-        var binding = await db.Database.SqlQuery<StoredBinding>(fence($"""
-            SELECT source."SourceReady", b."KeyBytes", b."Actor", b."Partition", b."Generation", b."Reference", b."ReuseAfter"
-            FROM (/*key-source*/) source LEFT JOIN "FoundationKeyBindings" b
-                ON source."SourceReady" AND b."Tenant" = {request.Tenant} AND b."KeyDigest" = {keyDigest}
-            """)).SingleAsync(token);
+        var binding = await statements.ReadBindingAsync(db, request.Tenant, keyDigest, fence, token);
         RequireSource(binding.SourceReady);
 
         // Keep stable logical identity and placement. Each life has its own ordinary physical root, so the
@@ -182,11 +175,7 @@ internal static class RootKeyedAdmission
         var wire = new KeyRequest(logicalActor.Id, request.Operation, request.Kind, request.Start?.Input ?? request.Payload,
             request.Start, request.Window, request.Due);
         var fingerprint = wire.Digest;
-        var previous = await db.Database.SqlQuery<Receipt>(fence($"""
-            SELECT source."SourceReady", r."Fingerprint", r."Generation", r."Reference"
-            FROM (/*key-source*/) source LEFT JOIN "FoundationKeyReceipts" r
-                ON source."SourceReady" AND r."Actor" = {logicalActor.Id} AND r."Operation" = {operation}
-            """)).SingleAsync(token);
+        var previous = await statements.ReadReceiptAsync(db, logicalActor.Id, operation, fence, token);
         RequireSource(previous.SourceReady);
         if (previous.Reference is { } replay)
         {
@@ -203,8 +192,7 @@ internal static class RootKeyedAdmission
             return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);
         FoundationKeyAdmission.Head? head = request.Start is not null && current is not null ? await ReadPredecessorAsync(current) : null;
 
-        var sqlite = db.Database.IsSqlite();
-        var now = sqlite ? await SqliteRootAdmission.ReadClockAsync(db, token) : await RootEventAdmission.ReadPostgresClockAsync(db, token);
+        var now = await statements.ReadClockAsync(db, token);
         if (caller is not null && (!caller.IsOpen || caller.Caller.Deadline <= now)) return null;
         var replyTo = caller?.Address;
         var until = checked(now + request.Window);
@@ -223,24 +211,14 @@ internal static class RootKeyedAdmission
             if (!FitsEnvelope(header, body, replyTo)) return new(Contract.AdmissionOutcome.Refused);
             attempt?.Require(partition);
             var birth = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload);
-            await WriteAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
-                SELECT {request.Tenant}, {life.Reference}, {life.Address.Id}, {partition}, 1, {creator.InboxKey.Id}, {birth},
-                    {StartLabels.Executable(creator.Start)}
-                WHERE (/*key-source*/)
-                """);
+            RequireSource(await statements.InsertBirthAsync(db, request.Tenant, life, partition, creator.InboxKey.Id, birth,
+                StartLabels.Executable(creator.Start), fence, token) == 1);
             if (current is null)
-                await WriteAsync($"""
-                    INSERT INTO "FoundationKeyBindings" ("Tenant", "KeyDigest", "KeyBytes", "Actor", "Partition", "Generation", "Reference", "ReuseAfter")
-                    SELECT {request.Tenant}, {keyDigest}, {keyBytes}, {logicalActor.Id}, {partition}, {life.Generation}, {life.Reference}, {plan.ReuseAfter}
-                    WHERE (/*key-source*/)
-                    """);
+                RequireSource(await statements.InsertBindingAsync(db, request.Tenant, keyDigest, keyBytes, logicalActor.Id, partition, life,
+                    plan.ReuseAfter, fence, token) == 1);
             else
-                await WriteAsync($"""
-                    UPDATE "FoundationKeyBindings" SET "Generation" = {life.Generation}, "Reference" = {life.Reference}, "ReuseAfter" = {plan.ReuseAfter}
-                    WHERE "Tenant" = {request.Tenant} AND "KeyDigest" = {keyDigest} AND "Actor" = {logicalActor.Id}
-                        AND "Generation" = {current.Generation} AND "Reference" = {current.Reference} AND (/*key-source*/)
-                    """);
+                RequireSource(await statements.AdvanceBindingAsync(db, request.Tenant, keyDigest, logicalActor.Id, current, life,
+                    plan.ReuseAfter, fence, token) == 1);
             await EnqueueAsync(creator.InboxKey.Id, 0, creator.Kind, header, body, keepUntil: null);
         }
         else
@@ -253,10 +231,7 @@ internal static class RootKeyedAdmission
             var occurrence = $"{life.Reference}/{FoundationRootCreator.OperationDigest(wire.WireId)}/{Guid.NewGuid():N}";
             await EnqueueAsync(occurrence, InboxKey.FoundationOccurrenceScope, kind, header, body, until);
         }
-        await WriteAsync($"""
-            INSERT INTO "FoundationKeyReceipts" ("Actor", "Operation", "Fingerprint", "Generation", "Reference")
-            SELECT {logicalActor.Id}, {operation}, {fingerprint}, {life.Generation}, {life.Reference} WHERE (/*key-source*/)
-            """);
+        RequireSource(await statements.InsertReceiptAsync(db, logicalActor.Id, operation, fingerprint, life, fence, token) == 1);
         return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(life.Reference));
 
         Life LifeFor(long generation)
@@ -268,37 +243,17 @@ internal static class RootKeyedAdmission
 
         async Task<FoundationKeyAdmission.Head> ReadPredecessorAsync(Life prior)
         {
-            var row = await db.Database.SqlQuery<Predecessor>(fence($"""
-                SELECT source."SourceReady",
-                    source."SourceReady" AND EXISTS (SELECT 1 FROM "Instances" i JOIN "FoundationRootBirths" b
-                        ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                            AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
-                        WHERE b."Tenant" = {request.Tenant} AND b."Reference" = {prior.Reference}
-                            AND i."Id" = {prior.Address.Id} AND i."Partition" = {partition} AND i."Retired") AS "Retired",
-                    source."SourceReady" AND EXISTS (SELECT 1 FROM "FoundationRootChildCascades" c
-                        WHERE c."Reference" = {prior.Reference}) AS "HasCascadeObligation"
-                FROM (/*key-source*/) source
-                """)).SingleAsync(token);
+            var row = await statements.ReadPredecessorAsync(db, request.Tenant, prior, partition, fence, token);
             RequireSource(row.SourceReady);
             return new(prior.Generation, row.Retired, row.HasCascadeObligation);
         }
 
-        async Task WriteAsync(FormattableString sql) =>
-            RequireSource(await db.Database.ExecuteSqlInterpolatedAsync(fence(sql), token) == 1);
-
         Task EnqueueAsync(string id, long scope, string kind, string header, string? payload, long? keepUntil) =>
-            sqlite
-                ? SqliteRootAdmission.EnqueueAsync(db, life.Address.Id, partition, id, scope, kind, header, payload, request.Due,
-                    keepUntil, replyTo, token)
-                : WriteAsync($"""
-                    INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Kind", "Due", "Payload", "Start", "ReplyTo",
-                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeepUntil")
-                    SELECT {id}, {scope}, {life.Address.Id}, {partition}, {kind}, {request.Due ?? 0}, {payload}, {header}, {replyTo},
-                        false, 0, 0, 0, 0, {keepUntil} WHERE (/*key-source*/)
-                    """);
+            statements.EnqueueAsync(db, life.Address.Id, partition, id, scope, kind, header, payload, request.Due, keepUntil, replyTo,
+                fence, token);
     }
 
-    private static void RequireSource(bool ready)
+    internal static void RequireSource(bool ready)
     {
         if (!ready) throw new StoreFormatException("The physical caller-key admission source changed.");
     }
