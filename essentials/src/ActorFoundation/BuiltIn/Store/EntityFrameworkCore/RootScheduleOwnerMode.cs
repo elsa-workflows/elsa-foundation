@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -32,22 +31,14 @@ internal static class RootScheduleOwnerMode
     {
         // Null is unbound; an empty actor type is a bound standalone owner. A contender never overwrites the winner.
         var expected = auxiliaryActor ?? "";
-        await db.Database.ExecuteSqlInterpolatedAsync(BindSource(db, $"""
-            WITH source AS MATERIALIZED (/*schedule-source*/)
-            UPDATE /*direct*/"FoundationScheduleOwnerMode" SET "ScheduleActor" = {expected}
-            WHERE "Singleton" = 1 AND "ScheduleActor" IS NULL AND EXISTS (SELECT 1 FROM source WHERE "SourceReady")
-            """, bindSource), token);
+        await RootScheduleStatements.For(db).BindOwnerModeAsync(db, expected, bindSource, token);
         await RequireAsync(db, expected, token, bindSource);
     }
 
     internal static async Task RequireAsync(KernelDb db, string expected, CancellationToken token,
         Func<FormattableString, FormattableString>? bindSource = null)
     {
-        var saved = await db.Database.SqlQuery<OwnerMode>(BindSource(db, $"""
-            WITH source AS MATERIALIZED (/*schedule-source*/)
-            SELECT source."SourceReady", mode."Singleton", mode."ScheduleActor"
-            FROM source LEFT JOIN /*direct*/"FoundationScheduleOwnerMode" mode ON source."SourceReady" AND mode."Singleton" = 1
-            """, bindSource)).SingleAsync(token);
+        var saved = await RootScheduleStatements.For(db).ReadOwnerModeAsync(db, bindSource, token);
         if (!saved.SourceReady)
             throw new StoreFormatException("The schedule owner mode differs from the selected physical root store.");
         if (saved.Singleton is null)
@@ -58,19 +49,9 @@ internal static class RootScheduleOwnerMode
             throw new NotSupportedException("This root store is bound to a different schedule owner mode or actor type.");
     }
 
-    private static FormattableString BindSource(KernelDb db, FormattableString query,
-        Func<FormattableString, FormattableString>? bindSource)
-    {
-        var direct = db.Database.IsNpgsql() ? "ONLY " : "";
-        var format = query.Format.Replace("/*direct*/", direct, StringComparison.Ordinal);
-        return RootScheduleInventory.Bind(FormattableStringFactory.Create(format, query.GetArguments()), bindSource);
-    }
-
     private sealed class OwnerModeRow
     {
         public int Singleton { get; init; }
         public string? ScheduleActor { get; init; }
     }
-
-    private sealed record OwnerMode(bool SourceReady, int? Singleton, string? ScheduleActor);
 }
