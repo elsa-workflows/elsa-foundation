@@ -4,7 +4,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const string RootChildCascadeWire = "!kernel-child-cascade/1";
+    internal const string RootChildCascadeWire = "!kernel-child-cascade/1";
     private static readonly string RootChildCascadeRow =
         FormattableString.Invariant($"""(m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Start" = '{RootChildCascadeWire}')""");
     private static readonly string RootChildCascadePollFilter = $"""
@@ -17,7 +17,6 @@ public sealed partial class EfStore
             AND {RootChildTerminatePredicate("m", "child")}) OR
         """;
     private sealed record RootChildCascade(WorkerRoot Parent, long Revision, int Cursor, CreationAddress[] Children);
-    private sealed record StoredChildCascade(long Revision, int Cursor, string Children);
 
     private static RootChildEffects WithPendingChildCascade(WorkerRoot root, InstanceRow next, RootImage current,
         CascadeCommit cascade, RootChildEffects? effects)
@@ -54,23 +53,16 @@ public sealed partial class EfStore
 
     private static async Task<bool> OpenRootChildCascadeAsync(KernelDb db, RootChildCascade cascade, CancellationToken token)
     {
-        FormattableString insert = $"""
-            INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children")
-            VALUES ({cascade.Parent.Reference}, {cascade.Revision}, {cascade.Cursor}, {Json.Write(cascade.Children)}/*json-cast*/)
-            """;
-        return await db.Database.ExecuteSqlInterpolatedAsync(RootChildDialectQuery(db, insert), token) == 1 &&
+        return await RootChildStatements.For(db).OpenCascadeAsync(db, cascade.Parent.Reference, cascade.Revision, cascade.Cursor,
+                Json.Write(cascade.Children), token) == 1 &&
             await EnqueueRootChildCascadeAsync(db, cascade.Parent, cascade.Revision, cascade.Cursor, token);
     }
 
     private static async Task<bool> EnqueueRootChildCascadeAsync(KernelDb db, WorkerRoot parent, long revision, int cursor,
         CancellationToken token)
     {
-        FormattableString insert = $"""
-            INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration"/*seq-column*/)
-            VALUES ({ChildCascadeKey(parent.Reference, revision, cursor)}, {InboxKey.FoundationOccurrenceScope}, {parent.Actor}, {parent.Partition},
-                {Kinds.Cascade}, 0, {RootChildCascadeWire}, {parent.Actor}, false, 0, 0, 0, 0/*seq*/)
-            """;
-        return await db.Database.ExecuteSqlInterpolatedAsync(RootChildDialectQuery(db, insert), token) == 1;
+        return await RootChildStatements.For(db).EnqueueCascadeAsync(db, parent, ChildCascadeKey(parent.Reference, revision, cursor),
+            token) == 1;
     }
 
     private static async Task<bool> DrainRootChildCascadeAsync(KernelDb db, WorkerRoot parent, IReadOnlyList<InboxKey> keys,
@@ -80,11 +72,8 @@ public sealed partial class EfStore
             key.Id.StartsWith(ChildCascadePrefix(parent.Reference), StringComparison.Ordinal)).ToArray();
         if (controls.Length == 0) return true;
         if (controls is not [var control] || reference is null || handle is null) return false;
-        FormattableString select = $"""
-            SELECT "Revision", "Cursor", "Children"/*text-cast*/ AS "Children" FROM "FoundationRootChildCascades"
-            WHERE "Reference" = {parent.Reference}/*lock*/
-            """;
-        var pending = await db.Database.SqlQuery<StoredChildCascade>(RootChildDialectQuery(db, select)).SingleOrDefaultAsync(token);
+        var statements = RootChildStatements.For(db);
+        var pending = await statements.ReadCascadeAsync(db, parent.Reference, token);
         if (pending is null || control.Id != ChildCascadeKey(parent.Reference, pending.Revision, pending.Cursor)) return false;
         var children = Json.Read<CreationAddress[]>(pending.Children);
         var count = Math.Min(CascadeProtocol.PageLimit, children.Length - pending.Cursor);
@@ -103,13 +92,8 @@ public sealed partial class EfStore
 
         var cursor = pending.Cursor + count;
         if (cursor == children.Length)
-            return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "FoundationRootChildCascades"
-                WHERE "Reference" = {parent.Reference} AND "Revision" = {pending.Revision} AND "Cursor" = {pending.Cursor}
-                """, token) == 1;
-        return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationRootChildCascades" SET "Cursor" = {cursor}
-            WHERE "Reference" = {parent.Reference} AND "Revision" = {pending.Revision} AND "Cursor" = {pending.Cursor}
-            """, token) == 1 && await EnqueueRootChildCascadeAsync(db, parent, pending.Revision, cursor, token);
+            return await statements.DeleteCascadeAsync(db, parent.Reference, pending.Revision, pending.Cursor, token) == 1;
+        return await statements.AdvanceCascadeAsync(db, parent.Reference, pending.Revision, pending.Cursor, cursor, token) == 1 &&
+            await EnqueueRootChildCascadeAsync(db, parent, pending.Revision, cursor, token);
     }
 }
