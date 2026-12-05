@@ -1138,24 +1138,27 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     {
         // A plain read. The left join returns database time even when no message does.
         var sql = PollSql(db);
+        // The PostgreSQL set poll takes its partitions and epochs as arrays (PostgresPollPartitions).
+        object at = PostgresSetPoll(db) ? new[] { partition } : partition, epochs = PostgresSetPoll(db) ? new[] { epoch } : epoch;
         if (_ordinaryRoots is { } root)
         {
             if (!root.Includes(partition)) throw new InvalidOperationException("The root belongs to another partition.");
             if (root.Discover)
             {
-                object[] args = [partition, epoch, (long)horizon.TotalMilliseconds, limit];
+                object[] args = [at, epochs, (long)horizon.TotalMilliseconds, limit];
                 if (SamplesAuthoredCohortWithholding(db))
                 {
                     var (actors, revisions) = await ReadWithheldCohortsAsync(db, [new(partition, epoch, 0)], limit, cancellationToken);
                     args = db.UsesSqliteRootRuntime ? [.. args, SqliteCohortDecisions(actors, revisions)] : [.. args, actors, revisions];
                 }
+                await UseGenericPollPlanAsync(db, cancellationToken);
                 var page = await db.Database.SqlQueryRaw<GeneratedPollRow>(sql, args).ToListAsync(cancellationToken);
                 var result = ToGeneratedPoll(page, root, db);
                 return await WithRootParkFactsAsync(db, result, cancellationToken);
             }
-            return await WithRootParkFactsAsync(db, ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql, partition, epoch, (long)horizon.TotalMilliseconds, limit, root.Actors).ToListAsync(cancellationToken), root, db), cancellationToken);
+            return await WithRootParkFactsAsync(db, ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql, at, epochs, (long)horizon.TotalMilliseconds, limit, root.Actors).ToListAsync(cancellationToken), root, db), cancellationToken);
         }
-        return ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql, partition, epoch, (long)horizon.TotalMilliseconds, limit).ToListAsync(cancellationToken));
+        return ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql, at, epochs, (long)horizon.TotalMilliseconds, limit).ToListAsync(cancellationToken));
     }
 
     // The poll, with {0} partition, {1} epoch, {2} horizon in milliseconds and {3} limit.
@@ -1318,11 +1321,25 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", {PollSplitEventPayload} AS "SplitEventPayload"{PollBirthColumns}
         """;
 
-    // The owned partitions of the PostgreSQL poll, {0} and {1} for one partition; the owned-set poll puts its partitions
-    // and epochs in their place (PollOwnedAsync).
-    private const string PostgresPollPartitions = "ARRAY[{0}]::integer[], ARRAY[{1}]::bigint[]";
+    // The owned partitions of the PostgreSQL poll and their epochs, two array parameters ({0} and {1}) for one partition
+    // as for an owned set. So every owner's poll is one statement text, which Npgsql prepares once per connection: with
+    // the sets written into the text, each owner's poll was its own statement, rarely prepared, and nearly every poll
+    // was planned again (7.5 ms each against 0.2 ms of execution; #6485).
+    private const string PostgresPollPartitions = "{0}::integer[], {1}::bigint[]";
 
-    private string PollSql(KernelDb db) => Engine?.Poll ?? (postgres && db.UsesRootDueBacklog ? PostgresPollSql(db) :
+    private bool PostgresSetPoll(KernelDb db) => Engine is null && postgres && db.UsesRootDueBacklog;
+
+    // The set poll keeps its generic plan in the pinned root transaction it runs in. In plan_cache_mode auto, PostgreSQL
+    // planned it again on most executions: its generic estimate (about 2,000) is above its custom one (about 900), though
+    // pg-root-poll-plan shows both read the same rows and pages. Planning it took 7.5 ms against 0.2 ms of execution (#6485).
+    // The setting is local to the transaction, which ends with the poll's reads.
+    private async Task UseGenericPollPlanAsync(KernelDb db, CancellationToken cancellationToken)
+    {
+        if (PostgresSetPoll(db) && db.Database.CurrentTransaction is not null)
+            await db.Database.ExecuteSqlRawAsync("SELECT " + PostgresRootAdmission.GenericPlans, cancellationToken);
+    }
+
+    private string PollSql(KernelDb db) => Engine?.Poll ?? (PostgresSetPoll(db) ? PostgresPollSql(db) :
         $"""
          SELECT t.now AS "Now", {PollColumns}
          FROM (SELECT {PollClock(db)} AS now) t
@@ -1354,8 +1371,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
          t AS NOT MATERIALIZED (SELECT {PollClock(db)} AS now),
          due AS MATERIALIZED (
              (SELECT m."Partition" AS p, m."Target" AS target
-              FROM t, {PollMessages(db)}
-              WHERE m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = {False} AND m."Due" <= 0 {PollQualifiedInputs(db)}
+              FROM t, owned o, {PollMessages(db)}
+              WHERE m."Partition" = o.p AND m."Seen" < o.e AND m."Done" = {False} AND m."Due" <= 0 {PollQualifiedInputs(db)}
               ORDER BY m."Seq" LIMIT {"{3}"})
              UNION ALL
              (SELECT timers.* FROM t, (SELECT owned.p, owned.e FROM owned, start ORDER BY owned.o < start.k, owned.o) f

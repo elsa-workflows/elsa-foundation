@@ -96,16 +96,22 @@ internal static class PostgresRootPollPlanChecks
         var threshold = double.Parse(await db.Database.SqlQueryRaw<string>("SELECT current_setting('jit_above_cost') AS \"Value\"").SingleAsync(stop),
             System.Globalization.CultureInfo.InvariantCulture);
 
-        var few = await PollWith(1_000);
-        var many = await PollWith(50_000);
-        Check(many.MessageRows == 0 && few.MessageRows == 0,
-            $"the poll reads no message row of a timer beyond its horizon ({few.MessageRows} at 1,000 timers, {many.MessageRows} at 50,000)");
-        Check(many.Buffers <= Math.Max(200, 2 * few.Buffers),
-            $"the poll touches as many pages with 50,000 waiting timers as with 1,000 ({few.Buffers} and {many.Buffers} buffers)");
-        // The page's prefix check prices one probe per row the planner expects, which tracks its estimate of due rows.
-        Check(many.Cost <= Math.Max(3 * few.Cost, 1_000) && many.Cost < threshold,
-            $"the poll's estimated cost does not grow with waiting timers and stays below jit_above_cost {threshold} ({few.Cost} and {many.Cost})");
-        Check(!few.Jit && !many.Jit, "PostgreSQL does not JIT-compile the poll");
+        // Each state is explained twice: with the parameters bound per execution, and in the generic plan that a prepared
+        // statement switches to. Npgsql prepares the poll, whose text is the same for every owner, so the generic plan is
+        // the one most polls run.
+        var (few, fewGeneric) = await PollWith(1_000);
+        var (many, manyGeneric) = await PollWith(50_000);
+        foreach (var (mode, small, large) in new[] { ("custom", few, many), ("generic", fewGeneric, manyGeneric) })
+        {
+            Check(large.MessageRows == 0 && small.MessageRows == 0,
+                $"the {mode} poll reads no message row of a timer beyond its horizon ({small.MessageRows} at 1,000 timers, {large.MessageRows} at 50,000)");
+            Check(large.Buffers <= Math.Max(200, 2 * small.Buffers),
+                $"the {mode} poll touches as many pages with 50,000 waiting timers as with 1,000 ({small.Buffers} and {large.Buffers} buffers)");
+            // The page's prefix check prices one probe per row the planner expects, which tracks its estimate of due rows.
+            Check(large.Cost <= Math.Max(3 * small.Cost, 1_000) && large.Cost < threshold,
+                $"the {mode} poll's estimated cost does not grow with waiting timers and stays below jit_above_cost {threshold} ({small.Cost} and {large.Cost})");
+            Check(!small.Jit && !large.Jit, $"PostgreSQL does not JIT-compile the {mode} poll");
+        }
 
         // A backlog of due timers behind the page: the poll reads them in due order and stops, so the rows it visits do
         // not grow with the backlog (#6485: 215,417 due timers, each poll 1 to 8 s, the resume starved).
@@ -130,17 +136,21 @@ internal static class PostgresRootPollPlanChecks
         Check(ordered.Contains("stall-head") && !ordered.Contains($"stall-{limit + 5}"),
             $"a target whose due-order window is all later rows starts at its earliest due row ({ordered.Count} rows)");
         await db.Database.ExecuteSqlRawAsync("""UPDATE "Messages" SET "Done" = true WHERE "Id" LIKE 'order-%' OR "Id" LIKE 'stall-%'""", stop);
-        var small = await PollDue(10_000);
-        var large = await PollDue(100_000);
-        Check(small.Returned == limit && large.Returned == limit, $"a poll over a backlog of due timers returns a full page ({small.Returned} and {large.Returned})");
-        // A page of rows to pick the targets, and each target's due rows from its earliest: one row each here.
-        Check(large.MessageRows <= 3 * limit,
-            $"the poll visits about one page of due timers however long the backlog ({small.MessageRows} at 10,000 due, {large.MessageRows} at 100,000)");
-        // About seven buffers per row of the page: the due-order index entry and the birth that qualifies it, then the
-        // target's index descent, its row and the birth again. With a smaller backlog the planner may read the partition
-        // with a bitmap instead, which it chooses only while that is cheaper.
-        Check(large.Buffers <= 8 * limit,
-            $"the poll touches a page's worth of buffers however long the backlog ({small.Buffers} at 10,000 due, {large.Buffers} at 100,000)");
+        var (tenThousand, tenThousandGeneric) = await PollDue(10_000);
+        var (hundredThousand, hundredThousandGeneric) = await PollDue(100_000);
+        foreach (var (mode, small, large) in new[] { ("custom", tenThousand, hundredThousand), ("generic", tenThousandGeneric, hundredThousandGeneric) })
+        {
+            Check(small.Returned == limit && large.Returned == limit,
+                $"a {mode} poll over a backlog of due timers returns a full page ({small.Returned} and {large.Returned})");
+            // A page of rows to pick the targets, and each target's due rows from its earliest: one row each here.
+            Check(large.MessageRows <= 3 * limit,
+                $"the {mode} poll visits about one page of due timers however long the backlog ({small.MessageRows} at 10,000 due, {large.MessageRows} at 100,000)");
+            // About seven buffers per row of the page: the due-order index entry and the birth that qualifies it, then the
+            // target's index descent, its row and the birth again. With a smaller backlog the planner may read the partition
+            // with a bitmap instead, which it chooses only while that is cheaper.
+            Check(large.Buffers <= 8 * limit,
+                $"the {mode} poll touches a page's worth of buffers however long the backlog ({small.Buffers} at 10,000 due, {large.Buffers} at 100,000)");
+        }
         // Over due rows the planner prices each row's correlated filters high whether or not they run, so its estimate is
         // not a measure here, and is what the connection default jit=off is for (EfPostgresConnectionDefaults).
 
@@ -208,7 +218,7 @@ internal static class PostgresRootPollPlanChecks
         // Due rows the poll offers without an actor behind them: public event tickets (scope -1) with a past due time, as a
         // timer that has come due has. They are not valid tickets, so the check explains the owner's captured poll
         // statement over them instead of decoding its page.
-        async Task<PollPlan> PollDue(int due)
+        async Task<(PollPlan Custom, PollPlan Generic)> PollDue(int due)
         {
             await db.Database.ExecuteSqlRawAsync($"""
                 INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
@@ -222,10 +232,38 @@ internal static class PostgresRootPollPlanChecks
             var (text, parameters) = plans.Poll!.Value;
             await using var poll = new NpgsqlCommand(text, session);
             foreach (var parameter in parameters) poll.Parameters.Add(parameter.Clone());
-            return await PollPlans.ExplainAsync(poll, stop);
+            return (await PollPlans.ExplainAsync(poll, stop), await GenericPollPlan());
         }
 
-        async Task<PollPlan> PollWith(int timers)
+        // The captured poll as a prepared statement, explained in its generic plan: the plan the poll keeps once Npgsql has
+        // prepared it on a connection, which knows the owned partitions only as parameters.
+        async Task<PollPlan> GenericPollPlan()
+        {
+            await using var session = new NpgsqlConnection(connection);
+            await session.OpenAsync(stop);
+            var (text, parameters) = plans.Poll!.Value;
+            Check(parameters.Length > 0 && parameters.All(parameter => parameter.Value is int[] or long[] or string[]),
+                $"the poll's owned set and its withheld cohorts are array parameters ({parameters.Length} parameters)");
+            for (var i = parameters.Length - 1; i >= 0; i--)
+                text = text.Replace("@" + parameters[i].ParameterName.TrimStart('@'), FormattableString.Invariant($"${i + 1}"), StringComparison.Ordinal);
+            var types = string.Join(", ", parameters.Select(parameter => parameter.Value switch { int[] => "integer[]", long[] => "bigint[]", _ => "text[]" }));
+            var values = string.Join(", ", parameters.Select(parameter => parameter.Value switch
+            {
+                int[] ints => $"'{{{string.Join(",", ints)}}}'::integer[]",
+                long[] longs => $"'{{{string.Join(",", longs)}}}'::bigint[]",
+                string[] texts => $"'{{{string.Join(",", texts.Select(t => "\"" + t.Replace("'", "''", StringComparison.Ordinal) + "\""))}}}'::text[]",
+                _ => throw new InvalidOperationException("an unexpected poll parameter"),
+            }));
+            await using (var prepare = new NpgsqlCommand($"SET plan_cache_mode = force_generic_plan; PREPARE poll({types}) AS {text}", session))
+                await prepare.ExecuteNonQueryAsync(stop);
+            await using var execute = new NpgsqlCommand($"EXECUTE poll({values})", session);
+            var plan = await PollPlans.ExplainAsync(execute, stop);
+            await using var count = new NpgsqlCommand("SELECT generic_plans FROM pg_prepared_statements WHERE name = 'poll'", session);
+            Check((long)(await count.ExecuteScalarAsync(stop))! == 1, "the prepared poll is explained in its generic plan");
+            return plan;
+        }
+
+        async Task<(PollPlan Custom, PollPlan Generic)> PollWith(int timers)
         {
             await db.Database.ExecuteSqlRawAsync($"""
                 INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
@@ -237,7 +275,7 @@ internal static class PostgresRootPollPlanChecks
             plans.Observe = true;
             var polled = await store.PollAsync(owned.Taken, TimeSpan.FromSeconds(10), 500, stop);
             Check(polled.Messages.Count == 0 && plans.Last is not null, $"the poll over {timers} future timers returns nothing due");
-            return plans.Last!;
+            return (plans.Last!, await GenericPollPlan());
         }
     }
 

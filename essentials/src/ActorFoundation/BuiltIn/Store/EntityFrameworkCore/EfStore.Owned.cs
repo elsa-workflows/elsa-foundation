@@ -547,26 +547,27 @@ public sealed partial class EfStore
     {
         var poll = PollSql(db);
         var ordered = owned.OrderBy(f => f.Partition).ToArray();
-        var single = Q("""m."Partition" = {0} AND m."Seen" < {1}""");
-        if (!poll.Contains(single, StringComparison.Ordinal)) throw new InvalidOperationException("The poll has no partition predicate where the set poll replaces it.");
-        poll = poll.Replace(single, Q($"""m."Partition" IN ({List(ordered.Select(f => f.Partition))}) AND m."Seen" < {EpochOf(owned, "m.\"Partition\"")}"""), StringComparison.Ordinal);
-        if (postgres && Engine is null && db.UsesRootDueBacklog)
+        // The PostgreSQL set poll takes the owned partitions and their epochs as two array parameters (PostgresPollPartitions),
+        // so its text is the same for every owner; the other polls get the set written into their partition predicate.
+        var set = PostgresSetPoll(db);
+        if (!set)
         {
-            // The PostgreSQL poll's timers are read per owned partition (PostgresPollSql).
-            if (!poll.Contains(PostgresPollPartitions, StringComparison.Ordinal)) throw new InvalidOperationException("The poll has no owned partitions where the set poll replaces them.");
-            poll = poll.Replace(PostgresPollPartitions, FormattableString.Invariant(
-                $"ARRAY[{List(ordered.Select(f => f.Partition))}]::integer[], ARRAY[{string.Join(", ", ordered.Select(f => f.Epoch))}]::bigint[]"), StringComparison.Ordinal);
+            var single = Q("""m."Partition" = {0} AND m."Seen" < {1}""");
+            if (!poll.Contains(single, StringComparison.Ordinal)) throw new InvalidOperationException("The poll has no partition predicate where the set poll replaces it.");
+            poll = poll.Replace(single, Q($"""m."Partition" IN ({List(ordered.Select(f => f.Partition))}) AND m."Seen" < {EpochOf(owned, "m.\"Partition\"")}"""), StringComparison.Ordinal);
         }
-        object[] args = [];
+        object[] args = set ? [ordered.Select(f => f.Partition).ToArray(), ordered.Select(f => f.Epoch).ToArray()] : [];
         if (SamplesAuthoredCohortWithholding(db))
         {
             var (actors, revisions) = await ReadWithheldCohortsAsync(db, owned, limit, cancellationToken);
-            args = db.UsesSqliteRootRuntime ? [SqliteCohortDecisions(actors, revisions)] : [actors, revisions];
+            args = db.UsesSqliteRootRuntime ? [.. args, SqliteCohortDecisions(actors, revisions)] : [.. args, actors, revisions];
         }
-        var sql = string.Format(System.Globalization.CultureInfo.InvariantCulture, poll,
-            0, 0, (long)horizon.TotalMilliseconds, limit, "{0}", "{1}");
+        var sql = set
+            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, poll, "{0}", "{1}", (long)horizon.TotalMilliseconds, limit, "{2}", "{3}")
+            : string.Format(System.Globalization.CultureInfo.InvariantCulture, poll, 0, 0, (long)horizon.TotalMilliseconds, limit, "{0}", "{1}");
         if (_ordinaryRoots is { } root)
         {
+            await UseGenericPollPlanAsync(db, cancellationToken);
             var result = ToGeneratedPoll(await db.Database.SqlQueryRaw<GeneratedPollRow>(sql, args).ToListAsync(cancellationToken), root, db);
             return await WithRootParkFactsAsync(db, result, cancellationToken);
         }
