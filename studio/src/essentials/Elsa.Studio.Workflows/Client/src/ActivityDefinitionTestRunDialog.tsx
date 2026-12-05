@@ -318,6 +318,10 @@ export function ActivityDefinitionTestRunDialog({
 
   const validation = publishedRunAvailability ? undefined : prepared?.validation;
   const busy = blocksClose;
+  const confirmLabel = runFinished && !sourceVersion ? "Run again" :
+    runFinished || (!currentRun && validation?.isValid)
+      ? dispatchPhase === "dispatching" ? "Starting…" : dispatchPhase === "reconciling" ? "Reconciling…" : currentRun ? "Run again" : "Run test"
+      : undefined;
 
   return (
     <StudioDialog open className="ad-test-run-dialog wf-tokens" title={`Test run: ${definitionLabel}`} onClose={onClose}
@@ -444,9 +448,7 @@ export function ActivityDefinitionTestRunDialog({
           leading={currentRun?.cancellation.capabilityAdvertised && currentRun.cancellation.available && stage && !runFinished ?
             <StudioButton onClick={() => void cancel()} disabled={busy}><CircleStop size={16} aria-hidden /> {dispatchPhase === "cancelling" ? "Requesting cancellation…" : "Cancel Test Run"}</StudioButton> : null}
           onCancel={onClose} cancelDisabled={busy} cancelLabel="Close"
-          confirmLabel={runFinished || !currentRun && validation?.isValid ?
-            (dispatchPhase === "dispatching" ? "Starting…" : dispatchPhase === "reconciling" ? "Reconciling…" : currentRun ? "Run again" : "Run test") : undefined}
-          confirmDisabled={busy} onConfirm={() => void dispatch()}
+          confirmLabel={confirmLabel} confirmDisabled={busy} onConfirm={() => void dispatch()}
         />
     </StudioDialog>
   );

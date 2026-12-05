@@ -22,6 +22,7 @@ const pathOf = (url: string) => new URL(url).pathname;
 
 /** Every authored entity comes from normal Studio UI; the harness disposes of the stores. */
 export async function publishedActivityTestRunJourney(page: Page, info: TestInfo, capture: Capture) {
+  page.setDefaultTimeout(18_000);
   const viewport = page.viewportSize()!;
   const name = `Published activity test ${info.project.name} ${Date.now()}`;
   // Prepare the same graph with desktop controls; qualify the Test Run in each project's viewport.
@@ -126,11 +127,14 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   await result.getByText("Run details", { exact: true }).press("Enter");
   await expect(result.getByRole("region", { name: "Test Run rerun history", exact: true })).toContainText("version 1.0.0");
   const viewer = result.getByRole("link", { name: "Open Outer activity execution", exact: true });
-  await expect(viewer).toHaveAttribute("href", `/workflows/instances/${encodeURIComponent(rerunCommitted.workflowExecutionId!)}?activityExecutionId=${encodeURIComponent(rerunCommitted.outerActivityExecutionId!)}`);
+  const viewerUrl = new URL((await viewer.getAttribute("href"))!, page.url());
+  const executionPath = `/workflows/instances/${encodeURIComponent(rerunCommitted.workflowExecutionId!)}`;
+  expect(viewerUrl.pathname).toBe(executionPath);
+  expect(viewerUrl.searchParams.get("activityExecutionId")).toBe(rerunCommitted.outerActivityExecutionId);
   await viewer.scrollIntoViewIfNeeded();
   await capture(page, info, "published-run-rerun-details");
   await viewer.press("Enter");
-  await expect.poll(() => pathOf(page.url())).toBe(`/workflows/instances/${encodeURIComponent(rerunCommitted.workflowExecutionId!)}`);
+  await expect.poll(() => pathOf(page.url())).toBe(executionPath);
   await expect.poll(() => new URL(page.url()).searchParams.get("activityExecutionId")).toBe(rerunCommitted.outerActivityExecutionId);
   await expect(page.getByRole("region", { name: "Executed activities", exact: true })).toBeVisible();
   await capture(page, info, "published-run-inspection");
@@ -147,11 +151,9 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
     const editor = page.getByRole("textbox", { name: "Output name", exact: true });
     await editor.fill(outputName);
     await editor.press("Enter");
-    const output = page.locator("section[data-contract-kind='output']").filter({
-      has: page.getByRole("region", { name: `Value source for ${outputName}`, exact: true })
-    });
-    const source = output.getByRole("region", { name: `Value source for ${outputName}`, exact: true });
-    await output.getByRole("combobox", { name: "Type", exact: true }).selectOption("String");
+    const row = page.getByRole("row").filter({ has: page.getByRole("checkbox", { name: `${outputName} required`, exact: true }) });
+    await expect(row.getByRole("combobox", { name: "Type", exact: true })).toHaveValue("String");
+    const source = page.getByRole("region", { name: `Value source for ${outputName}`, exact: true });
     await source.getByRole("button", { name: "Choose value", exact: true }).click();
     await source.getByRole("button", { name: "Change value source", exact: true }).click();
     await source.getByRole("combobox", { name: "Expression type", exact: true }).selectOption("Input");
