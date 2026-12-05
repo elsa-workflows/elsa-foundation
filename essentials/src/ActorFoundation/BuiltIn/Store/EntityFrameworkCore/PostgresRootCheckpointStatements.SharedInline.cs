@@ -4,10 +4,10 @@ using NpgsqlTypes;
 
 namespace Kernel.EntityFramework;
 
-public sealed partial class EfStore
+internal sealed partial class PostgresRootCheckpointStatements
 {
     // Binds the first turns of one shared commit: each ended, or waits on a timer the owned writer has inserted.
-    private static async Task<bool> BindSharedInlineAsync(KernelDb db, InlineRootCheckpoint[] cohort, CancellationToken token)
+    internal override async Task<bool> BindSharedInlineAsync(KernelDb db, EfStore.InlineRootCheckpoint[] cohort, CancellationToken token)
     {
         if (db.Database.CurrentTransaction?.GetDbTransaction() is not NpgsqlTransaction { Connection: { } connection } transaction)
             throw new StoreFormatException("The first-turn checkpoint requires a shared PostgreSQL transaction.");
@@ -134,17 +134,17 @@ public sealed partial class EfStore
             Column(NpgsqlDbType.Bigint, item => item.Position),
             Column(NpgsqlDbType.Text, item => item.First.Header),
             Column(NpgsqlDbType.Bytea, item => item.First.Wire),
-            new NpgsqlParameter<string> { TypedValue = RootStatePrefix(db) },
+            new NpgsqlParameter<string> { TypedValue = EfStore.RootStatePrefix(db) },
             new NpgsqlParameter<bool> { TypedValue = db.UsesRootInlinePromotion },
             // Finished, or Running for a start that waits on its timer. The mark of an ended root follows from it.
             Column(NpgsqlDbType.Integer, item => (int)item.First.Row.Status)
         ]);
         batch.BatchCommands.Add(bind);
-        if (WritesRootList(db))
+        if (EfStore.WritesRootList(db))
         {
             // The bound roots' list and history rows, with Type and Labels from the headers read here.
-            var filters = cohort.Select(item => RootListFilter(item.First.Header)).ToArray();
-            var list = new NpgsqlBatchCommand(RootListRows(db, """
+            var filters = cohort.Select(item => EfStore.RootListFilter(item.First.Header)).ToArray();
+            var list = new NpgsqlBatchCommand(EfStore.RootListRows(db, """
                 (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) AS w("vId", "vType", "vLabels")) w
                 """));
             list.Parameters.AddRange((NpgsqlParameter[])[Column(NpgsqlDbType.Text, item => item.Stage.Actor),
@@ -154,19 +154,19 @@ public sealed partial class EfStore
         if (db.UsesRootSequencedJournal)
         {
             // The appended rows' sequenced journal ranges, from the entry counts counted here.
-            var ranges = new NpgsqlBatchCommand(SequencedJournalRanges("""
+            var ranges = new NpgsqlBatchCommand(EfStore.SequencedJournalRanges("""
                 (SELECT * FROM unnest($1::integer[], $2::bigint[], $3::bigint[]) AS r("vPartition", "vPosition", "vCount")) r
                 """, sqlite: false));
             ranges.Parameters.AddRange((NpgsqlParameter[])[
                 Column(NpgsqlDbType.Integer, item => item.Stage.Partition),
                 Column(NpgsqlDbType.Bigint, item => item.Position),
-                Column(NpgsqlDbType.Bigint, item => SequencedJournalEntryCount(item.Journal))
+                Column(NpgsqlDbType.Bigint, item => EfStore.SequencedJournalEntryCount(item.Journal))
             ]);
             batch.BatchCommands.Add(ranges);
             if (db.UsesRootPlayback)
             {
                 // Then the appended rows' Playback rows, classified here.
-                var classified = cohort.Select(item => ClassifyPlayback(item.Stage.Partition, item.Position, item.Journal, sqlite: false)).ToArray();
+                var classified = cohort.Select(item => EfStore.ClassifyPlayback(item.Stage.Partition, item.Position, item.Journal, sqlite: false)).ToArray();
                 var candidates = classified.SelectMany(row => row.Candidates).ToArray();
                 const string candidateSource = """
                     (SELECT * FROM unnest($1::integer[], $2::bigint[], $3::integer[], $4::text[], $5::text[], $6::text[])
@@ -178,12 +178,12 @@ public sealed partial class EfStore
                         Array(NpgsqlDbType.Integer, candidates.Select(c => c.Partition)), Array(NpgsqlDbType.Bigint, candidates.Select(c => c.Position)),
                         Array(NpgsqlDbType.Integer, candidates.Select(c => c.Slot)), Array(NpgsqlDbType.Text, candidates.Select(c => c.Activity)),
                         Array(NpgsqlDbType.Text, candidates.Select(c => c.Observation)), Array(NpgsqlDbType.Text, candidates.Select(c => c.Parent))];
-                    var rows = new NpgsqlBatchCommand(PlaybackRows(candidateSource, bounded: db.UsesRootPlaybackDescendants));
+                    var rows = new NpgsqlBatchCommand(EfStore.PlaybackRows(candidateSource, bounded: db.UsesRootPlaybackDescendants));
                     rows.Parameters.AddRange(Candidates());
                     batch.BatchCommands.Add(rows);
                     if (db.UsesRootPlaybackDescendants)
                     {
-                        var scopes = new NpgsqlBatchCommand(PlaybackScopeRowsFromWriter(candidateSource));
+                        var scopes = new NpgsqlBatchCommand(EfStore.PlaybackScopeRowsFromWriter(candidateSource));
                         scopes.Parameters.AddRange(Candidates());
                         batch.BatchCommands.Add(scopes);
                     }
@@ -191,7 +191,7 @@ public sealed partial class EfStore
                 var invalid = classified.Where(row => row.Invalid is not null).Select(row => row.Invalid!).ToArray();
                 if (invalid.Length != 0)
                 {
-                    var marks = new NpgsqlBatchCommand(PlaybackInvalidMarks("""
+                    var marks = new NpgsqlBatchCommand(EfStore.PlaybackInvalidMarks("""
                         (SELECT * FROM unnest($1::integer[], $2::bigint[], $3::integer[]) AS i("vPartition", "vPosition", "vSlot")) i
                         """));
                     marks.Parameters.AddRange((NpgsqlParameter[])[Array(NpgsqlDbType.Integer, invalid.Select(i => i.Partition)),
@@ -216,7 +216,7 @@ public sealed partial class EfStore
         return batch.BatchCommands.Cast<NpgsqlBatchCommand>().Skip(2).Take(commands.Length).All(command => command.RecordsAffected == cohort.Length) &&
             cohort.All(item => item.LeaseRemaining?.Invoke() > TimeSpan.Zero);
 
-        NpgsqlParameter Column<T>(NpgsqlDbType type, Func<InlineRootCheckpoint, T> select) =>
+        NpgsqlParameter Column<T>(NpgsqlDbType type, Func<EfStore.InlineRootCheckpoint, T> select) =>
             new NpgsqlParameter<T[]> { NpgsqlDbType = NpgsqlDbType.Array | type, TypedValue = cohort.Select(select).ToArray() };
 
         static NpgsqlParameter Array<T>(NpgsqlDbType type, IEnumerable<T> values) =>
