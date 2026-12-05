@@ -1,6 +1,3 @@
-using System.Runtime.CompilerServices;
-using Kernel.Runtime;
-using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -92,21 +89,7 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
     internal async Task EnqueueAsync(KernelDb db, Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         if (DeadLettered) throw BadTicket();
-        var header = Header(Initial);
-        if (bind is null)
-        {
-            await SqliteRootAdmission.EnqueueAsync(db, Target.Id, Target.Partition, Id, Scope, Kinds.Publish, header,
-                Payload.Text, due: null, ReceiptUntil, replyTo: null, token);
-            return;
-        }
-        var written = await db.Database.ExecuteSqlInterpolatedAsync(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
-            INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Kind", "Start", "Payload", "Due",
-                "Seen", "Attempts", "Trial", "Done", "KeepUntil", "JobGeneration")
-            SELECT {Id}, {Scope}, {Target.Id}, {Target.Partition}, {Kinds.Publish}, {header}, CAST({Payload.Text} AS TEXT), 0,
-                0, 0, 0, false, CAST({ReceiptUntil} AS BIGINT), 0
-            FROM source WHERE "SourceReady"
-            """, bind), token);
+        var written = await EventDispatchStatements.For(db).EnqueueTicketAsync(db, this, Header(Initial), bind, token);
         if (written != 1) throw BadTicket();
     }
 
@@ -114,26 +97,14 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         if (Author is null || DeadLettered || Target == Publisher(Target.Partition)) throw BadTicket();
-        if (!Initial && await db.Database.ExecuteSqlInterpolatedAsync(RootPublicEventStarts.Bind($"""
-                WITH source AS MATERIALIZED (/*public-event-start-source*/)
-                UPDATE "FoundationPublicEventDispatch" SET "Status" = {(int)Contract.PublicationStatus.DeadLettered}
-                WHERE "Occurrence" = {Occurrence} AND "Ticket" = {Id} AND "Target" = {Target.Id} AND "Partition" = {Target.Partition}
-                    AND "Status" = {(int)Contract.PublicationStatus.Pending} AND (SELECT "SourceReady" FROM source)
-                """, bind), token) != 1) return false;
+        var statements = EventDispatchStatements.For(db);
+        if (!Initial && await statements.DeadLetterDispatchAsync(db, this, bind, token) != 1) return false;
 
-        var now = db.Database.IsNpgsql() ? await RootEventAdmission.ReadPostgresClockAsync(db, token) :
-            await SqliteRootAdmission.ReadClockAsync(db, token);
+        var now = await statements.ReadClockAsync(db, token);
         var until = checked(now + (long)AuthoredDeadLetterWindow.TotalMilliseconds);
         // Keep the same ticket and initial body off the actor mailbox so retirement can remove its own residue.
-        var written = await db.Database.ExecuteSqlInterpolatedAsync(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
-            UPDATE "Messages" SET "Target" = {Publisher(Target.Partition).Id}, "Start" = {Header(Initial, Target.Id)},
-                "Done" = true, "Trial" = 0, "FoundationKeptBy" = NULL, "KeepUntil" = {until}
-            WHERE "Id" = {Id} AND "InboxScope" = {Scope} AND "Kind" = {Kinds.Publish} AND "Target" = {Target.Id}
-                AND "Partition" = {Target.Partition} AND "Seq" = {sequence} AND "Attempts" = {attempts}
-                AND "EventMatch" IS NULL AND "Done" = {fromPark} AND (SELECT "SourceReady" FROM source)
-                AND "FoundationKeptBy" IS NOT DISTINCT FROM CAST({(fromPark ? (short?)ParkKeepReason.Consumed : null)} AS SMALLINT)
-            """, bind), token);
+        var written = await statements.DeadLetterTicketAsync(db, this, Publisher(Target.Partition), Header(Initial, Target.Id), until,
+            sequence, attempts, fromPark, bind, token);
         if (written != 1) return false;
         await RootEventStarts.DiscardStagedMatchesAsync(db, Occurrence, bind, token);
         return true;
@@ -144,33 +115,10 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
     internal async Task<bool> ChangeAsync(KernelDb db, long sequence, int attempts, long? epoch, Change mutation,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
-        const string observedEpoch = """(SELECT "Epoch" FROM requested)""";
-        // SQLite computes the next sequence while the current ticket is still present, even if it is the last row.
-        var nextSequence = bind is null ? """(SELECT max("Seq") + 1 FROM "Messages")""" : "DEFAULT";
-        var assignments = mutation switch
-        {
-            Change.Reserve => $""" "Seen" = {observedEpoch}, "Trial" = {observedEpoch}""",
-            Change.RecordFailure => """ "Trial" = 0, "Attempts" = "Attempts" + 1""",
-            Change.Materialize => $""" "Seq" = {nextSequence}, "Seen" = 0, "Trial" = 0, "Attempts" = 0, "Payload" = NULL, "Start" = (SELECT "Header" FROM requested)""",
-            Change.Advance => $""" "Seq" = {nextSequence}, "Seen" = 0, "Trial" = 0, "Attempts" = 0""",
-            Change.Settle => """ "Done" = true, "Trial" = 0, "KeepUntil" = coalesce("KeepUntil", (SELECT "KeepUntil" FROM requested)), "Payload" = NULL, "Start" = NULL""",
-            _ => throw new ArgumentOutOfRangeException(nameof(mutation))
-        };
-        var trial = mutation == Change.Reserve ? $"""AND "Trial" <> {observedEpoch}""" :
-            epoch is null && mutation == Change.Settle ? "" : $"""AND "Trial" = {observedEpoch}""";
-        FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/), requested AS (SELECT CAST({epoch} AS BIGINT) AS "Epoch",
-                CAST({(mutation == Change.Materialize ? Header(initial: false) : null)} AS TEXT) AS "Header",
-                CAST({(Author is { AcceptedAt: long accepted } author ? checked(accepted + author.KeepFor) : 0)} AS BIGINT) AS "KeepUntil")
-            UPDATE "Messages" SET /*assign*/
-            WHERE "Id" = {Id} AND "InboxScope" = {Scope} AND "Target" = {Target.Id}
-                AND "Partition" = {Target.Partition} AND "Seq" = {sequence} AND "Attempts" = {attempts}
-                AND "Kind" = {Kinds.Publish} AND NOT "Done" /*trial*/ AND (SELECT "SourceReady" FROM source)
-            """;
-        var format = query.Format.Replace("/*assign*/", assignments, StringComparison.Ordinal)
-            .Replace("/*trial*/", trial, StringComparison.Ordinal);
-        return await db.Database.ExecuteSqlInterpolatedAsync(RootPublicEventStarts.Bind(
-            FormattableStringFactory.Create(format, query.GetArguments()), bind), token) == 1;
+        var header = mutation == Change.Materialize ? Header(initial: false) : null;
+        var keepUntil = Author is { AcceptedAt: long accepted } author ? checked(accepted + author.KeepFor) : 0;
+        return await EventDispatchStatements.For(db).ChangeTicketAsync(db, this, sequence, attempts, epoch, mutation, header, keepUntil,
+            bind, token) == 1;
     }
 
     private static StoreFormatException BadTicket() => new("The durable public Event publication ticket has an invalid shape.");

@@ -1,5 +1,4 @@
 using Kernel.Durable;
-using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
@@ -32,18 +31,13 @@ internal sealed record RootPublicEventHost(string ActorType, bool ProtectsStarts
           FOREIGN KEY ("Singleton") REFERENCES "FoundationRootIssuer" ("Singleton")
           """;
 
-    private sealed record BoundHost(bool SourceReady, string? ActorType, bool? ProtectsStarts);
-
     internal static async Task InstallAsync(KernelDb db, RootPublicEventHost? expected, bool create, CancellationToken token)
     {
         if (create)
         {
             if (expected is null)
                 throw new StoreFormatException("Set the Event host actor type and root start protection when installing a new shipped store.");
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationPublicEventHost" ("Singleton", "ActorType", "ProtectsStarts")
-                VALUES (true, {expected.ActorType}, {expected.ProtectsStarts})
-                """, token);
+            await EventDispatchStatements.For(db).InsertHostAsync(db, expected, token);
         }
         await ReadAsync(db, bind: null, token);
     }
@@ -59,11 +53,7 @@ internal sealed record RootPublicEventHost(string ActorType, bool ProtectsStarts
         CancellationToken token)
     {
         if (!db.UsesRootPublicEventHost) return null;
-        var row = await db.Database.SqlQuery<BoundHost>(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
-            SELECT source."SourceReady", host."ActorType", host."ProtectsStarts"
-            FROM source LEFT JOIN "FoundationPublicEventHost" host ON source."SourceReady" AND host."Singleton" = true
-            """, bind)).SingleAsync(token);
+        var row = await EventDispatchStatements.For(db).ReadHostAsync(db, bind, token);
         if (!row.SourceReady || row.ActorType is null || row.ProtectsStarts is null)
             throw new StoreFormatException("The installed public Event host authority is unavailable.");
         var installed = new RootPublicEventHost(row.ActorType, row.ProtectsStarts.Value);

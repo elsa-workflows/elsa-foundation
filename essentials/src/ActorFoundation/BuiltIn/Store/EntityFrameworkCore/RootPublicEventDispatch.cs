@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -31,36 +30,17 @@ internal static class RootPublicEventDispatch
     internal sealed record Publication(string Occurrence, string Tenant, string Key, string EventId,
         (string? Text, bool Escaped) Payload, long KeepUntil, Cursor Position);
 
-    private sealed record WorkRow(bool SourceReady, string? Tenant, string? Key, string? EventId, string? Payload, bool? PayloadEscaped,
-        long? KeepUntil, string? LiveThroughInstance, string? LiveThroughWait, bool? LiveComplete, string? StartThrough,
-        bool? StartsComplete);
-
     internal static async Task AddAsync(KernelDb db, string occurrence, string ticket, string target, int partition,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
-        var inserted = await db.Database.ExecuteSqlInterpolatedAsync(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
-            INSERT INTO "FoundationPublicEventDispatch" ("Occurrence", "Ticket", "Target", "Partition", "Status", "LiveComplete", "StartsComplete")
-            SELECT {occurrence}, {ticket}, {target}, {partition}, {(int)Contract.PublicationStatus.Pending}, false, false
-            FROM source WHERE "SourceReady"
-            """, bind), token);
+        var inserted = await EventDispatchStatements.For(db).InsertDispatchAsync(db, occurrence, ticket, target, partition, bind, token);
         if (inserted != 1) throw SourceChanged();
     }
 
     internal static async Task<Publication?> ReadPendingAsync(KernelDb db, string occurrence, string ticket, string target, int partition,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
-        var row = await db.Database.SqlQuery<WorkRow>(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/), pending AS MATERIALIZED (
-                SELECT p."Tenant", p."Key", p."EventId", p."Payload", p."PayloadEscaped", p."KeepUntil",
-                    d."LiveThroughInstance", d."LiveThroughWait", d."LiveComplete", d."StartThrough", d."StartsComplete"
-                FROM "FoundationPublicEventDispatch" d JOIN "FoundationPublicEventPublications" p ON p."Occurrence" = d."Occurrence"
-                WHERE d."Occurrence" = {occurrence} AND d."Ticket" = {ticket} AND d."Target" = {target}
-                    AND d."Partition" = {partition} AND d."Status" = {(int)Contract.PublicationStatus.Pending}
-                    AND (SELECT "SourceReady" FROM source)
-            )
-            SELECT source."SourceReady", pending.* FROM source LEFT JOIN pending ON true
-            """, bind)).SingleAsync(token);
+        var row = await EventDispatchStatements.For(db).ReadDispatchAsync(db, occurrence, ticket, target, partition, bind, token);
         if (!row.SourceReady) throw SourceChanged();
         if (row.Tenant is null) return null;
         if (row.KeepUntil is not { } keepUntil || row.PayloadEscaped is not { } escaped || row.LiveComplete is not { } liveComplete ||
@@ -75,19 +55,8 @@ internal static class RootPublicEventDispatch
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         var before = publication.Position;
-        var changed = await db.Database.ExecuteSqlInterpolatedAsync(RootPublicEventStarts.Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
-            UPDATE "FoundationPublicEventDispatch"
-            SET "LiveThroughInstance" = CAST({next.LiveThrough?.Instance} AS TEXT), "LiveThroughWait" = CAST({next.LiveThrough?.Wait} AS TEXT),
-                "LiveComplete" = {next.LiveComplete}, "StartThrough" = CAST({next.StartThrough} AS TEXT), "StartsComplete" = {next.StartsComplete},
-                "Status" = {(int)status}
-            WHERE "Occurrence" = {publication.Occurrence} AND "Status" = {(int)Contract.PublicationStatus.Pending}
-                AND "LiveThroughInstance" IS NOT DISTINCT FROM CAST({before.LiveThrough?.Instance} AS TEXT)
-                AND "LiveThroughWait" IS NOT DISTINCT FROM CAST({before.LiveThrough?.Wait} AS TEXT)
-                AND "LiveComplete" = {before.LiveComplete} AND "StartThrough" IS NOT DISTINCT FROM CAST({before.StartThrough} AS TEXT)
-                AND "StartsComplete" = {before.StartsComplete}
-                AND (SELECT "SourceReady" FROM source)
-            """, bind), token);
+        var changed = await EventDispatchStatements.For(db).AdvanceDispatchAsync(db, publication.Occurrence, before, next, (int)status, bind,
+            token);
         return changed == 1;
     }
 
