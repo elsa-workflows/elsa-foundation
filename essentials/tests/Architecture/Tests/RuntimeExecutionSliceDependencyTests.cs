@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Attention;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelApi;
+using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Xunit;
@@ -56,16 +58,25 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
-    public void KernelHosting_DoesNotReferenceBroadRuntimeApi()
+    public void In_process_kernel_hosting_has_no_workflow_REST_project_dependency()
     {
-        Assert.DoesNotContain(typeof(WorkflowsRuntimeKernelHostingFeature).Assembly.GetReferencedAssemblies(),
-            reference => reference.Name == "Elsa.Workflows.Runtime.Api");
+        var hosting = typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly;
+        string[] transport = ["Elsa.Workflows.Runtime.Api", "Elsa.Workflows.Runtime.KernelApi", "Elsa.Api.", "CShells.AspNetCore"];
+        AssertNoReferences(hosting, transport);
+        var assetsPath = Path.Join(RepoPaths.RepoRoot, "essentials", "src", "Workflows", "Runtime", "KernelHosting", "obj", "project.assets.json");
+        using var assets = JsonDocument.Parse(File.ReadAllBytes(assetsPath));
+        Assert.DoesNotContain(assets.RootElement.GetProperty("libraries").EnumerateObject(),
+            library => transport.Any(prefix => library.Name.StartsWith(prefix, StringComparison.Ordinal)));
+        var web = typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly;
+        Assert.Contains(web.GetReferencedAssemblies(), reference => reference.Name == hosting.GetName().Name);
+        Assert.Equal(web, typeof(WorkflowsRuntimeKernelHostingFeature).Assembly);
+        Assert.Equal(web, typeof(WorkflowsRuntimeKernelOptionalHttpHostingFeature).Assembly);
     }
 
     [Fact]
     public void ActorKernelModules_DoNotReferenceTheClassicRunner()
     {
-        foreach (var module in new[] { typeof(WorkflowsRuntimeKernelRetainedApiFeature), typeof(WorkflowsRuntimeKernelHostingFeature) })
+        foreach (var module in new[] { typeof(WorkflowsRuntimeKernelRetainedApiFeature), typeof(WorkflowsRuntimeKernelInProcessHostingFeature) })
             Assert.DoesNotContain(module.Assembly.GetReferencedAssemblies(),
                 reference => reference.Name == "Elsa.Workflows.Runtime");
     }

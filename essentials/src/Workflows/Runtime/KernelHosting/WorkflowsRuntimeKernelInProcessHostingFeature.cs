@@ -1,18 +1,10 @@
 using System.ComponentModel;
-using System.Data.Common;
-using CShells;
-using CShells.AspNetCore.Features;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.ActorFoundation.Hosting;
-using Elsa.Api.AspNetCore;
-using Elsa.Foundation.Identity.Authorization;
-using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Modularity.Core.Models;
-using Elsa.Workflows.Runtime.Api.Authorization;
-using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Extensions;
@@ -22,13 +14,9 @@ using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
-using Elsa.Workflows.Runtime.KernelApi;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Durable;
 using Kernel.Foundation.Contracts;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -36,22 +24,23 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
-/// <summary>Runs the default Foundation shell's published workflows on the built-in Actor Foundation.</summary>
+/// <summary>Activates the built-in Actor Foundation to serve published workflows in-process.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Runtime")]
 [ShellFeature(
     name: FeatureName,
-    DisplayName = "Workflows Runtime Kernel Hosting",
-    Description = "Runs published Native and Flowchart workflows on the built-in Actor Foundation. Enable on the default shell at host startup.",
-    DependsOn = new object[] { WorkflowsRuntimeKernelRetainedApiFeature.FeatureName, "KernelActivitiesHttp", "JavaScriptJintEngine", "Tasks" })]
-public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfigureShellServices
+    DisplayName = "Workflows Runtime Kernel In-Process Hosting",
+    Description = "Hosts published workflows in-process on the built-in Actor Foundation.",
+    DependsOn = new object[] { WorkflowsRuntimeKernelFeature.FeatureName, "JavaScriptJintEngine", "Tasks" })]
+public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPostConfigureShellServices
 {
-    public const string FeatureName = "WorkflowsRuntimeKernelHosting";
+    public const string FeatureName = "WorkflowsRuntimeKernelInProcessHosting";
 
     internal virtual string SelectedFeatureName => FeatureName;
-    internal virtual bool RequiresHttp => true;
-    internal virtual bool RequiresScheduleActivities => false;
+    internal virtual bool AllowsHttp => false;
+    internal virtual bool RequiresHttp => false;
+    internal virtual bool RequiresScheduleActivities => true;
 
     [ManifestSetting(DisplayName = "Actor Foundation", Description = "Select the Actor Foundation implementation. This host provides BuiltIn.",
         Category = "Runtime", DefaultValue = "BuiltIn")]
@@ -134,7 +123,7 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
     [ManifestSetting(DisplayName = "Retention confirmation", Description = "Receipt from the retention policy preview for this tenant and store.", Category = "Retention")]
     public string? RetentionConfirmation { get; set; }
 
-    public void ConfigureServices(IServiceCollection services)
+    public virtual void ConfigureServices(IServiceCollection services)
     {
         if (!string.Equals(Foundation?.Trim(), "BuiltIn", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("This workflow host provides the BuiltIn Actor Foundation. Set Foundation to BuiltIn.");
@@ -165,7 +154,7 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         services.TryAddSingleton<IWorkflowExecutableInputValidator, WorkflowExecutableInputValidator>();
         services.TryAddSingleton<IRuntimeExecutionIdGenerator, RuntimeExecutionIdGenerator>();
         services.AddWorkflowTestRunTransport();
-        services.TryAddScoped<IWorkflowStartDispatcher>(provider => provider.GetRequiredService<IWorkflowDirectTestRunDispatcher>());
+        ConfigureStartDispatcher(services);
     }
 
     public void PostConfigureServices(IServiceCollection services) =>
@@ -203,7 +192,7 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         services.AddSingleton(sp => new InstalledActivities(sp.GetService<Elsa.Serialization.Core.IWellKnownTypeRegistry>()));
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
-        var httpSelection = new KernelHttpEndpointSelection(RequiresHttp);
+        var httpSelection = new KernelHttpEndpointSelection(AllowsHttp, RequiresHttp);
         services.AddSingleton(httpSelection);
         var schedules = storage.TakesManagedSchedules;
         if (schedules) services.AddSingleton(new WorkflowScheduleCutoverClock(persistenceScope, storage.ReadClockAsync));
@@ -262,17 +251,15 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         if (storage.TakesPreparedStarts)
             services.TryAddSingleton<KernelPublishedSourceCache>();
         if (storage.TakesPreparedStarts)
-            services.Replace(ServiceDescriptor.Scoped<IWorkflowExecutionStartService>(sp =>
+            services.AddScoped(sp =>
             {
                 var runtime = sp.GetRequiredService<KernelShellRuntime>();
-                var dispatcher = new KernelPublishedRunDispatcher(sp.GetRequiredService<IServiceScopeFactory>(),
+                return new KernelPublishedRunDispatcher(sp.GetRequiredService<IServiceScopeFactory>(),
                     sp.GetRequiredService<KernelServing>(), persistenceScope, runtime.StartPublishedAsync,
                     storage.TakesInlineStarts ? runtime.StartInlinePublishedAsync : null, storage.AtomicAdmission,
                     storage.AtomicFirstTurn ? runtime.StartDurableInlinePublishedAsync : null,
                     sourceCache: sp.GetRequiredService<KernelPublishedSourceCache>());
-                return new WorkflowExecutionStartService(dispatcher, tenant.Tenant, sp.GetService<IHttpContextAccessor>(),
-                    sp.GetService<NormalizedPrincipalValidator>());
-            }));
+            });
         services.AddSingleton(sp => new KernelRuns(tenant, sp.GetRequiredService<KernelShellRuntime>().ReadAsync));
         if (testTenant is not null)
         {
@@ -287,17 +274,7 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
                 sp.GetRequiredService<KernelTestRuns>(), sp.GetRequiredService<KernelShellRuntime>(),
                 sp.GetRequiredService<IServiceScopeFactory>(), persistenceScope, sp.GetRequiredService<TimeProvider>()));
         }
-        services.AddSingleton(sp =>
-        {
-            var runtime = sp.GetRequiredService<KernelShellRuntime>();
-            var http = RequireHttpSettings(sp);
-            var shellPath = sp.GetRequiredService<ShellSettings>().GetConfigurationRoot()["WebRouting:Path"]?.Trim().Trim('/');
-            var basePath = HttpBasePath(http);
-            var requestBasePath = string.IsNullOrEmpty(shellPath) ? basePath : "/" + shellPath + basePath;
-            return new KernelHttpRequestHandler(sp.GetRequiredService<KernelServing>(), runtime.IngressAsync,
-                storage.ReadClockAsync, tenant, requestBasePath, http.SyncRequestTimeout, http.MaxRequestBodyBytes,
-                enforceRequestTimeout: true);
-        });
+        ConfigureHostServices(services, storage, tenant);
         KernelToolbox.Register(services);
 
         services.AddShellInitializer<PrepareKernelShell>(LifecyclePhase.Prepare, order: -100);
@@ -309,6 +286,16 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         // Start the owner after the task initializer has completed.
         services.AddShellInitializer<StartKernelShell>(LifecyclePhase.Start, order: 100);
         services.AddShellTerminator<StopKernelShell>(LifecyclePhase.Start, order: 100);
+    }
+
+    internal virtual void ConfigureHostServices(IServiceCollection services, KernelShellStorage storage, BoundScope tenant)
+    {
+    }
+
+    internal virtual void ConfigureStartDispatcher(IServiceCollection services)
+    {
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(KernelPublishedRunDispatcher)))
+            services.TryAddScoped<IWorkflowStartDispatcher>(provider => provider.GetRequiredService<KernelPublishedRunDispatcher>());
     }
 
     private sealed class ActivityOutputIntrinsicCapability : IRuntimeActivityConsumerCapability
@@ -325,63 +312,10 @@ public class WorkflowsRuntimeKernelHostingFeature : IWebShellFeature, IPostConfi
         _ => throw new InvalidOperationException($"{setting} must be nonnegative.")
     };
 
-    public void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment)
-    {
-        endpoints.MapGet("/runtime/workflows/retention", static async (HttpContext context, KernelRetentionActivation retention,
-                KernelShellRuntime runtime, NormalizedPrincipalValidator principalValidator,
-                IPermissionAuthorizationService authorization, CancellationToken token) =>
-            {
-                if (!principalValidator.TryGetNormalizedPrincipal(context.User, out var principal)) return Results.NotFound();
-                var tenants = principal.FindAll(IdentityClaimTypes.TenantId).Take(2).Select(claim => claim.Value).ToArray();
-                var tenant = tenants switch { [] => "default", [var single] => single, _ => null };
-                if (!StringComparer.Ordinal.Equals(tenant, retention.Tenant)) return Results.NotFound();
-                var permission = await authorization.AuthorizeAsync(
-                    new PermissionEvaluationContext(principal, WorkflowRuntimePermissions.WorkflowRuntimeManage, retention.Tenant, context), token);
-                if (!permission.Succeeded) return Results.NotFound();
-
-                context.Response.Headers.CacheControl = "no-store";
-                try { return Results.Ok(await runtime.ReadRetentionStatusAsync(token)); }
-                catch (Exception error) when (error is StoreFormatException or DbException or TimeoutException)
-                {
-                    token.ThrowIfCancellationRequested();
-                    return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
-                        title: "The durable retention policy is unavailable.");
-                }
-            })
-            .WithOwner(SelectedFeatureName)
-            .WithAuthoringModel(EndpointAuthoringModels.MinimalApi)
-            .RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeManage)
-            .WithName("GetKernelWorkflowRetention");
-
-        var services = endpoints.ServiceProvider;
-        var selection = services.GetRequiredService<KernelHttpEndpointSelection>();
-        if (!selection.IsSelected(services)) return;
-
-        var http = RequireHttpSettings(services);
-        endpoints.Map(HttpBasePath(http) + "/{**path}", static (HttpContext context) =>
-                context.RequestServices.GetRequiredService<KernelHttpRequestHandler>().HandleAsync(context))
-            .WithOwner(SelectedFeatureName)
-            .WithAuthoringModel(EndpointAuthoringModels.MinimalApi)
-            .AllowPublic("kernel workflow HTTP endpoints", "Starts or resumes a published workflow on its configured HTTP route and returns its response.");
-    }
-
-    internal static WorkflowHttpEndpointSettings RequireHttpSettings(IServiceProvider services) =>
-        services.GetService<WorkflowHttpEndpointSettings>() ?? throw new InvalidOperationException(
-            "Kernel workflow HTTP endpoints require an Elsa.Activities.Http package that provides the shell's workflow HTTP settings.");
-
-    internal static string HttpBasePath(WorkflowHttpEndpointSettings options)
-    {
-        var basePath = "/" + options.BasePath.Trim().Trim('/');
-        if (basePath == "/" || basePath.IndexOfAny(['?', '#', '%', '{', '}']) >= 0)
-            throw new InvalidOperationException("Kernel workflow HTTP endpoints require a dedicated decoded base path below the root.");
-        if (options.MaxRequestBodyBytes <= 0 || options.MaxRequestBodyBytes == long.MaxValue)
-            throw new InvalidOperationException("Kernel workflow HTTP endpoints require a positive request body limit below Int64.MaxValue.");
-        return basePath;
-    }
 }
 
-internal sealed record KernelHttpEndpointSelection(bool Required)
+internal sealed record KernelHttpEndpointSelection(bool Allowed, bool Required)
 {
     public bool IsSelected(IServiceProvider services) =>
-        Required || services.GetService<KernelWorkflowHttpActivities>() is not null;
+        Allowed && (Required || services.GetService<KernelWorkflowHttpActivities>() is not null);
 }

@@ -5,7 +5,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelApi" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHosting" />
     <PackageReference Include="ValenceWorks.MinimalEndpoints" />
     <ProjectReference Include="../../Core/Elsa.Workflows.Runtime.Core.csproj" />
     <ProjectReference Include="../../Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj" />

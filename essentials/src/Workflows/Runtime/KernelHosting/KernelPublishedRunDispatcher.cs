@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -218,9 +217,9 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         var id = outcome.Actor?.Id ?? operationId;
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [WorkflowExecutionStartDispatchView.PersistenceOutcomeKey] = outcome.Disposition.ToString()
+            [RuntimeMetadataKeys.KernelPersistenceOutcome] = outcome.Disposition.ToString()
         };
-        if (outcome.Status is { } actorStatus) metadata[WorkflowExecutionStartDispatchView.StartActorStatusKey] = actorStatus.ToString();
+        if (outcome.Status is { } actorStatus) metadata[RuntimeMetadataKeys.KernelStartActorStatus] = actorStatus.ToString();
         if (outcome.Disposition == InlineStartDisposition.Unavailable)
         {
             metadata[RuntimeMetadataKeys.DispatchShed] = "true";

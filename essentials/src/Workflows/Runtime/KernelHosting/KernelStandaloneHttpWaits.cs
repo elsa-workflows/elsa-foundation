@@ -74,7 +74,7 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
             var model = new HttpRequest(request.Method, publicPath, body)
             {
                 Headers = HttpFields.RequestHeaders(Flatten(request.Headers)),
-                Query = HttpFields.Query(KernelHttpRequestHandler.QueryPairs(rawQuery))
+                Query = HttpFields.Query(KernelHttpRequestFields.QueryPairs(rawQuery))
             };
             if (ResolvedPaths(path) is not { } variants) return null;
             var literal = HttpRouteMatcher.Literal(request.Method, path).Key;
@@ -113,12 +113,12 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
         {
             // The ordinary body model retains UTF-8 text only. Refuse a different declared decoder
             // before accepting an Actor source rather than hand the wait replacement characters.
-            if (KernelHttpRequestHandler.EncodingOf(contentType.CharSet?.Trim('"'))?.CodePage != Encoding.UTF8.CodePage) return false;
+            if (KernelHttpRequestFields.EncodingOf(contentType.CharSet?.Trim('"'))?.CodePage != Encoding.UTF8.CodePage) return false;
             body = JsonValue.Create(text);
             return true;
         }
 
-        if (!KernelHttpRequestHandler.IsJson(mediaType)) return false;
+        if (!KernelHttpRequestFields.IsJson(mediaType)) return false;
         body = JsonNode.Parse(text);
         return true;
     }
