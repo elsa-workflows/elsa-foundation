@@ -48,71 +48,37 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     }
 
     internal static Task<FoundationReadCursor> OpenJournalCursorAsync(KernelDb db, CancellationToken cancellationToken) =>
-        OpenCursorAsync(db, RootReadIssuerSource, ReadIssuerMissing, cancellationToken);
+        OpenCursorAsync(db, readSource: true, cancellationToken);
 
     // Ingress opens on the strict admission source. Only reads may open while the source is renamed.
     internal static Task RequireIngressIssuerAsync(KernelDb db, CancellationToken cancellationToken) =>
-        OpenCursorAsync(db, RootIssuerSource, RootIssuerMissing, cancellationToken);
+        OpenCursorAsync(db, readSource: false, cancellationToken);
 
-    private static async Task<FoundationReadCursor> OpenCursorAsync(KernelDb db, string source, string missing,
-        CancellationToken cancellationToken)
+    private static async Task<FoundationReadCursor> OpenCursorAsync(KernelDb db, bool readSource, CancellationToken cancellationToken)
     {
         await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
         try
         {
-            return await ReadCursorAsync(db, source, missing, cancellationToken);
+            return await ReadCursorAsync(db, readSource, cancellationToken);
         }
-        catch (PostgresException error) when (IsUnavailableSelectedSchema(error))
+        catch (Exception error) when (RootAdmissionStatements.For(db).IsUnavailableSource(error))
         {
             throw new StoreFormatException("The root read issuer schema is unreadable.", error);
         }
     }
 
-    internal const string RootIssuerSource = """
-        FROM ONLY "FoundationRootIssuer" issuer
-        JOIN pg_catalog.pg_class i ON i.oid = issuer.tableoid AND i.relkind = 'r'
-        JOIN pg_catalog.pg_class source ON source.oid = pg_catalog.to_regclass('"Instances"')
-            AND source.relnamespace = i.relnamespace AND source.relkind = 'r'
-        JOIN pg_catalog.pg_class marker ON marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')
-            AND marker.relnamespace = i.relnamespace AND marker.relkind = 'r'
-        """;
-
-    // Reads pin the issuer to the schema of the marker and the actor list, which every generated-root install
-    // creates. Journal and inbox tails do not read the list, so a store installed before it existed is refused here
-    // until the installer runs again. A checkpoint relation that resolves must share that schema, but a
-    // renamed source is allowed: projections such as workflow history keep serving without it. A schema earlier
-    // on the search path that holds all three relations is treated as the store; that is out of scope here.
-    private const string RootReadIssuerSource = """
-        FROM "FoundationRootIssuer" issuer
-        JOIN pg_catalog.pg_class i ON i.oid = issuer.tableoid AND i.relkind = 'r'
-        JOIN pg_catalog.pg_class marker ON marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')
-            AND marker.relnamespace = i.relnamespace AND marker.relkind = 'r'
-        JOIN pg_catalog.pg_class list ON list.oid = pg_catalog.to_regclass('"FoundationActorList"')
-            AND list.relnamespace = i.relnamespace AND list.relkind = 'r'
-        WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class source
-            WHERE source.oid = pg_catalog.to_regclass('"Instances"')
-                AND (source.relnamespace <> i.relnamespace OR source.relkind <> 'r'))
-        """;
-
     // Operator selections write, so they keep the strict admission source.
     private static Task<FoundationReadCursor> ReadSelectionCursorAsync(KernelDb db, CancellationToken cancellationToken) =>
-        ReadCursorAsync(db, RootIssuerSource, RootIssuerMissing, cancellationToken);
+        ReadCursorAsync(db, readSource: false, cancellationToken);
 
-    private static async Task<FoundationReadCursor> ReadCursorAsync(KernelDb db, string source, string missing,
-        CancellationToken cancellationToken) =>
-        new(HMACSHA256.HashData(await ReadIssuerKeyAsync(db, source, missing, cancellationToken), "elsa-preview/journal-cursor/1"u8));
+    private static async Task<FoundationReadCursor> ReadCursorAsync(KernelDb db, bool readSource, CancellationToken cancellationToken) =>
+        new(HMACSHA256.HashData(await RootAdmissionStatements.For(db).ReadIssuerKeyAsync(db, readSource, cancellationToken),
+            "elsa-preview/journal-cursor/1"u8));
 
     internal const string RootIssuerMissing = "The root issuer is missing from the checkpoint's store schema.";
-    private const string ReadIssuerMissing = "The root read issuer must share one schema with the store marker and actor list, " +
-        "and an \"Instances\" relation that resolves must be a table in it.";
 
     internal static Task<byte[]> ReadRootIssuerKeyAsync(KernelDb db, CancellationToken cancellationToken) =>
-        ReadIssuerKeyAsync(db, RootIssuerSource, RootIssuerMissing, cancellationToken);
-
-    private static async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, string source, string missing, CancellationToken cancellationToken) =>
-        await db.Database.SqlQueryRaw<byte[]>("""SELECT issuer."Key" AS "Value" """ + source)
-            .SingleOrDefaultAsync(cancellationToken)
-        ?? throw new StoreFormatException(missing);
+        RootAdmissionStatements.For(db).ReadIssuerKeyAsync(db, readSource: false, cancellationToken);
 
     internal async Task InstallAsync(CancellationToken cancellationToken = default)
     {
@@ -250,15 +216,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
 
     internal static async Task<int> ReadInstalledPartitionCountAsync(KernelDb db, CancellationToken cancellationToken)
     {
-        var sql = $"""
-            SELECT issuer."Partitions" AS "Value" {RootIssuerSource}
-            JOIN pg_catalog.pg_class placement ON placement.oid = pg_catalog.to_regclass('"Partitions"')
-                AND placement.relnamespace = i.relnamespace AND placement.relkind = 'r'
-            CROSS JOIN "Partitions" p
-            GROUP BY issuer."Partitions"
-            HAVING issuer."Partitions" = count(p."Id") AND min(p."Id") = 0 AND max(p."Id") = issuer."Partitions" - 1
-            """;
-        var count = await db.Database.SqlQueryRaw<int>(sql).SingleOrDefaultAsync(cancellationToken);
+        var count = await RootAdmissionStatements.For(db).ReadInstalledPartitionsAsync(db, cancellationToken);
         if (count == 0) throw new StoreFormatException("The root issuer and installed virtual partitions must match the checkpoint schema.");
         return count;
     }
@@ -490,18 +448,14 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     internal async Task<CreationAddress?> ResolveAsync(string tenant, string reference, CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        return await db.Database.SqlQuery<CreationAddress>($"""
-            SELECT "Actor" AS "Id", "Creation" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Creation" = 1
-            """).SingleOrDefaultAsync(cancellationToken);
+        return await RootAdmissionStatements.For(db).ReadFirstCreationAsync(db, tenant, reference, cancellationToken);
     }
 
     internal async Task<int> SweepReceiptsAsync(CancellationToken cancellationToken = default)
     {
         await using var db = create();
         await using var pinned = db.UsesRootParkOpening ? await EfStore.BeginPinnedRootOperationAsync(db, cancellationToken) : null;
-        var removed = await db.Database.ExecuteSqlRawAsync("""
-            DELETE FROM "FoundationRootReceipts" WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-            """, cancellationToken);
+        var removed = await RootAdmissionStatements.For(db).SweepReceiptsAsync(db, cancellationToken);
         if (pinned is not null) await pinned.CommitAsync(cancellationToken);
         return removed;
     }
@@ -518,11 +472,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     internal static async Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference,
         CancellationToken cancellationToken)
     {
-        var row = await db.Messages.FromSqlInterpolated($"""
-            SELECT m.* FROM "Messages" m JOIN "FoundationRootBirths" b
-            ON b."Creator" = m."Id" AND m."InboxScope" = 0 AND b."Actor" = m."Target"
-            WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND NOT m."Done"
-            """).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        var row = await RootAdmissionStatements.For(db).ReadPendingCreatorAsync(db, tenant, reference, cancellationToken);
         return row is null ? null : DecodeCreator(row, db.UsesRootChildren);
     }
 
