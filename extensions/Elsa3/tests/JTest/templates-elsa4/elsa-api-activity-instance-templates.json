@@ -128,60 +128,80 @@
                         "items": "{{ $.snapshots[?('{{ $.activityType }}' == 'Elsa.HttpEndpoint' && @.name == 'Request' && @.subject == 'ActivityOutput' && @.accessState == 'resolutionAvailable')] }}",
                         "steps": [
                             {
-                                "type": "http",
-                                "name": "Read captured request header cardinalities",
-                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload",
-                                "method": "GET",
-                                "headers": [
+                                "type": "assert",
+                                "name": "Identify the captured request",
+                                "assert": [
                                     {
-                                        "name": "Authorization",
-                                        "value": "{{$.authHeader}}"
+                                        "op": "exists",
+                                        "actualValue": "{{ $.item.evidenceId }}"
                                     }
                                 ],
                                 "save": {
-                                    "requestProperties": "{{ $.this.body.payload.properties }}",
-                                    "legacyRequestHeaders": {}
+                                    "requestEvidenceId": "{{ $.item.evidenceId }}"
                                 }
                             },
                             {
                                 "type": "for",
-                                "name": "Project single-valued request headers as Elsa 3 strings",
-                                "items": "{{ $.requestProperties[?(@.name == 'headers')].value.properties[?(@.value.itemCount == 1 && @.value.truncated == false && @.value.items[0].truncated == false)] }}",
+                                "name": "Project headers only when the complete plain request is available",
+                                "items": "{{ $.outputs.Request.headers }}",
                                 "steps": [
                                     {
-                                        "type": "assert",
-                                        "name": "Read the captured header value",
-                                        "assert": [
+                                        "type": "http",
+                                        "name": "Read captured request header cardinalities",
+                                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.requestEvidenceId }}/payload",
+                                        "method": "GET",
+                                        "headers": [
                                             {
-                                                "op": "exists",
-                                                "actualValue": "{{ $.item.name }}"
+                                                "name": "Authorization",
+                                                "value": "{{$.authHeader}}"
                                             }
                                         ],
                                         "save": {
-                                            "$.legacyRequestHeaders.{{ $.item.name }}": "{{ $.item.value.items[0].preview }}"
+                                            "requestProperties": "{{ $.this.body.payload.properties }}",
+                                            "legacyRequestHeaders": "{{ $.outputs.Request.headers }}"
+                                        }
+                                    },
+                                    {
+                                        "type": "for",
+                                        "name": "Project single-valued request headers as Elsa 3 strings",
+                                        "items": "{{ $.requestProperties[?(@.name == 'headers')].value.properties[?(@.value.itemCount == 1 && @.value.truncated == false && @.value.items[0].truncated == false && match(@.name, '[A-Za-z0-9_-]+'))] }}",
+                                        "steps": [
+                                            {
+                                                "type": "assert",
+                                                "name": "Read the captured header value",
+                                                "assert": [
+                                                    {
+                                                        "op": "exists",
+                                                        "actualValue": "{{ $.item.name }}"
+                                                    }
+                                                ],
+                                                "save": {
+                                                    "$.legacyRequestHeaders.{{ $.item.name }}": "{{ $.outputs.Request.headers['{{ $.item.name }}'][0] }}"
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "type": "assert",
+                                        "name": "Expose the captured request headers",
+                                        "assert": [
+                                            {
+                                                "op": "exists",
+                                                "actualValue": "{{ $.legacyRequestHeaders }}"
+                                            }
+                                        ],
+                                        "save": {
+                                            "$.outputs.Headers": "{{ $.legacyRequestHeaders }}"
                                         }
                                     }
                                 ]
-                            },
-                            {
-                                "type": "assert",
-                                "name": "Expose the captured request headers",
-                                "assert": [
-                                    {
-                                        "op": "exists",
-                                        "actualValue": "{{ $.legacyRequestHeaders }}"
-                                    }
-                                ],
-                                "save": {
-                                    "$.outputs.Headers": "{{ $.legacyRequestHeaders }}"
-                                }
                             }
                         ]
                     },
                     {
                         "type": "for",
                         "name": "Read Elsa 3 HTTP response header input",
-                        "items": "{{ $.snapshots[?('{{ $.activityType }}' == 'Elsa.Activities.Http.Activities.WriteHttpResponse' && @.name == 'Headers' && @.subject == 'ActivityInput' && @.accessState == 'resolutionAvailable')] }}",
+                        "items": "{{ $.snapshots[?('{{ $.activityType }}' == 'Elsa.Activities.Http.Activities.WriteHttpResponse' && @.inputKey == 'Headers' && @.subject == 'ActivityInput' && @.accessState == 'resolutionAvailable')] }}",
                         "steps": [
                             {
                                 "type": "http",
@@ -195,8 +215,33 @@
                                     }
                                 ],
                                 "save": {
-                                    "$.activityState.ResponseHeaders": "{{ $.this.body.payload }}"
+                                    "responseHeaderReads": [
+                                        {
+                                            "status": "{{ $.this.status }}",
+                                            "headers": "{{ $.this.body.payload }}"
+                                        }
+                                    ]
                                 }
+                            },
+                            {
+                                "type": "for",
+                                "name": "Expose the complete authored response header assignment",
+                                "items": "{{ $.responseHeaderReads[?(@.status == 200)] }}",
+                                "steps": [
+                                    {
+                                        "type": "assert",
+                                        "name": "Read the captured header map",
+                                        "assert": [
+                                            {
+                                                "op": "exists",
+                                                "actualValue": "{{ $.item.headers }}"
+                                            }
+                                        ],
+                                        "save": {
+                                            "$.activityState.ResponseHeaders": "{{ $.item.headers }}"
+                                        }
+                                    }
+                                ]
                             }
                         ]
                     }
