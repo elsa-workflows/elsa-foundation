@@ -55,11 +55,13 @@ internal static class PostgresRootPollPlanChecks
                 .Where(node => node.TryGetProperty("Relation Name", out var relation) && relation.GetString() == "Messages" &&
                     !(node.TryGetProperty("Parent Relationship", out var parent) && parent.GetString() == "SubPlan")).ToArray();
             var messageRows = scans.Sum(node => node.GetProperty("Actual Rows").GetInt64() * Math.Max(1, node.GetProperty("Actual Loops").GetInt64()));
-            var removed = scans.Sum(node => (node.TryGetProperty("Rows Removed by Filter", out var filtered) ? filtered.GetInt64() : 0) *
+            var removed = scans.Sum(node => (Removed(node, "Rows Removed by Filter") + Removed(node, "Rows Removed by Index Recheck")) *
                 Math.Max(1, node.GetProperty("Actual Loops").GetInt64()));
             return new(plan.GetProperty("Total Cost").GetDouble(), root.TryGetProperty("JIT", out _),
                 plan.GetProperty("Shared Hit Blocks").GetInt64() + plan.GetProperty("Shared Read Blocks").GetInt64(), messageRows,
                 plan.GetProperty("Actual Rows").GetInt64(), messageRows + removed);
+
+            static long Removed(JsonElement node, string property) => node.TryGetProperty(property, out var rows) ? rows.GetInt64() : 0;
 
             static IEnumerable<JsonElement> Nodes(JsonElement node)
             {
