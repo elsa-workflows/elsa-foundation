@@ -1,19 +1,21 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-11
-decision_context: Scope and direction confirmed by Sipke on 3–4 December 2026 in program #4131; revised design subject to final review.
+decision_context: Scope and direction confirmed by Sipke on 3–4 December 2026 in program #4131; owner accepted the reviewed ADR wording on 5 December 2026 in PR #4156.
 ---
 
 # Elsa 4 multi-tenancy: contract-level scope and shared-store isolation
 
-Status: proposed. [Program #4131](https://github.com/elsa-workflows/elsa-foundation/issues/4131)
+Status: accepted (owner, 5 December 2026), on [the exact reviewed revision of #4156](https://github.com/elsa-workflows/elsa-foundation/pull/4156#pullrequestreview-6201987957).
+[Program #4131](https://github.com/elsa-workflows/elsa-foundation/issues/4131)
 and [issue #4133](https://github.com/elsa-workflows/elsa-foundation/issues/4133) own delivery. The
 [December 3 scope decisions](https://github.com/elsa-workflows/elsa-foundation/issues/4131#issuecomment-7362914883),
 [December 4 design answers](https://github.com/elsa-workflows/elsa-foundation/issues/4131#issuecomment-7423741697)
 and [integrated acceptance handoff](https://github.com/elsa-workflows/elsa-foundation/issues/4131#issuecomment-7424819207)
 replace the open owner-question table in the original proposal. Sipke is the sole architectural decision
 owner for this GA track; Codex coordinates #4131 with the existing implementation owners. Technical
-input is welcome; required independent Code Review, CI and branch protection apply to the final revision.
+input is welcome; required independent Code Review, CI and branch protection continue to apply to delivery
+and subsequent changes.
 
 ## Context and relation to other decisions
 
