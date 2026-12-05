@@ -275,13 +275,13 @@ public sealed partial class EfStore
     private static string RootChildNoticePredicate(string alias) =>
         $"""(COALESCE({alias}."Start", '') LIKE '{RootChildNoticePrefix}%' OR COALESCE({alias}."Start", '') LIKE '{RootChildInputPrefix}%' OR COALESCE({alias}."Start", '') = '{RootChildCascadeWire}')""";
 
-    private static string RootChildTerminatePredicate(string input, string target) =>
+    internal static string RootChildTerminatePredicate(string input, string target) =>
         FormattableString.Invariant($"""
             ({input}."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND {input}."Kind" = '{Kinds.Terminate}'
                 AND {input}."Start" LIKE '{RootChildInputPrefix}%' AND {input}."Sender" = {target}."Parent")
             """);
 
-    private static string RootChildParkInputs(string input, string target) => $"""
+    internal static string RootChildParkInputs(string input, string target) => $"""
         ({target}."FoundationParkAt" IS NULL OR NOT {RootChildNoticePredicate(input)} OR
             {RootChildTerminatePredicate(input, target)} AND {target}."FoundationParkClearing" IS NULL
             AND ({target}."Jobs" IS NULL OR {target}."FoundationParkJobResult" IS NOT NULL OR {target}."FoundationParkLiveJob" IS NOT NULL)
