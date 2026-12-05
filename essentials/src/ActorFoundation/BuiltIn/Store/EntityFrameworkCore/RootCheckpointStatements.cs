@@ -6,7 +6,8 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The database operations a root checkpoint adds after its turn for one engine (#6350 step 3): the workflow terminal output
-/// and the retained root response, with their reads. A member owns one operation's statements, parameters and result reading.
+/// and the retained root response, with their reads, and the source pin, key locks and clock of a public event publication page.
+/// A member owns one operation's statements, parameters and result reading.
 /// </summary>
 internal abstract class RootCheckpointStatements
 {
@@ -45,4 +46,17 @@ internal abstract class RootCheckpointStatements
 
     /// <summary>The response the root retains under <paramref name="responseKey"/>, or null.</summary>
     internal abstract Task<Response?> ReadRetainedResponseAsync(KernelDb db, string reference, string responseKey, CancellationToken token);
+
+    /// <summary>
+    /// Pins the authored event source a public event publication page writes through, returning its binder, or null on engines
+    /// that write without a pinned source.
+    /// </summary>
+    internal abstract Task<Func<FormattableString, FormattableString>?> PinPublicationSourceAsync(KernelDb db, uint? marker,
+        CancellationToken token);
+
+    /// <summary>Takes the publication page's event key locks before the fence, on engines that lock keys.</summary>
+    internal abstract Task LockPublicationKeysAsync(KernelDb db, string[] keys, CancellationToken token);
+
+    /// <summary>The database clock a publication page checks its deadline against.</summary>
+    internal abstract Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token);
 }
