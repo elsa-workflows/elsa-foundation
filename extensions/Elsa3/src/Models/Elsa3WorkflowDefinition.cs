@@ -146,7 +146,7 @@ public sealed class Elsa3Connection
     public Elsa3Endpoint Target { get; set; } = null!;
 }
 
-public sealed class Elsa3ConnectionJsonConverter : JsonConverter<Elsa3Connection>
+internal sealed class Elsa3ConnectionJsonConverter : JsonConverter<Elsa3Connection>
 {
     public override Elsa3Connection Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {

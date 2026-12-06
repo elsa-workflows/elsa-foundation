@@ -970,7 +970,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
                       "In Elsa 3, inside a Flowchart, replace this activity with Flow Send HTTP Request (same inputs and captures), put the activities the port holds on the flowchart, connect the matching outcome to the first of them, and run the migration again. " +
                       "The outcome is the status code for an expected status code ('404'), 'Unmatched status code', 'Failed to connect' or 'Timeout'. " +
                       "Before: Send HTTP Request, with 'Notify Acme' inside its port for status 404. After: Flow Send HTTP Request, outcome '404' connected to 'Notify Acme'. " +
-                      "Check two things. First, what ran after Send HTTP Request in Elsa 3 ran only once the port's activities had finished: connect the last moved activity to it, and connect outcome 'Done' to it only when it must also run for responses no port handled. " +
+                      "Check two things. First, what ran after Send HTTP Request in Elsa 3 ran in every case: once the matching port's activities had finished, after a response whose port was empty, and after a connection failure or a timeout. " +
+                      "Flow Send HTTP Request leaves through one of the outcomes above for each of those cases, so connect the last moved activity of each port to what ran next, and connect to it every outcome above that has no moved activities ('Failed to connect' and 'Timeout' included). " +
+                      "Do not connect outcome 'Done' to it as well: 'Done' leaves on every response, together with the status outcome, so what follows would start before the moved activities have finished. " +
                       "Second, when the port's activities do not have to run at all, empty the port in Elsa 3 instead: an empty port converts."
                     : "Change the workflow so this use matches what Elsa 4 supports.",
                 propertyName);

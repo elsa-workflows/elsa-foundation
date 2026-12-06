@@ -842,8 +842,11 @@ public sealed class Elsa3JavaScriptHostFunctionTests
 
         var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.AmbiguousReference);
         Assert.Contains("the accessor Elsa 3 generated for the variable, input or activity output named 'Region'", error.Message, StringComparison.Ordinal);
-        Assert.Contains("the one the host application registered last", error.Message, StringComparison.Ordinal);
-        Assert.StartsWith("First find out which meaning Elsa 3 used: in Elsa 3, run a workflow in which a Set Variable gives 'Region' a value you will recognise", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("the Elsa 3 host application decided which, not the workflow", error.Message, StringComparison.Ordinal);
+        // What decides it is in the host's source, and is the same for every workflow; the test run is the fallback.
+        Assert.Contains("Only a function set by a handler registered after Elsa's (after the AddElsa call, or by a feature applied after the JavaScript feature) replaces the accessor", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Which meaning Elsa 3 used is the same for every workflow of one host, so decide it once: in the Elsa 3 host's source, find where the function 'getRegion' is set", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Without the host's source: in Elsa 3, run a workflow in which a Set Variable gives 'Region' a value you will recognise", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("When Elsa 3 used the variable: rename every read and write of it in every script of the workflow with it, 'getRegion()' to 'getRegionValue()'", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("When Elsa 3 used the custom function: leave the 'getRegion()' calls as they are", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("Before: ", error.Guidance, StringComparison.Ordinal);

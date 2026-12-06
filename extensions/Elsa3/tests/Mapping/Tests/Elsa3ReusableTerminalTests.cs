@@ -62,7 +62,7 @@ public sealed class Elsa3ReusableTerminalTests
     [Fact]
     public async Task End_outside_the_root_flowchart_is_unconvertible()
     {
-        // Elsa 3 End ends only its enclosing flowchart, and does nothing in a Sequence (spec 239 FR-011, amends D-3).
+        // Elsa 3 End ends only its enclosing container: a flowchart, or a Sequence, whose later activities it skips (spec 239 FR-011, amends D-3).
         var result = await ConversionServices.ConvertAsync(
             RealActivityCatalog.Create(), Reusable(Sequence("root", Activity("end", "Elsa.End"))), isReusable: true);
 

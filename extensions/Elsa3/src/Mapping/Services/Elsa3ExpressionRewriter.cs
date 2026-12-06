@@ -3834,7 +3834,7 @@ public sealed class Elsa3ExpressionRewriter(
         /// </summary>
         private Elsa3ExpressionRewriteIssue AmbientValueChange(string what) => new(
             Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-            $"JavaScript changes {what} in place: it assigns to the value or to a member of it. In Elsa 3 the workflow kept that change, so everything that read the value afterwards saw it. " +
+            $"JavaScript changes {what} in place: it assigns to the value or to a member of it. In Elsa 3 the workflow kept a change to an object, so everything that read the value afterwards saw it; a list was handed to the script as a copy, so a change to a list was lost when the script ended. " +
             "In Elsa 4 a script cannot change a value it was handed: a variable changes only through a Set Variable activity or, in a Run JavaScript activity, setVariable; " +
             "a workflow input and a loop's current value never change.",
             $"In Elsa 3, change the script so that it no longer changes {what} in place, and run the migration again. " +
@@ -3845,7 +3845,8 @@ public sealed class Elsa3ExpressionRewriter(
             "Before: 'getInput(\"AcmeOrder\").status = \"Paid\";' in a Run JavaScript activity, and a later activity reads 'getInput(\"AcmeOrder\").status'. " +
             "After: 'setVariable(\"AcmeOrderWork\", { ...getInput(\"AcmeOrder\"), status: \"Paid\" });', and the later activity reads 'getAcmeOrderWork().status'. " +
             "When only this script needs the changed value, a local copy is enough: 'const order = { ...getInput(\"AcmeOrder\") }; order.status = \"Paid\";' ('...' copies one level; copy a nested object the same way before changing it). " +
-            "Check every expression that reads the value after this script: in Elsa 3 it saw the change, so each must read the variable that now holds the changed copy.");
+            "When the value is a list: Elsa 3 did not keep the change, so the local copy is the form that keeps the behaviour ('const items = [...getAcmeItems()]; items[0] = \"first\";'); do not write the changed list back. " +
+            "Check, for an object, every expression that reads the value after this script: in Elsa 3 it saw the change, so each must read the variable that now holds the changed copy.");
 
         /// <summary>How a refusal names the handed value a change target reaches: the reader call or the name, as the script writes it.</summary>
         private string? AmbientRootText(Node node)
@@ -4057,9 +4058,13 @@ public sealed class Elsa3ExpressionRewriter(
                     Elsa3ImportDiagnosticCodes.AmbiguousReference,
                     $"JavaScript calls '{callee.Name}', which has two meanings: a function the conversion replaces with an Elsa 4 host function (an Elsa 3 built-in or a custom function of the host), " +
                     $"and the accessor Elsa 3 generated for the variable, input or activity output named '{AccessorSubject(callee.Name)}'. " +
-                    "In Elsa 3 the name had one meaning when the script ran: the one the host application registered last. That order is set by the Elsa 3 host, not by the workflow, so the conversion cannot see which one it was and does not choose.",
-                    $"First find out which meaning Elsa 3 used: in Elsa 3, run a workflow in which a Set Variable gives '{AccessorSubject(callee.Name)}' a value you will recognise (for example 'acme-check') and a Run JavaScript activity then returns '{callee.Name}()'. " +
-                    $"The result is 'acme-check' when Elsa 3 used the variable, and the custom function's result when it used the function. Then, in Elsa 3, give the variable, input or activity output another name (for example '{AccessorSubject(callee.Name)}Value'), so that the two no longer share a name, and run the migration again. " +
+                    "In Elsa 3 the name had one meaning when the script ran, and the Elsa 3 host application decided which, not the workflow: Elsa 3 sets the functions of a script in order and the last one set keeps the name. " +
+                    "The accessor is set by Elsa 3's own JavaScript handlers. It replaces a function the host adds through the JavaScript engine options (JintOptions.ConfigureEngine) and a function set by a handler of the host registered before Elsa's, which is every handler registered before or inside the AddElsa call. " +
+                    "Only a function set by a handler registered after Elsa's (after the AddElsa call, or by a feature applied after the JavaScript feature) replaces the accessor. The conversion reads the export, not the host, so it does not choose.",
+                    $"Which meaning Elsa 3 used is the same for every workflow of one host, so decide it once: in the Elsa 3 host's source, find where the function '{callee.Name}' is set (engine.SetValue(\"{callee.Name}\", ...)). " +
+                    "Set through JintOptions.ConfigureEngine, or in a notification handler for EvaluatingJavaScript registered before or inside the AddElsa call: Elsa 3 used the variable. In a handler registered after the AddElsa call, or by a feature that depends on the JavaScript feature: Elsa 3 used the custom function. " +
+                    $"Without the host's source: in Elsa 3, run a workflow in which a Set Variable gives '{AccessorSubject(callee.Name)}' a value you will recognise (for example 'acme-check') and a Run JavaScript activity then returns '{callee.Name}()'; the result is 'acme-check' when Elsa 3 used the variable. " +
+                    $"Then, in Elsa 3, give the variable, input or activity output another name (for example '{AccessorSubject(callee.Name)}Value'), so that the two no longer share a name, and run the migration again. " +
                     $"When Elsa 3 used the variable: rename every read and write of it in every script of the workflow with it, '{callee.Name}()' to 'get{AccessorSubject(callee.Name)}Value()', the matching set call, and reads by name such as getVariable('{AccessorSubject(callee.Name)}') or Liquid 'Variables.{AccessorSubject(callee.Name)}'. " +
                     $"When Elsa 3 used the custom function: leave the '{callee.Name}()' calls as they are; they then convert to the host function. " +
                     "Before: variable 'AcmeRegion' and a custom function 'getAcmeRegion'; a script returns 'getAcmeRegion()'. After, when Elsa 3 used the variable: variable 'AcmeRegionValue', and the script returns 'getAcmeRegionValue()'. " +
@@ -5005,7 +5010,7 @@ public static class Elsa3ImportDiagnosticCodes
 
     /// <summary>
     /// An activity output is captured into a variable of another type (a Run JavaScript result, typed Object, into a
-    /// String variable). Elsa 3 converted the value when it stored it; Elsa 4 does not convert on a capture, and
+    /// String variable). Elsa 3 converted the value only when it loaded the workflow again; Elsa 4 does not convert on a capture, and
     /// choosing a conversion for the author is not the converter's to do. Refused, in a standalone workflow and in a
     /// reusable one, with guidance to give the variable the output's type or Object in Elsa 3 and to check its readers.
     /// The same type, <c>Int32?</c> into <c>Int32</c>, and a capture into an Object variable convert.

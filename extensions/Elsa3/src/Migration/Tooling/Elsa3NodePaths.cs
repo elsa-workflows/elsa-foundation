@@ -25,5 +25,5 @@ internal static class Elsa3NodePaths
         "$" + string.Concat(pointer.Split('/').Skip(1).Select(segment =>
             segment.Length > 0 && segment.All(char.IsAsciiDigit) ? $"[{segment}]"
             : segment.Length > 0 && (char.IsLetter(segment[0]) || segment[0] is '_' or '$') && segment.Skip(1).All(character => char.IsLetterOrDigit(character) || character is '_' or '$') ? $".{segment}"
-            : $"['{segment.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\'", StringComparison.Ordinal)}']"));
+            : $"['{segment.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal)}']"));
 }

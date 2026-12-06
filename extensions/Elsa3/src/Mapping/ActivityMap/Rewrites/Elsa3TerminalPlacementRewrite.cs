@@ -43,10 +43,10 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
         if (StringComparer.Ordinal.Equals(context.Activity.Type, EndType) && !inRootFlowchart)
         {
             context.Error(UnsupportedMode,
-                "Elsa 3 'End' ends only the flowchart it sits in, and outside a flowchart it does nothing; the workflow goes on after that flowchart. Elsa 4 has no activity that ends one container: its 'finish' ends the whole workflow.",
+                "Elsa 3 'End' ends only the container it sits in: a flowchart stops there, and a Sequence skips the activities after it; the workflow goes on after that container. Elsa 4 has no activity that ends one container: its 'finish' ends the whole workflow.",
                 "In Elsa 3, choose what the End is for and run the migration again. " +
-                "To end only this flowchart: remove the End and its connection, and make sure no other branch of the flowchart is still waiting at that point, because an End also cuts those off and a flowchart without it waits for them. " +
-                "To end the whole workflow: replace the End with a Complete activity; a Complete ends the whole workflow from any depth, in Elsa 3 and after conversion. " +
+                "To end only this container: remove the End and its connection (in a Sequence, also remove the activities after the End, which never ran), and make sure no other branch of the flowchart is still waiting at that point, because an End also cuts those off and a flowchart without it waits for them. " +
+                "To end the whole workflow: replace the End with a Complete activity; a Complete ends the whole workflow from any depth (in a workflow usable as an activity: that activity), in Elsa 3 and after conversion. " +
                 "Before: a For Each body flowchart 'AcmeCheckOrder -> End'. After, ending only the body: 'AcmeCheckOrder' with nothing connected after it. " +
                 "Check: run the workflow in Elsa 3 after the change and confirm the activities after the container still run (first choice) or no longer run (second choice), as intended.");
             return;

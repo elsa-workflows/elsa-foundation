@@ -4,8 +4,8 @@ using static Elsa3.Migration.Tests.Support.AcmeAssessment;
 namespace Elsa3.Migration.Tests;
 
 /// <summary>
-/// An output captured into a variable. Elsa 3 converted the value to the variable's type when it stored it; which
-/// conversion that was is not the converter's to choose, so a capture into a variable of another type is refused at
+/// An output captured into a variable. Elsa 3 converted the value to the variable's type only when it loaded the
+/// workflow again; which form a reader needs is not the converter's to choose, so a capture into a variable of another type is refused at
 /// conversion, at the step, in a standalone workflow and in a reusable one alike, with the change to make in Elsa 3.
 /// Where nothing is converted (the same type, an Object variable, a status code into Int32) the capture converts.
 /// </summary>
@@ -33,7 +33,7 @@ public sealed class OutputCaptureTypeTests
         Assert.Equal("Workflow1:Script", Text(finding, "nodeId"));
         Assert.Equal("$.root.activities[0].result.memoryReference", Text(finding, "path"));
         Assert.Equal(
-            $"Output 'result' of type Object is captured into variable 'Result' of type {variableType}. Elsa 3 converted the value to {variableType} when it stored it. " +
+            $"Output 'result' of type Object is captured into variable 'Result' of type {variableType}. Elsa 3 stored the value as the activity gave it and converted it to {variableType} only when the workflow was loaded again after it had suspended, so a reader got one form before a suspension and the other after it. " +
             "Elsa 4 does not convert on a capture: an output is stored in a variable of its own type or of type Object.",
             Text(finding, "message"));
         var guidance = Text(finding, "guidance");

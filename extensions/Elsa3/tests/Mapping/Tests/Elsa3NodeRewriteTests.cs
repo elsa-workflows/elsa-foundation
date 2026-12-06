@@ -107,7 +107,7 @@ public sealed class Elsa3NodeRewriteTests
         Assert.Equal(VariableReference.WorkflowScopeId, Node(result.Value!.State, "set").Intrinsic!.Variable!.DeclaringScopeId);
     }
 
-    // Elsa 3 End ends only the flowchart it sits in; Elsa 4 has nothing that ends one container.
+    // Elsa 3 End ends only the container it sits in; Elsa 4 has nothing that ends one container.
     [Fact]
     public async Task End_outside_the_root_flowchart_of_a_plain_workflow_is_unconvertible_with_both_choices_in_the_guidance()
     {
@@ -115,8 +115,9 @@ public sealed class Elsa3NodeRewriteTests
 
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
         Assert.Equal(Elsa3ActivityDiagnosticCodes.UnsupportedMode, diagnostic.Code);
-        Assert.Contains("To end only this flowchart: remove the End", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("To end only this container: remove the End", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains("To end the whole workflow: replace the End with a Complete", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("a Sequence skips the activities after it", diagnostic.Message, StringComparison.Ordinal);
     }
 
     // Elsa 3.6.3: a Complete ends the nearest composite from any depth, which in a plain workflow is the whole workflow,

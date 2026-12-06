@@ -35,11 +35,33 @@ public sealed class ReusableDispatchTargetRefusalTests
         Assert.Equal(
             "Node 'enrich' uses reusable workflow 'acme.enrich' as an activity, pinned to version 3. " +
             "The export holds versions 4 (published), 5 (not published) of that definition, and not the pinned one. " +
-            "Elsa 3 runs the pinned version, so the conversion needs exactly that version and does not pick another one.",
+            "Elsa 3 runs the pinned version when it has it, and the export does not show whether it has, so the conversion needs exactly that version and does not pick another one.",
             diagnostic.Message);
         Assert.Contains("(1) Export the pinned version as well: export definition 'acme.enrich' from Elsa 3 with all of its versions (or version 3 of it)", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains("(2) Move this workflow to a version the export holds: in Elsa 3 open this workflow, update the activity to version 5 of 'acme.enrich'", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains("version 5 is not published in Elsa 3, so publish it first", diagnostic.Guidance, StringComparison.Ordinal);
+    }
+
+    // The export holds the pinned version, which is not usable as an activity: exporting it again would change nothing.
+    [Fact]
+    public async Task A_use_of_a_held_version_that_is_not_usable_as_an_activity_says_so()
+    {
+        var held3 = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v3", 3, false, ReusableActivityImportFixtures.Leaf("body"));
+        var held5 = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v5", 5, true, ReusableActivityImportFixtures.Leaf("body"));
+        var use = ReusableActivityImportFixtures.Leaf("enrich");
+        use.Type = "acme.enrich";
+        use.Version = 3;
+        var caller = ReusableActivityImportFixtures.Workflow("acme.orders", "acme.orders-v1", 1, false, use);
+
+        var plan = await analyzer.AnalyzeAsync(ReusableActivityImportFixtures.Collection(held3, held5, caller));
+
+        var diagnostic = Assert.Single(plan.Items.Single(item => item.SourceVersionId == "acme.orders-v1").Diagnostics);
+        Assert.Equal(ReusableActivityImportDiagnosticCodes.MissingReference, diagnostic.Code);
+        Assert.Equal(
+            "Node 'enrich' uses reusable workflow 'acme.enrich' as an activity, pinned to version 3. The export holds that version, and it is not usable as an activity.",
+            diagnostic.Message);
+        Assert.DoesNotContain("Export the pinned version as well", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("update the activity to a version of 'acme.enrich' that is usable as an activity", diagnostic.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]

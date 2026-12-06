@@ -178,13 +178,14 @@ public sealed class Elsa3ExpressionRewriterTests
         var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables);
 
         var issue = Assert.Single(result.Issues, issue => issue.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability);
-        Assert.StartsWith($"JavaScript changes {what} in place: it assigns to the value or to a member of it. In Elsa 3 the workflow kept that change", issue.Message, StringComparison.Ordinal);
+        Assert.StartsWith($"JavaScript changes {what} in place: it assigns to the value or to a member of it. In Elsa 3 the workflow kept a change to an object, so everything that read the value afterwards saw it; a list was handed to the script as a copy", issue.Message, StringComparison.Ordinal);
         Assert.StartsWith($"In Elsa 3, change the script so that it no longer changes {what} in place", issue.Guidance, StringComparison.Ordinal);
         Assert.Contains("When it is a variable: ", issue.Guidance, StringComparison.Ordinal);
         Assert.Contains("When it is a workflow input or a loop's current value: it is read-only, so work on a copy.", issue.Guidance, StringComparison.Ordinal);
         Assert.Contains("Before: ", issue.Guidance, StringComparison.Ordinal);
         Assert.Contains("After: ", issue.Guidance, StringComparison.Ordinal);
-        Assert.Contains("Check every expression that reads the value after this script", issue.Guidance, StringComparison.Ordinal);
+        Assert.Contains("When the value is a list: Elsa 3 did not keep the change", issue.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Check, for an object, every expression that reads the value after this script", issue.Guidance, StringComparison.Ordinal);
     }
 
     /// <summary>

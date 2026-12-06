@@ -424,9 +424,18 @@ public sealed class ReusableActivityCollectionAnalyzer(
             ? "The export holds no version of that definition."
             : $"The export holds {(held.Length == 1 ? "version" : "versions")} {string.Join(", ", held.Select(item => $"{item.Version} ({(item.IsPublished ? "published" : "not published")})"))} of that definition, and not the pinned one.";
         var newest = held.Length == 0 ? null : held[^1];
+        // The export holds the pinned version, and it is not usable as an activity: exporting it again changes nothing.
+        if (reference.Version is { } pinnedVersion && held.Any(item => item.Version == pinnedVersion))
+            return (
+                $"Node '{activity.NodeId}' uses reusable workflow '{definitionId}' as an activity, pinned to {pinned}. The export holds that version, and it is not usable as an activity.",
+                "Choose one, export again and run the migration again. " +
+                $"(1) In Elsa 3, open this workflow, update the activity to a version of '{definitionId}' that is usable as an activity, and publish it. " +
+                "Check before choosing (1): the workflow then runs that version's logic, inputs, outputs and outcomes. " +
+                "(2) When no version is usable as an activity any more, this activity cannot run in Elsa 3 either: remove the activity or replace it. " +
+                "Before: activity 'AcmeEnrichOrder' pinned to version 3, which is not usable as an activity; version 5 is. After (1): the activity uses version 5.");
         return (
             $"Node '{activity.NodeId}' uses reusable workflow '{definitionId}' as an activity, pinned to {pinned}. {holds} " +
-            "Elsa 3 runs the pinned version, so the conversion needs exactly that version and does not pick another one.",
+            "Elsa 3 runs the pinned version when it has it, and the export does not show whether it has, so the conversion needs exactly that version and does not pick another one.",
             "Choose one and run the migration again. " +
             $"(1) Export the pinned version as well: export definition '{definitionId}' from Elsa 3 with all of its versions (or {pinned} of it) and add the file to the export. Nothing changes in the workflow. " +
             (newest is null

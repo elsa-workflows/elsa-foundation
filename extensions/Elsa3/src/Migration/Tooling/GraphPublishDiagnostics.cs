@@ -32,10 +32,10 @@ internal sealed class GraphPublishDiagnosticRecorder
     public static string GuidanceFor(string code) => code switch
     {
         "activity.graph.body-capture-type-incompatible" =>
-            "Elsa 3 converted a captured output to the variable's type when it stored it. A reusable workflow in Elsa 4 stores an output only in a variable of the output's own type or of type Object; it does not convert on a capture. " +
+            "Elsa 3 stored a captured output as the step gave it, and converted it to the variable's type only when the workflow was loaded again after it had suspended. A reusable workflow in Elsa 4 stores an output only in a variable of the output's own type or of type Object; it does not convert on a capture. " +
             "In Elsa 3, at the step this finding names, change the type of the variable that captures the output to the output's type (the message gives both types) or to Object, and run the migration again. " +
             "Before: variable 'AcmeResult' of type String captures the result of a Run JavaScript step (type Object). After: variable 'AcmeResult' of type Object captures it. " +
-            "Check every reader of that variable: it now gets the value as the step gave it, not converted (a number stays a number), in Elsa 3 as well. Where a reader needs the old form, convert there, for example 'String(getAcmeResult())'. " +
+            "Check every reader of that variable: it now always gets the value as the step gave it, never converted (a number stays a number, also after the workflow has suspended and resumed), in Elsa 3 as well. Where a reader needs the old form, convert there, for example 'String(getAcmeResult())'. " +
             "When the variable has a default value and its type was not String: Elsa 3 read the default text as that type (the text 'False' as the Boolean false); in an Object variable the default is the text itself, which a script treats as true. " +
             "Unless every path writes the variable before it is read, clear the default and give the start value with a Set Variable at the start of the workflow whose JavaScript value is the real value ('return false;').",
         "activity.graph.set-output-binding-invalid" =>
