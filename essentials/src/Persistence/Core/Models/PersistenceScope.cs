@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Runtime.Core.Models;
+namespace Elsa.Persistence.Core.Models;
 
 /// <summary>
 /// Identifies one application persistence partition. The value is opaque to domain code and never

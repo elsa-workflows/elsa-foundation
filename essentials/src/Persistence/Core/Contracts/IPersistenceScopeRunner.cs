@@ -1,6 +1,6 @@
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 
-namespace Elsa.Workflows.Runtime.Core.Contracts;
+namespace Elsa.Persistence.Core.Contracts;
 
 /// <summary>
 /// Runs background work once for every host-supplied persistence partition using a fresh ordinary operation scope.

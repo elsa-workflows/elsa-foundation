@@ -1,5 +1,6 @@
+using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Workflows.Runtime.Core.Extensions;
+using Elsa.Persistence.Core.Extensions;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
@@ -97,7 +98,7 @@ internal abstract class KernelShellStorage
     /// and the atomic first turn are on and the host runs four owners; otherwise published starts take the
     /// two-step path. An explicit setting wins, and an explicit true that cannot hold is refused.
     /// </summary>
-    internal async Task ResolveAtomicModeAsync(IServiceScopeFactory scopes, Elsa.Workflows.Runtime.Core.Models.PersistenceScope scope,
+    internal async Task ResolveAtomicModeAsync(IServiceScopeFactory scopes, Elsa.Persistence.Core.Models.PersistenceScope scope,
         ILogger logger, CancellationToken token)
     {
         if (!SupportsAtomicAdmission || _resolved) return;
