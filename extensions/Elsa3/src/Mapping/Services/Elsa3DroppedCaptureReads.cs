@@ -14,7 +14,8 @@ internal static class Elsa3DroppedCaptureReads
 
     private const string Outputs =
         "capture StatusCode, ParsedContent or ResponseHeaders into variables of their own and use those instead of the response object " +
-        "(for a text that describes the response, build it from the status code and the content)";
+        "(for a text that describes the response, build it from the status code and the content, for example '\"Status \" + getAcmeStatus() + \": \" + JSON.stringify(getAcmeBody())'; " +
+        "the text Elsa 3 made from the response object was .NET's description of it, with the status code, the reason phrase, the HTTP version and the headers, and without the body)";
 
     /// <summary>A use of <paramref name="subject"/> ("variable 'X'" or "memory slot 'id'") by a binding or an expression.</summary>
     /// <param name="otherWriters">
@@ -25,7 +26,14 @@ internal static class Elsa3DroppedCaptureReads
         ? new(
             Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
             $"This uses {subject}, which Send HTTP Request '{node}' captured its Result into. {Held}, so the value used here would differ.",
-            $"In the Elsa 3 workflow, {Outputs}, or remove the Result capture from '{node}' if nothing needs the response object, before import.")
+            $"In the Elsa 3 workflow, {Outputs}, or remove the Result capture from '{node}' if nothing needs the response object, and run the migration again. " +
+            "Before: 'AcmeSendOrder' captures Result into 'AcmeResponse', and a script reads 'getAcmeResponse().StatusCode'. " +
+            "After: 'AcmeSendOrder' has no Result output and captures StatusCode into variable 'AcmeStatus' of type Object " +
+            "(in the activity's JSON: \"statusCode\": { \"typeName\": \"Int32\", \"memoryReference\": { \"id\": \"<the id of variable AcmeStatus>\" } }), and the script reads 'getAcmeStatus()'. " +
+            "Check when the new variables are filled: Elsa 3 set StatusCode, ParsedContent and ResponseHeaders whenever a response arrived, also one whose status matched none of the expected status codes; " +
+            "on a time-out or a failure to connect it set none of them, as it set no Result, so read them only where a response arrived. " +
+            $"Check also a use that can run before '{node}' as well as after it (in a loop, or where paths join): before the request, {subject} held what it had before, null when nothing else wrote it, " +
+            "and the new variables do the same, so a test like 'getAcmeResponse() != null' becomes 'getAcmeStatus() != null'.")
         : new(
             Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
             $"This uses {subject}. Send HTTP Request '{node}' captures its Result into it, and {(otherWriters == 1 ? "1 other activity also writes" : $"{otherWriters} other activities also write")} it. " +

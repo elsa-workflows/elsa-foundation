@@ -41,6 +41,15 @@ internal static class MissingTargetDetector
         return missing.Select(entry => new ReportMissingTarget(entry.Key, [.. entry.Value])).ToArray();
     }
 
+    /// <summary>Every activity of <paramref name="definition"/> that starts a workflow by a literal definition id: its node id and that id.</summary>
+    public static IEnumerable<(string NodeId, string Target)> LiteralTargets(Elsa3WorkflowDefinition definition) =>
+        from activity in Enumerate(definition.Root)
+        where activity.Type is not null && DispatchTypes.Contains(activity.Type)
+        let target = ReadLiteral(activity.AdditionalProperties, "workflowDefinitionId")?.Trim()
+        let nodeId = !string.IsNullOrWhiteSpace(activity.NodeId) ? activity.NodeId : activity.Id
+        where target is { Length: > 0 } && !string.IsNullOrWhiteSpace(nodeId)
+        select (nodeId, target);
+
     // Every activity, including those a container's properties embed (a ForEach body, Switch cases, #6309).
     private static IEnumerable<Elsa3Activity> Enumerate(Elsa3Activity? root) =>
         Elsa3ActivityTree.Enumerate(root, Elsa.Serialization.Core.JsonBaseline.Options).Select(entry => entry.Activity);

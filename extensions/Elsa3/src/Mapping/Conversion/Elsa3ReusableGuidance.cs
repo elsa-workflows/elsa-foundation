@@ -57,7 +57,13 @@ internal static class Elsa3ReusableGuidance
 
     /// <summary>Spec 1244 FR-010: a reusable Set Output that names an output the workflow does not declare.</summary>
     public static string UndeclaredOutput(string outputName) =>
-        $"Elsa 4 lets a reusable activity's body set only its own declared outputs; it never sets the calling workflow's " +
-        $"output. Declare an output named '{outputName}' on this reusable workflow in Elsa 3 and re-export, or remove the " +
-        "Set Output if no workflow that uses this activity reads it.";
+        $"In Elsa 3 a Set Output set the nearest activity around it that declares an output of that name. This reusable workflow declares no '{outputName}', " +
+        $"so the Set Output set the output '{outputName}' of a reusable workflow this one runs inside, when that declares it, and otherwise the output '{outputName}' of the workflow that was running. " +
+        "Elsa 4 lets a reusable activity's body set only its own declared outputs; it never sets the calling workflow's output. Two changes convert, and only the first keeps the behaviour. " +
+        $"(1) In Elsa 3, declare an output named '{outputName}' on this reusable workflow. The Set Output then sets that output, in Elsa 3 as well, and no longer the caller's. " +
+        $"So in every workflow that uses this activity and relied on its own output '{outputName}' being set: capture the activity's '{outputName}' output into a variable, and add a Set Output '{outputName}' from that variable after the activity. Then run the migration again. " +
+        "Before: reusable 'AcmeCheckOrder' holds Set Output 'AcmeVerdict' and declares no such output; workflow 'AcmeOrders' uses 'AcmeCheckOrder', and its output 'AcmeVerdict' is read by what started it. " +
+        "After: 'AcmeCheckOrder' declares output 'AcmeVerdict'; in 'AcmeOrders' the activity's 'AcmeVerdict' is captured into variable 'AcmeVerdictValue', and a Set Output 'AcmeVerdict' with the value 'return getAcmeVerdictValue();' follows the activity. " +
+        $"(2) Remove the Set Output. That is safe only when nothing reads the output '{outputName}' of any workflow that uses this activity, directly or through another reusable workflow; otherwise that output is no longer set. " +
+        $"Check: run each workflow that uses this activity in Elsa 3 after the change and compare its output '{outputName}' with what it gave before.";
 }

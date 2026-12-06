@@ -846,7 +846,9 @@ public sealed class Elsa3JavaScriptHostFunctionTests
         // What decides it is in the host's source, and is the same for every workflow; the test run is the fallback.
         Assert.Contains("Only a function set by a handler registered after Elsa's (after the AddElsa call, or by a feature applied after the JavaScript feature) replaces the accessor", error.Message, StringComparison.Ordinal);
         Assert.StartsWith("Which meaning Elsa 3 used is the same for every workflow of one host, so decide it once: in the Elsa 3 host's source, find where the function 'getRegion' is set", error.Guidance, StringComparison.Ordinal);
-        Assert.Contains("Without the host's source: in Elsa 3, run a workflow in which a Set Variable gives 'Region' a value you will recognise", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Without the host's source, the workflow itself often tells, provided it works in Elsa 3 today", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("When that does not settle it: in Elsa 3, run a workflow in which a Set Variable gives 'Region' a value you will recognise", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("No one change is right in both cases", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("When Elsa 3 used the variable: rename every read and write of it in every script of the workflow with it, 'getRegion()' to 'getRegionValue()'", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("When Elsa 3 used the custom function: leave the 'getRegion()' calls as they are", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("Before: ", error.Guidance, StringComparison.Ordinal);

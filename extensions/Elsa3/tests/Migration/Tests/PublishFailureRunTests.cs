@@ -67,6 +67,42 @@ public sealed class PublishFailureRunTests
         Assert.Equal("Workflow output 'Result' must target a declared workflow variable.", uncoded.GetProperty("message").GetString());
     }
 
+    // One rule for a target of this run that did not convert: a Bulk Dispatch Workflows of it is blocked by the target at
+    // publication, as a Dispatch Workflow is, and is not told that the target is unknown.
+    [Fact]
+    public async Task A_bulk_dispatch_of_a_target_refused_for_its_own_finding_is_blocked_by_that_target()
+    {
+        using var host = new TestHostFolder();
+        var export = Path.Combine(host.Root, "export");
+        Directory.CreateDirectory(export);
+        Write(export, Definition("b-bulk-caller", BulkDispatch("y-broken")));
+        Write(export, Definition("y-broken", Activity("Unknown", "Acme.NotAnActivity")));
+
+        var (result, output) = await FixtureRun.RunAsync(host, MigrationCommand.Assess, export: export);
+
+        Assert.Null(result.Refusal);
+        using var report = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "report.json")));
+        var definitions = report.RootElement.GetProperty("definitions").EnumerateArray()
+            .ToDictionary(definition => definition.GetProperty("definitionId").GetString()!, definition => definition);
+
+        var blocked = definitions["b-bulk-caller"];
+        Assert.False(blocked.GetProperty("published").GetBoolean());
+        Assert.Equal(["ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED"], ErrorCodes(blocked));
+        Assert.Equal(["y-broken-v1"], blocked.GetProperty("blockedBy").EnumerateArray().Select(item => item.GetString()));
+    }
+
+    private static JsonObject BulkDispatch(string target)
+    {
+        var activity = Activity("Bulk", "Elsa.BulkDispatchWorkflows");
+        activity["workflowDefinitionId"] = Literal("String", target);
+        activity["items"] = new JsonObject
+        {
+            ["typeName"] = "Object",
+            ["expression"] = new JsonObject { ["type"] = "JavaScript", ["value"] = "return [{ sku: 'A-1' }];" }
+        };
+        return activity;
+    }
+
     private static IEnumerable<JsonElement> Errors(JsonElement definition) =>
         definition.GetProperty("findings").EnumerateArray().Where(finding => finding.GetProperty("severity").GetString() == "error");
 

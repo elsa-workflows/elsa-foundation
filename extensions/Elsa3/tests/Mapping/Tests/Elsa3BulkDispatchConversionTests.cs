@@ -162,7 +162,11 @@ public sealed class Elsa3BulkDispatchConversionTests
 
         var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.RemovedInputBound, guidance: "before converting", member);
         Assert.Contains("clear", error.Guidance, StringComparison.OrdinalIgnoreCase);
-        Assert.EndsWith("before converting.", error.Guidance, StringComparison.Ordinal);
+        // The trace input says what clearing it loses, so the author can decide from the report alone.
+        if (member == "startNewTrace")
+            Assert.Contains("before converting. What is lost: Elsa 3 used this input only for distributed tracing (OpenTelemetry)", error.Guidance, StringComparison.Ordinal);
+        else
+            Assert.EndsWith("before converting.", error.Guidance, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -219,7 +223,9 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(("input", Expression(language, expression, "ObjectDictionary"))));
 
-        AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "Put those values in the items as members, or use a literal map", "expression");
+        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "make the Items expression give objects that already carry those values, clear Input", "expression");
+        Assert.StartsWith("Elsa 3 gave every child the values of Input with the item laid over them: when an item was an object, each of its members became an input of the child", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("After: Items is 'return getAcmeOrders().map(order => Object.assign({ region: getAcmeRegion() }, order));' and Input is empty.", error.Guidance, StringComparison.Ordinal);
     }
 
     [Fact]

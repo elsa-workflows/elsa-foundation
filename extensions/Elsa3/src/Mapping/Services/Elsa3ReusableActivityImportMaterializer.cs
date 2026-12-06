@@ -61,11 +61,12 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     private ValueTask<IReadOnlyDictionary<string, IReadOnlyList<string>>> BulkDispatchTargetInputsAsync(
         IEnumerable<Elsa3WorkflowDefinition> sources,
         IReadOnlyDictionary<string, IReadOnlyList<string>> sameImport,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> leftOut,
         string? tenantId,
         CancellationToken cancellationToken)
     {
         if (_sourceReferences is null || _executables is null || _timeProvider is null)
-            return BulkDispatchTargetInputsAsync(sources, sameImport, published: null, cancellationToken);
+            return BulkDispatchTargetInputsAsync(sources, sameImport, published: null, cancellationToken, leftOut);
 
         IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference>? published = null;
         return BulkDispatchTargetInputsAsync(sources, sameImport, async (target, token) =>
@@ -81,8 +82,18 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             return reference is not null && await _executables.FindAsync(reference.ArtifactId, token) is { InputContract: { } contract }
                 ? contract.Inputs.Select(input => input.Name).ToArray()
                 : null;
-        }, cancellationToken);
+        }, cancellationToken, leftOut);
     }
+
+    /// <summary>The declared input names of the newest version of each workflow a dispatch can start, by definition id.</summary>
+    private static Dictionary<string, IReadOnlyList<string>> DeclaredInputs(IEnumerable<Elsa3WorkflowDefinition> sources) =>
+        DispatchTargets(sources)
+            .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
+            .ToDictionary(
+                x => x.Key,
+                x => (IReadOnlyList<string>)(x.OrderByDescending(y => y.Version).ThenByDescending(y => y.Id, StringComparer.Ordinal).First()
+                    .Inputs ?? []).Select(input => input.Name).ToArray(),
+                StringComparer.Ordinal);
 
     /// <summary>
     /// The live published reference of <paramref name="definitionId"/> in <paramref name="tenantId"/> a dispatch would
@@ -102,14 +113,17 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     /// <summary>
     /// The declared inputs of every workflow a selected definition's BulkDispatchWorkflows starts by literal id (spec 1242
     /// FR-016): the newest selected version in this import, else what <paramref name="published"/> reads from the live
-    /// published Elsa 4 workflow. A target found in neither is left out, and the conversion refuses the bulk dispatch. The
-    /// Elsa 4 definition id is the Elsa 3 definition id unchanged.
+    /// published Elsa 4 workflow, else a definition of the collection this apply left out (<paramref name="leftOut"/>: a
+    /// target refused for a finding of its own still declares its inputs, and the bulk dispatch is then refused at
+    /// publication for the unpublished target, as a Dispatch Workflow is). A target found in none is left out, and the
+    /// conversion refuses the bulk dispatch. The Elsa 4 definition id is the Elsa 3 definition id unchanged.
     /// </summary>
     internal static async ValueTask<IReadOnlyDictionary<string, IReadOnlyList<string>>> BulkDispatchTargetInputsAsync(
         IEnumerable<Elsa3WorkflowDefinition> sources,
         IReadOnlyDictionary<string, IReadOnlyList<string>> sameImport,
         Func<string, CancellationToken, ValueTask<IReadOnlyList<string>?>>? published,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? leftOut = null)
     {
         var targets = sources
             .SelectMany(source => source.Root is null ? [] : BulkDispatchTargets(JsonSerializer.SerializeToElement(source.Root, JsonOptions)))
@@ -121,6 +135,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
                 result[target] = declared;
             else if (published is not null && await published(target, cancellationToken) is { } publishedInputs)
                 result[target] = publishedInputs;
+            else if (leftOut is not null && leftOut.TryGetValue(target, out var leftOutInputs))
+                result[target] = leftOutInputs;
         }
 
         return result;
@@ -215,15 +231,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         // A dispatch pins the target's newest published version, and this import publishes the newest selected version of
         // each workflow, so that is the one a literal input map must fit (#5808). A reusable has no workflow to dispatch
         // (#6325), so its versions are never a target.
-        var dispatchTargetInputs = DispatchTargets(sourceById.Values)
-            .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
-            .ToDictionary(
-                x => x.Key,
-                x => (IReadOnlyList<string>)(x.OrderByDescending(y => y.Version).ThenByDescending(y => y.Id, StringComparer.Ordinal).First()
-                    .Inputs ?? []).Select(input => input.Name).ToArray(),
-                StringComparer.Ordinal);
+        var dispatchTargetInputs = DeclaredInputs(sourceById.Values);
 
-        var bulkDispatchTargetInputs = await BulkDispatchTargetInputsAsync(sourceById.Values, dispatchTargetInputs, tenantId, cancellationToken);
+        var bulkDispatchTargetInputs = await BulkDispatchTargetInputsAsync(
+            sourceById.Values, dispatchTargetInputs, DeclaredInputs(collection.Definitions), tenantId, cancellationToken);
 
         foreach (var item in reusable.Concat(selection.Where(x => !x.IsReusable).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal)))
         {
@@ -312,15 +323,9 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             .Concat(involved.Where(x => unorderedIds.Contains(x.SourceVersionId)).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal))
             .Concat(involved.Where(x => !x.IsReusable).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal));
 
-        var dispatchTargetInputs = DispatchTargets(sourceById.Values)
-            .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
-            .ToDictionary(
-                x => x.Key,
-                x => (IReadOnlyList<string>)(x.OrderByDescending(y => y.Version).ThenByDescending(y => y.Id, StringComparer.Ordinal).First()
-                    .Inputs ?? []).Select(input => input.Name).ToArray(),
-                StringComparer.Ordinal);
+        var dispatchTargetInputs = DeclaredInputs(sourceById.Values);
         var bulkDispatchTargetInputs = await BulkDispatchTargetInputsAsync(
-            involved.Select(x => sourceById[x.SourceVersionId]), dispatchTargetInputs, tenantId, cancellationToken);
+            involved.Select(x => sourceById[x.SourceVersionId]), dispatchTargetInputs, DeclaredInputs(collection.Definitions), tenantId, cancellationToken);
 
         var convertedById = new Dictionary<string, Elsa3ConvertedDefinition>(StringComparer.Ordinal);
         var diagnostics = new List<Elsa3MigrationDiagnostic>();

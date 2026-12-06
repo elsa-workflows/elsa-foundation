@@ -84,6 +84,23 @@ public sealed class ReusableGraphRefusalFindingsTests
         Assert.DoesNotContain("after import", guidance, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Elsa 4's own text speaks of "input 'value'" and a "portable expression"; the finding says what those are first.
+    [Fact]
+    public void A_set_output_type_refusal_reads_in_the_authors_words()
+    {
+        const string elsa4 = "Activity node 'n' input 'value' expects 'Boolean', but its portable expression declares result type 'Any'.";
+
+        var message = GraphPublishDiagnosticRecorder.MessageFor("activity.graph.set-output-binding-invalid", elsa4);
+
+        Assert.StartsWith("The value of this Set Output does not have the type of the output it sets, and Elsa 4 does not convert it on the write.", message, StringComparison.Ordinal);
+        Assert.Contains("its \"input 'value'\" is the value of the Set Output, and a \"portable expression\" is a JavaScript or Liquid expression", message, StringComparison.Ordinal);
+        Assert.EndsWith(elsa4, message, StringComparison.Ordinal);
+        Assert.Equal(elsa4, GraphPublishDiagnosticRecorder.MessageFor("activity.graph.script-write", elsa4));
+        // The same code for another cause is not a type mismatch, and is not called one.
+        const string other = "Activity node 'n' input 'value' carries no expression text.";
+        Assert.Equal(other, GraphPublishDiagnosticRecorder.MessageFor("activity.graph.set-output-binding-invalid", other));
+    }
+
     [Fact]
     public void A_graph_refusal_the_run_does_not_know_still_points_at_the_Elsa_3_step()
     {

@@ -116,7 +116,12 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "Elsa 3 held null when this input was not supplied. Elsa 4 needs a declared default for an optional input of this type, " +
         "and an Elsa 3 input cannot declare one. To keep null, type the input Object in Elsa 3 before converting: it converts " +
         "as Any, which accepts null. A script that reads it then gets the value as its caller passed it, not converted to this " +
-        "type, so review the scripts that read the input.";
+        "type, so review the scripts that read the input. " +
+        "A DateTime input shows the difference. In a workflow that is used as an activity, Elsa 3 converted what the caller passed to a date and time: a script got a date " +
+        "('getAcmeDue().getFullYear()' works), and a script that put it in a request body with JSON.stringify wrote it in the form '2026-01-05T10:00:00.000Z'. " +
+        "Typed Object, a caller that passes a text gives the script that text: it has no date members, and it reaches a request body exactly as the caller wrote it ('2026-01-05 10:00', for example). " +
+        "Where a script needs the date, make it there, in Elsa 3: 'new Date(getAcmeDue())'. A caller that passes a date and time value still gives one. " +
+        "In a workflow that is started with inputs, and not used as an activity, Elsa 3 never converted an input for a script, so nothing changes for its scripts.";
 
     /// <summary>
     /// A workflow variable's starting value converts by Elsa 3's rule or is refused here, before mapping, so a converted
@@ -367,6 +372,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
         // reads the member, so nothing in it has an effect there and it is left out here.
         var properties = context.Activity.AdditionalProperties
             .Where(property => !StringComparer.OrdinalIgnoreCase.Equals(property.Key, "applicationProperties"))
+            // A content type given by a script that only returns one string is that string: the rules below decide on
+            // a literal content type, and nothing a run could change is lost.
+            .Select(property => StringComparer.OrdinalIgnoreCase.Equals(property.Key, "ContentType") && ConstantScriptText(property.Value) is { } constant
+                ? KeyValuePair.Create(property.Key, Elsa3TypedValues.CreateLiteral("String", constant))
+                : property)
             .ToArray();
         var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         var boundBy = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -629,7 +639,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 context.Error(sourceShape is null ? NullUnconvertible : ValueOutsideContract,
                     $"Member '{propertyName}' is {sourceShape ?? "null"}. {onNull.Reason}",
                     rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes ? StatusListGuidance :
-                        $"Set a value for '{propertyName}' in the Elsa 3 workflow, or remove the activity.",
+                        $"Set a value for '{propertyName}' in the Elsa 3 workflow, or remove the activity." + DeclaredOutputNames(context, propertyName),
                     propertyName);
                 return;
         }
@@ -943,8 +953,26 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 Elsa3TypedValues.IsExpression(value)
                     ? $"Input '{propertyName}' has no Elsa 4 counterpart and is bound to an expression; the conversion does not evaluate expressions."
                     : $"Input '{propertyName}' has no Elsa 4 counterpart and is bound to a non-default value.",
-                expected is null ? "Clear the input before converting." : $"Set the input to '{expected}' or clear it before converting.",
+                (expected is null ? "Clear the input before converting." : $"Set the input to '{expected}' or clear it before converting.") + RemovedInputLoss(propertyName),
                 propertyName);
+    }
+
+    /// <summary>What clearing a removed input loses, where that is known, so the author can decide without the Elsa 3 source.</summary>
+    private static string RemovedInputLoss(string propertyName) => StringComparer.OrdinalIgnoreCase.Equals(propertyName, "StartNewTrace")
+        ? " What is lost: Elsa 3 used this input only for distributed tracing (OpenTelemetry), to give the workflow it started a trace of its own instead of a place in the trace of the workflow that started it. " +
+          "It changed nothing in what either workflow does, in the inputs or in the result, so clearing it is safe for the workflow's behaviour. Elsa 4 has no such setting."
+        : string.Empty;
+
+    /// <summary>For a Set Output without a name: the names the workflow declares, so the author can pick one from the report alone.</summary>
+    private static string DeclaredOutputNames(Elsa3RewriteContext context, string propertyName)
+    {
+        if (!StringComparer.OrdinalIgnoreCase.Equals(propertyName, "OutputName"))
+            return string.Empty;
+
+        var names = (context.Plan.Definition.Outputs ?? []).Select(output => $"'{output.Name}'").ToArray();
+        return names.Length == 0
+            ? " This workflow declares no outputs, so there is no name to give: declare the output first, or remove the activity."
+            : $" The value is the name of one of the outputs this workflow declares: {string.Join(", ", names)}. Which one this activity was meant to set is not in the export; decide it from the value the activity sets.";
     }
 
     private static void CheckUseRestriction(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)
@@ -989,7 +1017,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "After: variable 'AcmeBody' of type Object captures ParsedContent, and the script reads 'getAcmeBody().orderId'. " +
         $"Check two things. First, every reader of '{variableName}': it now gets the parsed JSON value (an object, a list, a number, a text), in Elsa 3 as well, so change each reader to use that value, " +
         "or to make the text it needs with 'JSON.stringify(...)'. " +
-        "Second, what the endpoint answers: this change is right only when it always answers with JSON. When it can answer with an empty body, XML, plain text or a file, there is no conversion for this capture: " +
+        "Second, what the endpoint answers: this change is right only when it always answers with JSON. " +
+        "In Elsa 3 the output was null for an empty body, the text for a text/plain or text/html answer and a file for any other content type that is not JSON or XML, and the variable was given that value; for an XML answer it tried to read the XML as the variable's type and gave no text; " +
+        "in Elsa 4 the capture reads the body as JSON, and an empty body or one that is not JSON fails the activity. When it can answer with an empty body, XML, plain text or a file, there is no conversion for this capture: " +
         "in Elsa 3, remove the capture and what reads it, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
 
     /// <summary>
@@ -1006,6 +1036,21 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "(2) It answers with XML or plain text (a SOAP service, for example), or can answer with an empty body: do not change the variable to Object, because a body that is not JSON then fails the capture. " +
         "No change in the Elsa 3 workflow makes this capture convert today, and this finding stays. The conversion that would fit is the response body as text, which is what Elsa 3 stored for XML and text; " +
         "it is not applied because of the empty body and the file case above. Report this finding as a conversion you need, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
+
+    /// <summary>
+    /// A workflow to start that an expression chooses. A known set of ids keeps its behaviour as one activity per id
+    /// behind a Switch; a target that can be any workflow has no Elsa 4 form, and the guidance says so.
+    /// </summary>
+    private const string ComputedTargetGuidance =
+        "What to do depends on which ids the expression can give. " +
+        "(1) A known set of ids (a setting that names one of a few workflows, for example): in Elsa 3, put a Switch in front of this activity with one case per id, each case testing the same expression against that id, " +
+        "and give each case its own copy of this activity with that id as a literal and the same inputs and captures. Connect every copy to what followed this activity, and run the migration again. " +
+        "Before: Execute Workflow with workflowDefinitionId 'return getAcmeSettings().handlerId;', where the setting is 'acme-handle-order' or 'acme-handle-return'. " +
+        "After: a Switch with the cases 'getAcmeSettings().handlerId == \"acme-handle-order\"' and 'getAcmeSettings().handlerId == \"acme-handle-return\"'; the first leads to an Execute Workflow with the literal id 'acme-handle-order', the second to one with 'acme-handle-return'. " +
+        "Check three things: every id the expression can give has a case; the default case does what must happen for any other id (Elsa 3 faulted the activity when the id named no workflow); and every workflow named is in the export. " +
+        "(2) Always the same id: replace the expression with that id as a literal. " +
+        "(3) Any workflow at all (an id taken from a request or from data, with no fixed list): Elsa 4 does not support starting a workflow it cannot name at publication, and no change in the Elsa 3 workflow converts this. " +
+        "List the workflows that can be started and use (1), or report this as a capability you need.";
 
     private static bool IsEmptyContainer(JsonElement activity) =>
         activity.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
@@ -1054,7 +1099,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
             case Elsa3ValueContract.LiteralOnly:
                 if (isLiteral)
                     return value;
-                return Outside("must be a literal: Elsa 4 fixes it when the workflow is published", "Replace the expression with a literal value.");
+                return StringComparer.OrdinalIgnoreCase.Equals(rule.Elsa3Name, "WorkflowDefinitionId")
+                    ? Outside("is computed. Elsa 3 looked the workflow up each time the activity ran, so an expression could choose it. Elsa 4 fixes the workflow to start when this workflow is published, so the id must be a literal", ComputedTargetGuidance)
+                    : Outside("must be a literal: Elsa 4 fixes it when the workflow is published", "Replace the expression with a literal value.");
             case Elsa3ValueContract.StringOnly:
                 if (isLiteral || string.Equals(alias, "String", StringComparison.OrdinalIgnoreCase))
                     return value;

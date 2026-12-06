@@ -120,9 +120,24 @@ public sealed class Elsa3NullMemberTests
         var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.NullUnconvertible);
         Assert.EndsWith($".{member}", refusal.Path, StringComparison.Ordinal);
         Assert.Contains($"'{member}'", refusal.Message, StringComparison.Ordinal);
+        // A Set Output without a name: the report says which names there are to choose from.
+        if (type == "Elsa.SetOutput")
+            Assert.EndsWith("This workflow declares no outputs, so there is no name to give: declare the output first, or remove the activity.", refusal.Guidance, StringComparison.Ordinal);
         // The refusal fails the node, so the required-input check does not report the same member again.
         Assert.DoesNotContain(result.Diagnostics, diagnostic =>
             diagnostic.Code == Elsa3ActivityDiagnosticCodes.RequiredInputUnbound && diagnostic.Path.EndsWith($".{member}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_set_output_without_a_name_lists_the_outputs_the_workflow_declares()
+    {
+        var source = ConversionServices.Definition(Root("Elsa.SetOutput", "outputName", Null, "outputValue=42"));
+        source.Outputs = [new Elsa3WorkflowArgumentDefinition { Name = "AcmeVerdict", Type = "Object" }, new Elsa3WorkflowArgumentDefinition { Name = "AcmeTotal", Type = "Object" }];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), source);
+
+        var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.NullUnconvertible);
+        Assert.Contains("The value is the name of one of the outputs this workflow declares: 'AcmeVerdict', 'AcmeTotal'.", refusal.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]

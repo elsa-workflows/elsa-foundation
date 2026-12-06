@@ -92,7 +92,9 @@ public sealed class Elsa3NullPolicyConversionTests
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), source);
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "ELS3-INPUT-DEFAULT-REQUIRED" &&
-            diagnostic.Guidance!.Contains("Elsa 3 held null") && diagnostic.Guidance.Contains("type the input Object") && !diagnostic.Guidance.Contains("String"));
+            diagnostic.Guidance!.Contains("Elsa 3 held null") && diagnostic.Guidance.Contains("type the input Object") && !diagnostic.Guidance.Contains("String") &&
+            // What the change does to a script and to a request body, with the edit that keeps a date.
+            diagnostic.Guidance.Contains("A DateTime input shows the difference.") && diagnostic.Guidance.Contains("'new Date(getAcmeDue())'"));
     }
 
     /// <summary>#6466: what the refusal's guidance advises converts: an Object input becomes Any, which needs no default.</summary>

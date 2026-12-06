@@ -169,6 +169,24 @@ internal sealed partial class Elsa3ActivityNormalizer
         }
     }
 
+    /// <summary>
+    /// The string a JavaScript input always gives: its whole source is one string literal, with or without <c>return</c>
+    /// and a semicolon, and without an escape or a line break. Null for anything else, a template literal included, and
+    /// for a <c>return</c> with the string on the next line, which returns nothing.
+    /// </summary>
+    private static string? ConstantScriptText(JsonElement input)
+    {
+        if (input.ValueKind != JsonValueKind.Object || !Elsa3TypedValues.TryGetExpression(input, out var syntax, out var expression) ||
+            !StringComparer.Ordinal.Equals(syntax, "JavaScript") || expression.ValueKind != JsonValueKind.String)
+            return null;
+
+        var match = ConstantStringScript().Match(expression.GetString()!);
+        return match.Success ? match.Groups["text"].Value : null;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("""^\s*(?:return[^\S\r\n\u2028\u2029]+)?(?<quote>['"])(?<text>[^'"\\\r\n]*)\k<quote>\s*;?\s*$""", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ConstantStringScript();
+
     /// <summary>Media types Elsa 3.6.3's text writer handles (<c>TextContentFactory</c>): a string as is, anything else <c>ToString()</c>.</summary>
     private static readonly string[] Elsa3TextMediaTypes = ["text/plain", "text/richtext", "text/html"];
 
@@ -200,9 +218,12 @@ internal sealed partial class Elsa3ActivityNormalizer
             .FirstOrDefault(p => StringComparer.OrdinalIgnoreCase.Equals(p.Key, "ContentType")).Value;
         if (contentType.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null || IsDefaultedInput(contentType) || IsLiteralNullInput(contentType))
             return value; // The ContentType rule refuses bound Content without a content type.
-        if (!Elsa3TypedValues.TryGetLiteral(contentType, out var mediaTypeText))
+        var mediaTypeText = ConstantScriptText(contentType);
+        if (mediaTypeText is null && !Elsa3TypedValues.TryGetLiteral(contentType, out mediaTypeText))
             return Outside("is computed, and so is its content type; the content type decided whether and how Elsa 3 wrote the value",
-                "Set ContentType to a literal media type before converting.");
+                "In Elsa 3, give ContentType a literal media type, and run the migration again. Before: ContentType is the JavaScript 'return getAcmeFormat() == \"xml\" ? \"text/xml\" : \"application/json\";'. " +
+                "After: two Send HTTP Request activities behind a Decision on 'getAcmeFormat() == \"xml\"', one with the literal content type text/xml and one with application/json. " +
+                "A script that only returns one string ('return \"text/xml\";') already converts as that literal. Check: each request still sends the content type its branch had.");
         if (string.IsNullOrWhiteSpace(mediaTypeText))
             return value; // The ContentType rule refuses a blank content type.
 

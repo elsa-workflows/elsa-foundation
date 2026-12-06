@@ -255,11 +255,41 @@ public sealed class Elsa3SendHttpRequestParityTests
     [InlineData("text/plain", true)]
     public async Task Liquid_content_with_a_form_or_computed_content_type_is_refused(string contentType, bool computedType)
     {
-        var type = computedType ? Expression("JavaScript", "return 'text/plain';") : Literal(contentType);
+        var type = computedType ? Expression("JavaScript", "return getAcmeFormat();") : Literal(contentType);
         var result = await ConvertAsync(("content", Expression("Liquid", "sku={{ 1 }}", "Object")), ("contentType", type));
 
         Assert.False(result.Succeeded);
         Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+    }
+
+    // A script that only returns one string is that string: the content type converts as the literal.
+    [Theory]
+    [InlineData("return 'text/xml'")]
+    [InlineData("return \"text/xml\";")]
+    [InlineData("  'text/xml' ; ")]
+    public async Task A_content_type_script_that_returns_one_string_converts_as_that_literal(string script)
+    {
+        var result = await ConvertAsync(("content", Expression("Liquid", "<acme>{{ 1 }}</acme>", "Object")), ("contentType", Expression("JavaScript", script)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("text/xml", Text(Input(Call(result), "ContentType")));
+    }
+
+    // Anything that is not provably one string stays computed, and the finding says what to change in Elsa 3.
+    [Theory]
+    [InlineData("return 'text/' + 'xml';")]
+    [InlineData("return `text/xml`;")]
+    [InlineData("return 'text/xml'; return 'application/json';")]
+    [InlineData("return 'text\\u002fxml';")]
+    [InlineData("return\n'text/xml';")]
+    public async Task A_content_type_script_that_is_not_one_plain_string_stays_refused(string script)
+    {
+        var result = await ConvertAsync(("content", Expression("Liquid", "<acme>{{ 1 }}</acme>", "Object")), ("contentType", Expression("JavaScript", script)));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract && d.Path!.EndsWith(".content", StringComparison.Ordinal));
+        Assert.StartsWith("In Elsa 3, give ContentType a literal media type", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("A script that only returns one string ('return \"text/xml\";') already converts as that literal.", error.Guidance, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -335,7 +365,7 @@ public sealed class Elsa3SendHttpRequestParityTests
     [Fact]
     public async Task Object_content_with_a_computed_content_type_is_refused()
     {
-        var result = await ConvertAsync(("content", Expression("JavaScript", "return { sku: 'ACME-1' };", "Object")), ("contentType", Expression("JavaScript", "return 'application/json';")));
+        var result = await ConvertAsync(("content", Expression("JavaScript", "return { sku: 'ACME-1' };", "Object")), ("contentType", Expression("JavaScript", "return getAcmeFormat();")));
 
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
         Assert.Contains("computed", error.Message);

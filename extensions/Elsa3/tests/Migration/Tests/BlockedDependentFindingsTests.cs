@@ -178,6 +178,62 @@ public sealed class BlockedDependentFindingsTests
         }
     }
 
+    // Elsa 4 refuses a workflow that dispatches an unpublished workflow, and publishes a reusable that does. The report
+    // says so on the reusable, so the two cases read as one rule: the target has to publish.
+    [Fact]
+    public async Task A_published_reusable_that_starts_a_workflow_the_run_did_not_publish_is_warned()
+    {
+        using var host = new TestHostFolder();
+        var export = Export(host,
+            ("broken.json", Definition("acme-broken", reusable: false, [UnknownNode("Unknown", "Acme.Unknown")])),
+            ("sound.json", Definition("acme-sound", reusable: false, [ScriptNode("Script", "return 1;")])),
+            ("notify.json", Definition("acme-notify", reusable: true, [DispatchNode("Start", "acme-broken"), DispatchNode("StartSound", "acme-sound")])),
+            ("orders.json", Definition("acme-orders", reusable: false, [ReusableNode("Use", "acme-notify")])));
+
+        var (result, output) = await FixtureRun.RunAsync(host, MigrationCommand.Assess, export);
+
+        Assert.Null(result.Refusal);
+        using var report = FixtureRun.ReadReport(output);
+        var notify = Definitions(report.RootElement)["acme-notify"];
+        Assert.True(notify.GetProperty("published").GetBoolean());
+        var warning = Assert.Single(notify.GetProperty("findings").EnumerateArray(),
+            finding => finding.GetProperty("code").GetString() == "ELS3-MIGRATION-REUSABLE-DISPATCH-TARGET-NOT-PUBLISHED");
+        Assert.Equal("warning", warning.GetProperty("severity").GetString());
+        Assert.Equal("$.root.activities[0]", warning.GetProperty("path").GetString());
+        Assert.Contains("definition id 'acme-broken', source version 'acme-broken-v1'", warning.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("Fix the findings of the definition with source version id 'acme-broken-v1'", warning.GetProperty("guidance").GetString(), StringComparison.Ordinal);
+        // Nothing stops a workflow that uses the reusable either: it publishes, which is why the warning is needed.
+        Assert.True(Definitions(report.RootElement)["acme-orders"].GetProperty("published").GetBoolean());
+    }
+
+    // A computed target of a Dispatch Workflow is refused at the member, as it is on Execute Workflow.
+    [Fact]
+    public async Task A_dispatch_workflow_with_a_computed_target_is_refused_at_the_member()
+    {
+        using var host = new TestHostFolder();
+        var export = Export(host, ("computed.json", Definition("acme-computed", reusable: false, [DispatchNode("Start", null)])));
+
+        using var report = await InventoryAsync(host, export);
+
+        var finding = Assert.Single(Definitions(report.RootElement)["acme-computed"].GetProperty("findings").EnumerateArray(),
+            finding => finding.GetProperty("severity").GetString() == "error");
+        Assert.Equal("ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT", finding.GetProperty("code").GetString());
+        Assert.Equal("$.root.activities[0].workflowDefinitionId", finding.GetProperty("path").GetString());
+        // The guidance gives the pattern that keeps the behaviour for a known set of ids, and says an open-ended target has none.
+        var guidance = finding.GetProperty("guidance").GetString()!;
+        Assert.StartsWith("What to do depends on which ids the expression can give. (1) A known set of ids", guidance, StringComparison.Ordinal);
+        Assert.Contains("put a Switch in front of this activity with one case per id", guidance, StringComparison.Ordinal);
+        Assert.Contains("Elsa 4 does not support starting a workflow it cannot name at publication", guidance, StringComparison.Ordinal);
+    }
+
+    private static string DispatchNode(string id, string? target) => $$"""
+        {
+          "id": "{{id}}", "nodeId": "Workflow1:{{id}}", "name": "{{id}}", "type": "Elsa.DispatchWorkflow", "version": 1,
+          "workflowDefinitionId": { "typeName": "String", "expression": {{(target is null ? "{ \"type\": \"JavaScript\", \"value\": \"return getSettings().acmeTarget\" }" : $"{{ \"type\": \"Literal\", \"value\": \"{target}\" }}")}} },
+          "waitForCompletion": { "typeName": "Boolean", "expression": { "type": "Literal", "value": "false" } }
+        }
+        """;
+
     private static async Task<JsonDocument> InventoryAsync(TestHostFolder host, string export)
     {
         var (result, output) = await FixtureRun.RunAsync(host, MigrationCommand.Inventory, export);

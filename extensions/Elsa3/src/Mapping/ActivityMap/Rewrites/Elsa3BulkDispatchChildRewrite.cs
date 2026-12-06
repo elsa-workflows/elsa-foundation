@@ -229,12 +229,12 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
         context.Error(BulkDispatchTargetUnknown,
             $"Bulk Dispatch Workflows starts the workflow with definition id '{targetId}'. Elsa 3 matched each item's members to that workflow's inputs when it ran; " +
             "the conversion writes that matching out, so it needs the inputs the workflow declares. It found none: " +
-            $"this run converts no regular workflow with definition id '{targetId}', and Elsa 4 has no published workflow with that id.",
+            $"the export holds no regular workflow with definition id '{targetId}', and Elsa 4 has no published workflow with that id.",
             $"Make the workflow with definition id '{targetId}' part of the same run, then run the migration again. Find which of these holds, in this order. " +
             $"(1) The export holds no definition with id '{targetId}': export it from Elsa 3 and add the file. " +
             $"(2) The export holds it, but as usable as an activity: this definition then also has an ELS3-REUSABLE-DISPATCH-TARGET-IS-ACTIVITY finding that names it; follow that finding. " +
             $"(3) The export holds it, and the id in 'workflowDefinitionId' differs from it (a typing difference, or the id of a definition that was deleted): select the workflow again in this activity in Elsa 3 and export this workflow again. " +
-            "The target need not convert without findings: its declared inputs are enough. " +
+            "The target need not convert without findings: its declared inputs are enough. A target that is in the export and has findings of its own does not cause this finding; this workflow is then reported as blocked by that target until the target publishes. " +
             "Before: Bulk Dispatch Workflows 'AcmeStartOrders' with workflowDefinitionId 'acme-process-order', and no file of the export has \"definitionId\": \"acme-process-order\". " +
             "After: the export also holds the file of 'acme-process-order'.",
             Elsa3ConversionDiagnostics.JsonName("WorkflowDefinitionId"));
@@ -261,7 +261,15 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
                 isStatic
                     ? $"Input '{property}' is not a JSON object of input names and values."
                     : $"Input '{property}' is bound to an expression; the conversion builds the per-item inputs before it converts scripts, so it cannot merge one in.",
-                "Put those values in the items as members, or use a literal map, before converting.",
+                isStatic
+                    ? "Give Input a JSON object of input names and values in the Elsa 3 workflow, or clear it."
+                    : "Elsa 3 gave every child the values of Input with the item laid over them: when an item was an object, each of its members became an input of the child, and won over an Input entry of the same name; any other item was passed as one input, named 'Item' unless DefaultItemInputKey names another. " +
+                      "So the values this expression adds can travel in the items. In Elsa 3, make the Items expression give objects that already carry those values, clear Input, and run the migration again. " +
+                      "Before: Items is 'return getAcmeOrders();' and Input is 'return { region: getAcmeRegion() };'. " +
+                      "After: Items is 'return getAcmeOrders().map(order => Object.assign({ region: getAcmeRegion() }, order));' and Input is empty. " +
+                      "When the values are fixed, a literal JSON object in Input converts as well ('{ \"region\": \"acme-north\" }'). " +
+                      "Check three things: an item that lacks a member an earlier item had no longer gets that earlier item's value (Elsa 3 laid every item over the same Input values, so a member stayed for the items after it, and a child that started late could see a later item's value); every item is an object (wrap a text or a number, for example '({ Item: order, region: getAcmeRegion() })', because only an object's members become inputs); " +
+                      "and the child workflow declares an input for every member it reads.",
                 property);
             return null;
         }
