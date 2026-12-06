@@ -51,7 +51,7 @@ function installer binds the library's functions from the parsed form into each 
 7. Hash: SHA-256 of the text's UTF-8 bytes, lower-case hex.
 8. The prepared form (below) is built here too. A text that parses as a file but not inside a function, because its
    first line is a hashbang or an HTML-style comment, is refused as valid only as a whole script file.
-8. The parsed form kept for binding is `(function(){"use strict";<text>\nreturn {f:f,...};})()`, prepared once with
+9. The parsed form kept for binding is `(function(){"use strict";<text>\nreturn {f:f,...};})()`, prepared once with
    `Engine.PrepareScript`; the prefix sits on the text's first line so positions stay the library's own.
 
 Across entries: a full name taken twice is refused naming both entries. The clash with a registered host function,
