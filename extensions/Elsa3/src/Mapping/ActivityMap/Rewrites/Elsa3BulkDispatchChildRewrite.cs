@@ -268,7 +268,7 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
                       "Before: Items is 'return getAcmeOrders();' and Input is 'return { region: getAcmeRegion() };'. " +
                       "After: Items is 'return getAcmeOrders().map(order => Object.assign({ region: getAcmeRegion() }, order));' and Input is empty. " +
                       "When the values are fixed, a literal JSON object in Input converts as well ('{ \"region\": \"acme-north\" }'). " +
-                      "Check three things: an item that lacks a member an earlier item had no longer gets that earlier item's value (Elsa 3 laid every item over the same Input values, so a member stayed for the items after it); every item is an object (wrap a text or a number, for example '({ Item: order, region: getAcmeRegion() })', because only an object's members become inputs); " +
+                      "Check three things: an item that lacks a member an earlier item had no longer gets that earlier item's value (Elsa 3 laid every item over the same Input values, so a member stayed for the items after it, and a child that started late could see a later item's value); every item is an object (wrap a text or a number, for example '({ Item: order, region: getAcmeRegion() })', because only an object's members become inputs); " +
                       "and the child workflow declares an input for every member it reads.",
                 property);
             return null;

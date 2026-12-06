@@ -187,7 +187,8 @@ public sealed class BlockedDependentFindingsTests
         var export = Export(host,
             ("broken.json", Definition("acme-broken", reusable: false, [UnknownNode("Unknown", "Acme.Unknown")])),
             ("sound.json", Definition("acme-sound", reusable: false, [ScriptNode("Script", "return 1;")])),
-            ("notify.json", Definition("acme-notify", reusable: true, [DispatchNode("Start", "acme-broken"), DispatchNode("StartSound", "acme-sound")])));
+            ("notify.json", Definition("acme-notify", reusable: true, [DispatchNode("Start", "acme-broken"), DispatchNode("StartSound", "acme-sound")])),
+            ("orders.json", Definition("acme-orders", reusable: false, [ReusableNode("Use", "acme-notify")])));
 
         var (result, output) = await FixtureRun.RunAsync(host, MigrationCommand.Assess, export);
 
@@ -201,6 +202,8 @@ public sealed class BlockedDependentFindingsTests
         Assert.Equal("$.root.activities[0]", warning.GetProperty("path").GetString());
         Assert.Contains("definition id 'acme-broken', source version 'acme-broken-v1'", warning.GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.StartsWith("Fix the findings of the definition with source version id 'acme-broken-v1'", warning.GetProperty("guidance").GetString(), StringComparison.Ordinal);
+        // Nothing stops a workflow that uses the reusable either: it publishes, which is why the warning is needed.
+        Assert.True(Definitions(report.RootElement)["acme-orders"].GetProperty("published").GetBoolean());
     }
 
     // A computed target of a Dispatch Workflow is refused at the member, as it is on Execute Workflow.
