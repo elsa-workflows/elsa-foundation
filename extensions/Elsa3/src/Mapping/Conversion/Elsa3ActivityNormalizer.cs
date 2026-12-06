@@ -65,6 +65,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 : "The converted workflow keeps native Elsa 4 null and undefined rules.",
             applyPolicies ? "These policies remain pinned when the workflow is exported and imported without the converter."
                 : "Explicit null for a non-nullable target and consumed undefined values are refused.", "$.strategyOptions.nullHandling"));
+        MapIncidentStrategy(plan);
         if (clone.Root is null)
             return plan;
 
@@ -81,6 +82,28 @@ internal sealed partial class Elsa3ActivityNormalizer(
         foreach (var flowchart in plan.Nodes.Values.Reverse().Where(Elsa3FlowchartGraphBuilder.IsFlowchart).ToArray())
             Elsa3FlowchartGraphBuilder.Build(plan, flowchart);
         return plan;
+    }
+
+    private static void MapIncidentStrategy(Elsa3ConversionPlan plan)
+    {
+        if (plan.Definition.Options?.IncidentStrategyType is not { } source)
+            return;
+
+        var parts = source.Split(',', 3, StringSplitOptions.TrimEntries);
+        if (parts.Length == 1 || string.Equals(parts[1], "Elsa.Workflows.Core", StringComparison.OrdinalIgnoreCase))
+        {
+            plan.IncidentStrategy = parts[0] switch
+            {
+                "Elsa.Workflows.IncidentStrategies.FaultStrategy" => IncidentStrategyBuiltIns.FaultReference,
+                "Elsa.Workflows.IncidentStrategies.ContinueWithIncidentsStrategy" => IncidentStrategyBuiltIns.ContinueWithIncidentsReference,
+                _ => null
+            };
+        }
+        if (plan.IncidentStrategy is null)
+            plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
+                NoCounterpart, "The workflow's incident strategy has no Elsa 4 conversion.",
+                "Select a supported built-in incident strategy in Elsa 3 or migrate this workflow's custom incident handling separately.",
+                "$.options.incidentStrategyType"));
     }
 
     /// <summary>
@@ -937,6 +960,26 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// <summary>R5: returns the value to store when it provably fits the narrower contract, else reports and returns null.</summary>
     private static JsonElement? CheckContract(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)
     {
+        if (rule.Contract == Elsa3ValueContract.ForEachCollection && Elsa3TypedValues.TryGetLiteral(value, out var collectionText))
+        {
+            if (collectionText is not null)
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(collectionText);
+                    if (document.RootElement.ValueKind == JsonValueKind.Array)
+                        return value.ValueKind == JsonValueKind.Object
+                            ? Elsa3TypedValues.WithExpression(value, Elsa3TypedValues.Literal, document.RootElement)
+                            : Elsa3TypedValues.CreateLiteral("Object", JsonNode.Parse(collectionText));
+                }
+                catch (JsonException)
+                {
+                    // Report malformed and non-array literals at the originating input.
+                }
+            }
+
+            return Outside("requires a literal JSON array", "Supply Items as a JSON array, or use an expression that returns a collection.");
+        }
         if (rule.Contract == Elsa3ValueContract.HttpHeaderMap)
             return CheckHttpHeaderMap(context, propertyName, value);
         if (rule.Contract == Elsa3ValueContract.DispatchInputs)

@@ -11,6 +11,13 @@ this page adds what differs inside a reusable workflow. Each check names the dia
 not met. Every code comes with a message and guidance
 in the API response; this page is the checklist, the response is the authority for one case.
 
+## Incident handling
+
+An explicit Elsa 3 `FaultStrategy` or `ContinueWithIncidentsStrategy` becomes the corresponding Elsa 4 workflow strategy.
+For a workflow that omits the option, configure the Elsa 4 host's `IncidentStrategyCatalogOptions.DefaultStrategy` to match
+the Elsa 3 host's effective `IncidentOptions.DefaultIncidentStrategy`. The Elsa 3.6.3 example server selects
+`ContinueWithIncidentsStrategy`. The unconfigured Elsa 4 host uses `Fault`. A custom strategy requires an explicit migration.
+
 ## Nulls and missing starting values (S-2)
 
 The [portable null policies](workflow-definition-values.md) are recorded by the converter's explicit
