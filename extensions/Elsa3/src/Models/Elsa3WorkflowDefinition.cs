@@ -58,6 +58,7 @@ public sealed class Elsa3WorkflowOptions
 {
     public bool? UsableAsActivity { get; set; }
     public bool? AutoUpdateConsumingWorkflows { get; set; }
+    public string? IncidentStrategyType { get; set; }
 }
 
 public sealed class Elsa3Variable

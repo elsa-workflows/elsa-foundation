@@ -29,14 +29,17 @@ public sealed class Elsa3WorkflowDefinitionToState(
         var rootActivity = definition.Root is null ? null : activityMapper.Map(plan, definition.Root);
         var inputs = (definition.Inputs ?? []).Select(argumentMapper.MapInput).ToList();
         var outputs = (definition.Outputs ?? []).Select(argumentMapper.MapOutput).ToList();
+        var nullHandling = plan.ValuePolicies.DefaultOnNull || plan.ValuePolicies.UndefinedAsNull
+            ? new WorkflowNullHandling { DefaultOnNull = plan.ValuePolicies.DefaultOnNull, UndefinedAsNull = plan.ValuePolicies.UndefinedAsNull }
+            : null;
         return new(
             variables,
             rootActivity!,
             inputs,
             outputs,
-            StrategyOptions: plan.ValuePolicies.DefaultOnNull || plan.ValuePolicies.UndefinedAsNull
-                ? new WorkflowStrategyOptions { NullHandling = new WorkflowNullHandling { DefaultOnNull = plan.ValuePolicies.DefaultOnNull, UndefinedAsNull = plan.ValuePolicies.UndefinedAsNull } }
-                : null
+            StrategyOptions: nullHandling is null && plan.IncidentStrategy is null
+                ? null
+                : new WorkflowStrategyOptions { NullHandling = nullHandling, IncidentStrategy = plan.IncidentStrategy }
         );
     }
 }
