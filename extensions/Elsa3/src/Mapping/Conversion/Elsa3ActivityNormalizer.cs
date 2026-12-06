@@ -367,6 +367,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
         // reads the member, so nothing in it has an effect there and it is left out here.
         var properties = context.Activity.AdditionalProperties
             .Where(property => !StringComparer.OrdinalIgnoreCase.Equals(property.Key, "applicationProperties"))
+            // A content type given by a script that only returns one string is that string: the rules below decide on
+            // a literal content type, and nothing a run could change is lost.
+            .Select(property => StringComparer.OrdinalIgnoreCase.Equals(property.Key, "ContentType") && ConstantScriptText(property.Value) is { } constant
+                ? KeyValuePair.Create(property.Key, Elsa3TypedValues.CreateLiteral("String", constant))
+                : property)
             .ToArray();
         var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         var boundBy = new Dictionary<string, string>(StringComparer.Ordinal);
