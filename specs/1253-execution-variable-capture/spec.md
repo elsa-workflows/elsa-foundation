@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-06
 
-**Status**: Draft — **provisional** until ADR 0100 is agreed.
+**Status**: Draft — awaiting confirmation of the revised spec.
 
 **Input**: The [first-slice scope for #5647](https://github.com/elsa-workflows/elsa-foundation/issues/5647#issuecomment-7358907443).
 
@@ -111,8 +111,9 @@ under the existing output controls.
 
 ## Assumptions and Scope
 
-- This specification applies proposed ADR 0100 and is provisional until that decision is agreed.
-  [ADR 0056](../../docs/adr/0056-execution-evidence-value-capture-is-explicit-and-lean.md) covers session-scoped QA
+- This specification applies the agreed ADR 0100, merged into the initiative branch at
+  `2b95cc6a5e6857f1da273103254091eeb40a9919`. [ADR 0100 on the initiative branch](https://github.com/elsa-workflows/elsa-foundation/blob/2b95cc6a5e6857f1da273103254091eeb40a9919/docs/adr/0100-kernel-execution-variable-value-capture.md)
+- [ADR 0056](../../docs/adr/0056-execution-evidence-value-capture-is-explicit-and-lean.md) covers session-scoped QA
   evidence.
 - Acceptance uses synthetic values and normal authorized application paths. The
   [kernel proof](https://github.com/elsa-workflows/elsa-foundation/pull/6264) supplies the SQLite experiment,
