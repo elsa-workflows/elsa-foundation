@@ -377,6 +377,7 @@ public sealed class JavaScriptLibraryTests
     [InlineData("variables", "reserved name 'variables'")]
     [InlineData("Math", "reserved name 'Math'")]
     [InlineData("newGuid", "reserved name 'newGuid'")]
+    [InlineData("setVariable", "reserved name 'setVariable'")]
     public void A_missing_malformed_or_reserved_namespace_fails_the_start(string? @namespace, string expected)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => Build(

@@ -114,7 +114,7 @@ with portable expression evaluation.
   feature registers them. The byte built-ins exchange `Uint8Array`s, not JSON, so the engine installs them itself and they
   cannot be registered as declarations; a byte array cannot leave a script (spec 1247). Shell activation fails, naming the function, on a duplicate, an unprefixed host function, a
   malformed name or a reserved namespace root: a read root (`variables`, `input`, `activities`, `workflow`, `args`), a
-  built-in name, `complete`, `getVariable` or a JavaScript global.
+  built-in name, `complete`, `getVariable`, `setVariable`, `workflowState` or a JavaScript global.
 - **Effects:** none. Every function is effect-free under ADR 0045 §5 D-6, and a call adds no commit boundary. The
   effectful declaration ships with its boundary (#4831).
 - **Reads:** `ReadsVariables: true` makes publish treat a call as an opaque read and set the fallback marker; the

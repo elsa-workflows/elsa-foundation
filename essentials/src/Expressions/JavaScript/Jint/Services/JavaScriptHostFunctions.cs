@@ -393,7 +393,7 @@ internal sealed class JavaScriptHostFunctions
 
     private static readonly HashSet<string> EngineGlobals = new(StringComparer.Ordinal)
     {
-        JavaScriptScriptBuiltIns.Complete, "getVariable", "workflowState",
+        JavaScriptScriptBuiltIns.Complete, "getVariable", "setVariable", "workflowState",
         "globalThis", "undefined", "NaN", "Infinity", "eval", "isFinite", "isNaN", "parseFloat", "parseInt",
         "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape", "unescape",
         "String", "Number", "Boolean", "Array", "Object", "Date", "Math", "JSON", "Intl", "Temporal", "RegExp", "Map", "Set",
