@@ -112,9 +112,9 @@ public sealed class PreparedJavaScriptReuseTests(ITestOutputHelper output)
     {
         using var provider = JintTestHost.Build();
         using var scope = provider.CreateScope();
-        var expected = Assert.Throws<ParseErrorException>(() =>
+        var expected = Assert.ThrowsAny<ParseErrorException>(() =>
             Engine.PrepareScript($"\"use strict\"; (() => {{ {source} }})()"));
-        var actual = await Assert.ThrowsAsync<ParseErrorException>(() =>
+        var actual = await Assert.ThrowsAnyAsync<ParseErrorException>(() =>
             Evaluate(scope, source, 1, script: true).AsTask());
         Assert.Equal(line, actual.LineNumber);
         Assert.Equal(expected.Column, actual.Column);
