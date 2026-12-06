@@ -113,7 +113,7 @@ internal sealed class JavaScriptLibraries
                 ? $"JavaScript library '{@namespace}' has both a path and a text. Give it one of the two."
                 : $"JavaScript library '{@namespace}' has no source. Give it a path or a text.");
 
-        var source = hasPath ? entry.Path!.Trim() : "inline";
+        var source = hasPath ? entry.Path!.Trim() : $"inline, entry {index + 1}";
         var label = $"JavaScript library '{@namespace}' ({source})";
         var text = hasPath ? Read(label, source, baseDirectory) : entry.Text!;
 
@@ -124,7 +124,9 @@ internal sealed class JavaScriptLibraries
         }
         catch (ParseErrorException exception)
         {
-            throw new InvalidOperationException($"{label} does not parse as strict-mode JavaScript: {exception.Message}", exception);
+            // The parser's own message quotes the text it stopped at; the position is enough to find it (FR-013, FR-016).
+            throw new InvalidOperationException(
+                $"{label} does not parse as strict-mode JavaScript: syntax error on line {exception.LineNumber}, column {exception.Column}.");
         }
 
         var functions = new List<string>();
@@ -161,11 +163,21 @@ internal sealed class JavaScriptLibraries
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
         // The wrapper starts on the text's first line, so a position in an error is the library's own. The functions
         // see each other by their bare names through the wrapper's scope (FR-008); only the returned ones are exported.
-        var prepared = functions.Count == 0
-            ? null
-            : (Prepared<Script>?)Engine.PrepareScript(
-                $"(function(){{\"use strict\";{text}\nreturn {{{string.Join(",", functions.Select(name => $"{name}:{name}"))}}};}})()",
-                strict: true);
+        Prepared<Script>? prepared = null;
+        try
+        {
+            if (functions.Count > 0)
+                prepared = Engine.PrepareScript(
+                    $"(function(){{\"use strict\";{text}\nreturn {{{string.Join(",", functions.Select(name => $"{name}:{name}"))}}};}})()",
+                    strict: true);
+        }
+        catch (Exception exception) when (exception is ParseErrorException or ScriptPreparationException)
+        {
+            // A text that parses on its own but not inside a function: a first line that is a comment only at the very
+            // start of a file (a hashbang, an HTML-style comment).
+            throw new InvalidOperationException(
+                $"{label} cannot be used as a library: its text is valid only as a whole script file. Remove a first line starting with '#!' or '-->'.");
+        }
         return new JavaScriptLibrary(@namespace, source, hash, functions, prepared, scopes.QualifiedReads);
     }
 

@@ -69,6 +69,7 @@ public sealed class Elsa3JavaScriptLibraryConversionTests
         Assert.Contains("'<prefix>.validateAcmeOrder'", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains("JavaScript library under a namespace you choose", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains("'Libraries' setting of the 'JavaScriptJintEngine' feature", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("function declarations only", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains("'<namespace>.validateAcmeOrder'", diagnostic.Guidance, StringComparison.Ordinal);
     }
 

@@ -36,15 +36,26 @@ internal sealed record JavaScriptHostFunctionContext(
     /// <summary>The libraries the evaluation read a function from, in the order it first did (spec 1252 FR-015).</summary>
     public List<JavaScriptLibrary> UsedLibraries { get; } = [];
 
+    /// <summary>The step's warning channel, which takes the library records; null when the caller has none.</summary>
+    public IExecutionWarningSink? LibraryRecords { get; init; }
+
     /// <summary>
-    /// One record per library the evaluation used: its namespace and hash, never its text (spec 1252 FR-015). Reported
-    /// on the step's warning channel as information, so the step's execution shows which library it ran with.
+    /// Notes that the evaluation read a function of <paramref name="library"/>. The first time, it reports one record:
+    /// the library's namespace and hash, never its text (spec 1252 FR-015), as information on the step's warning
+    /// channel. It is reported at the read, not after the run, so a step that then fails still shows which library it
+    /// ran with. The record holds no value of the run, so it needs no protected form.
     /// </summary>
-    public IEnumerable<ExecutionWarning> LibraryRecords() => UsedLibraries.Select(library => new ExecutionWarning(
-        JavaScriptValueDiagnostics.LibraryUsed,
-        $"JavaScript library '{library.Namespace}' was used; its hash is {library.Hash}.",
-        ExecutionWarningSeverity.Information,
-        new Dictionary<string, string>(StringComparer.Ordinal) { ["namespace"] = library.Namespace, ["hash"] = library.Hash }));
+    public void Used(JavaScriptLibrary library)
+    {
+        if (UsedLibraries.Contains(library))
+            return;
+        UsedLibraries.Add(library);
+        LibraryRecords?.Report(new ExecutionWarning(
+            JavaScriptValueDiagnostics.LibraryUsed,
+            $"JavaScript library '{library.Namespace}' was used; its hash is {library.Hash}.",
+            ExecutionWarningSeverity.Information,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["namespace"] = library.Namespace, ["hash"] = library.Hash }));
+    }
 }
 
 /// <summary>
@@ -205,8 +216,7 @@ internal sealed class JavaScriptHostFunctions
             var function = exports.Get(name);
             var getter = new ClrFunction(engine, name, (_, _) =>
             {
-                if (!context.UsedLibraries.Contains(library))
-                    context.UsedLibraries.Add(library);
+                context.Used(library);
                 return function;
             });
             target.DefineOwnProperty(name, new GetSetPropertyDescriptor(getter, JsValue.Undefined, enumerable: true, configurable: false));

@@ -48,7 +48,7 @@ internal sealed class JintJavaScriptScriptEvaluator(
         var functionReader = request.Variables is { } reader
             ? new CurrentVariableReader(reader, () => variables, engine, options)
             : null;
-        var functions = new JavaScriptHostFunctionContext(values, functionReader, logger);
+        var functions = new JavaScriptHostFunctionContext(values, functionReader, logger) { LibraryRecords = request.Warnings };
         hostFunctions.Install(engine, options, functions, request.CancellationToken);
         IsolatedJintEngine.SetArgs(engine, values, request.Arguments, options);
         // Spec 1222 FR-033: the body reads and writes the step's variables through its session; every read is recorded
@@ -88,7 +88,6 @@ internal sealed class JintJavaScriptScriptEvaluator(
             losses = [.. losses, .. JavaScriptValueWrites.WriteVariables(variables, request.Variables!, precisionPolicy, warnings)];
         losses = [.. losses, .. stateWriteLosses];
         warnings.AddRange(values.Warnings);
-        warnings.AddRange(functions.LibraryRecords());
 
         request.WorkflowState?.ThrowIfRefused();
 

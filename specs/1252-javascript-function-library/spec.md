@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-04
 
-**Status**: In progress — approved by the coordinator with the five design choices as recommended
+**Status**: In progress — approved; implementation in the same pull request
 
 **Initiative**: part of #3052 (Elsa 3 to Elsa 4 conversion).
 
@@ -203,8 +203,9 @@ evaluated on the coordinator and the worker receives only the value.
 - **A library function that throws**: the script sees an ordinary JavaScript error and may catch it.
 - **A library function that loops**: its work counts against the calling evaluation's limits (time, statements,
   memory, recursion); it has no budget of its own.
-- **A dynamic call the analysis cannot see** (`acme[name](x)`): runs, and is not counted as use of the library for
-  the journal record or the variable-read marker (a recorded gap, as for computed member access in spec 1223).
+- **A dynamic call** (`acme[name](x)`): runs, and counts as use of the library for the record like any other read of a
+  library function: the record is made when the function is read from its namespace at run time, not by reading the
+  script's text.
 - **The library is written for Elsa 3** and calls Elsa 3 globals: it is not converted. It is Elsa 4 JavaScript and
   the operator ports it; an unknown name inside it fails when the function runs, as in any script.
 - **A host that composes the script engine outside a shell** (the kernel preview host): the library is configured
@@ -241,15 +242,17 @@ evaluated on the coordinator and the worker receives only the value.
   JavaScript script, on every evaluation path the host offers.
 - **FR-008**: Inside a library function, code MAY call other functions of the same library by bare name, library
   functions of any library by full name, Elsa's built-in functions, and registered host functions.
-- **FR-009**: A library MUST NOT read workflow state itself. Naming a workflow read root or a script-only global
-  (`variables`, `input`, `activities`, `workflow`, `args`, `workflowState`, `complete`, `getVariable`), reaching the
-  globals indirectly (`globalThis`, `eval`), or calling a registered host function that is declared as reading
-  variables is refused at startup (FR-013) with guidance to pass the value as an argument. A name the library
-  declares itself (a parameter called `input`) is the library's own and is not refused. Calling any other registered
-  host function is allowed.
+- **FR-009**: A library MUST NOT read or write workflow state itself. Naming a workflow read root or a script-only
+  global (`variables`, `input`, `activities`, `workflow`, `args`, `workflowState`, `complete`, `getVariable`,
+  `setVariable`), reaching the globals indirectly (`globalThis`, `eval`, `Function`), or calling a registered host
+  function that is declared as reading variables is refused at startup (FR-013) with guidance to pass the value as an
+  argument. A name the library declares itself (a parameter called `input`) is the library's own where JavaScript
+  scopes it (a `var` in its function, a `let`, `const` or catch parameter in its block) and is not refused there.
+  Calling any other registered host function is allowed. The check reads the library's text: it finds the names a
+  library writes down, not a name it builds at run time.
 - **FR-009a**: A library runs in strict mode, as every expression and script does. An assignment to a name nothing
-  declares, which strict mode rejects only when the statement runs, MUST be refused at startup with the name and the
-  line.
+  declares, directly or through a destructuring pattern, which strict mode rejects only when the statement runs, MUST
+  be refused at startup with the name and the line.
 
 **By reference, in the script's engine (decision 3)**
 
@@ -268,7 +271,8 @@ evaluated on the coordinator and the worker receives only the value.
 - **FR-013**: Startup MUST fail, with a message naming the library entry and the cause, when: a full name is taken
   twice (naming the function and both sources); a library declares one function name twice; the namespace is missing,
   malformed or reserved; the entry has no source or two; the file is missing or unreadable; the text does not parse
-  (with the parser's message and position); the top level holds a statement FR-005 does not allow; or FR-009 or
+  (with the position, and without the parser's own message, which quotes the text); the text is valid only as a whole
+  script file (a first line that is a hashbang or an HTML-style comment); the top level holds a statement FR-005 does not allow; or FR-009 or
   FR-009a is broken.
 
 **Runtime configuration and the record (decision 5)**
@@ -278,8 +282,9 @@ evaluated on the coordinator and the worker receives only the value.
 - **FR-015**: Each library MUST have a hash of its text. When a step evaluates an expression or script that reads a
   library function from its namespace, the library's namespace and hash MUST be recorded with that step, on the
   step's execution record where its warnings and other run-time facts are kept, so a run shows which library a step
-  ran with. A step that uses no library records nothing.
-- **FR-016**: At startup the host MUST log each library entry: namespace, source (the path, or "inline"), hash and
+  ran with. The record is made when the function is read, so a step that fails afterwards still carries it. A step
+  that uses no library records nothing.
+- **FR-016**: At startup the host MUST log each library entry: namespace, source (the path, or "inline" with the entry's position), hash and
   function names. The library's text MUST NOT be logged or recorded.
 
 **Parsed once (decision 6)**
@@ -314,7 +319,7 @@ evaluated on the coordinator and the worker receives only the value.
 - **FR-022**: `ELS3-JS-HOST-FUNCTION-MISSING` MUST NOT be reported for a call that matches a library function.
 - **FR-023**: The guidance of `ELS3-JS-HOST-FUNCTION-MISSING` for an undeclared call MUST also say: when the function
   came from a script the Elsa 3 host injected into the engine, put that script in a JavaScript library of the Elsa 4
-  host under a namespace the operator chooses; the converter then rewrites the call. The code and its place in the migration code table
+  host under a namespace the operator chooses, as function declarations only; the converter then rewrites the call. The code and its place in the migration code table
   stay as they are.
 - **FR-024**: The converter MUST get the library function names from the same composed configuration as the runtime,
   so a library configured on the migration host serves the conversion and the migration CLI's report.

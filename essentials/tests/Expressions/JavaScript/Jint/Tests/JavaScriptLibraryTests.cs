@@ -8,6 +8,7 @@ using Elsa.Expressions.JavaScript.Jint.Services;
 using Elsa.Primitives.Models;
 using Jint.Runtime;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Elsa.Expressions.JavaScript.Jint.Tests;
@@ -190,7 +191,14 @@ public sealed class JavaScriptLibraryTests
         await using var provider = Build([Text("function spin() { while (true) { } }")], configureFeature: feature => feature.MaxStatements = 1000);
         await using var scope = provider.CreateAsyncScope();
 
-        await Assert.ThrowsAnyAsync<Exception>(async () => await EvaluateBindingAsync(scope, "acme.spin()"));
+        // The same failure a loop in the expression itself gives: the library's statements count as the caller's.
+        var own = await Record.ExceptionAsync(async () => await EvaluateBindingAsync(scope, "(() => { while (true) { } })()"));
+        var library = await Record.ExceptionAsync(async () => await EvaluateBindingAsync(scope, "acme.spin()"));
+
+        Assert.NotNull(own);
+        Assert.NotNull(library);
+        Assert.Equal(own.GetType(), library.GetType());
+        Assert.Equal(own.Message, library.Message);
     }
 
     [Fact]
@@ -231,6 +239,44 @@ public sealed class JavaScriptLibraryTests
             Assert.Equal(Sha256("function twice(n) { return n * 2; }"), record.Details["hash"]);
             Assert.DoesNotContain("return n * 2", record.Message, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public async Task A_step_that_fails_after_using_a_library_still_records_it()
+    {
+        await using var provider = Build([Text("function fail() { throw new Error('acme said no'); }")]);
+        Initialize(provider);
+        await using var scope = provider.CreateAsyncScope();
+        var binding = new RecordingWarningSink();
+        var script = new RecordingWarningSink();
+
+        await Assert.ThrowsAnyAsync<Exception>(async () => await EvaluateBindingAsync(scope, "acme.fail()", binding));
+        await Assert.ThrowsAnyAsync<Exception>(async () => await scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>()
+            .EvaluateAsync(new JavaScriptScriptEvaluationRequest("acme.fail();", JsonSerializer.SerializeToElement(new { }), CancellationToken.None)
+            {
+                Warnings = script
+            }));
+
+        Assert.Equal(JavaScriptValueDiagnostics.LibraryUsed, Assert.Single(binding.Warnings).Code);
+        Assert.Equal(JavaScriptValueDiagnostics.LibraryUsed, Assert.Single(script.Warnings).Code);
+    }
+
+    [Fact]
+    public void The_start_logs_each_library_without_its_text()
+    {
+        var logs = new List<string>();
+        using var provider = Build(
+            [Text("function twice(n) { return n * 2; }")],
+            services => services.AddSingleton<ILoggerFactory>(new CapturingLoggerFactory(logs)).AddSingleton(typeof(ILogger<>), typeof(Logger<>)));
+
+        Initialize(provider);
+
+        var line = Assert.Single(logs, log => log.Contains("JavaScript library", StringComparison.Ordinal));
+        Assert.Contains("'acme'", line, StringComparison.Ordinal);
+        Assert.Contains("inline, entry 1", line, StringComparison.Ordinal);
+        Assert.Contains(Sha256("function twice(n) { return n * 2; }"), line, StringComparison.Ordinal);
+        Assert.Contains("twice", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("return n * 2", line, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -296,7 +342,7 @@ public sealed class JavaScriptLibraryTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => Initialize(provider));
 
-        Assert.Contains("JavaScript library 'acme' (inline)", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("JavaScript library 'acme' (inline, entry 1)", exception.Message, StringComparison.Ordinal);
         Assert.Contains("'acme.lookup'", exception.Message, StringComparison.Ordinal);
         Assert.Contains("registered host function", exception.Message, StringComparison.Ordinal);
     }
@@ -358,12 +404,33 @@ public sealed class JavaScriptLibraryTests
     }
 
     [Fact]
-    public void A_syntax_error_fails_the_start_with_the_parsers_position()
+    public void A_syntax_error_fails_the_start_with_its_position_and_not_the_text()
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => Build([Text("function ok() { }\nfunction broken( { }")]));
+        var exception = Assert.Throws<InvalidOperationException>(() => Build([Text("function ok() { }\nfunction broken( { acmeSecret }")]));
 
-        Assert.Contains("JavaScript library 'acme' (inline) does not parse", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("2:", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("JavaScript library 'acme' (inline, entry 1) does not parse", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("on line 2, column", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("acmeSecret", exception.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("#!/usr/bin/env node\nfunction ok() { }")]
+    [InlineData("--> a comment only at the start of a file\nfunction ok() { }")]
+    public void A_text_that_is_valid_only_as_a_whole_file_fails_the_start_naming_the_library(string text)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Build([Text(text)]));
+
+        Assert.Contains("JavaScript library 'acme' (inline, entry 1)", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Two_inline_libraries_of_one_namespace_are_told_apart_in_the_message()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Build(
+            [Text("function twice(n) { return n * 2; }"), Text("function twice(n) { return n + n; }")]));
+
+        Assert.Contains("(inline, entry 1)", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("(inline, entry 2)", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -401,6 +468,13 @@ public sealed class JavaScriptLibraryTests
     [InlineData("function total() { workflowState.name = 'x'; }", "workflowState")]
     [InlineData("function total() { return complete('Done'); }", "complete")]
     [InlineData("function total() { return getVariable('Total'); }", "getVariable")]
+    [InlineData("function total(v) { setVariable('Total', v); }", "setVariable")]
+    [InlineData("function total() { return Function('return variables.Total')(); }", "Function")]
+    [InlineData("function total(o) { if (o.x) { let variables = 1; } return variables.Total; }", "variables")]
+    [InlineData("function total(o) { try { } catch (input) { } return input.total; }", "input")]
+    [InlineData("function total(o) { for (const args of o) { } return args.total; }", "args")]
+    [InlineData("function total(o) { { function workflow() { } } return workflow.instanceId; }", "workflow")]
+    [InlineData("function total(o) { switch (o) { case 1: let activities = 1; } return activities.Read; }", "activities")]
     [InlineData("function total() { return globalThis['variables']; }", "globalThis")]
     [InlineData("function total() { return eval('variables'); }", "eval")]
     [InlineData("function total() { return [1].map(function (n) { return n + variables.Total; }); }", "variables")]
@@ -421,6 +495,11 @@ public sealed class JavaScriptLibraryTests
     [InlineData("function total({ input, args = 2 }) { return input + args; }")]
     [InlineData("function total(order) { try { return order.x; } catch (workflow) { return workflow.message; } }")]
     [InlineData("function total(order) { function complete() { return 1; } return complete(); }")]
+    [InlineData("function total(order) { if (order) { var input = order; } return input.total; }")]
+    [InlineData("function total(order) { for (const args of order.lines) { if (args.x) return args.x; } return 0; }")]
+    [InlineData("function total(order) { { let workflow = order; return [1].map(() => workflow.id); } }")]
+    [InlineData("function total(order) { const input = order; return (function inner() { return input.total; })(); }")]
+    [InlineData("function total(order) { class variables { static of(o) { return new variables(); } } return variables.of(order); }")]
     [InlineData("function complete(order) { return order; } function total(order) { return complete(order); }")]
     public void A_name_the_library_declares_itself_is_its_own(string text)
     {
@@ -434,6 +513,10 @@ public sealed class JavaScriptLibraryTests
     [InlineData("function total(order) {\n  for (i = 0; i < 2; i++) { }\n}", "i", 2)]
     [InlineData("function total(order) {\n\n  counter++;\n}", "counter", 3)]
     [InlineData("function total(order) {\n  for (key in order) { }\n}", "key", 2)]
+    [InlineData("function total(order) {\n  [first, second] = order;\n}", "first", 2)]
+    [InlineData("function total(order) {\n  ({ id, ...rest } = order);\n}", "id", 2)]
+    [InlineData("function total(order) {\n  for ([key, value] of order) { }\n}", "key", 2)]
+    [InlineData("function total(order) {\n  { let sum = 0; }\n  sum = 1;\n}", "sum", 3)]
     public void A_write_to_a_name_nothing_declares_fails_the_start(string text, string name, int line)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => Build([Text(text)]));
@@ -446,7 +529,7 @@ public sealed class JavaScriptLibraryTests
     public void A_write_to_a_declared_name_or_to_a_member_is_allowed()
     {
         var libraries = JavaScriptLibraries.Load([Text(
-            "function total(order) { var sum = 0; let i; for (i = 0; i < 2; i++) { sum += i; } order.total = sum; total.last = sum; return sum; }")]);
+            "function total(order) { var sum = 0; let i, a, b; for (i = 0; i < 2; i++) { sum += i; } [a, b] = order.pair; for (let k in order) { k = k + a + b; } order.total = sum; total.last = sum; return sum; }")]);
 
         Assert.Single(libraries.All);
     }
@@ -466,6 +549,21 @@ public sealed class JavaScriptLibraryTests
     }
 
     // ---- helpers ----
+
+    private sealed class CapturingLoggerFactory(List<string> logs) : ILoggerFactory
+    {
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(logs);
+        public void AddProvider(ILoggerProvider provider) { }
+        public void Dispose() { }
+    }
+
+    private sealed class CapturingLogger(List<string> logs) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            logs.Add(formatter(state, exception));
+    }
 
     private static JavaScriptLibraryOptions Text(string text, string @namespace = "acme") => new() { Namespace = @namespace, Text = text };
 

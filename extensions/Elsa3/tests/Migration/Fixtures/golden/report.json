@@ -352,7 +352,7 @@
           "path": "$.root.activities[0].script.expression.value",
           "nodeId": "Workflow1:Lookup",
           "message": "JavaScript calls unknown or unapproved host function \u0027lookupCustomer\u0027.",
-          "guidance": "If the host rebuilt \u0027lookupCustomer\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) under one namespace only; the converter then rewrites the call. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import."
+          "guidance": "If the host rebuilt \u0027lookupCustomer\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) under one namespace only; the converter then rewrites the call. If \u0027lookupCustomer\u0027 came from a JavaScript text the Elsa 3 host ran in every script engine, add that text to the Elsa 4 host as a JavaScript library under a namespace you choose (the \u0027Libraries\u0027 setting of the \u0027JavaScriptJintEngine\u0027 feature; a library holds function declarations only); the converter then rewrites the call to \u0027\u003Cnamespace\u003E.lookupCustomer\u0027. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -388,7 +388,7 @@
           "path": "$.root.activities[0].script.expression.value",
           "nodeId": "Workflow1:LoadProfile",
           "message": "JavaScript calls unknown or unapproved host function \u0027getCustomerData\u0027.",
-          "guidance": "If the host rebuilt \u0027getCustomerData\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.getCustomerData\u0027 (for example \u0027acme.getCustomerData\u0027) under one namespace only; the converter then rewrites the call. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import."
+          "guidance": "If the host rebuilt \u0027getCustomerData\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.getCustomerData\u0027 (for example \u0027acme.getCustomerData\u0027) under one namespace only; the converter then rewrites the call. If \u0027getCustomerData\u0027 came from a JavaScript text the Elsa 3 host ran in every script engine, add that text to the Elsa 4 host as a JavaScript library under a namespace you choose (the \u0027Libraries\u0027 setting of the \u0027JavaScriptJintEngine\u0027 feature; a library holds function declarations only); the converter then rewrites the call to \u0027\u003Cnamespace\u003E.getCustomerData\u0027. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -654,7 +654,7 @@
           "path": "$.root.activities[1].script.expression.value",
           "nodeId": "Workflow1:Rate",
           "message": "JavaScript calls unknown or unapproved host function \u0027lookupCustomer\u0027.",
-          "guidance": "If the host rebuilt \u0027lookupCustomer\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) under one namespace only; the converter then rewrites the call. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import."
+          "guidance": "If the host rebuilt \u0027lookupCustomer\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) under one namespace only; the converter then rewrites the call. If \u0027lookupCustomer\u0027 came from a JavaScript text the Elsa 3 host ran in every script engine, add that text to the Elsa 4 host as a JavaScript library under a namespace you choose (the \u0027Libraries\u0027 setting of the \u0027JavaScriptJintEngine\u0027 feature; a library holds function declarations only); the converter then rewrites the call to \u0027\u003Cnamespace\u003E.lookupCustomer\u0027. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1295,7 +1295,7 @@
           "path": "$.root.activities[0].text.expression.value",
           "nodeId": "Workflow1:Log",
           "message": "JavaScript calls unknown or unapproved host function \u0027lookupCustomer\u0027.",
-          "guidance": "If the host rebuilt \u0027lookupCustomer\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) under one namespace only; the converter then rewrites the call. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import."
+          "guidance": "If the host rebuilt \u0027lookupCustomer\u0027 for Elsa 4, register a host function named \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) under one namespace only; the converter then rewrites the call. If \u0027lookupCustomer\u0027 came from a JavaScript text the Elsa 3 host ran in every script engine, add that text to the Elsa 4 host as a JavaScript library under a namespace you choose (the \u0027Libraries\u0027 setting of the \u0027JavaScriptJintEngine\u0027 feature; a library holds function declarations only); the converter then rewrites the call to \u0027\u003Cnamespace\u003E.lookupCustomer\u0027. Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import."
         },
         {
           "code": "ELS3-ACTIVITY-UNMAPPED-TYPE",

@@ -20,7 +20,7 @@ function installer binds the library's functions from the parsed form into each 
 - Converter: `extensions/Elsa3/src/Mapping/Services/Elsa3ExpressionRewriter.cs` (guidance text only) and its README.
 - Constitution: no new project, package or project reference; the library types are internal to the Jint project,
   the only public additions are the settings (`JintFeature.Libraries`, `FeatureOptions.Libraries`,
-  `JavaScriptLibraryOptions`).
+  `JavaScriptLibraryOptions`) and the record's code (`JavaScriptValueDiagnostics.LibraryUsed`).
 
 ## Design
 
@@ -58,7 +58,7 @@ and a call to a host function declared `ReadsVariables`, are checked where all d
 
 `ConfigureServices` adds the loaded `JavaScriptLibraries` as a singleton and one
 `JavaScriptHostFunctionDeclaration("<namespace>.<name>", …)` per library function. Its .NET implementation is never
-called: the installer recognises a library function by name and binds the JavaScript function. Nothing else changes
+called: the installer recognises a library's own declaration and binds the JavaScript function. Nothing else changes
 for the consumers of the declarations. The Elsa 3 converter already matches a bare call to a prefixed declaration and
 already refuses a name two declarations carry, so FR-021 and FR-022 need no converter code.
 
@@ -71,9 +71,10 @@ used. Both evaluators call `Install` before `EvaluationLimits.Start`, so binding
 
 ### The record (FR-014 to FR-016)
 
-After a run, each evaluator reports one `ExecutionWarning` of severity Information per used library on the request's
-warning sink, code `VF-LIB-001`, details `namespace` and `hash`. That is the channel that records run-time facts on
-the activity execution. `JintFeature` logs namespace, source, hash and function names at shell activation.
+The first time an evaluation reads a function of a library, one `ExecutionWarning` of severity Information is
+reported on the request's warning sink, code `VF-LIB-001`, details `namespace` and `hash`. That is the channel that
+records run-time facts on the activity execution. It is reported at the read, so a failing step carries it too.
+The shell initializer that checks the functions logs namespace, source, hash and function names at shell activation.
 
 ### Background (FR-019, FR-020)
 
@@ -98,5 +99,4 @@ No code. Tests show the two facts the default rests on.
 ## Risks
 
 - A host function namespace shared with a library: handled by building one namespace object from both.
-- The finish-line branch changes `extensions/Elsa3/`: converter changes here are a guidance string, a README section
-  and tests; the initiative branch is merged in before the final review.
+- Other work changes `extensions/Elsa3/`: converter changes here are a guidance string, a README section and tests.

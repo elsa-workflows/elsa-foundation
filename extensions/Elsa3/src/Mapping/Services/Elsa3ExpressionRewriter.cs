@@ -75,7 +75,8 @@ public sealed class Elsa3ExpressionRewriter(
     /// </summary>
     private static string InjectedScriptGuidance(string name) =>
         $"If '{name}' came from a JavaScript text the Elsa 3 host ran in every script engine, add that text to the Elsa 4 host as a " +
-        "JavaScript library under a namespace you choose (the 'Libraries' setting of the 'JavaScriptJintEngine' feature); " +
+        "JavaScript library under a namespace you choose (the 'Libraries' setting of the 'JavaScriptJintEngine' feature; " +
+        "a library holds function declarations only); " +
         $"the converter then rewrites the call to '<namespace>.{name}'.";
 
     /// <summary>
