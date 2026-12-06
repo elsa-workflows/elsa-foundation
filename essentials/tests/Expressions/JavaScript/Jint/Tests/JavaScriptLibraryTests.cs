@@ -428,6 +428,14 @@ public sealed class JavaScriptLibraryTests
     }
 
     [Fact]
+    public void A_function_name_outside_the_naming_rule_fails_the_start_naming_the_library()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Build([Text("function ok() { }\nfunction \u0928\u092e\u0938\u094d\u0924\u0947() { }")]));
+
+        Assert.Contains("JavaScript library 'acme' (inline, entry 1) declares a function on line 2 whose name cannot be used", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Two_inline_libraries_of_one_namespace_are_told_apart_in_the_message()
     {
         var exception = Assert.Throws<InvalidOperationException>(() => Build(
@@ -504,6 +512,7 @@ public sealed class JavaScriptLibraryTests
     [InlineData("function total(order) { for (const args of order.lines) { if (args.x) return args.x; } return 0; }")]
     [InlineData("function total(order) { { let workflow = order; return [1].map(() => workflow.id); } }")]
     [InlineData("function total(order) { const input = order; return (function inner() { return input.total; })(); }")]
+    [InlineData("function total(order) { class Order { input = order; static workflow = 1; args() { return 1; } } return new Order(); }")]
     [InlineData("function total(order) { class variables { static of(o) { return new variables(); } } return variables.of(order); }")]
     [InlineData("function complete(order) { return order; } function total(order) { return complete(order); }")]
     public void A_name_the_library_declares_itself_is_its_own(string text)

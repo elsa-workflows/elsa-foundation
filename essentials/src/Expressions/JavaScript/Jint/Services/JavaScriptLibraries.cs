@@ -139,6 +139,10 @@ internal sealed class JavaScriptLibraries
                     prologue = false;
                     if (functions.Contains(id.Name, StringComparer.Ordinal))
                         throw new InvalidOperationException($"{label} declares function '{id.Name}' more than once (line {Line(statement)}). Each function name can be declared once.");
+                    // The naming rule of every installed function (spec 1223 FR-027), checked here so the message names the library.
+                    if (!IsIdentifier(id.Name))
+                        throw new InvalidOperationException(
+                            $"{label} declares a function on line {Line(statement)} whose name cannot be used: a library function's name holds letters, digits, '_' and '$' only.");
                     functions.Add(id.Name);
                     break;
                 case EmptyStatement:
