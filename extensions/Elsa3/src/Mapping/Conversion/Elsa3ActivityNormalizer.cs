@@ -1018,7 +1018,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         $"Check two things. First, every reader of '{variableName}': it now gets the parsed JSON value (an object, a list, a number, a text), in Elsa 3 as well, so change each reader to use that value, " +
         "or to make the text it needs with 'JSON.stringify(...)'. " +
         "Second, what the endpoint answers: this change is right only when it always answers with JSON. " +
-        "In Elsa 3 the output was null for an empty body, the text for a text/plain or text/html answer, an XML answer read into the variable's type, and a file for any other content type that is not JSON, and the variable was given that value; " +
+        "In Elsa 3 the output was null for an empty body, the text for a text/plain or text/html answer and a file for any other content type that is not JSON or XML, and the variable was given that value; for an XML answer it tried to read the XML as the variable's type and gave no text; " +
         "in Elsa 4 the capture reads the body as JSON, and an empty body or one that is not JSON fails the activity. When it can answer with an empty body, XML, plain text or a file, there is no conversion for this capture: " +
         "in Elsa 3, remove the capture and what reads it, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
 
