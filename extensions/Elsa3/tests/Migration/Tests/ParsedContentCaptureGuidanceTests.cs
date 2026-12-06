@@ -33,7 +33,7 @@ public sealed class ParsedContentCaptureGuidanceTests
             Text(finding, "guidance"), StringComparison.Ordinal);
         // A variable of another type: what Elsa 3 stored for a body that is not JSON, and what Elsa 4 does with it.
         if (variableType != "String")
-            Assert.Contains("In Elsa 3 the output was null for an empty body, the text for an XML or text answer and a file for any other content type that is not JSON, and the variable was given that value; " +
+            Assert.Contains("In Elsa 3 the output was null for an empty body, the text for an XML, text/plain or text/html answer and a file for any other content type that is not JSON, and the variable was given that value; " +
                             "in Elsa 4 the capture reads the body as JSON, and an empty body or one that is not JSON fails the activity.", Text(finding, "guidance"), StringComparison.Ordinal);
         Assert.DoesNotContain("after conversion", Text(finding, "guidance"), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("after import", Text(finding, "guidance"), StringComparison.OrdinalIgnoreCase);

@@ -171,7 +171,8 @@ internal sealed partial class Elsa3ActivityNormalizer
 
     /// <summary>
     /// The string a JavaScript input always gives: its whole source is one string literal, with or without <c>return</c>
-    /// and a semicolon, and without an escape or a line break. Null for anything else, a template literal included.
+    /// and a semicolon, and without an escape or a line break. Null for anything else, a template literal included, and
+    /// for a <c>return</c> with the string on the next line, which returns nothing.
     /// </summary>
     private static string? ConstantScriptText(JsonElement input)
     {
@@ -183,7 +184,7 @@ internal sealed partial class Elsa3ActivityNormalizer
         return match.Success ? match.Groups["text"].Value : null;
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex("""^\s*(?:return\s+)?(?<quote>['"])(?<text>[^'"\\\r\n]*)\k<quote>\s*;?\s*$""", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    [System.Text.RegularExpressions.GeneratedRegex("""^\s*(?:return[^\S\r\n\u2028\u2029]+)?(?<quote>['"])(?<text>[^'"\\\r\n]*)\k<quote>\s*;?\s*$""", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex ConstantStringScript();
 
     /// <summary>Media types Elsa 3.6.3's text writer handles (<c>TextContentFactory</c>): a string as is, anything else <c>ToString()</c>.</summary>

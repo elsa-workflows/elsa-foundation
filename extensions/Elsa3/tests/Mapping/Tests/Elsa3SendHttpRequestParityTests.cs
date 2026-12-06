@@ -281,6 +281,7 @@ public sealed class Elsa3SendHttpRequestParityTests
     [InlineData("return `text/xml`;")]
     [InlineData("return 'text/xml'; return 'application/json';")]
     [InlineData("return 'text\\u002fxml';")]
+    [InlineData("return\n'text/xml';")]
     public async Task A_content_type_script_that_is_not_one_plain_string_stays_refused(string script)
     {
         var result = await ConvertAsync(("content", Expression("Liquid", "<acme>{{ 1 }}</acme>", "Object")), ("contentType", Expression("JavaScript", script)));

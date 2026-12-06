@@ -45,7 +45,7 @@ internal static class MissingTargetDetector
     public static IEnumerable<(string NodeId, string Target)> LiteralTargets(Elsa3WorkflowDefinition definition) =>
         from activity in Enumerate(definition.Root)
         where activity.Type is not null && DispatchTypes.Contains(activity.Type)
-        let target = ReadLiteral(activity.AdditionalProperties, "workflowDefinitionId")
+        let target = ReadLiteral(activity.AdditionalProperties, "workflowDefinitionId")?.Trim()
         let nodeId = !string.IsNullOrWhiteSpace(activity.NodeId) ? activity.NodeId : activity.Id
         where target is { Length: > 0 } && !string.IsNullOrWhiteSpace(nodeId)
         select (nodeId, target);

@@ -96,6 +96,9 @@ public sealed class ReusableGraphRefusalFindingsTests
         Assert.Contains("its \"input 'value'\" is the value of the Set Output, and a \"portable expression\" is a JavaScript or Liquid expression", message, StringComparison.Ordinal);
         Assert.EndsWith(elsa4, message, StringComparison.Ordinal);
         Assert.Equal(elsa4, GraphPublishDiagnosticRecorder.MessageFor("activity.graph.script-write", elsa4));
+        // The same code for another cause is not a type mismatch, and is not called one.
+        const string other = "Activity node 'n' input 'value' carries no expression text.";
+        Assert.Equal(other, GraphPublishDiagnosticRecorder.MessageFor("activity.graph.set-output-binding-invalid", other));
     }
 
     [Fact]

@@ -355,7 +355,7 @@ internal static class Elsa3MigrationRun
 
             yield return new(Elsa3MigrationToolingCodes.ReusableDispatchTargetNotPublished, FindingSeverity.Warning, FindingStage.Publish, null, nodeId,
                 $"This reusable workflow was published, but the workflow it starts at this node (definition id '{target}', source version '{targetVersion}') was not published in this run. " +
-                "Elsa 4 checks that target when a workflow is published, not when a reusable activity is, so nothing stopped this one or the workflows that use it; the step fails when it runs, because there is no published workflow to start.",
+                "Elsa 4 checks that target when a workflow is published, not when a reusable activity is, so nothing stopped this one or the workflows that use it; the step fails when it runs when there is no published workflow to start, and starts an older version when the Elsa 4 host already holds one from an earlier import.",
                 $"Fix the findings of the definition with source version id '{targetVersion}' in this report and run the migration again; this warning goes when that workflow publishes. Nothing changes in this reusable workflow. " +
                 "Before: reusable 'AcmeNotify' starts 'acme-send-mail', and 'acme-send-mail' has an error finding. After: 'acme-send-mail' has no error finding and is published. " +
                 "Check: do not take the migrated output into use while this warning is reported; every workflow that uses this reusable activity reaches the failing step.");

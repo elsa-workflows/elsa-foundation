@@ -243,6 +243,7 @@ public sealed class Elsa3ExpressionRewriter(
     private const string MutationGuidance =
         "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow. " +
         "Put the new activity directly before this one: Elsa 3 made the assignment when this activity started, so the new activity has to run before this activity and before everything that reads the variable after it. " +
+        "An input a loop evaluates again for every pass (the condition of a While) made the assignment before every pass: there, put the new activity before the loop and also at the end of the loop's body. " +
         "When nothing reads the variable after this point, delete the assignment instead.";
 
     /// <summary>
@@ -270,6 +271,7 @@ public sealed class Elsa3ExpressionRewriter(
     private const string VariableWriteGuidance =
         "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow. " +
         "Put the new activity directly before this one: Elsa 3 made the assignment when this activity started, so the new activity has to run before this activity and before everything that reads the variable after it. " +
+        "An input a loop evaluates again for every pass (the condition of a While) made the assignment before every pass: there, put the new activity before the loop and also at the end of the loop's body. " +
         "When nothing reads the variable after this point, delete the assignment instead.";
 
     public Elsa3ExpressionRewriteResult Rewrite(
