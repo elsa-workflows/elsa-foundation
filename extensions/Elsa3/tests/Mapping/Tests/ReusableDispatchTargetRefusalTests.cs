@@ -62,7 +62,7 @@ public sealed class ReusableDispatchTargetRefusalTests
             "Elsa 3 has no activity of that version then, and runs the latest version it has that is usable as an activity.",
             diagnostic.Message);
         Assert.DoesNotContain("Export the pinned version as well", diagnostic.Guidance, StringComparison.Ordinal);
-        Assert.Contains("update the activity to the latest version of 'acme.enrich' that is usable as an activity, and publish it. That is the version Elsa 3 already runs here", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("update the activity to the latest published version of 'acme.enrich' that is usable as an activity, and publish it. That is the version Elsa 3 already runs here", diagnostic.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]

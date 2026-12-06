@@ -973,7 +973,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                       "Check two things. First, what ran after Send HTTP Request in Elsa 3 ran in every case: once the matching port's activities had finished, after a response whose port was empty, and after a connection failure or a timeout. " +
                       "Flow Send HTTP Request leaves through one of the outcomes above for each of those cases, so connect the last moved activity of each port to what ran next, and connect to it every outcome above that has no moved activities ('Failed to connect' and 'Timeout' included). " +
                       "Do not connect outcome 'Done' to it as well: 'Done' leaves on every response, together with the status outcome, so what follows would start before the moved activities have finished. " +
-                      "Only when the activity has no expected status codes is there no status outcome: 'Done' is then the one outcome of a response, so connect 'Done' to the moved activities of the unmatched port. " +
+                      "Only when the activity has no expected status codes is there no status outcome: 'Done' is then the one outcome of a response, so connect 'Done' to the moved activities of the unmatched port, or to what ran next when that port is empty. " +
                       "Second, when the port's activities do not have to run at all, empty the port in Elsa 3 instead: an empty port converts."
                     : "Change the workflow so this use matches what Elsa 4 supports.",
                 propertyName);
