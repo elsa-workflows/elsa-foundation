@@ -5,7 +5,7 @@
 ## Phase 1 — Settings and loading
 
 - [x] T001 `JavaScriptLibraryOptions`; `FeatureOptions.Libraries`; `JintFeature.Libraries` copied into the options (FR-001)
-- [x] T002 `JavaScriptLibraries.Load`: namespace, source, strict parse, top-level rule, duplicate names, hash, prepared form (FR-002, FR-003, FR-005, FR-006, FR-013)
+- [x] T002 `JavaScriptLibraries.Load`: namespace, source, strict parse, top-level rule, duplicate names, the function naming rule, hash, prepared form (FR-002, FR-003, FR-005, FR-006, FR-013)
 - [x] T003 `JavaScriptLibraryScopes`: free workflow roots and writes to undeclared names (FR-009, FR-009a)
 
 ## Phase 2 — Registration and binding

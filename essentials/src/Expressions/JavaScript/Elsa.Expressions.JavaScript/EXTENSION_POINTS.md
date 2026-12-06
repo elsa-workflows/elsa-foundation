@@ -86,7 +86,7 @@ with portable expression evaluation.
   when a namespace is missing, malformed or a reserved root; an entry has both or neither of `Path` and `Text`; the
   file cannot be read; the text does not parse as strict-mode JavaScript (the message gives the line and column); its
   first line is a hashbang or an HTML-style comment; the top level holds anything other than function declarations (the
-  message names the kind of statement and its line); a function is declared twice; a function names workflow state
+  message names the kind of statement and its line); a function is declared twice, or its name holds anything but letters, digits, `_` and `$`; a function names workflow state
   (above) or assigns to a name nothing declares; or a function's full name is also a registered host function or a
   function of another library.
 - **Parsed once:** the text is parsed at startup and the parsed form runs in each evaluation's fresh engine. Nothing a

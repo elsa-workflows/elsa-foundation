@@ -42,12 +42,15 @@ function installer binds the library's functions from the parsed form into each 
 3. Parse as a strict script. A syntax error is reported with its line and column, without the parser's description, which quotes the text.
 4. Top level: only `FunctionDeclaration`, directives and empty statements. Anything else is refused with its kind
    (for example "a variable declaration") and line.
-5. One function name declared twice is refused.
+5. One function name declared twice is refused, and so is a function name that holds anything but letters, digits,
+   `_` and `$` (the naming rule of every installed function).
 6. Free names (`JavaScriptLibraryScopes`, a small scope walk over the tree): a reference to a workflow root, a script-only
    global (`workflowState`, `complete`, `getVariable`, `setVariable`), `globalThis`, `eval` or `Function` that the
    library does not declare is refused with the name and line; an assignment or update whose target nothing declares
    is refused the same way. Names are scoped as strict mode scopes them.
 7. Hash: SHA-256 of the text's UTF-8 bytes, lower-case hex.
+8. The prepared form (below) is built here too. A text that parses as a file but not inside a function, because its
+   first line is a hashbang or an HTML-style comment, is refused as valid only as a whole script file.
 8. The parsed form kept for binding is `(function(){"use strict";<text>\nreturn {f:f,...};})()`, prepared once with
    `Engine.PrepareScript`; the prefix sits on the text's first line so positions stay the library's own.
 

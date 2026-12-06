@@ -269,7 +269,8 @@ evaluated on the coordinator and the worker receives only the value.
   functions. A namespace MUST NOT be a reserved root (spec 1223 FR-027). A library namespace MAY equal a namespace
   that registered host functions use, as long as no full name is taken twice.
 - **FR-013**: Startup MUST fail, with a message naming the library entry and the cause, when: a full name is taken
-  twice (naming the function and both sources); a library declares one function name twice; the namespace is missing,
+  twice (naming the function and both sources); a library declares one function name twice, or a function whose
+  name holds anything but letters, digits, `_` and `$` (the naming rule of every installed function); the namespace is missing,
   malformed or reserved; the entry has no source or two; the file is missing or unreadable; the text does not parse
   (with the position, and without the parser's own message, which quotes the text); the text is valid only as a whole
   script file (a first line that is a hashbang or an HTML-style comment); the top level holds a statement FR-005 does not allow; or FR-009 or
