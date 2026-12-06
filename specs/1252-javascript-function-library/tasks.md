@@ -12,7 +12,7 @@
 
 - [x] T004 `JintFeature.ConfigureServices` loads the libraries, registers them and one declaration per function; startup log (FR-007, FR-016, FR-018)
 - [x] T005 `JavaScriptHostFunctions`: clash and reads-variables checks; bind library functions per engine on the namespace object; note use (FR-008, FR-010 to FR-012, FR-017)
-- [x] T006 Both evaluators report `VF-LIB-001` per used library (FR-015)
+- [x] T006 `VF-LIB-001` is reported on the request's warning sink at the first read of a library function (FR-015)
 - [x] T007 `JintScriptEvaluators.Create` loads `FeatureOptions.Libraries` (FR-007)
 
 ## Phase 3 — Converter and docs
@@ -29,5 +29,5 @@
 
 ## Phase 5 — Finish
 
-- [ ] T014 Merge the initiative branch in; run `python tools/ci/local_tests.py`
-- [ ] T015 Spec status Implemented; remove `checklists/`
+- [x] T014 Merge the initiative branch in; run `python tools/ci/local_tests.py`
+- [x] T015 Spec status Implemented

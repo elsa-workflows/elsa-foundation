@@ -39,13 +39,14 @@ function installer binds the library's functions from the parsed form into each 
 
 1. Namespace: one JavaScript identifier, not a reserved root (`JavaScriptHostFunctions.IsReservedRoot`).
 2. Source: exactly one of `Path` and `Text`; the file must exist and be readable.
-3. Parse as a strict script. A syntax error is reported with the parser's description and position.
+3. Parse as a strict script. A syntax error is reported with its line and column, without the parser's description, which quotes the text.
 4. Top level: only `FunctionDeclaration`, directives and empty statements. Anything else is refused with its kind
    (for example "a variable declaration") and line.
 5. One function name declared twice is refused.
-6. Free names (`JavaScriptLibraryScopes`, a small scope walk over the tree): a reference to a workflow root,
-   `globalThis` or `eval` that the library does not declare is refused with the name and line; an assignment or
-   update whose target nothing declares is refused the same way.
+6. Free names (`JavaScriptLibraryScopes`, a small scope walk over the tree): a reference to a workflow root, a script-only
+   global (`workflowState`, `complete`, `getVariable`, `setVariable`), `globalThis`, `eval` or `Function` that the
+   library does not declare is refused with the name and line; an assignment or update whose target nothing declares
+   is refused the same way. Names are scoped as strict mode scopes them.
 7. Hash: SHA-256 of the text's UTF-8 bytes, lower-case hex.
 8. The parsed form kept for binding is `(function(){"use strict";<text>\nreturn {f:f,...};})()`, prepared once with
    `Engine.PrepareScript`; the prefix sits on the text's first line so positions stay the library's own.
@@ -99,4 +100,4 @@ No code. Tests show the two facts the default rests on.
 ## Risks
 
 - A host function namespace shared with a library: handled by building one namespace object from both.
-- Other work changes `extensions/Elsa3/`: converter changes here are a guidance string, a README section and tests.
+- The converter is shared with other conversion work: the changes here are a guidance string, a README section and tests.

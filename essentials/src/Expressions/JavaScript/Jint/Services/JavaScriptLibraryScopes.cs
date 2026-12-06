@@ -215,7 +215,8 @@ internal static class JavaScriptLibraryScopes
             {
                 case null:
                     return;
-                case IFunction:
+                // A function and a class static block hold their own vars.
+                case IFunction or StaticBlock:
                     return;
                 case VariableDeclaration { Kind: VariableDeclarationKind.Var } declaration:
                     foreach (var declarator in declaration.Declarations)

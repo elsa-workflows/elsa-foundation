@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-04
 
-**Status**: In progress — approved; implementation in the same pull request
+**Status**: Implemented — the engine, the run record, the converter guidance and the tests are in place
 
 **Initiative**: part of #3052 (Elsa 3 to Elsa 4 conversion).
 
@@ -34,7 +34,7 @@ return results.errors.length === 0;
 
 The function returns nothing. It reports by changing its argument.
 
-Elsa 4 has no counterpart today:
+Without this feature Elsa 4 has no counterpart:
 
 - The converter refuses the call: "JavaScript calls unknown or unapproved host function 'validateAcmeOrder'"
   (`ELS3-JS-HOST-FUNCTION-MISSING`).
@@ -52,7 +52,7 @@ Elsa 4 has no counterpart today:
 | 4 | A name clash with a registered function or another library function is refused at startup with a clear message. | FR-012, FR-013 |
 | 5 | Runtime configuration, not pinned to a published definition; the library's hash is recorded in the run journal. | FR-014 to FR-016 |
 | 6 | Parsed once and reused, not re-run before every evaluation. | FR-003, FR-017 |
-| 7 | Background execution: the default is the safe one. Nobody has to declare anything to be safe. Aligned with spec 1230 as merged. | FR-019, FR-020 |
+| 7 | Background execution: the default is the safe one. Nobody has to declare anything to be safe. Aligned with spec 1230. | FR-019, FR-020 |
 | 8 | The converter and the publish check know the library's function names; the missing-function guidance mentions this route. | FR-021 to FR-025 |
 
 ## User Scenarios & Testing *(mandatory)*
@@ -83,11 +83,11 @@ error in their own `results` object.
    the same file by its bare name, and the operator only assigns the namespace `acme` in configuration, **When** a
    workflow script calls `acme.validateAcmeOrder(order, results)`, **Then** the inner call runs. Only calls from
    workflow scripts carry the prefix.
-3a. **Given** a library function that calls the registered host function `acme.lookupRate(code)`, **When** a script
+4. **Given** a library function that calls the registered host function `acme.lookupRate(code)`, **When** a script
    calls it, **Then** the host function runs and the result is returned.
-4. **Given** a library function that returns an object it built, **When** the script changes that object, **Then** no
+5. **Given** a library function that returns an object it built, **When** the script changes that object, **Then** no
    copy is involved: the script holds the same object the function built.
-5. **Given** no library configured, **When** the host starts, **Then** nothing changes for any script.
+6. **Given** no library configured, **When** the host starts, **Then** nothing changes for any script.
 
 ---
 
@@ -108,8 +108,8 @@ a script that fails later in a running workflow.
    startup fails naming the function.
 3. **Given** a library path that does not exist or cannot be read, or a library with both a path and inline text, or
    neither, **When** the host starts, **Then** startup fails naming the library entry and the reason.
-4. **Given** a library with a syntax error, **When** the host starts, **Then** startup fails with the parser's message
-   and position.
+4. **Given** a library with a syntax error, **When** the host starts, **Then** startup fails with the position of
+   the error, without quoting the library's text.
 5. **Given** a library with a top-level statement that is not a function declaration (for example `registerAcme();`
    or `var acmeCount = 0;`), **When** the host starts, **Then** startup fails naming the kind of statement and its
    line, not its text, and saying that a library holds function declarations only.
@@ -328,7 +328,7 @@ evaluated on the coordinator and the worker receives only the value.
 
 **Documentation**
 
-- **FR-026**: The JavaScript feature's extension-point catalog, which today says the binding surface has no library
+- **FR-026**: The JavaScript feature's extension-point catalog, which said the binding surface has no library
   injectors, MUST describe the library; the Elsa 3 mapping documentation MUST describe the route of FR-023.
 
 ### Key Entities
@@ -388,7 +388,7 @@ evaluated on the coordinator and the worker receives only the value.
 ## Assumptions
 
 - The JavaScript engine feature's settings (the `JavaScriptJintEngine` shell feature) are where an operator
-  configures the engine today; the library entries join them.
+  configures the engine; the library entries join them.
 - The migration host and CLI compose the same shell configuration as the runtime host (specs 1236 and 1237), so the
   converter sees the same library.
 - Scripts and input expressions are evaluated in strict mode; a library is too (FR-009a).

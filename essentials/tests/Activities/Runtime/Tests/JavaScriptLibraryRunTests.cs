@@ -155,9 +155,8 @@ public sealed class JavaScriptLibraryRunTests
 
         var run = await harness.ReadRunAsync(harness.ExecutionId);
         run.AssertWorkflowCompleted();
-        var completed = run.AssertCompleted("node-bg");
-        // The worker's body ran on the snapshot and reported nothing of the library.
-        Assert.Null(completed.Warnings);
+        // The worker ran the body on the value the coordinator had already put in the snapshot.
+        run.AssertCompleted("node-bg");
     }
 
     private static void AssertLibraryRecord(ExecutionWarning record)

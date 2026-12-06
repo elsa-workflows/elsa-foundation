@@ -238,6 +238,9 @@ public sealed class JavaScriptLibraryTests
             Assert.Equal("acme", record.Details!["namespace"]);
             Assert.Equal(Sha256("function twice(n) { return n * 2; }"), record.Details["hash"]);
             Assert.DoesNotContain("return n * 2", record.Message, StringComparison.Ordinal);
+            // A step that read a protected value keeps the record whole: it names no value.
+            Assert.Equal(record.Details, record.ProtectedForm!.Details);
+            Assert.Equal(record.Message, record.ProtectedForm.Message);
         }
     }
 
@@ -409,7 +412,7 @@ public sealed class JavaScriptLibraryTests
         var exception = Assert.Throws<InvalidOperationException>(() => Build([Text("function ok() { }\nfunction broken( { acmeSecret }")]));
 
         Assert.Contains("JavaScript library 'acme' (inline, entry 1) does not parse", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("on line 2, column", exception.Message, StringComparison.Ordinal);
+        Assert.EndsWith("syntax error on line 2, column 32.", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("acmeSecret", exception.ToString(), StringComparison.Ordinal);
     }
 
@@ -420,7 +423,8 @@ public sealed class JavaScriptLibraryTests
     {
         var exception = Assert.Throws<InvalidOperationException>(() => Build([Text(text)]));
 
-        Assert.Contains("JavaScript library 'acme' (inline, entry 1)", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("JavaScript library 'acme' (inline, entry 1) cannot be used as a library", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("valid only as a whole script file", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -475,6 +479,7 @@ public sealed class JavaScriptLibraryTests
     [InlineData("function total(o) { for (const args of o) { } return args.total; }", "args")]
     [InlineData("function total(o) { { function workflow() { } } return workflow.instanceId; }", "workflow")]
     [InlineData("function total(o) { switch (o) { case 1: let activities = 1; } return activities.Read; }", "activities")]
+    [InlineData("function total(o) { class A { static { var input = 1; } } return input.total; }", "input")]
     [InlineData("function total() { return globalThis['variables']; }", "globalThis")]
     [InlineData("function total() { return eval('variables'); }", "eval")]
     [InlineData("function total() { return [1].map(function (n) { return n + variables.Total; }); }", "variables")]

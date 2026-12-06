@@ -55,6 +55,8 @@ public sealed class Elsa3JavaScriptLibraryConversionTests
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing);
+        var script = JsonSerializer.Serialize(Input(Node(result.Value!.State, "node"), "script"), Elsa.Serialization.Core.JsonBaseline.Options);
+        Assert.Contains("acme.validateAcmeOrder({ id: 1 }, results)", script, StringComparison.Ordinal);
     }
 
     [Fact]

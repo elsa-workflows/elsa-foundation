@@ -126,7 +126,7 @@ internal sealed class JavaScriptLibraries
         {
             // The parser's own message quotes the text it stopped at; the position is enough to find it (FR-013, FR-016).
             throw new InvalidOperationException(
-                $"{label} does not parse as strict-mode JavaScript: syntax error on line {exception.LineNumber}, column {exception.Column}.");
+                $"{label} does not parse as strict-mode JavaScript: syntax error on line {exception.LineNumber}, column {exception.Column + 1}.");
         }
 
         var functions = new List<string>();
