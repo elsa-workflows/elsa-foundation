@@ -41,4 +41,11 @@ internal static class Elsa3MigrationToolingCodes
     /// is a definition of the run (#6315).
     /// </summary>
     public const string DispatchTargetNotPublished = "ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED";
+
+    /// <summary>
+    /// A reusable workflow was published although a workflow of this run that it starts was not. Elsa 4 checks a
+    /// dispatch target when a workflow is published, not when a reusable activity is, so the step fails when it runs.
+    /// A warning: the reusable is published and exported.
+    /// </summary>
+    public const string ReusableDispatchTargetNotPublished = "ELS3-MIGRATION-REUSABLE-DISPATCH-TARGET-NOT-PUBLISHED";
 }

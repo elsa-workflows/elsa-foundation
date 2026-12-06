@@ -273,7 +273,10 @@ internal static class Elsa3MigrationRun
             {
                 published = !notPublished;
                 if (published)
+                {
                     candidateReusables.Add(new ExportReusable(sourceVersionId, reusableState.ActivityDefinitionVersionId));
+                    findings.AddRange(ReusableDispatchTargetFindings(definition, workflows, sourceOfWorkflowDefinition));
+                }
                 else
                     findings.AddRange(reusablePublishFindings);
             }
@@ -334,6 +337,31 @@ internal static class Elsa3MigrationRun
     /// itself, a dispatch cycle (none of whose members can publish first) and a target that did publish are not a
     /// dependency to wait on, so they are left out and reported by their own message (#6315).
     /// </summary>
+    /// <summary>
+    /// A published reusable that starts a workflow of this run which was not published. A workflow in the same position
+    /// is refused at publication (<c>ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED</c>); Elsa 4 does not check a reusable
+    /// activity's dispatch targets when it publishes it, so the report says what the publication did not.
+    /// </summary>
+    private static IEnumerable<CollectedFinding> ReusableDispatchTargetFindings(
+        Elsa3WorkflowDefinition definition,
+        IReadOnlyDictionary<string, Elsa3WorkflowPublication> workflows,
+        IReadOnlyDictionary<string, string> sourceOfWorkflowDefinition)
+    {
+        foreach (var (nodeId, target) in MissingTargetDetector.LiteralTargets(definition))
+        {
+            if (!sourceOfWorkflowDefinition.TryGetValue(target, out var targetVersion)
+                || workflows.GetValueOrDefault(targetVersion)?.Status is WorkflowPublicationStatus.Published or WorkflowPublicationStatus.AlreadyPublished)
+                continue;
+
+            yield return new(Elsa3MigrationToolingCodes.ReusableDispatchTargetNotPublished, FindingSeverity.Warning, FindingStage.Publish, null, nodeId,
+                $"This reusable workflow was published, but the workflow it starts at this node (definition id '{target}', source version '{targetVersion}') was not published in this run. " +
+                "Elsa 4 checks that target when a workflow is published, not when a reusable activity is, so nothing stopped this one or the workflows that use it; the step fails when it runs, because there is no published workflow to start.",
+                $"Fix the findings of the definition with source version id '{targetVersion}' in this report and run the migration again; this warning goes when that workflow publishes. Nothing changes in this reusable workflow. " +
+                "Before: reusable 'AcmeNotify' starts 'acme-send-mail', and 'acme-send-mail' has an error finding. After: 'acme-send-mail' has no error finding and is published. " +
+                "Check: do not take the migrated output into use while this warning is reported; every workflow that uses this reusable activity reaches the failing step.");
+        }
+    }
+
     private static Dictionary<string, string> DispatchBlockers(
         IReadOnlyDictionary<string, Elsa3WorkflowPublication> workflows,
         IReadOnlyDictionary<string, string> sourceOfWorkflowDefinition)
