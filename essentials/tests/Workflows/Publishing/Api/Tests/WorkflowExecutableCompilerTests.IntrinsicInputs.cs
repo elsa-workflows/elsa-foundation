@@ -61,6 +61,19 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Theory]
+    [InlineData("\"\"")]
+    [InlineData("\" \\t\"")]
+    public async Task Finish_rejects_json_encoded_blank_object_outcomes_as_literals(string json)
+    {
+        var root = IntrinsicInputNode(AuthoredWorkflowIntrinsicKind.Finish, "outcome", json, "Object");
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+            Compiler(WorkflowVersion(root)).CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        Assert.Contains("requires a non-blank literal 'outcome'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(root.NodeId, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("'approved'")]
     [InlineData("null")]
     public async Task Finish_accepts_computed_outcomes_as_nonliteral_bindings(string expression)
