@@ -846,8 +846,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             // Decision 3 covers Object captures only: ResponseBody as text is exact for JSON, XML and text responses, but
             // an empty body gave null and any other content type a file in Elsa 3.
             context.Error(MemberSemanticsChanged,
-                $"Output '{propertyName}' is captured into String variable '{variable.Name}'. Elsa 3 gave it the body text for a JSON, XML or text response, null for an empty body and a file for any other content type; Elsa 4 returns the response body as text for every response. " +
-                "The two agree for a JSON, XML or text answer with a body and differ for the other two, and the migration cannot see what the endpoint answers, so it does not convert this capture.",
+                $"Output '{propertyName}' is captured into String variable '{variable.Name}'. Elsa 3 gave it the body text for a JSON, XML, text/plain or text/html response, null for an empty body and a file for any other content type (text/csv included); Elsa 4 returns the response body as text for every response. " +
+                "The two agree for a JSON, XML, text/plain or text/html answer with a body and differ for the other two, and the migration cannot see what the endpoint answers, so it does not convert this capture.",
                 ParsedContentTextGuidance(variable.Name),
                 propertyName);
             return null;

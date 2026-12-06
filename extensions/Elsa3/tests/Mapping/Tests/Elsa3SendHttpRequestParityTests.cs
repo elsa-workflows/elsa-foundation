@@ -376,7 +376,7 @@ public sealed class Elsa3SendHttpRequestParityTests
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
         // The message says where Elsa 3 and Elsa 4 agree and why the capture is still not converted.
-        Assert.Contains("The two agree for a JSON, XML or text answer with a body and differ for the other two, and the migration cannot see what the endpoint answers", error.Message, StringComparison.Ordinal);
+        Assert.Contains("The two agree for a JSON, XML, text/plain or text/html answer with a body and differ for the other two, and the migration cannot see what the endpoint answers", error.Message, StringComparison.Ordinal);
         // A JSON endpoint has a change in Elsa 3; an XML or text endpoint has none, and the guidance says so.
         Assert.StartsWith("What to do depends on what the endpoint answers. (1) It always answers with a JSON body: in Elsa 3, change the type of variable 'AcmeText' from String to Object and run the migration again", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("(2) It answers with XML or plain text (a SOAP service, for example), or can answer with an empty body: do not change the variable to Object", error.Guidance, StringComparison.Ordinal);

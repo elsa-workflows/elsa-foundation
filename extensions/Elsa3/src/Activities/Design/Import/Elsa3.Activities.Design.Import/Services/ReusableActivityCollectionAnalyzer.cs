@@ -425,7 +425,8 @@ public sealed class ReusableActivityCollectionAnalyzer(
             : $"The export holds {(held.Length == 1 ? "version" : "versions")} {string.Join(", ", held.Select(item => $"{item.Version} ({(item.IsPublished ? "published" : "not published")})"))} of that definition, and not the pinned one.";
         var newest = held.Length == 0 ? null : held[^1];
         // The export holds the pinned version, and it is not usable as an activity: exporting it again changes nothing.
-        if (reference.Version is { } pinnedVersion && held.Any(item => item.Version == pinnedVersion))
+        if (reference.Version is { } pinnedVersion && held.Any(item => item.Version == pinnedVersion && !IsReusable(item) &&
+                (reference.VersionId is null || StringComparer.Ordinal.Equals(item.Id, reference.VersionId))))
             return (
                 $"Node '{activity.NodeId}' uses reusable workflow '{definitionId}' as an activity, pinned to {pinned}. The export holds that version, and it is not usable as an activity.",
                 "Choose one, export again and run the migration again. " +
