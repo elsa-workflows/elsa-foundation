@@ -139,7 +139,19 @@ public sealed class GraphActivityProvider(
         new(StepWriteOverlapsCaptureCode, "A step writes a variable that its own output capture also writes; the capture wins.",
             "Write the variable in one place: in the step, or through the output capture."),
         new(StepScriptComputedWriteCode, "A script writes variables by a computed name, so it may write any variable of this activity.",
-            "Write variables by a literal name (variables.total = …) to keep the write set exact; a name that is not declared faults the step.")
+            "Write variables by a literal name (variables.total = …) to keep the write set exact; a name that is not declared faults the step."),
+        new(GraphBodyReferenceValidator.InputUnknown, "A step in the body reads an input this activity does not declare.",
+            "Declare the input on this activity, or bind the step to one of its declared inputs."),
+        new(GraphBodyReferenceValidator.VariableUnknown, "A step in the body reads a variable this activity does not declare.",
+            "Declare the variable on this activity, or bind the step to one of its declared variables."),
+        new(GraphBodyReferenceValidator.VariableScopeInvisible, "A step in the body reads a variable of a container that is not around it.",
+            "Bind the step to a variable of this activity or of a container that encloses the step."),
+        new(GraphBodyReferenceValidator.ProducerUnknown, "A step in the body reads a result that no step of this body produces.",
+            "Bind the step to a result of a step inside this activity's body."),
+        new(GraphBodyReferenceValidator.CaptureTargetUnknown, "A step in the body captures an output into something other than a variable of this activity.",
+            "Capture the output into one of this activity's declared variables."),
+        new(GraphBodyReferenceValidator.CaptureTypeIncompatible, "A step in the body captures an output into a variable of another type without a conversion.",
+            "Change the variable's type to the output's type or to Object, or capture the output into a variable whose type fits.")
     ];
 
     public string ProviderKey => Key;

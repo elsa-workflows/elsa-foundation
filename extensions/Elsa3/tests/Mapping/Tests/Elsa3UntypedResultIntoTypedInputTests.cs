@@ -83,16 +83,31 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     }
 
     [Fact]
-    public async Task A_typed_variable_is_not_an_untyped_result()
+    public async Task A_payload_captured_into_a_typed_variable_is_refused_at_the_capture()
     {
-        // Elsa 3 converted the payload when it wrote the typed variable, and Elsa 4 reads that variable.
+        // Elsa 3 converted the payload when it wrote the typed variable. Elsa 4 would have to pick that conversion, so
+        // the capture is refused; the read of the typed variable is not what is wrong.
         var root = Sequence("root",
             Activity("wait", "Elsa.Event", ("eventName", Literal("Approved")), ("result", Captured("payload"))),
             Activity("write", "Elsa.WriteLine", ("text", Captured("payload"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "payload", Name = "payload", TypeName = "String" });
 
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var refusal = Assert.Single(result.Diagnostics, item => item.Severity == Elsa3MigrationDiagnosticSeverity.Error);
+        Assert.Equal(Elsa3ImportDiagnosticCodes.CaptureIntoAnotherType, refusal.Code);
+        Assert.DoesNotContain(result.Diagnostics, item => item.Code == Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput);
+    }
+
+    [Fact]
+    public async Task A_payload_captured_into_an_Object_variable_converts()
+    {
+        var root = Sequence("root",
+            Activity("wait", "Elsa.Event", ("eventName", Literal("Approved")), ("result", Captured("payload"))),
+            Activity("write", "Elsa.WriteLine", ("text", Captured("payload"))));
+
+        var result = await ConvertAsync(root, new Elsa3Variable { Id = "payload", Name = "payload", TypeName = "Object" });
+
+        Assert.DoesNotContain(result.Diagnostics, item => item.Code == Elsa3ImportDiagnosticCodes.CaptureIntoAnotherType);
     }
 
     [Fact]

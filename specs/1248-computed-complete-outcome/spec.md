@@ -115,8 +115,9 @@ is accepted.
 4. **Given** the expression returns `""`, `["Approved", "Rejected"]`, `[]`, `[1]`, a number, a Boolean or an object,
    **When** it runs, **Then** the run
    stops at an incident on the finish node whose message names it, the value, and that `finish` takes one outcome name.
-5. **Given** the Complete is not in the root flowchart, **When** converted, **Then** it is refused, as a literal Complete
-   outside the root flowchart is refused today.
+5. **Given** the Complete is not in the root flowchart, **When** converted, **Then** it becomes `finish` with the same
+   outcome expression, as a literal Complete at any depth does: Elsa 3 ends the whole workflow there too. (Until
+   2026-12 it was refused, on the mistaken reading that a nested Complete ended only its container.)
 
 ### User Story 5 - An Elsa 4 author sets an outcome expression in Studio (Priority: P2)
 

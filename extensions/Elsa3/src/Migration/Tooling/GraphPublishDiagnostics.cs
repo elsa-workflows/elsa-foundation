@@ -1,0 +1,162 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Elsa.Activities.Design.Core.Models;
+using Elsa.Workflows.Publishing.Core.Contracts;
+using Elsa.Workflows.Publishing.Core.Models;
+using Elsa3.Activities.Design.Import.Services;
+
+namespace Elsa3.Migration.Tooling;
+
+/// <summary>One diagnostic of the graph provider as it reported it, with the body node its pointer lies in.</summary>
+internal sealed record RecordedGraphDiagnostic(string Code, ActivityDiagnosticSeverity Severity, string Message, string? NodeId);
+
+/// <summary>
+/// What the graph provider itself said about each reusable activity draft the run could not compile. Publishing reports
+/// provider diagnostics through <c>ActivityProviderDiagnosticSanitizer</c>, which keeps only a code and declared static
+/// text, because a provider is an extension boundary. The migration CLI runs on the engineer's own machine over the
+/// engineer's own definitions, and the graph it compiles is the one this import converted, so its composition (and only
+/// its composition) keeps what the first-party graph provider reported: which body node, and why.
+/// </summary>
+internal sealed class GraphPublishDiagnosticRecorder
+{
+    private readonly ConcurrentDictionary<string, IReadOnlyList<RecordedGraphDiagnostic>> _byDraft = new(StringComparer.Ordinal);
+
+    public void Record(string draftId, IReadOnlyList<RecordedGraphDiagnostic> diagnostics) => _byDraft[draftId] = diagnostics;
+
+    public IReadOnlyList<RecordedGraphDiagnostic> Find(string draftId) => _byDraft.GetValueOrDefault(draftId) ?? [];
+
+    /// <summary>
+    /// What to change in the Elsa 3 source for a graph refusal of a converted reusable workflow. The provider's own
+    /// remediation speaks to a Studio author who edits the Elsa 4 graph, which the next migration run overwrites.
+    /// </summary>
+    public static string GuidanceFor(string code) => code switch
+    {
+        "activity.graph.body-capture-type-incompatible" =>
+            "Elsa 3 stored a captured output as the step gave it, and converted it to the variable's type only later: when the workflow was loaded again after it had suspended, or once a JavaScript expression that uses the variable through 'variables.Name' had run. A reusable workflow in Elsa 4 stores an output only in a variable of the output's own type or of type Object; it does not convert on a capture. " +
+            "In Elsa 3, at the step this finding names, change the type of the variable that captures the output to the output's type (the message gives both types) or to Object, and run the migration again. " +
+            "Before: variable 'AcmeResult' of type String captures the result of a Run JavaScript step (type Object). After: variable 'AcmeResult' of type Object captures it. " +
+            "Check every reader of that variable: it now always gets the value as the step gave it, never converted (a number stays a number, also after the workflow has suspended and resumed), in Elsa 3 as well. Where a reader needs the old form, convert there, for example 'String(getAcmeResult())'. " +
+            "When the variable has a default value and its type was not String: Elsa 3 read the default text as that type (the text 'False' as the Boolean false); in an Object variable the default is the text itself, which a script treats as true. " +
+            "Unless every path writes the variable before it is read, clear the default and give the start value with a Set Variable at the start of the workflow whose JavaScript value is the real value ('return false;').",
+        "activity.graph.set-output-binding-invalid" =>
+            "Elsa 3 converted the value of a Set Output to the declared type of the output when it stored it. In a reusable workflow in Elsa 4 a Set Output accepts only a value whose type is known to be the output's type; " +
+            "a JavaScript or Liquid value has no known type, and nothing converts it on the write (the message gives the type the output expects and the type the expression declares). " +
+            "In Elsa 3, in the reusable workflow's declared outputs, change the type of the output this Set Output names to Object, and run the migration again; the Set Output and its expression stay as they are. " +
+            "Before: output 'AcmeHasErrors' declared Boolean, set from 'return acmeErrors.length > 0;'. After: output 'AcmeHasErrors' declared Object, set from the same script. " +
+            "Check two things, because the output now holds exactly what the expression gives, in Elsa 3 as well. First, the expression: when it already gives a value of the old type, nothing changes; when it does not, make it, for example 'return Boolean(acmeFlag);' or 'return String(acmeOrder.total);'. " +
+            "Second, every workflow that uses this activity and reads the output: it gets the value as the expression gave it, and an activity input of type String, number or Boolean bound straight to the output has to read it through a JavaScript expression that makes that type.",
+        "activity.graph.script-write" or "activity.graph.variable-reference" =>
+            "Elsa 3 let a step write any variable in scope, a loop's current value included. In Elsa 4 a step of a reusable workflow writes only variables the reusable workflow, or a container around the step, declares; a loop's current item and index are read-only. " +
+            "In Elsa 3, at the step this finding names, write a variable the reusable workflow declares (declare one when there is none), and run the migration again. " +
+            "Before: a script inside a For Each sets the loop's own variable, 'setCurrentValue(acmeLine.total)'. After: the reusable workflow declares variable 'AcmeTotal', and the script calls 'setAcmeTotal(acmeLine.total)'. " +
+            "Check every step that read the old variable after this write: it has to read the new one.",
+        "activity.graph.body-input-unknown" =>
+            "A step of this reusable workflow reads an input the converted reusable workflow does not declare. Elsa 3 resolved such a name when the step ran; Elsa 4 resolves it before the reusable workflow can be published. " +
+            "In Elsa 3, at the step this finding names, read an input the reusable workflow declares: add the input to the workflow, or correct the name the step reads, and run the migration again. " +
+            "Before: the workflow declares input 'AcmeOrderId' and a step reads 'getAcmeOrderID()'. After: the step reads 'getAcmeOrderId()'. " +
+            "When the step already reads a declared input, the converter produced this: report a converter gap with this definition.",
+        "activity.graph.body-variable-unknown" or "activity.graph.body-variable-scope-invisible" or "activity.graph.body-capture-target-unknown" =>
+            "A step of this reusable workflow reads, writes or captures into a variable that is not visible to it in the converted reusable workflow. Elsa 3 resolved a variable when the step ran; Elsa 4 resolves it before the reusable workflow can be published, and a step sees only the workflow's variables and those of the containers around it. " +
+            "In Elsa 3, at the step this finding names, use a variable the reusable workflow declares, or move the variable's declaration from an inner container to the workflow, and run the migration again. " +
+            "Before: variable 'AcmeTotal' is declared on a Sequence, and a step outside that Sequence captures its result into it. After: 'AcmeTotal' is declared on the workflow. " +
+            "Check that no other container declares a variable of the same name: the step would then use the nearest one. When the step already uses a visible variable, the converter produced this: report a converter gap with this definition.",
+        "activity.graph.body-producer-unknown" =>
+            "A step of this reusable workflow reads the output of a step that is not part of the converted reusable workflow. Elsa 3 resolved an activity's output when the reader ran; Elsa 4 resolves it before the reusable workflow can be published. " +
+            "In Elsa 3, at the step this finding names, read the output of a step inside this reusable workflow, or capture that output into a variable and read the variable, and run the migration again. " +
+            "Before: a script reads 'getOutputFrom('AcmeLookup')' and no activity of this workflow is named 'AcmeLookup'. After: the script reads the output of the activity as it is named in this workflow. " +
+            "When the step already reads a step of this workflow, the converter produced this: report a converter gap with this definition.",
+        _ =>
+            "This is Elsa 4's refusal of the reusable workflow as the converter produced it; the message says which rule the step breaks. " +
+            "In Elsa 3, change the step this finding names so the rule holds, and run the migration again. " +
+            "When the Elsa 3 step gives no cause for it, the converter produced this: report a converter gap with this definition and this finding."
+    };
+}
+
+/// <summary>
+/// Decorates the compiler registry of the migration CLI's shell: when the graph provider's compilation comes back with
+/// an error, the same request is compiled once more by the graph provider directly, and its diagnostics are recorded
+/// for the report. What publishing itself sees and decides is unchanged.
+/// </summary>
+internal sealed class RecordingCompilerRegistry(
+    IActivityTemplateProviderCompilerRegistry inner,
+    IEnumerable<IActivityTemplateProviderCompiler> compilers,
+    GraphPublishDiagnosticRecorder recorder) : IActivityTemplateProviderCompilerRegistry
+{
+    private readonly IActivityTemplateProviderCompiler? _graph =
+        compilers.FirstOrDefault(compiler => StringComparer.Ordinal.Equals(compiler.ProviderKey, ReusableActivityImportDrafts.GraphProviderKey));
+
+    public void Add(IActivityTemplateProviderCompiler compiler) => inner.Add(compiler);
+
+    public IActivityTemplateProviderCompiler Resolve(string providerKey, string manifestSchemaVersion) =>
+        Wrap(inner.Resolve(providerKey, manifestSchemaVersion));
+
+    public bool TryResolve(string providerKey, string manifestSchemaVersion, out IActivityTemplateProviderCompiler? compiler)
+    {
+        if (!inner.TryResolve(providerKey, manifestSchemaVersion, out compiler))
+            return false;
+        compiler = Wrap(compiler!);
+        return true;
+    }
+
+    private IActivityTemplateProviderCompiler Wrap(IActivityTemplateProviderCompiler guarded) =>
+        _graph is not null && StringComparer.Ordinal.Equals(guarded.ProviderKey, ReusableActivityImportDrafts.GraphProviderKey)
+            ? new RecordingCompiler(guarded, _graph, recorder)
+            : guarded;
+
+    private sealed class RecordingCompiler(
+        IActivityTemplateProviderCompiler guarded,
+        IActivityTemplateProviderCompiler graph,
+        GraphPublishDiagnosticRecorder recorder) : IActivityTemplateProviderCompiler
+    {
+        public string ProviderKey => guarded.ProviderKey;
+        public string CompilerFingerprint => guarded.CompilerFingerprint;
+        public IReadOnlySet<string> SupportedManifestSchemas => guarded.SupportedManifestSchemas;
+
+        public async ValueTask<ActivityTemplateCompilation> CompileAsync(ActivityTemplateCompilationRequest request, CancellationToken cancellationToken = default)
+        {
+            var result = await guarded.CompileAsync(request, cancellationToken);
+            if (result.Diagnostics.All(diagnostic => diagnostic.Severity != ActivityDiagnosticSeverity.Error))
+                return result;
+
+            try
+            {
+                var own = await graph.CompileAsync(request, cancellationToken);
+                recorder.Record(request.DraftId, own.Diagnostics
+                    .Select(diagnostic => new RecordedGraphDiagnostic(diagnostic.Code, diagnostic.Severity, diagnostic.Message,
+                        NodeIdAt(request.Provider.Payload, diagnostic.Location?.JsonPointer)))
+                    .ToArray());
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // The provider failed outright; publishing already reports that, with nothing to locate.
+            }
+
+            return result;
+        }
+
+        /// <summary>The <c>nodeId</c> of the innermost body node the pointer passes through.</summary>
+        private static string? NodeIdAt(JsonElement manifest, string? pointer)
+        {
+            if (string.IsNullOrEmpty(pointer) || pointer[0] != '/')
+                return null;
+
+            string? nodeId = null;
+            var current = manifest;
+            foreach (var raw in pointer.Split('/').Skip(1))
+            {
+                var segment = raw.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
+                if (current.ValueKind == JsonValueKind.Object && current.TryGetProperty(segment, out var member))
+                    current = member;
+                else if (current.ValueKind == JsonValueKind.Array && int.TryParse(segment, out var index) && index >= 0 && index < current.GetArrayLength())
+                    current = current[index];
+                else
+                    break;
+
+                if (current.ValueKind == JsonValueKind.Object && current.TryGetProperty("nodeId", out var id) && id.ValueKind == JsonValueKind.String)
+                    nodeId = id.GetString();
+            }
+
+            return nodeId;
+        }
+    }
+}

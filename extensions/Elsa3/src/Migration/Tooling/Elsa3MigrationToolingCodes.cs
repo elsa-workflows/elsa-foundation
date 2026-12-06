@@ -9,6 +9,12 @@ internal static class Elsa3MigrationToolingCodes
     /// <summary>An input file that is not valid JSON.</summary>
     public const string InputUnreadable = "ELS3-MIGRATION-INPUT-UNREADABLE";
 
+    /// <summary>
+    /// A file holds an Elsa 3 definition (version id, definition id, root), but one part of it is not in a form the
+    /// migration reads. The finding's path names that part; none of the file's text is kept.
+    /// </summary>
+    public const string DefinitionUnreadable = "ELS3-MIGRATION-DEFINITION-UNREADABLE";
+
     /// <summary>A definition with no published version; its latest version converts instead (Info).</summary>
     public const string NoPublishedVersion = "ELS3-MIGRATION-NO-PUBLISHED-VERSION";
 

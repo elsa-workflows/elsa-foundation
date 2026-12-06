@@ -85,6 +85,18 @@ public sealed class Elsa3ExpressionRewriter(
     /// The converter rewrites only a direct call <c>name(…)</c> to a registered host function (#5664), so this guidance
     /// promises no rewrite.
     /// </summary>
+    /// <summary>What to change when a script reads a name nothing declares: the spelling, or the missing quotes.</summary>
+    private static string UndeclaredNameGuidance(string name, string? nearest) =>
+        "Elsa 3 looked a name up only when the line that uses it ran, so a misspelt name failed there, or never ran; Elsa 4 resolves every name before the workflow can be published. " +
+        "In Elsa 3, make the name one the script can resolve, then run the migration again. Choose by what the script means. " +
+        (nearest is null
+            ? $"(1) A variable of the script: write '{name}' as the script declares it (JavaScript names are case-sensitive)."
+            : $"(1) A variable of the script: the script declares '{nearest}', so write '{nearest}' where it has '{name}' (JavaScript names are case-sensitive).") +
+        " Before: 'var acmeErrors = []; return { errors: acmeerrors };'. After: 'var acmeErrors = []; return { errors: acmeErrors };'." +
+        $" (2) A text value: put it in quotes. Before: 'acmeItems.filter(item => {name} in item)'. After: 'acmeItems.filter(item => '{name}' in item)'." +
+        $" (3) A workflow variable or input: read it with its accessor, for example 'getAcmeOrder()' or 'getVariable('AcmeOrder')'." +
+        " Check which of these the script means before changing it: they give different values.";
+
     private static string ValueUseGuidance(string name) =>
         $"A host function registered as '<prefix>.{name}' (for example 'acme.{name}') replaces only direct calls '{name}(...)'; " +
         $"the converter does not rewrite '{name}' used as an object or a value. In the Elsa 3 workflow, call '{name}(...)' directly, " +
@@ -483,10 +495,17 @@ public sealed class Elsa3ExpressionRewriter(
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
         {
+            // The parser's own message and position: without them the author has to find the mistake by eye.
+            var reason = exception is ParseErrorException error
+                ? $"JavaScript could not be parsed: {error.Description} (line {error.LineNumber}, column {error.Column + 1})."
+                : "JavaScript could not be parsed.";
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.UnsupportedShape,
-                "JavaScript could not be parsed for safe lowering.",
-                "Correct the JavaScript or replace it with a portable expression before import."));
+                reason,
+                "Elsa 3 parsed a script only when its activity ran, so a script with a syntax error could sit in a workflow unnoticed; Elsa 4 parses every script before the workflow can be published. " +
+                "In Elsa 3, correct the JavaScript at the line and column this finding gives (counted inside the script, from 1), then run the migration again. " +
+                "Before: 'return { order: { id: acmeOrder.id; } }' (a ';' inside an object). After: 'return { order: { id: acmeOrder.id } };'. " +
+                "Check that the corrected script gives the value the workflow needs: a script that never parsed never ran in Elsa 3, so either its activity failed there or its branch was never reached; when it was never reached and is not needed, removing the activity in Elsa 3 is also correct."));
         }
 
         var analyzer = new JavaScriptAnalyzer(resolve)
@@ -557,7 +576,9 @@ public sealed class Elsa3ExpressionRewriter(
             // expression is Elsa 3's completion value and gets a return. Any other trailing statement could carry a
             // completion value that a return cannot reproduce (spec 247 research R-1).
             // A script's lost value only matters when its result is read, which the caller decides (as below).
-            var preserved = body[^1] is ExpressionStatement or ReturnStatement;
+            // A trailing statement whose every path returns or throws (an if/else with a return in each branch) never
+            // completes normally, so it has no completion value to lose: the script's result is always a returned one.
+            var preserved = body[^1] is ExpressionStatement || AlwaysReturns(body[^1]);
             if (body[^1] is ExpressionStatement trailing)
             {
                 if (selection is not null)
@@ -575,8 +596,8 @@ public sealed class Elsa3ExpressionRewriter(
 
             if (!preserved)
             {
-                return Elsa3ExpressionRewriteResult.Failure(DynamicIssue(
-                    "JavaScript returns at the top level but ends with a statement that is neither a return nor an expression, so its Elsa 3 result cannot be preserved as one Elsa 4 expression."));
+                return Elsa3ExpressionRewriteResult.Failure(CompletionValueIssue(
+                    "JavaScript returns at the top level but ends with a statement that is neither a return nor an expression and that can finish without returning, so its Elsa 3 result cannot be preserved as one Elsa 4 expression."));
             }
 
             return Elsa3ExpressionRewriteResult.SuccessReading(analyzer.HasComputedVariableRead, CreateDefinition(
@@ -608,7 +629,7 @@ public sealed class Elsa3ExpressionRewriter(
 
         if (body[^1] is not ExpressionStatement last)
         {
-            return Elsa3ExpressionRewriteResult.Failure(DynamicIssue(
+            return Elsa3ExpressionRewriteResult.Failure(CompletionValueIssue(
                 "JavaScript ends with a statement rather than an expression, so its Elsa 3 completion value cannot be preserved as one Elsa 4 expression."));
         }
 
@@ -678,8 +699,11 @@ public sealed class Elsa3ExpressionRewriter(
         {
             return Elsa3ExpressionRewriteResult.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.UnsupportedShape,
-                "Liquid could not be parsed for safe lowering.",
-                "Correct the Liquid template or replace it with a portable expression before import."));
+                LiquidParseMessage(error),
+                "Elsa 3 parsed a template only when its activity ran, so a template with a syntax error could sit in a workflow unnoticed; Elsa 4 parses every template before the workflow can be published. " +
+                "In Elsa 3, correct the Liquid template at the position this finding gives (line:column inside the template), then run the migration again. " +
+                "Before: 'Dear {{ acmeCustomer.name }} {% if %}valued{% endif %}' (an if without a condition). After: 'Dear {{ acmeCustomer.name }} {% if acmeCustomer.isMember %}valued{% endif %}'. " +
+                "Check that the corrected template gives the text the workflow needs: a template that never parsed never rendered in Elsa 3."));
         }
 
         var parameters = new Dictionary<string, ExpressionParameterBinding>(StringComparer.Ordinal);
@@ -902,6 +926,20 @@ public sealed class Elsa3ExpressionRewriter(
         selection is null ? string.Empty : $"\nreturn complete(undefined, {selection});";
 
     /// <summary>The <c>return</c> statements outside every function, which Elsa 3 allowed and evaluated as the result.</summary>
+    /// <summary>
+    /// Whether a statement never completes normally: every path through it returns or throws. Loops, switches and
+    /// labelled statements are not followed; they count as able to complete.
+    /// </summary>
+    private static bool AlwaysReturns(Node? statement) => statement switch
+    {
+        ReturnStatement or ThrowStatement => true,
+        BlockStatement block => block.Body.Any(AlwaysReturns),
+        IfStatement { Alternate: { } alternate } branch => AlwaysReturns(branch.Consequent) && AlwaysReturns(alternate),
+        TryStatement attempt => AlwaysReturns(attempt.Finalizer) ||
+                                (AlwaysReturns(attempt.Block) && (attempt.Handler is null || AlwaysReturns(attempt.Handler.Body))),
+        _ => false,
+    };
+
     private static void CollectTopLevelReturns(Node node, List<ReturnStatement> returns)
     {
         foreach (var child in node.ChildNodes)
@@ -972,6 +1010,26 @@ public sealed class Elsa3ExpressionRewriter(
         Elsa3ImportDiagnosticCodes.DynamicAccessor,
         message,
         "Replace computed ambient access with a statically named workflow request, variable, or activity result.");
+
+    // Fluid's message and position, without the "Source:" part that follows them: that part quotes the template, and a
+    // report carries no input text.
+    private static string LiquidParseMessage(string? error)
+    {
+        var reason = error ?? string.Empty;
+        var quoted = reason.IndexOf("Source:", StringComparison.Ordinal);
+        reason = (quoted < 0 ? reason : reason[..quoted]).Trim().TrimEnd('.');
+        return reason.Length == 0 ? "Liquid could not be parsed." : $"Liquid could not be parsed: {reason}.";
+    }
+
+    // The script's last statement decides its result, and that statement gives none Elsa 4 can return.
+    private static Elsa3ExpressionRewriteIssue CompletionValueIssue(string message) => new(
+        Elsa3ImportDiagnosticCodes.DynamicAccessor,
+        message,
+        "Elsa 3 took the value of the last statement that ran as the script's result when no return ran. Elsa 4 runs the script as a function body, whose only result is what it returns. " +
+        "In Elsa 3, make every path through the script end in a return, then run the migration again. " +
+        "Before: 'if (acmeOrder.paid) { return 'Paid' }'. After: 'if (acmeOrder.paid) { return 'Paid' } return null;'. " +
+        "Before: 'if (acmeOrder.paid) { 'Paid' } else { 'Open' }'. After: 'if (acmeOrder.paid) { return 'Paid' } else { return 'Open' }'. " +
+        "Check, for each path that had no return, what the script gave in Elsa 3 and return exactly that: the value of the last expression statement that ran, or nothing (return null) when the last statement that ran was an if or a loop that gave no value (an if whose condition was false, for example), even after an earlier expression statement. A declaration at the end does not change the result: the value of the statement before it stays.");
 
     private static string ApplyEdits(string source, IEnumerable<SourceEdit> edits)
     {
@@ -1981,6 +2039,40 @@ public sealed class Elsa3ExpressionRewriter(
 
         private bool IsDeclared(string name) => _scopes.Any(scope => scope.Contains(name));
 
+        /// <summary>
+        /// The name in scope that <paramref name="name"/> most likely misspells: the same letters in another casing, or
+        /// one or two edits away for a name of four characters or more. Null when there is none, or more than one.
+        /// </summary>
+        private string? NearestDeclared(string name)
+        {
+            var declared = _scopes.SelectMany(scope => scope).Distinct(StringComparer.Ordinal).ToArray();
+            var sameLetters = declared.Where(candidate => candidate.Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (sameLetters.Length > 0)
+                return sameLetters.Length == 1 ? sameLetters[0] : null;
+            if (name.Length < 4)
+                return null;
+            var close = declared.Where(candidate => candidate.Length >= 4 && EditDistance(candidate, name) <= 2).ToArray();
+            return close.Length == 1 ? close[0] : null;
+
+            static int EditDistance(string left, string right)
+            {
+                if (Math.Abs(left.Length - right.Length) > 2)
+                    return int.MaxValue;
+                var previous = Enumerable.Range(0, right.Length + 1).ToArray();
+                for (var row = 1; row <= left.Length; row++)
+                {
+                    var current = new int[right.Length + 1];
+                    current[0] = row;
+                    for (var column = 1; column <= right.Length; column++)
+                        current[column] = Math.Min(Math.Min(current[column - 1], previous[column]) + 1,
+                            previous[column - 1] + (char.ToLowerInvariant(left[row - 1]) == char.ToLowerInvariant(right[column - 1]) ? 0 : 1));
+                    previous = current;
+                }
+
+                return previous[right.Length];
+            }
+        }
+
         private bool IsNondeterministicMember(Node node) =>
             node is MemberExpression member && IsNondeterministicCall(member);
 
@@ -2421,12 +2513,7 @@ public sealed class Elsa3ExpressionRewriter(
 
                 if (!memberChange)
                 {
-                    Issues.Add(new Elsa3ExpressionRewriteIssue(
-                        Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-                        "JavaScript mutates an Elsa 3 ambient value.",
-                        Mode != Elsa3JavaScriptMode.Script ? VariableWriteGuidance
-                        : "Change a variable with setVariable('name', value), or a member of its value through getVariable('name'), in the Elsa 3 script before import; " +
-                          "a loop's current value and workflow inputs are read-only in Elsa 4."));
+                    Issues.Add(AmbientValueChange(AmbientRootText(target) ?? "a value the workflow handed it"));
                     VisitMutationOperands(node, target);
                     return;
                 }
@@ -2999,8 +3086,11 @@ public sealed class Elsa3ExpressionRewriter(
                             $"{refusedValue.Guidance} {useGuidance}")
                         : Elsa3ExpressionRewriteIssue.HostFunctionMissing(
                             customGlobal.Name,
-                            $"JavaScript uses '{customGlobal.Name}', which neither the script, Elsa 4 nor a registered host function declares.",
-                            useGuidance),
+                            $"JavaScript uses '{customGlobal.Name}', which nothing declares: the script has no variable, parameter or function of that name, and neither Elsa 4 nor a registered host function provides one.",
+                            // A name nothing declares is nearly always a misspelt name or a text value without its quotes;
+                            // a custom Elsa 3 global is the rare case, so it comes last.
+                            UndeclaredNameGuidance(customGlobal.Name, NearestDeclared(customGlobal.Name)) + " (4) Only when '" + customGlobal.Name +
+                            "' is a custom global the Elsa 3 host registered: " + useGuidance),
                     customGlobal, isObject ? GlobalUse.Object : GlobalUse.Value);
                 return;
             }
@@ -3748,6 +3838,55 @@ public sealed class Elsa3ExpressionRewriter(
         /// (<c>result[getOrder().count++] = 1</c>). Any other object (a call, a conditional, a sequence) may hand back an
         /// ambient value, so it keeps the whole walk.
         /// </summary>
+        /// <summary>
+        /// A change of a value the workflow handed the script (a variable, a workflow input, a loop's current value),
+        /// by an assignment to it or to a member of its value. The finding names the value, says what Elsa 3 did with
+        /// the change, and gives the change to make in Elsa 3 for a variable and for a read-only value.
+        /// </summary>
+        private Elsa3ExpressionRewriteIssue AmbientValueChange(string what) => new(
+            Elsa3ImportDiagnosticCodes.ForbiddenCapability,
+            $"JavaScript changes {what} in place: it assigns to the value or to a member of it. In Elsa 3 the workflow kept a change to an object, so everything that read the value afterwards saw it; a list was handed to the script as a copy on every read, so a change to a list was lost when the script ended. " +
+            "In Elsa 4 a script cannot change a value it was handed: a variable changes only through a Set Variable activity or, in a Run JavaScript activity, setVariable; " +
+            "a workflow input and a loop's current value never change.",
+            $"In Elsa 3, change the script so that it no longer changes {what} in place, and run the migration again. " +
+            (Mode == Elsa3JavaScriptMode.Script
+                ? "When it is a variable: write the whole new value with setVariable('AcmeOrder', value), or change a member through getVariable, as in 'getVariable(\"AcmeOrder\").status = \"Paid\";'. "
+                : "When it is a variable: move the change into a Set Variable activity, or into a Run JavaScript activity (its script sets a variable with setVariable('AcmeOrder', value)), placed before this activity; an expression on an activity's input cannot set variables. ") +
+            "When it is a workflow input or a loop's current value: it is read-only, so work on a copy. Add a variable (for example 'AcmeOrderWork', type Object), store the changed copy in it, and point every later reader of the changed value at that variable. " +
+            "Before: 'getInput(\"AcmeOrder\").status = \"Paid\";' in a Run JavaScript activity, and a later activity reads 'getInput(\"AcmeOrder\").status'. " +
+            "After: 'setVariable(\"AcmeOrderWork\", { ...getInput(\"AcmeOrder\"), status: \"Paid\" });', and the later activity reads 'getAcmeOrderWork().status'. " +
+            "When only this script needs the changed value, a local copy is enough: 'const order = { ...getInput(\"AcmeOrder\") }; order.status = \"Paid\";' ('...' copies one level; copy a nested object the same way before changing it). " +
+            "When the value is a list: Elsa 3 did not keep the change, so the local copy is the form that keeps the behaviour ('const items = [...getAcmeItems()]; items[0] = \"first\";'); do not write the changed list back. " +
+            "Check, for an object, every expression that reads the value after this script: in Elsa 3 it saw the change, so each must read the variable that now holds the changed copy.");
+
+        /// <summary>How a refusal names the handed value a change target reaches: the reader call or the name, as the script writes it.</summary>
+        private string? AmbientRootText(Node node)
+        {
+            if (node is MemberExpression { Computed: false, Object: Identifier owner, Property: Identifier member } && ContainsAmbientRoot(owner))
+                return $"'{owner.Name}.{member.Name}'";
+            if (node is Identifier identifier && ContainsAmbientRoot(identifier))
+                return $"'{identifier.Name}'";
+            if (node is CallExpression { Callee: Identifier reader } call && IsAmbientReader(call))
+            {
+                var named = call.Arguments is [Literal { Value: string name }] ? name : null;
+                return reader.Name switch
+                {
+                    "getInput" when named is not null => $"workflow input '{named}'",
+                    "getVariable" when named is not null => $"variable '{named}'",
+                    "getInput" or "getVariable" => $"the value '{reader.Name}(...)' returns",
+                    _ => $"the value '{reader.Name}()' returns (the variable or workflow input of that name)",
+                };
+            }
+
+            foreach (var child in node.ChildNodes)
+            {
+                if (AmbientRootText(child) is { } found)
+                    return found;
+            }
+
+            return null;
+        }
+
         private bool TargetReachesAmbientRoot(Node target) => target switch
         {
             MemberExpression member => TargetReachesAmbientRoot(member.Object),
@@ -3904,6 +4043,10 @@ public sealed class Elsa3ExpressionRewriter(
         /// Rewrites a call to an Elsa 3 global into a call to the host function with that member name
         /// (<c>getSettings()</c> becomes <c>acme.getSettings()</c>). The arguments convert as written.
         /// </summary>
+        /// <summary>The name a generated accessor stands for: <c>getOrder</c> and <c>setOrder</c> name <c>Order</c>.</summary>
+        private static string AccessorSubject(string accessor) =>
+            accessor.Length > 3 && (accessor.StartsWith("get", StringComparison.Ordinal) || accessor.StartsWith("set", StringComparison.Ordinal)) ? accessor[3..] : accessor;
+
         private void ConvertReplacedGlobal(CallExpression call, Identifier callee, string[] replacements)
         {
             if (replacements.Length > 1)
@@ -3924,9 +4067,19 @@ public sealed class Elsa3ExpressionRewriter(
             {
                 Issues.Add(new Elsa3ExpressionRewriteIssue(
                     Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                    $"JavaScript calls '{callee.Name}', which is both a replaced Elsa 3 function and the generated accessor of a variable, input or activity output.",
-                    $"Rename the variable, input or activity output in the Elsa 3 workflow, or register the host function under another name, so that '{callee.Name}' has one meaning, before import. " +
-                    "The converter cannot tell whether Elsa 3 had a custom function of that name."));
+                    $"JavaScript calls '{callee.Name}', which has two meanings: a function the conversion replaces with an Elsa 4 host function (an Elsa 3 built-in or a custom function of the host), " +
+                    $"and the accessor Elsa 3 generated for the variable, input or activity output named '{AccessorSubject(callee.Name)}'. " +
+                    "In Elsa 3 the name had one meaning when the script ran, and the Elsa 3 host application decided which, not the workflow: Elsa 3 sets the functions of a script in order and the last one set keeps the name. " +
+                    "The accessor is set by Elsa 3's own JavaScript handlers. It replaces a function the host adds through the JavaScript engine options (JintOptions.ConfigureEngine) and a function set by a handler of the host registered before Elsa's, which is every handler registered before or inside the AddElsa call. " +
+                    "Only a function set by a handler registered after Elsa's (after the AddElsa call, or by a feature applied after the JavaScript feature) replaces the accessor. When the host sets JintOptions.DisableWrappers, Elsa 3 generated no accessors and used the custom function. The conversion reads the export, not the host, so it does not choose.",
+                    $"Which meaning Elsa 3 used is the same for every workflow of one host, so decide it once: in the Elsa 3 host's source, find where the function '{callee.Name}' is set (engine.SetValue(\"{callee.Name}\", ...)). " +
+                    "Set through JintOptions.ConfigureEngine, or in a notification handler for EvaluatingJavaScript registered before or inside the AddElsa call: Elsa 3 used the variable. In a handler registered after the AddElsa call, or by a feature that depends on the JavaScript feature, or in a host that sets JintOptions.DisableWrappers: Elsa 3 used the custom function. " +
+                    $"Without the host's source: in Elsa 3, run a workflow in which a Set Variable gives '{AccessorSubject(callee.Name)}' a value you will recognise (for example 'acme-check') and a Run JavaScript activity then returns '{callee.Name}()'; the result is 'acme-check' when Elsa 3 used the variable. " +
+                    $"Then, in Elsa 3, give the variable, input or activity output another name (for example '{AccessorSubject(callee.Name)}Value'), so that the two no longer share a name, and run the migration again. " +
+                    $"When Elsa 3 used the variable: rename every read and write of it in every script of the workflow with it, '{callee.Name}()' to 'get{AccessorSubject(callee.Name)}Value()', the matching set call, and reads by name such as getVariable('{AccessorSubject(callee.Name)}') or Liquid 'Variables.{AccessorSubject(callee.Name)}'. " +
+                    $"When Elsa 3 used the custom function: leave the '{callee.Name}()' calls as they are; they then convert to the host function. " +
+                    "Before: variable 'AcmeRegion' and a custom function 'getAcmeRegion'; a script returns 'getAcmeRegion()'. After, when Elsa 3 used the variable: variable 'AcmeRegionValue', and the script returns 'getAcmeRegionValue()'. " +
+                    $"Check: search the workflow for '{AccessorSubject(callee.Name)}' afterwards; a call that was missed keeps this finding or changes meaning."));
                 VisitArguments(call);
                 return;
             }
@@ -4857,6 +5010,23 @@ public static class Elsa3ImportDiagnosticCodes
     /// guidance to move the change into a Run JavaScript step or to change a local copy.
     /// </summary>
     public const string InputChangesVariable = "ELS3-INPUT-CHANGES-VARIABLE";
+
+    /// <summary>
+    /// A Set Variable activity writes a typed variable from an expression. Elsa 3 converted what the expression gave to
+    /// the variable's type when it stored it; Elsa 4 does not convert on a write, and choosing a conversion for the
+    /// author is not the converter's to do. Refused, with guidance to make the variable Object in Elsa 3 and to check
+    /// what the expression gives and who reads the variable. A Liquid template into a String variable converts.
+    /// </summary>
+    public const string SetVariableTypedFromExpression = "ELS3-SET-VARIABLE-TYPED-FROM-EXPRESSION";
+
+    /// <summary>
+    /// An activity output is captured into a variable of another type (a Run JavaScript result, typed Object, into a
+    /// String variable). Elsa 3 converted the value only when it loaded the workflow again; Elsa 4 does not convert on a capture, and
+    /// choosing a conversion for the author is not the converter's to do. Refused, in a standalone workflow and in a
+    /// reusable one, with guidance to give the variable the output's type or Object in Elsa 3 and to check its readers.
+    /// The same type, <c>Int32?</c> into <c>Int32</c>, and a capture into an Object variable convert.
+    /// </summary>
+    public const string CaptureIntoAnotherType = "ELS3-CAPTURE-INTO-ANOTHER-TYPE";
 
     /// <summary>
     /// A script calls, or uses as a value, a global no Elsa 4 built-in and no registered host function provides, and that a

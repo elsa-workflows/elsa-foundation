@@ -90,7 +90,9 @@ finding (below):
 |---|---|
 | `Elsa3MigrationRun.cs` | The pipeline the CLI calls: read, select, compose, import, export, report, swap. |
 | `MigrationComposition.cs` | The host's composition in process, with the run-override layer. |
-| `Elsa3MigrationImportRunFeature.cs` | The shell feature the addition list enables: the shared import run and the catalog writers. |
+| `Elsa3MigrationImportRunFeature.cs` | The shell feature the addition list enables: the shared import run, the catalog writers, and the recording decoration of the compiler registry. |
+| `GraphPublishDiagnostics.cs` | Keeps the graph provider's own diagnostics of a refused reusable body, so the report locates the step, and their guidance. |
+| `Elsa3NodePaths.cs` | The Elsa 3 JSON path of each node, for a finding that names a node and no path. |
 | `ExportInputReader.cs`, `VersionSelection.cs`, `MissingTargetDetector.cs` | Input, version selection and missing dispatch targets. |
 | `MigratedExporter.cs` | Writes `migrated/` from the published versions. |
 | `Elsa3MigrationCodeTable.cs` | Remedy, component kind, routine flag and fixed text of every code. |

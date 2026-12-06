@@ -118,15 +118,17 @@ public sealed class Elsa3ComputedOutcomeTests
     }
 
     [Fact]
-    public async Task A_plain_workflow_complete_outside_the_root_flowchart_stays_refused()
+    public async Task A_plain_workflow_complete_outside_the_root_flowchart_finishes_with_the_computed_outcome_too()
     {
+        // Elsa 3 Complete ends the whole plain workflow from any depth, as 'finish' does.
         var complete = Activity("complete", "Elsa.Complete", ("outcomes", Expression("JavaScript", "'a'", "Object")));
 
-        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", complete)));
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", Sequence("inner", complete))));
 
-        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
-        Assert.Equal(Elsa3ActivityDiagnosticCodes.UnsupportedMode, error.Code);
-        Assert.Contains("'finish'", error.Message, StringComparison.Ordinal);
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var finish = Node(result.Value!.State, "complete");
+        Assert.NotNull(finish.Intrinsic);
+        Assert.Equal("JavaScript", Input(finish, "outcome").Value.ExpressionType);
     }
 
     private static Elsa3WorkflowDefinition Reusable(Elsa3Activity root, params string[] outcomes)

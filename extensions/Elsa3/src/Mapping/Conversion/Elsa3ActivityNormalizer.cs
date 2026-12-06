@@ -331,10 +331,17 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
         var children = node.Activities ?? [];
         var childLevel = level + ContainerLevels(nodePlan);
+        // A path names the child's place in the Elsa 3 source. A rewrite may have put a node of its own among the
+        // children (an HttpEndpoint projection, right after the endpoint); it has no place in the source and must not
+        // shift the paths of the children after it.
+        var sourceIndex = 0;
         for (var index = 0; index < children.Count; index++)
         {
             var child = children[index];
-            var childPath = childPaths.GetValueOrDefault(child) ?? $"{jsonPath}.activities[{index}]";
+            if (plan.Nodes.TryGetValue(child, out var made) && made.SynthesizedFrom is not null)
+                continue;
+            var childPath = childPaths.GetValueOrDefault(child) ?? $"{jsonPath}.activities[{sourceIndex}]";
+            sourceIndex++;
             await VisitAsync(plan, child, childPath, node, childLevel, childPaths, cancellationToken);
         }
     }
@@ -356,7 +363,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var node = context.Node;
         var resolved = node.Resolved!;
         var entry = resolved.Entry;
-        var properties = context.Activity.AdditionalProperties.ToArray();
+        // An Elsa 3.0 export carries 'applicationProperties' (the earlier name of customProperties). Elsa 3 no longer
+        // reads the member, so nothing in it has an effect there and it is left out here.
+        var properties = context.Activity.AdditionalProperties
+            .Where(property => !StringComparer.OrdinalIgnoreCase.Equals(property.Key, "applicationProperties"))
+            .ToArray();
         var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         var boundBy = new Dictionary<string, string>(StringComparer.Ordinal);
         var correctedBy = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -835,15 +846,16 @@ internal sealed partial class Elsa3ActivityNormalizer(
             // Decision 3 covers Object captures only: ResponseBody as text is exact for JSON, XML and text responses, but
             // an empty body gave null and any other content type a file in Elsa 3.
             context.Error(MemberSemanticsChanged,
-                $"Output '{propertyName}' is captured into String variable '{variable.Name}'. Elsa 3 gave it the body text for a JSON, XML or text response, null for an empty body and a file for any other content type; Elsa 4 returns the response body as text for every response.",
-                "Remove the ParsedContent capture before converting. After conversion, capture ResponseBody into the String variable, and handle an empty body where a reader expects null.",
+                $"Output '{propertyName}' is captured into String variable '{variable.Name}'. Elsa 3 gave it the body text for a JSON, XML, text/plain or text/html response, null for an empty body and a file for any other content type (text/csv included); Elsa 4 returns the response body as text for every response. " +
+                "The two agree for a JSON, XML, text/plain or text/html answer with a body and differ for the other two, and the migration cannot see what the endpoint answers, so it does not convert this capture.",
+                ParsedContentTextGuidance(variable.Name),
                 propertyName);
             return null;
         }
 
         context.Error(MemberSemanticsChanged,
             $"Output '{propertyName}' is captured into variable '{variable.Name}' of type '{(variable.IsArray ? variable.TypeName + "[]" : variable.TypeName)}'. Elsa 3 parsed the response into that type; Elsa 4 returns the response body as text.",
-            "Remove the ParsedContent capture before converting. After conversion, capture ResponseBody into a variable with a JSON conversion and handle empty responses.",
+            ParsedContentGuidance(variable.Name, variable.IsArray ? variable.TypeName + "[]" : variable.TypeName ?? "its type"),
             propertyName);
         return null;
     }
@@ -938,11 +950,13 @@ internal sealed partial class Elsa3ActivityNormalizer(
     private static void CheckUseRestriction(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)
     {
         var required = rule.Elsa3Default is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
-        var holdsActivity = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("type", out _) ||
+        // An empty Flowchart or Sequence is what the Elsa 3 designer writes for a port nobody touched. Elsa 3 completes
+        // it at once and then completes this activity, exactly as it does for a port that holds nothing, so it is unset.
+        var holdsActivity = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("type", out _) && !IsEmptyContainer(value) ||
                             value.ValueKind == JsonValueKind.Array && value.EnumerateArray().Any(item =>
                                 item.ValueKind == JsonValueKind.Object &&
-                                (item.TryGetProperty("activity", out var activity) && activity.ValueKind == JsonValueKind.Object ||
-                                 item.TryGetProperty("type", out _)));
+                                (item.TryGetProperty("activity", out var activity) && activity.ValueKind == JsonValueKind.Object && !IsEmptyContainer(activity) ||
+                                 item.TryGetProperty("type", out _) && !IsEmptyContainer(item)));
         var fits = required is null
             ? !holdsActivity
             : Elsa3TypedValues.TryGetLiteral(value, out var literal) && string.Equals(literal, required, StringComparison.OrdinalIgnoreCase);
@@ -952,10 +966,52 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     ? $"Port '{propertyName}' holds an activity; the Elsa 4 activity is a leaf and runs no port activities."
                     : $"Member '{propertyName}' must be '{required}' for an Elsa 4 counterpart to exist.",
                 required is null
-                    ? "Use the flow variant (FlowSendHttpRequest) and connect its outcomes instead."
+                    ? "Elsa 3 ran the activities a port holds when the response matched that port, and completed Send HTTP Request when they finished. The Elsa 4 activity runs nothing itself; it leaves through an outcome, and the flowchart connects what runs next. " +
+                      "In Elsa 3, inside a Flowchart, replace this activity with Flow Send HTTP Request (same inputs, the same expected status codes, and the same captures), put the activities the port holds on the flowchart, connect the matching outcome to the first of them, and run the migration again. " +
+                      "The outcome is the status code for an expected status code ('404'), 'Unmatched status code', 'Failed to connect' or 'Timeout'. " +
+                      "Before: Send HTTP Request, with 'Notify Acme' inside its port for status 404. After: Flow Send HTTP Request, outcome '404' connected to 'Notify Acme'. " +
+                      "Check two things. First, what ran after Send HTTP Request in Elsa 3 ran in every case: once the matching port's activities had finished, after a response whose port was empty, and after a connection failure or a timeout. " +
+                      "Flow Send HTTP Request leaves through one of the outcomes above for each of those cases, so connect the last moved activity of each port to what ran next, and connect to it every outcome above that has no moved activities ('Failed to connect' and 'Timeout' included). " +
+                      "Do not connect outcome 'Done' to it as well: 'Done' leaves on every response, together with the status outcome, so what follows would start before the moved activities have finished. " +
+                      "Only when the activity has no expected status codes is there no status outcome: 'Done' is then the one outcome of a response, so connect 'Done' to the moved activities of the unmatched port, or to what ran next when that port is empty. " +
+                      "Second, when the port's activities do not have to run at all, empty the port in Elsa 3 instead: an empty port converts."
                     : "Change the workflow so this use matches what Elsa 4 supports.",
                 propertyName);
     }
+
+    /// <summary>
+    /// What to change in Elsa 3 for a ParsedContent capture that does not convert (spec 1250, decision 3: only a capture
+    /// into an Object variable converts, as the response body parsed as JSON).
+    /// </summary>
+    private static string ParsedContentGuidance(string variableName, string variableType) =>
+        $"In Elsa 3, change the type of variable '{variableName}' from {variableType} to Object and run the migration again; the capture then converts, as the response body parsed as JSON. " +
+        "Before: variable 'AcmeBody' of type String captures ParsedContent, and a script reads 'JSON.parse(getAcmeBody()).orderId'. " +
+        "After: variable 'AcmeBody' of type Object captures ParsedContent, and the script reads 'getAcmeBody().orderId'. " +
+        $"Check two things. First, every reader of '{variableName}': it now gets the parsed JSON value (an object, a list, a number, a text), in Elsa 3 as well, so change each reader to use that value, " +
+        "or to make the text it needs with 'JSON.stringify(...)'. " +
+        "Second, what the endpoint answers: this change is right only when it always answers with JSON. When it can answer with an empty body, XML, plain text or a file, there is no conversion for this capture: " +
+        "in Elsa 3, remove the capture and what reads it, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
+
+    /// <summary>
+    /// ParsedContent into a String variable. For a JSON endpoint the variable becomes Object and the capture converts.
+    /// For an XML or text endpoint there is no change in Elsa 3 that converts it, and the guidance says so plainly
+    /// instead of pointing at the JSON change, which would fault on such an answer.
+    /// </summary>
+    private static string ParsedContentTextGuidance(string variableName) =>
+        "What to do depends on what the endpoint answers. " +
+        $"(1) It always answers with a JSON body: in Elsa 3, change the type of variable '{variableName}' from String to Object and run the migration again; the capture then converts, as the response body parsed as JSON. " +
+        "Before: variable 'AcmeBody' of type String captures ParsedContent, and a script reads 'JSON.parse(getAcmeBody()).orderId'. " +
+        "After: variable 'AcmeBody' of type Object captures ParsedContent, and the script reads 'getAcmeBody().orderId'. " +
+        $"Check every reader of '{variableName}': it now gets the parsed JSON value, in Elsa 3 as well, so change each reader to use that value, or to make the text it needs with 'JSON.stringify(...)'. " +
+        "(2) It answers with XML or plain text (a SOAP service, for example), or can answer with an empty body: do not change the variable to Object, because a body that is not JSON then fails the capture. " +
+        "No change in the Elsa 3 workflow makes this capture convert today, and this finding stays. The conversion that would fit is the response body as text, which is what Elsa 3 stored for XML and text; " +
+        "it is not applied because of the empty body and the file case above. Report this finding as a conversion you need, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
+
+    private static bool IsEmptyContainer(JsonElement activity) =>
+        activity.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
+        type.GetString() is "Elsa.Flowchart" or "Elsa.Sequence" &&
+        (!activity.TryGetProperty("activities", out var activities) || activities.ValueKind == JsonValueKind.Null ||
+         activities.ValueKind == JsonValueKind.Array && activities.GetArrayLength() == 0);
 
     /// <summary>R5: returns the value to store when it provably fits the narrower contract, else reports and returns null.</summary>
     private static JsonElement? CheckContract(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)

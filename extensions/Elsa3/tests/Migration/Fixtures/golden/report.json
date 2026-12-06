@@ -315,8 +315,8 @@
           "stage": "conversion",
           "path": "$.root.activities[0].script.expression.value",
           "nodeId": "Workflow1:LookupAll",
-          "message": "JavaScript uses \u0027lookupCustomer\u0027, which neither the script, Elsa 4 nor a registered host function declares.",
-          "guidance": "A host function registered as \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) replaces only direct calls \u0027lookupCustomer(...)\u0027; the converter does not rewrite \u0027lookupCustomer\u0027 used as an object or a value. In the Elsa 3 workflow, call \u0027lookupCustomer(...)\u0027 directly, or compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, before import."
+          "message": "JavaScript uses \u0027lookupCustomer\u0027, which nothing declares: the script has no variable, parameter or function of that name, and neither Elsa 4 nor a registered host function provides one.",
+          "guidance": "Elsa 3 looked a name up only when the line that uses it ran, so a misspelt name failed there, or never ran; Elsa 4 resolves every name before the workflow can be published. In Elsa 3, make the name one the script can resolve, then run the migration again. Choose by what the script means. (1) A variable of the script: write \u0027lookupCustomer\u0027 as the script declares it (JavaScript names are case-sensitive). Before: \u0027var acmeErrors = []; return { errors: acmeerrors };\u0027. After: \u0027var acmeErrors = []; return { errors: acmeErrors };\u0027. (2) A text value: put it in quotes. Before: \u0027acmeItems.filter(item =\u003E lookupCustomer in item)\u0027. After: \u0027acmeItems.filter(item =\u003E \u0027lookupCustomer\u0027 in item)\u0027. (3) A workflow variable or input: read it with its accessor, for example \u0027getAcmeOrder()\u0027 or \u0027getVariable(\u0027AcmeOrder\u0027)\u0027. Check which of these the script means before changing it: they give different values. (4) Only when \u0027lookupCustomer\u0027 is a custom global the Elsa 3 host registered: A host function registered as \u0027\u003Cprefix\u003E.lookupCustomer\u0027 (for example \u0027acme.lookupCustomer\u0027) replaces only direct calls \u0027lookupCustomer(...)\u0027; the converter does not rewrite \u0027lookupCustomer\u0027 used as an object or a value. In the Elsa 3 workflow, call \u0027lookupCustomer(...)\u0027 directly, or compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, before import."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -732,7 +732,7 @@
           "path": "$.root.activities[0]",
           "nodeId": "Workflow1:Stop",
           "message": "Reusable workflow node \u0027Workflow1:Stop\u0027 (Elsa.Finish) ends the whole workflow that uses this activity; Elsa 4 does not let an activity end its caller.",
-          "guidance": "In Elsa 3, Finish inside a reusable workflow ends the whole workflow that uses it: the caller\u0027s other branches are cut off, and the activity itself never completes or returns its outputs. Elsa 4 does not do this, by design: what an activity does to its caller is visible in the caller\u0027s own graph, through the outcomes the activity completes with, so a caller\u0027s control flow never ends because of something its graph does not show. To keep the behaviour, replace the Finish with a Complete that names a new outcome (for example \u0027Finished\u0027) and declare that outcome on the reusable workflow; then, in each workflow that uses this activity, connect that outcome to a Finish. Moving the Finish into a workflow called with Dispatch Workflow or Execute Workflow is not equivalent: it would end that called workflow, not the caller."
+          "guidance": "In Elsa 3, Finish inside a reusable workflow ends the whole workflow that uses it: the caller\u0027s other branches are cut off, and the activity itself never completes or returns its outputs. Elsa 4 does not do this, by design: what an activity does to its caller is visible in the caller\u0027s own graph, through the outcomes the activity completes with, so a caller\u0027s control flow never ends because of something its graph does not show. To keep the behaviour, make these changes in Elsa 3 and run the migration again. (1) In this reusable workflow, replace the Finish with a Complete that names a new outcome (for example \u0027Finished\u0027), in the same place: a Complete ends the reusable activity from any depth (inside a For Each body or a branch too), in Elsa 3 and after conversion, so it need not move. (2) Declare that outcome on the reusable workflow. When the workflow declared no outcomes until now, declare \u0027Done\u0027 as well: without a declared outcome the activity had one port, \u0027Done\u0027, which is where it leaves when its body ends by itself, and declaring only the new outcome would take that port and its connections away in every caller. (3) In each workflow that uses this activity, connect the new outcome to a Finish. (4) When such a caller is itself usable as an activity, a Finish there is refused for the same reason: connect the new outcome to a Complete that names the same outcome instead, declare it on that caller too, and repeat this in its callers, until a workflow that is not usable as an activity, which gets the Finish. Before: reusable \u0027AcmeCheckOrder\u0027 holds a Finish; workflow \u0027AcmeOrders\u0027 uses \u0027AcmeCheckOrder\u0027. After: \u0027AcmeCheckOrder\u0027 holds Complete \u0027Finished\u0027 and declares outcomes \u0027Done\u0027 and \u0027Finished\u0027; in \u0027AcmeOrders\u0027 the \u0027Finished\u0027 port of \u0027AcmeCheckOrder\u0027 leads to a Finish. Check: every workflow that uses this activity, directly or through another reusable workflow, has the new outcome connected; a caller that leaves it unconnected goes on where Elsa 3 ended. Moving the Finish into a workflow called with Dispatch Workflow or Execute Workflow is not equivalent: it would end that called workflow, not the caller."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -765,8 +765,8 @@
           "stage": "conversion",
           "path": "$.root.activities[0].text.expression.value",
           "nodeId": "Workflow1:Letter",
-          "message": "Liquid could not be parsed for safe lowering.",
-          "guidance": "Correct the Liquid template or replace it with a portable expression before import."
+          "message": "Liquid could not be parsed: Invalid \u0027if\u0027 tag at (1:25).",
+          "guidance": "Elsa 3 parsed a template only when its activity ran, so a template with a syntax error could sit in a workflow unnoticed; Elsa 4 parses every template before the workflow can be published. In Elsa 3, correct the Liquid template at the position this finding gives (line:column inside the template), then run the migration again. Before: \u0027Dear {{ acmeCustomer.name }} {% if %}valued{% endif %}\u0027 (an if without a condition). After: \u0027Dear {{ acmeCustomer.name }} {% if acmeCustomer.isMember %}valued{% endif %}\u0027. Check that the corrected template gives the text the workflow needs: a template that never parsed never rendered in Elsa 3."
         },
         {
           "code": "ELS3-NULL-POLICIES",
@@ -967,7 +967,7 @@
           "category": "mustFix",
           "remedy": "patch-definition",
           "stage": "publish",
-          "path": null,
+          "path": "$.root.activities[0]",
           "nodeId": "Workflow1:StartOnboarding",
           "message": "Elsa 4 could not publish this workflow because a workflow it dispatches (at the reported node) is not published. When that workflow is part of this run, blockedBy names it; otherwise it is missing from the export.",
           "guidance": "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again.",

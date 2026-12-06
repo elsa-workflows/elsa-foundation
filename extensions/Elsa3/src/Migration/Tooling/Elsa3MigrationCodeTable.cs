@@ -99,6 +99,14 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel] = Patch,
         [Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation] = Patch,
         [Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable] = Patch,
+        // BulkDispatchWorkflows (spec 1242): the author adds the target to the export, reroutes Completed or Canceled,
+        // or stops reading what Elsa 3 passed a branch about the child; the behaviour changes are the author's to accept.
+        [Elsa3ActivityDiagnosticCodes.BulkDispatchTargetUnknown] = Patch,
+        [Elsa3ActivityDiagnosticCodes.BulkDispatchOutcomeRoute] = Patch,
+        [Elsa3ActivityDiagnosticCodes.BulkDispatchChildResultRead] = Patch,
+        [Elsa3ActivityDiagnosticCodes.BulkDispatchItemInputs] = Patch,
+        [Elsa3ActivityDiagnosticCodes.BulkDispatchCapped] = Patch,
+        [Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite] = Patch,
         [Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default] = Patch,
         [Elsa3ActivityDiagnosticCodes.OutcomeUndeclared] = Patch,
         [Elsa3ActivityDiagnosticCodes.OutcomeUnreached] = Patch,
@@ -137,6 +145,10 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ImportDiagnosticCodes.ReplacedFunctionReference] = Patch,
         // The input changes a value it read: the change moves into a Run JavaScript step, or onto a local copy (#5894).
         [Elsa3ImportDiagnosticCodes.InputChangesVariable] = Patch,
+        // Elsa 3 converted the value on the write; the author makes the variable Object and checks its readers.
+        [Elsa3ImportDiagnosticCodes.SetVariableTypedFromExpression] = Patch,
+        // Elsa 3 converted the value on the capture; the author gives the variable the output's type or Object.
+        [Elsa3ImportDiagnosticCodes.CaptureIntoAnotherType] = Patch,
         // A call or value read a registered prefixed host function may take over (FR-016a).
         [Elsa3ImportDiagnosticCodes.HostFunctionMissing] = new(BuildComponent, JavaScriptFunction),
 
@@ -158,10 +170,8 @@ internal static class Elsa3MigrationCodeTable
         [ReusableActivityImportDiagnosticCodes.UnsupportedStartTrigger] = Patch,
         [ReusableActivityImportDiagnosticCodes.PublishingUnavailable] = Patch,
         [ReusableActivityImportDiagnosticCodes.DependencyNotPublished] = Patch,
-        // The target's name is Elsa 3 authored text; the fixed text keeps the report free of it.
-        [ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity] = new(PatchDefinition,
-            FixedText: "This definition starts a workflow that is usable as an activity with Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows. In Elsa 4 that workflow is an activity, not a workflow, so there is nothing to start.",
-            FixedGuidance: "Use it as an activity step in this workflow instead of starting it with Dispatch Workflow, Execute Workflow or Bulk Dispatch Workflows, or clear 'usable as an activity' on it in Elsa 3. Starting an activity directly is tracked as #6325."),
+        // The finding names the target by its definition name and id, which the report lists anyway.
+        [ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity] = Patch,
 
         // Reconciliation: Elsa3ReconciliationDiagnosticCodes (ELS3-RECONCILE-*). Skips are reported at Error. Their causes
         // can carry an Elsa 4 message, so the report writes a fixed text.
@@ -180,6 +190,11 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3MigrationToolingCodes.InputUnreadable] = new(PatchDefinition,
             FixedText: "This input file is not valid JSON.",
             FixedGuidance: "Export the definition again, or remove the file from the export."),
+        [Elsa3MigrationToolingCodes.DefinitionUnreadable] = new(PatchDefinition,
+            FixedText: "This file holds an Elsa 3 workflow definition, but one part of it is not in a form the migration reads, so the definition was not converted. " +
+                       "The path of this finding names that part ('$' is the definition, or the element of the file's array).",
+            FixedGuidance: "Open the definition in Elsa 3 Studio, save it and export it again: Elsa 3 then writes it in its current form. " +
+                           "When the same path is reported again for the new export, the migration does not read that part of an Elsa 3 definition yet: report the path and the Elsa 3 version that wrote the export."),
         [Elsa3MigrationToolingCodes.NoPublishedVersion] = new(PatchDefinition,
             FixedText: "This definition has no published version, so its latest version was converted.",
             FixedGuidance: "Check that the latest version is the one to migrate."),

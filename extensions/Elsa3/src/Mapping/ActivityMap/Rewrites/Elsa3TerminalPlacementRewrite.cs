@@ -7,11 +7,19 @@ using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
 namespace Elsa3.Mapping.ActivityMap.Rewrites;
 
 /// <summary>
-/// Complete and End. In a plain workflow, a node in the workflow's root flowchart with at most one literal outcome
-/// becomes the <c>finish</c> intrinsic (End finishes with <c>Done</c>); anywhere else it is unconvertible, because
-/// <c>finish</c> ends the whole workflow. Reusable workflows emit the graph <c>Complete</c> activity instead (plan
-/// D-1 to D-4), handled by <see cref="ApplyReusableAsync"/>, with one literal outcome or several (spec 1208 FR-029).
+/// Complete and End. In a plain workflow a Complete with at most one literal outcome becomes the <c>finish</c>
+/// intrinsic wherever it sits, and so does an End in the workflow's root flowchart (it finishes with <c>Done</c>).
+/// Reusable workflows emit the graph <c>Complete</c> activity instead (plan D-1 to D-4), handled by
+/// <see cref="ApplyReusableAsync"/>, with one literal outcome or several (spec 1208 FR-029).
 /// </summary>
+/// <remarks>
+/// Elsa 3.6.3: Complete sends <c>CompleteCompositeSignal</c> up its ancestors. Only a composite handles it and stops it:
+/// the workflow itself, or a reusable workflow used as an activity. Flowchart, Sequence, If and Switch pass it on, and a
+/// loop completes itself and passes it on. So a Complete at any depth ends the nearest composite and cancels what still
+/// runs inside it: in a plain workflow that is the whole workflow, which is what Elsa 4 <c>finish</c> does; in a reusable
+/// one it is the activity, with its outcomes, which is what the graph <c>Complete</c> does. End is different: it ends
+/// only the flowchart it sits in.
+/// </remarks>
 internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 {
     internal const string Done = "Done";
@@ -35,23 +43,18 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
         if (StringComparer.Ordinal.Equals(context.Activity.Type, EndType) && !inRootFlowchart)
         {
             context.Error(UnsupportedMode,
-                "Elsa 3 'End' ends only its enclosing flowchart, and outside a flowchart it does nothing; Elsa 4 has no activity that does either.",
-                "Remove the End, and let the flowchart end when its last activity completes, before converting.");
+                "Elsa 3 'End' ends only the container it sits in: a flowchart stops there, and a Sequence skips the activities after it; the workflow goes on after that container. Elsa 4 has no activity that ends one container: its 'finish' ends the whole workflow.",
+                "In Elsa 3, choose what the End is for and run the migration again. " +
+                "To end only this container: remove the End and its connection (in a Sequence, also remove the activities after the End, which never ran), and make sure no other branch of the flowchart is still waiting at that point, because an End also cuts those off and a flowchart without it waits for them. " +
+                "To end the whole workflow: replace the End with a Complete activity; a Complete ends the whole workflow from any depth (in a workflow usable as an activity: that activity), in Elsa 3 and after conversion. " +
+                "Before: a For Each body flowchart 'AcmeCheckOrder -> End'. After, ending only the body: 'AcmeCheckOrder' with nothing connected after it. " +
+                "Check: run the workflow in Elsa 3 after the change and confirm the activities after the container still run (first choice) or no longer run (second choice), as intended.");
             return;
         }
 
         if (context.IsReusable)
         {
             await ApplyReusableAsync(context, outcomes, script, cancellationToken);
-            return;
-        }
-
-        if (!inRootFlowchart)
-        {
-            context.Error(UnsupportedMode,
-                $"Elsa 3 '{context.Activity.Type}' ends only its enclosing container here; Elsa 4 'finish' would end the whole workflow.",
-                "Move the node into the workflow's root flowchart, or end the container with its natural completion.",
-                property);
             return;
         }
 

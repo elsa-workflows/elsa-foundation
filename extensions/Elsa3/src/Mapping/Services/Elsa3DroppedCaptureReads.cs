@@ -17,10 +17,26 @@ internal static class Elsa3DroppedCaptureReads
         "(for a text that describes the response, build it from the status code and the content)";
 
     /// <summary>A use of <paramref name="subject"/> ("variable 'X'" or "memory slot 'id'") by a binding or an expression.</summary>
-    internal static Elsa3ExpressionRewriteIssue Use(string subject, string node) => new(
-        Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
-        $"This uses {subject}, which Send HTTP Request '{node}' captured its Result into. {Held}, so the value used here would differ.",
-        $"In the Elsa 3 workflow, {Outputs}, or remove the Result capture from '{node}' if nothing needs the response object, before import.");
+    /// <param name="otherWriters">
+    /// How many other activities write the same slot (a capture or a Set Variable). With any, the conversion cannot tell
+    /// whether this use sees the response object or one of their values, and the finding says so instead of claiming it.
+    /// </param>
+    internal static Elsa3ExpressionRewriteIssue Use(string subject, string node, int otherWriters = 0) => otherWriters == 0
+        ? new(
+            Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
+            $"This uses {subject}, which Send HTTP Request '{node}' captured its Result into. {Held}, so the value used here would differ.",
+            $"In the Elsa 3 workflow, {Outputs}, or remove the Result capture from '{node}' if nothing needs the response object, before import.")
+        : new(
+            Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
+            $"This uses {subject}. Send HTTP Request '{node}' captures its Result into it, and {(otherWriters == 1 ? "1 other activity also writes" : $"{otherWriters} other activities also write")} it. " +
+            $"The conversion cannot decide which of those writes this use sees: it does not follow the order the workflow runs in. {Held}, so a use that sees the response object would get another value, " +
+            "and every use of it is reported until the capture has a variable of its own.",
+            $"In Elsa 3, give the Result capture of '{node}' a variable of its own and run the migration again: add a variable (for example 'AcmeResponse', type Object) and select it as the Result output of '{node}' in place of this one. " +
+            $"When nothing needs the response object, clear the Result output of '{node}' instead. " +
+            "Before: 'AcmeSendOrder' captures Result into 'AcmeState', which a Set Variable also writes, and 'return getAcmeState();' is reported. " +
+            "After: 'AcmeSendOrder' captures Result into 'AcmeResponse'; 'return getAcmeState();' reads only what the Set Variable wrote and converts. " +
+            $"Check every use that runs after '{node}' and before the next write of the variable: in Elsa 3 it saw the response object. Point each of those at the new variable; " +
+            $"the next run then reports only those, with what to use instead ({Outputs}). The other uses need no change.");
 
     /// <summary>A script construct that can reach a variable without naming it where the conversion can see it.</summary>
     internal static Elsa3ExpressionRewriteIssue IndirectRead(string construct, IReadOnlyList<string> variables) => new(

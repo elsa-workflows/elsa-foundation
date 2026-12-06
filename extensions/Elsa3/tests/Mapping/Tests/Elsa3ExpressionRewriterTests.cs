@@ -164,7 +164,28 @@ public sealed class Elsa3ExpressionRewriterTests
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Issues, issue => issue.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability &&
-                                                issue.Message == "JavaScript mutates an Elsa 3 ambient value.");
+                                                issue.Message.StartsWith("JavaScript changes ", StringComparison.Ordinal));
+    }
+
+    // The finding names the value that is changed, and its guidance covers a variable and a read-only value.
+    [Theory]
+    [InlineData("getInput('AcmeOrder').status = 'Paid'", "workflow input 'AcmeOrder'")]
+    [InlineData("getVariable('Order').lines[0].count++", "variable 'Order'")]
+    [InlineData("getOrder().status = 'Paid'", "the value 'getOrder()' returns (the variable or workflow input of that name)")]
+    [InlineData("variables.Order.status = 'Paid'", "'variables.Order'")]
+    public void A_change_of_a_handed_value_names_the_value_and_says_what_to_change_in_Elsa_3(string source, string what)
+    {
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables);
+
+        var issue = Assert.Single(result.Issues, issue => issue.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability);
+        Assert.StartsWith($"JavaScript changes {what} in place: it assigns to the value or to a member of it. In Elsa 3 the workflow kept a change to an object, so everything that read the value afterwards saw it; a list was handed to the script as a copy on every read", issue.Message, StringComparison.Ordinal);
+        Assert.StartsWith($"In Elsa 3, change the script so that it no longer changes {what} in place", issue.Guidance, StringComparison.Ordinal);
+        Assert.Contains("When it is a variable: ", issue.Guidance, StringComparison.Ordinal);
+        Assert.Contains("When it is a workflow input or a loop's current value: it is read-only, so work on a copy.", issue.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: ", issue.Guidance, StringComparison.Ordinal);
+        Assert.Contains("After: ", issue.Guidance, StringComparison.Ordinal);
+        Assert.Contains("When the value is a list: Elsa 3 did not keep the change", issue.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Check, for an object, every expression that reads the value after this script", issue.Guidance, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -262,8 +283,8 @@ public sealed class Elsa3ExpressionRewriterTests
     [Theory]
     [InlineData("getCorrelationId(1).x = 2", Elsa3JavaScriptMode.Expression, "JavaScript calls 'getCorrelationId' with arguments, which it does not take.")]
     [InlineData("var workflowState = 1; getCorrelationId().x = 2;", Elsa3JavaScriptMode.Script, "JavaScript declares its own 'workflowState', and a converted read in its scope would become 'workflowState' too, reading the script's value instead of the workflow's.")]
-    [InlineData("[getInput('a').x, getCorrelationId().y] = [1, 2]", Elsa3JavaScriptMode.Script, "JavaScript mutates an Elsa 3 ambient value.")]
-    [InlineData("[getCorrelationId().x, acme.y] = [1, 2]; return 1;", Elsa3JavaScriptMode.Script, "JavaScript uses 'acme', which neither the script, Elsa 4 nor a registered host function declares.")]
+    [InlineData("[getInput('a').x, getCorrelationId().y] = [1, 2]", Elsa3JavaScriptMode.Script, "JavaScript changes workflow input 'a' in place: it assigns to the value or to a member of it.")]
+    [InlineData("[getCorrelationId().x, acme.y] = [1, 2]; return 1;", Elsa3JavaScriptMode.Script, "JavaScript uses 'acme', which nothing declares: the script has no variable, parameter or function of that name, and neither Elsa 4 nor a registered host function provides one.")]
     [InlineData("[getCorrelationId().x, arguments.y] = [1, 2]; return 1;", Elsa3JavaScriptMode.Script, "JavaScript uses 'arguments' outside a function. Elsa 3 failed there; Elsa 4 would return an empty value.")]
     [InlineData("[getCorrelationId().x, acme] = [1, 2]; return acme;", Elsa3JavaScriptMode.Script, "JavaScript assigns to 'acme', which it never declares. Elsa 3 created a global; Elsa 4 runs in strict mode, where the assignment fails.")]
     public void Change_through_a_workflow_instance_value_keeps_the_other_refusals(string source, Elsa3JavaScriptMode mode, string otherMessage)
@@ -272,7 +293,7 @@ public sealed class Elsa3ExpressionRewriterTests
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Issues, issue => issue.Message.StartsWith("JavaScript may change a member reached through the value 'getCorrelationId()' returns.", StringComparison.Ordinal));
-        Assert.Contains(result.Issues, issue => issue.Message == otherMessage);
+        Assert.Contains(result.Issues, issue => issue.Message.StartsWith(otherMessage, StringComparison.Ordinal));
     }
 
     /// <summary>

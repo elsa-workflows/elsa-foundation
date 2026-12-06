@@ -29,8 +29,9 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         var scriptVersion = Elsa3ImportHost.Required(entry, "definition", "headVersionId");
         var cases = new[]
         {
-            new Case("nullable", "String", "return null;", "null", "null"),
-            new Case("scalar", "Int32", "return null;", null, "0", "VF-ACT-004", ["VF-NULL-001"]),
+            // A typed variable is written by the script: a capture of the script's Object result into a typed variable
+            // is refused at the import (ELS3-CAPTURE-INTO-ANOTHER-TYPE), so it has no imported side to compare.
+            new Case("nullable", "String", "variables.captured = null; return 1;", "null", "null", Setter: true),
             new Case("undefined", "Any", "return undefined;", null, "null", "VF-UNDEF-001"),
             new Case("partial", "Any", "if (false) return 1;", null, "null", "VF-UNDEF-001", ImportBody: "return undefined;", EditConvertedBody: true),
             new Case("deep", "Any", "return {customer:{order:{discount:undefined}}};", "{\"customer\":{\"order\":{}}}", "{\"customer\":{\"order\":{\"discount\":null}}}", OnWarnings: [], OffWarnings: ["VF-UNDEF-002"]),
@@ -246,7 +247,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     {
         await using var source = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var item = new Case("portable-null", "Int32", "return null;", null, "0", "VF-ACT-004", ["VF-NULL-001"]);
+        var item = new Case("portable-null", "Int32", "variables.captured = null; return 1;", null, "0", "VF-ACT-004", ["VF-NULL-001"], Setter: true);
         var convertedVersion = await ImportedVersion(source, item, enabled);
         var original = await source.RunAsync(await source.PublishWorkflowAsync(convertedVersion));
         var version = await source.ReadAsync(services => services.GetRequiredService<Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore>().GetAsync(convertedVersion));

@@ -139,10 +139,14 @@ internal static class GraphBodyReferenceValidator
     }
 
     // An exact alias and collection kind, or a target that holds any value. Anything else needs an authored conversion,
-    // which placement resolves into a conversion plan.
+    // which placement resolves into a conversion plan. Whether a value may be null is not part of its type here: an
+    // output declared 'Int32?' (a status code that is absent when no response came) is captured into an 'Int32'
+    // variable as it is into an 'Int32?' one, as a workflow captures it; the workflow's null policy owns a null.
     private static bool IsCaptureCompatible(TypeReference source, TypeReference target) =>
         IsAnyType(target.Alias) ||
-        (StringComparer.OrdinalIgnoreCase.Equals(source.Alias, target.Alias) && source.CollectionKind == target.CollectionKind);
+        (StringComparer.OrdinalIgnoreCase.Equals(WithoutNullability(source.Alias), WithoutNullability(target.Alias)) && source.CollectionKind == target.CollectionKind);
+
+    private static string WithoutNullability(string alias) => alias.EndsWith('?') ? alias[..^1] : alias;
 
     private static bool IsAnyType(string alias) =>
         alias.Equals("object", StringComparison.OrdinalIgnoreCase) ||

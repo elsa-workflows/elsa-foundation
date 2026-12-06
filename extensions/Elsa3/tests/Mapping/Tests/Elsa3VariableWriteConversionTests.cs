@@ -225,7 +225,7 @@ public sealed class Elsa3VariableWriteConversionTests
         var issue = await RefusedScriptAsync(source, Total);
 
         Assert.Equal(Elsa3ImportDiagnosticCodes.ForbiddenCapability, issue.Code);
-        Assert.Contains("setVariable('name', value)", issue.Guidance, StringComparison.Ordinal);
+        Assert.Contains("setVariable('AcmeOrder', value)", issue.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]

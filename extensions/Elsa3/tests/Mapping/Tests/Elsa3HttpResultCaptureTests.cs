@@ -414,8 +414,9 @@ public sealed class Elsa3HttpResultCaptureTests
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, d =>
+            // The loop writes the variable too, so the finding says which write the use sees is not decided.
             d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "node" &&
-            d.Message.Contains("captured its Result into", StringComparison.Ordinal));
+            d.Message.Contains("Send HTTP Request 'call' captures its Result into it, and 1 other activity also writes it", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -471,6 +472,27 @@ public sealed class Elsa3HttpResultCaptureTests
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, d =>
             d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable && d.Metadata["ActivityNodeId"] == "call");
+    }
+
+    // The variable is also written by a Set Variable. Which write a reader sees depends on the order the workflow
+    // runs in, which the conversion does not follow, so the finding says it cannot decide and gives the one change in
+    // Elsa 3 that settles it: a variable of its own for the Result capture.
+    [Fact]
+    public async Task A_use_of_a_variable_other_activities_also_write_says_it_cannot_be_decided()
+    {
+        var set = Activity("set", "Elsa.SetVariable", ("value", Literal("acme")));
+        set.AdditionalProperties["variable"] = JsonSerializer.SerializeToElement(new { id = Response.Id, name = Response.Name, typeName = "Object" });
+
+        var result = await ConvertAsync(Sequence("root", Call(), set, Write("getAcmeResponse()")), Response);
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.StartsWith("This uses variable 'AcmeResponse'. Send HTTP Request 'call' captures its Result into it, and 1 other activity also writes it. " +
+                          "The conversion cannot decide which of those writes this use sees", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("In Elsa 3, give the Result capture of 'call' a variable of its own and run the migration again", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: ", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("After: ", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Check every use that runs after 'call' and before the next write of the variable", error.Guidance, StringComparison.Ordinal);
     }
 
     private static Elsa3Activity Call(string type = "Elsa.FlowSendHttpRequest") =>
