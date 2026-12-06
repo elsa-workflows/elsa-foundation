@@ -1,8 +1,11 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Acornima;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Primitives.Models;
+using Jint;
+using Jint.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Xunit.Abstractions;
@@ -65,6 +68,71 @@ public sealed class PreparedJavaScriptReuseTests(ITestOutputHelper output)
             Assert.Equal(i, (await Evaluate(scope, source, i, script: false))!.Value.GetInt32());
             Assert.Null(await Evaluate(scope, source, i, script: true));
         }
+    }
+
+    [Theory]
+    [InlineData("return args.value + 1; // Expected output: 2")]
+    [InlineData("const x = args.value;\nreturn x + 1 // Expected output: 2")]
+    [InlineData("const x = args.value;\r\nreturn x + 1 // Expected output: 2")]
+    public async Task Script_ending_in_line_comment_preserves_explicit_return(string source)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(i + 1, (await Evaluate(scope, new string(source.AsSpan()), i, script: true))!.Value.GetInt32());
+    }
+
+    [Theory]
+    [InlineData("var x = 1; x + 1 // Expected output: 2")]
+    [InlineData("// A comment-only script")]
+    [InlineData("return; // No value")]
+    [InlineData("")]
+    public async Task Script_without_return_value_remains_undefined(string source)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+        Assert.Null(await Evaluate(scope, source, 1, script: true));
+    }
+
+    [Theory]
+    [InlineData("const x = args.value; x + 1 // Completion value")]
+    [InlineData("return args.value + 1; // Explicit return")]
+    [InlineData("args.value + 1 // Expression value")]
+    public async Task Binding_ending_in_line_comment_preserves_value(string source)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+        Assert.Equal(2, (await Evaluate(scope, source, 1, script: false))!.Value.GetInt32());
+    }
+
+    [Theory]
+    [InlineData("const value = ;", 1)]
+    [InlineData("const x = 1;\nconst value = ;", 2)]
+    public async Task Script_parse_error_positions_are_unchanged(string source, int line)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+        var expected = Assert.Throws<ParseErrorException>(() =>
+            Engine.PrepareScript($"\"use strict\"; (() => {{ {source} }})()"));
+        var actual = await Assert.ThrowsAsync<ParseErrorException>(() =>
+            Evaluate(scope, source, 1, script: true).AsTask());
+        Assert.Equal(line, actual.LineNumber);
+        Assert.Equal(expected.Column, actual.Column);
+    }
+
+    [Theory]
+    [InlineData("throw new Error('failure');", 1)]
+    [InlineData("const x = 1;\nthrow new Error('failure');", 2)]
+    public async Task Script_runtime_error_positions_are_unchanged(string source, int line)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+        var expected = Assert.Throws<JavaScriptException>(() =>
+            new Engine().Evaluate($"\"use strict\"; (() => {{ {source} }})()"));
+        var actual = await Assert.ThrowsAsync<JavaScriptException>(() =>
+            Evaluate(scope, source, 1, script: true).AsTask());
+        Assert.Equal(line, actual.Location.Start.Line);
+        Assert.Equal(expected.Location, actual.Location);
     }
 
     [Theory]
