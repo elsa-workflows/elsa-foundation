@@ -60,13 +60,24 @@ public sealed class Elsa3ExpressionRewriter(
     /// Elsa 4 matches the host function whose name after the prefix is the Elsa 3 name.
     /// </summary>
     internal static string UndeclaredFunctionGuidance(string name) =>
-        $"{RebuiltFunctionGuidance(name)} " +
+        $"{RebuiltFunctionGuidance(name)} {InjectedScriptGuidance(name)} " +
         "Otherwise compute the value with JavaScript or an Elsa 4 built-in function, or in an activity, in the Elsa 3 workflow before import.";
 
     /// <summary>How a host that rebuilt an Elsa 3 function for Elsa 4 gets its calls converted (#5664).</summary>
     private static string RebuiltFunctionGuidance(string name) =>
         $"If the host rebuilt '{name}' for Elsa 4, register a host function named '<prefix>.{name}' (for example 'acme.{name}') " +
         "under one namespace only; the converter then rewrites the call.";
+
+    /// <summary>
+    /// The route for a function that was never .NET code: plain JavaScript the Elsa 3 host ran in every engine (spec 1252).
+    /// A registered host function gets JSON copies of its arguments, so it cannot stand in for a function that reports
+    /// by changing its argument; a library function runs on the script's own objects.
+    /// </summary>
+    private static string InjectedScriptGuidance(string name) =>
+        $"If '{name}' came from a JavaScript text the Elsa 3 host ran in every script engine, add that text to the Elsa 4 host as a " +
+        "JavaScript library under a namespace you choose (the 'Libraries' setting of the 'JavaScriptJintEngine' feature; " +
+        "a library holds function declarations only); " +
+        $"the converter then rewrites the call to '<namespace>.{name}'.";
 
     /// <summary>
     /// What to do about an undeclared global used as a function value rather than in a direct call: <c>name.call(…)</c>,

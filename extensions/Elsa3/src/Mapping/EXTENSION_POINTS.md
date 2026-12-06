@@ -79,7 +79,9 @@ Replace both: implement both contracts on one class, or register a node converte
 - **Contract:** the name of every registered `JavaScriptHostFunctionDeclaration` (Elsa.Expressions.JavaScript.Core),
   read by `Elsa3ExpressionRewriter` (#5664). No declaration or mapping: the name after the namespace prefix is the match.
 - **Purpose:** an Elsa 3 custom function rebuilt as a prefixed Elsa 4 host function of the same member name:
-  `getSettings()` converts to `acme.getSettings()`. A name two namespaces carry, a name that is also a variable's or
+  `getSettings()` converts to `acme.getSettings()`. A function of a JavaScript library the host configures (spec 1252)
+  is such a registration too: when the Elsa 3 host ran a JavaScript text in every engine, add that text as a library
+  under a namespace the operator chooses and the bare calls convert to `<namespace>.<name>`. A name two namespaces carry, a name that is also a variable's or
   input's or activity output's generated accessor (the converter cannot tell whether Elsa 3 had a custom function of that name), or a script
   that declares the namespace root is refused with `VF-IMP-002`. A standard JavaScript global, an Elsa 4 built-in or an
   Elsa 3 built-in the converter converts itself, the setters, `getOutputFrom`, the outcome setters, the instance-state helpers, the read

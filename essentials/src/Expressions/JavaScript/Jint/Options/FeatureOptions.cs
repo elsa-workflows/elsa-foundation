@@ -76,4 +76,10 @@ public sealed class FeatureOptions
 
     /// <summary>Maximum number of JSON values in a materialized result.</summary>
     public int MaxResultNodes { get; set; } = 100_000;
+
+    /// <summary>
+    /// The operator-supplied JavaScript libraries (spec 1252). In a shell, <c>JintFeature</c> loads them when the shell
+    /// starts; a host that composes the evaluator itself sets them here.
+    /// </summary>
+    public IList<JavaScriptLibraryOptions> Libraries { get; set; } = new List<JavaScriptLibraryOptions>();
 }
