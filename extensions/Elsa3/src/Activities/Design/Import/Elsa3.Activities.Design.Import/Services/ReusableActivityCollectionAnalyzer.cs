@@ -428,10 +428,11 @@ public sealed class ReusableActivityCollectionAnalyzer(
         if (reference.Version is { } pinnedVersion && held.Any(item => item.Version == pinnedVersion && !IsReusable(item) &&
                 (reference.VersionId is null || StringComparer.Ordinal.Equals(item.Id, reference.VersionId))))
             return (
-                $"Node '{activity.NodeId}' uses reusable workflow '{definitionId}' as an activity, pinned to {pinned}. The export holds that version, and it is not usable as an activity.",
+                $"Node '{activity.NodeId}' uses reusable workflow '{definitionId}' as an activity, pinned to {pinned}. The export holds that version, and it is not usable as an activity. " +
+                "Elsa 3 has no activity of that version then, and runs the latest version it has that is usable as an activity.",
                 "Choose one, export again and run the migration again. " +
-                $"(1) In Elsa 3, open this workflow, update the activity to a version of '{definitionId}' that is usable as an activity, and publish it. " +
-                "Check before choosing (1): the workflow then runs that version's logic, inputs, outputs and outcomes. " +
+                $"(1) In Elsa 3, open this workflow, update the activity to the latest version of '{definitionId}' that is usable as an activity, and publish it. That is the version Elsa 3 already runs here, so nothing changes at run time. " +
+                "Check before choosing (1): the activity's inputs, outputs and outcomes in this workflow match that version. " +
                 "(2) When no version is usable as an activity any more, this activity cannot run in Elsa 3 either: remove the activity or replace it. " +
                 "Before: activity 'AcmeEnrichOrder' pinned to version 3, which is not usable as an activity; version 5 is. After (1): the activity uses version 5.");
         return (

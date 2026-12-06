@@ -79,26 +79,20 @@ public sealed class WorkflowVariablePublishTests(ITestOutputHelper output)
         Assert.Equal("""{"Accept":["application/json"]}""", Variable(run, "headers"));
     }
 
-    /// <summary>A List&lt;String&gt; variable becomes a String list in Elsa 4 and still receives a captured array.</summary>
+    /// <summary>
+    /// An Event payload (Object) captured into a List&lt;String&gt; variable is refused at the import: Elsa 4 does not
+    /// convert on a capture, and the finding tells the author to give the variable the output's type or Object.
+    /// </summary>
     [Fact]
-    public async Task A_list_variable_receives_a_captured_array()
+    public async Task A_list_variable_that_captures_an_event_payload_is_refused()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
         var import = await host.ImportSelectionAsync("import-variable-captures-list", ["workflow-variable-captures-list", "publish-event-publisher-list"]);
-        Assert.True(import.Apply.StatusCode == HttpStatusCode.Created, import.Apply.Body.ToJsonString());
-        var waiter = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(import.Item("workflow-variable-captures-list-v1"), "workflowVersionId"));
-        var publisher = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(import.Item("publish-event-publisher-list-v1"), "workflowVersionId"));
 
-        var waiting = await host.ExecuteAsync(waiter);
-        await host.WaitForAsync(waiting, run => run.Activities.Any(state => IsEvent(state) && state.Status == ActivityExecutionStatus.Suspended));
-        var published = await host.RunAsync(publisher);
-        var run = await host.WaitForSettledAsync(waiting);
-        output.WriteLine(run.Describe());
-
-        Assert.True(published.Workflow?.Status == WorkflowExecutionStatus.Completed, published.Describe());
-        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        Assert.Empty(run.Incidents);
-        Assert.Equal("""["a","b"]""", Variable(run, "names"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, import.Apply.StatusCode);
+        var body = import.Apply.Body.ToJsonString();
+        Assert.Contains("ELS3-CAPTURE-INTO-ANOTHER-TYPE", body, StringComparison.Ordinal);
+        Assert.Contains("is captured into variable \\u0027names\\u0027 of type List", body, StringComparison.Ordinal);
     }
 
     /// <summary>The raw JSON of the variable in the run's root frame.</summary>

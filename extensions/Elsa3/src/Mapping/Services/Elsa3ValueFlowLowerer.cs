@@ -1013,7 +1013,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         var from = Describe(source);
         var to = Describe(target);
         return (
-            $"Output '{output.ReferenceKey}' of type {from} is captured into variable '{variable.Name}' of type {to}. Elsa 3 stored the value as the activity gave it and converted it to {to} only when the workflow was loaded again after it had suspended, so a reader got one form before a suspension and the other after it. " +
+            $"Output '{output.ReferenceKey}' of type {from} is captured into variable '{variable.Name}' of type {to}. Elsa 3 stored the value as the activity gave it and converted it to {to} only later: when the workflow was loaded again after it had suspended, or once a JavaScript expression that uses 'variables.{variable.Name}' had run. So a reader got one form or the other. " +
             $"Elsa 4 does not convert on a capture: an output is stored in a variable of its own type or of type Object.",
             $"In Elsa 3, change the type of variable '{variable.Name}' from {to} to {(IsUntyped(source, SimpleName(source.Alias)) ? "Object" : $"{from} (the output's type) or to Object")} and run the migration again; the activity and its capture stay as they are. " +
             "Before: variable 'AcmeResult' of type String captures the result of a Run JavaScript activity (type Object) that returns 'acmeOrder.total' (in Elsa 3 the variable held the number 12.5, and the text '12.5' once the workflow had suspended and resumed). " +

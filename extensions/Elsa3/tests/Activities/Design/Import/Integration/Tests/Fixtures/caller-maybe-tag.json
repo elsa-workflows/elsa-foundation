@@ -10,7 +10,7 @@
     {
       "id": "tag",
       "name": "Tag",
-      "typeName": "String"
+      "typeName": "Object"
     }
   ],
   "inputs": [],

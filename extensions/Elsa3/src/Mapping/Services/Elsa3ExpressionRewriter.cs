@@ -1018,7 +1018,7 @@ public sealed class Elsa3ExpressionRewriter(
         "In Elsa 3, make every path through the script end in a return, then run the migration again. " +
         "Before: 'if (acmeOrder.paid) { return 'Paid' }'. After: 'if (acmeOrder.paid) { return 'Paid' } return null;'. " +
         "Before: 'if (acmeOrder.paid) { 'Paid' } else { 'Open' }'. After: 'if (acmeOrder.paid) { return 'Paid' } else { return 'Open' }'. " +
-        "Check, for each path that had no return, what the script gave in Elsa 3 and return exactly that: the value of the last expression statement that ran, or nothing (return null) when no expression statement ran on that path (an if whose condition was false, a loop whose body gave no value). A declaration at the end does not change the result: the value of the expression statement before it stays.");
+        "Check, for each path that had no return, what the script gave in Elsa 3 and return exactly that: the value of the last expression statement that ran, or nothing (return null) when the last statement that ran was an if or a loop that gave no value (an if whose condition was false, for example), even after an earlier expression statement. A declaration at the end does not change the result: the value of the statement before it stays.");
 
     private static string ApplyEdits(string source, IEnumerable<SourceEdit> edits)
     {
@@ -3834,7 +3834,7 @@ public sealed class Elsa3ExpressionRewriter(
         /// </summary>
         private Elsa3ExpressionRewriteIssue AmbientValueChange(string what) => new(
             Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-            $"JavaScript changes {what} in place: it assigns to the value or to a member of it. In Elsa 3 the workflow kept a change to an object, so everything that read the value afterwards saw it; a list read through a variable's accessor or getVariable was handed to the script as a copy, so a change to it was lost when the script ended, while a list read through 'variables.Name' was written back and a workflow input was handed as it is, so those changes were kept. " +
+            $"JavaScript changes {what} in place: it assigns to the value or to a member of it. In Elsa 3 the workflow kept a change to an object, so everything that read the value afterwards saw it; a list was handed to the script as a copy on every read, so a change to a list was lost when the script ended. " +
             "In Elsa 4 a script cannot change a value it was handed: a variable changes only through a Set Variable activity or, in a Run JavaScript activity, setVariable; " +
             "a workflow input and a loop's current value never change.",
             $"In Elsa 3, change the script so that it no longer changes {what} in place, and run the migration again. " +
@@ -3845,7 +3845,7 @@ public sealed class Elsa3ExpressionRewriter(
             "Before: 'getInput(\"AcmeOrder\").status = \"Paid\";' in a Run JavaScript activity, and a later activity reads 'getInput(\"AcmeOrder\").status'. " +
             "After: 'setVariable(\"AcmeOrderWork\", { ...getInput(\"AcmeOrder\"), status: \"Paid\" });', and the later activity reads 'getAcmeOrderWork().status'. " +
             "When only this script needs the changed value, a local copy is enough: 'const order = { ...getInput(\"AcmeOrder\") }; order.status = \"Paid\";' ('...' copies one level; copy a nested object the same way before changing it). " +
-            "When the value is a list read through a variable's accessor or getVariable: Elsa 3 did not keep the change, so the local copy is the form that keeps the behaviour ('const items = [...getAcmeItems()]; items[0] = \"first\";'); do not write the changed list back. " +
+            "When the value is a list: Elsa 3 did not keep the change, so the local copy is the form that keeps the behaviour ('const items = [...getAcmeItems()]; items[0] = \"first\";'); do not write the changed list back. " +
             "Check, for an object, every expression that reads the value after this script: in Elsa 3 it saw the change, so each must read the variable that now holds the changed copy.");
 
         /// <summary>How a refusal names the handed value a change target reaches: the reader call or the name, as the script writes it.</summary>

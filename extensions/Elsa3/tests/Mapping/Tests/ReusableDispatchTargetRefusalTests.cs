@@ -58,10 +58,11 @@ public sealed class ReusableDispatchTargetRefusalTests
         var diagnostic = Assert.Single(plan.Items.Single(item => item.SourceVersionId == "acme.orders-v1").Diagnostics);
         Assert.Equal(ReusableActivityImportDiagnosticCodes.MissingReference, diagnostic.Code);
         Assert.Equal(
-            "Node 'enrich' uses reusable workflow 'acme.enrich' as an activity, pinned to version 3. The export holds that version, and it is not usable as an activity.",
+            "Node 'enrich' uses reusable workflow 'acme.enrich' as an activity, pinned to version 3. The export holds that version, and it is not usable as an activity. " +
+            "Elsa 3 has no activity of that version then, and runs the latest version it has that is usable as an activity.",
             diagnostic.Message);
         Assert.DoesNotContain("Export the pinned version as well", diagnostic.Guidance, StringComparison.Ordinal);
-        Assert.Contains("update the activity to a version of 'acme.enrich' that is usable as an activity", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("update the activity to the latest version of 'acme.enrich' that is usable as an activity, and publish it. That is the version Elsa 3 already runs here", diagnostic.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -33,7 +33,7 @@ public sealed class OutputCaptureTypeTests
         Assert.Equal("Workflow1:Script", Text(finding, "nodeId"));
         Assert.Equal("$.root.activities[0].result.memoryReference", Text(finding, "path"));
         Assert.Equal(
-            $"Output 'result' of type Object is captured into variable 'Result' of type {variableType}. Elsa 3 stored the value as the activity gave it and converted it to {variableType} only when the workflow was loaded again after it had suspended, so a reader got one form before a suspension and the other after it. " +
+            $"Output 'result' of type Object is captured into variable 'Result' of type {variableType}. Elsa 3 stored the value as the activity gave it and converted it to {variableType} only later: when the workflow was loaded again after it had suspended, or once a JavaScript expression that uses 'variables.Result' had run. So a reader got one form or the other. " +
             "Elsa 4 does not convert on a capture: an output is stored in a variable of its own type or of type Object.",
             Text(finding, "message"));
         var guidance = Text(finding, "guidance");
