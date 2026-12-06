@@ -1,6 +1,6 @@
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 
-namespace Elsa.Workflows.Runtime.Core.Contracts;
+namespace Elsa.Persistence.Core.Contracts;
 
 /// <summary>Supplies the immutable persistence access selected for the current dependency-injection scope.</summary>
 public interface IPersistenceAccessContextAccessor

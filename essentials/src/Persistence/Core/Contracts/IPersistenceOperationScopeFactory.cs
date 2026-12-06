@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 
-namespace Elsa.Workflows.Runtime.Core.Contracts;
+namespace Elsa.Persistence.Core.Contracts;
 
 /// <summary>
 /// Creates a dependency-injection scope whose ordinary persistence context is bound to one explicit partition.
