@@ -10,9 +10,10 @@ and `Math` (including `Math.random`). The clock is the host's `TimeProvider`, an
 invariant culture. Every expression and script also has the registered .NET-implemented functions. Both surfaces get the
 same capabilities. Values cross as JSON: no live .NET object reaches a script (ADR 0046 V10).
 
-There are no binding-time script pre/post-processors, events, library injectors, configuration host
+There are no binding-time script pre/post-processors, events, configuration host
 functions, workflow contexts, raw Jint engine factories, mutable JavaScript execution contexts,
-or service-location seams. The one way to add a function is a `JavaScriptHostFunctionDeclaration` (below).
+or service-location seams. A function is added in one of two ways: a `JavaScriptHostFunctionDeclaration`, written in
+.NET, or a JavaScript library, written in JavaScript and configured by the operator (both below).
 
 Jint reuses immutable prepared syntax under weak source-string ownership, with separate preparation for value
 bindings and script activities. A bounded, hash-only weak index also reuses script preparation across freshly
@@ -56,6 +57,45 @@ with portable expression evaluation.
   `JavaScript/ReservedName`.
 
 ## Extension points
+
+### JavaScript libraries *(Jint: Elsa.Expressions.JavaScript.Jint)*
+
+- **Kind:** configuration: the `Libraries` setting of the `JavaScriptJintEngine` feature (spec 1252). Not an asset:
+  a library is host configuration, outside every published definition.
+- **Contract:** each entry has a `Namespace`, which the operator chooses, and exactly one of `Path` (a file; a
+  relative path is resolved against the application's base directory) or `Text`. The text holds function
+  declarations only. Every top-level function is callable as `<namespace>.<name>` from every JavaScript expression and
+  every Run JavaScript script. Inside the library a function calls another by its bare name, so an existing script file
+  is used unchanged.
+
+  ```json
+  "JavaScriptJintEngine": {
+    "Libraries": [ { "Namespace": "acme", "Path": "scripts/acme-functions.js" } ]
+  }
+  ```
+- **By reference:** a library function runs in the calling script's own engine, on the script's own objects. A
+  function that pushes into an array it was given changes the caller's array. Nothing is copied and nothing crosses
+  the JSON boundary a .NET host function has.
+- **What a library may do:** anything a script may do, including calling registered host functions and built-ins, and
+  functions of another library by full name. It counts against the calling script's limits. A library does not read
+  workflow state: the read roots (`variables`, `input`, `activities`, `workflow`, `args`), `getVariable`,
+  `complete`, `globalThis`, `eval` and a host function declared with `ReadsVariables: true` are refused. Pass the value
+  as an argument.
+- **Checked at shell activation:** activation fails, naming the library and the reason and never quoting its text,
+  when a namespace is missing, malformed or a reserved root; an entry has both or neither of `Path` and `Text`; the
+  file cannot be read; the text does not parse as strict-mode JavaScript; the top level holds anything other than
+  function declarations (the message names the kind of statement and its line); a function assigns to a name nothing
+  declares; or a function's full name is also a registered host function or a function of another library.
+- **Parsed once:** the text is parsed at startup and the parsed form runs in each evaluation's fresh engine. Nothing a
+  call leaves behind reaches the next evaluation. A changed file is read at the next start.
+- **Run record:** a step whose expression or script read a library function carries an information entry
+  `VF-LIB-001` with the library's namespace and the SHA-256 hash of its text, on the same channel as the step's
+  execution warnings. Startup logs each library's namespace, source, hash and function names.
+- **Seen as registered functions:** every library function is also registered as a
+  `JavaScriptHostFunctionDeclaration`, so publish checks, editor completions and the Elsa 3 converter treat it like
+  any registered function. The declaration's implementation is never called: the engine binds the JavaScript function.
+- **Background:** nothing changes. Run JavaScript does not run in the background, and a background step's input
+  expressions are evaluated on the coordinator.
 
 ### JavaScriptHostFunctionDeclaration *(Core — Elsa.Expressions.JavaScript.Core)*
 

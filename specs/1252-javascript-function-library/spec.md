@@ -234,8 +234,9 @@ evaluated on the coordinator and the worker receives only the value.
   library's text. Directives and empty statements are not statements in this sense.
 - **FR-006**: Every top-level function declaration of a library is a **library function**. Its full name is
   `<namespace>.<function name>`, following the naming rule of registered functions (ADR 0045 §5 D-5, spec 1223
-  FR-027). The operator assigns the namespace in configuration only: the library's text does not carry it, so an
-  existing script file is used unchanged.
+  FR-027). The operator chooses the namespace and assigns it in configuration only: the library's text does not carry it, so an
+  existing script file is used unchanged. There is no default namespace and no tool picks one: a migration tool or
+  assistant MAY suggest a name, and the operator decides.
 - **FR-007**: Library functions MUST be callable, by full name, from every JavaScript input expression and every Run
   JavaScript script, on every evaluation path the host offers.
 - **FR-008**: Inside a library function, code MAY call other functions of the same library by bare name, library
@@ -313,7 +314,7 @@ evaluated on the coordinator and the worker receives only the value.
 - **FR-022**: `ELS3-JS-HOST-FUNCTION-MISSING` MUST NOT be reported for a call that matches a library function.
 - **FR-023**: The guidance of `ELS3-JS-HOST-FUNCTION-MISSING` for an undeclared call MUST also say: when the function
   came from a script the Elsa 3 host injected into the engine, put that script in a JavaScript library of the Elsa 4
-  host under a namespace; the converter then rewrites the call. The code and its place in the migration code table
+  host under a namespace the operator chooses; the converter then rewrites the call. The code and its place in the migration code table
   stay as they are.
 - **FR-024**: The converter MUST get the library function names from the same composed configuration as the runtime,
   so a library configured on the migration host serves the conversion and the migration CLI's report.

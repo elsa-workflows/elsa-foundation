@@ -72,7 +72,7 @@ used. Both evaluators call `Install` before `EvaluationLimits.Start`, so binding
 ### The record (FR-014 to FR-016)
 
 After a run, each evaluator reports one `ExecutionWarning` of severity Information per used library on the request's
-warning sink, code `JS-LIB-001`, details `namespace` and `hash`. That is the channel that records run-time facts on
+warning sink, code `VF-LIB-001`, details `namespace` and `hash`. That is the channel that records run-time facts on
 the activity execution. `JintFeature` logs namespace, source, hash and function names at shell activation.
 
 ### Background (FR-019, FR-020)
@@ -90,7 +90,7 @@ No code. Tests show the two facts the default rests on.
 - Jint unit tests: loading refusals (each FR-013 case), binding, by-reference, bare intra-library calls, host
   function call from a library, read-only namespace, hash record, no record without use, limits apply.
 - Run-level test (`essentials/tests/Activities/Runtime/Tests`): a workflow whose Run JavaScript step and whose input
-  expression call a library function that pushes into its argument; the step's execution carries `JS-LIB-001`.
+  expression call a library function that pushes into its argument; the step's execution carries `VF-LIB-001`.
 - Background: a background-placed Run JavaScript step calling a library function is refused at publication.
 - Converter: a bare call converts with a library declared; two libraries with one name are refused; the guidance
   names the library route; a migration fixture run with a library configured reports no missing-function finding.

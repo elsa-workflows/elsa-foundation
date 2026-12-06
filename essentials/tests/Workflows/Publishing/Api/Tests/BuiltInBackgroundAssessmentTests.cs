@@ -60,6 +60,18 @@ public sealed class BuiltInBackgroundAssessmentTests
         Assert.Contains(expected, refusal.Message, StringComparison.Ordinal);
     }
 
+    // Spec 1252 FR-019: calling an operator-supplied library function does not make a script step eligible, and
+    // nothing has to be declared for that. The refusal is Run JavaScript's own (C9).
+    [Fact]
+    public async Task A_Run_JavaScript_step_that_calls_a_library_function_is_refused_in_the_background()
+    {
+        var refusal = await Assert.ThrowsAnyAsync<Exception>(() => SecretBindingCompilerFixture.CompileAsync(
+            Background(typeof(RunJavaScript), [Literal("script", "const results = { errors: [] }; acme.validateAcmeOrder({}, results); return results;")]),
+            [typeof(RunJavaScript)]));
+
+        Assert.Contains("VF-BG-001 (C9)", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_marked_Essentials_built_ins_are_exactly_the_assessed_set()
     {
