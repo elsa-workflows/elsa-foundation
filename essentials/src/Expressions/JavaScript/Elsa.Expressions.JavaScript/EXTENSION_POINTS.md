@@ -93,7 +93,8 @@ with portable expression evaluation.
   call leaves behind reaches the next evaluation. A changed file is read at the next start.
 - **Run record:** a step whose expression or script read a library function carries an information entry
   `VF-LIB-001` with the library's namespace and the SHA-256 hash of its text, on the same channel as the step's
-  execution warnings. It is reported when the function is read, so a step that fails afterwards carries it too. Startup logs each library's namespace, source, hash and function names.
+  execution warnings. It is reported when the function is read, so a step whose script fails afterwards carries it too; a failed
+  input expression keeps none of its warnings, this record included. Startup logs each library's namespace, source, hash and function names.
 - **Seen as registered functions:** every library function is also registered as a
   `JavaScriptHostFunctionDeclaration`, so publish checks, editor completions and the Elsa 3 converter treat it like
   any registered function. The declaration's implementation is never called: the engine binds the JavaScript function.

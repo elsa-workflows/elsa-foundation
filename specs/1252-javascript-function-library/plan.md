@@ -77,7 +77,8 @@ used. Both evaluators call `Install` before `EvaluationLimits.Start`, so binding
 
 The first time an evaluation reads a function of a library, one `ExecutionWarning` of severity Information is
 reported on the request's warning sink, code `VF-LIB-001`, details `namespace` and `hash`. That is the channel that
-records run-time facts on the activity execution. It is reported at the read, so a failing step carries it too.
+records run-time facts on the activity execution. It is reported at the read, so a step whose script then fails carries it too; the runtime drops every warning of a
+failed input expression, this record included.
 The shell initializer that checks the functions logs namespace, source, hash and function names at shell activation.
 
 ### Background (FR-019, FR-020)

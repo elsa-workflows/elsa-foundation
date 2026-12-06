@@ -245,7 +245,7 @@ public sealed class JavaScriptLibraryTests
     }
 
     [Fact]
-    public async Task A_step_that_fails_after_using_a_library_still_records_it()
+    public async Task An_evaluation_that_fails_after_using_a_library_has_already_reported_it()
     {
         await using var provider = Build([Text("function fail() { throw new Error('acme said no'); }")]);
         Initialize(provider);

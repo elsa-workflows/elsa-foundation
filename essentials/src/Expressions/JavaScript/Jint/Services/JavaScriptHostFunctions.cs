@@ -42,7 +42,7 @@ internal sealed record JavaScriptHostFunctionContext(
     /// <summary>
     /// Notes that the evaluation read a function of <paramref name="library"/>. The first time, it reports one record:
     /// the library's namespace and hash, never its text (spec 1252 FR-015), as information on the step's warning
-    /// channel. It is reported at the read, not after the run, so a step that then fails still shows which library it
+    /// channel. It is reported at the read, not after the run, so a step whose script then fails still shows which library it
     /// ran with. The record holds no value of the run, so its protected form is the record itself: a step that read
     /// a protected value keeps the namespace and the hash.
     /// </summary>

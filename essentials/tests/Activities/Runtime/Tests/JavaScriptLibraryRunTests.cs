@@ -78,6 +78,17 @@ public sealed class JavaScriptLibraryRunTests
     }
 
     [Fact]
+    public async Task A_script_step_that_fails_after_using_the_library_still_records_it()
+    {
+        await using var harness = NewHarness();
+        var run = await RunAsync(harness, $"{Validate} throw new Error('acme said no');", ArgumentsLiteral());
+
+        var state = run.State("node-js");
+        Assert.Equal(ActivityExecutionStatus.Faulted, state.Status);
+        AssertLibraryRecord(Assert.Single(state.Warnings!));
+    }
+
+    [Fact]
     public async Task A_step_that_does_not_use_the_library_records_nothing()
     {
         await using var harness = NewHarness();

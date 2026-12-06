@@ -283,7 +283,8 @@ evaluated on the coordinator and the worker receives only the value.
 - **FR-015**: Each library MUST have a hash of its text. When a step evaluates an expression or script that reads a
   library function from its namespace, the library's namespace and hash MUST be recorded with that step, on the
   step's execution record where its warnings and other run-time facts are kept, so a run shows which library a step
-  ran with. The record is made when the function is read, so a step that fails afterwards still carries it. A step
+  ran with. The record is made when the function is read, so a step whose script fails afterwards still carries it. A failed
+  input expression keeps no warning of any kind, so its record is dropped with them. A step
   that uses no library records nothing.
 - **FR-016**: At startup the host MUST log each library entry: namespace, source (the path, or "inline" with the entry's position), hash and
   function names. The library's text MUST NOT be logged or recorded.
