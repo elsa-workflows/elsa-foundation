@@ -48,7 +48,7 @@ internal sealed class JintPortableJavaScriptEvaluator(
         var definition = request.Definition;
         var engine = IsolatedJintEngine.Create(featureOptions.Value, request.CancellationToken, timeProvider);
         using var values = valueBridge.Begin(engine, request.UndefinedAsNull);
-        var functions = new JavaScriptHostFunctionContext(values, request.VariableReader, logger);
+        var functions = new JavaScriptHostFunctionContext(values, request.VariableReader, logger) { LibraryRecords = request.Warnings };
         hostFunctions.Install(engine, featureOptions.Value, functions, request.CancellationToken);
         IsolatedJintEngine.SetArgs(engine, values, request.ArgumentValues(), featureOptions.Value);
         var variables = IsolatedJintEngine.SetVariables(engine, values, request.PinnedVariableValues(), request.VariableReader, featureOptions.Value);

@@ -25,6 +25,12 @@ public static class JavaScriptValueDiagnostics
     /// <c>variables.order = …</c>): the change is written, and this warning makes the write visible (FR-007, ADR 0090 C2).
     /// </summary>
     public const string ChangeWithoutAssignment = "VF-WRITE-001";
+
+    /// <summary>
+    /// A step's expression or script used an operator-supplied JavaScript library: information that names the library's
+    /// namespace and hash, so a run shows which library a step ran with (spec 1252 FR-015).
+    /// </summary>
+    public const string LibraryUsed = "VF-LIB-001";
 }
 
 /// <summary>
