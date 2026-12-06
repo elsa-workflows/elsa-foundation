@@ -76,6 +76,11 @@ public sealed class Elsa3HttpResultCaptureTests
         Assert.Equal("node", error.Metadata["ActivityNodeId"]);
         Assert.Contains("variable 'AcmeResponse', which Send HTTP Request 'call' captured its Result into", error.Message);
         Assert.Contains("capture StatusCode, ParsedContent or ResponseHeaders into variables of their own", error.Guidance);
+        // The capture to add as the export writes it, when it is filled, a use on both sides of the request, and a text.
+        Assert.Contains("\"statusCode\": { \"typeName\": \"Int32\", \"memoryReference\": { \"id\": \"<the id of variable AcmeStatus>\" } }", error.Guidance);
+        Assert.Contains("on a time-out or a failure to connect it set none of them", error.Guidance);
+        Assert.Contains("Check also a use that can run before 'call' as well as after it", error.Guidance);
+        Assert.Contains("'\"Status \" + getAcmeStatus() + \": \" + JSON.stringify(getAcmeBody())'", error.Guidance);
     }
 
     [Fact]

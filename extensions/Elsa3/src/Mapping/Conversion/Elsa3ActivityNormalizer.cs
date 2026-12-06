@@ -116,7 +116,12 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "Elsa 3 held null when this input was not supplied. Elsa 4 needs a declared default for an optional input of this type, " +
         "and an Elsa 3 input cannot declare one. To keep null, type the input Object in Elsa 3 before converting: it converts " +
         "as Any, which accepts null. A script that reads it then gets the value as its caller passed it, not converted to this " +
-        "type, so review the scripts that read the input.";
+        "type, so review the scripts that read the input. " +
+        "A DateTime input shows the difference. In a workflow that is used as an activity, Elsa 3 converted what the caller passed to a date and time: a script got a date " +
+        "('getAcmeDue().getFullYear()' works), and a script that put it in a request body with JSON.stringify wrote it in the form '2026-01-05T10:00:00.000Z'. " +
+        "Typed Object, a caller that passes a text gives the script that text: it has no date members, and it reaches a request body exactly as the caller wrote it ('2026-01-05 10:00', for example). " +
+        "Where a script needs the date, make it there, in Elsa 3: 'new Date(getAcmeDue())'. A caller that passes a date and time value still gives one. " +
+        "In a workflow that is started with inputs, and not used as an activity, Elsa 3 never converted an input for a script, so nothing changes for its scripts.";
 
     /// <summary>
     /// A workflow variable's starting value converts by Elsa 3's rule or is refused here, before mapping, so a converted
@@ -634,7 +639,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 context.Error(sourceShape is null ? NullUnconvertible : ValueOutsideContract,
                     $"Member '{propertyName}' is {sourceShape ?? "null"}. {onNull.Reason}",
                     rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes ? StatusListGuidance :
-                        $"Set a value for '{propertyName}' in the Elsa 3 workflow, or remove the activity.",
+                        $"Set a value for '{propertyName}' in the Elsa 3 workflow, or remove the activity." + DeclaredOutputNames(context, propertyName),
                     propertyName);
                 return;
         }
@@ -948,8 +953,26 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 Elsa3TypedValues.IsExpression(value)
                     ? $"Input '{propertyName}' has no Elsa 4 counterpart and is bound to an expression; the conversion does not evaluate expressions."
                     : $"Input '{propertyName}' has no Elsa 4 counterpart and is bound to a non-default value.",
-                expected is null ? "Clear the input before converting." : $"Set the input to '{expected}' or clear it before converting.",
+                (expected is null ? "Clear the input before converting." : $"Set the input to '{expected}' or clear it before converting.") + RemovedInputLoss(propertyName),
                 propertyName);
+    }
+
+    /// <summary>What clearing a removed input loses, where that is known, so the author can decide without the Elsa 3 source.</summary>
+    private static string RemovedInputLoss(string propertyName) => StringComparer.OrdinalIgnoreCase.Equals(propertyName, "StartNewTrace")
+        ? " What is lost: Elsa 3 used this input only for distributed tracing (OpenTelemetry), to give the workflow it started a trace of its own instead of a place in the trace of the workflow that started it. " +
+          "It changed nothing in what either workflow does, in the inputs or in the result, so clearing it is safe for the workflow's behaviour. Elsa 4 has no such setting."
+        : string.Empty;
+
+    /// <summary>For a Set Output without a name: the names the workflow declares, so the author can pick one from the report alone.</summary>
+    private static string DeclaredOutputNames(Elsa3RewriteContext context, string propertyName)
+    {
+        if (!StringComparer.OrdinalIgnoreCase.Equals(propertyName, "OutputName"))
+            return string.Empty;
+
+        var names = (context.Plan.Definition.Outputs ?? []).Select(output => $"'{output.Name}'").ToArray();
+        return names.Length == 0
+            ? " This workflow declares no outputs, so there is no name to give: declare the output first, or remove the activity."
+            : $" The value is the name of one of the outputs this workflow declares: {string.Join(", ", names)}. Which one this activity was meant to set is not in the export; decide it from the value the activity sets.";
     }
 
     private static void CheckUseRestriction(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)
@@ -994,7 +1017,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "After: variable 'AcmeBody' of type Object captures ParsedContent, and the script reads 'getAcmeBody().orderId'. " +
         $"Check two things. First, every reader of '{variableName}': it now gets the parsed JSON value (an object, a list, a number, a text), in Elsa 3 as well, so change each reader to use that value, " +
         "or to make the text it needs with 'JSON.stringify(...)'. " +
-        "Second, what the endpoint answers: this change is right only when it always answers with JSON. When it can answer with an empty body, XML, plain text or a file, there is no conversion for this capture: " +
+        "Second, what the endpoint answers: this change is right only when it always answers with JSON. " +
+        "In Elsa 3 the output was null for an empty body, the text for an XML or text answer and a file for any other content type that is not JSON, and the variable was given that value; " +
+        "in Elsa 4 the capture reads the body as JSON, and an empty body or one that is not JSON fails the activity. When it can answer with an empty body, XML, plain text or a file, there is no conversion for this capture: " +
         "in Elsa 3, remove the capture and what reads it, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
 
     /// <summary>

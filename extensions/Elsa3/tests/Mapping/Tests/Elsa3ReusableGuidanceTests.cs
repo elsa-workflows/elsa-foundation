@@ -62,7 +62,11 @@ public sealed class Elsa3ReusableGuidanceTests
 
         var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
         Assert.Equal(Elsa3ActivityDiagnosticCodes.ReusableUndeclaredOutput, error.Code);
-        Assert.Contains("Declare an output named 'Other'", error.Guidance, StringComparison.Ordinal);
+        // What Elsa 3 did with it, the change that keeps the behaviour, and when the other one is safe.
+        Assert.Contains("otherwise the output 'Other' of the workflow that was running", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("(1) In Elsa 3, declare an output named 'Other' on this reusable workflow.", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("add a Set Output 'Other' from that variable after the activity", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("(2) Remove the Set Output. That is safe only when nothing reads the output 'Other'", error.Guidance, StringComparison.Ordinal);
     }
 
     [Fact]

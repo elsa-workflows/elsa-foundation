@@ -241,7 +241,9 @@ public sealed class Elsa3ExpressionRewriter(
     /// terms, because the engineer edits the Elsa 3 workflow.
     /// </summary>
     private const string MutationGuidance =
-        "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow.";
+        "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow. " +
+        "Put the new activity directly before this one: Elsa 3 made the assignment when this activity started, so the new activity has to run before this activity and before everything that reads the variable after it. " +
+        "When nothing reads the variable after this point, delete the assignment instead.";
 
     /// <summary>
     /// #5894: an input expression changes a value it read from a variable. Elsa 3 handed scripts an object variable live,
@@ -266,7 +268,9 @@ public sealed class Elsa3ExpressionRewriter(
     /// and a Run JavaScript script is where a step writes variables (its setters convert there).
     /// </summary>
     private const string VariableWriteGuidance =
-        "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow.";
+        "Move the assignment into a Set Variable activity, or into a Run JavaScript activity, whose script can set variables, in the Elsa 3 workflow. " +
+        "Put the new activity directly before this one: Elsa 3 made the assignment when this activity started, so the new activity has to run before this activity and before everything that reads the variable after it. " +
+        "When nothing reads the variable after this point, delete the assignment instead.";
 
     public Elsa3ExpressionRewriteResult Rewrite(
         string language,
@@ -3597,7 +3601,9 @@ public sealed class Elsa3ExpressionRewriter(
         private static Elsa3ExpressionRewriteIssue UndeclaredWrite(string name) => new(
             Elsa3ImportDiagnosticCodes.UnsupportedShape,
             $"JavaScript assigns to '{name}', which it never declares. Elsa 3 created a global; Elsa 4 runs in strict mode, where the assignment fails.",
-            $"Declare it with let in the Elsa 3 workflow (let {name} = …;) before import.");
+            $"Declare it with let in the Elsa 3 workflow (let {name} = …;) before import. " +
+            $"When '{name}' holds a value the script read from a variable and the script then changes that value ('{name}.status = …', '{name}.push(…)'), an input expression is refused for that as well, and only the next run can report it: " +
+            $"give '{name}' a copy in the same edit ('let {name} = Object.assign({{}}, getAcmeOrder());' for an object, 'getAcmeLines().slice()' for a list) when nothing later relies on the change.");
 
         private void AddResolvedEdit(Node node, Elsa3AmbientReferenceKind kind, string name)
         {

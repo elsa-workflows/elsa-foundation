@@ -95,6 +95,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
 
         var refusal = Assert.Single(result.Diagnostics, item => item.Severity == Elsa3MigrationDiagnosticSeverity.Error);
         Assert.Equal(Elsa3ImportDiagnosticCodes.CaptureIntoAnotherType, refusal.Code);
+        Assert.Contains("every Set Variable activity that writes the variable holds a copy of it in its own 'variable' object; change both.", refusal.Guidance, StringComparison.Ordinal);
         Assert.DoesNotContain(result.Diagnostics, item => item.Code == Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput);
     }
 

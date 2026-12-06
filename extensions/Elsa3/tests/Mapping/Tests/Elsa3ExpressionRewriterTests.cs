@@ -96,6 +96,18 @@ public sealed class Elsa3ExpressionRewriterTests
         Assert.Contains("change a local copy", issue.Guidance, StringComparison.Ordinal);
     }
 
+    // The change of a read value is found on an otherwise clean script only, so the undeclared write says what the next
+    // run may add and how to settle both in one edit.
+    [Fact]
+    public void An_undeclared_write_names_the_change_the_next_run_may_report()
+    {
+        var result = _sut.Rewrite("JavaScript", "order = getOrder(); order.status = 'Paid'; return order;", new TypeReference("Object"), ResolveVariables);
+
+        var issue = Assert.Single(result.Issues);
+        Assert.StartsWith("JavaScript assigns to 'order', which it never declares.", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("only the next run can report it: give 'order' a copy in the same edit ('let order = Object.assign({}, getAcmeOrder());'", issue.Guidance, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// #5894: a change to a local copy, a read alone, a new local object and an opaque call on a read value are no change
     /// of the variable, so they convert. A Run JavaScript body writes variables, so the same change converts there.

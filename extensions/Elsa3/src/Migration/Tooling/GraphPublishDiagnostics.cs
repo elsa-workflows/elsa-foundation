@@ -26,6 +26,15 @@ internal sealed class GraphPublishDiagnosticRecorder
     public IReadOnlyList<RecordedGraphDiagnostic> Find(string draftId) => _byDraft.GetValueOrDefault(draftId) ?? [];
 
     /// <summary>
+    /// The provider's message in words an Elsa 3 author knows, where its own words are Elsa 4's: the provider's text
+    /// follows, because it carries the two types.
+    /// </summary>
+    public static string MessageFor(string code, string message) => code == "activity.graph.set-output-binding-invalid"
+        ? "The value of this Set Output does not have the type of the output it sets, and Elsa 4 does not convert it on the write. " +
+          $"Elsa 4 reported (its \"input 'value'\" is the value of the Set Output, and a \"portable expression\" is a JavaScript or Liquid expression): {message}"
+        : message;
+
+    /// <summary>
     /// What to change in the Elsa 3 source for a graph refusal of a converted reusable workflow. The provider's own
     /// remediation speaks to a Studio author who edits the Elsa 4 graph, which the next migration run overwrites.
     /// </summary>

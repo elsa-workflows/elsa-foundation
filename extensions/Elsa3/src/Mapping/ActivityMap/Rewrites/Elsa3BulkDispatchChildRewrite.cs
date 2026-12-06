@@ -261,7 +261,15 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
                 isStatic
                     ? $"Input '{property}' is not a JSON object of input names and values."
                     : $"Input '{property}' is bound to an expression; the conversion builds the per-item inputs before it converts scripts, so it cannot merge one in.",
-                "Put those values in the items as members, or use a literal map, before converting.",
+                isStatic
+                    ? "Give Input a JSON object of input names and values in the Elsa 3 workflow, or clear it."
+                    : "Elsa 3 gave every child the values of Input with the item laid over them: when an item was an object, each of its members became an input of the child, and won over an Input entry of the same name; any other item was passed as one input, named 'Item' unless DefaultItemInputKey names another. " +
+                      "So the values this expression adds can travel in the items. In Elsa 3, make the Items expression give objects that already carry those values, clear Input, and run the migration again. " +
+                      "Before: Items is 'return getAcmeOrders();' and Input is 'return { region: getAcmeRegion() };'. " +
+                      "After: Items is 'return getAcmeOrders().map(order => Object.assign({ region: getAcmeRegion() }, order));' and Input is empty. " +
+                      "When the values are fixed, a literal JSON object in Input converts as well ('{ \"region\": \"acme-north\" }'). " +
+                      "Check two things: every item is an object (wrap a text or a number, for example '({ Item: order, region: getAcmeRegion() })', because only an object's members become inputs), " +
+                      "and the child workflow declares an input for every member it reads.",
                 property);
             return null;
         }
