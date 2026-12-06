@@ -216,6 +216,11 @@ public sealed class BlockedDependentFindingsTests
             finding => finding.GetProperty("severity").GetString() == "error");
         Assert.Equal("ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT", finding.GetProperty("code").GetString());
         Assert.Equal("$.root.activities[0].workflowDefinitionId", finding.GetProperty("path").GetString());
+        // The guidance gives the pattern that keeps the behaviour for a known set of ids, and says an open-ended target has none.
+        var guidance = finding.GetProperty("guidance").GetString()!;
+        Assert.StartsWith("What to do depends on which ids the expression can give. (1) A known set of ids", guidance, StringComparison.Ordinal);
+        Assert.Contains("put a Switch in front of this activity with one case per id", guidance, StringComparison.Ordinal);
+        Assert.Contains("Elsa 4 does not support starting a workflow it cannot name at publication", guidance, StringComparison.Ordinal);
     }
 
     private static string DispatchNode(string id, string? target) => $$"""

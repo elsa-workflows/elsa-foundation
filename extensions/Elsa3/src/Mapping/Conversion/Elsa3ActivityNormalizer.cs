@@ -1012,6 +1012,21 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "No change in the Elsa 3 workflow makes this capture convert today, and this finding stays. The conversion that would fit is the response body as text, which is what Elsa 3 stored for XML and text; " +
         "it is not applied because of the empty body and the file case above. Report this finding as a conversion you need, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
 
+    /// <summary>
+    /// A workflow to start that an expression chooses. A known set of ids keeps its behaviour as one activity per id
+    /// behind a Switch; a target that can be any workflow has no Elsa 4 form, and the guidance says so.
+    /// </summary>
+    private const string ComputedTargetGuidance =
+        "What to do depends on which ids the expression can give. " +
+        "(1) A known set of ids (a setting that names one of a few workflows, for example): in Elsa 3, put a Switch in front of this activity with one case per id, each case testing the same expression against that id, " +
+        "and give each case its own copy of this activity with that id as a literal and the same inputs and captures. Connect every copy to what followed this activity, and run the migration again. " +
+        "Before: Execute Workflow with workflowDefinitionId 'return getAcmeSettings().handlerId;', where the setting is 'acme-handle-order' or 'acme-handle-return'. " +
+        "After: a Switch with the cases 'getAcmeSettings().handlerId == \"acme-handle-order\"' and 'getAcmeSettings().handlerId == \"acme-handle-return\"'; the first leads to an Execute Workflow with the literal id 'acme-handle-order', the second to one with 'acme-handle-return'. " +
+        "Check three things: every id the expression can give has a case; the default case does what must happen for any other id (Elsa 3 faulted the activity when the id named no workflow); and every workflow named is in the export. " +
+        "(2) Always the same id: replace the expression with that id as a literal. " +
+        "(3) Any workflow at all (an id taken from a request or from data, with no fixed list): Elsa 4 does not support starting a workflow it cannot name at publication, and no change in the Elsa 3 workflow converts this. " +
+        "List the workflows that can be started and use (1), or report this as a capability you need.";
+
     private static bool IsEmptyContainer(JsonElement activity) =>
         activity.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
         type.GetString() is "Elsa.Flowchart" or "Elsa.Sequence" &&
@@ -1059,7 +1074,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
             case Elsa3ValueContract.LiteralOnly:
                 if (isLiteral)
                     return value;
-                return Outside("must be a literal: Elsa 4 fixes it when the workflow is published", "Replace the expression with a literal value.");
+                return StringComparer.OrdinalIgnoreCase.Equals(rule.Elsa3Name, "WorkflowDefinitionId")
+                    ? Outside("is computed. Elsa 3 looked the workflow up each time the activity ran, so an expression could choose it. Elsa 4 fixes the workflow to start when this workflow is published, so the id must be a literal", ComputedTargetGuidance)
+                    : Outside("must be a literal: Elsa 4 fixes it when the workflow is published", "Replace the expression with a literal value.");
             case Elsa3ValueContract.StringOnly:
                 if (isLiteral || string.Equals(alias, "String", StringComparison.OrdinalIgnoreCase))
                     return value;
