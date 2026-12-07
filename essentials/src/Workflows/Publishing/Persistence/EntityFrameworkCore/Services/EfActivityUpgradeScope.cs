@@ -1,5 +1,5 @@
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services;

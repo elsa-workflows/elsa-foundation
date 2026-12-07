@@ -20,6 +20,111 @@ Replace Elsa 4's runtime core with the kernel that the prototype (`prototypes/ke
 scope of [ADR 0099 section 10](../adr/0099-clean-slate-execution-kernel.md#10-release-1-scope). Out of scope for this
 plan: the ADR's non-goals for release 1, and anything not named there.
 
+### Trimmed scope (owner, 24 November 2026)
+
+Sipke trimmed the program to the **Actor Foundation** and the **Elsa engine**. He set the goal as end-to-end delivery
+through gate 4, the default switch, and gate 5, old-core removal, with his decision at each gate
+([owner decision](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7142657677)). This section
+replaces the release 1 scope of ADR 0099 section 10 where the two differ,
+until the ADR is amended to match. Milestone acceptance, including K13's "K1 to
+K12 accepted on main", is measured against the rows as trimmed here.
+
+His decisions:
+
+- **Actor Foundation:** the foundation contract and the Built-in Actor Foundation. This covers the durable layer,
+  store, runtime, hosting, placement, node lease and K5 graceful stop of entered jobs.
+- **Elsa engine:** the workflow instance actor, the Native model and activities, and Graph/Flowchart.
+- **Providers:** PostgreSQL and SQLite, with one composed shipped format on both. It carries the operator, job and Park
+  capabilities, self-sends and timers, direct held replies and workflow history. Values by reference is cut by
+  the K11 answer below. That answer supersedes the earlier composition decision to ship it
+  ([composition decisions](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7135533849)).
+- **Kept:** K8 synchronous HTTP; K9 read models and the API read path; K10 Studio on the projector; the rest of K11
+  (admission and its ingress threshold, retention and delete, basic trace context and metrics, parked-work inspection);
+  and K12 qualification for the trimmed scope.
+- **Cut, moved after the release:**
+  - the StateMachine engine with invariants S1 to S4;
+  - Park operations beyond the one-page recover: the multi-page drain, discard (including expiry as an automatic
+    discard) and retry selection. The drain prototype is kept as a deferred draft,
+    [#5692](https://github.com/elsa-workflows/elsa-foundation/pull/5692);
+  - the K11 extras: traces and metrics beyond the basics, the migration-plan runner with its plan-outcome read model,
+    and values by reference.
+
+Claude's reading of these decisions, which the owner can correct:
+
+- Terminate and delete of a parked root stay in scope, because a parked root must be endable. The design defines both
+  as bounded drains. Until the multi-page drain ships, they are bounded to one page as recover is, and a Park larger
+  than one page is refused with a recorded reason. As a result, a Park that keeps more than one page cannot be
+  recovered, terminated, deleted or discarded before the release. Claude brings this to the owner as a decision
+  before the parked-root terminate slice, composition slice S5 of the
+  [composition decisions](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7135533849).
+- K10's StateMachine journeys go with the StateMachine engine.
+- Instance migration moves after the release with the plan runner. In this plan and in the built source, the runner
+  is the only sender of `Migrate`. The one-instance migration through the runtime API that
+  [migrating running instances](../architecture/migrating-running-instances.md) describes moves with it. This reading
+  also moves ADR 0099 section 10's "simple instance migration".
+- Work for SQL Server and MySQL moves after the release. That includes:
+  - condition RP;
+  - the SQL Server and MySQL legs of NL-C1;
+  - MySQL TLS cancellation;
+  - the `max_allowed_packet` start refusal;
+  - SQL Server's UTF-16 state sizing;
+  - the Entra qualification that the resume handoff ties to the SQL Server integration;
+  - the SQL Server and MySQL legs of the deadlock acceptance cases.
+
+  MongoDB stays on its existing owner hold.
+
+Rows that mix kept and cut work keep only their kept part until the release:
+
+- K4 runs on PostgreSQL and SQLite.
+- K7 is Flowchart G1 to G5.
+- K9 drops the plan-outcome read model.
+- K10 drops the StateMachine journeys.
+- K11's "parked-work inspect, retry and discard" keeps inspection and the one-page recover. The Kept list's
+  "parked-work inspection" means the same.
+- FC-C4 is judged on the instance list and the retention worker.
+- The `pad=` values-by-reference run in "Release 1 qualification" moves after the release.
+- So do the StateMachine demo increment and the #3815 carry-over row.
+- Any other row, case or condition below that names only cut work also applies after the release.
+
+### Added scope (owner, 25 November 2026)
+
+Sipke answered three questions from the [GA scope triage of Joey's open issues](../reports/ga-scope-triage-2026-11-25/joey-issues.md)
+([owner decisions](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7153943674)). They add
+to the trimmed scope above:
+
+- **Elsa 3 to Elsa 4 conversion ships in 4.0, in full** ([#3052](https://github.com/elsa-workflows/elsa-foundation/issues/3052)).
+  The whole initiative is ported onto the kernel. Every converter defect is release 1 scope: #4919, #5664, #5681,
+  #5686 and #5697. The old-core runtime work the initiative depends on, such as the variable lifecycle and the value
+  model, is rebuilt on the kernel before the release.
+- **Complete value capture ships in 4.0** ([#5647](https://github.com/elsa-workflows/elsa-foundation/issues/5647)).
+  Behind a host setting, the kernel's workflow history captures complete values up to the checkpoint cap (the size
+  limit of one checkpointed state), so the initiative's value suites can pass.
+- **Custom storage drivers are refused** ([#5698](https://github.com/elsa-workflows/elsa-foundation/issues/5698)).
+  A variable, input or output on a storage driver other than `elsa.json` is refused at publish with a clear
+  diagnostic. Implementing drivers is values by reference and moves after the release with it, so the cut above stands.
+- **Joins keep K7's rules** ([#4193](https://github.com/elsa-workflows/elsa-foundation/issues/4193)). G1 to G5 are the
+  4.0 join behaviour and are documented for users. The initiative's question J-1 is answered for 4.0: there is no
+  per-arrival join mode, which unblocks #3052. A per-arrival mode can come later as an opt-in. The join initiative
+  continues after the release.
+
+Claude's reading of these decisions, which the owner can correct:
+
+- Converted definitions publish through the definitions API and K10's
+  [definitions-to-kernel path](../architecture/definitions-on-the-kernel.md), as designed ones do. The kernel port of
+  #3052 has no slices yet; they are planned with the initiative's coordinator.
+- K10's mapping rules refuse container-scoped variables, the Merge, Reduce, Return and Control intrinsics, and
+  binding conversions other than identity and numeric widening. Converted Elsa 3 workflows may need some of these, so
+  the kernel port of #3052 settles which ones the mapper must support.
+- The triage's second pass of 30 November put three #3052 follow-ups in scope as targets for the kernel port, because
+  each closes an unmet requirement of an initiative spec: #4734, #4856 and #4858
+  ([second pass](../reports/ga-scope-triage-2026-11-25/joey-issues.md#owner-decisions-25-november-2026)).
+  On 1 December the owner moved #4858 out of 4.0. It shows an operator's `ModifyVariable` value, and ADR 0099 makes
+  migration the kernel's only alteration in release 1, so it returns when the kernel gets a `ModifyVariable`
+  alteration. The rest of spec 1229 FR-006, the payload read reaching write-record values, goes with the kernel's
+  variable-write history slice, alongside #4856 and #5647.
+- The K7 case for early-release joins also covers a `Break` with a suspended sibling, the kernel form of the old core's
+  defect #2752.
+
 ## How the work lands
 
 - One concern per PR, about 500 changed lines or fewer, stacked where they depend on each other. Mechanical moves and
@@ -90,11 +195,11 @@ gate 5.
 | K3 | **Store changes the answer pages flag** (focused PRs under the owner-approved K3 delivery mode) | See "Store and kernel changes" below. Each lands as an executable contract on the prototype or the in-memory store: its conformance cases, and a simulation invariant or mutation that fails without it. Physical-provider acceptance of the same cases closes with K4. **Accepted on main, 23 November 2026**, at `89bc2a1c1481fdf3a5558a5fbf4cba671ce67b73` ([K3 qualification checkpoints](#k3-qualification-checkpoints)) |
 | K4 | **Providers** | EF Core schema and migrations with the owned commit SQL on all four engines; store conformance in both fence modes and killed-connection stress on each relational engine. The K3 cases pass on every relational engine. [MongoDB-specific K4 qualification is on hold](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7108927599). Every process that reads or writes the kernel's schema and protocol families checks their versions and refuses before processing a version it cannot read (see "Kernel schema and protocol compatibility"). **Tuned** (PostgreSQL, SQL Server, SQLite) means: the owned commit is the default, and deterministic round-trip budgets per reference workflow hold at or below the prototype's owned figures in [COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md#round-trips-the-cost-runs-ef--owned) (ten no-ops, Balanced, on the owner: PostgreSQL 2, SQL Server 3, SQLite 3 engine calls), with PostgreSQL's operations note published. **Supported** (MySQL) means conformance and stress in CI, with its budgets recorded and not tuned. The built-in runtime gains and gives up partitions in sets, one set take and one set release per balancing round (owner, 19 November; [register](../architecture/decisions.md#owner-decisions-after-k1-19-november)) |
 | K5 | **Durable layer, built-in runtime, profiles** | Embedded and Cluster; 1,024 virtual partitions; the wake signal; the runtime conformance suite; graceful stop ends owned work before persistence is disposed (#3939's row) |
-| K6 | **Workflow instance actor and native model** | Structured containers on an adapted activity context; the parked-child registry and notice change (large fan-out decision 5); the effect key wired into the built-in HTTP and email activities; M1–M3 controls of #2531's hand-off kept or ported. The in-process job contract picks one durable outcome for the right ticket generation in each race: a `StartJob` timeout against the job's completion, in both orders and across a takeover; and Park then recover against a late result from the old ticket generation |
-| K7 | **Graph engine and Flowchart; StateMachine** | The Flowchart conformance corpus and invariants G1–G5; StateMachine invariants S1–S4 and the saga-style example, defined from #3815's decisions OD1 to OD49 as the owner reviewed them on 19 November ([StateMachine on the kernel](../architecture/statemachine-on-the-kernel.md#invariants-s1-to-s4)); both in Embedded and Cluster |
-| K8 | **Synchronous HTTP** | Every case of the sketch's [synchronous HTTP](../reports/clean-slate-kernel/design-sketch-draft-5.md#synchronous-http-requests) section, including a resume owned by another node and an owner lost while a request waits, under the HTTP error and timeout contract below. Its tests are separate from the durable send obligations, because an HTTP response is never recorded |
-| K9 | **Projector, read models and the API read path** | The instance list, parked-work and plan-outcome read models; the viewer's tail read and catch-up; the runtime API on read models only |
-| K10 | **Studio on the projector** | Run views on the projections, the tail read, catch-up on request and the live stream of committed entries; composed Studio journeys pass on both profiles. StateMachine journeys pass too (owner, 19 November; [StateMachine on the kernel](../architecture/statemachine-on-the-kernel.md#owner-decisions-19-november)): the chart designer with the transition inspector and the hierarchy outline, and the run view of the active configuration and pending phases with linked event and transition history. The remainder of #4126 (the BPMN timeout end-event label) is parked until after release 1 |
+| K6 | **Workflow instance actor and native model** | Structured containers on an adapted activity context; the parked-child registry and notice change (large fan-out decision 5); the effect key wired into the built-in HTTP and email activities; M1–M3 controls of #2531's hand-off kept or ported. The in-process job contract picks one durable outcome for the right ticket generation in each race: a `StartJob` timeout against the job's completion, in both orders and across a takeover; and Park then recover against a late result from the old ticket generation. Every designer activity on the release 1 activity list runs on the kernel, through the adapted activity context or as a Native port. The list is the owner's decision of 24 November: 26 activities run, including Timer and Cron on a schedule actor ([#4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7145147047); [GA test-drive map](../reports/ga-test-drive-2026-11-24/core-preview-map.md#summary), gap 2; [design cards](../reports/ga-test-drive-2026-11-24/design-cards.md#3-the-release-1-activity-list), card 3, option B). The ten ports are Switch, For, Do, Break, WriteLines, Fault, GraphActivity with Complete, Inline and RunJavaScript; K12 item 3 qualifies the JavaScript semantics of the last two. Timer and Cron run on a layer 3 schedule actor, with one self-timer per schedule that publishes to the workflow's start key. It starts one instance per occurrence across a restart and a takeover, and a duplicated occurrence starts one instance. The eight hidden activities form the kernel host's `kernel-unsupported` availability set, and the kernel's registry refuses a definition that holds one, with the node named. `SendHttpRequest` runs as a Background job whose result completes the activity ([design cards](../reports/ga-test-drive-2026-11-24/design-cards.md#2-the-sendhttprequest-response), card 2, option A): W3 reads a downstream 500 on its status port, completes on `Timeout` when its timeout passes, and sends one `Idempotency-Key` across a job re-run after an owner loss. The Workbench host composes the HTTP client the job uses, so the request is sent ([GA test-drive map](../reports/ga-test-drive-2026-11-24/core-preview-map.md#summary), gap 3) |
+| K7 | **Graph engine and Flowchart; StateMachine** | The Flowchart conformance corpus and invariants G1–G5; StateMachine invariants S1–S4 and the saga-style example, defined from #3815's decisions OD1 to OD49 as the owner reviewed them on 19 November ([StateMachine on the kernel](../architecture/statemachine-on-the-kernel.md#invariants-s1-to-s4)); both in Embedded and Cluster. G1 to G5 are the 4.0 join behaviour and are documented for users, and a G5 case covers the early-release joins of [#4193](https://github.com/elsa-workflows/elsa-foundation/issues/4193): a `firstWins` race and a Parallel threshold completion, each with a sibling suspended on a wait, leave no live path, timer or subscription of the released branches (owner, 25 November) |
+| K8 | **Synchronous HTTP** | Every case of the sketch's [synchronous HTTP](../reports/clean-slate-kernel/design-sketch-draft-5.md#synchronous-http-requests) section, including a resume owned by another node and an owner lost while a request waits, under the HTTP error and timeout contract below. Its tests are separate from the durable send obligations, because an HTTP response is never recorded. An HTTP workflow whose root is a Flowchart starts from its route; until K10 connects publications, the workflow may be built in code. Route templates match most specific first, as in the old core, and the request carries the query string, headers and the matched route values, and the response carries headers. When the route table is built from the registered workflows, it refuses a claim on a template and method that a different definition holds (the old core refuses such claims at publishing); a republished definition replaces its own route, and different methods on one template may belong to different definitions ([GA test-drive map](../reports/ga-test-drive-2026-11-24/core-preview-map.md#summary), gap 3). A start route subscribes on its template key and a mid-flow `HttpEndpoint` on its resolved path ([design cards](../reports/ga-test-drive-2026-11-24/design-cards.md#1-route-templates), card 1, option A): W3's `/orders/{id}/enrich` starts with `id` in the request's route values, W5's `/orders/{id}/cancel` resumes only the waiting W4 for that order, and the route table refuses a template shape and method that another definition holds under other parameter names (`orders/{key}` against `orders/{id}`) |
+| K9 | **Projector, read models and the API read path** | The instance list, parked-work and plan-outcome read models; the viewer's tail read and catch-up; the runtime API on read models only. Behind a host setting, workflow history captures complete activity inputs and outputs, variable writes and workflow outputs up to the checkpoint cap, and the API returns the captured value itself (owner, 25 November; scope from [#5647](https://github.com/elsa-workflows/elsa-foundation/issues/5647)) |
+| K10 | **Studio on the projector** | Run views on the projections, the tail read, catch-up on request and the live stream of committed entries; composed Studio journeys pass on both profiles. StateMachine journeys pass too (owner, 19 November; [StateMachine on the kernel](../architecture/statemachine-on-the-kernel.md#owner-decisions-19-november)): the chart designer with the transition inspector and the hierarchy outline, and the run view of the active configuration and pending phases with linked event and transition history. The remainder of #4126 (the BPMN timeout end-event label) is parked until after release 1. On both profiles, one composed journey designs an HTTP workflow in Studio, publishes it through the definitions API and calls its route on the kernel: the caller receives the designed response, and the run views show one completed instance ([GA test-drive map](../reports/ga-test-drive-2026-11-24/core-preview-map.md#summary), gap 1). On a kernel host the toolbox shows the 26 activities of the release 1 list and none of the eight hidden ones, and publishing a definition with `CompensationScope` is refused with the node named ([design cards](../reports/ga-test-drive-2026-11-24/design-cards.md#3-the-release-1-activity-list), card 3). Publishing a definition whose variable, input or output names a storage driver other than `elsa.json` is refused with the node and the driver named ([#5698](https://github.com/elsa-workflows/elsa-foundation/issues/5698)). A converted Elsa 3 workflow imports, publishes through the definitions API and runs on the kernel ([#3052](https://github.com/elsa-workflows/elsa-foundation/issues/3052); owner, 25 November) |
 | K11 | **Operations** | Trace context and metrics as the observability page lists, including the `elsa.kernel.drain.held` gauge that case M3-13 reads; admission and the ingress threshold; retention and delete; simple migration with plans, whose runner sends each `Migrate` to the exact ref the plan selected (FC-15), with every outcome attributed in the plan-outcomes read model to the life that answered; parked-work inspect, retry and discard; values by reference |
 | K12 | **Qualification** | See "Release 1 qualification" below |
 | K13 | **Default switch** (gate 4) | **Release acceptance:** K1 to K12 accepted on main, each gate 3 row below with its evidence posted on #4229, and no open review finding at Minor or above on a merged release 1 PR. Then the switch PR makes the kernel the default (see "The switch"), the docs at the switch land, and the owner gives the go |
@@ -228,6 +333,8 @@ Gate 3 takes on #2531's M5 rows ([hand-off](https://github.com/elsa-workflows/el
    partitions with the set gain and give-up of K4, held to a budget stated before the run; and a wedged Worker's
    takeover (a hung store call, about three and a third leases plus a round by the node lease amendment), held to its
    own budget.
+10. **Elsa 3 conversion acceptance** (owner, 25 November): the initiative's final JTest acceptance (S-15, spec 1235)
+    passes on a kernel host, its value-capture suites included.
 
 Also before release, from the answer pages: the `pad=` PostgreSQL run that accepts values by reference; the
 state-size benchmark that confirms or lowers the ForEach cap; a write-volume run on the final schema; the two-tenant
@@ -253,6 +360,19 @@ the table adds no obligation beyond issue [#4859](https://github.com/elsa-workfl
 | G-d: SQLite transactions unmeasured | The K4 round-trip budgets, and K12 item 2 |
 | Native FR-015, the admission-off twin | K11's admission, and the two-tenant stress test with admission on and off before release |
 | Cancel-admission equivalence (unknown on the old core) | FC-9 (commands, for every actor type) and FC-16 (the exemption of the load-shedding commands from `InboxFull`), applied to the native model and StateMachine at K6 and K7 |
+
+The Native model's waited `DispatchWorkflow` resumes the exact child wait on its final `ChildFinished` notice.
+The parent receives the child's terminal status and model output as `DispatchResult.Status` and `DispatchResult.Output`.
+
+| Native child outcome | Status | Parent activity route | Output |
+|---|---|---|---|
+| Success | `Finished` | `Completed` | The child's authored outputs |
+| Business error | `Finished` | `Completed` | The child's authored outcome and code, using the output contract agreed with its parent |
+| Technical fault | `Faulted` | `Faulted` | The child's fault data when present |
+| Cancellation | `Cancelled` | `Cancelled` | No output |
+
+A parent reads the business outcome from the output it agreed with the child. A nonfinal Park notice leaves the parent waiting.
+The Elsa authoring mapper currently refuses reads of the legacy `DispatchWorkflow.Result` shape. The Native model contract uses `DispatchResult`.
 
 Accepted as recorded, with no further work: B3, L-Gb1 and L-Gb2 (BPMN, after release 1); D3 (release 1's only
 alteration is migration); #4126 (parked until after release 1, noted in the K10 row); #4094 (publication rules kept);
@@ -312,6 +432,21 @@ is the only guard for an owner that already holds partitions: it does not re-che
 a missed stop visible, every node's heartbeat row carries the family versions it reads, and the migration that raises
 a family version refuses while any live node row reports it cannot read the new one.
 
+**What the PostgreSQL store checks beyond the rule** (owner, 1 December). Every pinned operation reads the family
+versions and the definitions revision in its own transaction, holds a shared format lock that a migration takes
+exclusively, and compares the marker table and its schema with what its process proved. So a store whose format or
+definitions changed is refused before any write of the next transaction, and a migration never overlaps an operation in
+flight. The proof that the installed tables, indexes, foreign keys and triggers are the shipped ones is taken by the
+first pinned transaction of a process, when the shipped host starts, at every heartbeat and take, by the first
+transaction after a migration or the root installer has incremented the format generation, after a SQLSTATE class 42
+error on a kernel command, and when a process finds its proof older than one second (one transaction proves again;
+past two seconds every transaction does). It is no longer taken in every transaction of the shipped profile at
+READ COMMITTED; a transaction at a stricter isolation level, or of a profile without the advisory format lock, still takes it. A trigger disabled, an index dropped, a function body replaced or a table
+other than the marker swapped by DDL outside the migrator is therefore found by the next proof or by the first error it
+causes: until then, at most two seconds on a host that sends no heartbeat, operations run against the altered
+definitions. The statement-level source guards, the row triggers and the Playback validator are unchanged. SQLite
+already validates once per schema version.
+
 **The rollback floor** (accepted by the owner, 17 November) is the oldest kernel version that reads all of the store's
 current family versions. Each release's notes state it. A version below the floor refuses; going below it needs a database restored from
 before the upgrade. Before release no user data exists, so developers regenerate their databases instead (K13).
@@ -324,8 +459,85 @@ owner's node row is live. Record the floor this produces.
 
 The [PostgreSQL prototype rehearsal](../../prototypes/kernel-model/README.md#postgresql-different-version-rehearsal)
 uses separate runtime builds and checks the physical rows after each refusal. Its tested rollback floor
-is `6f38d98648` for the ordinary relational format (3, 2, 1). Shipped provider profiles and the published
-release floor remain K12 qualification items.
+is `6f38d98648` for the ordinary relational format (3, 2, 1).
+
+The [PostgreSQL shipped compatibility rehearsal](../../essentials/tests/ActorFoundation/Native/Run/check-postgres-shipped-compatibility.sh)
+builds the shipped format 27 runtime at `fad467643e` and the shipped format 28 runtime at `8b97c31d01`.
+The test creates disposable databases on PostgreSQL 17 and runs both fence modes using the shipped partition count.
+While each owner is live, the other runtime refuses install, startup, take, sweep, projection, Foundation open
+and journal access. The existing owner commits again at the same epoch. Schema and persisted-row fingerprints
+match after each refusal, with live heartbeat timestamps excluded.
+
+The fixture stops the old owner and creates an empty protocol 28 database under the pre-GA recreation policy.
+The compatible floor runs in a new process at the next ownership epoch. It resumes the same actor without
+changing its prior journal rows and confirms compatible projection, sweep and reads.
+This is a tested PostgreSQL floor at `3/28/1` and definitions `1/7/0`.
+
+```sh
+bash essentials/tests/ActorFoundation/Native/Run/check-postgres-shipped-compatibility.sh
+```
+
+The [SQLite shipped compatibility rehearsal](../../essentials/tests/ActorFoundation/Native/Run/check-sqlite-shipped-compatibility.sh)
+builds the actual format 26 runtime at `92c54ac879` and the format 27 runtime at `fad467643e` from pinned archives.
+It uses disposable files and runs the checked and in-batch fences. The candidate installer refuses while the old
+process holds the file. The old owner then commits again at the same epoch. Once the old owner stops, the candidate
+refuses its file on the stored marker. The rehearsal installs a separate empty candidate file under the pre-GA recreation
+policy.
+
+The prior startup, installer, sweeper, projected actor-list read and journal read refuse the closed candidate file.
+SQLite maintains its shipped actor-list projection in the owner’s transaction, so the rehearsal exercises the projected
+read instead of starting a separate projector. Fingerprints cover the schema and persisted rows after each refusal.
+After the candidate owner stops, a separate process runs the pinned format 27 build as the compatibility floor. It reopens
+the file and advances the same actor with the earlier physical journal rows intact. The script prints source revisions,
+provider assembly hashes and the retained receipt directory.
+
+Run the pinned 26 to 27 rehearsal from a checkout that includes the fixture:
+
+```sh
+bash essentials/tests/ActorFoundation/Native/Run/check-sqlite-shipped-compatibility.sh
+```
+
+This is a tested SQLite floor for family versions 3/27/1 and definitions 2/10/0.
+
+### Shipped protocol 30 to 31 rehearsal
+
+The archive launchers also accept an explicit `--pair`, with a full local Git commit and both stored marker rows for each
+side. Invoking either script without `--pair` still selects its historical pair. Each receipt records the selected
+commits and markers and the provider and store assembly hashes compiled from each archive.
+
+| Provider | Prior `d12556dd3e` | Candidate `1735303b8c` | Tested compatible reopen |
+|---|---|---|---|
+| PostgreSQL 17.12 | `3/30/1`, definitions `1/10/0` | `3/31/1`, definitions `1/11/0` | `1735303b8c`, both fences, epoch 2 |
+| SQLite | `3/30/1`, definitions `2/13/0` | `3/31/1`, definitions `2/14/0` | `1735303b8c`, both fences, epoch 2 |
+
+On PostgreSQL, the shipped installers created 1,024 virtual partitions in each disposable database. The incompatible
+installer, startup, take, sweep, projector, Foundation edge and journal refused while the other owner was live. After
+stop, the installer, startup and take also refused in both directions. Schema, table contents and sequence state matched
+after each refusal, with live heartbeat timestamps excluded. On SQLite, the process lock refused the live cross-version
+attachment in both directions. After stop, the candidate installer and startup refused the prior marker, and the prior
+installer, startup, sweeper, projected read and journal read refused the candidate marker. Schema and persisted rows
+matched across those checks, with live heartbeat timestamps excluded. Each live owner committed again at the same epoch.
+
+The protocol 31 owner started on a separate empty store under pre-GA recreation. The same protocol 31 build reopened it
+in a separate process, continued the exact actor and preserved the earlier physical journal prefix. The tested rollback
+floor for those protocol 31 stores is the candidate build in the table. To run protocol 30 again, use the retained
+protocol 30 store or restore its pre-recreation backup before opening it with the matching build. The evidence covers
+this exact pair and the recreation and reopen paths. The final release's published floor remains a release qualification
+item.
+
+```sh
+bash essentials/tests/ActorFoundation/Native/Run/check-postgres-shipped-compatibility.sh --pair \
+  d12556dd3ecce63ede740692a786a4c92312c6e3 '1=3/30/1 2=1/10/0' \
+  1735303b8c164d09d9ae4bb91a3776bc1dc070e9 '1=3/31/1 2=1/11/0'
+bash essentials/tests/ActorFoundation/Native/Run/check-sqlite-shipped-compatibility.sh --pair \
+  d12556dd3ecce63ede740692a786a4c92312c6e3 '1=3/30/1 2=2/13/0' \
+  1735303b8c164d09d9ae4bb91a3776bc1dc070e9 '1=3/31/1 2=2/14/0'
+```
+
+The existing `pg-runtime-cluster 1024 wake` fixture also passed on the candidate product tree using its ordinary relational
+profile on PostgreSQL 17.12. Two local processes owned 512 partitions each, continued the actor through an orderly handoff,
+and released all 1,024 partitions. This is single-host topology evidence. Networked-machine takeover latency remains a
+separate gate.
 
 ## Gate 2 review: counterexamples and answers
 
@@ -611,6 +823,14 @@ ones on developers' machines. So there are no live runs to carry over, no data m
   create them again.
 - **Rollback** is a revert of the switch PR, followed by the same database reset. There is no data rollback, because
   no user data exists.
+
+### K9 PostgreSQL pending inbox
+
+The [pending-inbox fixture](../../prototypes/kernel-model/NATIVE.md#postgresql-pending-inbox-inspection)
+reads generated direct-input roots through `IActorReads.InboxAsync`, including selected operator commands.
+It pages without loading actor state or sending message bodies to the read client. It qualifies the live
+metadata slice. Parked work, recoverable handles, the plan-outcome projection, shipped runtime routing and
+FC-C4 retain their separate acceptance cases.
 
 ## Owner answers of 17 November
 

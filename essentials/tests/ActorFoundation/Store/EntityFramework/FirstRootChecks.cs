@@ -66,7 +66,7 @@ internal static class FirstRootChecks
             [new string('x', 4)] = "first",
             [new string('x', 4)] = "second"
         };
-        var tooMany = Enumerable.Range(0, 5).ToDictionary(i => i.ToString(), _ => "value");
+        var tooMany = Enumerable.Range(0, 6).ToDictionary(i => i.ToString(), _ => "value");
         var tooLong = new string('é', 513);
         foreach (var invalidLabels in new[] { duplicate, tooMany, new() { [tooLong] = "value" }, new() { ["key"] = tooLong } })
         {

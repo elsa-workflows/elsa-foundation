@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
@@ -79,4 +81,16 @@ internal sealed class RecordingAgentProvider : IWorkflowExecutionActorProvider, 
             WorkflowExecutionCommandDispatchStatus.Accepted,
             envelope.EnqueuedAt));
     }
+}
+
+internal sealed class AdmissionAccess : IPersistenceAccessContextAccessor
+{
+    public PersistenceAccessContext Current { get; } = PersistenceAccessContext.Scoped(new("default"));
+}
+
+internal sealed class AdmissionCodec : IRuntimeRecoveryContinuationCodec
+{
+    public string Encode(string purpose, ReadOnlySpan<byte> payload) => purpose + ":" + Convert.ToBase64String(payload);
+
+    public byte[] Decode(string purpose, string token) => Convert.FromBase64String(token[(purpose.Length + 1)..]);
 }

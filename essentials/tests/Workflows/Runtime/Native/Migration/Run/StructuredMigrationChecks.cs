@@ -33,6 +33,39 @@ internal static class StructuredMigrationChecks
                 "an outstanding background job refuses migration even to the same definition");
         }
         await CheckQueuedWork(check);
+        await CheckScopedOutputContract(check);
+    }
+
+    private static async Task CheckScopedOutputContract(Action<bool, string> check)
+    {
+        var original = new GraphOutputAssignment("Double", "Single", IsNullable: false);
+        var changed = original with { IsNullable = true };
+        var source = GraphWithOutput(original);
+        var target = GraphWithOutput(changed);
+        var legacy = GraphWithOutput(null);
+        var oldDescription = NativeRecoveryMaterial.Describe(legacy)["nodes"]!.AsArray()[1]!.AsObject();
+        var sourceDescription = NativeRecoveryMaterial.Describe(source)["nodes"]!.AsArray()[1]!.AsObject();
+        var targetDescription = NativeRecoveryMaterial.Describe(target)["nodes"]!.AsArray()[1]!.AsObject();
+        check(oldDescription["Id"]!.GetValue<string>() == "output" && !oldDescription.ContainsKey("OutputAssignment"),
+            "a legacy output has no assignment metadata in recovery material");
+        check(sourceDescription["OutputAssignment"] is not null && !JsonNode.DeepEquals(sourceDescription, targetDescription),
+            "a changed scoped output contract changes its exact recovery material");
+
+        await using var actor = await WaitingActor.StartAsync(source, Modes.Durable, singleTurn: true);
+        var state = Json.Read<NativeState>(actor.Checkpoint());
+        check(state.Agenda.Any(work => work.Node == "output"), "the scoped output is queued at the migration checkpoint");
+        check(StructuredMigration.Validate(source, source, state) == StructuredMigrationFinding.UnsupportedCheckpoint,
+            "an unchanged scoped Graph still requires its own migration support");
+        check(StructuredMigration.Validate(source, target, state) == StructuredMigrationFinding.AuthoredNode,
+            "migration detects a different assignment contract on a live scoped output");
+
+        static Workflow GraphWithOutput(GraphOutputAssignment? assignment)
+        {
+            var output = Wf.SetOutput("output", "total", 1);
+            output.OutputAssignment = assignment;
+            return Wf.Workflow("scoped-output", Wf.GraphActivity("graph",
+                new GraphBoundary { Outputs = [new GraphOutput("total")] }, output));
+        }
     }
 
     private static async Task CheckLoopAndGraph(string mode, Action<bool, string> check)
@@ -171,6 +204,19 @@ internal static class StructuredMigrationChecks
             "Durable persists a scheduled child before its frame starts");
         check(StructuredMigration.Validate(source, Definition("remove-queued", Wf.Set("tail", "output", 1)), state)
             == StructuredMigrationFinding.LiveNode, "a scheduled child remains live even without a frame");
+
+        // Every installed activity is a HostedActivity node, so a live one may migrate only onto the same installed activity.
+        static Node Hosted(string activity) => new("hosted", typeof(HostedActivity)) { Hosted = new HostedActivityRef(activity) };
+        var hosted = Definition("hosted-source", Hosted("Acme.Activities.Notify"), Wf.Set("tail", "output", 1));
+        await using (var queued = await WaitingActor.StartAsync(hosted, Modes.Durable, singleTurn: true))
+        {
+            var hostedState = Json.Read<NativeState>(queued.Checkpoint());
+            check(hostedState.Agenda.Any(work => work.Node == "hosted") &&
+                StructuredMigration.Validate(hosted, Definition("hosted-same", Hosted("Acme.Activities.Notify"), Wf.Set("tail", "output", 1)), hostedState) is null,
+                "a scheduled installed activity keeps its node onto the same installed activity");
+            check(StructuredMigration.Validate(hosted, Definition("hosted-other", Hosted("Acme.Activities.Escalate"), Wf.Set("tail", "output", 1)), hostedState)
+                == StructuredMigrationFinding.LiveNode, "a scheduled installed activity refuses another installed activity at its node");
+        }
 
         var nested = Wf.Sequence("nested", Wait());
         await CheckUnstarted(nested, Wf.Sequence("nested", Wait(), Prefix()),

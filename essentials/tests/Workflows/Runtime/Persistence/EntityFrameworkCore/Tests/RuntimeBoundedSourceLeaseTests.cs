@@ -3,7 +3,9 @@ using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Configuration;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
@@ -197,14 +199,13 @@ public sealed class RuntimeBoundedSourceLeaseTests
         try
         {
             var services = new ServiceCollection();
-            services.AddWorkflowRuntime();
+            WorkflowPublicationDefaults.Add(services);
             services.AddSingleton<IPersistenceAccessContextAccessor>(new SelectedAccessor(privileged));
-            new RuntimeEntityFrameworkCoreFeature
+            new RuntimeArtifactsEntityFrameworkCoreFeature
             {
                 Provider = "Sqlite", ConnectionString = "Data Source=" + path + ";Pooling=False",
                 CacheWorkflowExecutables = cache,
-                RecoveryContinuationSigningKey = "source-selected-recovery-signing-key-32-bytes",
-                HierarchyCursorSigningKey = "source-selected-hierarchy-signing-key-32-bytes"
+                RecoveryContinuationSigningKey = "source-selected-recovery-signing-key-32-bytes"
             }.ConfigureServices(services);
             await using var provider = services.BuildServiceProvider(validateScopes: true);
             await using var scope = provider.CreateAsyncScope();

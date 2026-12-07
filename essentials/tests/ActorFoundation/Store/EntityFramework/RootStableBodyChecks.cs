@@ -19,7 +19,7 @@ internal static class RootStableBodyChecks
         var fence = new PartitionFence(0, taken.Epoch, taken.Position);
         var small = new Dictionary<string, string>();
         var maxType = new string('\u0001', 16 * 1024);
-        var maxLabels = Enumerable.Range(1, 4).ToDictionary(index => new string((char)index, 1024), _ => new string('\u0001', 1024));
+        var maxLabels = Enumerable.Range(1, 5).ToDictionary(index => new string((char)index, 1024), _ => new string('\u0001', 1024));
 
         var calibration = await Admit("calibration");
         Check((await Birth(calibration, null)).Landed && (await Bytes(calibration)).WireBytes is null &&

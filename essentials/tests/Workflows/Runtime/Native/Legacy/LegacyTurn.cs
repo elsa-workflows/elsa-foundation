@@ -28,7 +28,7 @@ internal sealed class LegacyTurn : INativeTurn
     }
 
     public Contract.ActorRef Actor => new(_turn.Instance.Ref.Id);
-    public string Definition => _turn.Instance.Definition;
+    public string Workflow => _turn.Instance.Definition;
     public bool HasExactIdentity => _turn.Instance.Creation > 0;
     public bool SavesWaitRecipes => false;
     public string OperationOrigin => CreationProtocol.Origin(Actor.Id, _turn.Instance.Creation);
@@ -51,14 +51,14 @@ internal sealed class LegacyTurn : INativeTurn
     public string SendToSelf(string kind, object? payload = null, long? dueAt = null) =>
         _turn.Send(_turn.Instance.Ref, kind, payload, dueAt is null ? null : new SendOptions(DueAt: dueAt));
 
-    public WaitEntry StartChild(string frame, string workflow, string mode, JsonObject? input)
+    public WaitEntry StartChild(string frame, ChildWorkflowTarget workflow, string mode, JsonObject? input)
     {
-        var child = _turn.Start(NativeModel.Spec(workflow, mode, input));
+        var child = _turn.Start(NativeModel.Spec(workflow.Id, mode, input));
         return new(frame, "child", child.Id, _turn.ChildAddress(child).Creation);
     }
 
-    public Contract.ActorRef StartDetached(string workflow, string mode, JsonObject? input) =>
-        new(_turn.Start(NativeModel.Spec(workflow, mode, input), detached: true).Id);
+    public Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
+        new(_turn.Start(NativeModel.Spec(workflow.Id, mode, input), detached: true).Id);
 
     public void CancelChild(WaitEntry child) =>
         _turn.Send(new InstanceRef(child.Key), NativeKinds.Cancel, options: new SendOptions(TargetCreation: child.Creation > 0 ? child.Creation : null));
@@ -78,6 +78,7 @@ internal sealed class LegacyTurn : INativeTurn
 
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) =>
         _turn.SetStatus((InstanceStatus)status, subStatus, output);
+    public void SetLabel(string name, string? value) => throw new NotSupportedException("The legacy host projects no labels.");
 
     public string EffectKey(string node, string iteration, int attempt) =>
         Kernel.Workflows.EffectKey.For(_turn.Instance, node, iteration, attempt);

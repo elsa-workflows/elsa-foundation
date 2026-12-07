@@ -29,6 +29,7 @@ const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.PublicationS
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.SlotOwnerConflict = "slot_owner_conflict" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.SlotRevisionConflict = "slot_revision_conflict" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.TriggerConflict = "trigger_conflict" -> string!
+const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.DefinitionUnsupported = "definition_unsupported" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.UnsupportedAction = "unsupported_action" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.WorkflowPolicyMismatch = "workflow_policy_mismatch" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationProjectionKinds.HttpRoutes = "HttpRoutes" -> string!
@@ -253,6 +254,8 @@ Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus.Dispatch
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus.Dispatching = 2 -> Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus.DispatchRejected = 5 -> Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus.Preparing = 0 -> Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus
+Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceipt.PublishedResultObserved.get -> bool
+Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceipt.PublishedResultObserved.init -> void
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus.ValidationRejected = 1 -> Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunReceiptStatus
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunStorageException
 Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunStorageException.ActivityDraftTestRunStorageException(string! testRunId, System.Exception! innerException) -> void
@@ -937,6 +940,7 @@ Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunDraftSnapshot.State.get -> 
 Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunDraftSnapshot.State.init -> void
 Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunDraftSnapshot.WorkflowTestRunDraftSnapshot(string! DefinitionId, string! DefinitionVersionId, string! ArtifactVersion, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, System.DateTimeOffset RequestedAt, System.DateTimeOffset? ExpiresAt) -> void
 Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunStatus
+Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunStatus.CompletedWithoutRecord = 8 -> Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunStatus
 Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunStatus.DispatchAccepted = 1 -> Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunStatus
 Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunStatus.DispatchDeferred = 4 -> Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunStatus
 Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunStatus.DispatchDuplicate = 2 -> Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunStatus
@@ -1355,9 +1359,9 @@ static Elsa.Workflows.Publishing.Core.Models.ActivityTemplateDependencyRequest.o
 static Elsa.Workflows.Publishing.Core.Models.ActivityTemplateDependencyRequest.operator ==(Elsa.Workflows.Publishing.Core.Models.ActivityTemplateDependencyRequest? left, Elsa.Workflows.Publishing.Core.Models.ActivityTemplateDependencyRequest? right) -> bool
 static Elsa.Workflows.Publishing.Core.Models.EvaluatedPublicationCandidate.operator !=(Elsa.Workflows.Publishing.Core.Models.EvaluatedPublicationCandidate? left, Elsa.Workflows.Publishing.Core.Models.EvaluatedPublicationCandidate? right) -> bool
 static Elsa.Workflows.Publishing.Core.Models.EvaluatedPublicationCandidate.operator ==(Elsa.Workflows.Publishing.Core.Models.EvaluatedPublicationCandidate? left, Elsa.Workflows.Publishing.Core.Models.EvaluatedPublicationCandidate? right) -> bool
-Elsa.Workflows.Publishing.Core.Contracts.IPublicationRecordStore.FindOriginBoundedAsync(string! publicationId, Elsa.Workflows.Runtime.Core.Models.PersistenceScope! expectedScope, Elsa.Workflows.Runtime.Core.Models.RuntimeSourceReadLimits! limits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot?>
+Elsa.Workflows.Publishing.Core.Contracts.IPublicationRecordStore.FindOriginBoundedAsync(string! publicationId, Elsa.Persistence.Core.Models.PersistenceScope! expectedScope, Elsa.Workflows.Runtime.Core.Models.RuntimeSourceReadLimits! limits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot?>
 Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot
-Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.PublicationOriginSnapshot(string! publicationId, string! slotId, string! workflowDefinitionId, string! workflowDefinitionVersionId, string! artifactId, string? sourceReferenceId, Elsa.Workflows.Publishing.Core.Models.PublicationStatus status, System.DateTimeOffset? activatedAt, Elsa.Workflows.Runtime.Core.Models.PersistenceScope! scope, int storedMetadataBytes) -> void
+Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.PublicationOriginSnapshot(string! publicationId, string! slotId, string! workflowDefinitionId, string! workflowDefinitionVersionId, string! artifactId, string? sourceReferenceId, Elsa.Workflows.Publishing.Core.Models.PublicationStatus status, System.DateTimeOffset? activatedAt, Elsa.Persistence.Core.Models.PersistenceScope! scope, int storedMetadataBytes) -> void
 Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.PublicationId.get -> string!
 Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.SlotId.get -> string!
 Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.WorkflowDefinitionId.get -> string!
@@ -1366,12 +1370,12 @@ Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.ArtifactId.get -
 Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.SourceReferenceId.get -> string?
 Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.Status.get -> Elsa.Workflows.Publishing.Core.Models.PublicationStatus
 Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.ActivatedAt.get -> System.DateTimeOffset?
-Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.Scope.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceScope!
+Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.Scope.get -> Elsa.Persistence.Core.Models.PersistenceScope!
 Elsa.Workflows.Publishing.Core.Models.PublicationOriginSnapshot.StoredMetadataBytes.get -> int
 Elsa.Workflows.Publishing.Core.Models.PublicationSourceSnapshotPersistenceException
-Elsa.Workflows.Publishing.Core.Models.PublicationSourceSnapshotPersistenceException.PublicationSourceSnapshotPersistenceException(string! publicationId, Elsa.Workflows.Runtime.Core.Models.PersistenceScope! scope, System.Exception! innerException) -> void
+Elsa.Workflows.Publishing.Core.Models.PublicationSourceSnapshotPersistenceException.PublicationSourceSnapshotPersistenceException(string! publicationId, Elsa.Persistence.Core.Models.PersistenceScope! scope, System.Exception! innerException) -> void
 Elsa.Workflows.Publishing.Core.Models.PublicationSourceSnapshotPersistenceException.PublicationId.get -> string!
-Elsa.Workflows.Publishing.Core.Models.PublicationSourceSnapshotPersistenceException.Scope.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceScope!
+Elsa.Workflows.Publishing.Core.Models.PublicationSourceSnapshotPersistenceException.Scope.get -> Elsa.Persistence.Core.Models.PersistenceScope!
 Elsa.Workflows.Publishing.Core.Contracts.INativeReleaseCaptureAuthorization
 Elsa.Workflows.Publishing.Core.Contracts.INativeReleaseCaptureAuthorization.AuthorizeSelectedMaterialAsync(Elsa.Workflows.Publishing.Releases.Runtime.Core.ReleaseRuntimeContentScope! context, string! definitionVersionId, string! sourceReferenceId, string! artifactId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Publishing.Core.Contracts.INativeReleaseCaptureAuthorization.AuthorizeWorkflowVersionAsync(Elsa.Workflows.Publishing.Releases.Runtime.Core.ReleaseRuntimeContentScope! context, string! definitionVersionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
@@ -1408,3 +1412,5 @@ Elsa.Workflows.Publishing.Core.Contracts.IActivityTemplateInputBindingCompiler.C
 Elsa.Workflows.Publishing.Core.Contracts.IActivityTemplateInputBindingCompiler.CompileGraphIntrinsicInputs(string! nodeId, System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.InputDefinition!>! inputDefinitions, System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ArgumentState!>! inputStates) -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding!>!
 Elsa.Workflows.Publishing.Core.Contracts.IActivityTemplateInputBindingCompiler.CompileGraphVariables(string! nodeId, System.Collections.Generic.IEnumerable<Elsa.Expressions.Core.Models.VariableDefinition!>! variables) -> System.Text.Json.JsonElement
 Elsa.Workflows.Publishing.Core.Contracts.IActivityTemplateInputBindingCompiler.PinAssignmentSourceConversion(string! nodeId, Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding! binding, Elsa.Primitives.Models.TypeReference? sourceType) -> Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding!
+Elsa.Workflows.Publishing.Core.Contracts.IGlobalClrActivityMaterialReader
+Elsa.Workflows.Publishing.Core.Contracts.IGlobalClrActivityMaterialReader.FindAsync(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication! publication, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplate! Template, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference! Reference)?>

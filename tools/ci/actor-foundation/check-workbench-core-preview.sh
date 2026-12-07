@@ -5,15 +5,24 @@ case "$configuration" in
   Debug|Release) ;;
   *) echo "Choose Debug or Release." >&2; exit 2 ;;
 esac
-root=$(git -c core.fsmonitor=false rev-parse --show-toplevel)
+case "${PG_PREVIEW_PROFILE:-}" in
+  "") profiles=(ordinary jobs timed timeout takeover takeover-complete publications) ;;
+  ordinary|jobs|timed|timeout|takeover|takeover-complete|publications) profiles=("$PG_PREVIEW_PROFILE") ;;
+  *) echo "Choose ordinary, jobs, timed, timeout, takeover, takeover-complete or publications." >&2; exit 2 ;;
+esac
+root=$(cd "${2:-.}" && git -c core.fsmonitor=false rev-parse --show-toplevel)
 cd "$root"
-app=apps/Elsa.Workbench
+app=server/apps/Elsa.Workbench.Host
+if [[ ! -f "$app/CorePreview/WorkbenchCorePreview.cs" ]]; then
+  echo "Supply the historical Workbench checkout as the second argument. See docs/docker.md." >&2
+  exit 2
+fi
 runner=essentials/tests/ActorFoundation/Native/Run
 dotnet restore --locked-mode "$app"
 dotnet restore --locked-mode "$runner"
 dotnet build -c "$configuration" --no-restore "$app"
 dotnet build -c "$configuration" --no-restore "$runner"
-KERNEL_PREVIEW_WORKBENCH="$root/$app/bin/$configuration/net10.0/Elsa.Workbench"
+KERNEL_PREVIEW_WORKBENCH="$root/$app/bin/$configuration/net10.0/Elsa.Workbench.Host"
 export KERNEL_PREVIEW_WORKBENCH
 client="$runner/bin/$configuration/net10.0/Kernel.Native.Run"
 
@@ -36,16 +45,33 @@ docker exec "$container" pg_isready -h 127.0.0.1 -U postgres >/dev/null
 port=$(docker port "$container" 5432/tcp)
 port=${port##*:}
 [[ -n "$port" && "$port" != 5095 ]]
-docker exec "$container" createdb -U postgres workbench_core_preview
-export KERNEL_PREVIEW_POSTGRES="Host=127.0.0.1;Port=$port;Username=postgres;Password=$POSTGRES_PASSWORD;Database=workbench_core_preview;SSL Mode=Disable;GSS Encryption Mode=Disable"
 sentinel="$scratch/caller-identity.sqlite"
 export CShells__Shells__default__Features__FoundationIdentityOpenIddict__IsDevelopmentOrDemo=false
 export CShells__Shells__default__Features__FoundationIdentityOpenIddict__ConnectionString="Data Source=$sentinel"
-for phase in disabled birth restart; do
-  "$client" pg-workbench-core-preview "$phase" "$scratch/waiting.json"
-  if [[ -e "$sentinel" ]]; then
-    echo "Workbench inherited the caller's identity database configuration." >&2
-    exit 1
+for profile in "${profiles[@]}"; do
+  if [[ "$profile" == publications ]]; then
+    # The release profile installs its own format in an empty database and over a cut-short first install, and refuses one
+    # that holds something else.
+    for install in empty partial foreign; do
+      docker exec "$container" createdb -U postgres "workbench_core_preview_install_$install"
+      KERNEL_PREVIEW_POSTGRES="Host=127.0.0.1;Port=$port;Username=postgres;Password=$POSTGRES_PASSWORD;Database=workbench_core_preview_install_$install;SSL Mode=Disable;GSS Encryption Mode=Disable" \
+        "$client" pg-workbench-core-preview "install-$install" "$scratch/install-$install.json" publications
+    done
   fi
+  database="workbench_core_preview_${profile//-/_}"
+  docker exec "$container" createdb -U postgres "$database"
+  export KERNEL_PREVIEW_POSTGRES="Host=127.0.0.1;Port=$port;Username=postgres;Password=$POSTGRES_PASSWORD;Database=$database;SSL Mode=Disable;GSS Encryption Mode=Disable"
+  receipt="$scratch/waiting-$profile.json"
+  for phase in disabled birth restart; do
+    if [[ "$profile" == ordinary ]]; then
+      "$client" pg-workbench-core-preview "$phase" "$receipt"
+    else
+      "$client" pg-workbench-core-preview "$phase" "$receipt" "$profile"
+    fi
+    if [[ -e "$sentinel" ]]; then
+      echo "Workbench inherited the caller's identity database configuration." >&2
+      exit 1
+    fi
+  done
 done
 echo "ok caller identity database configuration stayed isolated"

@@ -15,7 +15,7 @@ public static class Smoke
                 Set("s1", "x", 1),
                 WriteLine("w1", Expr("'x is ' + x")),
                 If("if1", Expr("x == 1"), Set("then", "y", "one"), Set("else", "y", "other")),
-                ForEach("each", Expr("[1, 2, 3]"), Set("add", "sum", Expr("sum + CurrentItem"))),
+                ForEach("each", Expr("[1, 2, 3]"), Set("add", "sum", Expr("sum + currentItem"))),
                 While("loop", Expr("i < 3"), Set("inc", "i", Expr("i + 1"))),
                 Parallel("par", null,
                     Sequence("b1", Delay("d1", 100), Set("a", "a", 1)),
@@ -25,7 +25,7 @@ public static class Smoke
                     [new("f1", "f2"), new("f1", "f3"), new("f2", "f4"), new("f3", "f4")], ("f4", Gateway.ParallelJoin)),
                 Call("svc", "quotes").Capture("quote"),
                 Notify("notify", "hello"),
-                Http("http", "https://partner.example/orders", Expr("input.key")), Email("mail", "ops@example.com", "order", "sent"),
+                TestWf.Post("http", "https://partner.example/orders", Expr("input.key")), Email("mail", "ops@example.com", "order", "sent"),
                 Dispatch("child", "smoke-child", wait: true).Capture("childOut", "Output"),
                 Dispatch("fire", "smoke-child", wait: false),
                 Publish("ping", Expr("'ping-' + input.key"), "hi"),
@@ -62,6 +62,15 @@ public static class Smoke
     public static async Task<int> RunAsync()
     {
         await HttpOverlapChecks.Run(Check);
+        await HttpSurfaceChecks.RunAsync(Check);
+        await HttpRouteChecks.RunAsync(Check);
+        await HttpTemplateChecks.RunAsync(Check);
+        await PortChecks.RunAsync(Check);
+        CatalogChecks.Run(Check);
+        await IntrinsicChecks.RunAsync(Check);
+        await HostExpressionChecks.RunAsync(Check);
+        await GraphChecks.RunAsync(Check);
+        await ScriptChecks.RunAsync(Check);
         var registry = Reference.Registry();
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {

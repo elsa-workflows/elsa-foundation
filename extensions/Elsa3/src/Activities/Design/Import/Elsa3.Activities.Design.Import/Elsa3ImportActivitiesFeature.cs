@@ -1,12 +1,13 @@
 using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Api.AspNetCore;
+using Elsa.Api.Capabilities.Extensions;
 using Elsa.Events.Core.Extensions;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Primitives.Exceptions;
 using Elsa.Tasks.Core;
-using Elsa.Workflows.Runtime.Core.Extensions;
+using Elsa.Persistence.Core.Extensions;
 using Elsa3.Activities.Design.Import.Authorization;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Endpoints;
@@ -30,7 +31,7 @@ namespace Elsa3.Activities.Design.Import;
     // The Tasks feature runs the recurring sweep that deletes expired collection uploads. The importer judges every
     // activity node it maps through the credential-literal rule, which WorkflowDesignValidations
     // registers.
-    DependsOn = new object[] { "Elsa3Mapping", "Tasks", "WorkflowDesignValidations" }
+    DependsOn = new object[] { "ApiCapabilities", "Elsa3Mapping", "Tasks", "WorkflowDesignValidations" }
 )]
 public class Elsa3ImportActivitiesFeature : IWebShellFeature
 {
@@ -44,6 +45,7 @@ public class Elsa3ImportActivitiesFeature : IWebShellFeature
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddElsaEndpoints();
+        services.AddApiCapabilitySource<Elsa3ImportApiCapabilitySource>();
         foreach (var source in WorkflowCollectionSourceTypes)
         {
             var type = Type.GetType(source)
@@ -66,6 +68,8 @@ public class Elsa3ImportActivitiesFeature : IWebShellFeature
         services.AddOptions<ReusableActivityImportOptions>().Configure(options =>
         {
             options.MaximumUploadBytes = ImportOptions.MaximumUploadBytes;
+            options.MaximumExpandedBytes = ImportOptions.MaximumExpandedBytes;
+            options.MaximumArchiveEntries = ImportOptions.MaximumArchiveEntries;
             options.MaximumSourceVersions = ImportOptions.MaximumSourceVersions;
             options.DefaultPageSize = ImportOptions.DefaultPageSize;
             options.MaximumPageSize = ImportOptions.MaximumPageSize;

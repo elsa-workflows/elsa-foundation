@@ -1,3 +1,4 @@
+using Elsa.Modularity.Core.Contracts;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
@@ -6,9 +7,8 @@ using System.Text.Json;
 using CShells.DependencyInjection;
 using CShells.Hosting;
 using CShells.Lifecycle;
+using Elsa.Attention.Api;
 using Elsa.Attention.Core;
-using Elsa.Foundation.Host.Health;
-using Elsa.Foundation.Host.Shells;
 using Elsa.Foundation.Hosting;
 using Elsa.Modularity.Api.Authorization;
 using Elsa.Modularity.Tests;
@@ -48,6 +48,20 @@ public sealed class FoundationHostEagerActivationTests : IAsyncDisposable
     private readonly IConfiguration _configuration = Configuration("00:00:01", "00:00:04");
     private Exception? _expectedShutdownFailure;
     private WebApplication? _app;
+
+    [Fact]
+    public void Attention_feature_projects_the_activation_tracker_only_when_the_host_supplies_it()
+    {
+        var bareShell = new ServiceCollection();
+        new AttentionApiFeature().ConfigureServices(bareShell);
+        using var bareProvider = bareShell.BuildServiceProvider();
+        Assert.Empty(bareProvider.GetServices<IAttentionContributor>());
+
+        var foundationShell = new ServiceCollection().AddSingleton<IShellActivationDiagnostics>(_tracker);
+        new AttentionApiFeature().ConfigureServices(foundationShell);
+        using var foundationProvider = foundationShell.BuildServiceProvider();
+        Assert.IsType<ShellActivationAttentionContributor>(Assert.Single(foundationProvider.GetServices<IAttentionContributor>()));
+    }
 
     public FoundationHostEagerActivationTests()
     {
@@ -947,7 +961,7 @@ public sealed class FoundationHostEagerActivationTests : IAsyncDisposable
         builder.Services.AddSingleton(registry ?? _registry);
         builder.Services.AddSingleton(_tracker);
         _app = builder.Build();
-        _app.MapHostHealth();
+        _app.MapFoundationHealth("Elsa.Foundation.Host");
         await _app.StartAsync();
         return _app.GetTestClient();
     }

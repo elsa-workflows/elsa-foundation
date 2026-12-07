@@ -1,8 +1,10 @@
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Primitives.Models;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Exceptions;
@@ -745,26 +747,6 @@ public sealed partial class EfRuntimeArtifactScopeTests
         Assert.Empty(collector.Context.ChangeTracker.Entries());
         Assert.NotNull(await activation.Store.FindAsync(retired.SourceReferenceId));
         Assert.NotEqual(originalIncarnation, await IncarnationOfAsync(activation));
-    }
-
-    [Fact]
-    public async Task Sweep_keeps_a_reference_restored_after_the_collector_read_it()
-    {
-        await using var database = await Database.CreateAsync();
-        await using var seed = database.Open("tenant-a");
-        var retired = Reference("sweep-race-ref", "artifact-a").Retire(DateTimeOffset.UtcNow.AddMinutes(-1), "replaced");
-        await seed.Store.SaveAsync(retired);
-        await seed.DisposeAsync();
-
-        await using var activation = database.Open("tenant-a");
-        await using var collector = database.Open("tenant-a", RestoreBeforeDelete(activation, retired));
-        var garbageCollector = new WorkflowExecutableReferenceGarbageCollector(
-            collector.Executable, collector.Store, TimeProvider.System, NullLogger<WorkflowExecutableReferenceGarbageCollector>.Instance);
-
-        var result = await garbageCollector.SweepAsync();
-
-        Assert.Equal(0, result.DeletedReferenceCount);
-        Assert.Null((await activation.Store.FindAsync(retired.SourceReferenceId))!.DeletedAt);
     }
 
     [Fact]

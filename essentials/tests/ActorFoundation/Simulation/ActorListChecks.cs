@@ -52,7 +52,7 @@ internal static class ActorListChecks
         check(listedCustom.Items is [{ Header.TypeData: "opaque data", Header.Status: Contract.ActorStatus.Faulted, Park: null }],
             "committed custom labels drive the list and an actor-authored fault has no Park mark");
 
-        var tooMany = Enumerable.Range(1, 5).ToDictionary(index => index.ToString(), _ => "value");
+        var tooMany = Enumerable.Range(1, 6).ToDictionary(index => index.ToString(), _ => "value");
         var invalid = headerUpdate with { Expected = claimed.Revision, Row = claimed with { Revision = claimed.Revision + 1 },
             FoundationHeader = new("uncommitted", tooMany) };
         var refused = false;

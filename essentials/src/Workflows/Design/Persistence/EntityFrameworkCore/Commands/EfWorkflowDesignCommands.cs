@@ -12,7 +12,7 @@ using Elsa.Workflows.Design.Persistence.Core.Services;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Locking.Core;
 using Elsa.Workflows.Design.Persistence.Core.Constants;
 using Elsa.Events.Core.Contracts;
@@ -105,7 +105,12 @@ public sealed class EfAddWorkflowDefinitionCommand(WorkflowsDesignDbContext db, 
         ArgumentNullException.ThrowIfNull(definition); ArgumentNullException.ThrowIfNull(draft); definition.TenantId = WriteTenant(definition.TenantId); draft.TenantId = WriteTenant(draft.TenantId);
         if (!WorkflowDefinitionIdentity.Equals(definition.Id, draft.WorkflowDefinitionId)) throw new ArgumentException("The first draft must belong to the definition.", nameof(draft));
         draft.WorkflowDefinitionId = definition.Id;
-        Serializer = serializer; SaveDraftState(draft, draft.State, "workflow.definition.create.v1"); var normalizedPresentation = ActivityPresentationRecord.NormalizeCollection(presentation); EfDesignSupport.Stamp(definition, Now); EfDesignSupport.Stamp(draft, Now);
+        Serializer = serializer; SaveDraftState(draft, draft.State, "workflow.definition.create.v1"); var normalizedPresentation = ActivityPresentationRecord.NormalizeCollection(presentation);
+        // All supported stores preserve microseconds. Stamp the row and its durable receipt at that
+        // precision so the response agrees with a later read, even on providers with no sub-microsecond precision.
+        EfDesignSupport.Stamp(definition, ToMicroseconds(Now));
+        definition.CreatedAt = ToMicroseconds(definition.CreatedAt);
+        EfDesignSupport.Stamp(draft, Now);
         var requestMaterial = new CreateWorkflowDefinitionRequestMaterial(
             definition.Name,
             definition.Description,
@@ -118,7 +123,7 @@ public sealed class EfAddWorkflowDefinitionCommand(WorkflowsDesignDbContext db, 
             EfDesignSupport.PresentationMaterial(normalizedPresentation));
         var operation = folderId is null ? "workflow.definition.create.v1" : "workflow.definition.create-in-folder.v1";
         object material = folderId is null ? requestMaterial : new { requestMaterial, folderId, actorId };
-        return await Atomic.ExecuteAsync(key, operation, material, [DesignPersistenceUnitNames.Definitions, DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async token =>
+        var result = await Atomic.ExecuteAsync(key, operation, material, [DesignPersistenceUnitNames.Definitions, DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts], async token =>
         {
             if (folderId is not null)
             {
@@ -136,9 +141,27 @@ public sealed class EfAddWorkflowDefinitionCommand(WorkflowsDesignDbContext db, 
             EfDesignSupport.SetDefinitionSearchKeys(Db, definition); Db.Definitions.Add(definition); Db.Drafts.Add(draft);
             var sibling = WorkflowDefinitionDraftLayout.CreateFor(identities, draft.Id, layout, normalizedPresentation);
             sibling.TenantId = draft.TenantId; EfDesignSupport.Stamp(sibling, Now); EfDesignSupport.SetLayout(Db, sibling, layout, normalizedPresentation);
-            Db.DraftLayouts.Add(sibling); return new WorkflowDefinitionCreated(definition.Id, draft.Id);
+            Db.DraftLayouts.Add(sibling);
+            return new WorkflowDefinitionCreated(definition.Id, draft.Id)
+            {
+                CreatedAt = definition.CreatedAt,
+                LastModifiedAt = definition.LastModifiedAt
+            };
         }, writeToken);
+
+        if (result.CreatedAt != default)
+            return result;
+
+        // Older create receipts carry only IDs. The initial LastModifiedAt of an API-created
+        // definition was its CreatedAt; a newer modification must not change the replayed create response.
+        var persisted = await new EfWorkflowDefinitionStore(Db, Access).FindByIdAsync(result.DefinitionId, writeToken);
+        return persisted is null
+            ? result
+            : result with { CreatedAt = persisted.CreatedAt, LastModifiedAt = persisted.CreatedAt };
     }
+
+    private static DateTimeOffset ToMicroseconds(DateTimeOffset value) =>
+        value.AddTicks(-(value.Ticks % TimeSpan.TicksPerMicrosecond));
 }
 
 public sealed class EfMaterializeWorkflowDefinitionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic) : EfDesignCommand(db, access, atomic), IMaterializeWorkflowDefinitionCommand
@@ -601,7 +624,7 @@ public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, 
     }
 }
 
-public sealed class EfSubmitWorkflowDefinitionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IPayloadSerializer serializer, IIdentityGenerator identities, IActivityStructureService activityStructureService) : EfDesignCommand(db, access, atomic), ISubmitWorkflowDefinitionCommand
+public sealed class EfSubmitWorkflowDefinitionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IPayloadSerializer serializer, IIdentityGenerator identities, IActivityStructureService activityStructureService, IInlineEventPublisher? inlineEvents = null) : EfDesignCommand(db, access, atomic), ISubmitWorkflowDefinitionCommand
 {
     public async Task<SubmittedWorkflowDefinition> Execute(DesignOperationKey key, string name, string? description, WorkflowDefinitionState state, CancellationToken ct = default)
     {
@@ -623,6 +646,19 @@ public sealed class EfSubmitWorkflowDefinitionCommand(WorkflowsDesignDbContext d
             [DesignPersistenceUnitNames.Definitions, DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.DraftLayouts, DesignPersistenceUnitNames.Versions, DesignPersistenceUnitNames.VersionLayouts],
             async (_, token) =>
             {
+                // Submit creates an immutable version directly, so it has the same validation precondition as
+                // promotion. Validate inside the atomic stage: a committed replay keeps its original result,
+                // while a refusal writes neither authored rows nor an operation marker.
+                if (inlineEvents is not null)
+                {
+                    var errors = await inlineEvents.DeriveValidationErrorsAsync(draft, token);
+                    var blocking = errors
+                        .Where(error => !string.Equals(error.Severity, ValidationSeverities.Warning, StringComparison.Ordinal))
+                        .ToArray();
+                    if (blocking.Length > 0)
+                        throw new DraftHasValidationErrorsException(draft.Id, blocking);
+                }
+
                 Db.Definitions.Add(definition);
                 Db.Drafts.Add(draft);
                 EfDesignSupport.SetLayout(Db, draftLayout, [], []);
@@ -630,7 +666,6 @@ public sealed class EfSubmitWorkflowDefinitionCommand(WorkflowsDesignDbContext d
                 Db.Versions.Add(version);
                 EfDesignSupport.SetLayout(Db, layout, [], []);
                 Db.VersionLayouts.Add(layout);
-                await Task.CompletedTask;
                 return DesignAtomicWriteStage<SubmittedWorkflowDefinition>.Accepted(
                     new SubmittedWorkflowDefinition(definition.Id, draft.Id, version.Id));
             },

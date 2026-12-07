@@ -16,6 +16,8 @@ public static class NativeKinds
     public const string Continue = "native.continue";   // a Durable boundary: the burst goes on in the next turn
     public const string Timer = "native.timer";         // a Delay is due
     public const string Resume = "native.resume";       // an outsider resumes a wait by its stimulus, without the event tables
+    public const string UserTaskAccepted = "native.user-task.accepted";
+    public const string UserTaskAcknowledged = "native.user-task.acknowledged";
     public const string Cancel = "native.cancel";
 }
 
@@ -53,7 +55,12 @@ public sealed record TimerFired(string Wait);
 public sealed record ResumeStimulus(string Event, JsonNode? Payload = null);
 
 /// <summary>A background job's ticket. Its iteration path and effect key are computed in the turn that starts it and committed with it (round 5 C).</summary>
-public sealed record BackgroundArgs(string Workflow, string Node, string Frame, JsonObject Inputs, string? IterationPath = null, string? EffectKey = null);
+public sealed record BackgroundArgs(string Workflow, string Node, string Frame, JsonObject Inputs, string? IterationPath = null, string? EffectKey = null)
+{
+    /// <summary>The exact executable remembered when this job was issued, when the run selected one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExecutableSelection { get; init; }
+}
 
 public sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault);
 
@@ -61,8 +68,112 @@ public class NativeExecutionOptions
 {
     public NativeFlaw Flaws { get; init; }
     public int MaxActivitiesPerTurn { get; init; } = 1000;
+
+    /// <summary>Uses versioned structural journal records for an opted-in host.</summary>
+    public bool UseStructuralJournal { get; init; }
+
+    /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
+    public bool AuthoredEventStarts { get; init; }
+
+    /// <summary>Attests the exact resolved HTTP template on waits created by a prepared-standalone host.</summary>
+    public bool StampPreparedHttpWaits { get; init; }
+
+    /// <summary>Enables the private Actor user-task materialization protocol on a qualified host.</summary>
+    public INativeUserTaskJobs? UserTaskJobs { get; init; }
+
+    /// <summary>
+    /// Whether the host's foundation takes the model's self-sends. With them, a Balanced or Ephemeral burst that reaches
+    /// <see cref="MaxActivitiesPerTurn"/> continues in the next turn. Without them a burst runs on to its next wait or end in
+    /// one turn, bounded by the state and history size limits and by <see cref="MaxActivitiesPerBurst"/>, past which the
+    /// workflow faults (<c>native.burst.limit</c>).
+    /// </summary>
+    public bool SelfSends { get; init; } = true;
+
+    /// <summary>
+    /// The most activities one turn runs without waiting on a host without self-sends (<see cref="SelfSends"/>): the bound a
+    /// burst is held to, the same however loaded the host is.
+    /// </summary>
+    public int MaxActivitiesPerBurst { get; init; } = 10_000;
+
+    /// <summary>
+    /// A backstop on a host without self-sends (<see cref="SelfSends"/>): the longest one turn runs without waiting before
+    /// the workflow faults (<c>native.burst.limit</c>). It keeps a turn from holding its node; it is not a correctness bound,
+    /// and how much work fits in it depends on the host's load.
+    /// </summary>
+    public TimeSpan MaxBurstDuration { get; init; } = TimeSpan.FromSeconds(30);
     public AdmissionFlaw AdmissionFlaws { get; init; }
     public TimeSpan EventWindow { get; init; } = TimeSpan.FromHours(1);
+    /// <summary>The host's outbound HTTP for SendHttpRequest's job; without it the activity faults.</summary>
+    public NativeHttpOptions? Http { get; init; }
+    /// <summary>The console stream for WriteLine and WriteLines in this model.</summary>
+    public TextWriter? ConsoleOutput { get; init; }
+    /// <summary>The host's script engine for RunJavaScript; without it a script faults.</summary>
+    public INativeScripts? Scripts { get; init; }
+    /// <summary>The shell's optional evaluator of exactly pinned authored decisions.</summary>
+    public INativeDecisions? Decisions { get; init; }
+    /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
+    public INativeExpressions? Expressions { get; init; }
+    /// <summary>The host's runner for the .NET activities it installs (<see cref="HostedActivity"/>); null where it runs none.</summary>
+    public INativeHostedActivities? HostedActivities { get; init; }
+
+    /// <summary>Validates a present value against an authored reusable activity output's pinned type.</summary>
+    public Func<GraphOutputAssignment, JsonNode, bool>? ValidateGraphOutput { get; init; }
+
+    /// <summary>
+    /// What a publishing host serves for the id a Dispatch Workflow names. A designer's Dispatch names a definition, and a
+    /// publishing host serves each definition as one artifact at a time, so it answers with the workflow id it serves now,
+    /// with none, or with several (<see cref="ServedDefinition"/>). It is read once per child start, and that one answer
+    /// decides the start:
+    /// <list type="bullet">
+    /// <item>one workflow: the child starts it;</item>
+    /// <item>several, none of them the default: the Dispatch faults with <c>dispatch.ambiguous</c>;</item>
+    /// <item>none: the child starts the workflow the id names if the registry holds it, and otherwise the Dispatch faults
+    /// with <c>dispatch.unpublished</c>. A child start never goes through <see cref="ResolveWorkflow"/>.</item>
+    /// </list>
+    /// Without it, the child starts the workflow the id names. It is read inside the turn, so a turn that runs again after a
+    /// lost commit may start a version published in between.
+    /// </summary>
+    public Func<string, ServedDefinition>? ServedWorkflow { get; init; }
+
+    /// <summary>Validates and normalizes the evaluated inputs of an exact compiled Test Run child before staging its start.</summary>
+    public Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)>>?
+        ValidateTestRunChildInputs { get; init; }
+
+    /// <summary>
+    /// The workflow for an id the registry does not hold, which the host loads (null when it has none). A publishing host's
+    /// registry holds, after a restart, the versions its slots serve, and an instance started on an earlier version still runs
+    /// that version: the host loads it from its artifacts. Also consulted when a cached workflow differs from a turn or
+    /// job's exact selection. A matching result joins the registry. A migration's check reads the registry only, and a
+    /// Dispatch never starts a child through it (<see cref="ServedWorkflow"/>).
+    /// </summary>
+    public Func<string, CancellationToken, ValueTask<Workflow?>>? ResolveWorkflow { get; init; }
+}
+
+/// <summary>What a publishing host serves for a definition (<see cref="NativeExecutionOptions.ServedWorkflow"/>): one workflow, none, or several.</summary>
+public readonly record struct ServedDefinition
+{
+    private ServedDefinition(string? workflow, bool several, Workflow? selected = null) =>
+        (Workflow, Several, Selected) = (workflow, several, selected);
+
+    /// <summary>The workflow that serves the definition, when one does.</summary>
+    public string? Workflow { get; }
+
+    internal Workflow? Selected { get; }
+
+    /// <summary>Whether several serve it and none is the one a Dispatch reaches first.</summary>
+    public bool Several { get; }
+
+    public static ServedDefinition None => default;
+    public static ServedDefinition SeveralServe => new(null, true);
+    public static ServedDefinition By(string workflow) => new(workflow ?? throw new ArgumentNullException(nameof(workflow)), false);
+
+    /// <summary>Captures the served workflow and its exact executable selection in one read.</summary>
+    public static ServedDefinition FromWorkflow(Workflow workflow) =>
+        new((workflow ?? throw new ArgumentNullException(nameof(workflow))).Id, false, workflow);
+
+    // Selection evidence travels with the answer. The public serving decision is still its workflow ID and ambiguity.
+    public bool Equals(ServedDefinition other) => Workflow == other.Workflow && Several == other.Several;
+    public override int GetHashCode() => HashCode.Combine(Workflow, Several);
 }
 
 // ---- the state: live frames, scheduled work, waits, variables, results ---------------------------------------------
@@ -75,10 +186,21 @@ public sealed partial class NativeState
     public Dictionary<string, Frame> Frames { get; set; } = new(StringComparer.Ordinal);
     public List<Work> Agenda { get; set; } = [];
     public Dictionary<string, WaitEntry> Waits { get; set; } = new(StringComparer.Ordinal);
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal Dictionary<string, NativeUserTaskWaits.Consumption>? UserTaskConsumptions { get; set; }
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool RequiresUserTaskModel { get; set; }
+
     public Dictionary<string, JsonNode?> Variables { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>The correlation id Set Correlation Id set, which an expression's instance parameter reads; the label holds it too.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CorrelationId { get; set; }
     public Dictionary<string, JsonNode?> Results { get; set; } = new(StringComparer.Ordinal);
     public string? TriggerNode { get; set; }
     public JsonNode? Trigger { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EmptyEventStartPending { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, InvocationInbox>? Inboxes { get; set; }
 }
@@ -119,19 +241,26 @@ public sealed record WaitEntry(string Frame, string Kind, string Key, long Creat
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Contract.JobSpec? Job { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AcceptedTaskCompletionId { get; init; }
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal NativeUserTaskWaits.Retry? TaskRetry { get; init; }
 }
 
 // ---- the model -----------------------------------------------------------------------------------------------------
 
 /// <summary>One turn: take the inbox, then run the scheduled work until everything waits, ends or meets a boundary.</summary>
 internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOptions options, INativeTurn turn, CancellationToken cancellationToken,
-    Contract.ActorStatus? ended = null)
+    Contract.ActorStatus? ended = null, Workflow? executable = null)
 {
     internal bool HasExactIdentity => turn.HasExactIdentity;
     private readonly NativeState _s = turn.State;
-    private Workflow _wf => registry.Get(turn.Definition); // metadata-only turns never resolve authored definitions
+    private Workflow _wf => executable ?? registry.Get(turn.Workflow); // metadata-only turns never resolve authored definitions
     private Contract.ActorStatus _status = Contract.ActorStatus.Running;
     private int _executed;
+    private long? _burstStart;
 
     internal static bool HandlesMetadata(string kind) => kind is InvocationInput.Kind or ReceiptQuery.Kind;
 
@@ -141,6 +270,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private string NewId(string prefix) => prefix + ++_s.Next;
 
     public async ValueTask RunAsync()
+    {
+        try { await RunTurnAsync(); }
+        catch
+        {
+            // The turn's own failure is the one to report, not a session that also fails to close.
+            try { await CloseExpressionsAsync(); }
+            catch (Exception) { /* the turn already failed */ }
+            throw;
+        }
+        await CloseExpressionsAsync();
+    }
+
+    private async ValueTask RunTurnAsync()
     {
         LexicalScopes.Validate(_s);
         NativeInterventions.Validate(_s);
@@ -163,6 +305,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         switch (m.Kind)
         {
+            case NativeTestRunWaitControl.Deliver:
+                AcceptTestRunWait(m);
+                break;
             case NativeRetry.Kind:
             {
                 var result = Retry(m);
@@ -173,11 +318,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case Contract.Kinds.Start when !_s.Started:
             {
                 _s.Started = true;
+                _s.RequiresUserTaskModel = options.UserTaskJobs is not null && NativeUserTaskWaits.RequiresTaskModel(_wf);
                 InitializeIntervention();
                 var start = System.Text.Json.JsonSerializer.Deserialize<NativeStart>(m.Payload ?? "{}")!;
                 foreach (var (name, value) in _wf.Variables) _s.Variables[name] = value?.DeepClone();
                 if (start.Input is { } input) _s.Variables["input"] = input.DeepClone();
                 (_s.TriggerNode, _s.Trigger) = (start.TriggerNode, start.Trigger ?? turn.Ambient as JsonNode);
+                _s.EmptyEventStartPending = options.AuthoredEventStarts && _s.Trigger is null && start.TriggerNode is { } selected &&
+                    NativeStartTriggers.StartEvents(_wf).Any(node => node.Id == selected);
                 _s.Agenda.Add(new Work { Frame = NewId("f"), Node = _wf.Root.Id });
                 break;
             }
@@ -199,6 +347,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 // Friction F-N3, fixed in the merge: the kernel says which wait a delivery is for.
                 if (turn.EventWait(m) is { } eventWait) Resume(eventWait, Values.Parse(m.Payload));
                 break;
+            case NativeKinds.UserTaskAccepted:
+                AcceptUserTask(m.Payload);
+                break;
+            case NativeKinds.UserTaskAcknowledged:
+                AcknowledgeUserTask(m.Payload);
+                break;
+            case NativeUserTaskWaits.RetryKind:
+                RetryUserTaskJob(m);
+                break;
             case NativeKinds.Resume:
             {
                 var stimulus = Read<ResumeStimulus>(m);
@@ -217,7 +374,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case Contract.Kinds.JobFinished:
             {
                 var finished = Read<Contract.JobFinished>(m);
-                Resume(finished.Key, Values.From(finished));
+                if (!HandleUserTaskJob(finished)) Resume(finished.Key, Values.From(finished));
                 break;
             }
             case NativeKinds.Cancel:
@@ -240,9 +397,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         while (!_checkpointRequested && _s.Agenda.Exists(w => !w.Gone) && _status == Contract.ActorStatus.Running)
         {
             // Durable: a boundary after every activity. Balanced and Ephemeral: one turn until all waits or ends (capped).
-            if ((Durable && _executed > 0) || _executed >= options.MaxActivitiesPerTurn)
+            if ((Durable && _executed > 0) || options.SelfSends && _executed >= options.MaxActivitiesPerTurn)
             {
                 turn.SendToSelf(NativeKinds.Continue);
+                return;
+            }
+            if (!options.SelfSends && BurstLimit() is { } limit)
+            {
+                End(Contract.ActorStatus.Faulted, BurstLimitFaultCode, Values.From(limit));
                 return;
             }
             var work = _s.Agenda.FirstOrDefault(w => !w.Gone && Runnable(w));
@@ -251,23 +413,55 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             {
                 // Not replay-safe: commit the attempt first, run it in the next turn. After a crash the row says it may have run.
                 work.Attempt = 1;
-                turn.Record($"a:{work.Frame}:{work.Attempt}");
+                turn.RecordFrameScheduled(work.Frame, work.Attempt);
                 turn.SendToSelf(NativeKinds.Continue);
                 return;
             }
             if (Has(NativeFlaw.InFlightInMemory) && Durable) work.Gone = true;     // MUTATION: dequeued in memory only; the commit still carries it
             else _s.Agenda.Remove(work);
             _executed++;
-            if (work.Resume) await ResumeAsync(work);
-            else await ExecuteAsync(work);
+            try
+            {
+                if (work.Resume) await ResumeAsync(work);
+                else await ExecuteAsync(work);
+            }
+            catch (NativeExpressionException failed) when (FrameOf(work) is { } frame)
+            {
+                Fail(frame, ExpressionFault(frame, failed));
+            }
         }
     }
+
+    internal const string BurstLimitFaultCode = "native.burst.limit";
+
+    // A host without self-sends runs a burst in one turn. Its bound is the activity count; the time backstop keeps a turn
+    // from holding its node. Past either the workflow faults with the reason, so the turn ends instead of the node stalling.
+    private ActivityFault? BurstLimit()
+    {
+        _burstStart ??= System.Diagnostics.Stopwatch.GetTimestamp();
+        if (_executed >= options.MaxActivitiesPerBurst)
+            return new ActivityFault(BurstLimitFaultCode,
+                $"This turn ran {_executed:N0} activities without waiting, the most this host runs in one turn. " +
+                "Make the workflow wait (for an event or an HTTP request) sooner, or do less work between its waits.");
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(_burstStart.Value);
+        return elapsed < options.MaxBurstDuration ? null : new ActivityFault(BurstLimitFaultCode,
+            $"This turn ran {elapsed.TotalSeconds:0.#} seconds without waiting, the longest this host lets one turn hold its node " +
+            $"({options.MaxBurstDuration.TotalSeconds:0.#} seconds). Make the workflow wait sooner, or do less work between its waits.");
+    }
+
+    // The frame a work item runs, for a host expression's fault: a resume's waiting frame, or the frame it starts.
+    private Frame? FrameOf(Work work) => work.Resume
+        ? _s.Waits.TryGetValue(work.Wait!, out var wait) ? _s.Frames.GetValueOrDefault(wait.Frame) : null
+        : _s.Frames.GetValueOrDefault(work.Frame) ?? (work.Parent is null || _s.Frames.ContainsKey(work.Parent)
+            ? new Frame { Id = work.Frame, Node = work.Node!, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope }
+            : null);
 
     private async ValueTask ExecuteAsync(Work work)
     {
         if (work.Parent is not null && !_s.Frames.ContainsKey(work.Parent)) return;     // its parent was cancelled meanwhile
         var node = _wf.Nodes[work.Node!];
         var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope };
+        turn.RecordFrameStart(frame);
         if (work.RetrySource is not null)
         {
             frame.RetrySource = work.RetrySource; frame.OperationKey = work.OperationKey;
@@ -284,15 +478,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             _s.Frames[frame.Id] = frame;
             var wait = NewId("w");
             var path = IterationPath(frame);
-            var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope)), path, EffectKeyOf(frame, path));
+            var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope)), path, EffectKeyOf(frame, path))
+            {
+                ExecutableSelection = executable?.ExecutableSelection
+            };
+            var jobTimeout = node.JobTimeout ?? TimeoutInput(node, arguments.Inputs);
             _s.Waits[wait] = new WaitEntry(frame.Id, "job", wait)
             {
                 Job = turn.SavesWaitRecipes ? new Contract.JobSpec(wait, System.Text.Json.JsonSerializer.Serialize(arguments))
                 {
-                    Deadline = node.JobTimeout is { } timeout ? checked(turn.Now + (long)timeout.TotalMilliseconds) : null
+                    Deadline = jobTimeout is { } timeout ? checked(turn.Now + (long)timeout.TotalMilliseconds) : null
                 } : null
             };
-            turn.StartJob(wait, arguments, node.JobTimeout);
+            turn.StartJob(wait, arguments, jobTimeout);
             return;
         }
         var pinned = frame.RecoveryInputs is { } saved ? (JsonObject)saved.DeepClone() : PinRecoveryInputs(frame, node, scope);
@@ -304,17 +502,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 Assign(frame, set.Name, set.Value);
                 Complete(frame, "Done", null);
                 break;
+            case var other when Intrinsic(frame, other):
+                break;
             case CompositeActivity composite:
                 _s.Frames[frame.Id] = frame;
                 composite.Execute(new CompositeContext(this, frame, node));
                 break;
             case IStateful stateful:
             {
-                var delivery = _s.TriggerNode == node.Id && _s.Trigger is not null;
+                var delivery = PendingTrigger == node.Id;
                 var trigger = delivery ? _s.Trigger : null;
-                if (delivery) (_s.TriggerNode, _s.Trigger) = (null, null);
+                if (delivery) (_s.TriggerNode, _s.Trigger, _s.EmptyEventStartPending) = (null, null, false);
                 var context = Context(frame);
-                Apply(frame, await InvokeAuthored(frame, () => stateful.StartAsync(context, delivery, trigger)));
+                await ApplyAsync(frame, await InvokeAuthored(frame, () => stateful.StartAsync(context, delivery, trigger)));
                 break;
             }
             case ILeaf leaf:
@@ -326,7 +526,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     turn.ExternalAttempt(frame.Id, node.Id, frame.Attempt, again);
                 }
                 var leafContext = Context(frame);
-                Apply(frame, await InvokeAuthored(frame, () => leaf.ExecuteAsync(leafContext)));
+                await ApplyAsync(frame, await InvokeAuthored(frame, () => leaf.ExecuteAsync(leafContext)));
                 break;
         }
     }
@@ -353,21 +553,45 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (node.Background)
         {
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
-            if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
-            else if (System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)! is var r) Apply(frame, new Transition(r.Kind, r.Result, r.Outcome, r.Fault));
+            // A job whose deadline passed completes an activity that names a timeout outcome on it (SendHttpRequest's Timeout).
+            if (finished.Error == "timeout" && node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is [BackgroundAttribute { TimeoutOutcome: { } timedOut }])
+                await ApplyAsync(frame, new Transition(TransitionKind.Complete, null, timedOut));
+            else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
+            else if (System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)! is var r)
+                await ApplyAsync(frame, new Transition(r.Kind, r.Result, r.Outcome, r.Fault));
             return;
         }
-        var activity = (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame));
+        // The wait and the frame are gone by now, so a host expression that fails here faults the frame directly.
+        IStateful? activity;
+        try
+        {
+            activity = wait.Kind == NativeUserTaskWaits.Kind && node.Type == typeof(CreateUserTask)
+                ? new CreateUserTask()
+                : (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame));
+        }
+        catch (NativeExpressionException failed) { Fail(frame, ExpressionFault(frame, failed)); return; }
         if (activity is null) return;
         var context = Context(frame);
         var state = frame.RecoveryStateful ? frame.State?.DeepClone() : frame.State;
-        Apply(frame, await InvokeAuthored(frame, () => activity.ResumeAsync(context, state, work.Payload)));
+        var transition = await InvokeAuthored(frame, () => activity.ResumeAsync(context, state, work.Payload));
+        if (wait.Kind == NativeUserTaskWaits.Kind && node.Type == typeof(CreateUserTask) &&
+            transition is { Kind: TransitionKind.Complete, Effects: null or [] })
+            RecordUserTaskConsumption(frame, work.Wait!, wait, work.Payload);
+        await ApplyAsync(frame, transition);
     }
 
     private ActivityContext Context(Frame frame)
     {
         var path = IterationPath(frame);
-        return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path));
+        return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
+        {
+            Scripts = options.Scripts,
+            Decisions = options.Decisions,
+            ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
+                ? turn.ExactDecisionSource : null,
+            ConsoleOutput = options.ConsoleOutput,
+            Hosted = options.HostedActivities
+        };
     }
 
     // ---- the effect key (round 5 C) ----------------------------------------------------------------------------------
@@ -426,9 +650,53 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     // ---- transitions -------------------------------------------------------------------------------------------------
 
-    private void Apply(Frame frame, Transition t)
+    private async ValueTask ApplyAsync(Frame frame, Transition t)
     {
-        foreach (var effect in t.Effects ?? []) Do(frame, effect);
+        // Each child the transition starts, read off the host once: that answer both checks the start and makes it.
+        var children = ChildTargets(frame, t, out var refused);
+        if (refused is not null)
+        {
+            Fail(frame, refused);
+            return;
+        }
+        if (turn.TestScopeId is not null && children is not null && t.Triggers is { } triggers)
+        {
+            var normalized = new List<Trigger>(triggers.Count);
+            foreach (var trigger in triggers)
+            {
+                if (trigger is not ChildTrigger child)
+                {
+                    normalized.Add(trigger);
+                    continue;
+                }
+                if (options.ValidateTestRunChildInputs is not { } validate || child.Input is not (null or JsonObject))
+                {
+                    Fail(frame, new ActivityFault("dispatch.test.invalid-input", "The Test Run could not validate the child workflow input object."));
+                    return;
+                }
+                var (inputs, rejection) = await validate(children[child.Workflow].TestRunChild!, child.Input as JsonObject, cancellationToken);
+                if (rejection is not null)
+                {
+                    Fail(frame, rejection);
+                    return;
+                }
+                normalized.Add(child with { Input = inputs });
+            }
+            t = t with { Triggers = normalized };
+        }
+        if (t.Kind == TransitionKind.Complete && t.Effects?.OfType<ExitEffect>().FirstOrDefault() is { } exit)
+        {
+            foreach (var effect in t.Effects) if (effect is not ExitEffect) Do(frame, effect, children);
+            Exit(frame, exit);
+            return;
+        }
+        if (t.Kind == TransitionKind.Suspend && t.Triggers?.Any(trigger => trigger is UserTaskWaitTrigger) == true &&
+            CheckUserTaskWait(frame, t) is { } refusal)
+        {
+            Fail(frame, refusal);
+            return;
+        }
+        foreach (var effect in t.Effects ?? []) Do(frame, effect, children);
         switch (t.Kind)
         {
             case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result); break;
@@ -437,24 +705,31 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case TransitionKind.Suspend:
                 frame.State = t.State;
                 _s.Frames[frame.Id] = frame;
-                foreach (var trigger in t.Triggers ?? []) Register(frame, trigger);
+                foreach (var trigger in t.Triggers ?? []) Register(frame, trigger, children);
                 break;
         }
     }
 
     // Every leak of the activity map ends here: each trigger and effect is one kernel call, made by the model.
-    private void Register(Frame frame, Trigger trigger)
+    private void Register(Frame frame, Trigger trigger, IReadOnlyDictionary<string, ChildWorkflowTarget>? children)
     {
         var id = NewId("w");
         switch (trigger)
         {
+            case UserTaskWaitTrigger task:
+                RegisterUserTask(frame, id, task.Request);
+                break;
             case EventTrigger e:
                 _s.Waits[id] = new WaitEntry(frame.Id, "event", "event:" + e.Name);
                 turn.Subscribe("event:" + e.Name, id);
                 break;
             case HttpTrigger h:
-                _s.Waits[id] = new WaitEntry(frame.Id, "event", HttpRoutes.Key(h.Method, h.Path));
-                turn.Subscribe(HttpRoutes.Key(h.Method, h.Path), id);
+                // A path resolved from a route template keeps its values' case; any other path is a literal route's.
+                var key = h.Resolved ? HttpRoutes.ResolvedKey(h.Method, h.Path) : HttpRoutes.Key(h.Method, h.Path);
+                if (options.StampPreparedHttpWaits && h.CanonicalTemplate is { } template)
+                    id += HttpRoutes.PreparedWaitSuffix(template);
+                _s.Waits[id] = new WaitEntry(frame.Id, "event", key);
+                turn.Subscribe(key, id);
                 break;
             case TimerTrigger t:
                 // The key is the timer message's id, so that a cancel can take it back (friction F-N4, fixed in the merge).
@@ -470,11 +745,74 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     { Due = turn.SavesWaitRecipes ? dueAt : null };
                 break;
             case ChildTrigger c:
-                var child = turn.StartChild(frame.Id, c.Workflow, c.Mode, c.Input as JsonObject);
+                var child = turn.StartChild(frame.Id, children![c.Workflow], c.Mode, c.Input as JsonObject);
                 _s.Waits[id] = child;
                 turn.Record($"s:{frame.Id}:{child.Key}");
                 break;
         }
+    }
+
+    internal const string UnpublishedFaultCode = "dispatch.unpublished";
+    internal const string AmbiguousFaultCode = "dispatch.ambiguous";
+
+    /// <summary>
+    /// The workflow each child start of <paramref name="t"/> starts, by the id its Dispatch names. A Dispatch names a
+    /// definition or a workflow, and the host says which workflow serves a definition (<see cref="NativeExecutionOptions.ServedWorkflow"/>),
+    /// read once per id here. On a publishing host, a Dispatch the host serves nothing for, and whose id the registry does not
+    /// hold, is refused with the fault returned, as is one several serve; nothing starts then.
+    /// </summary>
+    private Dictionary<string, ChildWorkflowTarget>? ChildTargets(Frame frame, Transition t, out ActivityFault? refused)
+    {
+        refused = null;
+        Dictionary<string, ChildWorkflowTarget>? targets = null;
+        if (turn.TestScopeId is not null && t.Effects?.Any(effect => effect is DispatchEffect) == true)
+        {
+            refused = new ActivityFault("dispatch.test.detached", "Dispatch Workflow must wait for completion in this Test Run.");
+            return null;
+        }
+        var named = (t.Triggers ?? []).OfType<ChildTrigger>().Select(child => child.Workflow)
+            .Concat((t.Effects ?? []).OfType<DispatchEffect>().Select(dispatch => dispatch.Workflow));
+        foreach (var id in named)
+        {
+            targets ??= new(StringComparer.Ordinal);
+            if (targets.ContainsKey(id)) continue;
+            if (turn.TestScopeId is not null)
+            {
+                if (_wf.Nodes[frame.Node].TestRunChild is not { } child || child.Definition != id.Trim())
+                {
+                    refused = new ActivityFault(UnpublishedFaultCode,
+                        $"Dispatch Workflow names definition '{id}', which has no exact child executable in this Test Run.");
+                    return null;
+                }
+                targets[id] = new(child.ArtifactId, TestRunChild: child);
+                continue;
+            }
+            if (options.ServedWorkflow is not { } served)
+            {
+                targets[id] = Registered(id);
+                continue;
+            }
+            var answer = served(id);
+            if (answer.Workflow is { } workflow)
+                targets[id] = answer.Selected is { } selected ? new(workflow, selected) : Registered(workflow);
+            else if (answer.Several)
+            {
+                refused = new ActivityFault(AmbiguousFaultCode,
+                    $"Definition '{id}' is published in several channels and none is 'default'. Publish it to the default channel.");
+                return null;
+            }
+            else if (registry.TryGet(id, out var registered)) targets[id] = new(id, registered);
+            else
+            {
+                refused = new ActivityFault(UnpublishedFaultCode,
+                    $"Dispatch Workflow names definition '{id}', which is not published on this host. Publish it, then run the workflow again.");
+                return null;
+            }
+        }
+        return targets;
+
+        ChildWorkflowTarget Registered(string workflow) =>
+            new(workflow, registry.TryGet(workflow, out var registered) ? registered : null);
     }
 
     private void Unregister(string id, WaitEntry wait, bool cancel)
@@ -483,6 +821,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             case "event": turn.Unsubscribe(wait.Key, id); break;
             case "job" when cancel: turn.CancelJob(wait.Key); break;
+            case NativeUserTaskWaits.Kind when cancel:
+                if (wait.Job is { } journalJob) turn.CancelJob(journalJob.Key);
+                if (wait.TaskRetry is { } retry) turn.Recall(retry.Timer.Id);
+                break;
             case "child" when cancel:
                 turn.CancelChild(wait);
                 break;
@@ -490,7 +832,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
-    private void Do(Frame frame, Effect effect)
+    private void Do(Frame frame, Effect effect, IReadOnlyDictionary<string, ChildWorkflowTarget>? children)
     {
         switch (effect)
         {
@@ -500,7 +842,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case DispatchEffect d:
             {
                 // A detached start (friction F-N5, fixed in the merge): no parent, and minted here, so no read.
-                var child = turn.StartDetached(d.Workflow, d.Mode, d.Input as JsonObject);
+                var child = turn.StartDetached(children![d.Workflow], d.Mode, d.Input as JsonObject);
                 turn.Record($"d:{frame.Id}:{child.Id}");
                 break;
             }
@@ -518,6 +860,26 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
+    /// <summary>
+    /// A graph Complete's exit: the leaf completes in this turn without telling its parent, so nothing after it runs,
+    /// and its nearest enclosing boundary takes the exit, which ends the rest of its body in the same commit.
+    /// </summary>
+    private void Exit(Frame frame, ExitEffect exit)
+    {
+        var boundary = ParentOf(frame);
+        while (boundary is not null && !typeof(IExitBoundary).IsAssignableFrom(_wf.Nodes[boundary.Node].Type)) boundary = ParentOf(boundary);
+        if (boundary is null)
+        {
+            Fail(frame, new ActivityFault(GraphActivity.CompleteOutsideFaultCode, $"Complete node '{frame.Node}' has no enclosing GraphActivity."));
+            return;
+        }
+        CloseInbox(frame.Id, "completed");
+        _s.Frames.Remove(frame.Id);
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
+        var node = _wf.Nodes[boundary.Node];
+        Guard(boundary, () => ((IExitBoundary)RestoreActivity(boundary, node)).OnExit(new CompositeContext(this, boundary, node), exit.Outcome));
+    }
+
     internal void Complete(Frame frame, string outcome, JsonNode? result)
     {
         CloseInbox(frame.Id, "completed");
@@ -526,7 +888,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         DisposeLexicalScopes(frame.Id);
         if (result is not null) _s.Results[frame.Node] = result;
         foreach (var (variable, path) in _wf.Nodes[frame.Node].Captures) Assign(frame, variable, Values.Path(result, path)?.DeepClone());
-        turn.Record($"c:{frame.Id}:{frame.Node}");
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         NotifyParent(frame, outcome, result);
     }
 
@@ -534,13 +896,24 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         if (frame.Parent is null)
         {
-            Finish();
+            if (turn.TestScopeId is not null && _wf.ReturnGraphRootResult && frame.Node == _wf.Root.Id)
+                End(Contract.ActorStatus.Finished, null, new JsonObject
+                {
+                    ["outputs"] = result?.DeepClone() ?? new JsonObject(),
+                    ["outcome"] = JsonValue.Create(outcome)
+                });
+            else
+                Finish();
             return;
         }
         if (!_s.Frames.TryGetValue(frame.Parent, out var parent)) return;
         var node = _wf.Nodes[parent.Node];
-        var composite = (CompositeActivity)RestoreActivity(parent, node);
-        composite.OnChildCompleted(new CompositeContext(this, parent, node), new ChildCompleted(frame.Id, frame.Node, outcome, result, frame.Tag));
+        // A composite that rebinds its inputs can fail here during expression evaluation.
+        Guard(parent, () =>
+        {
+            var composite = (CompositeActivity)RestoreActivity(parent, node);
+            composite.OnChildCompleted(new CompositeContext(this, parent, node), new ChildCompleted(frame.Id, frame.Node, outcome, result, frame.Tag));
+        });
     }
 
     /// <summary>A threshold join fired: record it once, complete the composite, cancel what still runs under it.</summary>
@@ -552,13 +925,23 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Complete(frame, "Done", null);
             return;
         }
-        turn.Record($"c:{frame.Id}:{frame.Node}");     // MUTATION: the parent hears of it, the frame and its branches live on
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);     // MUTATION: the parent hears of it, the frame and its branches live on
         NotifyParent(frame, "Done", null);
     }
 
     internal void RecordJoin(Frame frame, string node) => turn.Record($"j:{frame.Id}:{node}");
 
     internal void Record(string entry) => turn.Record(entry);
+
+    // The job timeout a background activity takes from one of its inputs (BackgroundAttribute.TimeoutInput), else its default.
+    private static TimeSpan? TimeoutInput(Node node, JsonObject inputs)
+    {
+        if (node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is not [BackgroundAttribute { TimeoutInput: { } input } background]) return null;
+        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one takes the default
+        // (the activity faults on a refused one when its job runs).
+        return ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
+            : background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
+    }
 
     internal void Fail(Frame frame, ActivityFault fault)
     {
@@ -567,15 +950,18 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
         DisposeLexicalScopes(frame.Id);
-        turn.Record($"f:{frame.Id}:{frame.Node}");
+        turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
         if (frame.Parent is null || !_s.Frames.TryGetValue(frame.Parent, out var parent))
         {
             if (frame.Parent is null) End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));
             return;
         }
         var node = _wf.Nodes[parent.Node];
-        var composite = (CompositeActivity)RestoreActivity(parent, node);
-        composite.OnChildFaulted(new CompositeContext(this, parent, node), new ChildFaulted(frame.Id, frame.Node, fault, frame.Tag));
+        Guard(parent, () =>
+        {
+            var composite = (CompositeActivity)RestoreActivity(parent, node);
+            composite.OnChildFaulted(new CompositeContext(this, parent, node), new ChildFaulted(frame.Id, frame.Node, fault, frame.Tag));
+        });
     }
 
     internal string Schedule(Frame parent, Node child, string? tag, IReadOnlyDictionary<string, JsonNode?>? scope, string? lexicalScope = null)
@@ -596,7 +982,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         [.. _s.Frames.Values.Where(f => f.Parent == frame).Select(f => (f.Id, f.Tag)), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => (w.Frame, w.Tag))];
 
     /// <summary>The node whose start trigger is still to be delivered, if any.</summary>
-    internal string? PendingTrigger => _s.Trigger is null ? null : _s.TriggerNode;
+    internal string? PendingTrigger =>
+        _s.Trigger is not null || _s.EmptyEventStartPending ? _s.TriggerNode : null;
 
     internal IReadOnlyList<string> Running(string frame) =>
         [.. _s.Frames.Values.Where(f => f.Parent == frame).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
@@ -613,7 +1000,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             }
             CancelChildren(frame);
             DisposeLexicalScopes(frame);
-            turn.Record($"x:{f.Id}:{f.Node}");
+            turn.RecordFrameOutcome(NativeJournalKind.Cancelled, f);
         }
         _s.Agenda.RemoveAll(w => !w.Resume && w.Frame == frame);
     }
@@ -645,7 +1032,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal JsonNode? Evaluate(Binding binding, IScope scope) => binding switch
     {
         LiteralBinding l => l.Value?.DeepClone(),
-        VariableBinding v => scope.Variable(v.Name)?.DeepClone(),
+        VariableBinding v => Values.Path(scope.Variable(v.Name), v.Path)?.DeepClone(),
+        InstanceBinding { Field: InstanceField.Id } => JsonValue.Create(turn.Actor.Id),
+        InstanceBinding { Field: InstanceField.CorrelationId } => _s.CorrelationId is { } correlation ? JsonValue.Create(correlation) : null,
+        HostExpressionBinding h => EvaluateHost(h, scope),
         ResultBinding r => Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path)?.DeepClone(),
         ExpressionBinding e => Expression.Evaluate(e.Text, scope),
         _ => throw new InvalidOperationException(binding.ToString()),
@@ -657,22 +1047,27 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         foreach (var scope in VisibleScopes(frame))
             if (scope.TryGetValue(name, out var value)) return value;
-        return _s.Variables.GetValueOrDefault(name);
+        // A GraphActivity's body sees only what its boundary declares, as the old core's closed graph scope does.
+        return BodyScope(frame) is not null ? null : _s.Variables.GetValueOrDefault(name);
     }
 
     internal JsonNode? Result(string node) => _s.Results.GetValueOrDefault(node);
 
-    /// <summary>A write goes to the nearest scope that declares the variable, else to the workflow's.</summary>
+    /// <summary>
+    /// A write goes to the nearest scope that declares the variable, else to the workflow's; inside a GraphActivity's body,
+    /// else to the body's own variables, so that nothing outside the boundary changes.
+    /// </summary>
     private void Assign(Frame frame, string name, JsonNode? value)
     {
         foreach (var scope in VisibleScopes(frame))
             if (scope.ContainsKey(name)) { scope[name] = value; return; }
-        _s.Variables[name] = value;
+        (BodyScope(frame) ?? _s.Variables)[name] = value;
     }
 }
 
-internal sealed class FrameScope(Burst burst, Frame frame) : IScope
+internal sealed class FrameScope(Burst burst, Frame frame) : IScope, IVisibleScope
 {
+    public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleVariables(frame);
     public JsonNode? Variable(string name) => burst.Read(frame, name);
     public JsonNode? Result(string node) => burst.Result(node);
 }
@@ -700,6 +1095,8 @@ public sealed partial class CompositeContext
     /// <summary>The node whose start trigger (an HTTP request, an event) is still to be delivered, if any.</summary>
     public string? PendingTrigger => _burst.PendingTrigger;
     public void SetState<T>(T state) => _frame.State = Values.From(state);
+    /// <summary>A binding of this node that is no input, evaluated where the node runs, when the composite needs it (a Switch case's condition).</summary>
+    internal JsonNode? Evaluate(Binding binding) => _burst.Evaluate(binding, new FrameScope(_burst, _frame));
 
     public string Schedule(Node child, string? tag = null, IReadOnlyDictionary<string, JsonNode?>? scope = null) => _burst.Schedule(_frame, child, tag, scope);
     public void Complete(string outcome = "Done", JsonNode? result = null) => _burst.Complete(_frame, outcome, result);
