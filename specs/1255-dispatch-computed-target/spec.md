@@ -79,7 +79,8 @@ path can serve it.
 **A. A declared candidate set.** The author lists the workflows the expression may select. All are pinned and checked
 at publication. A value outside the set is a run-time failure. This keeps G1 to G9 for every candidate.
 
-**B. An open target.** The expression may name any workflow published in the parent's tenant. It is resolved and
+**B. An open target.** The expression may name any workflow published in the parent's tenant or published without a
+tenant. It is resolved and
 checked when the step runs.
 
 **C. Both.** An open target, with an optional candidate list.
@@ -127,7 +128,7 @@ For a parent run that is already under way when the target is republished:
 | Moment of the republish | What the run does |
 |---|---|
 | Before the step runs | The step starts the new version. |
-| After the step committed, before the child started | The child starts on the version the step chose. The dispatch record authorizes that start and keeps that version until the child exists (FR-007). |
+| After the step committed, before the child started | The child starts on the version the step chose. The dispatch record authorizes that start and keeps that version until the dispatch ends (FR-007). |
 | While the child runs | The child finishes on its own version (ADR 0043, invariant 10). |
 
 The same table holds when the target is unpublished instead of republished, with one difference in the first row: the

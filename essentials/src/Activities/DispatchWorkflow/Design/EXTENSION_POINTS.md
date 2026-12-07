@@ -13,4 +13,4 @@ The `ActivitiesDispatchWorkflowDesign` shell feature contributes these design-ti
 
 The design assembly references the DispatchWorkflow runtime contract assembly. The runtime assembly does not reference Design.
 
-See the [module README](README.md#cross-domain-contributions) for the cross-domain ownership rule and the [Publishing extension catalog](../../../Workflows/Publishing/Api/EXTENSION_POINTS.md#executable-node-metadata-fan-in) for the host-side contract.
+See the [module README](README.md#cross-domain-contributions) for the cross-domain ownership rule and the [Publishing extension catalog](../../../Workflows/Publishing/Elsa.Workflows.Publishing/EXTENSION_POINTS.md#executable-compilation-fan-in) for the host-side contract.
