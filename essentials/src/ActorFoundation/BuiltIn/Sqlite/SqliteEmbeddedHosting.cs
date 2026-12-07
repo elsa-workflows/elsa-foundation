@@ -81,10 +81,14 @@ public static partial class SqliteEmbeddedHosting
     {
         if (!File.Exists(path)) throw new InvalidOperationException("The previous shipped SQLite file does not exist.");
         using var file = await AcquireRuntimeFileAsync(path, requests: null, token);
+        var upgradeConnection = new SqliteConnectionStringBuilder(file.ConnectionString) { Pooling = false }.ToString();
+        await using var upgrade = KernelDb.ForSqliteRootRuntime(HostingOptions(upgradeConnection), file.AdmissionDefinitions,
+            publicEventHost: publicEventHost);
+        var changed = await EfStore.TryUpgradeReleasedSqliteShippedAsync(upgrade, token);
         KernelDb Previous() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
             StoreFormat.RootShippedBeforeUserTasks, publicEventHost);
         var store = new EfStore(Previous, postgres: false);
-        var changed = await store.UpgradeShippedRootFormatAsync(token);
+        if (!changed) changed = await store.UpgradeShippedRootFormatAsync(token);
         await using var current = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
             publicEventHost: publicEventHost);
         await EfStore.InstallSqliteShippedAsync(current, partitions: 1, token);
@@ -392,6 +396,7 @@ public static partial class SqliteEmbeddedHosting
     {
         private ActiveFile? _file = file;
         internal string Path => Current.Path;
+        internal string ConnectionString => Current.ConnectionString;
         internal DbContextOptions<KernelDb> Options => Current.Options;
         internal SqliteAdmissionDefinitions AdmissionDefinitions => Current.AdmissionDefinitions;
         internal SemaphoreSlim ReplyWrites => Current.ReplyWrites;

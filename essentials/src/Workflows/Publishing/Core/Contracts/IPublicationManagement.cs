@@ -1,3 +1,4 @@
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Core.Contracts;
@@ -11,7 +12,7 @@ public interface IPublicationRecordStore
     /// <remarks>Expected scope grants no access. Ordinary adapters/decorators refuse; no fallback to an unbounded read.</remarks>
     /// <exception cref="PublicationSourceSnapshotPersistenceException">The scoped provider read failed; its original cause is retained.</exception>
     ValueTask<PublicationOriginSnapshot?> FindOriginBoundedAsync(string publicationId,
-        Elsa.Workflows.Runtime.Core.Models.PersistenceScope expectedScope, Elsa.Workflows.Runtime.Core.Models.RuntimeSourceReadLimits limits,
+        Elsa.Persistence.Core.Models.PersistenceScope expectedScope, Elsa.Workflows.Runtime.Core.Models.RuntimeSourceReadLimits limits,
         CancellationToken cancellationToken = default) =>
         ValueTask.FromException<PublicationOriginSnapshot?>(new Elsa.Workflows.Runtime.Core.Models.RuntimeSourceReadException("publication_source_profile_unsupported", true));
 
