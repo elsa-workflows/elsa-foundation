@@ -253,6 +253,19 @@ public sealed class BlockedDependentFindingsTests
     public void A_report_path_has_one_notation(string? path, string? expected) =>
         Assert.Equal(expected, Elsa3.Migration.Tooling.Report.ReportBuilder.SourcePath(path));
 
+    // A publish finding of Elsa 4's own may point into the Elsa 4 draft: that pointer is no path in the source and stays.
+    [Theory]
+    [InlineData(false, "$.root.activities[3]")]
+    [InlineData(true, "/root/activities/3")]
+    public void Only_a_path_in_the_source_is_rewritten(bool elsa4Message, string expected)
+    {
+        var finding = Elsa3.Migration.Tooling.Report.ReportBuilder.Classify(new Elsa3.Migration.Tooling.Report.CollectedFinding(
+            Unmapped, Elsa3.Migration.Tooling.Report.FindingSeverity.Error, Elsa3.Migration.Tooling.Report.FindingStage.Publish,
+            "/root/activities/3", null, "message", null, Elsa4Message: elsa4Message));
+
+        Assert.Equal(expected, finding.Path);
+    }
+
     // A computed target of a Dispatch Workflow is refused at the member, as it is on Execute Workflow.
     [Fact]
     public async Task A_dispatch_workflow_with_a_computed_target_is_refused_at_the_member()

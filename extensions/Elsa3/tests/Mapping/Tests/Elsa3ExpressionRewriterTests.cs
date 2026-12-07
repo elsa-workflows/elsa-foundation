@@ -142,17 +142,19 @@ public sealed class Elsa3ExpressionRewriterTests
         Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
     }
 
-    // 'variables', setVariable and a getVariable with a computed name reach variables, never an input: a Run JavaScript
-    // script that writes a variable beside an input read is not a changed input.
+    // 'variables' and a getVariable with a computed name reach variables, never an input: a Run JavaScript script that
+    // changes a variable beside an input read is not a changed input. (The 'variables.Order' member writes that convert
+    // are in Read_or_local_copy_of_a_workflow_instance_value_converts and Elsa3VariableWriteConversionTests.)
     [Theory]
-    [InlineData("variables.Order.Status = getMeta().status;")]
-    [InlineData("setVariable(\"Order\", getMeta());")]
     [InlineData("var held = getVariable(getMeta().name); held.seen = true;")]
     public void A_variable_write_beside_an_input_read_is_not_a_changed_input(string source)
     {
-        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveInputs, Elsa3JavaScriptMode.Script);
+        // 'Order' is a variable here and every accessor reads an input, so the script reaches the input pass and converts.
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), reference => reference.Kind == Elsa3AmbientReferenceKind.Variable
+            ? Elsa3ExpressionParameterResolution.Success(new VariableExpressionParameterBinding(VariableReference.WorkflowScopeId, $"variable-{reference.Name}"))
+            : ResolveInputs(reference), Elsa3JavaScriptMode.Script);
 
-        Assert.DoesNotContain(result.Issues, issue => issue.Message.StartsWith("JavaScript changes a value it read from a workflow input", StringComparison.Ordinal));
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
     }
 
     /// <summary>

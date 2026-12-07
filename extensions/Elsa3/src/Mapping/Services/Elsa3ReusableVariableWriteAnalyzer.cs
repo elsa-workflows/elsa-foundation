@@ -24,9 +24,9 @@ namespace Elsa3.Mapping.Services;
 /// default mode keeps counting both, as the reusable and capture checks need.
 /// </param>
 /// <param name="namedReadsOnly">
-/// Follows only a value read by a name that <paramref name="isSessionVariable"/> can judge: the <c>variables</c> object,
-/// <c>setVariable</c> and a <c>getVariable</c> with a computed name are no workflow-owned value here. The pass that looks
-/// for a changed workflow input needs this: those three reach variables, never an input.
+/// Follows only a value read by a name that <paramref name="isSessionVariable"/> can judge: the <c>variables</c> object
+/// and a <c>getVariable</c> with a computed name are no workflow-owned value here. The pass that looks for a changed
+/// workflow input needs this: those two reach variables, never an input.
 /// </param>
 internal sealed class Elsa3ReusableVariableWriteAnalyzer(
     Func<Node, HashSet<string>?> scopeOf,
@@ -458,7 +458,7 @@ internal sealed class Elsa3ReusableVariableWriteAnalyzer(
         switch (node)
         {
             case Identifier name:
-                if (Global(name.Name) && (name.Name is "eval" or "Function" || name.Name == "setVariable" && !namedReadsOnly)) { _writers.Add(node); result = Value.Function(node); break; }
+                if (Global(name.Name) && name.Name is "setVariable" or "eval" or "Function") { _writers.Add(node); result = Value.Function(node); break; }
                 if (Global(name.Name) && name.Name == "globalThis") { Opaque(true); return Value.Local; }
                 result = Global(name.Name) ? name.Name == "variables" && !namedReadsOnly ? Value.Owned : name.Name == "arguments" ? _arguments.LastOrDefault() ?? Value.Local : NativeNamespace(name.Name) ? Intrinsic(name) : Value.Local : Read(name.Name);
                 break;
