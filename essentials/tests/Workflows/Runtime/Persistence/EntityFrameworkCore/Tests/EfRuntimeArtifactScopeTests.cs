@@ -625,6 +625,39 @@ public sealed partial class EfRuntimeArtifactScopeTests
     }
 
     [Fact]
+    public async Task Source_reference_pages_narrow_to_one_definition_within_the_scope_and_bind_the_cursor_to_it()
+    {
+        // Spec 1255: a run-time dispatch asks for the live publications of the one definition its target names.
+        await using var database = await Database.CreateAsync();
+        await using var fixture = database.Open("tenant-a");
+        await using var other = database.Open("tenant-b");
+        var now = DateTimeOffset.UtcNow.AddMinutes(1);
+        await fixture.Store.SaveAsync(Reference("ref-a1", "artifact-a1", "acme-orders"));
+        await fixture.Store.SaveAsync(Reference("ref-a2", "artifact-a2", "acme-orders"));
+        await fixture.Store.SaveAsync(Reference("ref-a3", "artifact-a3", "acme-orders"));
+        await fixture.Store.SaveAsync(Reference("ref-b1", "artifact-b1", "acme-invoices"));
+        await other.Store.SaveAsync(Reference("ref-other", "artifact-other", "acme-orders"));
+        Assert.True(await fixture.Store.RetireAsync("ref-a3", now, "activation-replaced"));
+
+        var live = await fixture.Store.ListAllByDefinitionAsync(
+            "acme-orders", WorkflowExecutableReferenceScope.Published, liveOnly: true, now: now);
+        Assert.Equal(["ref-a1", "ref-a2"], live.Select(x => x.SourceReferenceId).Order(StringComparer.Ordinal));
+        Assert.Empty(await fixture.Store.ListAllByDefinitionAsync("acme-absent"));
+
+        var first = await fixture.Store.ListPageAsync(new(null, false, null, 2) { DefinitionId = "acme-orders" });
+        Assert.Equal(2, first.Items.Count);
+        var token = Assert.IsType<string>(first.NextContinuationToken);
+        var second = await fixture.Store.ListPageAsync(new(null, false, null, 2, token) { DefinitionId = "acme-orders" });
+        Assert.Single(second.Items);
+        Assert.Null(second.NextContinuationToken);
+        Assert.All(first.Items.Concat(second.Items), x => Assert.Equal("acme-orders", x.DefinitionId));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            fixture.Store.ListPageAsync(new(null, false, null, 2, token) { DefinitionId = "acme-invoices" }).AsTask());
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            fixture.Store.ListPageAsync(new(null, false, null, 2, token)).AsTask());
+    }
+
+    [Fact]
     public async Task Definition_version_pages_allow_only_authorized_across_scope_reads_with_collision_safe_ordering()
     {
         await using var database = await Database.CreateAsync();

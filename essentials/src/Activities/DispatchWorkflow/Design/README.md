@@ -4,7 +4,7 @@ This module owns DispatchWorkflow authoring-time integration. It supplies defini
 
 ## Cross-domain contributions
 
-`DispatchPinSource` is a DispatchWorkflow-owned implementation of Publishing's generic `IExecutableCompilationSource` contract. It revalidates the publication tenant, requires one upgraded Published child artifact, validates statically knowable child inputs, and contributes both the node pin metadata and exact child artifact ID/hash dependency edge. `DispatchWorkflowDesignFeature` registers the source; it does not register an event handler or alter the generic compiler.
+`DispatchPinSource` is a DispatchWorkflow-owned implementation of Publishing's generic `IExecutableCompilationSource` contract. It admits a child published in the publication tenant or without a tenant, requires one upgraded Published child artifact, validates statically knowable child inputs, and contributes both the node pin metadata and exact child artifact ID/hash dependency edge. `DispatchWorkflowDesignFeature` registers the source; it does not register an event handler or alter the generic compiler.
 
 Publishing owns the named `ExecutableCompilationCollecting` event, its single `CollectExecutableCompilation` aggregating handler, deterministic source ordering, ownership stamping, and conflict validation. This keeps DispatchWorkflow-specific resolution in this module while preserving Publishing as the sole owner of compilation fan-in and canonical dependency hashing. See the [Publishing extension catalog](../../../Workflows/Publishing/Api/EXTENSION_POINTS.md#executable-compilation-fan-in).
 
@@ -13,8 +13,8 @@ Publishing owns the named `ExecutableCompilationCollecting` event, its single `C
 A `WorkflowDefinitionId` that is a literal is pinned as described above. One that is an expression is a computed
 target: `DispatchPinSource` contributes no pin, no dependency and no input check for it, only the node metadata
 `Elsa.DispatchWorkflow.ComputedTarget`, and the activity resolves the workflow when the step runs. Both paths apply the
-check in `DispatchTargetResolver` (Runtime module) to the publications they may use. Publication uses those of the
-tenant the parent is published in; the running step also admits a publication without a tenant.
+check in `DispatchTargetResolver` (Runtime module) to the same candidates: the live publications of that one
+definition, published in the parent's tenant or without a tenant.
 
 `DispatchComputedTargetValidator` is a DispatchWorkflow-owned `IDraftValidator`. For every `DispatchWorkflow` node with
 a computed target it reports the warning `DispatchWorkflow/ComputedTarget` at the input. The text says what the author

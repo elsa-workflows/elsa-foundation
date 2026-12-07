@@ -54,15 +54,10 @@ public sealed class DispatchPinSource(
         if (context.Request.Scope is not (WorkflowExecutableReferenceScope.Published or WorkflowExecutableReferenceScope.TestRun))
             throw new ArgumentException($"DispatchWorkflow is not supported in executable scope '{context.Request.Scope}'.");
 
-        var references = await sourceReferenceStore.ListAllAsync(
-            WorkflowExecutableReferenceScope.Published,
-            liveOnly: true,
-            now: timeProvider.GetUtcNow(),
-            cancellationToken);
-        var referencesByDefinition = references
-            .Where(reference => StringComparer.Ordinal.Equals(reference.TenantId, context.TenantId))
-            .GroupBy(reference => reference.DefinitionId, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+        // Spec 1255 FR-004: the candidates of a literal target are the ones a computed target gets when the step runs,
+        // read once per definition this workflow names.
+        var now = timeProvider.GetUtcNow();
+        var candidatesByDefinition = new Dictionary<string, IReadOnlyList<WorkflowExecutableSourceReference>>(StringComparer.Ordinal);
         var metadata = new List<ExecutableNodeMetadataClaim>(dispatchNodes.Length);
         var dependencies = new List<ExecutableDependencyClaim>(dispatchNodes.Length);
 
@@ -78,8 +73,15 @@ public sealed class DispatchPinSource(
                 continue;
             }
 
+            if (!candidatesByDefinition.TryGetValue(definitionId, out var candidates))
+            {
+                candidates = await DispatchTargetResolver.ListCandidatesAsync(
+                    sourceReferenceStore, context.TenantId, definitionId, now, cancellationToken);
+                candidatesByDefinition[definitionId] = candidates;
+            }
+
             var resolution = await DispatchTargetResolver.ResolveAsync(
-                referencesByDefinition.GetValueOrDefault(definitionId),
+                candidates,
                 executableStore,
                 cancellationToken);
             switch (resolution.Refusal)

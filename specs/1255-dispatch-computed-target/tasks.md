@@ -43,5 +43,9 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
       Publication of a converted definition is tested for Dispatch Workflow; for the bulk form it is the acceptance
       run's as well.
       The marker of FR-010 is node metadata, which the executable inspection shows for every node
+- [x] T006b One tenant rule and a by-definition read: `DefinitionId` on `WorkflowExecutableSourceReferencePageQuery`,
+      `ListAllByDefinitionAsync`, the in-memory and EF stores, `DispatchTargetResolver.ListCandidatesAsync` used by
+      `DispatchPinSource` and the activity; tests for both stores, a literal published without a tenant, the
+      ambiguous case, and a redrive after the workflow was published again (FR-004, FR-007)
 - [ ] T017 `python tools/ci/local_tests.py`; regenerate golden files and read the diff
 - [ ] T018 Review rounds until clean; set the spec's status to `Implemented`

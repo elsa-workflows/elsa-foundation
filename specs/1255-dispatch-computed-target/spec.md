@@ -54,7 +54,7 @@ path can serve it.
 |---|---|---|---|
 | G1 | **Which version runs.** The parent runs the exact child executable that was published when the parent was published. Republishing the child does not change a published parent. | 096 FR-006, FR-007 and research decision 4 ("re-resolving at run time silently mutates published behaviour"); 097 FR-003, research decision 11 | **Changed, by design.** The child that runs is the one published when the step runs (FR-005). It is recorded with the step (FR-007), so one dispatch never changes version afterwards. |
 | G2 | **The target exists.** Publication refuses a target that is not published, or that has more than one live published executable. | 096 research decision 2; 097 FR-001, FR-002; `DispatchPinSource` | **Moved to run time.** The same rule is applied when the step runs. A target that fails it faults the step (FR-008). |
-| G3 | **Tenant.** Only a workflow published in the publication request's tenant can be pinned. | 097 FR-001, research decision 12; `DispatchPinSource` | **Moved to run time.** Only a workflow published in the parent execution's tenant, or published without a tenant, can be chosen: the rule the runtime applies to a start in a named tenant (FR-004). A workflow of another tenant is never eligible. |
+| G3 | **Tenant.** Only a workflow published in the publication request's tenant can be pinned. | 097 FR-001, research decision 12; `DispatchPinSource` | **Moved to run time, and one rule for both.** Only a workflow published in the parent's tenant, or published without a tenant, can be chosen: the rule the runtime applies to a start in a named tenant (FR-004). A literal target is pinned under the same rule, so a literal may now name a workflow published without a tenant. A workflow of another tenant is never eligible. |
 | G4 | **Inputs fit the child.** A literal input map is checked against the child's declared inputs at publication. A map built by an expression is checked when the step runs, before the dispatch is committed. A child executable without a current input contract is refused. | 097 FR-004, FR-005, FR-006, FR-008 | **Run time only.** No input check at publication, because there is no child to check against. The existing run-time check runs in full before the dispatch is committed (FR-006). |
 | G5 | **Dependency and behavioural identity.** The parent executable lists the child as a dependency, and the parent's behavioural hash covers the child's hash. | 097 FR-009, FR-010, FR-011 | **Not given.** A node with a computed target contributes no dependency. The parent's hash covers the target expression, not the workflows it can name (FR-010). |
 | G6 | **The child stays available.** A published parent keeps its pinned child executable alive after the child is republished or unpublished. | 097 FR-012 to FR-015; ADR 0040 | **Given by the dispatch record** (FR-007). Until the step commits, the target is kept by its own publication. From the commit until the dispatch ends, the dispatch record keeps the executable it names. |
@@ -325,10 +325,10 @@ list and verify the warning is gone and the list behaves as before.
   is the step's own run, before its record exists. Collection also needs the creation grace to have passed and a
   sweep to run in that window. If it happens, the child start finds no executable, delivery fails, and the dispatch
   ends as `DispatchFailed`. No other version starts.
-- **A dispatch that ended as `DispatchFailed` is reopened by an operator's redrive.** While it was ended, the record
-  kept nothing and authorized nothing. If the redrive makes the record `Pending` again, it authorizes the start of the
-  executable it names again. If that executable was collected meanwhile, the start fails again. No other version
-  starts.
+- **A dispatch that ended as `DispatchFailed` is redriven by an operator.** Only a dispatch that does not wait can be
+  redriven. The redrive makes the same record `Pending` again: it names the executable the step chose, so the child
+  starts on that version, also when the workflow was published again meanwhile. While the record was ended it kept
+  nothing; if the executable was collected in that time, the start fails again. No other version starts.
 - **A host start-deny policy refuses the chosen executable.** As today: no child state, and the dispatch ends as
   `DispatchFailed`.
 - **A literal target that is an empty string, or an unbound target.** Refused at publication as today.
@@ -356,10 +356,13 @@ list and verify the warning is gone and the list behaves as before.
 - **FR-004**: When a step with a computed target runs, it MUST evaluate the target once and resolve the result, trimmed
   of surrounding white space, with the check publication applies to a literal: the definition has exactly one live
   published executable the parent execution may start, and that executable carries the current input contract.
-  A workflow of another tenant MUST never be eligible. The two differ in one point, the tenant. At run time a
-  publication that carries no tenant (a host without tenants) counts as published in every tenant, which is the rule
-  the runtime already applies when it starts a workflow in a named tenant. Publication of a literal keeps its
-  existing rule: the publication's tenant equals the tenant the parent is published in.
+  A workflow of another tenant MUST never be eligible. The tenant rule is one rule for a literal and for a computed
+  target: the publications that count are those of the parent's tenant and those that carry no tenant, which is the
+  rule the runtime already applies when it starts a workflow in a named tenant. Publication of a literal target MUST
+  apply it too. Before this specification a literal counted only publications of exactly the parent's tenant; the
+  change admits a workflow published without a tenant, and makes a definition published both in the parent's tenant
+  and without a tenant ambiguous for a literal as it is for a computed target. The lookup MUST ask the store for the
+  publications of the one definition, not read every publication.
 - **FR-005**: The executable chosen is the one published when the step runs. The step MUST NOT prefer a version
   published when the parent was published or when the parent run started.
 - **FR-006**: The realized inputs MUST be validated against the chosen executable's declared inputs before the dispatch
@@ -545,7 +548,7 @@ list and verify the warning is gone and the list behaves as before.
 - **Computed target**: a `WorkflowDefinitionId` given by an expression. Resolved when the step runs.
 - **Eligible workflow**: a definition with exactly one live published executable the parent execution may start
   (published in its tenant or without a tenant), carrying the current input contract. Publication applies the same
-  check to a literal, with its own tenant rule (FR-004).
+  check, with the same tenant rule, to a literal (FR-004).
 - **Dispatch record**: the existing durable record of one dispatch. For a computed target it is also what names the
   chosen executable, authorizes its start and keeps it available until the child has started.
 

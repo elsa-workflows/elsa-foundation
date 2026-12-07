@@ -796,6 +796,81 @@ public sealed class DispatchWorkflowEndToEndTests
             item.WorkflowExecutionId == run.Start.WorkflowExecutionId));
     }
 
+    [Fact]
+    public async Task Redrive_of_a_computed_target_starts_the_version_the_step_chose_after_the_workflow_was_published_again()
+    {
+        // Spec 1255 FR-007: the step chose a version and its record keeps it. Delivery of the child start fails for
+        // good, the workflow is published again, and an operator redrives the dispatch. The redriven record is the
+        // same record: the child starts on the version the step chose, not on the newer one.
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+        var run = await fixture.StartParentAsync(
+            caseId: "computed-redrive",
+            parentWorkflowExecutionId: "parent-computed-redrive",
+            parentCorrelationId: "correlation-parent",
+            computedTarget: new(DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId));
+        Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity.ArtifactId, run.Dispatch.ChildExecutable.ArtifactId);
+
+        await using var scope = fixture.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(
+            PersistenceAccessContext.Scoped(new PersistenceScope(run.Dispatch.TenantId!)));
+        var timeProvider = fixture.Services.GetRequiredService<TimeProvider>();
+        var outboxStore = scope.ServiceProvider.GetRequiredService<IRuntimePostCommitOutboxStore>();
+        var dispatchStore = scope.ServiceProvider.GetRequiredService<IWorkflowDispatchStore>();
+        var failingProcessor = new RuntimePostCommitOutboxProcessor(
+            outboxStore,
+            new HandlerIntentDispatcher(new ChildStartExecutor(
+                new FlakyStartDispatcher(
+                    scope.ServiceProvider.GetRequiredService<IWorkflowStartDispatcher>(),
+                    transientFailureCount: int.MaxValue),
+                dispatchStore,
+                timeProvider)),
+            timeProvider,
+            DefaultRuntimeFaultCapturePolicy.CreateDefault(),
+            dispatchStore,
+            [new WorkflowDispatchDeliveryFailureProjector(dispatchStore)],
+            logger: null);
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            await failingProcessor.ProcessAsync(new RuntimePostCommitOutboxProcessRequest(
+                10,
+                intentKind: DispatchWorkflowConstants.StartChildIntentKind));
+            if (attempt < 4)
+                fixture.AdvanceTime(TimeSpan.FromSeconds(1));
+        }
+
+        var failed = Assert.IsType<WorkflowDispatchRecord>(await dispatchStore.FindAsync(run.Dispatch.DispatchId));
+        Assert.Equal(WorkflowDispatchStatus.DispatchFailed, failed.Status);
+
+        await fixture.ReplaceChildPublicationAsync();
+        fixture.AdvanceTime(TimeSpan.FromMinutes(2));
+        var redrive = await scope.ServiceProvider.GetRequiredService<IWorkflowDispatchRedriveStore>().RedriveAsync(
+            new WorkflowDispatchRedriveRequest(run.Dispatch.DispatchId, "operator-request-1", timeProvider.GetUtcNow()));
+        Assert.Equal(WorkflowDispatchRedriveDisposition.Accepted, redrive.Disposition);
+        var redriven = Assert.IsType<WorkflowDispatchRecord>(await dispatchStore.FindAsync(run.Dispatch.DispatchId));
+        Assert.Equal(WorkflowDispatchStatus.Pending, redriven.Status);
+        Assert.Equal(run.Dispatch.ChildExecutable, redriven.ChildExecutable);
+        Assert.Equal(run.Dispatch.ChildSource.SourceReferenceId, redriven.ChildSource.SourceReferenceId);
+        Assert.Equal("true", redriven.Metadata[RuntimeMetadataKeys.DispatchTargetResolvedAtRunTime]);
+
+        var delivered = await new RuntimePostCommitOutboxProcessor(
+            outboxStore,
+            new HandlerIntentDispatcher(new ChildStartExecutor(
+                scope.ServiceProvider.GetRequiredService<IWorkflowStartDispatcher>(),
+                dispatchStore,
+                timeProvider)),
+            timeProvider).ProcessAsync(new RuntimePostCommitOutboxProcessRequest(
+                10,
+                intentKind: DispatchWorkflowConstants.StartChildIntentKind));
+
+        Assert.Equal(RuntimePostCommitOutboxStatus.Delivered, Assert.Single(delivered.Items).RequestedDeliveryResultStatus);
+        var child = Assert.IsType<WorkflowExecutionState>(await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId));
+        Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity.ArtifactId, child.PinnedExecutable.ArtifactId);
+        Assert.Single(
+            fixture.Actors.Envelopes,
+            envelope => envelope.WorkflowExecutionId == run.Identity.ChildWorkflowExecutionId &&
+                        envelope.Command.Kind == WorkflowExecutionCommandKind.Start);
+    }
+
     [Theory]
     [InlineData(WorkflowRunKind.TestRun, false)]
     [InlineData(WorkflowRunKind.TestRun, true)]

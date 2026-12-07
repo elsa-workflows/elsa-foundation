@@ -7,7 +7,7 @@
 
 A `DispatchWorkflow` target that is a literal keeps today's path untouched. A target that is an expression gets no pin
 and no dependency at publication, a marker on the compiled node, and is resolved by the activity when it runs, with
-the check publication uses (the tenant rule differs, FR-004). The converter stops refusing a computed target and reports it. A draft validator warns the
+the check and the tenant rule publication uses (FR-004). The converter stops refusing a computed target and reports it. A draft validator warns the
 author.
 
 ## Constitution and constraints
@@ -37,6 +37,11 @@ refusal reason (`not-published`, `ambiguous`, `republish-needed`, missing or inc
 - `DispatchPinSource` calls it for a literal target and keeps its present exceptions and messages by mapping each
   reason to the exception it throws today (`WorkflowExecutableTargetNotPublishedException` for none, `ArgumentException`
   for the rest). Its output for literal targets must be byte-identical (FR-002, SC-002).
+- Both callers take their candidates from `DispatchTargetResolver.ListCandidatesAsync`: the live Published references
+  of the one definition, of the parent's tenant or without a tenant. It reads them with
+  `ListAllByDefinitionAsync`, which sets the new `DefinitionId` of `WorkflowExecutableSourceReferencePageQuery`. The
+  in-memory store filters on it; the EF store answers it from its existing `(scope, definition)` index, so no
+  migration is needed. A reader that ignores the member is still correct: the helper filters the pages again.
 - `DispatchWorkflow` calls it at run time for a computed target.
 
 ### 2. Publication (FR-001, FR-010, FR-012)

@@ -465,6 +465,50 @@ public sealed class DispatchWorkflowDesignTests
     }
 
     [Fact]
+    public async Task Literal_target_published_without_a_tenant_is_pinned_for_a_parent_in_a_tenant()
+    {
+        // Spec 1255 FR-004: a literal target has the candidates a computed target has when the step runs: the
+        // publications of the parent's tenant and those without a tenant.
+        var node = DispatchNode("dispatch-node", "child-definition");
+        var child = Executable("child-v1", "content-owner", DispatchNode("child-root-v1", "unused"));
+        var executables = new InMemoryWorkflowExecutableStore();
+        var references = new InMemoryWorkflowExecutableSourceReferenceStore();
+        await executables.SaveAsync(child);
+        await references.SaveAsync(Source("child-source", "child-definition", child.Identity.ArtifactId));
+
+        var contribution = await new DispatchPinSource(references, executables, InputValidator(), new FakeTimeProvider(Now))
+            .GetContributionAsync(CompilationContext(node, tenantId: "tenant-a"));
+
+        AssertExactPin(contribution, child.Identity, "child-source");
+    }
+
+    [Fact]
+    public async Task Literal_target_published_in_the_parents_tenant_and_without_a_tenant_is_ambiguous()
+    {
+        // The same answer a computed target gets when the step runs (reason "ambiguous").
+        var node = DispatchNode("dispatch-node", "child-definition");
+        var shared = Executable("child-v1", "content-owner", DispatchNode("child-root-v1", "unused"));
+        var own = Executable("child-v2", "content-owner", DispatchNode("child-root-v2", "unused"));
+        var executables = new InMemoryWorkflowExecutableStore();
+        var references = new InMemoryWorkflowExecutableSourceReferenceStore();
+        await executables.SaveAsync(shared);
+        await executables.SaveAsync(own);
+        await references.SaveAsync(Source("shared-source", "child-definition", shared.Identity.ArtifactId));
+        await references.SaveAsync(Source("own-source", "child-definition", own.Identity.ArtifactId, tenantId: "tenant-a"));
+        var pinSource = new DispatchPinSource(references, executables, InputValidator(), new FakeTimeProvider(Now));
+
+        var ambiguous = await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await pinSource.GetContributionAsync(CompilationContext(node, tenantId: "tenant-a")));
+        Assert.Contains("exactly one accessible live Published artifact", ambiguous.Message, StringComparison.Ordinal);
+
+        // A parent of another tenant sees only the one without a tenant.
+        AssertExactPin(
+            await pinSource.GetContributionAsync(CompilationContext(node, tenantId: "tenant-b")),
+            shared.Identity,
+            "shared-source");
+    }
+
+    [Fact]
     public async Task Pin_contribution_rejects_cross_tenant_and_legacy_targets()
     {
         var node = DispatchNode("dispatch-node", "child-definition");

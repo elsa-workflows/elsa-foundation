@@ -30,33 +30,34 @@ internal sealed record DispatchTargetResolution(
     string? ArtifactId = null);
 
 /// <summary>
-/// The check for what a <c>DispatchWorkflow</c> may start (spec 1255 FR-004): among the publications the caller may
-/// use, the definition has exactly one live Published executable, and it carries the current input contract.
-/// Publication applies it to a literal target, over the publications of the tenant the parent is published in; the
-/// activity applies it to a computed target when the step runs, over <see cref="ListCandidatesAsync"/>.
+/// The one check for what a <c>DispatchWorkflow</c> may start (spec 1255 FR-004): among the publications of the
+/// definition that <see cref="ListCandidatesAsync"/> gives for the parent's tenant, there is exactly one live Published
+/// executable, and it carries the current input contract. Publication applies it to a literal target; the activity
+/// applies it to a computed target when the step runs.
 /// </summary>
 internal static class DispatchTargetResolver
 {
     /// <summary>
-    /// The live Published references of <paramref name="definitionId"/> an execution in <paramref name="tenantId"/> may
+    /// The live Published references of <paramref name="definitionId"/> a parent in <paramref name="tenantId"/> may
     /// start: those published in that tenant and those published without a tenant, which is the rule the runtime applies
-    /// to a start in a named tenant. A reference of another tenant is never returned.
+    /// to a start in a named tenant. A reference of another tenant is never returned. The store is asked for this one
+    /// definition's references only.
     /// </summary>
     public static async ValueTask<IReadOnlyList<WorkflowExecutableSourceReference>> ListCandidatesAsync(
-        IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
+        IWorkflowExecutableSourceReferenceReader sourceReferenceStore,
         string? tenantId,
         string definitionId,
         DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
-        var references = await sourceReferenceStore.ListAllAsync(
+        var references = await sourceReferenceStore.ListAllByDefinitionAsync(
+            definitionId,
             WorkflowExecutableReferenceScope.Published,
             liveOnly: true,
             now: now,
             cancellationToken);
         return references
-            .Where(reference => (reference.TenantId is null || StringComparer.Ordinal.Equals(reference.TenantId, tenantId)) &&
-                                StringComparer.Ordinal.Equals(reference.DefinitionId, definitionId))
+            .Where(reference => reference.TenantId is null || StringComparer.Ordinal.Equals(reference.TenantId, tenantId))
             .ToArray();
     }
 
