@@ -23,6 +23,9 @@ public sealed record ActorAssignmentPayload(ActorAssignmentDisposition Dispositi
 /// <summary>Optional shipped store operations for independently retained assignment payloads.</summary>
 public interface IActorAssignmentCapture
 {
+    /// <summary>Whether this installed provider profile supports assignment history.</summary>
+    bool SupportsAssignmentCapture { get; }
+
     ValueTask<IReadOnlyList<ActorAssignmentOccurrence>> ListAssignmentsAsync(BoundScope scope, ActorRef actor,
         long afterRevision, int afterOrdinal, int limit, CancellationToken token = default);
 

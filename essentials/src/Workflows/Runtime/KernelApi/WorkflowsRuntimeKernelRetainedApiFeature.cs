@@ -84,6 +84,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         services.AddScoped<KernelHistoryCursor>();
         services.AddScoped<KernelPlaybackCursor>();
         services.AddApiCapabilitySource<KernelHistoryCapabilitySource>();
+        services.AddApiCapabilitySource<KernelAssignmentHistoryCapabilitySource>();
         services.AddApiCapabilitySource<KernelParkInspectionCapabilitySource>();
         ReplaceService(typeof(IWorkflowInstanceListService), typeof(KernelWorkflowInstanceListService));
         ReplaceService(typeof(IWorkflowInstanceDetailsService), typeof(KernelWorkflowInstanceDetailsService));

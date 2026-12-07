@@ -344,7 +344,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         var definition = AssignmentCaptureDefinition;
         var variable = AssignmentCaptureVariable;
         return new(budget, seconds * 1000L, (workflow, selected, kind) =>
-            workflow.Definition == definition && selected.Key == variable && selected.CollectionKind == "Single" &&
+            workflow.Definition == definition && selected.Key == variable && selected.IsScalar &&
             (kind == JsonValueKind.Null || kind == shape || shape == JsonValueKind.True && kind == JsonValueKind.False));
     }
 

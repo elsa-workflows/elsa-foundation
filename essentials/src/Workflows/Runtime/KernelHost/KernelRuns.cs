@@ -49,6 +49,9 @@ public sealed class KernelRuns
             : null;
     }
 
+    internal async ValueTask<bool> SupportsAssignmentCaptureAsync(CancellationToken token) =>
+        await _reads(token) is IActorAssignmentCapture { SupportsAssignmentCapture: true };
+
     internal async ValueTask<IReadOnlyList<ActorAssignmentOccurrence>> ListAssignmentsAsync(ActorRef actor,
         long afterRevision, int afterOrdinal, int limit, CancellationToken token) =>
         await _reads(token) is IActorAssignmentCapture capture

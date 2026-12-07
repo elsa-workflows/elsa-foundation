@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Contract = Kernel.Foundation.Contracts;
@@ -13,13 +15,21 @@ public sealed partial class EfStore
     private const string AssignmentKey = """
         "Tenant", "Reference", "Revision", "Ordinal"
         """;
+    private const string AssignmentAuditOccurrence = "IX_FoundationAssignmentPayloadReads_Occurrence";
     private const int AssignmentPageLimit = 200;
+
+    internal bool SupportsAssignmentCapture()
+    {
+        using var db = create();
+        return db.UsesRootAssignmentCapture;
+    }
 
     private static IEnumerable<SqliteDefinition> SqliteAssignmentDefinitions()
     {
         yield return Table(AssignmentOccurrences, AssignmentOccurrenceColumns("TEXT", "INTEGER"));
         yield return Table(AssignmentPayloads, AssignmentPayloadColumns("TEXT", "INTEGER", "BLOB"));
         yield return Table(AssignmentPayloadReads, AssignmentReadColumns("TEXT", "INTEGER"));
+        yield return Index(AssignmentAuditOccurrence, AssignmentPayloadReads, $"({AssignmentKey})");
         yield return Index(AssignmentExpiry, AssignmentPayloads, """
             ("Tenant", "ExpiresAt", "Reference", "Revision", "Ordinal")
             """);
@@ -56,6 +66,7 @@ public sealed partial class EfStore
             CREATE TABLE "{AssignmentOccurrences}" ({AssignmentOccurrenceColumns(text, "bigint")});
             CREATE TABLE "{AssignmentPayloads}" ({AssignmentPayloadColumns(text, "bigint", "bytea")});
             CREATE TABLE "{AssignmentPayloadReads}" ({AssignmentReadColumns(text, "bigint")});
+            CREATE INDEX "{AssignmentAuditOccurrence}" ON "{AssignmentPayloadReads}" ({AssignmentKey});
             CREATE INDEX "{AssignmentExpiry}" ON "{AssignmentPayloads}" ("Tenant", "ExpiresAt", "Reference", "Revision", "Ordinal")
             """, token);
     }
@@ -104,33 +115,60 @@ public sealed partial class EfStore
             if (committedAt is not { } recordedAt) return false;
 
             var remainingBytes = Contract.ActorAssignmentCapture.MaximumTurnBytes;
-            for (var index = 0; index < Assignments.Count; index++)
+            const int batchSize = 100;
+            for (var start = 0; start < Assignments.Count; start += batchSize)
             {
-                var assignment = Assignments[index];
-                var ordinal = index + 1;
-                var payload = assignment.Payload;
-                if (payload is not null && (remainingBytes -= payload.Length) < 0 ||
-                    assignment.RetentionMilliseconds is <= 0 or > Contract.ActorAssignmentCapture.MaximumRetentionMilliseconds)
-                    return false;
+                var count = Math.Min(batchSize, Assignments.Count - start);
+                var occurrences = new List<object?[]>(count);
+                var payloads = new List<object?[]>(count);
+                for (var index = start; index < start + count; index++)
+                {
+                    var assignment = Assignments[index];
+                    var payload = assignment.Payload;
+                    if ((payload is not null && (remainingBytes -= payload.Length) < 0) ||
+                        assignment.RetentionMilliseconds is <= 0 or > Contract.ActorAssignmentCapture.MaximumRetentionMilliseconds)
+                        return false;
 
-                var disposition = payload is null ? Contract.ActorAssignmentDisposition.Omitted : Contract.ActorAssignmentDisposition.Captured;
-                var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    var ordinal = index + 1;
+                    var disposition = payload is null ? Contract.ActorAssignmentDisposition.Omitted : Contract.ActorAssignmentDisposition.Captured;
+                    occurrences.Add([Root.Tenant, Root.Reference, Revision, ordinal, assignment.Declaration,
+                        assignment.ActivityExecution, recordedAt, (int)disposition]);
+                    if (payload is not null)
+                        payloads.Add([Root.Tenant, Root.Reference, Revision, ordinal, checked(recordedAt + assignment.RetentionMilliseconds), payload]);
+                }
+
+                if (!await WriteAssignmentRowsAsync(db, """
                     INSERT INTO "FoundationAssignmentOccurrences"
                         ("Tenant", "Reference", "Revision", "Ordinal", "Declaration", "ActivityExecution", "RecordedAt", "Disposition")
-                    VALUES ({Root.Tenant}, {Root.Reference}, {Revision}, {ordinal}, {assignment.Declaration},
-                        {assignment.ActivityExecution}, {recordedAt}, {(int)disposition})
-                    """, token);
-                if (inserted != 1) return false;
-                if (payload is null) continue;
-                var expiresAt = checked(recordedAt + assignment.RetentionMilliseconds);
-                inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    """, occurrences, token) ||
+                    !await WriteAssignmentRowsAsync(db, """
                     INSERT INTO "FoundationAssignmentPayloads" ("Tenant", "Reference", "Revision", "Ordinal", "ExpiresAt", "Payload")
-                    VALUES ({Root.Tenant}, {Root.Reference}, {Revision}, {ordinal}, {expiresAt}, {payload})
-                    """, token);
-                if (inserted != 1) return false;
+                    """, payloads, token))
+                    return false;
             }
             return true;
         }
+    }
+
+    private static async Task<bool> WriteAssignmentRowsAsync(KernelDb db, string insert, List<object?[]> rows, CancellationToken token)
+    {
+        if (rows.Count == 0) return true;
+        var sql = new StringBuilder(insert).Append(" VALUES ");
+        var parameters = new List<object?>(rows.Count * rows[0].Length);
+        foreach (var row in rows)
+        {
+            if (parameters.Count > 0) sql.Append(", ");
+            sql.Append('(');
+            for (var column = 0; column < row.Length; column++)
+            {
+                if (column > 0) sql.Append(", ");
+                sql.Append('{').Append(parameters.Count).Append('}');
+                parameters.Add(row[column]);
+            }
+            sql.Append(')');
+        }
+        var statement = FormattableStringFactory.Create(sql.ToString(), parameters.ToArray());
+        return await db.Database.ExecuteSqlInterpolatedAsync(statement, token) == rows.Count;
     }
 
     private sealed record AssignmentRow(long Revision, int Ordinal, string Declaration, string ActivityExecution, long RecordedAt, int Disposition);
@@ -174,10 +212,7 @@ public sealed partial class EfStore
         if (disposition != Contract.ActorAssignmentDisposition.Captured) return new(disposition, null);
 
         var now = await ReadInlineClockAsync(db, token);
-        var expired = await db.Database.SqlQuery<bool>($"""
-            SELECT ("ExpiresAt" <= {now}) AS "Value" FROM "FoundationAssignmentPayloads"
-            WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Revision" = {revision} AND "Ordinal" = {ordinal}
-            """).SingleAsync(token);
+        var expired = await IsAssignmentDueAsync(db, tenant, reference, revision, ordinal, now, token);
         if (expired)
         {
             await RemoveAssignmentAsync(db, tenant, reference, revision, ordinal, Contract.ActorAssignmentDisposition.Expired, token);
@@ -206,7 +241,10 @@ public sealed partial class EfStore
         var disposition = await LockAssignmentAsync(db, tenant, reference, revision, ordinal, token);
         if (disposition == Contract.ActorAssignmentDisposition.Captured)
         {
-            await RemoveAssignmentAsync(db, tenant, reference, revision, ordinal, Contract.ActorAssignmentDisposition.Erased, token);
+            var now = await ReadInlineClockAsync(db, token);
+            var expired = await IsAssignmentDueAsync(db, tenant, reference, revision, ordinal, now, token);
+            var unavailable = expired ? Contract.ActorAssignmentDisposition.Expired : Contract.ActorAssignmentDisposition.Erased;
+            await RemoveAssignmentAsync(db, tenant, reference, revision, ordinal, unavailable, token);
             await transaction!.CommitAsync(token);
         }
         return disposition is not null;
@@ -266,10 +304,17 @@ public sealed partial class EfStore
             WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Revision" = {revision} AND "Ordinal" = {ordinal}
             """;
         if (db.Database.IsNpgsql())
-            query = System.Runtime.CompilerServices.FormattableStringFactory.Create(query.Format + " FOR UPDATE", query.GetArguments());
+            query = FormattableStringFactory.Create(query.Format + " FOR UPDATE", query.GetArguments());
         var rows = await db.Database.SqlQuery<int>(query).ToListAsync(token);
         return rows is [var value] ? (Contract.ActorAssignmentDisposition)value : null;
     }
+
+    private static Task<bool> IsAssignmentDueAsync(KernelDb db, string tenant, string reference, long revision, int ordinal,
+        long now, CancellationToken token) =>
+        db.Database.SqlQuery<bool>($"""
+            SELECT ("ExpiresAt" <= {now}) AS "Value" FROM "FoundationAssignmentPayloads"
+            WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Revision" = {revision} AND "Ordinal" = {ordinal}
+            """).SingleAsync(token);
 
     private static async Task RemoveAssignmentAsync(KernelDb db, string tenant, string reference, long revision, int ordinal,
         Contract.ActorAssignmentDisposition disposition, CancellationToken token)

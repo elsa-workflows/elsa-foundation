@@ -711,6 +711,36 @@ public sealed partial class KernelPublishedExecuteTests
                 }
             }
 
+            async Task SeedAssignmentReadFixtureAsync(Contract.ActorRef actor)
+            {
+                await using System.Data.Common.DbConnection db = directory is null
+                    ? new Npgsql.NpgsqlConnection(foundation)
+                    : new SqliteConnection(new SqliteConnectionStringBuilder
+                        { DataSource = Path.Combine(directory, "foundation.db"), ForeignKeys = true, Pooling = false }.ToString());
+                await db.OpenAsync(token);
+                await using var tx = await db.BeginTransactionAsync(token);
+                await using var command = db.CreateCommand();
+                command.Transaction = tx;
+                command.CommandText = """
+                    INSERT INTO "FoundationAssignmentOccurrences"
+                        ("Tenant", "Reference", "Revision", "Ordinal", "Declaration", "ActivityExecution", "RecordedAt", "Disposition")
+                    SELECT "Tenant", "Reference", 1, 1, 'fixture-declaration', 'fixture-write', "UpdatedAt", 0
+                    FROM "FoundationWorkflowHistory" WHERE "Tenant" = @tenant AND "Reference" = @reference;
+                    INSERT INTO "FoundationAssignmentPayloads" ("Tenant", "Reference", "Revision", "Ordinal", "ExpiresAt", "Payload")
+                    VALUES (@tenant, @reference, 1, 1, @expires, @payload)
+                    """;
+                foreach (var (name, value) in new (string, object)[]
+                    { ("tenant", bound.Tenant), ("reference", actor.Id),
+                        ("expires", DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeMilliseconds()), ("payload", "110"u8.ToArray()) })
+                {
+                    var parameter = command.CreateParameter();
+                    (parameter.ParameterName, parameter.Value) = (name, value);
+                    command.Parameters.Add(parameter);
+                }
+                Assert.Equal(2, await command.ExecuteNonQueryAsync(token));
+                await tx.CommitAsync(token);
+            }
+
             async Task<string?> BirthExecutableAsync(string reference)
             {
                 await using System.Data.Common.DbConnection db = directory is null
@@ -764,7 +794,11 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.NotEmpty(status.GetProperty("token").GetString()!);
                 var selected = Assert.IsType<string>(park.Selection);
                 if (otherSelection is null)
+                {
+                    if (reads is Contract.IActorAssignmentCapture { SupportsAssignmentCapture: true })
+                        await SeedAssignmentReadFixtureAsync(actor);
                     await VerifyTenantReadIsolationAsync(http, reads, bound, actor, executable.Identity.DefinitionId, token);
+                }
                 using var missingGrant = await InspectParkAsync(inspect: false);
                 Assert.Equal(HttpStatusCode.NotFound, missingGrant.StatusCode);
                 using var foreignEvidence = await InspectParkAsync(tenant: "another-tenant");
@@ -1826,6 +1860,7 @@ public sealed partial class KernelPublishedExecuteTests
             var claims = new List<Claim>
             {
                 new(IdentityClaimTypes.UserId, Request.Headers["X-Fixture-Subject"].ToString()),
+                new(ClaimTypes.NameIdentifier, Request.Headers["X-Fixture-Subject"].ToString()),
                 new(IdentityClaimTypes.Permission, "workflows/runtime:execute"),
                 new(IdentityClaimTypes.Normalized, "v1")
             };
@@ -1836,8 +1871,10 @@ public sealed partial class KernelPublishedExecuteTests
                 claims.Add(new(IdentityClaimTypes.Permission, WorkflowRuntimePermissions.WorkflowPublishingRead));
             if (Request.Headers.ContainsKey("X-Fixture-Inspect"))
                 claims.Add(new(IdentityClaimTypes.Permission, HttpContextActivityExecutionInspectionAuthorizationContext.StructurePermission));
-            if (Request.Headers.ContainsKey("X-Fixture-Inspect-Values"))
+            if (Request.Headers.ContainsKey("X-Fixture-Inspect-Values") || Request.Headers.ContainsKey("X-Fixture-Resolve-Payload"))
                 claims.Add(new(IdentityClaimTypes.Permission, HttpContextActivityExecutionInspectionAuthorizationContext.SensitiveValuesPermission));
+            if (Request.Headers.ContainsKey("X-Fixture-Resolve-Payload"))
+                claims.Add(new(IdentityClaimTypes.Permission, HttpContextActivityExecutionInspectionAuthorizationContext.ResolveValuePayloadsPermission));
             if (Request.Headers.TryGetValue("X-Fixture-Tenant", out var tenant)) claims.Add(new(IdentityClaimTypes.TenantId, tenant.ToString()));
             if (Request.Headers.TryGetValue("X-Fixture-Tenant-Alias", out var alias)) claims.Add(new("tenant_id", alias.ToString()));
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name)), Scheme.Name)));

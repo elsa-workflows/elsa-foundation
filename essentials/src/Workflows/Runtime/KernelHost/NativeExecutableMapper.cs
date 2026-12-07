@@ -101,7 +101,7 @@ public static class NativeExecutableMapper
         if (selected is not [var variable] || variable.Policy.HidesValue())
             throw NativeMappingRefusedException.Activity(executable.RootActivity.ExecutableNodeId,
                 "Assignment capture requires one ordinary workflow-root variable.");
-        return new(variable.VariableKey, variable.Name, variable.Type.Alias, variable.Type.CollectionKind.ToString());
+        return new(variable.VariableKey, variable.Name, variable.Type.CollectionKind == Elsa.Primitives.Models.CollectionKind.Single);
     }
 
     /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>

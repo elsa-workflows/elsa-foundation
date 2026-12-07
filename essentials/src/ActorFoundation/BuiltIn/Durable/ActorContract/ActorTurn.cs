@@ -285,8 +285,8 @@ internal sealed partial class ActorAdapter
 
         public void CaptureAssignment(Contract.ActorAssignmentCapture assignment)
         {
-            if (_roots is null || _row.Parent is not null)
-                throw new NotSupportedException("Assignment capture requires a retained root.");
+            if (_roots is null)
+                throw new NotSupportedException("Assignment capture requires a retained actor.");
 
             (_assignments ??= []).Add(assignment);
         }

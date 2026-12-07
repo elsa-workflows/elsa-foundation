@@ -23,7 +23,7 @@ public static partial class SqliteEmbeddedHosting
         using var file = AcquireFile(databasePath);
         using var db = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions, qualificationFormat);
         return new SqliteEmbeddedReads(file.Path, pageSize, qualificationFormat, db.UsesRootParkRecovery,
-            db.UsesRootSequencedJournal, db.UsesRootPlayback, db.UsesRootPlaybackDescendants);
+            db.UsesRootSequencedJournal, db.UsesRootPlayback, db.UsesRootPlaybackDescendants, db.UsesRootAssignmentCapture);
     }
 
     internal static async ValueTask<T> RunRetentionPolicyAsync<T>(string path, StoreFormat? qualificationFormat,
@@ -44,10 +44,12 @@ public static partial class SqliteEmbeddedHosting
     }
 
     private sealed class SqliteEmbeddedReads(string path, int pageSize, StoreFormat? qualificationFormat, bool supportsParkInbox,
-        bool supportsSequencedJournal, bool supportsPlayback, bool supportsDescendantPlayback)
+        bool supportsSequencedJournal, bool supportsPlayback, bool supportsDescendantPlayback, bool supportsAssignmentCapture)
         : Contract.IActorReads, Contract.IActorTerminalOutputReads, Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
           Contract.IActorRetentionReads, Contract.IActorParkInboxReads, Contract.IActorAssignmentCapture, ICommittedRootStateReads
     {
+        public bool SupportsAssignmentCapture => supportsAssignmentCapture;
+
         public bool SupportsParkInbox => supportsParkInbox;
 
         public ValueTask<Contract.Page<Contract.ParkInboxEntry>?> ReadParkInboxAsync(Contract.BoundScope scope,

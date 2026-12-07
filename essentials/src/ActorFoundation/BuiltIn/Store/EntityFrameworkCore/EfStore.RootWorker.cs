@@ -951,8 +951,7 @@ public sealed partial class EfStore
             (turn.Row is not { Parent: null } || turn.OpensPark || turn.FoundationRootOperator is { Kind: Kinds.Delete } ||
                 turn.Delete && (response.Present || turn.FoundationRootOperator?.Operator?.RootThenDelete != true)))
             throw RootShape();
-        if (turn.FoundationAssignmentCaptures is not null &&
-            (turn.Row is not { Parent: null } || turn.Delete))
+        if (turn.FoundationAssignmentCaptures is not null && (turn.Row is null || turn.Delete))
             throw RootShape();
         if (turn.FoundationTerminalOutput is not null &&
             (turn.Row?.Status != InstanceStatus.Finished || turn.Delete || turn.OpensPark || turn.FoundationRootOperator is not null))

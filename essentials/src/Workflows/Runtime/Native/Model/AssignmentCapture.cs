@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kernel.Foundation.Contracts;
@@ -5,7 +6,7 @@ using Kernel.Foundation.Contracts;
 namespace Kernel.Native;
 
 /// <summary>The authored declaration selected for history on the published executable.</summary>
-public sealed record NativeCapturedVariable(string Key, string Name, string TypeAlias, string CollectionKind);
+public sealed record NativeCapturedVariable(string Key, string Name, bool IsScalar);
 
 /// <summary>Positive value-shape policy and limits applied by the host at each assignment.</summary>
 public sealed record NativeAssignmentCapturePolicy(int TurnBytes, long RetentionMilliseconds,
@@ -23,17 +24,27 @@ internal sealed partial class Burst
             return;
 
         var remaining = limit - _assignmentBytes;
-        byte[]? payload = null;
-        if (remaining > 0)
+        var payload = EncodeScalar(value, remaining);
+        _assignmentBytes += payload?.Length ?? 0;
+        turn.CaptureAssignment(new(selected.Key, activity, policy.RetentionMilliseconds, payload));
+    }
+
+    private static byte[]? EncodeScalar(JsonNode? value, int remaining)
+    {
+        if (remaining <= 0) return null;
+        if (value is null) return remaining >= 4 ? "null"u8.ToArray() : null;
+        if (value is not JsonValue scalar) return null;
+
+        if (scalar.TryGetValue<JsonElement>(out var parsed))
         {
-            var json = JsonSerializer.SerializeToUtf8Bytes(value);
-            if (json.Length <= remaining)
-            {
-                _assignmentBytes += json.Length;
-                payload = json;
-            }
+            var bytes = JsonMarshal.GetRawUtf8Value(parsed);
+            return bytes.Length <= remaining ? bytes.ToArray() : null;
         }
 
-        turn.CaptureAssignment(new(selected.Key, activity, policy.RetentionMilliseconds, payload));
+        // Every UTF-16 code unit needs at least one byte in JSON, including across surrogate pairs.
+        // Check before allocating an encoded representation, then enforce the exact limit including escapes.
+        if (scalar.TryGetValue<string>(out var text) && text.Length > remaining - 2) return null;
+        var encoded = JsonSerializer.SerializeToUtf8Bytes(scalar);
+        return encoded.Length <= remaining ? encoded : null;
     }
 }

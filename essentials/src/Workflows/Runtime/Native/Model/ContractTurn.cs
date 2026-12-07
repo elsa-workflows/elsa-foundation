@@ -18,7 +18,7 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public string OperationOrigin => Actor.Id;
     public string? TestScopeId => turn.Instance.TestScopeId;
     public bool CapturesPublishedAssignments =>
-        turn.Instance is { Parent: null, ExecutableSelection: not null, TestScopeId: null };
+        turn.Instance is { ExecutableSelection: not null, TestScopeId: null };
     public NativeDecisionSource? ExactDecisionSource =>
         turn.Instance is { Subject: { } subject, ExecutableSelection: { } selection } instance
             ? new(instance.Workflow, selection, subject.Tenant, subject.SubjectId)

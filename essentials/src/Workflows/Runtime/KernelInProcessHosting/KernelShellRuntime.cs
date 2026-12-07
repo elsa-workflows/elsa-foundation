@@ -441,7 +441,11 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             while (await timer.WaitForNextTickAsync(token))
             {
-                try { await store.ExpireAssignmentsAsync(tenant, token); }
+                try
+                {
+                    while (await store.ExpireAssignmentsAsync(tenant, token) > 0)
+                        await Task.Delay(TimeSpan.FromMilliseconds(50), clock, token);
+                }
                 catch (Exception error) when (!token.IsCancellationRequested)
                 {
                     logger.LogWarning("Assignment payload expiry could not finish ({ErrorType}).", error.GetType().Name);

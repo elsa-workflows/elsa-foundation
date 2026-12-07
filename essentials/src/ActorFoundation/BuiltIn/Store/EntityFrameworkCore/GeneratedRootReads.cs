@@ -16,6 +16,8 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
 
     private sealed record ParkInboxBookmark(FoundationParkMark Mark, long Revision, ParkPageCursor After);
 
+    public bool SupportsAssignmentCapture => store.SupportsAssignmentCapture();
+
     public bool SupportsParkInbox => store.SupportsParkInbox();
 
     public async ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(BoundScope scope, ActorRef actor, string selection,

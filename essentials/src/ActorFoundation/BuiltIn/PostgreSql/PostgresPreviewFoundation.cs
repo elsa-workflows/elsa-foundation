@@ -107,6 +107,8 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
 
     bool Contract.IActorSequencedJournalReads.SupportsSequencedJournal => reads.SupportsSequencedJournal;
 
+    bool Contract.IActorAssignmentCapture.SupportsAssignmentCapture => reads.SupportsAssignmentCapture;
+
     bool Contract.IActorParkInboxReads.SupportsParkInbox => reads.SupportsParkInbox;
 
     ValueTask<Contract.Page<Contract.ParkInboxEntry>?> Contract.IActorParkInboxReads.ReadParkInboxAsync(

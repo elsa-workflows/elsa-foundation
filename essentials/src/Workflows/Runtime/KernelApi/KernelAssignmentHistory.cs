@@ -1,15 +1,19 @@
 using System.Data.Common;
 using System.Text.Json;
 using Elsa.Api.AspNetCore;
+using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Workflows.Runtime.Api.Authorization;
+using Elsa.Workflows.Runtime.Api.Capabilities;
+using Elsa.Workflows.Runtime.Api.Endpoints;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Foundation.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 namespace Elsa.Workflows.Runtime.KernelApi;
@@ -32,6 +36,7 @@ internal static class KernelAssignmentHistory
             .WithAuthoringModel(EndpointAuthoringModels.MinimalApi)
             .RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)
             .WithName("ListWorkflowRunVariableAssignments")
+            .WithMetadata(new RuntimeProblemShapeMetadata("handling workflow assignment history", false, false, null))
             .Produces<Page>();
 
         endpoints.MapGet(PayloadRoute, ReadAsync)
@@ -39,6 +44,7 @@ internal static class KernelAssignmentHistory
             .WithAuthoringModel(EndpointAuthoringModels.MinimalApi)
             .RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)
             .WithName("ReadWorkflowRunVariableAssignmentPayload")
+            .WithMetadata(new RuntimeProblemShapeMetadata("handling workflow assignment history", false, false, null))
             .Produces<Payload>();
 
         endpoints.MapDelete(PayloadRoute, EraseAsync)
@@ -46,6 +52,7 @@ internal static class KernelAssignmentHistory
             .WithAuthoringModel(EndpointAuthoringModels.MinimalApi)
             .RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeManage)
             .WithName("EraseWorkflowRunVariableAssignmentPayload")
+            .WithMetadata(new RuntimeProblemShapeMetadata("handling workflow assignment history", false, false, null))
             .Produces(StatusCodes.Status204NoContent);
     }
 
@@ -87,7 +94,7 @@ internal static class KernelAssignmentHistory
 
     private static Task<IResult> EraseAsync(string workflowExecutionId, long revision, int ordinal, HttpContext context,
         KernelRunReader reader, KernelRuns runs, IActivityInspectionContextAsync inspection, NormalizedPrincipalValidator principals,
-        IPermissionAuthorizationService authorization, TimeProvider clock) =>
+        [FromServices] IPermissionAuthorizationService authorization, TimeProvider clock) =>
         WithBudgetAsync(context, clock, async token =>
         {
             if (revision <= 0 || ordinal <= 0 || KernelRunOperatorCaller.Read(context.User, principals) is not { } caller ||
@@ -105,7 +112,7 @@ internal static class KernelAssignmentHistory
 
     private static async ValueTask<KernelRunReader.Run?> ReadAuthorizedRunAsync(string workflowExecutionId, KernelRunReader reader,
         IActivityInspectionContextAsync authorization, CancellationToken token) =>
-        await reader.GetAsync(workflowExecutionId, token) is { IsolatedReads: null, View.Header.Parent: null } run &&
+        await reader.GetAsync(workflowExecutionId, token) is { IsolatedReads: null } run &&
         await authorization.CanInspectStructureAsync(run.State, token) ? run : null;
 
     private static async Task<IResult> WithBudgetAsync(HttpContext context, TimeProvider clock, Func<CancellationToken, Task<IResult>> work)
@@ -122,4 +129,16 @@ internal static class KernelAssignmentHistory
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
     }
+}
+
+
+internal sealed class KernelAssignmentHistoryCapabilitySource(KernelRuns runs) : IApiCapabilitySource
+{
+    public async ValueTask<IReadOnlyCollection<ApiCapabilityDeclaration>> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
+        await runs.SupportsAssignmentCaptureAsync(cancellationToken)
+            ? [new(RuntimeApiCapabilities.CapabilityId, 1,
+                [new("workflow-history-variable-assignments", KernelAssignmentHistory.Route, templated: true),
+                    new("workflow-history-variable-assignment-payload", KernelAssignmentHistory.Route + "/{revision}/{ordinal}/payload", templated: true)],
+                $"{WorkflowsRuntimeKernelRetainedApiFeature.RouteOwner}.AssignmentCapture")]
+            : [];
 }
