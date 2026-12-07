@@ -17,7 +17,7 @@ Infer the repo from `git remote -v` - `gh` does this automatically when run insi
 
 Claims follow [Issue Bus Lite][org-agents-claim]. See "Concurrent work claims" in [AGENTS.md](../../AGENTS.md#concurrent-work-claims) and [Claims](../contributing/repository-hygiene.md#claims) for the steps.
 
-- **Check for an existing claim**: read all paginated issue comments and the PRs referencing the issue. An open PR, existing assignment or unresolved ownership is a pickup guard; the branch name alone does not establish a valid claim.
+- **Check for an existing claim**: read all paginated issue comments and check open PRs that cover the issue, including PRs whose branch name identifies the issue even when the body omits its link. An open PR, existing assignment or unresolved ownership is a pickup guard. If the proposed branch already exists, stop and inspect; do not force it. Branch names alone do not establish valid claims.
 - **Post a claim** using the authenticated authorized App and canonical exact event/attribution format; retain the returned comment ID and URL, never infer author identity from text.
 - **Re-read and settle it**: replay active valid claims and explicit releases, using creation time then comment ID. If yours did not win, comment `claim-abandoned: <your-claim-url>` and stop. If it won, remove `ready-for-agent` and verify the specific winning claim, no human assignment and no covering open PR. Do not add an assignee.
 - **Give it up**: follow the canonical blocked and exact-reference release procedure; remove only your own existing user assignment, if any. Preserve the branch and draft PR.
@@ -29,7 +29,7 @@ Claims follow [Issue Bus Lite][org-agents-claim]. See "Concurrent work claims" i
 An issue in a program is the record of progress, so comment at each transition rather than only at the end. See [Program bookkeeping](../contributing/merging.md#program-bookkeeping).
 
 - Implementation started: the claim comment.
-- PR opened: `pr: <url>`, then request review on the PR with `@elsa-workflows-bot review`.
+- PR opened: `pr: <url>`, then request review on the PR using the [review-request receipt and router command](../contributing/merging.md#review-and-merge).
 - Each review round: what was raised and how it resolved.
 - Merged or closed: the outcome, and the gate evidence if it is not already on the PR.
 
