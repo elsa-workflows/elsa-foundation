@@ -68,9 +68,10 @@ internal static class Elsa3ReusableGuidance
         $"So in every workflow that uses this activity and relied on its own output '{outputName}' being set: capture the activity's '{outputName}' output into a variable, and add a Set Output '{outputName}' from that variable after the activity. Then run the migration again. " +
         "Before: reusable 'AcmeCheckOrder' holds Set Output 'AcmeVerdict' and declares no such output; workflow 'AcmeOrders' uses 'AcmeCheckOrder', and its output 'AcmeVerdict' is read by what started it. " +
         "After: 'AcmeCheckOrder' declares output 'AcmeVerdict'; in 'AcmeOrders' the activity's 'AcmeVerdict' is captured into variable 'AcmeVerdictValue', and a Set Output 'AcmeVerdict' with the value 'return getAcmeVerdictValue();' follows the activity. " +
-        $"How to tell whether a workflow that uses this activity relied on it: something reads that workflow's output '{outputName}'. Look for the name in its top-level 'outputs' list, " +
-        $"in a workflow that starts it with Execute Workflow and reads '.Output.{outputName}' of the Result, and in whatever starts it from outside and reads the finished instance's output. " +
-        $"A caller that itself sets '{outputName}' with a Set Output after this activity did not rely on it: its own value replaced this one. " +
+        $"How to tell whether a workflow that uses this activity relied on it: something reads that workflow's output '{outputName}'. Look at the readers: " +
+        $"a workflow that starts it with Execute Workflow and reads '.Output.{outputName}' of the Result, and whatever starts it from outside and reads the finished instance's output. " +
+        $"Its own 'outputs' list does not settle it: Elsa 3 set the output whether or not the running workflow declared it. " +
+        $"A caller that itself sets '{outputName}' with a Set Output after this activity, on every path, did not rely on it: its own value replaced this one. " +
         $"(2) Remove the Set Output. That is safe only when nothing reads the output '{outputName}' of any workflow that uses this activity, directly or through another reusable workflow; otherwise that output is no longer set. " +
         $"Check: run each workflow that uses this activity in Elsa 3 after the change and compare its output '{outputName}' with what it gave before.";
 }

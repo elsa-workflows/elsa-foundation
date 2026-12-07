@@ -23,12 +23,18 @@ namespace Elsa3.Mapping.Services;
 /// write in this mode; a callback handed to a known iteration method (<c>forEach</c>, <c>map</c>, …) counts as run. An input expression is refused on a definite change only, so an unknown call never blocks a conversion; the
 /// default mode keeps counting both, as the reusable and capture checks need.
 /// </param>
+/// <param name="namedReadsOnly">
+/// Follows only a value read by a name that <paramref name="isSessionVariable"/> can judge: the <c>variables</c> object,
+/// <c>setVariable</c> and a <c>getVariable</c> with a computed name are no workflow-owned value here. The pass that looks
+/// for a changed workflow input needs this: those three reach variables, never an input.
+/// </param>
 internal sealed class Elsa3ReusableVariableWriteAnalyzer(
     Func<Node, HashSet<string>?> scopeOf,
     Func<Elsa3AmbientReferenceKind, string, bool> isSessionVariable,
     Func<string, string?> generatedAccessor,
     Func<string, bool>? replacedGlobal = null,
-    bool definiteWritesOnly = false)
+    bool definiteWritesOnly = false,
+    bool namedReadsOnly = false)
 {
     private readonly record struct Binding(HashSet<string> Scope, string Name);
     private sealed record Value(bool Session, ImmutableHashSet<Node> Objects, ImmutableHashSet<Node> Functions)
@@ -452,9 +458,9 @@ internal sealed class Elsa3ReusableVariableWriteAnalyzer(
         switch (node)
         {
             case Identifier name:
-                if (Global(name.Name) && name.Name is "setVariable" or "eval" or "Function") { _writers.Add(node); result = Value.Function(node); break; }
+                if (Global(name.Name) && (name.Name is "eval" or "Function" || name.Name == "setVariable" && !namedReadsOnly)) { _writers.Add(node); result = Value.Function(node); break; }
                 if (Global(name.Name) && name.Name == "globalThis") { Opaque(true); return Value.Local; }
-                result = Global(name.Name) ? name.Name == "variables" ? Value.Owned : name.Name == "arguments" ? _arguments.LastOrDefault() ?? Value.Local : NativeNamespace(name.Name) ? Intrinsic(name) : Value.Local : Read(name.Name);
+                result = Global(name.Name) ? name.Name == "variables" && !namedReadsOnly ? Value.Owned : name.Name == "arguments" ? _arguments.LastOrDefault() ?? Value.Local : NativeNamespace(name.Name) ? Intrinsic(name) : Value.Local : Read(name.Name);
                 break;
             case ThisExpression: result = _receivers.Count > 0 ? _receivers[^1] : Value.Local; break;
             case Super: result = _supers.LastOrDefault() ?? Value.Local; break;
@@ -1521,8 +1527,10 @@ internal sealed class Elsa3ReusableVariableWriteAnalyzer(
             {
                 Evaluate(call.Arguments[0]);
                 return call.Arguments[0] is Literal { Value: string name } ?
-                    (isSessionVariable(Elsa3AmbientReferenceKind.Variable, name) ? Value.Owned : Value.Local) : Value.Owned;
+                    (isSessionVariable(Elsa3AmbientReferenceKind.Variable, name) ? Value.Owned : Value.Local) : namedReadsOnly ? Value.Local : Value.Owned;
             }
+            if (reader.Name == "getInput" && call.Arguments.Count == 1 && call.Arguments[0] is Literal { Value: string input })
+                return isSessionVariable(Elsa3AmbientReferenceKind.WorkflowRequest, input) ? Value.Owned : Value.Local;
             if (call.Arguments.Count == 0 && generatedAccessor(reader.Name) is { } accessor)
                 return isSessionVariable(Elsa3AmbientReferenceKind.GeneratedAccessor, accessor) ? Value.Owned : Value.Local;
         }

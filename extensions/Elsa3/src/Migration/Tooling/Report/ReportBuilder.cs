@@ -129,7 +129,8 @@ internal static class ReportBuilder
             componentKind,
             componentKind is null ? null : finding.ComponentName,
             StageName(finding.Stage),
-            SourcePath(finding.Path),
+            // Elsa 4's own publish diagnostic may point into the Elsa 4 draft; that pointer is not a path in the source.
+            finding.Elsa4Message ? finding.Path : SourcePath(finding.Path),
             finding.NodeId,
             useFixedText ? entry.FixedText! : finding.Message,
             useFixedText ? entry.FixedGuidance ?? string.Empty

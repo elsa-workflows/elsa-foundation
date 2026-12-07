@@ -266,7 +266,8 @@ public sealed class Elsa3ExpressionRewriter(
         "'Object.assign({}, order)' for an object, or 'JSON.parse(JSON.stringify(value))' for either when the change reaches " +
         "a nested member or an array element. " +
         "The list rule holds at any depth: a list that is a member of an object ('getAcmeOrder().errors.push(...)') was handed as a copy as well, so Elsa 3 did not keep that push, " +
-        "while a member that is assigned ('getAcmeOrder().errors = [...]') was kept.");
+        "also not on a value the script returned ('var order = getAcmeOrder(); order.errors.push(...); return order;' returned the order without it), while a member that is assigned ('getAcmeOrder().errors = [...]') was kept. " +
+        "So remove such a push to keep the behaviour: on a copy it would take effect.");
 
     /// <summary>
     /// An input expression changes a value it read from a workflow input. Elsa 3 kept the change on the input's value
@@ -275,10 +276,10 @@ public sealed class Elsa3ExpressionRewriter(
     /// </summary>
     internal static readonly Elsa3ExpressionRewriteIssue InputChangesWorkflowInputIssue = new(
         Elsa3ImportDiagnosticCodes.InputChangesVariable,
-        "JavaScript in an input changes a value it read from a workflow input (for example 'var meta = getAcmeMeta(); meta.orderId = ...'). " +
-        "Elsa 3 handed an object input to the script live, so the change stayed on the input and every later read of it saw the change. " +
-        "An Elsa 4 input expression gets its own copy of the input: the change is gone when the expression ends, and nothing reports it at run time.",
-        "In the Elsa 3 workflow, edit this script (the 'expression.value' of this input in the activity's JSON) and run the migration again. " +
+        "JavaScript changes a value it read from a workflow input (for example 'var meta = getAcmeMeta(); meta.orderId = ...'). " +
+        "Elsa 3 handed an object input to the script live in most cases, so the change stayed on the input and every later read of it saw the change. " +
+        "An Elsa 4 expression or script gets its own copy of the input: the change is gone when it ends, and nothing reports it at run time.",
+        "In the Elsa 3 workflow, edit this script (the 'expression.value' this finding's path names) and run the migration again. " +
         "When nothing after this activity reads the changed member from the input, change a copy; the value this script returns still holds the change. " +
         "Before: 'var meta = getAcmeMeta(); meta.orderId = getAcmeOrderId(); return { meta: meta };'. " +
         "After: 'var meta = Object.assign({}, getAcmeMeta()); meta.orderId = getAcmeOrderId(); return { meta: meta };' " +
@@ -286,7 +287,9 @@ public sealed class Elsa3ExpressionRewriter(
         "When a later activity does rely on the change: add a variable of type Object, give it the changed value in a Set Variable before this activity " +
         "('return Object.assign({}, getAcmeMeta(), { orderId: getAcmeOrderId() });'), and read that variable here and in the later activities in place of the input. " +
         "Check: search the workflow for other reads of the same input ('getAcmeMeta()') after this activity; each one saw the change in Elsa 3. " +
-        "A list was handed to the script as a copy in Elsa 3, at any depth ('getAcmeMeta().tags.push(...)' too), so a change to a list itself was never kept; the converter cannot tell a list from an object, and refuses either.");
+        "A list was handed to the script as a copy in Elsa 3, at any depth, so a change to a list itself was never kept; the converter cannot tell a list from an object, and refuses either. " +
+        "For a list that is a member ('var meta = getAcmeMeta(); meta.tags.push(...); return meta;') the push had no effect at all in Elsa 3, also not on the value the script returned: remove that line to keep the behaviour, since on a copy it would take effect. " +
+        "An input that Elsa 3 held as a parsed JSON element was rebuilt on every read as well, so its change was not kept either; the export does not show which form an input had, so check what the later readers got in Elsa 3 when in doubt.");
 
     /// <summary>
     /// What to change when an input expression writes a variable (spec 1231 FR-033): Elsa 4 input expressions only read,
@@ -564,10 +567,11 @@ public sealed class Elsa3ExpressionRewriter(
         if (mode == Elsa3JavaScriptMode.Expression && analyzer.InputChangesReadValue(script))
             return Elsa3ExpressionRewriteResult.Failure(InputChangesReadValueIssue);
 
-        // The same change on a value read from a workflow input does not fault in Elsa 4: the expression gets a copy, and
-        // the change is gone when it ends. Elsa 3 kept it on the input's value for every later read, so a converted
-        // workflow would differ without a word. Refused like the variable case, with the copy that settles it.
-        if (mode == Elsa3JavaScriptMode.Expression && analyzer.InputChangesWorkflowInput(script))
+        // The same change on a value read from a workflow input does not fault in Elsa 4: an expression and a Run
+        // JavaScript script both get a copy of an input, nothing checks it afterwards (a script writes back only its
+        // variables), and the change is gone when the evaluation ends. Elsa 3 kept it on the input's value for every
+        // later read, so a converted workflow would differ without a word. Refused in both, with the copy that settles it.
+        if (analyzer.InputChangesWorkflowInput(script))
             return Elsa3ExpressionRewriteResult.Failure(InputChangesWorkflowInputIssue);
 
         // Elsa 4 reserves 'complete' in every JavaScript surface, setter or not: a script or expression that declares it
@@ -3540,7 +3544,7 @@ public sealed class Elsa3ExpressionRewriter(
                     (kind, name) => resolve(new Elsa3AmbientReference(kind, name)) is { Succeeded: true, Binding: WorkflowRequestExpressionParameterBinding },
                     name => TryGetAccessorName(name, "get", out var accessor) ? accessor : null,
                     name => !NeverMatchedGlobals.Contains(name) && ReplacedGlobals.ContainsKey(name),
-                    definiteWritesOnly: true).MayWrite(script);
+                    definiteWritesOnly: true, namedReadsOnly: true).MayWrite(script);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
             {

@@ -59,8 +59,10 @@ Findings within a definition are ordered by stage, then path, then code, all ord
 
 `definitionId`, `name`, `version`, `sourceVersionId`, `isReusable`, `bucket`, `blockedBy` (the source version ids of
 the **root** refused definitions, the ones refused for a finding of their own, reached through any chain of
-dependencies; empty when not blocked), `directlyBlockedBy` (the source version ids of every definition this one uses or
-starts itself that was not published; a root two levels down is in `blockedBy` only), `published` (boolean), `exportedTo` (a path relative to `--out`, or `null`; for a reusable, the activities file), and `findings`.
+dependencies; empty when not blocked), `directlyBlockedBy` (the source version ids of every workflow this one starts itself with a literal definition id
+that was not published, and of the reusable activity that blocked its publication; a root two levels down is in
+`blockedBy` only. A path is written as `$.root.activities[3]` for every Elsa 3 location; a publish finding of Elsa 4's
+own may carry a JSON pointer into the Elsa 4 draft instead), `published` (boolean), `exportedTo` (a path relative to `--out`, or `null`; for a reusable, the activities file), and `findings`.
 *(2026-11-29, Joey: no wrappers; running an activity directly is #6325. `wrapperExportedTo` is removed.)*
 
 **Bucket rule** (FR-017): `incompatible` if any finding has remedy `none`. Otherwise `convert-as-is` if there is no

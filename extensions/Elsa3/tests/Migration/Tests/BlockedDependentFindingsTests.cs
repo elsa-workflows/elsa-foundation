@@ -242,7 +242,7 @@ public sealed class BlockedDependentFindingsTests
             definition.GetProperty("directlyBlockedBy").EnumerateArray().Select(item => item.GetString()!).ToArray();
     }
 
-    // Import and publish findings give a JSON pointer; the report writes every path in the conversion's notation.
+    // Import findings give a JSON pointer into the Elsa 3 definition; the report writes every such path in the conversion's notation.
     [Theory]
     [InlineData("/root/activities/3", "$.root.activities[3]")]
     [InlineData("/root/activities/3/body/activities/0/workflowDefinitionId", "$.root.activities[3].body.activities[0].workflowDefinitionId")]

@@ -47,6 +47,34 @@ public sealed class ReusableGraphRefusalFindingsTests
         Assert.DoesNotContain(definition.Findings, other => other.Message == Sanitized);
     }
 
+    // The Set Output type refusal names the output, read from the Elsa 3 activity the finding's node is.
+    [Fact]
+    public void A_set_output_type_refusal_names_the_output_it_sets()
+    {
+        const string code = GraphPublishDiagnosticRecorder.SetOutputBindingInvalid;
+        const string elsa4 = "Activity node 'Workflow1:SetVerdict' input 'value' expects 'Boolean', but its portable expression declares result type 'Any'.";
+        var item = Reusable(new Elsa3Activity
+        {
+            Id = "SetVerdict", NodeId = "Workflow1:SetVerdict", Name = "SetVerdict", Type = "Elsa.SetOutput",
+            AdditionalProperties = new Dictionary<string, JsonElement>
+            {
+                ["outputName"] = JsonSerializer.SerializeToElement(new { typeName = "String", expression = new { type = "Literal", value = "AcmeVerdict" } })
+            }
+        });
+        var state = new ReusableActivityPublicationState("acme-activity", item.Definition.Id, ReusableActivityPublicationStatus.Refused, code,
+            [new ActivityDiagnostic(code, ActivityDiagnosticSeverity.Error, Sanitized, new ActivityDiagnosticSubject("ActivityDraft", "draft"))]);
+        var recorder = new GraphPublishDiagnosticRecorder();
+        recorder.Record(ReusableActivityImportIdentity.ActivityDraft(item.Definition.Id, 0),
+            [new RecordedGraphDiagnostic(code, ActivityDiagnosticSeverity.Error, elsa4, "Workflow1:SetVerdict")]);
+
+        var definition = Assert.Single(Collect(item, state, recorder).Definitions);
+
+        var finding = Assert.Single(definition.Findings, finding => finding.Severity == FindingSeverity.Error);
+        Assert.StartsWith("Set Output 'Workflow1:SetVerdict' sets output 'AcmeVerdict' (the entry with that 'name' in the workflow's top-level 'outputs' list). " +
+                          "The value of this Set Output does not have the type of the output it sets", finding.Message, StringComparison.Ordinal);
+        Assert.EndsWith(elsa4, finding.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Without_a_recorded_diagnostic_the_publication_diagnostic_is_reported_as_publishing_gave_it()
     {
@@ -167,7 +195,7 @@ public sealed class ReusableGraphRefusalFindingsTests
             new ActivityProviderManifest(ReusableActivityImportDrafts.GraphProviderKey, "1", payload.RootElement.Clone()), [], "fingerprint");
     }
 
-    private static ExportItem Reusable() =>
+    private static ExportItem Reusable(params Elsa3Activity[] more) =>
         new("acme-totals.json", new Elsa3WorkflowDefinition
         {
             Id = "acme-totals-v1", DefinitionId = "acme-totals", Name = "AcmeTotals", Version = 1, IsPublished = true, IsLatest = true,
@@ -178,7 +206,8 @@ public sealed class ReusableGraphRefusalFindingsTests
                 Activities =
                 [
                     new Elsa3Activity { Id = "Start", NodeId = "Workflow1:Start", Name = "Start", Type = "Elsa.Start" },
-                    new Elsa3Activity { Id = "Script", NodeId = "Workflow1:Script", Name = "Script", Type = "Elsa.RunJavaScript" }
+                    new Elsa3Activity { Id = "Script", NodeId = "Workflow1:Script", Name = "Script", Type = "Elsa.RunJavaScript" },
+                    .. more
                 ]
             }
         });

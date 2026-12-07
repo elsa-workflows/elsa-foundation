@@ -113,27 +113,46 @@ public sealed class Elsa3ExpressionRewriterTests
     [Theory]
     [InlineData("var meta = getMeta(); meta.orderId = getOrderId(); return { meta: meta };")]
     [InlineData("var meta = getMeta(); meta.tags.push(getOrderId()); return meta;")]
+    [InlineData("var meta = getInput(\"Meta\"); meta.orderId = getOrderId(); return meta;")]
     [InlineData("var meta = getMeta(); delete meta.orderId; return meta;")]
     public void Input_expression_that_changes_a_workflow_input_is_refused(string source)
     {
+        // A Run JavaScript script loses the change in Elsa 4 as an input expression does: it writes back its variables only.
+        foreach (var mode in new[] { Elsa3JavaScriptMode.Expression, Elsa3JavaScriptMode.Script })
+            Assert.Contains(_sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveInputs, mode).Issues,
+                found => found.Code == Elsa3ImportDiagnosticCodes.InputChangesVariable);
+
         var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveInputs);
 
         Assert.False(result.Succeeded);
         var issue = Assert.Single(result.Issues);
         Assert.Equal(Elsa3ImportDiagnosticCodes.InputChangesVariable, issue.Code);
-        Assert.StartsWith("JavaScript in an input changes a value it read from a workflow input", issue.Message, StringComparison.Ordinal);
+        Assert.StartsWith("JavaScript changes a value it read from a workflow input", issue.Message, StringComparison.Ordinal);
         Assert.Contains("After: 'var meta = Object.assign({}, getAcmeMeta()); meta.orderId = getAcmeOrderId(); return { meta: meta };'", issue.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("var meta = Object.assign({}, getMeta()); meta.orderId = getOrderId(); return { meta: meta };", Elsa3JavaScriptMode.Expression)]
     [InlineData("return { meta: getMeta(), orderId: getOrderId() };", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var meta = getMeta(); meta.orderId = getOrderId(); return meta;", Elsa3JavaScriptMode.Script)]
+    [InlineData("var meta = Object.assign({}, getMeta()); meta.orderId = getOrderId(); return meta;", Elsa3JavaScriptMode.Script)]
     public void Input_expression_that_changes_a_copy_of_a_workflow_input_converts(string source, Elsa3JavaScriptMode mode)
     {
         var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveInputs, mode);
 
         Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
+    }
+
+    // 'variables', setVariable and a getVariable with a computed name reach variables, never an input: a Run JavaScript
+    // script that writes a variable beside an input read is not a changed input.
+    [Theory]
+    [InlineData("variables.Order.Status = getMeta().status;")]
+    [InlineData("setVariable(\"Order\", getMeta());")]
+    [InlineData("var held = getVariable(getMeta().name); held.seen = true;")]
+    public void A_variable_write_beside_an_input_read_is_not_a_changed_input(string source)
+    {
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveInputs, Elsa3JavaScriptMode.Script);
+
+        Assert.DoesNotContain(result.Issues, issue => issue.Message.StartsWith("JavaScript changes a value it read from a workflow input", StringComparison.Ordinal));
     }
 
     /// <summary>
