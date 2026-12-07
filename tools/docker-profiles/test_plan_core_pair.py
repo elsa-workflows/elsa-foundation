@@ -52,6 +52,7 @@ class CorePairPlanTests(unittest.TestCase):
             "package_run_id": "fixture.42.1",
             "studio_version": VERSION,
             "server_foundation": "elsaworkflows/elsa-foundation-host@sha256:" + "1" * 64,
+            "server_builder_sdk": "mcr.microsoft.com/dotnet/sdk@sha256:" + "3" * 64,
             "studio_foundation": "elsaworkflows/elsa-studio-foundation@sha256:" + "2" * 64,
             "files": files,
         }
@@ -81,6 +82,10 @@ class CorePairPlanTests(unittest.TestCase):
                 self.assertEqual(provenance["source_sha"], self.revision)
                 self.assertEqual(provenance["package_run_id"], self.pin["package_run_id"])
                 self.assertEqual(provenance["platform"], platform)
+                self.assertEqual(provenance["server_builder_sdk"], self.pin["server_builder_sdk"])
+                builder = bake["target"]["server-builder"]["dockerfile"]
+                self.assertIn(f'FROM {self.pin["server_builder_sdk"]}\n',
+                              (self.output / "source" / builder).read_text())
                 self.assertEqual(provenance["package_manifest_sha256"], file_digest(self.manifest))
                 self.assertEqual({entry["id"]: entry["version"] for entry in provenance["server_package_roots"]},
                                  self.server)
@@ -118,8 +123,12 @@ class CorePairPlanTests(unittest.TestCase):
         package, version = next(iter(self.server.items()))
         del self.pin["files"][f"server/feed/{package}.{version}.nupkg"]
         self.invoke(error="Missing pinned Server Core package")
-        self.pin["studio_foundation"] = "elsaworkflows/elsa-studio-foundation:latest"
-        self.invoke(error="studio_foundation must be pinned by digest")
+        for key in ("studio_foundation", "server_builder_sdk"):
+            with self.subTest(key=key):
+                old = self.pin[key]
+                self.pin[key] = old.split("@")[0] + ":latest"
+                self.invoke(error=f"{key} must be pinned by digest")
+                self.pin[key] = old
 
     def test_rejects_a_tree_as_source_revision(self):
         self.pin["source_sha"] = subprocess.check_output(

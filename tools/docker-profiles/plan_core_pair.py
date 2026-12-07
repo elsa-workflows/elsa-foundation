@@ -2,10 +2,12 @@
 """Stage Core Server and Studio inputs and emit a local-only Buildx Bake plan.
 
 The input manifest belongs to one package run. It records source_sha,
-package_run_id, studio_version, server_foundation and studio_foundation
-(digest-pinned image references), and files (relative path to SHA-256).
-List server/package-versions.props, server/feed/*.nupkg for the complete
-offline Server feed, and studio/*.nupkg for the selected Studio packages.
+package_run_id, studio_version, server_foundation, server_builder_sdk and
+studio_foundation (digest-pinned image references), and files (relative
+path to SHA-256). List server/package-versions.props, server/feed/*.nupkg
+for the complete offline Server feed, and studio/*.nupkg for the selected
+Studio packages. Planning validates Server roots. The offline lock build
+checks the transitive dependency closure.
 Pass the manifest's SHA-256 from the package-run receipt. The planner
 checks input bytes against that pin and records the staged input hashes.
 
@@ -78,7 +80,7 @@ def package_inputs(manifest_path, manifest_sha256, output):
         raise ValueError("The package run must name a full Git source SHA")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", pin["package_run_id"]):
         raise ValueError("Invalid package run ID")
-    for image in ("server_foundation", "studio_foundation"):
+    for image in ("server_foundation", "server_builder_sdk", "studio_foundation"):
         if not IMAGE.fullmatch(pin[image]):
             raise ValueError(f"{image} must be pinned by digest")
 
@@ -104,7 +106,7 @@ def package_inputs(manifest_path, manifest_sha256, output):
     return pin
 
 
-def stage_server(source, inputs, output):
+def stage_server(source, inputs, output, sdk_image):
     assembler = runpy.run_path(str(source / SERVER / "prepare.py"))
     versions = assembler["read_versions"](inputs / VERSIONS)
     roots = assembler["read_roots"](source / SERVER / "core/packages.txt", versions, source / SERVER / "packs")
@@ -112,6 +114,13 @@ def stage_server(source, inputs, output):
     for package, version in roots.values():
         if f"{package}.{version}.nupkg".casefold() not in archives:
             raise ValueError(f"Missing pinned Server Core package: {package} {version}")
+
+    builder = (source / SERVER / "builder.Dockerfile").read_text(encoding="utf-8")
+    sdk_from = "FROM mcr.microsoft.com/dotnet/sdk:10.0\n"
+    if builder.count(sdk_from) != 1:
+        raise ValueError("Server profile builder recipe changed its SDK base")
+    (source / SERVER / "core-builder.Dockerfile").write_text(
+        builder.replace(sdk_from, f"FROM {sdk_image}\n"), encoding="utf-8")
 
     context = shutil.copytree(source / SERVER / "core", output / "server")
     dockerfile = context / "Dockerfile"
@@ -149,7 +158,7 @@ def bake_plan(pin, manifest_sha256, platform):
         "target": {
             "server-builder": {
                 "context": "source",
-                "dockerfile": str(SERVER / "builder.Dockerfile"),
+                "dockerfile": str(SERVER / "core-builder.Dockerfile"),
                 "platforms": [platform],
                 "args": {"FOUNDATION_IMAGE": pin["server_foundation"]},
                 "contexts": {"versions": "./inputs/server"},
@@ -178,7 +187,7 @@ def plan(repo, manifest, sha256, output, platform):
         pin = package_inputs(manifest, sha256, inputs)
         source = stage / "source"
         export_source(repo, pin["source_sha"], source)
-        server_roots = stage_server(source, inputs, stage)
+        server_roots = stage_server(source, inputs, stage, pin["server_builder_sdk"])
         subprocess.run(
             [sys.executable, source / STUDIO / "essentials/prepare.py", inputs / "studio",
              "--profile-source", source / STUDIO / "core", "--version", pin["studio_version"],
@@ -196,6 +205,7 @@ def plan(repo, manifest, sha256, output, platform):
             "package_manifest_sha256": sha256,
             "platform": platform,
             "foundation_images": {"server": pin["server_foundation"], "studio": pin["studio_foundation"]},
+            "server_builder_sdk": pin["server_builder_sdk"],
             "server_package_roots": server_roots,
             "studio_package_lock": studio_lock["packages"],
             "build_input_sha256": inventory,
