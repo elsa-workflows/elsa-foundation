@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "30fe9527f8941b97ee81762152e1f95880a064ba",
+  "last_publish_commit": "25b29e671b629d504a31e35dcb8c91b7f09940b1",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -179,8 +179,8 @@
     },
     {
       "package_id": "Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore",
-      "version": "4.0.116-preview",
-      "commit": "30fe9527f8941b97ee81762152e1f95880a064ba"
+      "version": "4.0.117-preview",
+      "commit": "25b29e671b629d504a31e35dcb8c91b7f09940b1"
     },
     {
       "package_id": "Elsa.ActorFoundation.Contracts",
