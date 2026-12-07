@@ -92,6 +92,20 @@ internal sealed partial class Elsa3BuiltInActivityMap
     [
         Catalog("WriteLine", Primitives + "WriteLine", [DefaultFlip("Text", "text", "")]),
         Catalog("ReadLine", Primitives + "ReadLine", [CarryOutput("Result", "Result")]),
+        // Spec 1254: Elsa.Log of the Elsa.Logging module (elsa-extensions). Elsa 4 writes to the host's logging by
+        // category and has no named sinks, so a step that names sinks is refused; unset, Elsa 3 used the host's defaults.
+        Catalog("Log", Primitives + "Log",
+            [
+                // A null is not the unset default: Elsa 3 faulted the step on a null message ("Message is required.")
+                // and ran a null level as the type's first value, Trace.
+                DefaultFlip("Message", "message", "") with { OnNull = NullRefused("Elsa 3 faults the step on a null message.") },
+                DefaultFlip("Level", "level", "Information") with { OnNull = NullEmits("Trace") },
+                DefaultFlip("Category", "category", "Process"),
+                Narrow("Arguments", "arguments", Elsa3ValueContract.JsonOnly) with { BehaviourWarning = LogArgumentsByName, OnNull = NullAsNull },
+                Carry("Attributes", "attributes") with { OnNull = NullAsNull },
+                Removed("SinkNames")
+            ],
+            warnings: LogDestination),
         Catalog("Fault", Primitives + "Fault",
             [
                 DefaultFlip("Code", "code", "0"),
