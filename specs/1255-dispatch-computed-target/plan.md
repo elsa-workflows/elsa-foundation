@@ -5,7 +5,7 @@
 
 ## Summary
 
-A `DispatchWorkflow` target that is a literal keeps today's path untouched. A target that is an expression gets no pin
+A `DispatchWorkflow` target that is a literal keeps today's path; only the publications that count for it change (FR-004). A target that is an expression gets no pin
 and no dependency at publication, a marker on the compiled node, and is resolved by the activity when it runs, with
 the check and the tenant rule publication uses (FR-004). The converter stops refusing a computed target and reports it. A draft validator warns the
 author.
@@ -30,13 +30,15 @@ author.
 
 ### 1. One eligibility rule, shared (FR-004, G2 to G4)
 
-New `DispatchTargetResolver` in `DispatchWorkflow/Runtime/Services`. Input: tenant id, definition id, the live
-published source references. Output: either the chosen `(WorkflowExecutable, WorkflowExecutableSourceReference)` or a
+New `DispatchTargetResolver` in `DispatchWorkflow/Runtime/Services`. `ListCandidatesAsync` takes the tenant id and
+the definition id and gives the live published source references that count; `ResolveAsync` takes those candidates
+and the executable store. Output: either the chosen `(WorkflowExecutable, WorkflowExecutableSourceReference)` or a
 refusal reason (`not-published`, `ambiguous`, `republish-needed`, missing or inconsistent executable).
 
 - `DispatchPinSource` calls it for a literal target and keeps its present exceptions and messages by mapping each
   reason to the exception it throws today (`WorkflowExecutableTargetNotPublishedException` for none, `ArgumentException`
-  for the rest). Its output for literal targets must be byte-identical (FR-002, SC-002).
+  for the rest). Its output for literal targets whose workflows are published in the parent's tenant only must be
+  byte-identical (FR-002, SC-002).
 - Both callers take their candidates from `DispatchTargetResolver.ListCandidatesAsync`: the live Published references
   of the one definition, of the parent's tenant or without a tenant. It reads them with
   `ListAllByDefinitionAsync`, which sets the new `DefinitionId` of `WorkflowExecutableSourceReferencePageQuery`. The
@@ -50,7 +52,7 @@ refusal reason (`not-published`, `ambiguous`, `republish-needed`, missing or inc
 
 - `SecretBindingDiagnostics.ThrowIfSecretRead` first, as today.
 - Unbound target, or a literal that is blank or not a string: today's `ArgumentException`.
-- Literal: today's path.
+- Literal: today's path, with the candidates of FR-004.
 - Anything else: no pin, no dependency, no input validation. One metadata claim
   `DispatchWorkflowConstants.ComputedTargetMetadataKey` = `"true"`.
 
@@ -124,6 +126,9 @@ Activity README, `EXTENSION_POINTS.md`, converter mapping README, the 1245 accep
 | Validator | same | warning for an expression, none for a literal, severity warning, path at the input |
 | Converter | `Elsa3` mapping tests | Execute and Dispatch with a computed id convert with the warning and without refusal; bulk with a computed id converts with both warnings and the unfiltered inputs script; literal cases unchanged |
 | Report | `Elsa3` migration tests | computed-target entry; no expression text in the report |
+| Tenant rule for a literal | `Elsa.Activities.DispatchWorkflow.Tests` | a literal published without a tenant is pinned for a parent in a tenant; two executables (own tenant, no tenant) are ambiguous; another tenant's publication is refused |
+| By-definition read | `Elsa.Workflows.Runtime.Tests`, EF persistence tests | one definition within scope and liveness; paging and cursor bound to the definition; a reader that ignores the member; the publication and run-time lookups ask for one definition |
+| Redrive | `Elsa.Activities.DispatchWorkflow.Tests` | a redriven dispatch with a computed target starts the version the step chose after the workflow was published again |
 
 Run with `python tools/ci/local_tests.py` (spec 1251).
 

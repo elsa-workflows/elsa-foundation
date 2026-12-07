@@ -664,7 +664,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     }
 
     [Fact]
-    public void A_published_target_is_read_only_from_the_import_tenant()
+    public void A_published_target_is_read_from_the_import_tenant_or_from_no_tenant_and_never_from_another()
     {
         static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference Reference(string id, string? tenant, int day) =>
             new(id, $"artifact-{id}", "workflow-definition", "acme.child", "1", "acme.child", "acme.child-v1", "1.0.0",
@@ -675,10 +675,14 @@ public sealed class Elsa3BulkDispatchConversionTests
 
         var select = Elsa3.Mapping.Services.Elsa3ReusableActivityImportMaterializer.SelectPublishedTarget;
 
-        Assert.Equal("tenant-a", select(published, "tenant-a", "acme.child")?.SourceReferenceId);
+        // Spec 1255 FR-004, the rule DispatchPinSource applies: own tenant or no tenant, and one executable.
+        Assert.Equal("tenant-a", select(published[..2], "tenant-a", "acme.child")?.SourceReferenceId);
         Assert.Equal("global", select(published, null, "acme.child")?.SourceReferenceId);
-        Assert.Null(select(published, "tenant-c", "acme.child"));
+        Assert.Equal("global", select(published, "tenant-c", "acme.child")?.SourceReferenceId);
+        Assert.Null(select(published[..2], "tenant-c", "acme.child"));
         Assert.Null(select(published, "tenant-a", "acme.other"));
+        // One executable in the tenant and another without a tenant: publication refuses it as ambiguous.
+        Assert.Null(select(published, "tenant-a", "acme.child"));
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────────────────────

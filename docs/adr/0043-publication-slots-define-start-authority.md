@@ -53,7 +53,7 @@ commits the dispatch record captures the exact executable and its source provena
 retained start authority for that exact dispatched child and nothing else, while the record has not ended. Later slot
 replacement or unpublication stops new selections of that executable and does not erase the committed
 responsibility. Delivery and retry cannot select another publication. The host start-deny policy still applies to
-the start. Fresh starts and literal-target dispatches are unchanged. Example: a step resolves `acme-handle-order` to
+the start. The start authority of fresh starts and of literal-target dispatches is unchanged. Example: a step resolves `acme-handle-order` to
 version 3 and commits; version 4 is published before the child start is delivered; the child starts on version 3,
 and the next run of the step selects version 4. This applies to a dispatch the rule the 2026-11-06 amendment gave to
 accepted trigger work: authority captured while it holds, kept for exactly the admitted work. Requirements are in

@@ -35,7 +35,7 @@ Add, after the standalone ingress amendment of 2026-11-06:
 > scoped retained start authority for that exact dispatched child and nothing else, while the record has not ended.
 > Later slot replacement or unpublication stops new selections of that executable and does not erase the committed
 > responsibility. Delivery and retry cannot select another publication. The host start-deny policy still applies to
-> the start. Fresh starts and literal-target dispatches are unchanged.
+> the start. The start authority of fresh starts and of literal-target dispatches is unchanged.
 
 The ADR carries this text with an example and a link to the spec.
 

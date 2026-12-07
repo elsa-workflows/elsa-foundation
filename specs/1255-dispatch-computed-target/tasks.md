@@ -5,7 +5,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 ## Phase 1: the activity, publication and the warning
 
 - [x] T001 Add `DispatchTargetResolver` (one eligibility rule) in `DispatchWorkflow/Runtime/Services` (FR-004)
-- [x] T002 `DispatchPinSource`: literal path through the resolver with unchanged output; computed target gets the
+- [x] T002 `DispatchPinSource`: literal path through the resolver (candidates per T006b); computed target gets the
       marker and no pin or dependency (FR-001, FR-002, FR-010)
 - [x] T003 `DispatchWorkflow`: resolve a computed target when the step runs; fault `dispatch.target-not-eligible`
       with its reason (FR-004 to FR-009)

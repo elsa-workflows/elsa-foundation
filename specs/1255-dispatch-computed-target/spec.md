@@ -41,8 +41,9 @@ The same holds for an author working in Elsa 4 directly: there is no way to star
 An author can let an expression choose the workflow a `DispatchWorkflow` starts, and an Elsa 3 definition that does so
 converts without restructuring.
 
-A literal target stays exactly as it is today. Nothing in this specification changes its behaviour, its publication
-checks, its pin or its stored form.
+A literal target stays as it is today in everything but one point: its pin, its dependency, its input check and its
+stored form do not change. The one point is which publications count for it (FR-004): those of the parent's tenant
+and, new, those published without a tenant, so that a literal and a computed target follow one rule.
 
 ## What the publication-time pin guarantees today
 
@@ -193,8 +194,9 @@ one child of that workflow runs with the parent's tenant, correlation id and inp
    published, **Then** publication succeeds and the parent executable lists no dependency for that node.
 2. **Given** `acme-handle-order` and `acme-handle-return` are published, **When** two runs of the parent evaluate the
    target to one id each, **Then** each run starts a child of the workflow it named.
-3. **Given** a parent whose target is a literal, **When** it is published and run, **Then** everything is as before
-   this specification: the same pin, the same dependency, the same executable hash.
+3. **Given** a parent whose target is a literal that names a workflow published in the parent's tenant only, **When**
+   it is published and run, **Then** everything is as before this specification: the same pin, the same dependency,
+   the same executable hash.
 4. **Given** an expression target that reads a secret, **When** the parent is published, **Then** publication refuses
    it with `VF-ACT-012`.
 
@@ -347,9 +349,11 @@ list and verify the warning is gone and the list behaves as before.
 - **FR-001**: `DispatchWorkflow.WorkflowDefinitionId` MUST accept an expression. Publication MUST accept a parent
   whose target is an expression that can give text. A target that is unbound, or a literal that is blank or not text,
   MUST be refused at publication as today.
-- **FR-002**: A literal target MUST keep its present behaviour in full: resolution and pin at publication, the
-  publication checks of specs 096 and 097, the dependency, the behavioural hash and the stored form. A parent with
-  only literal targets MUST compile to the same executable hash as before this specification.
+- **FR-002**: A literal target MUST keep its present behaviour: resolution and pin at publication, the publication
+  checks of specs 096 and 097, the dependency, the behavioural hash and the stored form. The one exception is the
+  set of publications that count, which FR-004 defines for both kinds of target. A parent with only literal targets
+  whose workflows are published in the parent's tenant only MUST compile to the same executable hash as before this
+  specification.
 - **FR-003**: The kind of target is decided by the binding, not by a setting: a literal is pinned, anything else is
   computed. There MUST be no input, option or host setting that turns a literal into a run-time lookup or a computed
   target into a pin.
@@ -360,8 +364,9 @@ list and verify the warning is gone and the list behaves as before.
   target: the publications that count are those of the parent's tenant and those that carry no tenant, which is the
   rule the runtime already applies when it starts a workflow in a named tenant. Publication of a literal target MUST
   apply it too. Before this specification a literal counted only publications of exactly the parent's tenant; the
-  change admits a workflow published without a tenant, and makes a definition published both in the parent's tenant
-  and without a tenant ambiguous for a literal as it is for a computed target. The lookup MUST ask the store for the
+  change admits a workflow published without a tenant, and makes a definition that has one executable published in
+  the parent's tenant and another published without a tenant ambiguous for a literal as it is for a computed target
+  (two publications of the same executable are not ambiguous). The lookup MUST ask the store for the
   publications of the one definition, not read every publication.
 - **FR-005**: The executable chosen is the one published when the step runs. The step MUST NOT prefer a version
   published when the parent was published or when the parent run started.
@@ -571,7 +576,9 @@ approves it on that pull request (decided 2026-12-07), and the pull request is n
 
 Specs 096 and 097 are not ADRs. This specification supersedes one statement in each for a computed target only:
 096 FR-007 ("MUST execute the pinned artifact rather than resolving the definition's current publication again") and
-the `DispatchPinSource` rule that the id must be a literal. Spec 1245's out-of-scope note on a dynamic child and
+the `DispatchPinSource` rule that the id must be a literal. For both kinds of target it supersedes spec 097 FR-001
+and its research decision 12 in one point: a workflow published without a tenant counts beside those of the parent's
+tenant (FR-004). Spec 1245's out-of-scope note on a dynamic child and
 spec 1242 FR-003's "a literal pinned at publish" for the node in the `Dispatch` slot are superseded in the same way,
 as is the literal-only rule for `WorkflowDefinitionId` in spec 1242 FR-012 (FR-021).
 
@@ -604,7 +611,8 @@ as is the literal-only rule for `WorkflowDefinitionId` in spec 1242 FR-012 (FR-0
 
 ## Assumptions
 
-- Access to a workflow is its tenant, as spec 097 decided (research decision 12). Finer author or role rules do not
+- Access to a workflow is its tenant, as spec 097 decided (research decision 12), with a workflow published without
+  a tenant open to every tenant (FR-004). Finer author or role rules do not
   exist for a literal target either. When they arrive they must cover a computed target at run time.
 - A workflow chosen by a setting is published under the same definition id in Elsa 4 as the id the setting holds.
   The conversion keeps definition ids, so this holds for workflows that come from the same Elsa 3 host.
@@ -621,4 +629,6 @@ as is the literal-only rule for `WorkflowDefinitionId` in spec 1242 FR-012 (FR-0
   rejected).
 - An acknowledgement or a setting that silences the warning of FR-017.
 - Choosing a version, a slot or another tenant through the expression. The expression gives a definition id only.
-- Any change to a literal target.
+- Any change to a literal target other than the tenant rule of FR-004.
+- The list Studio offers for a literal target (G17). It stays as it is: every definition with exactly one live
+  publication.
