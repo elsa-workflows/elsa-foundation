@@ -84,7 +84,8 @@ public sealed class DispatchWorkflowCheckpointTests
         Assert.Single(commit.StateChanges.PostCommitOutbox);
 
         Assert.Empty(commit.StateChanges.DurableValues);
-        var privateState = activity.PrivateState?.Value.InlineValue?.Deserialize<DispatchWorkflowState>();
+        var privateState = activity.PrivateState?.Value.InlineValue?.Deserialize<DispatchWorkflowState>(
+            Elsa.Serialization.Core.JsonBaseline.Options);
         Assert.NotNull(privateState);
         Assert.Equal(run.Identity.ChildWorkflowExecutionId, privateState.ChildWorkflowExecutionId);
         var inspection = Assert.Single(commit.StateChanges.ActivityExecutionInspections).State;
