@@ -47,7 +47,8 @@ internal static class ReportBuilder
         var byCategory = new ReportCategoryCounts(
             allFindings.Count(finding => finding.Category == MustFix),
             allFindings.Count(finding => finding.Category == Reconsider),
-            allFindings.Count(finding => finding.Category == TakeIntoAccount));
+            allFindings.Count(finding => finding.Category == TakeIntoAccount),
+            allFindings.Count(finding => finding.Category == MustFix && !IsBlockedByDependency(finding.Code, finding.PublishStoppedHere == true)));
 
         var notConverted = input.NotConverted
             .OrderBy(item => item.DefinitionId, StringComparer.Ordinal)
@@ -128,7 +129,8 @@ internal static class ReportBuilder
             componentKind,
             componentKind is null ? null : finding.ComponentName,
             StageName(finding.Stage),
-            finding.Path,
+            // Elsa 4's own publish diagnostic may point into the Elsa 4 draft; that pointer is not a path in the source.
+            finding.Elsa4Message ? finding.Path : SourcePath(finding.Path),
             finding.NodeId,
             useFixedText ? entry.FixedText! : finding.Message,
             useFixedText ? entry.FixedGuidance ?? string.Empty
@@ -182,6 +184,7 @@ internal static class ReportBuilder
             definition.IsReusable,
             Bucket(findings),
             RootsOf(definition, sourceVersions),
+            definition.BlockedBy.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
             definition.Published,
             definition.ExportedTo,
             findings);
@@ -221,12 +224,39 @@ internal static class ReportBuilder
 
     /// <summary>An error other than being blocked by a dependency, at import or at publish.</summary>
     private static bool HasOwnError(CollectedDefinition definition) => definition.Findings.Any(finding =>
-        finding.Severity == FindingSeverity.Error
-        && !string.Equals(finding.Code, Elsa3.Activities.Design.Import.Reconciliation.Models.Elsa3ReconciliationDiagnosticCodes.BlockedByDependency, StringComparison.Ordinal)
-        && !string.Equals(finding.Code, Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.DependencyNotPublished, StringComparison.Ordinal)
+        finding.Severity == FindingSeverity.Error && !IsBlockedByDependency(finding.Code, finding.PublishStoppedHere));
+
+    /// <summary>A finding that only says a definition this one depends on was not published: nothing to edit here.</summary>
+    private static bool IsBlockedByDependency(string code, bool publishStoppedHere) =>
+        string.Equals(code, Elsa3.Activities.Design.Import.Reconciliation.Models.Elsa3ReconciliationDiagnosticCodes.BlockedByDependency, StringComparison.Ordinal)
+        || string.Equals(code, Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.DependencyNotPublished, StringComparison.Ordinal)
         // A dispatch target the run did not publish is a dependency; publish stopped at it, not here. One outside the
         // run stopped publish here, so it is an error of this definition's own.
-        && !(string.Equals(finding.Code, Elsa3MigrationToolingCodes.DispatchTargetNotPublished, StringComparison.Ordinal) && !finding.PublishStoppedHere));
+        || string.Equals(code, Elsa3MigrationToolingCodes.DispatchTargetNotPublished, StringComparison.Ordinal) && !publishStoppedHere;
+
+    /// <summary>
+    /// One notation for where a finding is: the import and publish stages give a JSON pointer (<c>/root/activities/3</c>),
+    /// conversion a path from the definition's root (<c>$.root.activities[3]</c>). The report writes the second for both.
+    /// </summary>
+    internal static string? SourcePath(string? path)
+    {
+        if (path is null || !path.StartsWith('/'))
+            return path;
+
+        var text = new System.Text.StringBuilder("$");
+        foreach (var segment in path.Split('/').Skip(1))
+        {
+            var name = segment.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
+            if (name.Length > 0 && name.All(char.IsAsciiDigit))
+                text.Append('[').Append(name).Append(']');
+            else if (name.Length > 0 && name.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'))
+                text.Append('.').Append(name);
+            else
+                text.Append("['").Append(name.Replace("'", "\\'", StringComparison.Ordinal)).Append("']");
+        }
+
+        return text.ToString();
+    }
 
     private static IEnumerable<ReportFinding> OrderFindings(IEnumerable<ReportFinding> findings) => findings
         .OrderBy(finding => finding.Stage, StringComparer.Ordinal)

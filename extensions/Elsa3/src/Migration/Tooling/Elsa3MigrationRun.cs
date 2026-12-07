@@ -220,7 +220,16 @@ internal static class Elsa3MigrationRun
             var dispatchTarget = dispatchBlockers.GetValueOrDefault(sourceVersionId);
             var targetOutsideRun = unpublishedTarget is not null && !sourceOfWorkflowDefinition.ContainsKey(unpublishedTarget.TargetDefinitionId);
             if (dispatchTarget is not null)
+            {
                 blockedBy.Add(dispatchTarget);
+                // Publication stops at the first target that is not published; every other one this workflow starts
+                // blocks it just as much, and the report names them all.
+                blockedBy.AddRange(MissingTargetDetector.LiteralTargets(definition)
+                    .Select(literal => sourceOfWorkflowDefinition.GetValueOrDefault(literal.Target))
+                    .OfType<string>()
+                    .Where(target => target != sourceVersionId
+                                     && workflows.GetValueOrDefault(target)?.Status is not (WorkflowPublicationStatus.Published or WorkflowPublicationStatus.AlreadyPublished)));
+            }
             var failureFindings = publishFailure is null ? []
                 : PublishFindings(publishFailure, dispatchTarget is not null || targetOutsideRun ? unpublishedTarget : null, dispatchTarget is not null, reusableSources).ToArray();
             reusables.TryGetValue(sourceVersionId, out var reusableState);
@@ -234,7 +243,13 @@ internal static class Elsa3MigrationRun
             var reusablePublishFindings = !notPublished ? []
                 : blockingDependency is not null ? [DependencyNotPublishedFinding()]
                 : PublishFindings(reusableState!.Diagnostics ?? [],
-                    graphDiagnostics?.Find(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? []).ToArray();
+                    graphDiagnostics?.Find(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? [])
+                    // The Set Output refusal names the output, so the author knows which declared output to change.
+                    .Select(finding => finding is { Code: GraphPublishDiagnosticRecorder.SetOutputBindingInvalid, NodeId: { } setOutput }
+                                       && MissingTargetDetector.LiteralMember(definition, setOutput, "outputName") is { } output
+                        ? finding with { Message = $"Set Output '{setOutput}' sets output '{output}' (the entry with that 'name' in the workflow's top-level 'outputs' list). {finding.Message}" }
+                        : finding)
+                    .ToArray();
             if (blockingDependency is not null)
                 blockedBy.Add(blockingDependency);
 

@@ -41,13 +41,13 @@ internal static class Elsa3ReusableGuidance
         "activity does to its caller is visible in the caller's own graph, through the outcomes the activity completes with, " +
         "so a caller's control flow never ends because of something its graph does not show. To keep the behaviour, make " +
         "these changes in Elsa 3 and run the migration again. " +
-        "(1) In this reusable workflow, replace the Finish with a Complete that names a new outcome (for example 'Finished'), " +
+        "(1) In this reusable workflow, replace the Finish with a Complete that names a new outcome (for example 'Finished'; in the JSON, the Complete's 'outcomes' value is the literal [\"Finished\"]), " +
         "in the same place: a Complete ends the reusable activity from any depth (inside a For Each body or a branch too), " +
         "in Elsa 3 and after conversion, so it need not move. " +
-        "(2) Declare that outcome on the reusable workflow. When the workflow declared no outcomes until now, declare 'Done' " +
+        "(2) Declare that outcome on the reusable workflow (in its JSON: the top-level 'outcomes' list). When the workflow declared no outcomes until now, declare 'Done' " +
         "as well: without a declared outcome the activity had one port, 'Done', which is where it leaves when its body " +
         "ends by itself, and declaring only the new outcome would take that port and its connections away in every caller. " +
-        "(3) In each workflow that uses this activity, connect the new outcome to a Finish. " +
+        "(3) In each workflow that uses this activity, connect the new outcome to a Finish (in the JSON: a connection whose 'source.port' is the outcome's name). " +
         "(4) When such a caller is itself usable as an activity, a Finish there is refused for the same reason: connect the " +
         "new outcome to a Complete that names the same outcome instead, declare it on that caller too, and repeat this in " +
         "its callers, until a workflow that is not usable as an activity, which gets the Finish. " +
@@ -68,6 +68,10 @@ internal static class Elsa3ReusableGuidance
         $"So in every workflow that uses this activity and relied on its own output '{outputName}' being set: capture the activity's '{outputName}' output into a variable, and add a Set Output '{outputName}' from that variable after the activity. Then run the migration again. " +
         "Before: reusable 'AcmeCheckOrder' holds Set Output 'AcmeVerdict' and declares no such output; workflow 'AcmeOrders' uses 'AcmeCheckOrder', and its output 'AcmeVerdict' is read by what started it. " +
         "After: 'AcmeCheckOrder' declares output 'AcmeVerdict'; in 'AcmeOrders' the activity's 'AcmeVerdict' is captured into variable 'AcmeVerdictValue', and a Set Output 'AcmeVerdict' with the value 'return getAcmeVerdictValue();' follows the activity. " +
+        $"How to tell whether a workflow that uses this activity relied on it: something reads that workflow's output '{outputName}'. Look at the readers: " +
+        $"a workflow that starts it with Execute Workflow and reads '.Output.{outputName}' of the Result, and whatever starts it from outside and reads the finished instance's output. " +
+        $"Its own 'outputs' list does not settle it: Elsa 3 set the output whether or not the running workflow declared it. " +
+        $"A caller that itself sets '{outputName}' with a Set Output after this activity, on every path, did not rely on it: its own value replaced this one. " +
         $"(2) Remove the Set Output. That is safe only when nothing reads the output '{outputName}' of any workflow that uses this activity, directly or through another reusable workflow; otherwise that output is no longer set. " +
         $"Check: run each workflow that uses this activity in Elsa 3 after the change and compare its output '{outputName}' with what it gave before.";
 }

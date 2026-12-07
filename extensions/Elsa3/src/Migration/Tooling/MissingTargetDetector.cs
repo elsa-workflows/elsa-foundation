@@ -50,6 +50,13 @@ internal static class MissingTargetDetector
         where target is { Length: > 0 } && !string.IsNullOrWhiteSpace(nodeId)
         select (nodeId, target);
 
+    /// <summary>The literal value of <paramref name="member"/> on the activity with node id <paramref name="nodeId"/>, or null.</summary>
+    public static string? LiteralMember(Elsa3WorkflowDefinition definition, string nodeId, string member) =>
+        Enumerate(definition.Root)
+            .Where(activity => StringComparer.Ordinal.Equals(!string.IsNullOrWhiteSpace(activity.NodeId) ? activity.NodeId : activity.Id, nodeId))
+            .Select(activity => ReadLiteral(activity.AdditionalProperties, member))
+            .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+
     // Every activity, including those a container's properties embed (a ForEach body, Switch cases, #6309).
     private static IEnumerable<Elsa3Activity> Enumerate(Elsa3Activity? root) =>
         Elsa3ActivityTree.Enumerate(root, Elsa.Serialization.Core.JsonBaseline.Options).Select(entry => entry.Activity);

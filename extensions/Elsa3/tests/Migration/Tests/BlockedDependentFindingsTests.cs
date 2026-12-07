@@ -206,6 +206,66 @@ public sealed class BlockedDependentFindingsTests
         Assert.True(Definitions(report.RootElement)["acme-orders"].GetProperty("published").GetBoolean());
     }
 
+    // Publication stops at the first target that is not published. The report names every target the workflow starts
+    // itself that was not published, apart from the root causes, which can lie further down; and it counts the findings
+    // that need an edit apart from those that only say "a dependency was not published".
+    [Fact]
+    public async Task Every_direct_unpublished_target_is_named_apart_from_the_root_cause()
+    {
+        using var host = new TestHostFolder();
+        var export = Export(host,
+            ("one.json", Definition("acme-broken-one", reusable: false, [UnknownNode("Unknown", "Acme.Unknown")])),
+            ("two.json", Definition("acme-broken-two", reusable: false, [UnknownNode("Unknown", "Acme.Unknown")])),
+            ("orchestrator.json", Definition("acme-orchestrator", reusable: false, [DispatchNode("StartOne", "acme-broken-one"), DispatchNode("StartTwo", "acme-broken-two")])),
+            ("start.json", Definition("acme-start", reusable: false, [DispatchNode("Start", "acme-orchestrator")])));
+
+        var (result, output) = await FixtureRun.RunAsync(host, MigrationCommand.Assess, export);
+
+        Assert.Null(result.Refusal);
+        using var report = FixtureRun.ReadReport(output);
+        var definitions = Definitions(report.RootElement);
+        Assert.Equal(["acme-broken-one-v1", "acme-broken-two-v1"], Direct(definitions["acme-orchestrator"]));
+        Assert.Equal(["acme-broken-one-v1", "acme-broken-two-v1"], BlockedBy(definitions["acme-orchestrator"]));
+        // The start workflow waits for the orchestrator; what has to be fixed lies two levels down.
+        Assert.Equal(["acme-orchestrator-v1"], Direct(definitions["acme-start"]));
+        Assert.Equal(["acme-broken-one-v1", "acme-broken-two-v1"], BlockedBy(definitions["acme-start"]));
+        Assert.Empty(Direct(definitions["acme-broken-one"]));
+
+        var byCategory = report.RootElement.GetProperty("summary").GetProperty("byCategory");
+        var mustFix = byCategory.GetProperty("mustFix").GetInt32();
+        var needEdit = byCategory.GetProperty("mustFixNotBlocked").GetInt32();
+        // Two findings need an edit (the unknown activity in each broken workflow); the other two only wait.
+        Assert.Equal(2, needEdit);
+        Assert.Equal(4, mustFix);
+
+        static string[] Direct(JsonElement definition) =>
+            definition.GetProperty("directlyBlockedBy").EnumerateArray().Select(item => item.GetString()!).ToArray();
+    }
+
+    // Import findings give a JSON pointer into the Elsa 3 definition; the report writes every such path in the conversion's notation.
+    [Theory]
+    [InlineData("/root/activities/3", "$.root.activities[3]")]
+    [InlineData("/root/activities/3/body/activities/0/workflowDefinitionId", "$.root.activities[3].body.activities[0].workflowDefinitionId")]
+    [InlineData("/inputs/2", "$.inputs[2]")]
+    [InlineData("/root/a~1b/c d", "$.root['a/b']['c d']")]
+    [InlineData("$.root.activities[3]", "$.root.activities[3]")]
+    [InlineData(null, null)]
+    public void A_report_path_has_one_notation(string? path, string? expected) =>
+        Assert.Equal(expected, Elsa3.Migration.Tooling.Report.ReportBuilder.SourcePath(path));
+
+    // A publish finding of Elsa 4's own may point into the Elsa 4 draft: that pointer is no path in the source and stays.
+    [Theory]
+    [InlineData(false, "$.root.activities[3]")]
+    [InlineData(true, "/root/activities/3")]
+    public void Only_a_path_in_the_source_is_rewritten(bool elsa4Message, string expected)
+    {
+        var finding = Elsa3.Migration.Tooling.Report.ReportBuilder.Classify(new Elsa3.Migration.Tooling.Report.CollectedFinding(
+            Unmapped, Elsa3.Migration.Tooling.Report.FindingSeverity.Error, Elsa3.Migration.Tooling.Report.FindingStage.Publish,
+            "/root/activities/3", null, "message", null, Elsa4Message: elsa4Message));
+
+        Assert.Equal(expected, finding.Path);
+    }
+
     // A computed target of a Dispatch Workflow is refused at the member, as it is on Execute Workflow.
     [Fact]
     public async Task A_dispatch_workflow_with_a_computed_target_is_refused_at_the_member()

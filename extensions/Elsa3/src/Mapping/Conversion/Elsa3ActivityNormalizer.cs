@@ -120,7 +120,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "A DateTime input shows the difference. In a workflow that is used as an activity, Elsa 3 converted what the caller passed to a date and time: a script got a date " +
         "('getAcmeDue().getFullYear()' works), and a script that put it in a request body with JSON.stringify wrote it in the form '2026-01-05T10:00:00.000Z'. " +
         "Typed Object, a caller that passes a text gives the script that text: it has no date members, and it reaches a request body exactly as the caller wrote it ('2026-01-05 10:00', for example). " +
-        "Where a script needs the date, make it there, in Elsa 3: 'new Date(getAcmeDue())'. A caller that passes a date and time value still gives one. " +
+        "Where a script needs the date, make it there, in Elsa 3, and keep null as null: 'getAcmeDue() == null ? null : new Date(getAcmeDue())' ('new Date(null)' is 1 January 1970, not null). " +
+        "The same holds when a script returns the input inside an object that an activity then writes as JSON (the Content of a Send HTTP Request): typed DateTime, the activity wrote the date in ISO 8601 form, such as '2026-01-05T10:00:00Z'; " +
+        "typed Object, it writes the caller's text as it is, so make the date in that script as well when the receiver needs the ISO form. A caller that passes a date and time value still gives one. " +
         "In a workflow that is started with inputs, and not used as an activity, Elsa 3 never converted an input for a script, so nothing changes for its scripts.";
 
     /// <summary>

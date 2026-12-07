@@ -108,6 +108,55 @@ public sealed class Elsa3ExpressionRewriterTests
         Assert.Contains("only the next run can report it: give 'order' a copy in the same edit ('let order = Object.assign({}, getAcmeOrder());'", issue.Guidance, StringComparison.Ordinal);
     }
 
+    // A workflow input changed through a local name: Elsa 3 kept the change on the input, an Elsa 4 expression changes
+    // its own copy and nothing faults, so the difference would be silent. Refused like the variable case.
+    [Theory]
+    [InlineData("var meta = getMeta(); meta.orderId = getOrderId(); return { meta: meta };")]
+    [InlineData("var meta = getMeta(); meta.tags.push(getOrderId()); return meta;")]
+    [InlineData("var meta = getInput(\"Meta\"); meta.orderId = getOrderId(); return meta;")]
+    [InlineData("var meta = getMeta(); delete meta.orderId; return meta;")]
+    public void Input_expression_that_changes_a_workflow_input_is_refused(string source)
+    {
+        // A Run JavaScript script loses the change in Elsa 4 as an input expression does: it writes back its variables only.
+        foreach (var mode in new[] { Elsa3JavaScriptMode.Expression, Elsa3JavaScriptMode.Script })
+            Assert.Contains(_sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveInputs, mode).Issues,
+                found => found.Code == Elsa3ImportDiagnosticCodes.InputChangesVariable);
+
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveInputs);
+
+        Assert.False(result.Succeeded);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(Elsa3ImportDiagnosticCodes.InputChangesVariable, issue.Code);
+        Assert.StartsWith("JavaScript changes a value it read from a workflow input", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("After: 'var meta = Object.assign({}, getAcmeMeta()); meta.orderId = getAcmeOrderId(); return { meta: meta };'", issue.Guidance, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("var meta = Object.assign({}, getMeta()); meta.orderId = getOrderId(); return { meta: meta };", Elsa3JavaScriptMode.Expression)]
+    [InlineData("return { meta: getMeta(), orderId: getOrderId() };", Elsa3JavaScriptMode.Expression)]
+    [InlineData("var meta = Object.assign({}, getMeta()); meta.orderId = getOrderId(); return meta;", Elsa3JavaScriptMode.Script)]
+    public void Input_expression_that_changes_a_copy_of_a_workflow_input_converts(string source, Elsa3JavaScriptMode mode)
+    {
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveInputs, mode);
+
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
+    }
+
+    // 'variables' and a getVariable with a computed name reach variables, never an input: a Run JavaScript script that
+    // changes a variable beside an input read is not a changed input. (The 'variables.Order' member writes that convert
+    // are in Read_or_local_copy_of_a_workflow_instance_value_converts and Elsa3VariableWriteConversionTests.)
+    [Theory]
+    [InlineData("var held = getVariable(getMeta().name); held.seen = true;")]
+    public void A_variable_write_beside_an_input_read_is_not_a_changed_input(string source)
+    {
+        // A variable name resolves to a variable here and every accessor reads an input, so the script reaches the input pass and converts.
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), reference => reference.Kind == Elsa3AmbientReferenceKind.Variable
+            ? Elsa3ExpressionParameterResolution.Success(new VariableExpressionParameterBinding(VariableReference.WorkflowScopeId, $"variable-{reference.Name}"))
+            : ResolveInputs(reference), Elsa3JavaScriptMode.Script);
+
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
+    }
+
     /// <summary>
     /// #5894: a change to a local copy, a read alone, a new local object and an opaque call on a read value are no change
     /// of the variable, so they convert. A Run JavaScript body writes variables, so the same change converts there.
@@ -398,6 +447,10 @@ public sealed class Elsa3ExpressionRewriterTests
             new VariableExpressionParameterBinding(VariableReference.WorkflowScopeId, $"variable-{reference.Name}"), reference.Name),
         _ => Resolve(reference),
     };
+
+    // Every generated accessor reads a workflow input.
+    private static Elsa3ExpressionParameterResolution ResolveInputs(Elsa3AmbientReference reference) =>
+        Elsa3ExpressionParameterResolution.Success(new WorkflowRequestExpressionParameterBinding(reference.Name));
 
     private static Elsa3ExpressionParameterResolution Resolve(Elsa3AmbientReference reference) => reference.Kind switch
     {

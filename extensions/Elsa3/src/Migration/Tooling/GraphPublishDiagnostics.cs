@@ -29,6 +29,8 @@ internal sealed class GraphPublishDiagnosticRecorder
     /// The provider's message in words an Elsa 3 author knows, where its own words are Elsa 4's: the provider's text
     /// follows, because it carries the two types.
     /// </summary>
+    public const string SetOutputBindingInvalid = "activity.graph.set-output-binding-invalid";
+
     public static string MessageFor(string code, string message) =>
         // The code covers every way the value fails to bind; only the type mismatch gets the sentence about types.
         code == "activity.graph.set-output-binding-invalid" && message.Contains("expects '", StringComparison.Ordinal) && message.Contains("declares result type", StringComparison.Ordinal)

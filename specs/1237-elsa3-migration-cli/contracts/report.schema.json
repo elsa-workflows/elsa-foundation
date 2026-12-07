@@ -110,7 +110,8 @@
           "required": [
             "mustFix",
             "reconsider",
-            "takeIntoAccount"
+            "takeIntoAccount",
+            "mustFixNotBlocked"
           ],
           "properties": {
             "mustFix": {
@@ -122,6 +123,10 @@
               "minimum": 0
             },
             "takeIntoAccount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mustFixNotBlocked": {
               "type": "integer",
               "minimum": 0
             }
@@ -380,6 +385,7 @@
         "isReusable",
         "bucket",
         "blockedBy",
+        "directlyBlockedBy",
         "published",
         "exportedTo",
         "findings"
@@ -411,6 +417,12 @@
           ]
         },
         "blockedBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "directlyBlockedBy": {
           "type": "array",
           "items": {
             "type": "string"

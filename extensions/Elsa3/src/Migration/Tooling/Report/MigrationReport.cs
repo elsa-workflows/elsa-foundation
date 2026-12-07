@@ -43,7 +43,11 @@ internal sealed record ReportSummary(
     ReportCategoryCounts ByCategory,
     ReportBucketCounts ByBucket);
 
-internal sealed record ReportCategoryCounts(int MustFix, int Reconsider, int TakeIntoAccount);
+/// <param name="MustFixNotBlocked">
+/// The <paramref name="MustFix"/> findings that need an edit: those left when the findings that only say "a definition
+/// this one depends on was not published" are taken out.
+/// </param>
+internal sealed record ReportCategoryCounts(int MustFix, int Reconsider, int TakeIntoAccount, int MustFixNotBlocked);
 
 internal sealed record ReportBucketCounts(int ConvertAsIs, int ConvertWithAdjustments, int Incompatible);
 
@@ -57,6 +61,7 @@ internal sealed record ReportDefinition(
     bool IsReusable,
     string Bucket,
     IReadOnlyList<string> BlockedBy,
+    IReadOnlyList<string> DirectlyBlockedBy,
     bool Published,
     string? ExportedTo,
     IReadOnlyList<ReportFinding> Findings);

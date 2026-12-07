@@ -91,7 +91,9 @@ internal sealed class Elsa3ActivityResolver(
         return Elsa3Resolution.Failed(
             Elsa3ActivityDiagnosticCodes.UnmappedType,
             $"Elsa 3 activity type '{type}' is not mapped to an Elsa 4 activity, not claimed by a replaced-type alias and not an Elsa 4 catalog key.",
-            "Rebuild the activity for Elsa 4 and mark it [ReplacesActivityType(\"" + type + "\")], or remove the node before converting.",
+            "Rebuild the activity for Elsa 4 and mark it [ReplacesActivityType(\"" + type + "\")]. Or, in Elsa 3, remove the activity: what it did is then lost (its effect, and any output a later activity reads from it), " +
+            "so do that only when the workflow no longer needs it. Removing it also removes its connections: in a Flowchart, delete the connections whose 'source.activity' or 'target.activity' is this activity's id " +
+            "and connect each activity that led to it to each activity that followed it; in a Sequence the next activity follows by itself.",
             // A node without a type names no component to build, so the metadata carries no ComponentName then.
             string.IsNullOrWhiteSpace(type)
                 ? null
