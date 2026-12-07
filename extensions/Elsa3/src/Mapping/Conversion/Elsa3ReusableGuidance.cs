@@ -19,13 +19,17 @@ internal static class Elsa3ReusableGuidance
     internal const string ImportAsRegularWorkflow =
         "clear 'Usable as activity' on this workflow in Elsa 3 and re-export: it then imports as a regular workflow, " +
         "and every workflow that uses it as an activity must call it with Dispatch Workflow or Execute Workflow instead. " +
-        ReadOutputsAfterImport;
+        ReadCalledOutputs;
 
-    /// <summary>What a caller that switches to Dispatch or Execute Workflow loses in the import, and how it gets it back.</summary>
-    internal const string ReadOutputsAfterImport =
-        "The import does not carry the called workflow's outputs over: a captured Execute Workflow result is refused " +
-        "(ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE). A caller that uses an output reads it after import from the Elsa 4 " +
-        "Dispatch Workflow's Result, which holds the outputs when it waits for completion.";
+    /// <summary>How a caller that switches to Execute Workflow keeps reading the called workflow's outputs, in Elsa 3.</summary>
+    internal const string ReadCalledOutputs =
+        "A caller that uses an output of the called workflow keeps it this way, in Elsa 3: use Execute Workflow, capture its Result " +
+        "into a variable of type Object, and read the output from that variable's Output member. " +
+        "Before: activity 'AcmeCheckOrder' with its output 'AcmeTotal' captured into variable 'AcmeTotal'. " +
+        "After: Execute Workflow with the literal workflow definition id of 'AcmeCheckOrder', the same inputs as a JSON object in Input, " +
+        "and Result captured into variable 'AcmeCheck' (type Object); a script reads 'getAcmeCheck().Output.AcmeTotal'. " +
+        "That capture and that read convert. Check: every place that read the activity's outputs now reads them from the Result variable, " +
+        "and the caller goes on only when the called workflow has finished (Elsa 4 always waits for it).";
 
     /// <summary>
     /// Spec 1244 FR-013: Finish in a reusable body. What Elsa 3 did, why Elsa 4 does not, the supported restructuring, and

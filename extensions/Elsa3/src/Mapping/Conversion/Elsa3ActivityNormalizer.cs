@@ -846,7 +846,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
         {
             context.Warning(HttpParsedContentJson,
                 $"Output '{propertyName}' is captured into variable '{variable.Name}' as the response body parsed as JSON, whatever the response content type. Elsa 3 chose by content type, and Elsa 4 cannot: an empty body or one that is not valid JSON faults the capture, where Elsa 3 returned null (empty body), the text (text responses) or a file (other content types); and a JSON body served as text/plain or without a content type is now parsed into an object, where Elsa 3 returned the text.",
-                "No action is needed when the endpoint always answers with a JSON body and a JSON content type. Otherwise capture ResponseBody as text after conversion and parse it where the body is known to be JSON.",
+                "No action is needed when the endpoint always answers with a JSON body and a JSON content type. " +
+                "When it can answer with an empty body, XML, plain text or a file, no change in the Elsa 3 workflow keeps this capture for such an answer: in Elsa 3, remove the capture and what reads it, " +
+                "or make the call in a custom activity of your own that an Elsa 4 activity replaces.",
                 propertyName);
             return Elsa3TypedValues.WithMarker(value, Elsa3TypedValues.ConversionMarker, "Json");
         }
@@ -1576,7 +1578,10 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     private static readonly IReadOnlyDictionary<string, string> WarningGuidance = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        [HttpOutcomeSingle] = "If every response should continue on the Done path, connect Failed and Timeout to the same activity after conversion, or use the flow variant with expected status codes in Elsa 3.",
+        [HttpOutcomeSingle] = "No action is needed when the workflow should go on only after a 2xx answer. To go on after every answer, as Elsa 3 did: in Elsa 3, replace this activity with Flow Send HTTP Request, " +
+            "with the same inputs and captures and one expected status code (200, for example), keep the connection from Done, and run the migration again; the Done connection then converts to a connection from every answer, matched or not. " +
+            "Before: Send HTTP Request 'AcmeSendOrder' with Done connected to 'AcmeLogAnswer'. After: Flow Send HTTP Request 'AcmeSendOrder' with expected status code 200 and Done connected to 'AcmeLogAnswer'. " +
+            "Check: in Elsa 3 the Done connection also ran after a connection failure and after a time-out; to keep that, connect 'Failed to connect' and 'Timeout' to the same activity as well.",
         [BulkDispatchCapped] = "For more than 1,000 items, split them into batches and run one bulk dispatch per batch from a sequential ForEach over the batches.",
     };
 

@@ -144,7 +144,7 @@ public sealed class Elsa3ReusableGuidanceTests
     }
 
     [Fact]
-    public async Task Calling_a_regular_workflow_as_an_activity_says_the_import_drops_its_outputs()
+    public async Task Calling_a_regular_workflow_as_an_activity_says_how_its_outputs_are_read_in_Elsa_3()
     {
         var reference = ReusableActivityImportFixtures.Reference("call", targetVersionId: "regular-v1");
         var caller = ReusableActivityImportFixtures.Workflow("caller", "caller-v1", 1, false, reference);
@@ -153,7 +153,12 @@ public sealed class Elsa3ReusableGuidanceTests
         var plan = await new ReusableActivityCollectionAnalyzer().AnalyzeAsync(ReusableActivityImportFixtures.Collection(caller, regular));
 
         var diagnostic = Assert.Single(plan.Diagnostics, diagnostic => diagnostic.Metadata.TryGetValue("nodeId", out var nodeId) && nodeId == "call");
-        Assert.Contains("Dispatch Workflow's Result", diagnostic.Guidance, StringComparison.Ordinal);
+        // The change is in the Elsa 3 source: an Execute Workflow Result capture and a read of its Output convert
+        // (Elsa3ExecuteWorkflowResultTests), so nothing is left to edit after the import.
+        Assert.Contains("use Execute Workflow, capture its Result into a variable of type Object, and read the output from that variable's Output member", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.DoesNotContain("after import", diagnostic.Guidance!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("after import", Elsa3ReusableGuidance.ImportAsRegularWorkflow, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("a script reads 'getAcmeCheck().Output.AcmeTotal'", Elsa3ReusableGuidance.ImportAsRegularWorkflow, StringComparison.Ordinal);
     }
 
     private static Elsa3Activity Intrinsic(string type) => type switch

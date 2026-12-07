@@ -230,7 +230,8 @@ internal sealed partial class Elsa3ActivityNormalizer
         var writer = Writer(mediaTypeText);
         if (writer == Elsa3ContentWriter.Form)
             return Outside("is computed with a form content type; Elsa 3 built form fields from an object and faulted on text, and Elsa 4 sends text as it is",
-                "Rebuild the request after conversion: compute the form body as text, for example 'sku=' + encodeURIComponent(sku) + '&qty=2', and keep the content type.");
+                "No change in the Elsa 3 workflow converts a computed form body: Elsa 3 needed an object for it and faulted on text, and Elsa 4 needs the form text ('sku=' + encodeURIComponent(sku) + '&qty=2'). " +
+                "Report this finding as a conversion you need, or make the call in a custom activity of your own that an Elsa 4 activity replaces.");
 
         // A Liquid template renders text, which the JSON, text and XML writers all sent as is. It is declared String, the
         // Elsa 4 member's type, because Elsa 3 stored every Content as Object.
