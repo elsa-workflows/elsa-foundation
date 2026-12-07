@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useState } from "react";
-import { Activity, CalendarClock, Globe, Workflow, Zap } from "lucide-react";
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
+import { Activity, CalendarClock, Workflow, Zap } from "lucide-react";
 import { useStudioRouteLocation, useStudioWorkspaceWhenActive, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import {
   CopyableIdentifier,
   OverflowMenu,
   StatusChip,
+  TechnicalDetails,
   StudioAlert,
   StudioButton,
   StudioCollectionEmptyState,
@@ -28,9 +29,11 @@ import { DeliveriesSection, DeliveryDetails } from "./Deliveries";
 import { EditTriggerDialog } from "./EditTriggerDialog";
 import { SubscriptionsSection } from "./Subscriptions";
 import { Findings, Loading, RequestError, ScheduleFailure, actionReason, allowed, label, triggerPath, triggersPath, useTriggerLoad, useTriggerScope } from "./shared";
-import { reservationStateTone, resolveTriggerTypeSummary, triggerStateTone } from "./triggerTypePresentation";
+import { resolveTriggerTypeSummary, triggerStateTone } from "./triggerTypePresentation";
 import type { ActorView, TriggerCommand, TriggerSchedule, TriggerTypeDescriptor, TriggerView } from "./types";
 import "./styles.css";
+
+const StandaloneHttpEntryPoint = lazy(() => import("./HttpEntryPoint").then(module => ({ default: module.StandaloneHttpEntryPoint })));
 
 export type TriggerRouteView = "list" | "create" | "details" | "delivery";
 export function TriggersRoute({ api, view, navigate }: { api: ElsaStudioModuleApi; view: TriggerRouteView; navigate(path: string): void }) {
@@ -268,8 +271,9 @@ function TriggerDetails({
 }) {
   const { result, reload } = useTriggerLoad(async signal => { const [trigger, types] = await Promise.all([client.read(id, signal), client.types(signal)]); return { trigger, types }; }, id);
   const [editing, setEditing] = useState(initialEdit);
+  const [requestOpen, setRequestOpen] = useState(false);
   const [command, setCommand] = useState<TriggerCommand>();
-  const [activeTab, setActiveTab] = useState<"subscriptions" | "deliveries">("subscriptions");
+  const [activeTab, setActiveTab] = useState<"overview" | "subscriptions" | "deliveries" | "configuration">(initialEdit ? "configuration" : "overview");
   const tabsBaseId = useId();
 
   const trigger = result.state === "loaded" ? result.value.trigger : undefined;
@@ -300,12 +304,14 @@ function TriggerDetails({
     <StudioPage className="wf-trigger-page">
       <StudioPageHeader
         title={trigger?.name || "Trigger details"}
-        description={trigger?.description || "Configuration and subscriptions apply to this live shared entry point."}
+        compact
+        description={trigger?.description || undefined}
         refresh={{
           id: `standalone-trigger-${id}`,
           label: "Refresh",
           onRefresh: reload,
           refreshing: result.state === "loading",
+          active: !requestOpen && !editing && !command,
           autoRefresh: true
         }}
         actions={
@@ -314,13 +320,6 @@ function TriggerDetails({
             {trigger ? (
               <>
                 <StudioButton
-                  disabled={!descriptor || !allowed(trigger.actions, "SaveConfiguration")}
-                  title={actionReason(trigger.actions, "SaveConfiguration")}
-                  onClick={() => setEditing(true)}
-                >
-                  Edit configuration
-                </StudioButton>
-                <StudioButton
                   variant={lifecycleAction.variant}
                   disabled={!allowed(trigger.actions, lifecycleAction.kind)}
                   title={actionReason(trigger.actions, lifecycleAction.kind)}
@@ -328,37 +327,29 @@ function TriggerDetails({
                 >
                   {lifecycleAction.label}
                 </StudioButton>
-                <StudioButton
-                  disabled={!allowed(trigger.actions, "DeleteTrigger")}
-                  title={actionReason(trigger.actions, "DeleteTrigger")}
-                  onClick={() => setCommand({ kind: "DeleteTrigger" })}
-                >
-                  Delete trigger
-                </StudioButton>
+                {allowed(trigger.actions, "DeleteTrigger") ? <OverflowMenu
+                  ariaLabel="More trigger actions"
+                  items={[{ id: "delete", label: "Delete trigger", destructive: true, onSelect: () => setCommand({ kind: "DeleteTrigger" }) }]}
+                /> : null}
               </>
             ) : null}
           </>
         }
-      />
+      >
+        {trigger ? <div className="wf-trigger-callout-endpoint">
+          {typePresentation && TypeIcon ? <span className="wf-trigger-type-badge" data-accent={typePresentation.accent}>
+            <TypeIcon size={15} aria-hidden /><span>{typePresentation.displayName}</span>
+          </span> : <span className="wf-trigger-type-badge">{descriptor?.displayName || trigger.typeKey}</span>}
+          <StatusChip tone={triggerStateTone(trigger.effectiveState)}>{label(trigger.effectiveState)}</StatusChip>
+          {trigger.effectiveState !== trigger.desiredState && trigger.effectiveState !== "EnabledUnavailable" ? <span className="wf-trigger-muted-inline">Desired: {label(trigger.desiredState)}</span> : null}
+        </div> : null}
+      </StudioPageHeader>
       {result.state === "loading" ? (
         <Loading label="Loading trigger details" />
       ) : result.state === "error" ? (
         <RequestError error={result.error} retry={reload} />
       ) : trigger ? (
         <>
-          <div className="wf-trigger-detail-meta">
-            {typePresentation && TypeIcon ? (
-              <span className="wf-trigger-type-badge" data-accent={typePresentation.accent}>
-                <TypeIcon size={15} aria-hidden />
-                <span>{typePresentation.displayName}</span>
-              </span>
-            ) : (
-              <span className="wf-trigger-type-badge">{descriptor?.displayName || trigger.typeKey}</span>
-            )}
-            <StatusChip tone={triggerStateTone(trigger.effectiveState)}>{label(trigger.effectiveState)}</StatusChip>
-            <CopyableIdentifier label="Trigger ID" value={trigger.id} />
-          </div>
-
           {trigger.effectiveState === "EnabledUnavailable" ? (
             <StudioAlert tone="warning">Enabled, with unavailable source or subscriber capabilities. New work cannot be accepted. Review the findings or pause the trigger.</StudioAlert>
           ) : null}
@@ -366,39 +357,51 @@ function TriggerDetails({
             <StudioAlert tone="warning">The configuration module for {trigger.typeKey} version {trigger.schemaVersion} is unavailable. Saved configuration is preserved; install a compatible module to edit it.</StudioAlert>
           ) : null}
 
-          <div className="wf-trigger-detail-grid">
-            <section className="wf-trigger-card" aria-label="Trigger overview">
-              <div className="wf-trigger-card-header">
-                <h3>Overview</h3>
-              </div>
-              <dl className="wf-trigger-facts">
-                <dt>Type</dt>
-                <dd>
-                  {typePresentation && TypeIcon ? (
-                    <span className="wf-trigger-type-badge" data-accent={typePresentation.accent}>
-                      <TypeIcon size={14} aria-hidden />
-                      <span>{typePresentation.displayName}</span>
-                    </span>
-                  ) : descriptor?.displayName || trigger.typeKey}
-                </dd>
-                <dt>Operational state</dt>
-                <dd><StatusChip tone={triggerStateTone(trigger.effectiveState)}>{label(trigger.effectiveState)}</StatusChip></dd>
-                <dt>Desired state</dt>
-                <dd><StatusChip tone={triggerStateTone(trigger.desiredState)}>{label(trigger.desiredState)}</StatusChip></dd>
-                <dt>Workflow eligibility</dt>
-                <dd>{trigger.eligibleSubscriptionCount} eligible / {trigger.subscriptionCount} associated</dd>
-                <dt>Configuration owner</dt>
-                <dd>{trigger.origin.kind === "Provider" ? trigger.origin.sourceId || "Provider" : "Studio"}{trigger.origin.configurationReadOnly ? " · Read-only" : ""}</dd>
-                <dt>Revision</dt>
-                <dd>{trigger.revision}</dd>
-              </dl>
-              <Findings items={trigger.findings} />
-            </section>
-
-            <div className="wf-trigger-card wf-trigger-config-card">
+          <div className="wf-trigger-workspace">
+            <StudioTabs
+              baseId={tabsBaseId}
+              ariaLabel="Trigger workspace sections"
+              compact
+              activeTab={activeTab}
+              onSelect={tab => setActiveTab(tab as typeof activeTab)}
+              tabs={[
+                { id: "overview", label: "Overview" },
+                { id: "subscriptions", label: "Subscriptions", icon: <Workflow size={14} />, trailing: <span className="wf-trigger-tab-count">{trigger.subscriptionCount}</span> },
+                { id: "deliveries", label: "Deliveries", icon: <Activity size={14} /> },
+                { id: "configuration", label: "Configuration" }
+              ]}
+            />
+            <StudioTabPanel baseId={tabsBaseId} index={0} hidden={activeTab !== "overview"} className="wf-trigger-tab-panel">
+              <section className="wf-trigger-card" aria-label="Trigger overview">
+                {trigger.http ? <Suspense fallback={<Loading label="Loading HTTP entry point" />}><StandaloneHttpEntryPoint key={`${trigger.id}:${trigger.revision}`} context={api.backend} trigger={trigger} onRequestOpenChange={setRequestOpen} /></Suspense> : null}
+                {trigger.schedule ? <ScheduleSummary schedule={trigger.schedule} /> : null}
+                <Findings items={trigger.findings} />
+                <div className="wf-trigger-card-header">
+                  <div><h3>Workflows</h3><p className="wf-trigger-muted">{trigger.eligibleSubscriptionCount} eligible / {trigger.subscriptionCount} associated</p></div>
+                  <StudioButton onClick={() => { setActiveTab("subscriptions"); document.getElementById(`${tabsBaseId}-tab-1`)?.focus(); }}>View subscriptions</StudioButton>
+                </div>
+                <div className="wf-trigger-card-header">
+                  <h3>Delivery history</h3>
+                  <StudioButton onClick={() => { setActiveTab("deliveries"); document.getElementById(`${tabsBaseId}-tab-2`)?.focus(); }}>View deliveries</StudioButton>
+                </div>
+              </section>
+            </StudioTabPanel>
+            <StudioTabPanel baseId={tabsBaseId} index={1} hidden={activeTab !== "subscriptions"} className="wf-trigger-tab-panel">
+              <SubscriptionsSection api={api} client={client} actor={actor} trigger={trigger} onChanged={reload} />
+            </StudioTabPanel>
+            <StudioTabPanel baseId={tabsBaseId} index={2} hidden={activeTab !== "deliveries"} className="wf-trigger-tab-panel">
+              {activeTab === "deliveries" ? (
+                allowed(trigger.actions, "ReadDeliveries")
+                  ? <DeliveriesSection client={client} trigger={trigger} navigate={navigate} />
+                  : <StudioAlert>Delivery evidence is unavailable for this resource in the current backend or access scope.</StudioAlert>
+              ) : null}
+            </StudioTabPanel>
+            <StudioTabPanel baseId={tabsBaseId} index={3} hidden={activeTab !== "configuration"} className="wf-trigger-tab-panel">
+              <div className="wf-trigger-card">
               <section aria-label="Saved trigger configuration" className="wf-trigger-card-section">
                 <div className="wf-trigger-card-header">
                   <h3>Configuration</h3>
+                  <StudioButton disabled={!canEdit} title={actionReason(trigger.actions, "SaveConfiguration")} onClick={() => setEditing(true)}>Edit configuration</StudioButton>
                 </div>
                 {configurationEntries.length > 0 ? (
                   <dl className="wf-trigger-facts">
@@ -416,73 +419,15 @@ function TriggerDetails({
                   <p className="wf-trigger-muted">No saved configuration fields.</p>
                 )}
               </section>
-
-              {trigger.http ? (
-                <section className="wf-trigger-callout" aria-label="HTTP mode and endpoint">
-                  <div className="wf-trigger-callout-header">
-                    <span className="wf-trigger-callout-title">
-                      <Globe size={15} aria-hidden />
-                      <h3>HTTP entry point</h3>
-                    </span>
-                    <StatusChip tone={reservationStateTone(trigger.http.reservationState)}>
-                      {label(trigger.http.reservationState)}
-                    </StatusChip>
-                  </div>
-                  <p className="wf-trigger-callout-endpoint">
-                    <code className="wf-trigger-code">{trigger.http.proposedEndpoint || "Route unavailable"}</code>
-                    <span className="wf-trigger-muted-inline"> · {label(trigger.http.reservationState)}</span>
-                  </p>
-                  <p>
-                    {trigger.http.mode === "WorkflowResponse"
-                      ? "One workflow owns the response"
-                      : `Acknowledge and start subscribers · ${trigger.http.admissionPolicy === "AcceptAvailable" ? "Accept available subscribers" : "Require all subscribers"}`}
-                  </p>
-                  {trigger.http.reservedEndpoint && trigger.http.reservedEndpoint !== trigger.http.proposedEndpoint ? (
-                    <p>Reserved endpoint: <code className="wf-trigger-code">{trigger.http.reservedEndpoint}</code></p>
-                  ) : null}
-                  <p className="wf-trigger-muted">
-                    {trigger.http.reservationState === "Unreserved"
-                      ? "Enable requires an actual endpoint reservation."
-                      : trigger.http.reservationState === "Reserved"
-                        ? "Pausing retains the endpoint reservation and stops new admissions."
-                        : "Reservation authority is unavailable or conflicting; review the findings before enabling."}
-                  </p>
-                </section>
-              ) : null}
-
-              {trigger.schedule ? <ScheduleSummary schedule={trigger.schedule} /> : null}
-            </div>
-          </div>
-
-          <div className="wf-trigger-workspace">
-            <StudioTabs
-              baseId={tabsBaseId}
-              ariaLabel="Trigger workspace sections"
-              activeTab={activeTab}
-              onSelect={tab => setActiveTab(tab as "subscriptions" | "deliveries")}
-              tabs={[
-                {
-                  id: "subscriptions",
-                  label: "Subscriptions",
-                  icon: <Workflow size={14} />,
-                  trailing: <span className="wf-trigger-tab-count">{trigger.subscriptionCount}</span>
-                },
-                {
-                  id: "deliveries",
-                  label: "Deliveries",
-                  icon: <Activity size={14} />
-                }
-              ]}
-            />
-            <StudioTabPanel baseId={tabsBaseId} index={0} hidden={activeTab !== "subscriptions"} className="wf-trigger-tab-panel">
-              <SubscriptionsSection api={api} client={client} actor={actor} trigger={trigger} onChanged={reload} />
-            </StudioTabPanel>
-            <StudioTabPanel baseId={tabsBaseId} index={1} hidden={activeTab !== "deliveries"} className="wf-trigger-tab-panel">
-              {activeTab === "deliveries" ? (
-                allowed(trigger.actions, "ReadDeliveries")
-                  ? <DeliveriesSection client={client} trigger={trigger} navigate={navigate} />
-                  : <StudioAlert>Delivery evidence is unavailable for this resource in the current backend or access scope.</StudioAlert>
-              ) : null}
+                <TechnicalDetails>
+                  <dl className="wf-trigger-facts">
+                    <dt>Trigger ID</dt><dd><CopyableIdentifier label="Trigger ID" value={trigger.id} /></dd>
+                    <dt>Configuration owner</dt><dd>{trigger.origin.kind === "Provider" ? trigger.origin.sourceId || "Provider" : "Studio"}{trigger.origin.configurationReadOnly ? " · Read-only" : ""}</dd>
+                    <dt>Revision</dt><dd>{trigger.revision}</dd>
+                    {trigger.http ? <><dt>Reservation state</dt><dd>{label(trigger.http.reservationState)}</dd></> : null}
+                  </dl>
+                </TechnicalDetails>
+              </div>
             </StudioTabPanel>
           </div>
 

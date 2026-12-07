@@ -243,8 +243,7 @@ jobs:
           python3 tools/ci/test_tiers.py select --tier "$tier" ${BASE_SHA:+--base "$BASE_SHA" --head "$GITHUB_SHA"} \
             --event "$GITHUB_EVENT_NAME" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
 
-  # One shard of the PR tier. Each shard rebuilds the solution rather than downloading a shared build: the 4.2 GB
-  # output takes about 6 minutes to download against a 3-minute build (spec 263 research R4).
+  # Each runner builds locally. Transferring the 4.2 GB full build cost more than rebuilding (spec 263 research R4).
   pr-shard:
     name: PR shard (${{ matrix.shard }})
     needs: plan-tiers
@@ -284,9 +283,24 @@ jobs:
         run: python3 tools/bpmn/restore_evidence.py
 
       - name: Build (full solution, including test projects)
-        # Building the whole solution -- test projects included -- is what catches
-        # semantic-merge compile breaks like #543. Every shard builds it, so every shard gates on it.
+        # At least one selected shard compiles the entire solution, catching semantic-merge breaks like #543.
+        if: ${{ matrix.buildSelectedProjects != true }}
         run: dotnet build Elsa.Server.slnx -c Release --no-restore -p:WarningsNotAsErrors=NU1603
+
+      - name: Build the shard's projects and their dependencies
+        if: ${{ matrix.buildSelectedProjects == true }}
+        env:
+          PROJECTS: ${{ toJSON(matrix.whole) }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          solution = {"path": str(Path("Elsa.Server.slnx").resolve()), "projects": json.loads(os.environ["PROJECTS"])}
+          (Path(os.environ["RUNNER_TEMP"]) / "shard.slnf").write_text(json.dumps({"solution": solution}))
+          PY
+          dotnet build "$RUNNER_TEMP/shard.slnf" -c Release --no-restore -p:WarningsNotAsErrors=NU1603
 
       - name: Test the shard, retrying each failure once
         env:
