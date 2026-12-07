@@ -36,8 +36,8 @@ public sealed partial class EfStore
         if ((additionalScope is null) != (allowsAdditionalWriteFreeCompletion is null) || additionalScope?.Tenant == scope.Tenant)
             throw new ArgumentException("An additional inline tenant requires its own completion policy.", nameof(additionalScope));
         await using var db = create();
-        var supportsAtomic = postgres && db.UsesRootPreparedStarts && db.UsesRootStableBody && db.UsesRootLiveEventWaits &&
-            RootCheckpointStatements.For(db).CommitsInlineStartsAtomically;
+        var supportsAtomic = postgres && db.Database.IsNpgsql() && db.UsesRootPreparedStarts &&
+            db.UsesRootStableBody && db.UsesRootLiveEventWaits;
         if ((!db.UsesRootInlinePromotion && (atomicPrimary is null || !supportsAtomic)) || !OwnedCommit ||
             atomicPrimary is not null && !supportsAtomic ||
             additionalScope is not null && !db.UsesRootEphemeralTestRuns)
@@ -462,6 +462,8 @@ public sealed partial class EfStore
     {
         if (!db.UsesRootPreparedStarts || !db.UsesRootLiveEventWaits || !db.UsesRootStableBody)
             throw new StoreFormatException("Inline promotion requires the prepared stable root profile.");
+        if (!db.Database.IsNpgsql() && !db.UsesSqliteRootRuntime)
+            throw new StoreFormatException("Inline promotion requires an installed SQLite owner context.");
         return await RootCheckpointStatements.For(db).PinInlineSourceAsync(db, token);
     }
 
