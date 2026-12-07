@@ -1581,7 +1581,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         [HttpOutcomeSingle] = "No action is needed when the workflow should go on only after a 2xx answer. To go on after every answer, as Elsa 3 did: in Elsa 3, replace this activity with Flow Send HTTP Request, " +
             "with the same inputs and captures and one expected status code (200, for example), keep the connection from Done, and run the migration again; the Done connection then converts to a connection from every answer, matched or not. " +
             "Before: Send HTTP Request 'AcmeSendOrder' with Done connected to 'AcmeLogAnswer'. After: Flow Send HTTP Request 'AcmeSendOrder' with expected status code 200 and Done connected to 'AcmeLogAnswer'. " +
-            "Check: connect 'Failed to connect' and 'Timeout' to the same activity as well when the workflow must also go on without an answer.",
+            "Check: in Elsa 3 the Done connection also ran after a connection failure and after a time-out; to keep that, connect 'Failed to connect' and 'Timeout' to the same activity as well.",
         [BulkDispatchCapped] = "For more than 1,000 items, split them into batches and run one bulk dispatch per batch from a sequential ForEach over the batches.",
     };
 
