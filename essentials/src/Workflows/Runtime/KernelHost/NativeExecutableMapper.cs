@@ -72,6 +72,7 @@ public static class NativeExecutableMapper
                 workflow = new Native.Workflow(executable.Identity.ArtifactId, root, variables, definition ?? executable.Identity.DefinitionId)
                 {
                     ExecutableSelection = JsonSerializer.Serialize(executable.Identity),
+                    CapturedVariable = MapCapturedVariable(executable),
                     ReturnGraphRootResult = root.Type == typeof(Native.GraphActivity) &&
                         executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope") == IPublishedActivityTestRunReader.ExecutableScope
                 };
@@ -91,6 +92,16 @@ public static class NativeExecutableMapper
         {
             throw refused.Named(name);
         }
+    }
+
+    private static Native.NativeCapturedVariable? MapCapturedVariable(WorkflowExecutable executable)
+    {
+        var selected = executable.WorkflowVariables.Where(variable => variable.CaptureAssignments).ToArray();
+        if (selected.Length == 0) return null;
+        if (selected is not [var variable] || variable.Policy.HidesValue())
+            throw NativeMappingRefusedException.Activity(executable.RootActivity.ExecutableNodeId,
+                "Assignment capture requires one ordinary workflow-root variable.");
+        return new(variable.VariableKey, variable.Name, variable.Type.Alias, variable.Type.CollectionKind.ToString());
     }
 
     /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>

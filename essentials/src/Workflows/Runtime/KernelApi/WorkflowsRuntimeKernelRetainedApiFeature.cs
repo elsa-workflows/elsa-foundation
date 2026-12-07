@@ -70,6 +70,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         KernelHistoryStream.Map(endpoints);
         KernelParkRecovery.Map(endpoints);
         KernelParkInspection.Map(endpoints);
+        KernelAssignmentHistory.Map(endpoints);
     }
 
     private static void ConfigureKernelServices(IServiceCollection services)

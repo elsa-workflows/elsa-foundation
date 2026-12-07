@@ -126,6 +126,8 @@ public sealed class RuntimeInputBindingCompiler(
 
     internal RuntimeVariableDeclaration CompileVariableDeclaration(string nodeId, VariableDefinition variable)
     {
+        if (variable.CaptureAssignments && nodeId != VariableReference.WorkflowScopeId)
+            throw new ArgumentException("Assignment capture is supported only on a workflow-root variable.");
         var type = new ValueTypeDescriptor(variable.Type.Alias, variable.Type.CollectionKind);
         if (!string.IsNullOrWhiteSpace(variable.StorageDriverType) &&
             !StringComparer.Ordinal.Equals(variable.StorageDriverType, WellKnownRuntimeDurableValueStorageDrivers.Json))
@@ -154,7 +156,10 @@ public sealed class RuntimeInputBindingCompiler(
                 throw new ArgumentException($"Variable '{variable.ReferenceKey}' on activity node '{nodeId}' requires a persistable literal initial binding.");
         }
 
-        return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding);
+        return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding)
+        {
+            CaptureAssignments = variable.CaptureAssignments
+        };
     }
 
     RuntimeInputBinding IActivityTemplateInputBindingCompiler.PinAssignmentSourceConversion(

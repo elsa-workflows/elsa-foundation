@@ -831,6 +831,8 @@ public sealed class ExecutableNodeCompiler(
             .FirstOrDefault(group => group.Count() > 1);
         if (duplicate is not null)
             throw new ArgumentException($"Workflow variable '{duplicate.Key}' is declared more than once.");
+        if (authored.Count(variable => variable.CaptureAssignments) > 1)
+            throw new ArgumentException("Only one workflow-root variable can enable assignment capture.");
 
         return authored
             .Select(variable => CompileVariableDeclaration(VariableReference.WorkflowScopeId, variable))

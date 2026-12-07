@@ -72,6 +72,9 @@ public class NativeExecutionOptions
     /// <summary>Uses versioned structural journal records for an opted-in host.</summary>
     public bool UseStructuralJournal { get; init; }
 
+    /// <summary>The host's positive approval and bounds for assignment history.</summary>
+    public NativeAssignmentCapturePolicy? AssignmentCapture { get; init; }
+
     /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
     public bool AuthoredEventStarts { get; init; }
 
@@ -1061,7 +1064,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         foreach (var scope in VisibleScopes(frame))
             if (scope.ContainsKey(name)) { scope[name] = value; return; }
-        (BodyScope(frame) ?? _s.Variables)[name] = value;
+        var body = BodyScope(frame);
+        (body ?? _s.Variables)[name] = value;
+        if (body is null && options.AssignmentCapture is { } policy && turn.CapturesPublishedAssignments &&
+            _wf.CapturedVariable is { } selected && selected.Name == name)
+            CaptureAssignment(policy, selected, frame.Id, value);
     }
 }
 

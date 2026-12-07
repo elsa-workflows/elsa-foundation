@@ -689,3 +689,5 @@ Elsa.Expressions.Core.Models.PortableExpressionSource
 Elsa.Expressions.Core.Models.PortableExpressionSource.Text.get -> string!
 Elsa.Expressions.Core.Models.PortableExpressionSource.UsesReferenceKeys.get -> bool
 static Elsa.Expressions.Core.Models.PortableExpressionSource.TryRead(System.Text.Json.JsonElement value, bool allowReferenceKeys, out Elsa.Expressions.Core.Models.PortableExpressionSource? source) -> bool
+Elsa.Expressions.Core.Models.VariableDefinition.CaptureAssignments.get -> bool
+Elsa.Expressions.Core.Models.VariableDefinition.CaptureAssignments.init -> void

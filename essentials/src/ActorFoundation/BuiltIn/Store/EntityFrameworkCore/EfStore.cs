@@ -173,6 +173,7 @@ public class KernelDb : DbContext
     internal bool UsesRootPrivateParkInputs => UsesRootSelfProtocol && UsesRootParkArrivals && UsesRootComposedParkRecovery;
     internal bool UsesRootTimerRearm => UsesRootPrivateParkInputs && Has(RootCapabilities.TimerRearm);
     internal bool UsesRootTerminalOutput => Has(RootCapabilities.TerminalOutput);
+    internal bool UsesRootAssignmentCapture => Has(RootCapabilities.AssignmentCapture);
     internal bool UsesRetainedRootResponse => Has(RootCapabilities.RetainedRootResponse);
     internal bool UsesPreparedWaitDelivery => Has(RootCapabilities.PreparedWaitDelivery);
     internal bool UsesRootSequencedJournal => Has(RootCapabilities.SequencedJournal);
@@ -235,6 +236,8 @@ public class KernelDb : DbContext
 
     internal static KernelDb ForPostgresRootShipped(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, StoreFormat.RootShipped, RootProfiles.Shipped, publicEventHost: publicEventHost);
+    internal static KernelDb ForPostgresRootShippedBeforeAssignmentCapture(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
+        new(options, StoreFormat.RootShippedBeforeAssignmentCapture, RootProfiles.ShippedBeforeAssignmentCapture, publicEventHost: host);
     internal static KernelDb ForPostgresRootShippedBeforeUserTasks(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, StoreFormat.RootShippedBeforeUserTasks, RootProfiles.ShippedBeforeUserTasks, publicEventHost: publicEventHost);
     internal static KernelDb ForPostgresRootSequencedJournalQualification(DbContextOptions<KernelDb> options) =>
@@ -347,6 +350,9 @@ public class KernelDb : DbContext
                 sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions);
         if (qualificationFormat == StoreFormat.RootPreparedWaitQualification)
             return new(options, qualificationFormat.Value, RootProfiles.PreparedWaitQualification,
+                sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions, publicEventHost: publicEventHost);
+        if (qualificationFormat == StoreFormat.RootShippedBeforeAssignmentCapture)
+            return new(options, qualificationFormat.Value, RootProfiles.ShippedBeforeAssignmentCapture,
                 sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions, publicEventHost: publicEventHost);
         if (qualificationFormat == StoreFormat.RootShippedBeforeUserTasks)
             return new(options, qualificationFormat.Value, RootProfiles.ShippedBeforeUserTasks,

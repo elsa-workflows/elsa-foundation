@@ -20,6 +20,7 @@ internal sealed partial class ActorAdapter
         private readonly int _terminalOutputLimit;
         private readonly string? _primaryChildType;
         private List<Durable.FoundationValue>? _values;
+        private List<Contract.ActorAssignmentCapture>? _assignments;
         private Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
         private readonly Durable.TurnInput _input;
         private readonly Durable.DurableTurn _turn;
@@ -282,12 +283,21 @@ internal sealed partial class ActorAdapter
             _header = new(typeData, labels.ToFrozenDictionary(StringComparer.Ordinal));
         }
 
+        public void CaptureAssignment(Contract.ActorAssignmentCapture assignment)
+        {
+            if (_roots is null || _row.Parent is not null)
+                throw new NotSupportedException("Assignment capture requires a retained root.");
+
+            (_assignments ??= []).Add(assignment);
+        }
+
         public Durable.TurnOutcome Seal()
         {
             var wasRunning = _row.Status == Durable.InstanceStatus.Running;
             var ended = wasRunning && _status != Contract.ActorStatus.Running;
             var outcome = _turn.Outcome((Durable.InstanceStatus)_status);
             outcome.FoundationValues = _values;
+            outcome.FoundationAssignmentCaptures = _assignments;
             outcome.FoundationRetainedResponse = _retainedResponse;
             var cascades = outcome.Consumed.Any(delivery => delivery.Message.Kind == Contract.Kinds.Terminate) ||
                 ended && _status == Contract.ActorStatus.Cancelled;
@@ -326,7 +336,7 @@ internal sealed partial class ActorAdapter
             if (row.FoundationInlineBirth is not null)
             {
                 var until = _input.Unwritten ? _input.Until : InlineUntil();
-                if (ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant, _status) != false &&
+                if (_assignments is null && ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant, _status) != false &&
                     cascade is null or { Count: 0 } && (_input.Row is null || _input.CheckpointTime < until) &&
                     _turn.SentCount == 0 && _turn.SubscribedCount == 0 &&
                     outcome.Held.Count == 0 && outcome.Consumed.TrueForAll(item => !item.Durable))
@@ -335,7 +345,7 @@ internal sealed partial class ActorAdapter
                 // A start that must commit with its first turn is durable work: it never waits in memory. A turn of
                 // such a start that did not end is sealed. The store commits it with its timer when it waits on one
                 // timer of its own, and refuses it otherwise, so durable admission takes it.
-                if (!ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
+                if (_assignments is null && !ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
                     (_roots?.SupportsInlineStarts != true || _turn.CanKeepInlineMailbox()))
                 {
                     _turn.WaitInMemory();

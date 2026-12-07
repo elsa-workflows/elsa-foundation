@@ -93,6 +93,7 @@ public sealed partial class EfStore
                     System.Text.RegularExpressions.RegexOptions.Singleline) : sql), token);
             if (db.UsesRootTerminalOutput)
                 await db.Database.ExecuteSqlRawAsync(PostgresRootTerminalOutputDefinition, token);
+            if (db.UsesRootAssignmentCapture) await InstallPostgresAssignmentsAsync(db, token);
             if (db.UsesRootSequencedJournal)
                 await db.Database.ExecuteSqlRawAsync(PostgresSequencedJournal, token);
             if (db.UsesRootPlayback)
@@ -129,6 +130,7 @@ public sealed partial class EfStore
         RequireHistoryVersion(version, WorkflowHistoryVersion(db));
         await RequireRootWorkflowHistorySourceAsync(db, installed: true, token, verifyActorList);
         if (db.UsesRootTerminalOutput) await RequirePostgresRootTerminalOutputSchemaAsync(db, token);
+        if (db.UsesRootAssignmentCapture) await RequirePostgresAssignmentSchemaAsync(db, token);
         if (db.UsesRootSequencedJournal) await RequirePostgresSequencedJournalAsync(db, token);
         if (db.UsesRootPlayback) await RequirePostgresPlaybackAsync(db, token);
     }

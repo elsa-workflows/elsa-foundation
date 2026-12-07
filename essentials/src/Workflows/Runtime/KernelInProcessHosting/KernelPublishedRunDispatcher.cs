@@ -101,7 +101,8 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
-        if (durableInline is not null && mode == PersistenceMode.Balanced && (firstTurnEligible ?? IsOwnerFirstBurst)(published.Workflow))
+        if (durableInline is not null && mode == PersistenceMode.Balanced && published.Workflow.CapturedVariable is null &&
+            (firstTurnEligible ?? IsOwnerFirstBurst)(published.Workflow))
         {
             // The outer envelope selects execution on the local owner. The stamped workflow itself remains Balanced.
             var outcome = await durableInline(operationId, spec, published.Workflow, cancellationToken);

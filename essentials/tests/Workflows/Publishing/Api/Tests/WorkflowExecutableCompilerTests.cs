@@ -2799,6 +2799,37 @@ public sealed class WorkflowExecutableCompilerTests
     }
 
     [Fact]
+    public async Task BindsAssignmentCaptureToOnePublishedRootDeclaration()
+    {
+        var node = Node("write-one", Text("hello"));
+        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("balance", "Balance", new("Int32"), null, null);
+        var selected = variable with { CaptureAssignments = true };
+        var now = DateTimeOffset.UtcNow;
+
+        var ordinary = await Compiler(WorkflowVersion(node, variables: [variable])).CompileAsync(NewRequest(now));
+        var optedIn = await Compiler(WorkflowVersion(node, variables: [selected])).CompileAsync(NewRequest(now));
+        Assert.False(Assert.Single(ordinary.WorkflowVariables).CaptureAssignments);
+        Assert.True(Assert.Single(optedIn.WorkflowVariables).CaptureAssignments);
+        Assert.NotEqual(ordinary.Identity.ArtifactHash, optedIn.Identity.ArtifactHash);
+
+        var roundTrip = JsonSerializer.Deserialize<RuntimeVariableDeclaration>(JsonSerializer.Serialize(Assert.Single(optedIn.WorkflowVariables)));
+        Assert.True(roundTrip!.CaptureAssignments);
+        var old = JsonSerializer.Serialize(Assert.Single(ordinary.WorkflowVariables));
+        Assert.DoesNotContain(nameof(RuntimeVariableDeclaration.CaptureAssignments), old, StringComparison.OrdinalIgnoreCase);
+        Assert.False(JsonSerializer.Deserialize<RuntimeVariableDeclaration>(old)!.CaptureAssignments);
+
+        var second = selected with { ReferenceKey = "other", Name = "Other" };
+        var multiple = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+            Compiler(WorkflowVersion(node, variables: [selected, second])).CompileAsync(NewRequest(now)).AsTask());
+        Assert.Contains("one", multiple.Message, StringComparison.OrdinalIgnoreCase);
+
+        var nested = SequenceNode("sequence", [node], [selected]);
+        var local = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+            Compiler(WorkflowVersion(nested)).CompileAsync(NewRequest(now)).AsTask());
+        Assert.Contains("workflow-root", local.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Intrinsic_value_metadata_matches_actual_null_and_missing_input_admission()
     {
         var variable = new Elsa.Expressions.Core.Models.VariableDefinition("message", "Message", new("String"), null, null);
