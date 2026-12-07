@@ -62,7 +62,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         else if (turn.Inputs is [var job] && job.Kind == Kinds.Job)
         {
             if (turn.Current.Suspended || turn.JobCompletion is not { } completed ||
-                !await EfStore.ConsumeRootJobAsync(db, turn.Current.Actor, completed.Original, cancellationToken)) return false;
+                !await ConsumeRootJobAsync(db, turn.Current.Actor, completed.Original, cancellationToken)) return false;
         }
         else if (!await EfStore.SettleRootInputsAsync(db, turn.Reference, turn.Current.Actor, turn.Inputs.Select(input => input.InboxKey).ToArray(), turn.Inputs, turn.Issue,
                      turn.Current.Suspended || turn.WithheldInputs, cancellationToken)) return false;
