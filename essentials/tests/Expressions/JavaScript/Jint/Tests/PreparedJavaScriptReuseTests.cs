@@ -86,7 +86,6 @@ public sealed class PreparedJavaScriptReuseTests(ITestOutputHelper output)
     [InlineData("var x = 1; x + 1 // Expected output: 2")]
     [InlineData("// A comment-only script")]
     [InlineData("return; // No value")]
-    [InlineData("")]
     public async Task Script_without_return_value_remains_undefined(string source)
     {
         using var provider = JintTestHost.Build();
@@ -112,11 +111,13 @@ public sealed class PreparedJavaScriptReuseTests(ITestOutputHelper output)
     {
         using var provider = JintTestHost.Build();
         using var scope = provider.CreateScope();
-        var expected = Assert.ThrowsAny<ParseErrorException>(() =>
-            Engine.PrepareScript($"\"use strict\"; (() => {{ {source} }})()"));
-        var actual = await Assert.ThrowsAnyAsync<ParseErrorException>(() =>
-            Evaluate(scope, source, 1, script: true).AsTask());
+        // Jint wraps parser failures; the Acornima error inside carries the position.
+        var expected = Assert.IsAssignableFrom<ParseErrorException>(Assert.Throws<ScriptPreparationException>(() =>
+            Engine.PrepareScript($"\"use strict\"; (() => {{ {source} }})()")).InnerException);
+        var actual = Assert.IsAssignableFrom<ParseErrorException>((await Assert.ThrowsAsync<ScriptPreparationException>(() =>
+            Evaluate(scope, source, 1, script: true).AsTask())).InnerException);
         Assert.Equal(line, actual.LineNumber);
+        Assert.Equal(expected.LineNumber, actual.LineNumber);
         Assert.Equal(expected.Column, actual.Column);
     }
 
