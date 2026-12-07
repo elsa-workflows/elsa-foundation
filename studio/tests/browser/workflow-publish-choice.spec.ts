@@ -33,6 +33,27 @@ test("Review & publish opens the real review before saving or publishing", async
   expect(calls.filter(call => call.method === "POST" && call.path === "/publishing/workflows/version-2/publish")).toHaveLength(1);
 });
 
+test("returns focus to Review & publish when Close or Escape dismisses the Published confirmation", async ({ page }) => {
+  await page.goto("/?mode=workflow-publish-choice");
+  const trigger = page.getByRole("button", { name: "Review & publish", exact: true });
+
+  await trigger.click();
+  await page.getByRole("dialog", { name: "Publish workflow" }).getByRole("button", { name: "Publish", exact: true }).click();
+  const success = page.getByRole("dialog", { name: "Published" });
+  await expect(success).toContainText("Version 2.0.0 is active in default.");
+  await success.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(success).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await page.getByRole("dialog", { name: "Publish workflow" }).getByRole("button", { name: "Publish", exact: true }).click();
+  const again = page.getByRole("dialog", { name: "Published" });
+  await expect(again).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(again).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
 test("lets Run and Test Run work on the first click after Review & publish", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?mode=workflow-publish-choice");
@@ -52,6 +73,8 @@ test("lets Run and Test Run work on the first click after Review & publish", asy
 
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByText("Started run", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Review & publish", exact: true })).not.toBeFocused();
 });
 
 test("remembers Publish across reload without starting another publication", async ({ page }) => {

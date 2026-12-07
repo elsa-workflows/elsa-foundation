@@ -1,11 +1,12 @@
 using System.Text.Json;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 
 namespace Elsa.Workflows.Runtime.UserTasks;
 
 internal sealed class UserTaskOperations(IUserTaskStore store, IUserTaskAccess access,
     IEnumerable<IUserTaskFormProvider> providers, TimeProvider time, IUserTaskRuntime? runtime,
-    UserTaskCursorCodec cursors, Elsa.Workflows.Runtime.Core.Contracts.IPersistenceAccessContextAccessor persistence,
+    UserTaskCursorCodec cursors, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor persistence,
     IActorUserTaskRuntime? actorRuntime = null) : IUserTaskOperations
 {
     public async ValueTask<UserTaskPage> ListAsync(string view, int limit = 25, string? after = null, string? search = null, CancellationToken cancellationToken = default)

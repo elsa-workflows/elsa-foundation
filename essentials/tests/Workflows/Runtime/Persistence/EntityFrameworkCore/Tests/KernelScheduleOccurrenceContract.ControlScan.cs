@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.Json;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Elsa.Http.Core;
 using Elsa.Http.Core.Models;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Http.Contracts;

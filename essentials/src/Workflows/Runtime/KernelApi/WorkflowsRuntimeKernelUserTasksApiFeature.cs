@@ -7,7 +7,7 @@ using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Api.UserTasks;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Elsa.Workflows.Runtime.UserTasks;
 using Microsoft.AspNetCore.Routing;
