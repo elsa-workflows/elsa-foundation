@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-07
 
-**Status**: Draft
+**Status**: Approved — by the coordinator on 2026-12-07 (PR #6636); decisions 1 to 3 as recommended
 
 **Initiative**: part of #3052 (Elsa 3 to Elsa 4 conversion).
 
@@ -59,7 +59,7 @@ It is not the host's own logging.
 | The host stops with entries queued | They are lost. The queue is in memory and unbounded. |
 | The level is disabled for a sink | Not written to that sink. |
 
-## Decisions for the coordinator
+## Decisions (agreed 2026-12-07, as recommended)
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -134,6 +134,8 @@ because a log file is locked.
 
 ### Edge Cases
 
+- No arguments, or an empty object or list: the message is written as it is, braces included, as in Elsa 3. A message
+  that holds JSON text (`Acme payload {"id":42}`) is therefore safe without arguments.
 - A placeholder with no value (`{Customer}` and arguments `{ "OrderId": 42 }`): the entry is written, with `(null)` in
   that place. The step does not fail.
 - More array items than placeholders: the extra items are ignored.
@@ -172,7 +174,8 @@ because a log file is locked.
   `category` (blank means `Process`), the level from `level`, and `message` as the message template.
 - **FR-005**: Arguments fill the template's placeholders. An array fills them by position. An object fills them by
   placeholder name (exact match). A string that parses as a JSON object is used as that object. Any other single
-  value is the first positional value. A placeholder without a value gets null. Extra values are ignored.
+  value is the first positional value. A placeholder without a value gets null. Extra values are ignored. With no
+  arguments, or an empty object or array, the message is not treated as a template: it is written as it is.
 - **FR-006**: A value that is a JSON string, number, Boolean or null is passed as the matching .NET value. An object
   or array is passed as its compact JSON text. The same holds for attribute values.
 - **FR-007**: The entry MUST be written inside a logging scope that holds the attributes and `WorkflowInstanceId`
@@ -212,6 +215,9 @@ because a log file is locked.
     `Acme.Orders`) to the destinations the Elsa 3 default sinks wrote to, with the same minimum level.
   - Elsa 3 added `WorkflowDefinitionId`, `WorkflowDefinitionVersionId` and `WorkflowDefinitionVersion` to every
     entry. Elsa 4 adds only `WorkflowInstanceId`. What to check: log queries and dashboards that filter on the three.
+    What to do when one is needed: add it to the step's Attributes in Elsa 3 as a literal (for example
+    `WorkflowDefinitionId` = the definition's id) and run the migration again. Elsa 3 writes its own value over it, so
+    nothing changes there; Elsa 4 writes the literal.
   - Entries queued in Elsa 3 were lost when the host stopped. In Elsa 4 an entry can be written twice when a step is
     retried after a crash.
 - **FR-017**: A step with `Arguments` set carries the warning `ELS3-BEHAVIOUR-LOG-ARGUMENTS-BY-NAME`: Elsa 3 filled
