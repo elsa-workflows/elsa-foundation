@@ -64,7 +64,7 @@ path can serve it.
 | G9 | **Publish order.** A child must be published before a parent that names it. | Follows from G2; `WorkflowExecutableTargetNotPublishedException`; the Elsa 3 import retries in rounds (#6315) | **No order.** The parent can be published before any workflow its expression can name. |
 | G10 | **Checkpoint and recovery.** One checkpoint commits the step's completion or wait, the dispatch record and the intent to start the child. The child's id follows from the parent execution and the step's invocation, so a redelivery starts no second child. | 096 FR-009 to FR-013; ADR 0020 | **Unchanged.** The executable that was chosen is part of the same checkpoint. Delivery after the commit never chooses again (FR-007). |
 | G11 | **Lineage.** The child inherits tenant, partition, authority, run kind, test scope and (unless overridden) correlation id from the parent. | 096 FR-015, FR-016; 097 FR-007 | **Unchanged.** |
-| G12 | **Start refusal by the host.** A host start-deny policy and a retired publication refuse a start before any child state exists. | 097 FR-016 to FR-018 | **Unchanged.** |
+| G12 | **Start refusal by the host.** A host start-deny policy and a retired publication refuse a start before any child state exists. | 097 FR-016 to FR-018 | **The deny policy is unchanged.** A publication retired after the step committed its record no longer refuses that child's start (G7, FR-007); a fresh start and a literal target are as before. |
 | G13 | **Secret safety.** A secret reference cannot be the target, because the target is read at publication. Inputs and correlation id refuse a secret because the activity stores them. | Spec 188 FR-001 (`VF-ACT-012`); `RefusesSecretBinding` on `DispatchWorkflow` | **Still refused.** The reason changes: the chosen id is stored in the dispatch record (FR-012). |
 | G14 | **Awaited dispatch.** The parent waits, and reads the child's outputs from `Output` and its end state from `Status`. No output name is checked against the child at publication. | Spec 1245 FR-001 to FR-004 | **Unchanged** (FR-013). |
 | G15 | **Bulk dispatch.** The `Dispatch` slot holds an ordinary `DispatchWorkflow` node, so every rule above applies to it. | Spec 1242 FR-003, SC-004 | **Unchanged for the activity** (FR-014). The Elsa 3 conversion of a bulk dispatch with a computed target builds each item's inputs without the target's declared inputs (FR-021). |
@@ -109,7 +109,8 @@ nesting limit alone. The author is told so, in Studio and at publication (FR-017
 is what safe by default means here (architect, 2026-12-07): the capability is allowed, and its warning cannot be
 missed.
 
-The reach of an open target is every workflow published in the tenant. An author can already dispatch any of them by
+The reach of an open target is every workflow published in the tenant; here and below that includes a workflow
+published without a tenant (FR-004). An author can already dispatch any of them by
 picking it, so the author's reach does not grow. What is new is that a run-time value chooses. An expression that
 passes request data straight into the target lets a caller choose which workflow starts. That is the author's
 responsibility, as with a Send HTTP Request whose URL is an expression (spec 188, accepted residual). The warning of
@@ -555,7 +556,7 @@ list and verify the warning is gone and the list behaves as before.
   (published in its tenant or without a tenant), carrying the current input contract. Publication applies the same
   check, with the same tenant rule, to a literal (FR-004).
 - **Dispatch record**: the existing durable record of one dispatch. For a computed target it is also what names the
-  chosen executable, authorizes its start and keeps it available until the child has started.
+  chosen executable, authorizes its start and keeps it available until the dispatch ends.
 
 ## Recorded decisions
 

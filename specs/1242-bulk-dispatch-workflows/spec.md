@@ -358,8 +358,9 @@ and on-completed-callbacks suites pass.
   - **The target's declared inputs must be known**, from either of two sources:
     - the same import;
     - a workflow already published in Elsa 4, imported earlier or authored natively, in the tenant the import publishes
-      under: the converter reads the declared inputs of the executable a dispatch would pin (the newest live published
-      reference of that definition in that tenant). Another tenant's workflow of the same id is never read. A host
+      under or published without a tenant (spec 1255 FR-004): the converter reads the declared inputs of the
+      executable a dispatch would pin (the newest live published reference of that definition among those). Another
+      tenant's workflow of the same id is never read. A host
       without Workflows Runtime's executable stores (Design only) knows same-import targets only.
 
     These target declarations are used only for bulk dispatch. The existing #5808 check for plain

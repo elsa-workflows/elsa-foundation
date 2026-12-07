@@ -96,26 +96,21 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
 
     /// <summary>
     /// The live published reference of <paramref name="definitionId"/> a dispatch in <paramref name="tenantId"/> would
-    /// pin, as DispatchPinSource picks it (spec 1255 FR-004): among the publications of that tenant and those without a
-    /// tenant there is one executable, and of its references the newest. Null when there is none or more than one
-    /// executable, which publication refuses. Another tenant's workflow of the same id is never read.
+    /// pin, among the publications DispatchPinSource counts (spec 1255 FR-004): those of that tenant and those without a
+    /// tenant, newest first. When they name more than one executable, publication refuses the dispatch as ambiguous;
+    /// the newest is still read here, so the conversion does not report a published target as unknown. Another
+    /// tenant's workflow of the same id is never read.
     /// </summary>
     internal static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference? SelectPublishedTarget(
         IEnumerable<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference> published,
         string? tenantId,
-        string definitionId)
-    {
-        var candidates = published
+        string definitionId) =>
+        published
             .Where(candidate => (candidate.TenantId is null || StringComparer.Ordinal.Equals(candidate.TenantId, tenantId)) &&
                                 StringComparer.Ordinal.Equals(candidate.DefinitionId, definitionId))
-            .ToArray();
-        return candidates.Select(candidate => candidate.ArtifactId).Distinct(StringComparer.Ordinal).Count() == 1
-            ? candidates
-                .OrderByDescending(candidate => candidate.PublishedAt)
-                .ThenBy(candidate => candidate.SourceReferenceId, StringComparer.Ordinal)
-                .First()
-            : null;
-    }
+            .OrderByDescending(candidate => candidate.PublishedAt)
+            .ThenBy(candidate => candidate.SourceReferenceId, StringComparer.Ordinal)
+            .FirstOrDefault();
 
     /// <summary>
     /// The declared inputs of every workflow a selected definition's BulkDispatchWorkflows starts by literal id (spec 1242

@@ -675,14 +675,16 @@ public sealed class Elsa3BulkDispatchConversionTests
 
         var select = Elsa3.Mapping.Services.Elsa3ReusableActivityImportMaterializer.SelectPublishedTarget;
 
-        // Spec 1255 FR-004, the rule DispatchPinSource applies: own tenant or no tenant, and one executable.
+        // Spec 1255 FR-004, the publications DispatchPinSource counts: own tenant or no tenant.
         Assert.Equal("tenant-a", select(published[..2], "tenant-a", "acme.child")?.SourceReferenceId);
         Assert.Equal("global", select(published, null, "acme.child")?.SourceReferenceId);
         Assert.Equal("global", select(published, "tenant-c", "acme.child")?.SourceReferenceId);
         Assert.Null(select(published[..2], "tenant-c", "acme.child"));
         Assert.Null(select(published, "tenant-a", "acme.other"));
-        // One executable in the tenant and another without a tenant: publication refuses it as ambiguous.
-        Assert.Null(select(published, "tenant-a", "acme.child"));
+        // Newest first among the tenant's own and those without a tenant; the reference id breaks a tie.
+        Assert.Equal("global", select(published, "tenant-a", "acme.child")?.SourceReferenceId);
+        Assert.Equal("tenant-a", select([Reference("global", null, 1), Reference("tenant-a", "tenant-a", 3)], "tenant-a", "acme.child")?.SourceReferenceId);
+        Assert.Equal("a-first", select([Reference("b-second", null, 2), Reference("a-first", "tenant-a", 2)], "tenant-a", "acme.child")?.SourceReferenceId);
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────────────────────

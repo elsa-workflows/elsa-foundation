@@ -121,7 +121,7 @@ Activity README, `EXTENSION_POINTS.md`, converter mapping README, the 1245 accep
 
 | Area | Project | Tests |
 |---|---|---|
-| Publication | `Elsa.Activities.DispatchWorkflow.Tests` | computed target: marker, no dependency, no pin, publishes with nothing else published; literal unchanged (existing tests stay green untouched); secret read refused; blank literal refused |
+| Publication | `Elsa.Activities.DispatchWorkflow.Tests` | computed target: marker, no dependency, no pin, publishes with nothing else published; a literal published in the parent's tenant unchanged (the existing pin tests stay green); secret read refused; blank literal refused |
 | Run time | same | resolves the published version when the step runs; republish before the step; each not-eligible reason faults with no dispatch record; other tenant reads as `not-published`; awaited form; a source replaced or retired before child start still starts the chosen version, and no other; the committed-dispatch authority is refused for a record that is missing, ended, of a pinned target or of another start context |
 | Validator | same | warning for an expression, none for a literal, severity warning, path at the input |
 | Converter | `Elsa3` mapping tests | Execute and Dispatch with a computed id convert with the warning and without refusal; bulk with a computed id converts with both warnings and the unfiltered inputs script; literal cases unchanged |

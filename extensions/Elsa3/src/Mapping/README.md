@@ -408,7 +408,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     declares (matched in any letter case, passed in the declared spelling), or any other item under the item key when
     the target declares it. The item wins a clash. `ParentInstanceId` is not passed. The target's declared inputs come
     from the same import or from a workflow already published in Elsa 4 (read by the reusable-activity materializer
-    from the newest live published executable, when the host registers the runtime's executable and source-reference
+    from the newest live published executable of the import's tenant or of no tenant, when the host registers the runtime's executable and source-reference
     stores; a Design-only host knows same-import targets only); a target in neither is
     `ELS3-ACTIVITY-BULK-DISPATCH-TARGET-UNKNOWN`. A target declaring two inputs that differ only in letter case is
     `ELS3-LITERAL-KEY-AMBIGUOUS`. A literal `Items`, an expression or blank `DefaultItemInputKey` and an
