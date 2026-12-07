@@ -36,10 +36,10 @@ Source: `elsa-workflows/elsa-extensions`, branch `release/3.6.4` (head `f519f397
 
 | Input | Type | Default | What it does |
 |---|---|---|---|
-| `Message` | String | `""` | The message, a Microsoft.Extensions.Logging template (`{OrderId}`). |
-| `Arguments` | Object | none | Values for the placeholders. A string that parses as a JSON object is parsed first. An array gives its items. An object or dictionary gives one name/value pair per member, **by position**: `{OrderId}` with `{ OrderId: 42 }` is written as `[OrderId, 42]`, not `42`. Any other value is one positional value. |
+| `Message` | String | `""` | The message, a Microsoft.Extensions.Logging template (`{OrderId}`). A null input is written as `[null]`. |
+| `Arguments` | Object | none | Values for the placeholders. A string that parses as a JSON object is parsed first. An array an expression returns gives its items. An object or dictionary gives one name/value pair per member, **by position**: `{OrderId}` with `{ OrderId: 42 }` is written as `[OrderId, 42]`, not `42`. Any other string is one positional value, and that includes a list written as literal text (`[42,"acme"]`). A number or a Boolean gives no values, so the message is written as it is. |
 | `Attributes` | Dictionary of String to Object | none | Written as a logging scope around the entry. The activity always adds `WorkflowDefinitionId`, `WorkflowDefinitionVersionId`, `WorkflowDefinitionVersion` and `WorkflowInstanceId`, replacing an author's key of the same name. |
-| `Level` | `LogLevel` | `Information` | Trace, Debug, Information, Warning, Error, Critical. |
+| `Level` | `LogLevel` | `Information` | Trace, Debug, Information, Warning, Error, Critical. A null input runs as Trace (the type's first value). |
 | `Category` | String | `Process` | The logger category. Blank means `Process`. |
 | `SinkNames` | Collection of String | none | The names of the sinks to write to. Empty means the host's configured default sinks. |
 
@@ -139,11 +139,16 @@ because a log file is locked.
 - A placeholder with no value (`{Customer}` and arguments `{ "OrderId": 42 }`): the entry is written, with `(null)` in
   that place. The step does not fail.
 - More array items than placeholders: the extra items are ignored.
+- Arguments with a template the logger rejects (`Acme payload {"id":{OrderId}}`, a lone `}` after a placeholder): the
+  entry is not written, the failure is reported as in FR-008, and the step completes. Elsa 3 lost the entry the same
+  way, in its worker.
+- A message without a placeholder is written as it is, also with arguments: `{{` stays `{{`. With a placeholder the
+  message is a template, and `{{` is written as `{`. This is the logger's own behaviour, so Elsa 3 did the same.
 - Arguments given as a string holding a JSON object (`"{\"OrderId\":42}"`, as a Liquid template produces): parsed and
   used by name, as Elsa 3 parsed it. Any other string is one positional value.
 - An argument or attribute value that is an object or a list is written as its compact JSON text.
 - Level `None`: nothing is written, as in Elsa 3.
-- A blank category: `Process`.
+- A blank category: `Process`. A category is used as given, not trimmed.
 - A null or blank message: an empty message is written.
 - A secret bound to message, arguments, attributes or category: refused at publish, as for Write Line (the value
   would be echoed to output).
@@ -173,11 +178,12 @@ because a log file is locked.
 - **FR-004**: The step MUST write one entry through the host's `ILoggerFactory`, with the logger category from
   `category` (blank means `Process`), the level from `level`, and `message` as the message template.
 - **FR-005**: Arguments fill the template's placeholders. An array fills them by position. An object fills them by
-  placeholder name (exact match). A string that parses as a JSON object is used as that object. Any other single
+  placeholder name: an exact, case-sensitive match on the name as the logger reads it, which is without surrounding
+  spaces, without a leading `@` or `$` (a structured provider's capture hint), and without alignment or format. A string that parses as a JSON object is used as that object. Any other single
   value is the first positional value. A placeholder without a value gets null. Extra values are ignored. With no
   arguments, or an empty object or array, the message is not treated as a template: it is written as it is.
 - **FR-006**: A value that is a JSON string, number, Boolean or null is passed as the matching .NET value. An object
-  or array is passed as its compact JSON text. The same holds for attribute values.
+  or array is passed as its compact JSON text, with characters outside ASCII written as they are. The same holds for attribute values.
 - **FR-007**: The entry MUST be written inside a logging scope that holds the attributes and `WorkflowInstanceId`
   (the workflow execution id). `WorkflowInstanceId` replaces an author's key of the same name.
 - **FR-008**: The step MUST NOT fail because writing fails. A failure is reported at Error on the category
@@ -199,8 +205,8 @@ because a log file is locked.
 
   | Elsa 3 input | Result | Detail |
   |---|---|---|
-  | `Message` | converts as is | Absent: `""`. |
-  | `Level` | converts as is | Absent: `Information`. A literal is the level's name. |
+  | `Message` | converts as is | Absent: `""`. Null: `[null]`, which is what Elsa 3 wrote. |
+  | `Level` | converts as is | Absent: `Information`. Null: `Trace`, which is what Elsa 3 ran with. A literal is the level's name or number. |
   | `Category` | converts as is | Absent or blank: `Process`. |
   | `Arguments` | converts with a reported difference | FR-017. A literal must be JSON; an expression must be declared Object (the existing JSON contract, `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` otherwise). |
   | `Attributes` | converts as is | The automatic attributes differ: FR-016. |
@@ -223,7 +229,10 @@ because a log file is locked.
 - **FR-017**: A step with `Arguments` set carries the warning `ELS3-BEHAVIOUR-LOG-ARGUMENTS-BY-NAME`: Elsa 3 filled
   placeholders by position, and for an object each value was the pair, so `Acme order {OrderId}` with
   `{ OrderId: 42 }` read `Acme order [OrderId, 42]`. Elsa 4 fills an object's values by placeholder name: `Acme order
-  42`. Before/after example, and what to check: log searches and alerts that match the old text.
+  42`. Before/after example, and what to check: log searches and alerts that match the old text. The text also names
+  the two other cases that differ: a single number or Boolean filled nothing in Elsa 3 and fills the first placeholder
+  in Elsa 4, and a list written as literal text was one value in Elsa 3 and fills by position in Elsa 4. A list an
+  expression returns fills by position in both.
 - **FR-018**: A step whose `SinkNames` holds a value is refused with `ELS3-ACTIVITY-REMOVED-INPUT-BOUND`. The text
   states: Elsa 3 wrote the entry only to the named sinks; Elsa 4 has no named sinks and writes to the host's logging,
   where the destination is chosen by category. Change in Elsa 3: clear Sinks on the step, and when the entry must
@@ -243,7 +252,8 @@ because a log file is locked.
 1. Named sinks: not supported; refused with guidance.
 2. Destination: the host's logging by category, not the `LoggingFramework` sinks. The operator configures it.
 3. Automatic attributes: `WorkflowInstanceId` only.
-4. Object arguments are matched by name; Elsa 3 wrote name/value pairs by position.
+4. Object arguments are matched by name; Elsa 3 wrote name/value pairs by position. A single number or Boolean, and
+   a list written as literal text, fill placeholders in Elsa 4 and did not in Elsa 3.
 5. The write happens in the step, not on a queue. An entry is not lost at shutdown; it can be written twice on a
    retry.
 6. A sink failure in Elsa 3 was reported by the worker; in Elsa 4 by the activity. Neither fails the step.
@@ -254,7 +264,9 @@ because a log file is locked.
 - A sink catalogue, sink factories or a `LoggingFramework` configuration section in Elsa 4.
 - Definition identity on the activity execution context.
 - A kernel (`Kernel.Native`) Log.
-- Studio changes: the catalog is reconciled from the package, and Studio shows built-ins from the catalog.
+- Studio screens: the catalog is reconciled from the package, and Studio shows built-ins from the catalog. The one
+  change is that Log joins the activities a block may hold when it is promoted to a reusable activity, as Write Line
+  does.
 
 ## Success Criteria *(mandatory)*
 

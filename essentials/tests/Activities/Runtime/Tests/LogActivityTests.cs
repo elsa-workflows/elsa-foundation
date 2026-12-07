@@ -30,7 +30,7 @@ public sealed class LogActivityTests
         {
             log.Message = "Acme stock low";
             log.Level = LogLevel.Warning;
-            log.Category = " Acme.Orders ";
+            log.Category = "Acme.Orders";
         });
 
         var entry = Assert.Single(entries);
@@ -147,6 +147,49 @@ public sealed class LogActivityTests
         });
 
         Assert.Equal("""{Acme} {"id":42} costs 12.50 for   acme""", Assert.Single(entries).Text);
+    }
+
+    [Fact]
+    public async Task A_message_without_placeholders_is_written_as_it_is_also_with_arguments()
+    {
+        var entries = await RunAsync(log =>
+        {
+            log.Message = "Use {{braces}} for Acme";
+            log.Arguments = Json("""{ "OrderId": 42 }""");
+        });
+
+        Assert.Equal("Use {{braces}} for Acme", Assert.Single(entries).Text);
+    }
+
+    [Fact]
+    public async Task An_object_value_keeps_its_own_characters()
+    {
+        var entries = await RunAsync(log =>
+        {
+            log.Message = "Acme customer {Customer}";
+            log.Arguments = Json("""{ "Customer": { "name": "Zoë <north>" } }""");
+        });
+
+        Assert.Equal("""Acme customer {"name":"Zoë <north>"}""", Assert.Single(entries).Text);
+    }
+
+    [Theory]
+    [InlineData("""Acme payload {"id":{OrderId}}""")]
+    [InlineData("Acme {OrderId} }")]
+    public async Task A_template_the_logger_rejects_loses_the_entry_reports_it_and_completes(string message)
+    {
+        var provider = new CapturingProvider();
+
+        var transition = await ExecuteAsync(provider, null, log =>
+        {
+            log.Message = message;
+            log.Arguments = Json("""{ "OrderId": 42 }""");
+        });
+
+        Assert.IsNotAssignableFrom<IActivityFaultTransition>(transition);
+        var report = Assert.Single(provider.Entries);
+        Assert.Equal((LogLevel.Error, typeof(Log).FullName), (report.Level, report.Category));
+        Assert.DoesNotContain("Acme", report.Text, StringComparison.Ordinal);
     }
 
     [Fact]

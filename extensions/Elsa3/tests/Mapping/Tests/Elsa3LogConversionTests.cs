@@ -100,6 +100,7 @@ public sealed class Elsa3LogConversionTests
         Assert.Contains("by placeholder name", warning.Message, StringComparison.Ordinal);
         Assert.Contains("Before (Elsa 3): message 'Acme order {OrderId}' with arguments { OrderId: 42 } wrote 'Acme order [OrderId, 42]'. After (Elsa 4): 'Acme order 42'.", warning.Guidance, StringComparison.Ordinal);
         Assert.Contains("Check: ", warning.Guidance, StringComparison.Ordinal);
+        Assert.Contains("a single number or Boolean filled nothing in Elsa 3", warning.Guidance, StringComparison.Ordinal);
         AssertDestinationWarning(result);
     }
 
@@ -121,9 +122,44 @@ public sealed class Elsa3LogConversionTests
         Assert.Contains("AcmeTenant", Text(Input(Node(result.Value!.State, "log"), "attributes")), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Level_and_category_expressions_are_carried()
+    {
+        var result = await ConvertAsync(RealActivityCatalog.Create(), Log(
+            ("level", Expression("JavaScript", "return (40 + 2) > 41 ? 'Error' : 'Warning';", LevelType)),
+            ("category", Expression("JavaScript", "return 'Acme.' + 'Orders';"))));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var node = Node(result.Value!.State, "log");
+        Assert.Contains("'Error'", Source(Input(node, "level")), StringComparison.Ordinal);
+        Assert.Contains("'Acme.'", Source(Input(node, "category")), StringComparison.Ordinal);
+    }
+
     [Theory]
-    [InlineData("""["AcmeAuditFile"]""", false)]
-    [InlineData("return ['AcmeAuditFile'];", true)]
+    [InlineData("error")]
+    [InlineData("4")]
+    public async Task A_level_literal_in_another_spelling_is_carried(string level)
+    {
+        var result = await ConvertAsync(RealActivityCatalog.Create(), Log(("level", Literal(level, LevelType))));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.NotNull(Text(Input(Node(result.Value!.State, "log"), "level")));
+    }
+
+    [Fact]
+    public async Task A_null_level_runs_as_Trace_and_a_null_message_is_written_as_Elsa_3_wrote_it()
+    {
+        var result = await ConvertAsync(RealActivityCatalog.Create(), Log(("level", NullLiteral(LevelType)), ("message", NullLiteral("String"))));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var node = Node(result.Value!.State, "log");
+        Assert.Equal("Trace", Text(Input(node, "level")));
+        Assert.Equal("[null]", Text(Input(node, "message")));
+    }
+
+    [Theory]
+    [InlineData("""["AcmeNightlyArchive"]""", false)]
+    [InlineData("return ['AcmeNightlyArchive'];", true)]
     public async Task Named_sinks_are_refused_with_what_to_do(string sinks, bool script)
     {
         var value = script ? Expression("JavaScript", sinks, "String[]") : Literal(sinks, "String[]");
@@ -140,7 +176,8 @@ public sealed class Elsa3LogConversionTests
         Assert.Contains("Before: Log 'AcmeAuditOrder' with Sinks 'AcmeAuditFile' and Category 'Process'. After: Log 'AcmeAuditOrder' with no Sinks and Category 'Acme.Audit'.", error.Guidance, StringComparison.Ordinal);
         Assert.Contains("Check: ", error.Guidance, StringComparison.Ordinal);
         // The finding never quotes the step's own sink names (spec 1237 FR-019): the message names the input only.
-        Assert.DoesNotContain("AcmeAuditFile", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("AcmeNightlyArchive", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("AcmeNightlyArchive", error.Guidance, StringComparison.Ordinal);
     }
 
     public static TheoryData<string> EmptySinks => new() { "absent", "json-null", "literal-null", "empty-list" };

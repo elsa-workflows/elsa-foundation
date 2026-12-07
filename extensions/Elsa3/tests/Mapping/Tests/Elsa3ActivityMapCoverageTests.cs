@@ -393,6 +393,9 @@ public sealed class Elsa3ActivityMapCoverageTests
             return false;
 
         var target = Nullable.GetUnderlyingType(clrType) ?? clrType;
+        // A string input takes any text, also text that starts like JSON (Log.Message emits "[null]").
+        if (target == typeof(string))
+            return true;
         try
         {
             if (value.TrimStart() is ['[' or '{', ..])

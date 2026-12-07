@@ -19,7 +19,7 @@ const safeActivities = new Set([
   "Elsa.Activities.Sequence.Activities.Sequence", "Elsa.Activities.Flowchart.Activities.Flowchart", "Elsa.Activities.Bpmn.Activities.BpmnProcess",
   "Elsa.Activities.Do.Activities.Do", "Elsa.Activities.For.Activities.For", "Elsa.Activities.ForEach.Activities.ForEach", "Elsa.Activities.While.Activities.While",
   "Elsa.Activities.If.Activities.If", "Elsa.Activities.Switch.Activities.Switch", "Elsa.Activities.Parallel.Activities.Parallel",
-  "Elsa.Activities.Primitives.Activities.WriteLine", "Elsa.Activities.Primitives.Activities.WriteLines", "Elsa.Activities.Primitives.Activities.Fault",
+  "Elsa.Activities.Primitives.Activities.WriteLine", "Elsa.Activities.Primitives.Activities.WriteLines", "Elsa.Activities.Primitives.Activities.Fault", "Elsa.Activities.Primitives.Activities.Log",
   "Elsa.Activities.Primitives.Activities.Inline", "Elsa.Activities.Primitives.Activities.ReadLine", "Elsa.Activities.Primitives.Activities.Event", "Elsa.Activities.Scheduling.Activities.Delay"
 ]);
 const loopKinds = new Set(["elsa.do.structure", "elsa.for.structure", "elsa.foreach.structure", "elsa.while.structure"]);

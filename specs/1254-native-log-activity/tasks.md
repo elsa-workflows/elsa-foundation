@@ -7,5 +7,5 @@
 - [ ] T005 Elsa 3 map entry, the two warning codes, narrowed-input warning, SinkNames refusal text, code table.
 - [ ] T006 Mapping tests: surface fixture, FR-014 rows, the finish-line shape.
 - [ ] T007 Integration test: `acme` fixture converts, publishes, runs, entries captured.
-- [ ] T008 Docs: Primitives README, member map, diagnostic codes, Mapping README, readiness reference.
+- [ ] T008 Docs: Primitives README, member map, diagnostic codes, Mapping README, kernel pages.
 - [ ] T009 `python tools/ci/local_tests.py`; review rounds until clean; Status Implemented; merge.

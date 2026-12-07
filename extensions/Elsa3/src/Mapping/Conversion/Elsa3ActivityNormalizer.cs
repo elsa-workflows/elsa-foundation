@@ -1607,7 +1607,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             "Check also: an entry Elsa 3 had queued was lost when the host stopped; Elsa 4 can write an entry twice when the step runs again after a crash.",
         [LogArgumentsByName] = "No action is needed for the workflow. Check: log searches and alerts that match the text Elsa 3 wrote. " +
             "Before (Elsa 3): message 'Acme order {OrderId}' with arguments { OrderId: 42 } wrote 'Acme order [OrderId, 42]'. After (Elsa 4): 'Acme order 42'. " +
-            "A list of values fills the placeholders by position in both.",
+            "Two more cases differ: a single number or Boolean filled nothing in Elsa 3 (the message was written as it is) and fills the first placeholder in Elsa 4; " +
+            "a list written as literal text was one value in Elsa 3 and fills the placeholders by position in Elsa 4. A list an expression returns fills them by position in both.",
         [BulkDispatchCapped] = "For more than 1,000 items, split them into batches and run one bulk dispatch per batch from a sequential ForEach over the batches.",
     };
 

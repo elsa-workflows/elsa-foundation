@@ -100,7 +100,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 |---|---|---|---|
 | WriteLine.Text | `text` | R1; unset or empty → R2 `""` (Elsa 3 writes an empty line; spec 248, amended 2026-10-19) | 39 |
 | ReadLine.Result | `Result` | R1 | 0 |
-| Log.Message / Level / Category | `message` / `level` / `category` | R1 + R2 (emit `""`, `"Information"`, `"Process"` when unset). Spec 1254. Every converted Log carries W `LOG-DESTINATION` | 0 |
+| Log.Message / Level / Category | `message` / `level` / `category` | R1 + R2 (emit `""`, `"Information"`, `"Process"` when unset; a null Message emits `"[null]"` and a null Level `"Trace"`, as Elsa 3 ran). Spec 1254. Every converted Log carries W `LOG-DESTINATION` | 0 |
 | Log.Arguments | `arguments` | R5 (JSON only); bound → W `LOG-ARGUMENTS-BY-NAME` (spec 1254 FR-017) | 0 |
 | Log.Attributes | `attributes` | R1 | 0 |
 | Log.SinkNames | none | R3: absent, null or `[]` converts; a name or an expression is refused with guidance (spec 1254 FR-018) | 0 |

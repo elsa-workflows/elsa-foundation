@@ -85,7 +85,7 @@ public sealed class Log(ILoggerFactory? loggerFactory = null) : Activity<Activit
 
     private void Write(ActivityExecutionContext context)
     {
-        var logger = _loggerFactory.CreateLogger(string.IsNullOrWhiteSpace(Category) ? DefaultCategory : Category.Trim());
+        var logger = _loggerFactory.CreateLogger(string.IsNullOrWhiteSpace(Category) ? DefaultCategory : Category);
         if (!logger.IsEnabled(Level))
             return;
 

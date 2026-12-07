@@ -96,8 +96,10 @@ internal sealed partial class Elsa3BuiltInActivityMap
         // category and has no named sinks, so a step that names sinks is refused; unset, Elsa 3 used the host's defaults.
         Catalog("Log", Primitives + "Log",
             [
-                DefaultFlip("Message", "message", ""),
-                DefaultFlip("Level", "level", "Information"),
+                // A null is not the unset default: Elsa 3 wrote a null message as "[null]" and ran a null level as
+                // the type's first value, Trace.
+                DefaultFlip("Message", "message", "") with { OnNull = NullEmits("[null]") },
+                DefaultFlip("Level", "level", "Information") with { OnNull = NullEmits("Trace") },
                 DefaultFlip("Category", "category", "Process"),
                 Narrow("Arguments", "arguments", Elsa3ValueContract.JsonOnly) with { BehaviourWarning = LogArgumentsByName, OnNull = NullAsNull },
                 Carry("Attributes", "attributes") with { OnNull = NullAsNull },

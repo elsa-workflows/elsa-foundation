@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Elsa.Activities.Primitives.Activities;
@@ -8,6 +9,9 @@ namespace Elsa.Activities.Primitives.Activities;
 /// </summary>
 internal static class LogTemplate
 {
+    // Log text is not markup: an object or list is written with its own characters, not as \u escapes.
+    private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     /// <summary>
     /// The values for <paramref name="message"/>'s placeholders, in order. Empty when there are no arguments, an empty
     /// object or an empty array: the logger then writes the message as it is, braces included.
@@ -21,22 +25,28 @@ internal static class LogTemplate
         if (given.ValueKind == JsonValueKind.String && ParseObject(given.GetString()) is { } parsed)
             given = parsed;
 
+        if (given.ValueKind == JsonValueKind.Array && given.GetArrayLength() == 0 ||
+            given.ValueKind == JsonValueKind.Object && !given.EnumerateObject().Any())
+            return [];
+
+        var placeholders = Placeholders(message);
+        // The logger writes a message without placeholders as it is, whatever values come with it.
+        if (placeholders.Count == 0)
+            return [];
+
         switch (given.ValueKind)
         {
-            case JsonValueKind.Array when given.GetArrayLength() == 0:
-            case JsonValueKind.Object when !given.EnumerateObject().Any():
-                return [];
             case JsonValueKind.Array:
                 var items = given.EnumerateArray().Select(Value).ToArray();
-                return Placeholders(message).Select((_, index) => index < items.Length ? items[index] : null).ToArray();
+                return placeholders.Select((_, index) => index < items.Length ? items[index] : null).ToArray();
             case JsonValueKind.Object:
                 var members = new Dictionary<string, object?>(StringComparer.Ordinal);
                 foreach (var member in given.EnumerateObject())
                     members[member.Name] = Value(member.Value);
-                return Placeholders(message).Select(name => members.GetValueOrDefault(name)).ToArray();
+                return placeholders.Select(name => members.GetValueOrDefault(name)).ToArray();
             default:
                 var single = Value(given);
-                return Placeholders(message).Select((_, index) => index == 0 ? single : null).ToArray();
+                return placeholders.Select((_, index) => index == 0 ? single : null).ToArray();
         }
     }
 
@@ -48,7 +58,7 @@ internal static class LogTemplate
         JsonValueKind.True => true,
         JsonValueKind.False => false,
         JsonValueKind.Number => value.TryGetInt64(out var whole) ? whole : value.TryGetDecimal(out var exact) ? exact : value.GetDouble(),
-        _ => JsonSerializer.Serialize(value),
+        _ => JsonSerializer.Serialize(value, Compact),
     };
 
     /// <summary>

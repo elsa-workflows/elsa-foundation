@@ -58,4 +58,4 @@ move from 8/34 to 9/35.
 ### Docs
 
 Primitives README, `specs/236-elsa3-activity-map/member-map.md` and `contracts/diagnostic-codes.md`, Mapping README,
-`docs/reference/elsa3-migration-readiness.md` where it lists codes.
+and the kernel pages that count the left-out activities.
