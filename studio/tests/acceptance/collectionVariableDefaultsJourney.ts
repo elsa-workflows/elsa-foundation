@@ -76,6 +76,12 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await page.keyboard.press("Escape");
 
     await expect(row("Items").getByText("No items yet.", { exact: true })).toBeVisible();
+    const addItem = row("Items").getByRole("button", { name: "Add Variable default value item", exact: true });
+    const addBounds = await addItem.boundingBox();
+    const pane = await page.locator(".wf-properties-view").boundingBox();
+    expect(addBounds).not.toBeNull();
+    expect(pane).not.toBeNull();
+    expect(addBounds!.x + addBounds!.width).toBeLessThanOrEqual(pane!.x + pane!.width);
     await capture(page, info, "collection-empty");
     const legacy = row("Legacy");
     await legacy.scrollIntoViewIfNeeded();
@@ -193,11 +199,32 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     expect(completed.outputs.Strings).toMatchObject({ isRedacted: false, value: ["first,second", 'quoted "value"'] });
     expect(completed.outputs.Numbers).toMatchObject({ isRedacted: false, value: [1, 3] });
     await info.attach("collection-runtime.json", { body: JSON.stringify(completed, null, 2), contentType: "application/json" });
-    await page.goto(studioBackendLink(page, `${editorPath}&version=${version.id}`));
+    // A promoted version URL still opens a working draft. Inspect the captured Test Run after an edit.
+    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    const updateTest = page.getByRole("button", { name: "Update test", exact: true });
+    if (await updateTest.isVisible()) await updateTest.click();
+    await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
+    const runtime = page.getByRole("region", { name: "Test run summary", exact: true });
+    await expect(runtime.getByText("Workflow execution completed.", { exact: true })).toBeVisible();
+    const executionControls = page.getByRole("group", { name: "Execution controls", exact: true });
+    await executionControls.getByRole("button", { name: "Return to editing", exact: true }).click();
     await showVariables();
-    await expect(row("Items").getByRole("textbox", { name: "Variable default value item 1", exact: true })).toBeDisabled();
+    const firstItem = row("Items").getByRole("textbox", { name: "Variable default value item 1", exact: true });
+    await firstItem.fill("new draft value");
+    const expandInspector = page.getByRole("button", { name: "Expand inspector panel", exact: true });
+    if (await expandInspector.isVisible()) await expandInspector.click();
+    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
+    await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
+    await expect(executionControls).toContainText("Captured snapshot · read only");
+    await showVariables();
+    await expect(firstItem).toHaveValue("first,second");
+    await expect(firstItem).toBeDisabled();
     await expect(row("Dates").getByLabel("Variable default value item 1", { exact: true })).toBeDisabled();
     await capture(page, info, "collection-read-only");
+    await executionControls.getByRole("button", { name: "Return to editing", exact: true }).click();
+    await showVariables();
+    await expect(firstItem).toHaveValue("new draft value");
+    await expect(firstItem).toBeEnabled();
   } finally {
     await api(`/design/workflows/definitions/${definition.id}`, "DELETE");
   }

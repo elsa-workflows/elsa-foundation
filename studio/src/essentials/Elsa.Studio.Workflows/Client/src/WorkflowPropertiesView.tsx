@@ -1,3 +1,4 @@
+import "./collectionDefaults.css";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
