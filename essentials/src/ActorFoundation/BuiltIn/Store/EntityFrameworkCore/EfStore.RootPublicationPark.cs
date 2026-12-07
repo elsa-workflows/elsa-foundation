@@ -29,7 +29,7 @@ public sealed partial class EfStore
         return await ParkPublicationStatements.For(db).RequeueAsync(db, row, bind, token) == 1;
     }
 
-    private static async Task<bool> AbandonParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
+    internal static async Task<bool> AbandonParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
     {
         if (!db.UsesRootPagedPublicEvents) return true;
         var bind = await PinParkPublicationSourceAsync(db, token);

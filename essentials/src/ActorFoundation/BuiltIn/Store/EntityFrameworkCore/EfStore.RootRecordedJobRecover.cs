@@ -30,7 +30,7 @@ public sealed partial class EfStore
         return await RootLiveJobStatements.For(db).ReadConsumedAsync(db, id, actor, partition, job.Generation, token);
     }
 
-    private static async Task<bool> ClearConsumedRootJobAsync(KernelDb db, string actor, int partition, string? consumedId,
+    internal static async Task<bool> ClearConsumedRootJobAsync(KernelDb db, string actor, int partition, string? consumedId,
         CancellationToken token) =>
         consumedId is null || await RootLiveJobStatements.For(db).ClearConsumedAsync(db, consumedId, actor, partition, token) == 1;
 }

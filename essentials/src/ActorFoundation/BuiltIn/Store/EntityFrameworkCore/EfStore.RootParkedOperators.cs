@@ -106,8 +106,7 @@ public sealed partial class EfStore
         CancellationToken token)
     {
         var sql = ParkProtectionRefusalsSql("{0}", "{1}", "{2}", MatchesParkProtectionRefusal(db, "{3}"));
-        if (db.UsesSqliteRootRuntime)
-            sql = RenderSqliteOutcomePrefixes(sql).Replace("GLOB '{", "GLOB '{{", StringComparison.Ordinal);
+        sql = ParkCheckpointStatements.For(db).WithOutcomePrefixes(sql);
         return db.Database.SqlQueryRaw<long>(sql, actor, partition, before, operation).SingleAsync(token);
     }
 
@@ -458,10 +457,10 @@ public sealed partial class EfStore
                     AND "FoundationParkClearingKind" IN ('{{Kinds.Terminate}}', '{{Kinds.Delete}}')));
             """, token);
 
-    private sealed record LockedParkedRoot(long At, string Fault, byte[] StateDigest, byte[] HeaderDigest, int StateVersion, string? ClearingKind);
-    private sealed record ParkedJobPins(string? Result, string? Live);
+    internal sealed record LockedParkedRoot(long At, string Fault, byte[] StateDigest, byte[] HeaderDigest, int StateVersion, string? ClearingKind);
+    internal sealed record ParkedJobPins(string? Result, string? Live);
 
-    private sealed record RootParkedRefusal(WorkerRoot Root, long Expected, Message Command, bool Suspended, long? ProtectionRefusals,
+    internal sealed record RootParkedRefusal(WorkerRoot Root, long Expected, Message Command, bool Suspended, long? ProtectionRefusals,
         FoundationSelfIssuer? Issue)
         : QualifiedRootCheckpoint(checked(Expected + 1))
     {
@@ -475,69 +474,14 @@ public sealed partial class EfStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             if (!db.UsesRootParkedOperators) return false;
-            if (db.UsesSqliteRootRuntime) return await BindSqliteParkedRefusalAsync(db, this, token);
-            var locked = await db.Database.SqlQuery<LockedParkedRoot>($"""
-                SELECT i."FoundationParkAt" AS "At", i."Fault", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
-                    sha256(convert_to(i."FoundationHeader", 'UTF8')) AS "HeaderDigest", i."StateVersion",
-                    i."FoundationParkClearingKind" AS "ClearingKind"
-                FROM "Instances" i JOIN "FoundationRootBirths" b
-                    ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                    AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
-                WHERE i."Id" = {Root.Actor} AND i."Partition" = {Root.Partition} AND NOT i."Retired" AND i."Suspended" = {Suspended}
-                    AND i."Status" = {(int)InstanceStatus.Faulted} AND i."Revision" = {Expected} AND i."FoundationParkAt" IS NOT NULL
-                    AND i."Fault" IS NOT NULL AND i."FoundationTerminalRevision" IS NULL
-                    AND i."FoundationTenant" = {Root.Tenant} AND i."FoundationReference" = {Root.Reference}
-                    AND (NOT {Retries} OR i."FoundationParkClearing" = {Command.Id}
-                        AND i."FoundationParkClearingKind" = {Command.Kind}
-                        AND i."FoundationParkAt" = {Command.Operator?.RootParkMark?.At} AND i."FoundationParkRevision" = {Command.Operator?.RootParkMark?.Revision})
-                FOR UPDATE OF i
-                """).ToListAsync(token);
-            if (locked is not [var prior] || !await MatchesProtectionRefusalsAsync(db, token)) return false;
-            // Without Park arrivals, or while its Park is being cleared, the parked root withholds its ordinary inputs, so the
-            // settled prefix is its operator rows. The envelope comparison binds a held command's exact reply address.
-            if (!await SettleRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), [Command.InboxKey], [Command], Issue,
-                    suspended: !db.UsesRootParkArrivals || prior.ClearingKind is not null, token, includePrivateInputs: false, parked: true)) return false;
-            if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Instances" SET "Revision" = {JournalRevision}, "FoundationWriteRevision" = {JournalRevision},
-                    "FoundationParkClearing" = CASE WHEN {Stops} THEN NULL ELSE "FoundationParkClearing" END,
-                    "FoundationParkClearingKind" = CASE WHEN {Stops} THEN NULL ELSE "FoundationParkClearingKind" END,
-                    "FoundationParkCleared" = CASE WHEN {Stops} THEN NULL ELSE "FoundationParkCleared" END
-                WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
-                """, token) != 1) return false;
-            await WriteRootListAsync(db, Root.Actor, null, token);
-            if (ProtectionRefusals is { } refusals && !Stops)
-            {
-                // Retry the same last page after the backoff. The actor's kept rows never move on an unavailable result.
-                var (id, header) = PostgresRootAdmission.ClearControl(Root.Reference, Command.Id, Command.Kind, Command.Operator!.RootParkMark!,
-                    Command.Operator.RootParkWindow!.Value, Command.Operator.RootThenDelete);
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial")
-                    VALUES ({InboxKey.FoundationOccurrenceScope}, {id}, {Root.Partition}, {Root.Actor}, {Command.Kind}, {header},
-                        floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {ParkRetryDelay(refusals)},
-                        floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {Command.Operator.RootParkWindow.Value}, false, 0, 0, 0)
-                    """, token);
-            }
-            return await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition}
-                        AND "Revision" = {JournalRevision} AND "FoundationWriteRevision" = {JournalRevision}
-                        AND "Status" = {(int)InstanceStatus.Faulted} AND "Suspended" = {Suspended} AND "Fault" = {prior.Fault}
-                        AND "FoundationParkAt" = {prior.At} AND "FoundationTerminalRevision" IS NULL AND "StateVersion" = {prior.StateVersion}
-                        AND (NOT {Stops} OR "FoundationParkClearing" IS NULL AND "FoundationParkClearingKind" IS NULL AND "FoundationParkCleared" IS NULL)
-                        AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
-                        AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest})
-                    AND (NOT {db.UsesRootParkInspection} OR EXISTS (SELECT 1 FROM "FoundationActorList"
-                        WHERE "Tenant" = {Root.Tenant} AND "Reference" = {Root.Reference} AND "Status" = {(int)InstanceStatus.Faulted}
-                            AND "ParkAt" = {prior.At} AND "ParkFault" = {prior.Fault}
-                            AND "ParkResolution" IS NOT DISTINCT FROM {ParkResolutionFor(Stops ? null : prior.ClearingKind)}::text))
-                AS "Value"
-                """).SingleAsync(token);
+            return await ParkCheckpointStatements.For(db).BindParkedRefusalAsync(db, this, token);
         }
     }
     // One fenced commit: the next page of kept rows (all of them when they fit) is cleared as format 22 clears its fault input
     // (settled, no kept reason, no content, the ordinary window from now). The commit that leaves nothing kept ends the root
     // Cancelled and unsuspended with its terminal mark and without its Park mark; any other opens or advances the clearing
     // and inserts the next control. The Park, the clearing and the kept set must be the ones the command was decided on.
-    private sealed record RootParkedTerminate(WorkerRoot Root, long Expected, Message Command, FoundationParkMark Mark, string KeptDigest,
+    internal sealed record RootParkedTerminate(WorkerRoot Root, long Expected, Message Command, FoundationParkMark Mark, string KeptDigest,
         bool Suspended, string? Clearing, long Cleared, int Count, bool Ends) : QualifiedRootCheckpoint(checked(Expected + 1))
     {
         internal RootChildEffects? ChildEffects { get; init; }
@@ -548,120 +492,7 @@ public sealed partial class EfStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             if (!db.UsesRootParkedOperators) return false;
-            if (db.UsesSqliteRootRuntime) return await BindSqliteParkedTerminateAsync(db, this, token);
-            var parentTerminate = db.UsesRootChildren && IsRootChildTerminate(Command);
-            var locked = await db.Database.SqlQuery<LockedParkedRoot>($"""
-                SELECT i."FoundationParkAt" AS "At", i."Fault", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
-                    sha256(convert_to(i."FoundationHeader", 'UTF8')) AS "HeaderDigest", i."StateVersion",
-                    i."FoundationParkClearingKind" AS "ClearingKind"
-                FROM "Instances" i JOIN "FoundationRootBirths" b
-                    ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                    AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
-                WHERE i."Id" = {Root.Actor} AND i."Partition" = {Root.Partition} AND NOT i."Retired" AND i."Suspended" = {Suspended}
-                    AND i."Status" = {(int)InstanceStatus.Faulted} AND i."Revision" = {Expected} AND i."FoundationParkAt" = {Mark.At}
-                    AND i."FoundationParkRevision" = {Mark.Revision} AND i."Fault" IS NOT NULL AND i."FoundationTerminalRevision" IS NULL
-                    AND i."Jobs" IS NOT DISTINCT FROM {Jobs}::text AND i."Children" IS NOT DISTINCT FROM {Children}::text
-                    AND i."CustomHandles" IS NULL
-                    AND (NOT {parentTerminate} OR i."Parent" = {Command.Sender})
-                    AND i."FoundationParkClearing" IS NOT DISTINCT FROM {Clearing}::text
-                    AND ({Clearing}::text IS NULL OR i."FoundationParkClearingKind" = {Command.Kind})
-                    AND coalesce(i."FoundationParkCleared", 0) = {Cleared}
-                    AND i."FoundationTenant" = {Root.Tenant} AND i."FoundationReference" = {Root.Reference}
-                FOR UPDATE OF i
-                """).ToListAsync(token);
-            if (locked is not [var prior]) return false;
-            RecoverableRootJob? job = null;
-            if (Ends && Jobs is not null)
-            {
-                var pins = await db.Database.SqlQuery<ParkedJobPins>($"""
-                    SELECT "FoundationParkJobResult" AS "Result", "FoundationParkLiveJob" AS "Live"
-                    FROM "Instances" WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition}
-                    """).SingleAsync(token);
-                job = await ReadRecoverableRootJobAsync(db, Root.Actor, Root.Partition, Jobs, pins.Result, pins.Live, token);
-                if (job is null) return false;
-            }
-            // Nothing is kept while a clearing is open, so a page reads and locks only its rows and one more; Open reads them all.
-            var kept = await ReadKeptAsync(db, Root.Actor, Root.Partition, true, token, Clearing is null ? int.MaxValue : InMemoryStore.ParkPageLimit + 1);
-            var page = kept.Take(PageLength(kept)).ToArray();
-            // While a clearing is open the root receives only operator rows, so the settled prefix is its operator rows.
-            // The digest refuses a row kept since the facts were read (M8): on one page the page count refuses it too, but on a
-            // multi-page Open the page count stays the same, so the digest is the only check there.
-            var persistedCommand = parentTerminate ? Command with { Operator = null } : Command;
-            if (KeptSetDigest(kept) != KeptDigest || page.Length != Count || Ends != (page.Length == kept.Count) ||
-                !await SettleRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), [Command.InboxKey], [persistedCommand], SelfIssuer,
-                    suspended: !db.UsesRootParkArrivals || prior.ClearingKind is not null, token, includePrivateInputs: false, parked: true)) return false;
-            var window = Command.Operator!.RootParkWindow!.Value;
-            if (!await PostgresParkCheckpointStatements.ClearParkRowsAsync(db, Root, page, window, token) ||
-                Ends && !await AbandonParkPublicationsAsync(db, Root, token)) return false;
-            var total = checked(Cleared + page.Length);
-            // S5b-3b: a protected Delete's end keeps the row Faulted and its Suspended flag.
-            var discards = Ends && Command.Kind == Kinds.Delete;
-            var status = Ends && !discards ? InstanceStatus.Cancelled : InstanceStatus.Faulted;
-            if (Ends && db.UsesRootChildren && !await ClearTerminalRootSelfAsync(db, new(Root.Actor, 1), Root.Partition,
-                Expected, SelfIssuer, includeImmediate: false, token)) return false;
-            FormattableString end = $"""
-                UPDATE "Instances" SET "Revision" = {JournalRevision}, "FoundationWriteRevision" = {JournalRevision},
-                    "Status" = {(int)status}, "Suspended" = {discards} AND "Suspended", "Children" = NULL, "Jobs" = NULL,
-                    "FoundationParkAt" = NULL, "FoundationParkRevision" = NULL /*park-job-result*/,
-                    "FoundationParkClearing" = NULL, "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL,
-                    "FoundationTerminalRevision" = {JournalRevision},
-                    "FoundationTerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-                WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
-                    AND NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {Root.Actor})
-                """;
-            FormattableString advance = $"""
-                UPDATE "Instances" SET "Revision" = {JournalRevision}, "FoundationWriteRevision" = {JournalRevision},
-                    "FoundationParkClearing" = {Command.Id}, "FoundationParkClearingKind" = {Command.Kind}, "FoundationParkCleared" = {total}
-                WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
-                """;
-            if (await db.Database.ExecuteSqlInterpolatedAsync(Ends ? ClearParkJobPins(db, end, job is not null) : advance, token) != 1)
-                return false;
-            await WriteRootListAsync(db, Root.Actor, null, token);
-            if (job is { } pinnedJob && (pinnedJob.Live is { } live
-                ? !await DeleteRootTimedRowsAsync(db, new(Root.Actor, 1), live.Ids, token)
-                : !await ClearConsumedRootJobAsync(db, Root.Actor, Root.Partition, pinnedJob.ConsumedId, token))) return false;
-            // An Open withholds the root's inputs until the end: one the owner read ahead is marked unseen, and the owner forgets
-            // its copy by the same predicate (Worker), so the next poll reads it again under the clearing's filter.
-            if (Clearing is null && !Ends && ClearsParkInPages(db))
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Seen" = 0, "Trial" = 0
-                    WHERE "Target" = {Root.Actor} AND "Partition" = {Root.Partition}
-                        AND "EventMatch" IS NULL AND NOT "Done"
-                        AND ("InboxScope" IN ({RootSelfScope}, {RootJobScope}, {RootTimedJobScope})
-                            OR "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" NOT LIKE 'operator/%')
-                    """, token);
-            if (!Ends)
-            {
-                // The next control, bound to the command's kind, operation and Park mark, clears the next page.
-                var (id, header) = PostgresRootAdmission.ClearControl(Root.Reference, Command.Id, Command.Kind, Mark, window,
-                    Command.Operator.RootThenDelete);
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial")
-                    VALUES ({InboxKey.FoundationOccurrenceScope}, {id}, {Root.Partition}, {Root.Actor}, {Command.Kind}, {header}, 0,
-                        floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {window}, false, 0, 0, 0)
-                    """, token);
-            }
-            if (!await PostgresParkCheckpointStatements.VerifyClearedParkRowsAsync(db, Root, page, window, token) ||
-                ChildEffects is not null && !await ChildEffects.BindAsync(db, Root.Tenant, token)) return false;
-            return await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition}
-                        AND "Revision" = {JournalRevision} AND "FoundationWriteRevision" = {JournalRevision}
-                        AND "Status" = {(int)status} AND "Suspended" = {(!Ends || discards) && Suspended}
-                        AND "Fault" = {prior.Fault} AND "FoundationParkAt" IS NOT DISTINCT FROM {(Ends ? null : Mark.At)}::bigint
-                        AND "FoundationParkRevision" IS NOT DISTINCT FROM {(Ends ? null : Mark.Revision)}::bigint
-                        AND "FoundationParkClearing" IS NOT DISTINCT FROM {(Ends ? null : Command.Id)}::text
-                        AND "FoundationParkClearingKind" IS NOT DISTINCT FROM {(Ends ? null : Command.Kind)}::text
-                        AND "FoundationParkCleared" IS NOT DISTINCT FROM {(Ends ? null : total)}::bigint
-                        AND "FoundationTerminalRevision" IS NOT DISTINCT FROM {(Ends ? JournalRevision : null)}::bigint
-                        AND "StateVersion" = {prior.StateVersion} AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
-                        AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest})
-                    AND (NOT {db.UsesRootParkInspection} OR EXISTS (SELECT 1 FROM "FoundationActorList"
-                        WHERE "Tenant" = {Root.Tenant} AND "Reference" = {Root.Reference}
-                            AND "Status" = {(int)status}
-                            AND "ParkResolution" IS NOT DISTINCT FROM {ParkResolutionFor(Ends ? null : Command.Kind)}::text
-                            AND ("ParkAt" IS NULL) = {Ends} AND ("EndedAt" IS NOT NULL) = {Ends}))
-                AS "Value"
-                """).SingleAsync(token);
+            return await ParkCheckpointStatements.For(db).BindParkedTerminateAsync(db, this, token);
         }
     }
 }

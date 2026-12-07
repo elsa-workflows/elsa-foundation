@@ -1272,7 +1272,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     // S5b-2: while a parked root's Park is being cleared it receives only operator rows (its clearing's controls among them),
     // so nothing is kept mid-clearing; every other input stays pending in Seq order and, after the end, settles as Ended.
     // Without Park arrivals a parked root already withholds them. The standalone recovery profile admits only Recover.
-    private static bool ClearsParkInPages(KernelDb db) => db.UsesRootParkedOperators && db.UsesRootParkArrivals &&
+    internal static bool ClearsParkInPages(KernelDb db) => db.UsesRootParkedOperators && db.UsesRootParkArrivals &&
         (!db.UsesRootParkRecovery || db.UsesRootComposedParkRecovery);
     private const string RootClearingInputFilter = """AND (i."FoundationParkClearing" IS NULL OR m."InboxScope" = -4 AND m."Id" LIKE 'operator/%')""";
     private static readonly string RootClearingOperatorPollFilter = RootOperatorPollFilter.Replace("/*withheld-prior*/",
