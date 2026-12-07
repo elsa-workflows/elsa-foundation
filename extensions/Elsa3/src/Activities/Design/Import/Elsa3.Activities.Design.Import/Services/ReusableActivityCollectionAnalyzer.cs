@@ -172,7 +172,9 @@ public sealed class ReusableActivityCollectionAnalyzer(
                     var (unresolvedMessage, unresolvedGuidance) = code == ReusableActivityImportDiagnosticCodes.MissingReference
                         ? MissingReference(activity, reference, allByDefinition)
                         : ($"Reusable workflow reference at node '{activity.NodeId}' could not be resolved to one exact reusable Elsa 3 workflow version.",
-                            "Include the exact reusable target version in the analyzed collection. A workflow that is not usable as an activity cannot be used as one: call it with Dispatch Workflow or Execute Workflow instead. The import does not carry its outputs over (a captured Execute Workflow result is refused); a caller that uses an output reads it after import from the Elsa 4 Dispatch Workflow's Result, which holds the outputs when it waits for completion.");
+                            "Include the exact reusable target version in the analyzed collection. A workflow that is not usable as an activity cannot be used as one: call it with Dispatch Workflow or Execute Workflow instead, in Elsa 3. " +
+                            "A caller that uses an output of the called workflow keeps it this way: use Execute Workflow, capture its Result into a variable of type Object, and read the output from that variable's Output member " +
+                            "('getAcmeCheck().Output.AcmeTotal' for Result captured into variable 'AcmeCheck'); that capture and that read convert.");
                     itemDiagnostics.Add(Diagnostic(
                         code,
                         unresolvedMessage,
