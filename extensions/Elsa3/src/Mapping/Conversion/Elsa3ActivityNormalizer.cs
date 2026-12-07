@@ -866,7 +866,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 "Elsa 3 stored the same text for an answer with a body whose content type holds 'json' or 'xml' or is text/plain or text/html. It differs in three cases. " +
                 "(a) An empty body: Elsa 3 stored null, Elsa 4 stores an empty text (''). " +
                 "(b) Any other content type (text/csv, a download), or an answer without a Content-Type header: Elsa 3 stored a file object (the content as a stream, a file name and the content type), Elsa 4 stores the body as text. " +
-                "(c) The charset: Elsa 3 read the bytes as UTF-8 unless they began with a byte order mark, whatever charset the Content-Type named; Elsa 4 reads them in the charset the Content-Type names, and as UTF-8 when it names none.",
+                "(c) A Content-Type that names a charset other than UTF-8: Elsa 3 read the bytes as UTF-8 all the same (or by their byte order mark); Elsa 4 reads them in the named charset, and fails the activity when the host does not know that charset (windows-1252, for example, on a host that has not registered the code page encodings).",
                 ParsedContentTextGuidance(variable.Name),
                 propertyName);
             return value;
@@ -1017,13 +1017,13 @@ internal sealed partial class Elsa3ActivityNormalizer(
     }
 
     /// <summary>
-    /// What to change in Elsa 3 for a ParsedContent capture that does not convert (spec 1250, decision 3: only a capture
-    /// into an Object variable converts, as the response body parsed as JSON).
+    /// What to change in Elsa 3 for a ParsedContent capture that does not convert: one into a variable that is neither
+    /// Object (spec 1250, decision 3: the response body parsed as JSON) nor String (the response body as text).
     /// </summary>
     private static string ParsedContentGuidance(string variableName, string variableType) =>
         $"In Elsa 3, change the type of variable '{variableName}' from {variableType} to Object and run the migration again; the capture then converts, as the response body parsed as JSON. " +
-        "Before: variable 'AcmeBody' of type String captures ParsedContent, and a script reads 'JSON.parse(getAcmeBody()).orderId'. " +
-        "After: variable 'AcmeBody' of type Object captures ParsedContent, and the script reads 'getAcmeBody().orderId'. " +
+        "Before: variable 'AcmeOrder' of type AcmeOrder captures ParsedContent. " +
+        "After: variable 'AcmeOrder' of type Object captures ParsedContent. " +
         $"Check two things. First, every reader of '{variableName}': it now gets the parsed JSON value (an object, a list, a number, a text), in Elsa 3 as well, so change each reader to use that value, " +
         "or to make the text it needs with 'JSON.stringify(...)'. " +
         "Second, what the endpoint answers: this change is right only when it always answers with JSON. " +
@@ -1044,6 +1044,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "(b) The endpoint can answer with another content type, or without one: a reader that used the file (its stream, file name or content type) gets the body text instead, and no change in Elsa 3 keeps the file. " +
         "Remove that reader in Elsa 3 when the text is enough, or make the call in a custom activity of your own that an Elsa 4 activity replaces. " +
         "(c) The endpoint names a charset other than UTF-8: Elsa 4 gives the text in that charset, where Elsa 3 gave the bytes read as UTF-8; a reader that repaired those characters must stop doing so. " +
+        "For a charset the Elsa 4 host does not know, the activity fails: have the host register the code page encodings, or have the endpoint answer in UTF-8. " +
         $"An option, not a need: when the endpoint always answers with JSON and the readers want the parsed value, change the type of variable '{variableName}' from String to Object in Elsa 3; the capture then converts as the response body parsed as JSON, " +
         "and a reader changes from 'JSON.parse(getAcmeBody()).orderId' to 'getAcmeBody().orderId'. Do not do that for an endpoint that can answer with an empty body or with a body that is not JSON: such an answer then fails the capture.";
 

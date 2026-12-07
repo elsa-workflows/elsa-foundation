@@ -401,7 +401,8 @@ public sealed class Elsa3SendHttpRequestParityTests
     public async Task ParsedContent_captured_into_a_String_variable_captures_ResponseBody_as_text()
     {
         var variables = new[] { new Elsa3Variable { Id = "AcmeText", Name = "AcmeText", TypeName = "String" } };
-        var result = await ConvertAsync(variables, ("parsedContent", Captured("AcmeText", "String")));
+        // The export writes the output's own type, Object; the variable's type decides.
+        var result = await ConvertAsync(variables, ("parsedContent", Captured("AcmeText")));
 
         // Decided 2026-12-07: the body as text, with no conversion, and a warning that names where Elsa 3 differed.
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
@@ -412,7 +413,7 @@ public sealed class Elsa3SendHttpRequestParityTests
         Assert.StartsWith("Output 'parsedContent' is captured into String variable 'AcmeText' as the response body as text", warning.Message, StringComparison.Ordinal);
         Assert.Contains("(a) An empty body: Elsa 3 stored null, Elsa 4 stores an empty text ('').", warning.Message, StringComparison.Ordinal);
         Assert.Contains("(b) Any other content type (text/csv, a download), or an answer without a Content-Type header: Elsa 3 stored a file object", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("(c) The charset: Elsa 3 read the bytes as UTF-8 unless they began with a byte order mark", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("(c) A Content-Type that names a charset other than UTF-8: Elsa 3 read the bytes as UTF-8 all the same", warning.Message, StringComparison.Ordinal);
         // No change is asked for an endpoint that answers JSON, XML or text with a body; the null check has an example.
         Assert.StartsWith("No action is needed when the endpoint always answers with a body, in UTF-8, with a JSON, XML, text/plain or text/html content type.", warning.Guidance, StringComparison.Ordinal);
         Assert.Contains("Before: 'if (getAcmeBody() == null) { return \"no answer\"; }'. After: 'if (!getAcmeBody()) { return \"no answer\"; }'", warning.Guidance, StringComparison.Ordinal);

@@ -282,15 +282,15 @@ actually differs.
   - an empty body: Elsa 3 stored null, Elsa 4 stores an empty text;
   - a content type that holds neither `json` nor `xml` and is not `text/plain` or `text/html` (`text/csv` included), or
     no content type: Elsa 3 stored a file object, Elsa 4 stores the body as text;
-  - the charset: Elsa 3 read the bytes as UTF-8 unless they began with a byte order mark, whatever charset the content
-    type named; Elsa 4 reads them in the charset the content type names, and as UTF-8 when it names none.
+  - a content type that names a charset other than UTF-8: Elsa 3 read the bytes as UTF-8 all the same (or by their byte
+    order mark); Elsa 4 reads them in the named charset, and fails the activity when the host does not know it.
 
   The guidance asks for no change when the endpoint answers JSON, XML or text with a body in UTF-8; otherwise it says
   what to check in the readers of the variable, with a before and after for a null check, in the Elsa 3 workflow.
   Changing the variable to Object (FR-014) stays an option for a JSON endpoint, not a need.
-- **FR-016** (converter): other `ParsedContent` captures stay refused, with guidance: after conversion, capture
-  `ResponseBody` into a variable with a JSON conversion and handle empty responses; remove the `ParsedContent` capture
-  before converting.
+- **FR-016** (converter): other `ParsedContent` captures stay refused, with guidance that names the change in the
+  Elsa 3 workflow: change the variable to Object, so that the capture converts under FR-014, when the endpoint always
+  answers with JSON.
 - **FR-017** (converter): the `Result` refusal's guidance reads: read `StatusCode`, `ResponseBody` or `ResponseHeaders`
   instead of the response object; remove the `Result` capture before converting.
   - *Amended by #6418:* a `Result` capture that nothing uses is dropped instead of refused. Elsa 3's value was the live

@@ -206,6 +206,22 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Equal(expected, receiver.Requests.Single(request => request.Path == "/echo").Body);
     }
 
+    // Case (c) of the warning: a charset the host does not know fails the activity, where Elsa 3 read the bytes as UTF-8.
+    [Fact]
+    public async Task ParsedContent_in_a_charset_the_host_does_not_know_fails_the_activity_as_the_warning_says()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var fetch = Call(receiver.Url + "/unknown-charset", id: "fetch");
+        fetch["parsedContent"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "AcmeBody" } };
+        var definition = Definition(Sequence(fetch));
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "AcmeBody", ["name"] = "AcmeBody", ["typeName"] = "String" });
+
+        var run = await host.RunAsync(await ImportPublish(host, definition));
+
+        Assert.False(run.Workflow?.Status == WorkflowExecutionStatus.Completed && run.Incidents.Count == 0 && run.Activities.All(a => a.Fault is null), run.Describe());
+    }
+
     // #6418: Elsa 3's Result was the live response object, never persisted; a capture nothing uses is dropped.
     [Fact]
     public async Task A_Result_capture_nothing_uses_publishes_and_the_request_runs()
@@ -307,6 +323,11 @@ public sealed class SendHttpRequestParityRunTests
                 var headers = context.Request.Headers.ToDictionary(header => header.Key, header => header.Value.ToString(), StringComparer.OrdinalIgnoreCase);
                 receiver!.Requests.Enqueue(new(context.Request.Path.Value ?? "", context.Request.Method, context.Request.ContentType, await body.ReadToEndAsync(), headers));
                 context.Response.StatusCode = 200;
+                if (context.Request.Path == "/unknown-charset")
+                {
+                    context.Response.ContentType = "text/plain; charset=acme-charset";
+                    await context.Response.Body.WriteAsync("acme"u8.ToArray());
+                }
                 if (context.Request.Path == "/order" || context.Request.Path == "/order-as-text")
                 {
                     context.Response.ContentType = context.Request.Path == "/order" ? "application/json" : "text/plain";

@@ -23,7 +23,7 @@ public sealed class ParsedContentCaptureGuidanceTests
         Assert.Equal("ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED", Text(finding, "code"));
         Assert.Equal("$.root.activities[0].parsedContent", Text(finding, "path"));
         Assert.Contains($"n Elsa 3, change the type of variable 'Body' from {variableType} to Object and run the migration again", Text(finding, "guidance"), StringComparison.Ordinal);
-        Assert.Contains("Before: variable 'AcmeBody' of type String captures ParsedContent", Text(finding, "guidance"), StringComparison.Ordinal);
+        Assert.Contains("Before: variable 'AcmeOrder' of type AcmeOrder captures ParsedContent", Text(finding, "guidance"), StringComparison.Ordinal);
         Assert.Contains("Second, what the endpoint answers: this change is right only when it always answers with JSON.", Text(finding, "guidance"), StringComparison.Ordinal);
         // What Elsa 3 stored for a body that is not JSON, and what Elsa 4 does with it.
         Assert.Contains("In Elsa 3 the output was null for an empty body, the text for a text/plain or text/html answer and a file for any other content type that is not JSON or XML, and the variable was given that value; for an XML answer it tried to read the XML as the variable's type and gave no text; " +
