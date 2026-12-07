@@ -14,8 +14,8 @@ The run is built for several sessions sharing one machine:
   single hung test and a wall-clock cap for the whole project.
 
 Usage:
-  local_tests.py [--base <ref>] [--tier pr|full] [--all] [--only <text>]... [--select-only] [--update-locks]
-                 [--configuration Debug|Release] [--no-fetch] [--summary <file>] [--out <dir>]
+  local_tests.py [--base <ref>] [--tier pr|full] [--all] [--only <text>]... [--filter <expression>] [--select-only]
+                 [--update-locks] [--configuration Debug|Release] [--no-fetch] [--summary <file>] [--out <dir>]
   local_tests.py --self-test
 
 See docs/contributing/merging.md#local-affected-tests.
@@ -178,6 +178,23 @@ def narrow(selection: Selection, only: list[str] | None) -> None:
         else:
             selection.skipped.append({**run, "why": "left out by --only; affected, and not run here"})
     selection.run = kept
+
+
+def filter_refusal(test_filter: str | None, only: list[str] | None, runs: list[dict] | None = None) -> str | None:
+    """Why `--filter` cannot be used as given, or None. It needs --only, so it never runs against every affected
+    project, and it applies to `dotnet test` only, so no Studio package may be left in `runs`."""
+    if test_filter is None:
+        return None
+    if not test_filter.strip():
+        return "--filter needs an expression, for example --filter \"FullyQualifiedName~MyTests\"."
+    if not only:
+        return ("--filter needs --only: name the test project(s) the filter is meant for, "
+                "so it does not run against every affected project.")
+    packages = [_name(run) for run in runs or [] if run.get("package")]
+    if packages:
+        return ("--filter applies to `dotnet test` only, and this run would also run Studio packages: "
+                + ", ".join(packages) + ". Narrow --only to the .NET test projects.")
+    return None
 
 
 def project_minutes(manifest: dict, project: str) -> float:
@@ -564,10 +581,20 @@ def build_command(target: str, configuration: str, workers: int) -> list[str]:
             "-p:WarningsNotAsErrors=NU1603", "-clp:ErrorsOnly;Summary", "-nologo"]
 
 
-def test_command(project: str, configuration: str, results: str) -> list[str]:
+def _filter_arguments(test_filter: str | None) -> list[str]:
+    return ["--filter", test_filter] if test_filter else []
+
+
+def list_command(project: str, configuration: str, test_filter: str | None = None) -> list[str]:
+    """`--list-tests` takes the same `--filter`, so the listed count stays comparable with what the filtered run ran."""
+    return ["dotnet", "test", project, "-c", configuration, "--no-build", "--list-tests",
+            "-p:WarningsNotAsErrors=NU1603", "-nologo", *_filter_arguments(test_filter)]
+
+
+def test_command(project: str, configuration: str, results: str, test_filter: str | None = None) -> list[str]:
     return ["dotnet", "test", project, "-c", configuration, "--no-build", "-p:WarningsNotAsErrors=NU1603", "-nologo",
             "--logger", "trx", "--logger", "console;verbosity=normal", "--results-directory", results,
-            "--blame-hang-timeout", HANG_TIMEOUT, "--blame-hang-dump-type", "none"]
+            "--blame-hang-timeout", HANG_TIMEOUT, "--blame-hang-dump-type", "none", *_filter_arguments(test_filter)]
 
 
 def _tail(text: str, lines: int = 30) -> str:
@@ -621,10 +648,11 @@ class Outcome:
 
 def judge(run: dict, counters: dict[str, int], listed: int | None, failed: list[str], aborted: list[str],
           quarantine: set[str], timed_out: bool, minutes: float, seconds: float, last_line: str = "",
-          exit_code: int = 0) -> Outcome:
+          exit_code: int = 0, filtered: bool = False) -> Outcome:
     """The verdict for one project run. Pure, so the self-test covers it. `listed` is compared with the TRX total,
     which counts skipped tests as `--list-tests` does. `exit_code` is passed for a vitest run only: `dotnet test`
-    also exits non-zero for a quarantined failure, so there the TRX decides, as in CI."""
+    also exits non-zero for a quarantined failure, so there the TRX decides, as in CI. `filtered` marks a run under
+    `--filter`: `dotnet test` passes such a run when the filter matches nothing, so here it fails instead."""
     notes = []
     real = [test for test in failed if test not in quarantine]
     quarantined = [test for test in failed if test in quarantine]
@@ -646,6 +674,9 @@ def judge(run: dict, counters: dict[str, int], listed: int | None, failed: list[
     if listed is not None and counters["total"] < listed:
         passed = False
         notes.append(f"ran fewer tests ({counters['total']}) than it lists ({listed})")
+    if filtered and not timed_out and counters["files"] and not counters["total"]:
+        passed = False
+        notes.append("--filter matched no test in this project")
     if not notes and counters["failed"] and not failed:
         passed = False
         notes.append(f"{counters['failed']} failed")
@@ -663,12 +694,15 @@ def _duration(seconds: float) -> str:
 
 
 def summary_markdown(base: str, merge_base: str, paths: list[str], selection: Selection, outcomes: list[Outcome],
-                     build_seconds: float, total_seconds: float) -> str:
+                     build_seconds: float, total_seconds: float, test_filter: str | None = None) -> str:
     verdict = "passed" if outcomes and all(outcome.passed for outcome in outcomes) else "FAILED" if outcomes else "nothing to run"
     lines = [f"### Local affected tests: {verdict}", "",
              f"- Base: `{base}`, merge base `{merge_base[:10]}`; {len(paths)} changed path(s).",
              f"- Selection: {'everything: ' if selection.everything else ''}{selection.reason}.",
              f"- Build {_duration(build_seconds)}; total {_duration(total_seconds)}.", ""]
+    if test_filter:
+        lines[-1:-1] = [f"- Filter: `{test_filter}` (`dotnet test --filter`): only the matching tests ran, so these are not "
+                        "whole-project results."]
     if outcomes:
         lines += ["| Test project | Tier | Outcome | Executed | Listed | Duration | Note |", "|---|---|---|---|---|---|---|"]
         for outcome in outcomes:
@@ -747,6 +781,9 @@ def emit(summary: str, out: str | None, summary_path: str | None) -> None:
 
 def run(args: argparse.Namespace) -> int:
     started = time.time()
+    refusal = filter_refusal(args.filter, args.only)
+    if refusal:
+        raise Refused(refusal)
     root = _git("rev-parse", "--show-toplevel").stdout.strip()
     # --out and --summary are the caller's paths; everything else is relative to the repository root.
     args.out = os.path.abspath(args.out) if args.out else None
@@ -770,7 +807,12 @@ def run(args: argparse.Namespace) -> int:
         selection.run.append({"project": directory, "tier": "studio", "suite": "", "env": {},
                               "package": packages[directory]["name"]})
     narrow(selection, args.only)
+    refusal = filter_refusal(args.filter, args.only, selection.run)
+    if refusal:
+        raise Refused(refusal)
     print(selection_markdown(base, merge_base, paths, selection), flush=True)
+    if args.filter:
+        print(f"- Filter: `{args.filter}` (`dotnet test --filter`).", flush=True)
     if studio:
         print(f"- Studio: {studio_reason}.", flush=True)
     if args.select_only:
@@ -781,7 +823,7 @@ def run(args: argparse.Namespace) -> int:
     # The locked restore runs whenever a server project is affected, also when no test project is left to run here.
     restore_needed = decision.everything or bool(decision.affected & graph.solution)
     if not selection.run and not restore_needed:
-        emit(summary_markdown(base, merge_base, paths, selection, [], 0, time.time() - started), None, args.summary)
+        emit(summary_markdown(base, merge_base, paths, selection, [], 0, time.time() - started, args.filter), None, args.summary)
         return 1 if selection.untiered else 0
 
     out = args.out or os.path.join(WORK_DIR, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
@@ -857,7 +899,7 @@ def run(args: argparse.Namespace) -> int:
                 os.remove(path)
     build_seconds = time.time() - build_started
     if not selection.run:
-        emit(summary_markdown(base, merge_base, paths, selection, [], build_seconds, time.time() - started), out, args.summary)
+        emit(summary_markdown(base, merge_base, paths, selection, [], build_seconds, time.time() - started, args.filter), out, args.summary)
         return 1 if selection.untiered else 0
 
     quarantine = {entry["test"] for entry in manifest.get("quarantine", [])}
@@ -889,21 +931,20 @@ def run(args: argparse.Namespace) -> int:
             continue
         with Slot("test", test_slots, worktree=root) as test_slot:
             test_started = time.time()
-            _, listing, _ = _logged(["dotnet", "test", entry["project"], "-c", args.configuration, "--no-build", "--list-tests",
-                                     "-p:WarningsNotAsErrors=NU1603", "-nologo"],
+            _, listing, _ = _logged(list_command(entry["project"], args.configuration, args.filter),
                                     os.path.join(results, "list.log"), entry["env"], LIST_TIMEOUT_SECONDS, slot=test_slot)
-            _, output, timed_out = _logged(test_command(entry["project"], args.configuration, results),
+            _, output, timed_out = _logged(test_command(entry["project"], args.configuration, results, args.filter),
                                            os.path.join(results, "test.log"), entry["env"], minutes * 60, slot=test_slot)
             seconds = time.time() - test_started
         trx = test_results.read_trx(results)
         last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
         outcome = judge(entry, trx_counters(results), listed_count(listing), trx.failed(), trx.aborted, quarantine,
-                        timed_out, minutes, seconds, last_line)
+                        timed_out, minutes, seconds, last_line, filtered=bool(args.filter))
         print(f"  {'passed' if outcome.passed else 'FAILED'}: {_name(entry)}, {outcome.executed} executed, "
               f"{_duration(seconds)}{'; ' + outcome.note if outcome.note else ''}", flush=True)
         outcomes.append(outcome)
 
-    emit(summary_markdown(base, merge_base, paths, selection, outcomes, build_seconds, time.time() - started), out, args.summary)
+    emit(summary_markdown(base, merge_base, paths, selection, outcomes, build_seconds, time.time() - started, args.filter), out, args.summary)
     if selection.untiered:
         print(f"Failed: {len(selection.untiered)} affected test project(s) are missing from {MANIFEST}; CI fails on that too.")
     return 0 if all(outcome.passed for outcome in outcomes) and not selection.untiered else 1
@@ -1066,6 +1107,26 @@ def self_test() -> int:
     command = test_command("tests/A/A.Tests.csproj", "Debug", "out/0")
     check("tests do not build and carry the hang timeout",
           "--no-build" in command and command[command.index("--blame-hang-timeout") + 1] == HANG_TIMEOUT)
+    dotnet_run = {"project": "tests/A/A.Tests.csproj", "tier": "pr", "suite": "", "env": {}}
+    studio_run = {"project": "studio/packages/ui", "tier": "studio", "suite": "", "env": {}, "package": "@elsa/ui"}
+    check("no --filter is never refused", filter_refusal(None, None, [studio_run]) is None)
+    check("--filter without --only is refused", "needs --only" in (filter_refusal("Name=One", None) or ""))
+    check("an empty --filter is refused", "needs an expression" in (filter_refusal(" ", ["A.Tests"]) or ""))
+    check("--filter with --only and .NET runs only is accepted", filter_refusal("Name=One", ["A.Tests"], [dotnet_run]) is None)
+    check("--filter with a Studio package left to run is refused and names it",
+          "@elsa/ui" in (filter_refusal("Name=One", ["A"], [dotnet_run, studio_run]) or ""))
+    check("without --filter neither command filters",
+          "--filter" not in command and "--filter" not in list_command("tests/A/A.Tests.csproj", "Debug"))
+    expression = "FullyQualifiedName~A.Tests.Two|Name=One"
+    filtered_command = test_command("tests/A/A.Tests.csproj", "Debug", "out/0", expression)
+    check("--filter reaches dotnet test as one argument, beside --no-build and the hang timeout",
+          filtered_command[filtered_command.index("--filter") + 1] == expression and "--no-build" in filtered_command
+          and filtered_command[filtered_command.index("--blame-hang-timeout") + 1] == HANG_TIMEOUT
+          and filtered_command[:len(command)] == command)
+    filtered_listing = list_command("tests/A/A.Tests.csproj", "Debug", expression)
+    check("the listing takes the same --filter, so the listed count matches the filtered run",
+          "--list-tests" in filtered_listing and "--no-build" in filtered_listing
+          and filtered_listing[filtered_listing.index("--filter") + 1] == expression)
 
     # Results.
     listing = ("Test run for A.Tests.dll (.NETCoreApp,Version=v10.0)\nThe following Tests are available:\n"
@@ -1103,6 +1164,13 @@ def self_test() -> int:
           "hung" in judge(entry, good, 3, [], ["a.trx: the test host hung in A.Tests.Two"], set(), False, 15, 4).note)
     check("a run that wrote no results fails",
           not judge(entry, {"files": 0, "total": 0, "executed": 0, "passed": 0, "failed": 0}, None, [], [], set(), False, 15, 4).passed)
+    empty = {"files": 1, "total": 0, "executed": 0, "passed": 0, "failed": 0}
+    unmatched = judge(entry, empty, 0, [], [], set(), False, 15, 4, filtered=True)
+    check("a --filter that matches no test fails the project and says so",
+          not unmatched.passed and "--filter matched no test" in unmatched.note)
+    check("a filtered run that ran its listed tests passes", judge(entry, good, 3, [], [], set(), False, 15, 4, filtered=True).passed)
+    check("a filtered run that ran fewer tests than its filtered list fails",
+          not judge(entry, {**good, "total": 2, "executed": 2}, 3, [], [], set(), False, 15, 4, filtered=True).passed)
     chosen = select(decision, manifest, "pr", containers=False)
     summary = summary_markdown("origin/main", "0123456789abcdef", ["a"], chosen, [judge(entry, good, 3, [], [], set(), False, 15, 64), short],
                                30, 100)
@@ -1110,6 +1178,9 @@ def self_test() -> int:
           "### Local affected tests: FAILED" in summary and "| `A.Tests` | pr | passed | 3 | 3 | 1 m 04 s |  |" in summary
           and "merge base `0123456789`" in summary and "`B.Tests`: integration tier" in summary
           and "Not in `tools/ci/test-tiers.json`" in summary)
+    check("a filtered summary names the filter and says it is not whole-project evidence",
+          "- Filter: `Name=One` (`dotnet test --filter`)" in summary_markdown("b", "m", [], chosen, [], 1, 2, "Name=One")
+          and "Filter:" not in summary)
     check("a summary of all passing runs says passed",
           "passed" in summary_markdown("b", "m", [], chosen, [judge(entry, good, 3, [], [], set(), False, 15, 4)], 1, 2).splitlines()[0])
 
@@ -1209,6 +1280,9 @@ def main() -> int:
     parser.add_argument("--only", action="append", metavar="TEXT",
                         help="run only the selected projects whose name contains TEXT (repeatable); the others are "
                              "listed as affected and not run")
+    parser.add_argument("--filter", metavar="EXPRESSION",
+                        help="pass EXPRESSION to `dotnet test --filter` for the projects --only keeps (needs --only), "
+                             "for example \"FullyQualifiedName~MyTests\"")
     parser.add_argument("--select-only", action="store_true", help="print the selection and stop")
     parser.add_argument("--update-locks", action="store_true", help="regenerate the lock files a locked restore names as stale")
     parser.add_argument("--configuration", default="Debug")
