@@ -124,7 +124,7 @@ public sealed partial class EfStore
         return row is null ? null : DecodeSqliteCreator(row, db.UsesRootChildren);
     }
 
-    private static Message DecodeSqliteCreator(MessageEntity row, bool children)
+    internal static Message DecodeSqliteCreator(MessageEntity row, bool children)
     {
         if (row.ReplyTo is not null && (row.Due != 0 ||
             ReplyTo.Parse(row.ReplyTo) is not { Node.Length: > 0, Request.Length: > 0, Deadline: > 0 }))

@@ -1303,7 +1303,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 """
             : rootInputs;
     }
-    private const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
+    internal const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
     // Only PostgreSQL profiles with the private body column can have split historical event payloads.
     // CASE avoids inspecting row content except for the single shared numeric event slot.
     private string PollSplitEventPayload => postgres && _ordinaryRoots is null

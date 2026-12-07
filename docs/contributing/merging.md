@@ -6,7 +6,7 @@ Moved from `AGENTS.md` (#2578). Claiming, PRs, review and merge follow the org-w
 
 When work belongs to a program, the GitHub issue is the public, legible record of progress.
 
-- Comment on the issue at every state transition: the claim (`claim: <worker> starting`), the PR (`pr: <url>`), each review round and its outcome, and merged or closed. Post as your agent's app (Claude sessions as `elsa-workflows-claude[bot]`, Codex as `elsa-workflows-codex[bot]`) with no role prefix. Only when you post through the owner's account does your role tag come first, for example `[Claude]`.
+- Comment on the issue at every state transition: the claim (`claim: <worker> starting`), the PR (`pr: <url>`), each review round and its outcome, and merged or closed. Post as the authorized agent App (Claude sessions as `elsa-workflows-claude[bot]`, Codex as `elsa-workflows-codex[bot]`). After v1 activation, use the canonical attribution envelope on receipts and review discussion; historical receipts retain their original validity. Owner-account fallback requires explicit scoped authorization and its required role tag and attribution; never use it for scheduled tasks.
 - Throttle concurrent agent sessions on one program to two or three.
 
 ## PR evidence
@@ -112,7 +112,7 @@ It runs both tiers, the EF container suites included, and reports in the Actions
 These steps restate [Issue Bus Lite][org-agents-review] for convenience; the org file governs.
 
 - An author never reviews, approves or merges its own PR, or one it committed to.
-- Request review by commenting `@elsa-workflows-bot review` on the PR, once it is ready and its own review loop has ended on the draft: converged, or capped with the findings still open listed in the evidence comment ([the draft rule](#ci-tiers)). The one blocking reviewer is Code Review, posting as `elsa-workflows-review-bot[bot]`. Other review tools (CodeRabbit, Copilot, Greptile and Bugbot) and other reviews (spec and standards) are advisory. Code Review always takes them into account, but the decision is its own: only findings it adopts block.
+- Request review using the canonical review-request receipt and exact router command. After v1 activation, immediately precede the bare transport-only `@elsa-workflows-bot review` command (if required by the verified router) with a separate attributed review-request comment identifying the PR and exact head, from the same authenticated worker. Until activation, retain the existing router command. Request review only once the PR is ready and its own review loop has ended on the draft: converged, or capped with the findings still open listed in the evidence comment ([the draft rule](#ci-tiers)). The one blocking reviewer is Code Review, posting as `elsa-workflows-review-bot[bot]`. Other review tools (CodeRabbit, Copilot, Greptile and Bugbot) and other reviews (spec and standards) are advisory. Code Review always takes them into account, but the decision is its own: only findings it adopts block.
 - Review is a loop. Fix actionable findings in new commits, without force-pushing, and reply `Fixed in <sha>` or `Won't fix: <reason>` on each thread; Code Review then reviews again. When a round leaves no actionable findings and every required check (`Build & test`, plus the `Generated maps fresh` and `Full tier` stubs while `main-2` still requires them) is green on the exact head commit, Code Review approves and merges by itself. New commits after an approval need a fresh approval.
 - After 6 rounds with blocking findings left, comment `blocked: review loop exhausted` and add `needs:decision`; that escalates to Sipke.
 - Owner exception: an explicit instruction from Sipke in an agent session counts for that one action only. Record it in the PR, for example `merged on Sipke's instruction`.
@@ -141,7 +141,7 @@ These steps restate [Issue Bus Lite][org-agents-review] for convenience; the org
   initiative branch to `main` follows the normal path on this page, and Code Review approves and merges it. Its
   decisions are already agreed, so one approver's attestation comment stands in for the per-PR agreement rule
   ([Landing](initiatives.md#landing)).
-- When a stop condition in the org file applies, comment `blocked: <reason>`, add `blocked` (or `needs:decision` when a decision is missing) and unassign yourself. Red checks on the base branch count only when they are required checks.
+- When a stop condition in the org file applies, follow the canonical blocked and exact-reference release procedure: identify the reason, add `blocked` (or `needs:decision` for a missing decision), remove readiness and release only your own specific claim by URL. Remove only your own existing user assignment, if any. Do not release claims merely for routine waiting or an owner stand-down; follow the canonical checkpoint/hold instructions. Red checks on the base branch count only when they are required checks.
 
 ## Post-merge gates
 

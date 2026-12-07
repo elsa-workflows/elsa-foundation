@@ -1,13 +1,10 @@
-using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using static Kernel.EntityFramework.RootSelfStatements;
 
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record PriorTimer(bool Fits, string? Id, long? Seq, string? Kind, string? Payload,
-        string? Sender, string? Start, long? Due, long? KeepUntil, string? ReplyTo, long? JobGeneration);
-
     // A recipe rejected by an ordinary Done timer is an authored plan refusal, rather than a lost commit.
     // This read makes that decision before the owner queues the command. The transactional bind repeats it.
     private async ValueTask<bool> CheckRootTimerRearmsAsync(string actor, int partition, IReadOnlyList<ParkTimerRecipe> recipes,
@@ -81,84 +78,24 @@ public sealed partial class EfStore
 
         var done = await MatchPriorRootTimersAsync(db, root.Actor, root.Partition, issuer, messages, lockRows: true, token);
         if (done is null) return false;
-        var sqlite = db.UsesSqliteRootRuntime;
+        var statements = RootSelfStatements.For(db);
         var origin = CreationProtocol.Origin(root.Actor, 1);
         var ids = recipes.Select(recipe => origin + "#" + recipe.Id).ToArray();
         if (done.Length != 0)
         {
             var matched = done.Select(row => row.Id!).ToArray();
-            var count = sqlite
-                ? await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DELETE FROM "Messages" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
-                        AND "InboxScope" = {RootSelfScope} AND "Done" AND "FoundationKeptBy" IS NULL AND "EventMatch" IS NULL
-                        AND "Id" IN (SELECT value FROM json_each({Json.Write(matched)}))
-                    """, token)
-                : await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DELETE FROM "Messages" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
-                        AND "InboxScope" = {RootSelfScope} AND "Done" AND "FoundationKeptBy" IS NULL AND "EventMatch" IS NULL
-                        AND "Id" = ANY({matched})
-                    """, token);
+            var count = await statements.DeleteDoneTimersAsync(db, root.Actor, root.Partition, matched, token);
             if (count != done.Length) return false;
         }
 
         var wires = ids.Select(id => messages[id]).Select(message => EncodeRootSelfEnvelope(issuer, message,
             new(revision, 0, message.Kind, message.Due, Rearmed: true))).ToArray();
-        if (sqlite)
-        {
-            // Include the removed sequence in the floor, even when deletion removed the former high-water row.
-            var priorSequence = done.Length == 0 ? 0 : done.Max(row => row.Seq!.Value);
-            var rows = Json.Write(wires.Select(wire => new { wire.Id, wire.Payload, wire.Due }).ToArray());
-            return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                WITH inputs AS MATERIALIZED (SELECT key, value FROM json_each({rows})),
-                    boundary AS MATERIALIZED (
-                        SELECT max({priorSequence}, coalesce((SELECT MAX("Seq") FROM "Messages"), 0)) AS seq)
-                INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
-                    "Seq", "Done", "Seen", "Attempts", "Trial", "JobGeneration")
-                SELECT json_extract(inputs.value, '$.Id'), {RootSelfScope}, {root.Partition}, {root.Actor}, {RootSelfTimerWire},
-                    json_extract(inputs.value, '$.Payload'), {root.Actor}, json_extract(inputs.value, '$.Due'),
-                    boundary.seq + inputs.key + 1, 0, 0, 0, 0, 0
-                FROM inputs CROSS JOIN boundary WHERE boundary.seq <= {long.MaxValue - wires.Length}
-                ORDER BY inputs.key
-                """, token) == wires.Length;
-        }
-        return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
-                "Done", "Seen", "Attempts", "Trial", "JobGeneration")
-            SELECT input.id, {RootSelfScope}, {root.Partition}, {root.Actor}, {RootSelfTimerWire}, input.payload, {root.Actor}, input.due,
-                false, 0, 0, 0, 0
-            FROM unnest({ids}::text[], {wires.Select(wire => wire.Payload!).ToArray()}::text[],
-                {wires.Select(wire => wire.Due!.Value).ToArray()}::bigint[]) WITH ORDINALITY AS input(id, payload, due, ordinal)
-            ORDER BY input.ordinal
-            """, token) == wires.Length;
+        // Include the removed sequence in the floor, even when deletion removed the former high-water row.
+        var priorSequence = done.Length == 0 ? 0 : done.Max(row => row.Seq!.Value);
+        return await statements.InsertRearmsAsync(db, root.Actor, root.Partition, ids, wires, priorSequence, token) == wires.Length;
     }
 
     private static Task<List<PriorTimer>> ReadDoneRootTimersAsync(KernelDb db, string actor, int partition, string[] ids,
         bool lockRows, CancellationToken token)
-    {
-        var sqlite = db.UsesSqliteRootRuntime;
-        var source = sqlite ? "\"Messages\"" : PostgresPrivateInboxView;
-        var keys = sqlite ? """ k."Id" IN (SELECT value FROM json_each({2})) """ : """ k."Id" = ANY({2}) """;
-        var rowLock = !sqlite && lockRows ? "FOR UPDATE OF p" : "";
-        var sql = $$"""
-            WITH selected AS MATERIALIZED (
-                SELECT k."Id", k."Seq", {{KeptBytes(db)}} AS "Bytes",
-                    (k."Kind" = '{{RootSelfTimerWire}}' AND k."Done" AND k."FoundationKeptBy" IS NULL) AS "Replaceable"
-                FROM "Messages" k WHERE k."Target" = {0} AND k."Partition" = {1}
-                    AND k."InboxScope" = {{RootSelfScope}} AND k."EventMatch" IS NULL AND {{keys}}
-            ), quote AS MATERIALIZED (
-                SELECT NOT EXISTS (SELECT 1 FROM selected WHERE NOT "Replaceable")
-                    AND coalesce(sum("Bytes" + {{InMemoryStore.RestoreWaitAllowance}}), 0) <= {{InMemoryStore.MaxRestoreBytes}} AS "Fits"
-                FROM selected
-            ), bodies AS MATERIALIZED (
-                SELECT k."Id", k."Seq", p."Kind", p."Payload", p."Sender", p."Start", p."Due", p."KeepUntil", p."ReplyTo", p."JobGeneration"
-                FROM quote f CROSS JOIN selected k JOIN {{source}} p ON p."Id" = k."Id"
-                    AND p."InboxScope" = {{RootSelfScope}} AND p."EventMatch" IS NULL
-                    AND p."Target" = {0} AND p."Partition" = {1}
-                WHERE f."Fits" {{rowLock}}
-            )
-            SELECT f."Fits", p.* FROM quote f LEFT JOIN bodies p ON true ORDER BY p."Seq"
-            """;
-        return db.Database.SqlQuery<PriorTimer>(FormattableStringFactory.Create(sql, actor, partition,
-            sqlite ? Json.Write(ids) : (object)ids)).ToListAsync(token);
-    }
+        => RootSelfStatements.For(db).ReadDoneTimersAsync(db, actor, partition, ids, lockRows, token);
 }

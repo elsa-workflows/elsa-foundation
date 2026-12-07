@@ -8,10 +8,10 @@ public sealed partial class EfStore
 {
     // A private physical envelope, scoped to issued rows. The application kind is carried inside.
     internal const long RootSelfScope = -5; // provider storage only; the Worker receives InboxKey.Issued (-1)
-    private const int RootSelfHeaderBytes = 24 * 1024;
-    private const string PostgresPrivateInboxView = "\"FoundationRootMessages\"";
-    private const string RootSelfWire = "!foundation-self/1";
-    private const string RootSelfTimerWire = "!foundation-self-timer/1";
+    internal const int RootSelfHeaderBytes = 24 * 1024;
+    internal const string PostgresPrivateInboxView = "\"FoundationRootMessages\"";
+    internal const string RootSelfWire = "!foundation-self/1";
+    internal const string RootSelfTimerWire = "!foundation-self-timer/1";
     private sealed record RootSelfHeader(long Revision, int Ordinal, string Kind,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Due = null,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Rearmed = false);
