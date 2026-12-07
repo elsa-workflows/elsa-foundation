@@ -100,7 +100,7 @@ public sealed class Elsa3LogConversionTests
         Assert.Contains("by placeholder name", warning.Message, StringComparison.Ordinal);
         Assert.Contains("Before (Elsa 3): message 'Acme order {OrderId}' with arguments { OrderId: 42 } wrote 'Acme order [OrderId, 42]'. After (Elsa 4): 'Acme order 42'.", warning.Guidance, StringComparison.Ordinal);
         Assert.Contains("Check: ", warning.Guidance, StringComparison.Ordinal);
-        Assert.Contains("a single number or Boolean filled nothing in Elsa 3", warning.Guidance, StringComparison.Ordinal);
+        Assert.Contains("a single number or Boolean a script returns filled nothing in Elsa 3", warning.Guidance, StringComparison.Ordinal);
         AssertDestinationWarning(result);
     }
 
@@ -147,14 +147,24 @@ public sealed class Elsa3LogConversionTests
     }
 
     [Fact]
-    public async Task A_null_level_runs_as_Trace_and_a_null_message_is_written_as_Elsa_3_wrote_it()
+    public async Task A_null_level_runs_as_Trace_as_in_Elsa_3()
     {
-        var result = await ConvertAsync(RealActivityCatalog.Create(), Log(("level", NullLiteral(LevelType)), ("message", NullLiteral("String"))));
+        var result = await ConvertAsync(RealActivityCatalog.Create(), Log(("level", NullLiteral(LevelType))));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var node = Node(result.Value!.State, "log");
-        Assert.Equal("Trace", Text(Input(node, "level")));
-        Assert.Equal("[null]", Text(Input(node, "message")));
+        Assert.Equal("Trace", Text(Input(Node(result.Value!.State, "log"), "level")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_null_message_is_refused_because_Elsa_3_faults_on_it(bool literal)
+    {
+        var result = await ConvertAsync(RealActivityCatalog.Create(), Log(("message", literal ? NullLiteral("String") : Null)));
+
+        Assert.False(result.Succeeded, "The conversion succeeded.");
+        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Severity == Elsa3MigrationDiagnosticSeverity.Error);
+        Assert.Contains("Elsa 3 faults the step on a null message", error.Message + " " + error.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -201,7 +211,6 @@ public sealed class Elsa3LogConversionTests
     }
 
     [Theory]
-    [InlineData("message", "String")]
     [InlineData("category", "String")]
     [InlineData("arguments", "Object")]
     [InlineData("attributes", "ObjectDictionary")]

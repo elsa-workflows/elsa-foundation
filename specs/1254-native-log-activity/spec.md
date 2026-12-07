@@ -36,8 +36,8 @@ Source: `elsa-workflows/elsa-extensions`, branch `release/3.6.4` (head `f519f397
 
 | Input | Type | Default | What it does |
 |---|---|---|---|
-| `Message` | String | `""` | The message, a Microsoft.Extensions.Logging template (`{OrderId}`). A null input is written as `[null]`. |
-| `Arguments` | Object | none | Values for the placeholders. A string that parses as a JSON object is parsed first. An array an expression returns gives its items. An object or dictionary gives one name/value pair per member, **by position**: `{OrderId}` with `{ OrderId: 42 }` is written as `[OrderId, 42]`, not `42`. Any other string is one positional value, and that includes a list written as literal text (`[42,"acme"]`). A number or a Boolean gives no values, so the message is written as it is. |
+| `Message` | String | `""` | The message, a Microsoft.Extensions.Logging template (`{OrderId}`). A null input faults the step (`Message is required.`). |
+| `Arguments` | Object | none | Values for the placeholders. A string that parses as a JSON object is parsed first. An array an expression returns gives its items. An object or dictionary gives one name/value pair per member, **by position**: `{OrderId}` with `{ OrderId: 42 }` is written as `[OrderId, 42]`, not `42`. Any other string is one positional value, and that includes a list written as literal text (`[42,"acme"]`). A number or a Boolean a script returns gives no values, so the message is written as it is. |
 | `Attributes` | Dictionary of String to Object | none | Written as a logging scope around the entry. The activity always adds `WorkflowDefinitionId`, `WorkflowDefinitionVersionId`, `WorkflowDefinitionVersion` and `WorkflowInstanceId`, replacing an author's key of the same name. |
 | `Level` | `LogLevel` | `Information` | Trace, Debug, Information, Warning, Error, Critical. A null input runs as Trace (the type's first value). |
 | `Category` | String | `Process` | The logger category. Blank means `Process`. |
@@ -149,7 +149,8 @@ because a log file is locked.
 - An argument or attribute value that is an object or a list is written as its compact JSON text.
 - Level `None`: nothing is written, as in Elsa 3.
 - A blank category: `Process`. A category is used as given, not trimmed.
-- A null or blank message: an empty message is written.
+- A null message: an empty message is written. Elsa 3 faulted the step when a message expression gave null; the
+  converter cannot see that, so it is listed under the remaining differences.
 - A secret bound to message, arguments, attributes or category: refused at publish, as for Write Line (the value
   would be echoed to output).
 - Elsa 3 `runAsynchronously: true` on the step: already refused for every activity; unchanged.
@@ -205,7 +206,7 @@ because a log file is locked.
 
   | Elsa 3 input | Result | Detail |
   |---|---|---|
-  | `Message` | converts as is | Absent: `""`. Null: `[null]`, which is what Elsa 3 wrote. |
+  | `Message` | converts as is | Absent: `""`. A null input is refused: Elsa 3 faults the step on it. |
   | `Level` | converts as is | Absent: `Information`. Null: `Trace`, which is what Elsa 3 ran with. A literal is the level's name or number. |
   | `Category` | converts as is | Absent or blank: `Process`. |
   | `Arguments` | converts with a reported difference | FR-017. A literal must be JSON; an expression must be declared Object (the existing JSON contract, `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` otherwise). |
@@ -230,7 +231,7 @@ because a log file is locked.
   placeholders by position, and for an object each value was the pair, so `Acme order {OrderId}` with
   `{ OrderId: 42 }` read `Acme order [OrderId, 42]`. Elsa 4 fills an object's values by placeholder name: `Acme order
   42`. Before/after example, and what to check: log searches and alerts that match the old text. The text also names
-  the two other cases that differ: a single number or Boolean filled nothing in Elsa 3 and fills the first placeholder
+  the two other cases that differ: a single number or Boolean a script returns filled nothing in Elsa 3 and fills the first placeholder
   in Elsa 4, and a list written as literal text was one value in Elsa 3 and fills by position in Elsa 4. A list an
   expression returns fills by position in both.
 - **FR-018**: A step whose `SinkNames` holds a value is refused with `ELS3-ACTIVITY-REMOVED-INPUT-BOUND`. The text
@@ -252,12 +253,14 @@ because a log file is locked.
 1. Named sinks: not supported; refused with guidance.
 2. Destination: the host's logging by category, not the `LoggingFramework` sinks. The operator configures it.
 3. Automatic attributes: `WorkflowInstanceId` only.
-4. Object arguments are matched by name; Elsa 3 wrote name/value pairs by position. A single number or Boolean, and
+4. Object arguments are matched by name; Elsa 3 wrote name/value pairs by position. A single number or Boolean a script returns, and
    a list written as literal text, fill placeholders in Elsa 4 and did not in Elsa 3.
 5. The write happens in the step, not on a queue. An entry is not lost at shutdown; it can be written twice on a
    retry.
 6. A sink failure in Elsa 3 was reported by the worker; in Elsa 4 by the activity. Neither fails the step.
 7. The kernel preview engine does not run Log.
+8. A message expression that gives null at run time faulted the Elsa 3 step (`Message is required.`); the Elsa 4 step
+   writes an empty message. A message input that is null in the definition is refused at conversion.
 
 ## Out of scope
 
