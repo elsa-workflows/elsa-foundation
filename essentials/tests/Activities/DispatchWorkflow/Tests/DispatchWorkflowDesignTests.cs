@@ -291,6 +291,28 @@ public sealed class DispatchWorkflowDesignTests
     }
 
     [Fact]
+    public async Task Computed_target_inside_a_bulk_dispatch_slot_gets_the_marker_and_no_pin()
+    {
+        // Spec 1255 FR-014: the Dispatch slot holds an ordinary DispatchWorkflow node, so its target may be an expression.
+        var node = WithComputedTarget(DispatchNode("bulk-dispatch", "unused"));
+        var bulk = new ExecutableNode(
+            "bulk", "bulk", BulkDispatchWorkflowsConstants.ActivityType, "1.0.0", "test-descriptor",
+            JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(),
+            childSlots: [new ExecutableChildSlot(BulkDispatchWorkflowsConstants.DispatchSlotName, [node])]);
+        var source = new DispatchPinSource(
+            new InMemoryWorkflowExecutableSourceReferenceStore(),
+            new InMemoryWorkflowExecutableStore(),
+            InputValidator(),
+            new FakeTimeProvider(Now));
+
+        var contribution = await source.GetContributionAsync(CompilationContext(bulk));
+
+        var metadata = Assert.Single(contribution.NodeMetadata);
+        Assert.Equal(("bulk-dispatch", DispatchWorkflowConstants.ComputedTargetMetadataKey), (metadata.ExecutableNodeId, metadata.Key));
+        Assert.Empty(contribution.Dependencies);
+    }
+
+    [Fact]
     public async Task Target_that_is_not_bound_is_refused_at_publication()
     {
         var node = DispatchNode("dispatch-node", "unused");

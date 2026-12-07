@@ -14,6 +14,10 @@ namespace Elsa3.Mapping.ActivityMap.Rewrites;
 /// members, and adds the <c>ChildCompleted</c> and <c>ChildFaulted</c> branches as slot children. The generated node is a
 /// ready-made plan, so it is not normalized through the Elsa 3 DispatchWorkflow entry: that entry's member rules are
 /// mirrored here (FR-011), except the wait, which defaults to true (FR-013).
+/// <para>
+/// A target chosen by an expression (spec 1255 FR-021) is carried to the generated node. The conversion then cannot
+/// read the inputs the chosen workflow declares, so the per-item inputs are every member of the item, unfiltered.
+/// </para>
 /// </summary>
 internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
 {
@@ -36,7 +40,7 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
         CheckItems(context);
         CheckRemoved(context, "StartNewTrace", "false");
         CheckRemoved(context, "ChannelName", null);
-        var targetId = TargetId(context);
+        var targetId = TargetId(context, out var computedTarget);
         var wait = Wait(context, out var waitValue);
         var itemKey = ItemKey(context);
         var declared = targetId is null ? null : Declared(context, targetId);
@@ -55,6 +59,8 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
         var sourceNames = new Dictionary<string, string>(StringComparer.Ordinal);
         if (targetId is not null && context.TryGetProperty("WorkflowDefinitionId", out var targetProperty, out var target))
             Set("WorkflowDefinitionId", targetProperty, Elsa3TypedValues.WithLiteral(Normalize(target), targetId)); // the trimmed id the lookup used
+        else if (computedTarget is { } computed)
+            Set("WorkflowDefinitionId", context.Plan.SourceName(bulk, "WorkflowDefinitionId"), computed); // lowered with the node's other scripts
         if (context.TryGetProperty("CorrelationIdFunction", out var correlationProperty, out var correlation) &&
             Normalize(correlation) is { ValueKind: not JsonValueKind.Null } correlationValue && Elsa3TypedValues.IsBound(correlationValue))
             Set("CorrelationId", correlationProperty, correlationValue);
@@ -66,6 +72,12 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
         {
             context.TryGetProperty("Input", out var inputProperty, out _);
             Set("Inputs", inputProperty, InputsExpression(bulkId, declared, itemKey, fixedInputs, inputsInput.Type));
+        }
+        else if (computedTarget is not null && fixedInputs is not null && itemKey is not null &&
+                 dispatchType.FindInput("Inputs") is { } unfilteredInput)
+        {
+            context.TryGetProperty("Input", out var inputProperty, out _);
+            Set("Inputs", inputProperty, InputsExpression(bulkId, null, itemKey, fixedInputs, unfilteredInput.Type));
         }
 
         var child = new Elsa3Activity
@@ -89,8 +101,27 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
         AddBranch(context, "ChildFaulted", ChildFaultedSlot, wait, branches);
 
         context.Plan.BulkDispatches[bulk] = new Elsa3BulkDispatchPlan(bulk, bulkId, child, itemKey ?? DefaultItemKey, wait ?? Elsa3BulkDispatchWait.Expression, branches);
+        if (computedTarget is not null)
+        {
+            var targetName = context.Plan.SourceName(bulk, "WorkflowDefinitionId");
+            context.Warning(DispatchTargetComputed, $"Input '{targetName}' {Elsa3ActivityNormalizer.ComputedTargetMessage}.", Elsa3ActivityNormalizer.ComputedTargetGuidance, targetName);
+            context.Warning(BulkDispatchTargetComputed,
+                $"Input '{targetName}' chooses the workflow to start with an expression, so the conversion cannot read the inputs that workflow declares. The workflow publishes. Every item that carries a member the chosen workflow does not declare, or a member spelled in another letter case than the declared input, will fault its dispatch until the Items expression is changed as the guidance shows. Each child is passed the 'input' entries and every member of its item, under the member's own name. " +
+                "Four things differ from Elsa 3. (1) A member the chosen workflow does not declare faults that item's dispatch; Elsa 3 ignored it. " +
+                "(2) A member spelled in another letter case than the declared input faults that item's dispatch; Elsa 3 matched it. " +
+                $"(3) An item that is not an object is always passed under the item key ('{itemKey ?? DefaultItemKey}'); when the chosen workflow does not declare that key, that item's dispatch faults, where Elsa 3 ignored the item. " +
+                "(4) The expression is evaluated for each item, where Elsa 3 evaluated it once, so the items of one activity can start different workflows, or different versions, when its value or the publication changes during the run.",
+                "To make the conversion exact, in Elsa 3 and before converting: make the Items expression give objects that carry exactly the inputs the workflows declare, spelled as declared. " +
+                "Before: Items is 'return getAcmeOrders();', each order is '{ \"orderId\": 7, \"note\": \"x\" }', and the workflows declare 'OrderId'. " +
+                "After: Items is 'return getAcmeOrders().map(order => ({ OrderId: order.orderId }));'. " +
+                "Check that every workflow the expression can name declares the same inputs. A fault of one item is the fault of its Dispatch step: it is reported per item and the incident strategy decides what follows.",
+                targetName);
+        }
+
         context.Warning(BulkDispatchItemInputs,
-            "Elsa 4 passes each child only the inputs its workflow declares: map items by declared name (in any letter case), any other item under the item key, and a child-declared 'ParentInstanceId' is no longer filled. " +
+            (computedTarget is not null
+                ? "Each child is passed every member of its item (see ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED), and a child-declared 'ParentInstanceId' is no longer filled. "
+                : "Elsa 4 passes each child only the inputs its workflow declares: map items by declared name (in any letter case), any other item under the item key, and a child-declared 'ParentInstanceId' is no longer filled. ") +
             "'ChildFaulted' now also runs for cancelled children and children that could not be dispatched. Without a correlation function a child now inherits the parent's correlation id, where Elsa 3 gave it none. " +
             "An expression 'WaitForCompletion' is now evaluated once per item on the Dispatch node, where Elsa 3 evaluated it once.",
             "Check that each child workflow declares the inputs it reads, that a 'ChildFaulted' branch handles cancelled children, and that the child's correlation id is what you expect.");
@@ -125,18 +156,33 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
         Elsa3ActivityNormalizer.CheckRemoved(context, rule, property, Normalize(value));
     }
 
-    // FR-012: the target is pinned when the parent publishes, so it must be a literal.
-    private static string? TargetId(Elsa3RewriteContext context)
+    /// <summary>
+    /// The literal id of the workflow to start, which Elsa 4 pins when the parent is published (spec 1242 FR-012); or
+    /// null with <paramref name="computed"/> set to the expression that chooses it when the step runs (spec 1255 FR-021).
+    /// Both null when the member names no workflow, which is refused.
+    /// </summary>
+    private static string? TargetId(Elsa3RewriteContext context, out JsonElement? computed)
     {
+        computed = null;
         var present = context.TryGetProperty("WorkflowDefinitionId", out var property, out var value);
         value = present ? Normalize(value) : JsonNull;
         if (Elsa3TypedValues.TryGetLiteral(value, out var literal) && !string.IsNullOrWhiteSpace(literal))
             return literal.Trim();
 
-        if (Elsa3TypedValues.IsBound(value))
+        JsonElement script = default;
+        var isExpression = Elsa3TypedValues.IsExpression(value) && Elsa3TypedValues.TryGetExpression(value, out _, out script);
+        if (isExpression && !(script.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(script.GetString())))
+        {
+            computed = value;
+            return null;
+        }
+
+        if (Elsa3TypedValues.IsBound(value) && !Elsa3TypedValues.TryGetLiteral(value, out _))
             context.Error(ValueOutsideContract,
-                $"Input '{property}' is bound to an expression. Elsa 4 pins the workflow a bulk dispatch starts when the parent is published, so it must be a literal.",
-                $"Set '{property}' to the literal id of the workflow to start before converting.",
+                isExpression
+                    ? $"Input '{property}' has an empty expression, which names no workflow."
+                    : $"Input '{property}' is neither a literal id nor an expression that gives one.",
+                $"Give '{property}' the definition id of the workflow to start, as a literal or with an expression, before converting.",
                 property);
         else
             context.Error(RequiredInputUnbound,
@@ -346,17 +392,29 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
     /// The item wins a clash. The item is read as the pinned variable <c>variables.currentItem</c>, as the lowerer writes a
     /// variable read. Declared names appear as literals, and item members are read only through
     /// <c>Object.entries</c>, never by computed member access, which the read analysis treats as possible state access.
+    /// <para>
+    /// With <paramref name="declared"/> null the target is chosen by an expression (spec 1255 FR-021), so no declared
+    /// names are known: every member of a map item is passed under its own name, and any other item under the item key.
+    /// </para>
     /// </summary>
     private static JsonElement InputsExpression(
         string bulkId,
-        IReadOnlyList<string> declared,
+        IReadOnlyList<string>? declared,
         string itemKey,
         IReadOnlyList<(string Name, JsonElement Value)> fixedInputs,
         Elsa.Primitives.Models.TypeReference inputsType)
     {
-        var keyMatches = declared.Where(name => name.Equals(itemKey, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal).ToArray();
+        var keyMatches = declared?.Where(name => name.Equals(itemKey, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal).ToArray() ?? [];
         var key = keyMatches.Length >= 1 ? keyMatches[0] : null;
-        var source = new StringBuilder()
+        var source = declared is null
+            ? new StringBuilder()
+                .Append("(function (item) { var picked = []; ")
+                .Append("if (item !== null && typeof item === 'object' && !Array.isArray(item)) { picked = Object.entries(item); } ")
+                .Append($"else {{ picked = [[{Json(itemKey)}, item]]; }} ")
+                .Append("return Object.assign({}, ").Append(FixedObject(fixedInputs)).Append(", Object.fromEntries(picked)); })")
+                .Append($"(variables.{CurrentItem})")
+                .ToString()
+            : new StringBuilder()
             .Append("(function (item) { var picked = []; ")
             .Append("if (item !== null && typeof item === 'object' && !Array.isArray(item)) { var members = Object.entries(item); ")
             .Append("picked = ").Append(Json(declared)).Append(".map(function (name) { var lower = name.toLowerCase(); ")

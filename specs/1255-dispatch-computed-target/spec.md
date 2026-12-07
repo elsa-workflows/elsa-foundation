@@ -54,11 +54,11 @@ path can serve it.
 |---|---|---|---|
 | G1 | **Which version runs.** The parent runs the exact child executable that was published when the parent was published. Republishing the child does not change a published parent. | 096 FR-006, FR-007 and research decision 4 ("re-resolving at run time silently mutates published behaviour"); 097 FR-003, research decision 11 | **Changed, by design.** The child that runs is the one published when the step runs (FR-005). It is recorded with the step (FR-007), so one dispatch never changes version afterwards. |
 | G2 | **The target exists.** Publication refuses a target that is not published, or that has more than one live published executable. | 096 research decision 2; 097 FR-001, FR-002; `DispatchPinSource` | **Moved to run time.** The same rule is applied when the step runs. A target that fails it faults the step (FR-008). |
-| G3 | **Tenant.** Only a workflow published in the publication request's tenant can be pinned. | 097 FR-001, research decision 12; `DispatchPinSource` | **Moved to run time, same rule.** Only a workflow published in the parent execution's tenant can be chosen (FR-004). |
+| G3 | **Tenant.** Only a workflow published in the publication request's tenant can be pinned. | 097 FR-001, research decision 12; `DispatchPinSource` | **Moved to run time.** Only a workflow published in the parent execution's tenant, or published without a tenant, can be chosen: the rule the runtime applies to a start in a named tenant (FR-004). A workflow of another tenant is never eligible. |
 | G4 | **Inputs fit the child.** A literal input map is checked against the child's declared inputs at publication. A map built by an expression is checked when the step runs, before the dispatch is committed. A child executable without a current input contract is refused. | 097 FR-004, FR-005, FR-006, FR-008 | **Run time only.** No input check at publication, because there is no child to check against. The existing run-time check runs in full before the dispatch is committed (FR-006). |
 | G5 | **Dependency and behavioural identity.** The parent executable lists the child as a dependency, and the parent's behavioural hash covers the child's hash. | 097 FR-009, FR-010, FR-011 | **Not given.** A node with a computed target contributes no dependency. The parent's hash covers the target expression, not the workflows it can name (FR-010). |
-| G6 | **The child stays available.** A published parent keeps its pinned child executable alive after the child is republished or unpublished. | 097 FR-012 to FR-015; ADR 0040 | **Not given until the ADR proposal is accepted.** The target is kept by its own publication. If that publication is replaced or retired between the step's commit and the child's start, the dispatch ends as `DispatchFailed` (FR-007). With the proposal accepted, the dispatch record keeps it (FR-007a). |
-| G7 | **Authority to start a child that is no longer published.** The parent's dependency edge authorizes the start. | 097 research decision 6, FR-015; ADR 0043 | **Not given until the ADR proposal is accepted** (FR-007, FR-007a). The child start needs the chosen executable to be the published one still. |
+| G6 | **The child stays available.** A published parent keeps its pinned child executable alive after the child is republished or unpublished. | 097 FR-012 to FR-015; ADR 0040 | **Given by the dispatch record** (FR-007). Until the step commits, the target is kept by its own publication. From the commit until the dispatch ends, the dispatch record keeps the executable it names. |
+| G7 | **Authority to start a child that is no longer published.** The parent's dependency edge authorizes the start. | 097 research decision 6, FR-015; ADR 0043 | **Given by the dispatch record** (FR-007). The committed record authorizes the start of the exact executable it names, also after the publication was replaced or retired. |
 | G8 | **No runaway recursion.** Publication refuses an exact cycle of executables. A run-time limit of 32 nested dispatches bounds every other chain. | 097 FR-019 to FR-026 | **The run-time limit only.** Publication cannot see a cycle through a computed target. The nesting limit applies unchanged and is what stops it (FR-011). |
 | G9 | **Publish order.** A child must be published before a parent that names it. | Follows from G2; `WorkflowExecutableTargetNotPublishedException`; the Elsa 3 import retries in rounds (#6315) | **No order.** The parent can be published before any workflow its expression can name. |
 | G10 | **Checkpoint and recovery.** One checkpoint commits the step's completion or wait, the dispatch record and the intent to start the child. The child's id follows from the parent execution and the step's invocation, so a redelivery starts no second child. | 096 FR-009 to FR-013; ADR 0020 | **Unchanged.** The executable that was chosen is part of the same checkpoint. Delivery after the commit never chooses again (FR-007). |
@@ -125,7 +125,7 @@ For a parent run that is already under way when the target is republished:
 | Moment of the republish | What the run does |
 |---|---|
 | Before the step runs | The step starts the new version. |
-| After the step committed, before the child started | The dispatch ends as `DispatchFailed`: the version the step chose is no longer the published one. An awaited parent takes that outcome. With the ADR proposal accepted, the child starts on the version the step chose instead. |
+| After the step committed, before the child started | The child starts on the version the step chose. The dispatch record authorizes that start and keeps that version until the child exists (FR-007). |
 | While the child runs | The child finishes on its own version (ADR 0043, invariant 10). |
 
 The same table holds when the target is unpublished instead of republished, with one difference in the first row: the
@@ -165,9 +165,10 @@ Answers of the architect (Joey), relayed by the coordinator:
 
 Decided by the coordinator:
 
-- Q: Does a recorded decision change? → A: None is reversed. ADR 0043 and ADR 0040 would be extended. That stays a
-  proposal until Sipke and Frans accept it. Until then the fallback ships: `DispatchFailed` when the chosen version is
-  no longer published at child start (FR-007, FR-007a).
+- Q: Does a recorded decision change? → A: None is reversed. ADR 0043 and ADR 0040 are extended: a committed
+  dispatch record authorizes and keeps the executable it chose (FR-007). The pull request of this spec carries the
+  amendment text in both ADRs, and the architect approves it there (decided 2026-12-07; this replaces the earlier
+  answer that a fallback ships first).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -208,16 +209,16 @@ next dispatch on. A dispatch that was already committed never starts another ver
 
 **Independent Test**: Publish version 1 of the target, run the parent up to a point before the dispatch step,
 republish the target as version 2, continue, and verify the child runs version 2. Repeat with the republish placed
-after the step's checkpoint and before child delivery, and verify that no child runs version 2 and the dispatch ends
-as `DispatchFailed`.
+after the step's checkpoint and before child delivery, and verify that the child runs version 1 and no child runs
+version 2.
 
 **Acceptance Scenarios**:
 
 1. **Given** the target is republished before the step runs, **When** the step runs, **Then** the child runs the new
    version.
 2. **Given** the step has committed and the child has not started, **When** the target is republished or unpublished,
-   **Then** no child starts on another version: the dispatch ends as `DispatchFailed`, and an awaited parent completes
-   with that outcome.
+   **Then** the child starts on the version the step chose and no child starts on another version; an awaited
+   parent takes the child's outcome.
 3. **Given** the step's checkpoint is delivered twice, **When** the child start is delivered, **Then** one child
    exists, on the version in the dispatch record.
 4. **Given** a finished run, **When** an operator inspects the dispatch, **Then** it shows the definition id the
@@ -284,7 +285,7 @@ and that the report carries the warning of FR-019 and no refusal for the target.
 
 ### User Story 5 - The author sees what a computed target means (Priority: P2)
 
-In Studio the author switches the target from the list to an expression. The field shows a note, the workflow's
+In Studio the author switches the target from the list to an expression. The field's description carries a note, the workflow's
 validation list shows a warning, and publication reports the same warning. All three say what an expression target
 means: its reach, its version rule, and that nothing is checked at publication.
 
@@ -298,8 +299,8 @@ list and verify the warning is gone and the list behaves as before.
 **Acceptance Scenarios**:
 
 1. **Given** a literal target, **When** the author opens the step, **Then** the list of workflows is shown as today.
-2. **Given** the author switches the target to an expression, **When** the field is shown, **Then** the note of
-   FR-017 is visible without opening anything.
+2. **Given** the author switches the target to an expression, **When** the field is shown, **Then** its description
+   carries the note of FR-017.
 3. **Given** a workflow with a computed target, **When** it is validated or published, **Then** warning
    `DispatchWorkflow/ComputedTarget` is reported for the node, and publication is not blocked.
 4. **Given** a workflow authored by hand, never converted, **When** its target is an expression, **Then** scenarios 2
@@ -318,8 +319,12 @@ list and verify the warning is gone and the list behaves as before.
   `republish-needed`.
 - **The process stops between resolving and the checkpoint.** Nothing was committed. The step runs again and resolves
   again, possibly to a newer version.
-- **The chosen executable's publication is replaced or retired before the child starts.** The dispatch ends as
-  `DispatchFailed` (FR-007). With the ADR proposal accepted, the dispatch record keeps and authorizes it (FR-007a).
+- **The chosen executable's publication is replaced or retired before the child starts.** The child starts on the
+  executable the step chose: the dispatch record authorizes it and keeps it (FR-007). No other version starts.
+- **The chosen executable's publication is retired and collected between resolving and the checkpoint.** The window
+  is the step's own run, before its record exists. Collection also needs the creation grace to have passed and a
+  sweep to run in that window. If it happens, the child start finds no executable, delivery fails, and the dispatch
+  ends as `DispatchFailed`. No other version starts.
 - **A host start-deny policy refuses the chosen executable.** As today: no child state, and the dispatch ends as
   `DispatchFailed`.
 - **A literal target that is an empty string, or an unbound target.** Refused at publication as today.
@@ -345,11 +350,12 @@ list and verify the warning is gone and the list behaves as before.
   computed. There MUST be no input, option or host setting that turns a literal into a run-time lookup or a computed
   target into a pin.
 - **FR-004**: When a step with a computed target runs, it MUST evaluate the target once and resolve the result, trimmed
-  of surrounding white space, with the rule publication uses for a literal: the definition has exactly one live
-  published executable in the parent execution's tenant, and that executable carries the current input contract.
-  A workflow of another tenant MUST never be eligible. A publication that carries no tenant (a host without tenants)
-  counts as published in every tenant, which is the rule the runtime already applies when it starts a workflow in a
-  named tenant.
+  of surrounding white space, with the check publication applies to a literal: the definition has exactly one live
+  published executable the parent execution may start, and that executable carries the current input contract.
+  A workflow of another tenant MUST never be eligible. The two differ in one point, the tenant. At run time a
+  publication that carries no tenant (a host without tenants) counts as published in every tenant, which is the rule
+  the runtime already applies when it starts a workflow in a named tenant. Publication of a literal keeps its
+  existing rule: the publication's tenant equals the tenant the parent is published in.
 - **FR-005**: The executable chosen is the one published when the step runs. The step MUST NOT prefer a version
   published when the parent was published or when the parent run started.
 - **FR-006**: The realized inputs MUST be validated against the chosen executable's declared inputs before the dispatch
@@ -358,13 +364,15 @@ list and verify the warning is gone and the list behaves as before.
 - **FR-007**: The checkpoint that commits the step MUST record the chosen executable's exact identity and its
   publication provenance in the dispatch record, together with the definition id the expression gave.
   - Delivery of the child start MUST use that recorded executable and MUST NOT resolve the definition again.
-  - The start is an ordinary start under ADR 0043: it needs the recorded executable to be the published one still.
-    When it no longer is, the dispatch MUST end as `DispatchFailed` with the existing delivery diagnostics, no child
-    exists, and an awaited parent completes with the `DispatchFailed` outcome. It MUST NOT start another version.
-- **FR-007a** (not implemented until the ADR proposal is accepted): the committed dispatch record authorizes starting
-  the exact executable it names after the target was republished or unpublished, and keeps that executable available
-  until the child has started or the dispatch has ended as `DispatchFailed`. This replaces the last point of FR-007.
-  It extends ADR 0043 and ADR 0040; see *Recorded decisions*.
+  - The committed record authorizes starting the exact executable it names, also after the target was republished
+    or unpublished (ADR 0043, run-time dispatch amendment). The start needs no live publication. It is refused when
+    no committed record names this child, this executable and this start context, when the record's target was not
+    resolved at run time, or when the record has ended. The host start-deny policy still applies. It MUST NOT start
+    another version.
+  - The record keeps that executable from collection while its status is `Pending` or `Started` (ADR 0040, third
+    root set). Once the child exists, the child's own execution record keeps it.
+  - Example: the step resolves `acme-handle-order` to version 3 and commits. Version 4 is published before the child
+    start is delivered. The child starts on version 3. The next run of the step resolves version 4.
 - **FR-008**: When the target is not eligible, the step MUST fault before any dispatch record, start intent, wait or
   child exists.
   - The fault carries code `dispatch.target-not-eligible` and one reason: `no-id` (an empty or blank text),
@@ -412,7 +420,8 @@ list and verify the warning is gone and the list behaves as before.
   - **Where.** A warning-level validation finding `DispatchWorkflow/ComputedTarget` on the node, raised by a draft
     validator of the `DispatchWorkflow` design module through the existing validation mechanism (the one that reports
     `ValueFlow/ConcurrentWrite`). It is therefore shown in Studio while the author composes the workflow and reported
-    at publication. It never blocks saving or publishing. In addition the target field shows a note while it holds an
+    at publication. It never blocks saving or publishing. In addition the target field's description carries a note.
+    The description is one text for the field, shown for a literal as well, so the note says which part applies to an
     expression.
   - **No acknowledgement.** The warning is shown; nothing is confirmed, and there is no setting to silence it.
   - **Text of the warning.** It MUST cover these three points in plain words, with the example:
@@ -430,19 +439,21 @@ list and verify the warning is gone and the list behaves as before.
     > (3) Nothing is checked at publication. Whether the workflow exists, and whether it declares the inputs this step
     > passes, is only known when the step runs. A value that names no published workflow faults the step.
 
-  - **Text of the field note.** The same three points, shortened: "Chosen when this step runs. It can be any workflow
-    published in this tenant, so check a value that comes from a request or from data. The version published at that
-    moment runs; a workflow picked from the list keeps the version pinned when this workflow was published. Nothing
-    is checked at publication: a value that names no published workflow faults the step."
+  - **Text of the field note.** The same three points, shortened: "Pick a workflow from the list, or give its
+    definition id with an expression. With an expression: the workflow is chosen when this step runs. It can be any
+    workflow published in this tenant, so check a value that comes from a request or from data. The version published
+    at that moment runs; a workflow picked from the list keeps the version pinned when this workflow was published.
+    Nothing is checked at publication: a value that names no published workflow faults the step."
   - The inspection of a published executable MUST show the marker of FR-010 on the node.
 
 **The Elsa 3 conversion**
 
 - **FR-018**: An Elsa 3 `ExecuteWorkflow` or `DispatchWorkflow` whose `workflowDefinitionId` is an expression MUST
-  convert to one `DispatchWorkflow` with that expression as its target, rewritten by the ordinary expression rules
-  and declared as giving text. Every other member converts as specs 236, 1245 and #5808 describe. The refusal
-  `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` for a computed `workflowDefinitionId` on these two activities, and its
-  Switch guidance, are removed.
+  convert to one `DispatchWorkflow` with that expression as its target, rewritten by the ordinary expression rules.
+  The Elsa 4 input is text, so the expression must give text when the step runs (FR-008). Every other member converts
+  as specs 236, 1245 and #5808 describe. The refusal `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` for a computed
+  `workflowDefinitionId` on these two activities, and its Switch guidance, are removed. An expression with no text
+  stays refused (FR-022).
 - **FR-019**: Each such node MUST raise warning `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED`, with a code-table entry.
   It repeats the three points of FR-017 (reach, version, nothing checked at publication) for the migration engineer,
   and is never the only place they appear: the converted workflow raises `DispatchWorkflow/ComputedTarget` in Elsa 4
@@ -461,7 +472,7 @@ list and verify the warning is gone and the list behaves as before.
   The warning MUST NOT quote the expression (reports carry no input text).
 - **FR-020**: The migration report's list of workflows that are started but not in the export (spec 1237 FR-018
   item 5) cannot include a computed target. The report MUST instead list each definition that has a computed target
-  under the same heading, with the node's path and the sentence "starts a workflow chosen at run time; the export
+  under the same heading, with the node's id and the sentence "starts a workflow chosen at run time; the export
   cannot show which". An input map on such a node is carried unchecked: the #5808 check needs a target of the same
   import, and the existing `ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES` warning applies to a map built by an expression.
 - **FR-021**: An Elsa 3 `BulkDispatchWorkflows` whose `workflowDefinitionId` is an expression MUST convert. The
@@ -495,6 +506,10 @@ list and verify the warning is gone and the list behaves as before.
      activity can start different workflows, or different versions, when the value or the publication changes during
      the fan-out.
 
+  The warning MUST say plainly that the workflow publishes, and that every item carrying a member the chosen
+  workflow does not declare, or a member spelled in another letter case, will fault its dispatch until the `Items`
+  expression is changed (architect's decision of 2026-12-07: stay strict, as #5808 does; no fitting at run time).
+
   The faults of 1 to 3 are the existing fault of the `Dispatch` execution (spec 1242), so they are loud, per item, and
   handled as that spec describes. The warning's guidance gives the change that makes the conversion exact, in Elsa 3
   and before converting: make the `Items` expression give objects that carry exactly the inputs the workflows
@@ -509,20 +524,23 @@ list and verify the warning is gone and the list behaves as before.
 
   Nothing in this case is refused that converts for a literal target.
 - **FR-022**: What still does not convert, each with its existing code and guidance: a target that is null or absent
-  (required); a target expression in a language the converter refuses; a target expression that calls a host function
+  (required); a target expression with no text, which names no workflow (`ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`); a
+  target expression in a language the converter refuses; a target expression that calls a host function
   Elsa 4 does not have (`ELS3-JS-HOST-FUNCTION-MISSING`, with the function-library and registration routes of
   spec 1252).
 - **FR-023**: The converter's mapping documentation (`extensions/Elsa3/src/Mapping/README.md`), the activity's README
   and the `DispatchWorkflow` extension-point catalog MUST describe the two kinds of target and the version rule of
   each. The adjusted acceptance fixture of spec 1245 (a literal id in place of the script, approved on 2026-11-26)
-  MUST be replaced by the original definition, and its assertions MUST pass.
+  MUST get its original target script back, and its assertions MUST pass. Its other adjustments belong to other
+  specs and stay.
 
 ### Key Entities
 
 - **Literal target**: a `WorkflowDefinitionId` given as a literal. Resolved and pinned when the parent is published.
 - **Computed target**: a `WorkflowDefinitionId` given by an expression. Resolved when the step runs.
-- **Eligible workflow**: a definition with exactly one live published executable in the parent execution's tenant,
-  carrying the current input contract. The same rule decides what can be pinned.
+- **Eligible workflow**: a definition with exactly one live published executable the parent execution may start
+  (published in its tenant or without a tenant), carrying the current input contract. Publication applies the same
+  check to a literal, with its own tenant rule (FR-004).
 - **Dispatch record**: the existing durable record of one dispatch. For a computed target it is also what names the
   chosen executable, authorizes its start and keeps it available until the child has started.
 
@@ -539,9 +557,9 @@ No accepted decision is reversed. Two are extended, and the extension needs the 
   child's start, an executable chosen at run time is in neither set once its publication is retired. The proposal: a
   dispatch record that has not reached a terminal status is a third root for the executable it names.
 
-The drafted text is in [adr-proposal.md](adr-proposal.md). It is a proposal for Sipke and Frans, not an accepted
-change. Only FR-007a depends on it, and FR-007a is not implemented until it is accepted. What ships is FR-007: a
-dispatch whose chosen executable is no longer the published one when the child starts ends as `DispatchFailed`.
+The amendment text is in both ADRs, in the pull request of this spec, marked as proposed by spec 1255. The architect
+approves it on that pull request (decided 2026-12-07), and the pull request is not merged before. The reasoning is in
+[adr-proposal.md](adr-proposal.md). FR-007 is built on it.
 
 Specs 096 and 097 are not ADRs. This specification supersedes one statement in each for a computed target only:
 096 FR-007 ("MUST execute the pinned artifact rather than resolving the definition's current publication again") and
@@ -558,7 +576,7 @@ as is the literal-only rule for `WorkflowDefinitionId` in spec 1242 FR-012 (FR-0
 - **SC-002**: For every parent with only literal targets in the existing test corpus, the executable hash before and
   after this change is identical.
 - **SC-003**: In the republish tests, the child runs the version published when the step ran in every case. A
-  dispatch committed before a republish or unpublish never starts another version: it ends as `DispatchFailed`.
+  dispatch committed before a republish or unpublish starts the version it chose and never another.
 - **SC-004**: Each of the not-eligible cases (unknown id, unpublished, other tenant, blank, several live executables,
   no input contract) produces one fault with the documented code and reason, and zero dispatch records and zero
   children. A null and a value that is not text are refused by the platform's input rule, also with zero dispatch
@@ -574,7 +592,7 @@ as is the literal-only rule for `WorkflowDefinitionId` in spec 1242 FR-012 (FR-0
   validation and at publication, publishes, and reports nothing once the target is a literal again.
 - **SC-009**: An Elsa 3 Bulk Dispatch Workflows with a computed target converts and publishes; a pass whose item
   carries exactly the declared inputs starts its child, and a pass whose item carries an undeclared member faults.
-- **SC-010**: The awaited acceptance fixture of spec 1245 passes in its original form, with the script as its target.
+- **SC-010**: The awaited acceptance fixture of spec 1245 passes with the original script as its target.
 
 ## Assumptions
 
@@ -594,6 +612,5 @@ as is the literal-only rule for `WorkflowDefinitionId` in spec 1242 FR-012 (FR-0
 - Fitting a bulk dispatch item to the chosen workflow's declared inputs at run time (FR-021, considered and
   rejected).
 - An acknowledgement or a setting that silences the warning of FR-017.
-- FR-007a, until the ADR proposal is accepted.
 - Choosing a version, a slot or another tenant through the expression. The expression gives a definition id only.
 - Any change to a literal target.

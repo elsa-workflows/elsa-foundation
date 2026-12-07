@@ -45,6 +45,20 @@ evidence must be recorded on #3582 and its PR; this design acceptance is not del
 multi-architect ratification of provisional constitution sections. The separate October amendment
 keeps its stated proposed status.
 
+Run-time dispatch amendment (2026-12-07, spec 1255). **Status: proposed by spec 1255, awaiting the architect's
+approval on its pull request.** A `DispatchWorkflow` whose target is resolved when the step runs selects the
+definition's serving publication at that moment, among the publications of the parent execution's tenant and those
+without a tenant, under the eligibility check publication applies to a literal target. The parent checkpoint that
+commits the dispatch record captures the exact executable and its source provenance. That committed record is scoped
+retained start authority for that exact dispatched child and nothing else, while the record has not ended. Later slot
+replacement or unpublication stops new selections of that executable and does not erase the committed
+responsibility. Delivery and retry cannot select another publication. The host start-deny policy still applies to
+the start. Fresh starts and literal-target dispatches are unchanged. Example: a step resolves `acme-handle-order` to
+version 3 and commits; version 4 is published before the child start is delivered; the child starts on version 3,
+and the next run of the step selects version 4. This applies to a dispatch the rule the 2026-11-06 amendment gave to
+accepted trigger work: authority captured while it holds, kept for exactly the admitted work. Requirements are in
+[spec 1255](../../specs/1255-dispatch-computed-target/spec.md) FR-004 to FR-008.
+
 Convergence amendment (2026-10-01, #2193; revised for #2230). **Status: proposed, awaiting owner acceptance.** The
 durable projection intents described under "Projection intent makes cross-store activation durable" were never wired
 into the coordinator-based activation path, and their reconciler was removed. Projections follow the slot through

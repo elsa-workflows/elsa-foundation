@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Activities.DispatchWorkflow.Runtime.Services;
 
 /// <summary>Why a workflow definition cannot be the target of a dispatch (spec 1255 FR-004, FR-008).</summary>
-public enum DispatchTargetRefusal
+internal enum DispatchTargetRefusal
 {
     /// <summary>No live Published executable of the definition in the tenant.</summary>
     NotPublished,
@@ -23,18 +23,19 @@ public enum DispatchTargetRefusal
 }
 
 /// <summary>The executable a dispatch may start and the publication it comes from, or the reason there is none.</summary>
-public sealed record DispatchTargetResolution(
+internal sealed record DispatchTargetResolution(
     WorkflowExecutable? Executable,
     WorkflowExecutableSourceReference? Source,
     DispatchTargetRefusal? Refusal,
     string? ArtifactId = null);
 
 /// <summary>
-/// The one rule for what a <c>DispatchWorkflow</c> may start (spec 1255 FR-004): the definition has exactly one live
-/// Published executable in the tenant, and that executable carries the current input contract. Publication applies it to
-/// a literal target when the parent is published; the activity applies it to a computed target when the step runs.
+/// The check for what a <c>DispatchWorkflow</c> may start (spec 1255 FR-004): among the publications the caller may
+/// use, the definition has exactly one live Published executable, and it carries the current input contract.
+/// Publication applies it to a literal target, over the publications of the tenant the parent is published in; the
+/// activity applies it to a computed target when the step runs, over <see cref="ListCandidatesAsync"/>.
 /// </summary>
-public static class DispatchTargetResolver
+internal static class DispatchTargetResolver
 {
     /// <summary>
     /// The live Published references of <paramref name="definitionId"/> an execution in <paramref name="tenantId"/> may
@@ -59,7 +60,7 @@ public static class DispatchTargetResolver
             .ToArray();
     }
 
-    /// <summary>Applies the rule to the live Published references of one definition in one tenant.</summary>
+    /// <summary>Applies the check to the live Published references of one definition the caller may use.</summary>
     public static async ValueTask<DispatchTargetResolution> ResolveAsync(
         IReadOnlyCollection<WorkflowExecutableSourceReference>? candidates,
         IWorkflowExecutableStore executableStore,

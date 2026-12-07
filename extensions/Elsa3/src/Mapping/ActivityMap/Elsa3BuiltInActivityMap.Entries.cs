@@ -328,7 +328,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
     {
         var members = new List<Elsa3MemberRule>
         {
-            Narrow("WorkflowDefinitionId", "WorkflowDefinitionId", Elsa3ValueContract.LiteralOnly) with { OnNull = NullRequired },
+            Narrow("WorkflowDefinitionId", "WorkflowDefinitionId", Elsa3ValueContract.DispatchTarget) with { OnNull = NullRequired },
             Carry("CorrelationId", "CorrelationId") with { OnNull = NullAsNull },
             Narrow("Input", "Inputs", Elsa3ValueContract.DispatchInputs) with { OnNull = NullAsNull },
             // Spec 1245 FR-006: an awaited Dispatch Result is the child's output dictionary, Elsa 4's Output. Execute

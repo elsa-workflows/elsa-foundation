@@ -22,7 +22,15 @@ internal sealed record MigrationReport(
     ReportRun Run)
 {
     public const int CurrentSchemaVersion = 1;
+
     public const string ToolName = "elsa3-migration-cli";
+
+    /// <summary>
+    /// The steps that start a workflow an expression chooses (spec 1255 FR-020). Left out when there are none. They
+    /// belong with <see cref="MissingTargets"/>: the export cannot show which workflow such a step starts.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ReportComputedTarget>? ComputedTargets { get; init; }
 }
 
 internal sealed record ReportTool(string Name, string Version);
@@ -69,6 +77,12 @@ internal sealed record ReportDefinition(
 internal sealed record ReportVersionReference(string DefinitionId, int Version, string SourceVersionId);
 
 internal sealed record ReportMissingTarget(string DefinitionId, IReadOnlyList<string> ReferencedBy);
+
+/// <summary>A step of <paramref name="DefinitionId"/> that starts a workflow chosen at run time. No expression text.</summary>
+internal sealed record ReportComputedTarget(string DefinitionId, string NodeId)
+{
+    public string Note => "starts a workflow chosen at run time; the export cannot show which";
+}
 
 internal sealed record ReportInputFinding(string File, ReportFinding Finding);
 

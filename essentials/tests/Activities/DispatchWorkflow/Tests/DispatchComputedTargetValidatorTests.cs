@@ -44,8 +44,16 @@ public sealed class DispatchComputedTargetValidatorTests
     [InlineData("Literal")]
     [InlineData("literal")]
     [InlineData("")]
-    public async Task A_literal_target_has_no_finding(string syntax) =>
+    // Object compiles to a literal, a secret reference is refused at publication, Default leaves the input unbound.
+    [InlineData("Object")]
+    [InlineData("Secret")]
+    [InlineData("Default")]
+    public async Task A_target_that_is_not_an_expression_has_no_finding(string syntax) =>
         Assert.Empty(await ValidateAsync(Dispatch("dispatch-1", "acme-handle-order", syntax)));
+
+    [Fact]
+    public async Task A_dispatch_without_a_target_has_no_finding() =>
+        Assert.Empty(await ValidateAsync(new ActivityNode("dispatch-1", DispatchVersion, [], [])));
 
     [Fact]
     public async Task Another_activity_with_an_input_of_the_same_name_has_no_finding() =>

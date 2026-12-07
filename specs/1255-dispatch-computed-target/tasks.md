@@ -12,26 +12,30 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 - [x] T004 Secret refusal reason on `WorkflowDefinitionId` becomes `PersistedByActivity` (FR-012)
 - [x] T005 `DispatchComputedTargetValidator` with warning `DispatchWorkflow/ComputedTarget`; input description as the
       field note (FR-017)
+- [x] T006a Start authority `CommittedDispatch`: `WorkflowExecutionStartDispatch`, `WorkflowStartDispatcher`,
+      `ChildStartExecutor`, the record marker `runtime.dispatch.targetResolvedAtRunTime`; ADR 0043 and ADR 0040
+      amendment text, proposed (FR-007)
 - [x] T006 Tests: publication, run time, republish, not-eligible reasons, awaited form, replaced source before child
       start, validator (US1, US2, US3, US5)
 
 ## Phase 2: conversion of Execute Workflow and Dispatch Workflow
 
-- [ ] T007 New value contract for the target; remove the refusal and `ComputedTargetGuidance` (FR-018)
-- [ ] T008 Warning `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED`, code-table entry (FR-019)
-- [ ] T009 Report: definitions with a computed target under Take into account (FR-020)
-- [ ] T010 Tests: conversion, publish of the converted definition, report carries no expression text (US4)
+- [x] T007 New value contract for the target; remove the refusal and `ComputedTargetGuidance` (FR-018)
+- [x] T008 Warning `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED`, code-table entry (FR-019)
+- [x] T009 Report: definitions with a computed target under Take into account (FR-020)
+- [x] T010 Tests: conversion, publish of the converted definition, report carries no expression text (US4)
 
 ## Phase 3: conversion of Bulk Dispatch Workflows
 
-- [ ] T011 `Elsa3BulkDispatchChildRewrite`: computed target carried; inputs built from the item alone (FR-021)
-- [ ] T012 Warning `ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED`, code-table entry (FR-021)
-- [ ] T013 Tests: conversion, the unfiltered inputs script, literal bulk conversion unchanged (SC-009)
+- [x] T011 `Elsa3BulkDispatchChildRewrite`: computed target carried; inputs built from the item alone (FR-021)
+- [x] T012 Warning `ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED`, code-table entry (FR-021)
+- [x] T013 Tests: conversion, the unfiltered inputs script, literal bulk conversion unchanged (SC-009)
 
 ## Phase 4: BPMN, documentation, fixture
 
-- [ ] T014 BPMN export writes `elsa:workflowDefinitionId` only for a literal target; test (FR-015)
-- [ ] T015 Activity README, `EXTENSION_POINTS.md`, converter mapping README (FR-023)
-- [ ] T016 Restore the original spec 1245 acceptance fixture (FR-023, SC-010)
+- [x] T014 BPMN export writes `elsa:workflowDefinitionId` only for a literal target; test (FR-015)
+- [x] T015 Activity README, `EXTENSION_POINTS.md`, converter mapping README (FR-023)
+- [x] T016 Restore the original target script in the adjusted spec 1245 acceptance fixture (FR-023); the JTest
+      suite run that proves SC-010 is the acceptance run's, not this pull request's
 - [ ] T017 `python tools/ci/local_tests.py`; regenerate golden files and read the diff
 - [ ] T018 Review rounds until clean; set the spec's status to `Implemented`

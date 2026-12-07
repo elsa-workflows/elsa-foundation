@@ -20,8 +20,9 @@ internal sealed class DispatchComputedTargetValidator(
 {
     private static readonly string DispatchDefinitionId = ActivityCatalogStableIds.DefinitionId(typeof(DispatchWorkflowActivity).FullName!)!;
 
-    // A literal is pinned at publication; a secret reference is refused there; Default leaves the input unbound.
-    private static readonly string[] NotComputed = ["Literal", "Default", "Secret"];
+    // A literal is pinned at publication, and Object compiles to a literal as well; a secret reference is refused
+    // there; Default leaves the input unbound.
+    private static readonly string[] NotComputed = ["Literal", "Object", "Default", "Secret"];
 
     public async ValueTask<IEnumerable<ValidationError>> Validate(IWorkflowDefinitionDraft draft, CancellationToken cancellationToken)
     {

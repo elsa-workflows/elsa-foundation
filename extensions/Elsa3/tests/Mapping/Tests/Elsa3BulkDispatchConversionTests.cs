@@ -145,14 +145,6 @@ public sealed class Elsa3BulkDispatchConversionTests
 
     // ── Refusals (FR-012, FR-016, FR-019) ───────────────────────────────────────────────────────────────────────────
 
-    [Fact]
-    public async Task An_expression_target_is_refused()
-    {
-        var result = await ConvertAsync(Bulk(("workflowDefinitionId", Expression("JavaScript", "return 'x';"))));
-
-        AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "to the literal id of the workflow", "must be a literal");
-    }
-
     [Theory]
     [InlineData("channelName", "\"fast\"", "String")]
     [InlineData("startNewTrace", "true", "Boolean")]

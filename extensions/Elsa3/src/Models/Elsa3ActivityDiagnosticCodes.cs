@@ -175,6 +175,18 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string DispatchInputNames = "ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES";
 
+    /// <summary>
+    /// DispatchWorkflow/ExecuteWorkflow whose workflow is chosen by an expression: it converts, Elsa 4 chooses the
+    /// workflow and its version when the step runs, and nothing about it is checked at publication (spec 1255 FR-019).
+    /// </summary>
+    public const string DispatchTargetComputed = "ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED";
+
+    /// <summary>
+    /// BulkDispatchWorkflows whose workflow is chosen by an expression: each child is passed every member of its item,
+    /// because the conversion cannot read the inputs the chosen workflow declares (spec 1255 FR-021).
+    /// </summary>
+    public const string BulkDispatchTargetComputed = "ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED";
+
     /// <summary>SendHttpRequest: a folded Authorization Elsa 3 validated is sent unvalidated (spec 1250 FR-007).</summary>
     public const string AuthHeaderUnvalidated = "ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED";
 

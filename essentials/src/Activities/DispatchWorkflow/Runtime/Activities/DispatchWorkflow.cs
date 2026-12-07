@@ -88,6 +88,7 @@ public sealed class DispatchWorkflow(
             throw new InvalidOperationException("DispatchWorkflow executable node is no longer available.");
         DispatchWorkflowPin pin;
         WorkflowExecutable childExecutable;
+        var resolvedAtRunTime = false;
         if (executableNode.Metadata.TryGetValue(DispatchWorkflowConstants.PinnedTargetMetadataKey, out var serializedPin))
         {
             if (string.IsNullOrWhiteSpace(WorkflowDefinitionId))
@@ -121,6 +122,7 @@ public sealed class DispatchWorkflow(
 
             childExecutable = resolution.Executable!;
             pin = new DispatchWorkflowPin(childExecutable.Identity, WorkflowExecutableSourceProvenance.From(resolution.Source!));
+            resolvedAtRunTime = true;
         }
         else
         {
@@ -190,6 +192,10 @@ public sealed class DispatchWorkflow(
         {
             ["runtime.sourceReferenceId"] = provenance.SourceReferenceId
         };
+        // Spec 1255 FR-007: the record this step commits is what authorizes the start of the executable it chose, and what
+        // keeps that executable until the child has started, also when the workflow is published again meanwhile.
+        if (resolvedAtRunTime)
+            dispatchMetadata[RuntimeMetadataKeys.DispatchTargetResolvedAtRunTime] = "true";
         WorkflowDispatchLifecycle.SetEffectiveCancellationPolicy(
             dispatchMetadata,
             dispatchMode,

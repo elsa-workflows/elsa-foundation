@@ -9,7 +9,7 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Services;
 /// </summary>
 internal static class DispatchTargetFaults
 {
-    /// <summary>The expression gave null, a blank text or no text at all.</summary>
+    /// <summary>The expression gave a blank text. A null never reaches the activity: the input contract refuses it.</summary>
     public static ActivityFault NoId() => new(
         DispatchWorkflowDiagnostics.TargetNotEligibleCode,
         $"The target expression of this Dispatch Workflow gave no workflow definition id (reason: {DispatchWorkflowDiagnostics.NoIdReason}). " +

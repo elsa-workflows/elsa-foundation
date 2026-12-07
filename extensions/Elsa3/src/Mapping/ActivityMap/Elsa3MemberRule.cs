@@ -152,6 +152,13 @@ public enum Elsa3ValueContract
     HttpMethodSupported,
 
     /// <summary>
+    /// The workflow a DispatchWorkflow or ExecuteWorkflow starts (spec 1255 FR-018): a literal id is carried and pinned
+    /// at publication; an expression is carried too, and reported, because Elsa 4 then chooses the workflow when the
+    /// step runs and checks nothing at publication.
+    /// </summary>
+    DispatchTarget,
+
+    /// <summary>
     /// An HttpEndpoint's supported methods (#6310): a fixed list of method names, whether Elsa 3 declared it
     /// <c>String[]</c> or <c>List&lt;String&gt;</c> and held it as a literal or an Object expression. Elsa 4 fixes the
     /// methods when the workflow is published, so a computed list is refused.

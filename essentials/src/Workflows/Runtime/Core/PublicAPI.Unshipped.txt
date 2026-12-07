@@ -13468,3 +13468,6 @@ const Elsa.Workflows.Runtime.Core.Diagnostics.WorkflowEngineTelemetry.WorkflowEx
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep.Mapping = 7 -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep.ServingCheck = 8 -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
 static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReferenceComparer.SameInspectionSidecars(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference! left, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference! right) -> bool
+const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.DispatchTargetResolvedAtRunTime = "runtime.dispatch.targetResolvedAtRunTime" -> string!
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartAuthorityKind.CommittedDispatch = 5 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartAuthorityKind
+static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartAuthority.CommittedDispatch.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartAuthority!

@@ -7,7 +7,7 @@
 
 A `DispatchWorkflow` target that is a literal keeps today's path untouched. A target that is an expression gets no pin
 and no dependency at publication, a marker on the compiled node, and is resolved by the activity when it runs, with
-the rule publication uses. The converter stops refusing a computed target and reports it. A draft validator warns the
+the check publication uses (the tenant rule differs, FR-004). The converter stops refusing a computed target and reports it. A draft validator warns the
 author.
 
 ## Constitution and constraints
@@ -15,8 +15,13 @@ author.
 - No new module, feature or dependency edge: every change is inside modules that already reference what they need
   (`DispatchWorkflow.Design` already references `DispatchWorkflow.Runtime`; both already use
   `IWorkflowExecutableSourceReferenceStore` and `IWorkflowExecutableStore`).
-- No ADR text changes. FR-007a is not implemented. The child start for a computed target goes through the existing
-  ordinary-start path, which needs a live source.
+- ADR 0043 and ADR 0040 each get an amendment, proposed by this spec and approved by the architect on the pull
+  request (decided 2026-12-07). The child start for a computed target uses a new start authority,
+  `WorkflowExecutableStartAuthorityKind.CommittedDispatch`: `ChildStartExecutor` asks for it when the dispatch record
+  carries `runtime.dispatch.targetResolvedAtRunTime`, and `WorkflowStartDispatcher` grants it only to the exact
+  `Pending` or `Started` record that names this child, executable and start context. The record's `ChildSource` stays
+  the child's source provenance. Retention needs no code: `IWorkflowDispatchRetentionRootStore` already lists the
+  executables of `Pending` and `Started` dispatch records as collection roots.
 - Tests are xunit only. Pre-stable: no shim for the old refusal; changed converter fixtures and golden reports are
   regenerated.
 
@@ -53,7 +58,8 @@ refusal reason (`not-published`, `ambiguous`, `republish-needed`, missing or inc
 - No pin and the computed marker present: evaluate nothing new (the input is already evaluated), then
   - blank value: `Fault(new ActivityFault("dispatch.target-not-eligible", …))`, reason `no-id`;
   - resolve with `DispatchTargetResolver` for the parent execution's tenant (publications of that tenant and those
-    without a tenant, the rule the runtime applies to a start in a named tenant); a refusal faults with its reason. The
+    without a tenant, the rule the runtime applies to a start in a named tenant); a refusal faults with its reason,
+    except a missing or inconsistent stored executable, which is a store defect and throws `InvalidOperationException`. The
     message names the id, cut to 200 characters;
   - build a `DispatchWorkflowPin` from the result and continue with the existing code from the input validation on.
     `hasRetainedEdge` is false for such a node, so the start payload carries the source provenance and the child start
@@ -105,7 +111,7 @@ Activity README, `EXTENSION_POINTS.md`, converter mapping README, the 1245 accep
 | Area | Project | Tests |
 |---|---|---|
 | Publication | `Elsa.Activities.DispatchWorkflow.Tests` | computed target: marker, no dependency, no pin, publishes with nothing else published; literal unchanged (existing tests stay green untouched); secret read refused; blank literal refused |
-| Run time | same | resolves the published version when the step runs; republish before the step; each not-eligible reason faults with no dispatch record; other tenant reads as `not-published`; awaited form; replaced source before child start ends `DispatchFailed` and starts no other version |
+| Run time | same | resolves the published version when the step runs; republish before the step; each not-eligible reason faults with no dispatch record; other tenant reads as `not-published`; awaited form; a source replaced or retired before child start still starts the chosen version, and no other; the committed-dispatch authority is refused for a record that is missing, ended, of a pinned target or of another start context |
 | Validator | same | warning for an expression, none for a literal, severity warning, path at the input |
 | Converter | `Elsa3` mapping tests | Execute and Dispatch with a computed id convert with the warning and without refusal; bulk with a computed id converts with both warnings and the unfiltered inputs script; literal cases unchanged |
 | Report | `Elsa3` migration tests | computed-target entry; no expression text in the report |

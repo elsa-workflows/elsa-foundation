@@ -1,6 +1,7 @@
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Services;
 using Elsa.Testing;
+using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Checkpoints;
@@ -176,14 +177,93 @@ public sealed class DispatchWorkflowComputedTargetTests
     }
 
     [Fact]
-    public void Not_published_reads_the_same_whatever_the_cause_and_a_long_id_is_cut()
+    public async Task Publication_in_the_parents_tenant_beside_one_without_a_tenant_is_ambiguous()
     {
-        // FR-008: one text for an unknown id, an unpublished workflow and one published only in another tenant. The
-        // theory above reaches each cause through the same refusal; this pins that the text depends on nothing else.
-        var first = DispatchTargetFaults.NotEligible(DispatchTargetRefusal.NotPublished, "acme-handle-order");
-        var second = DispatchTargetFaults.NotEligible(DispatchTargetRefusal.NotPublished, "acme-handle-order");
-        Assert.Equal(first.Message, second.Message);
+        // FR-004: the fixture's child is published without a tenant, so it counts in every tenant. A second live
+        // publication of the same definition in the parent's tenant leaves two executables to choose from.
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+        var id = DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId;
+        await fixture.PublishTargetAsync(id, tenantId: ParentTenant, version: "9.0.0", slotId: "slot-tenant");
 
+        var activity = await fixture.StartComputedParentExpectingFaultAsync("ambiguous-tenantless", "parent-ambiguous-tenantless", new(id));
+
+        var fault = Assert.IsType<NormalizedActivityFault>(activity.Fault);
+        Assert.Equal(DispatchWorkflowDiagnostics.TargetNotEligibleCode, fault.Code);
+        Assert.Contains($"(reason: {DispatchWorkflowDiagnostics.AmbiguousReason})", fault.Message, StringComparison.Ordinal);
+        Assert.Empty(await fixture.ListDispatchesAsync("parent-ambiguous-tenantless"));
+    }
+
+    [Fact]
+    public async Task Input_the_chosen_workflow_does_not_declare_is_refused_when_the_step_runs()
+    {
+        // FR-006: publication checked nothing, so the inputs are checked against the chosen executable's contract here,
+        // by the check a literal target's inputs get at run time. The value is not in the message.
+        const string rejectedValue = "runtime-secret";
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await fixture.StartParentAsync(
+                "computed-invalid-input",
+                "parent-computed-invalid-input",
+                "correlation-parent",
+                dispatchInputs: new Dictionary<string, object?> { ["unknown"] = rejectedValue },
+                computedTarget: new(DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId)));
+
+        Assert.Contains("not declared", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(rejectedValue, exception.Message, StringComparison.Ordinal);
+        Assert.Empty(await fixture.ListDispatchesAsync("parent-computed-invalid-input"));
+    }
+
+    [Fact]
+    public async Task Nesting_limit_bounds_a_dispatch_through_a_computed_target()
+    {
+        // FR-011: publication has no cycle check for a computed target, so the run-time limit is the bound.
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await fixture.StartParentAsync(
+                "computed-over-depth",
+                "parent-computed-over-depth",
+                "correlation-parent",
+                dispatchNestingDepth: 32,
+                computedTarget: new(DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId)));
+
+        Assert.Contains("nesting depth 33", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(await fixture.ListDispatchesAsync("parent-computed-over-depth"));
+        Assert.Empty(fixture.ChildProbe.Observations);
+    }
+
+    [Fact]
+    public async Task Replayed_step_commit_keeps_one_dispatch_on_the_recorded_executable()
+    {
+        // SC-005: the step's commit is delivered a second time after the workflow was published again. The record is
+        // not resolved again: one dispatch, one child, on the executable the step recorded.
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+        const string parentId = "parent-computed-replay";
+        var run = await fixture.StartParentAsync(
+            caseId: "computed-replay",
+            parentWorkflowExecutionId: parentId,
+            parentCorrelationId: "correlation-parent",
+            computedTarget: new(DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId));
+
+        await fixture.ReplayAsync(run.CompletionCommit);
+
+        var persisted = Assert.Single(await fixture.ListDispatchesAsync(parentId));
+        Assert.Equal(run.Identity.DispatchId, persisted.DispatchId);
+        Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity, persisted.ChildExecutable);
+        Assert.Single(run.CompletionCommit.PostCommitIntents, intent => intent.Kind == DispatchWorkflowConstants.StartChildIntentKind);
+
+        await fixture.SweepAsync();
+        var child = Assert.IsType<WorkflowExecutionState>(await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId));
+        Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity.ArtifactId, child.PinnedExecutable.ArtifactId);
+        Assert.Single(fixture.ChildProbe.Observations);
+    }
+
+    [Fact]
+    public void A_long_id_is_cut_in_the_fault_message()
+    {
+        // FR-008. The not-eligible theory above shows that an unknown id, a retired workflow and one published only in
+        // another tenant give the same reason and text.
         var longId = new string('a', DispatchWorkflowDiagnostics.MaximumTargetIdLength + 50);
         var cut = DispatchTargetFaults.NotEligible(DispatchTargetRefusal.NotPublished, longId);
         Assert.Contains($"'{new string('a', DispatchWorkflowDiagnostics.MaximumTargetIdLength)}…'", cut.Message, StringComparison.Ordinal);
@@ -191,73 +271,113 @@ public sealed class DispatchWorkflowComputedTargetTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Chosen_version_replaced_before_the_child_starts_ends_as_dispatch_failed_and_starts_no_other_version(
-        bool waitForCompletion)
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task Chosen_version_replaced_or_retired_before_the_child_starts_still_starts_and_no_other_version_does(
+        bool waitForCompletion, bool replace)
     {
         await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
         var run = await fixture.StartParentAsync(
-            caseId: $"computed-replaced-{waitForCompletion}",
-            parentWorkflowExecutionId: $"parent-computed-replaced-{waitForCompletion}",
+            caseId: $"computed-replaced-{waitForCompletion}-{replace}",
+            parentWorkflowExecutionId: $"parent-computed-replaced-{waitForCompletion}-{replace}",
             parentCorrelationId: "correlation-parent",
             waitForCompletion: waitForCompletion,
             computedTarget: new(DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId));
         Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity, run.Dispatch.ChildExecutable);
+        Assert.Equal("true", run.Dispatch.Metadata[RuntimeMetadataKeys.DispatchTargetResolvedAtRunTime]);
 
-        // The step has committed version 1; version 4 replaces it before the child start is delivered (FR-007).
-        await fixture.ReplaceChildPublicationAsync();
+        // The step has committed version 1. Before the child start is delivered its publication is replaced by a later
+        // version, or retired (FR-007). The committed record authorizes the start of version 1 all the same.
+        await fixture.ReplaceOrUnpublishChildAsync(replace);
         fixture.AdvanceTime(TimeSpan.FromMinutes(2));
+
+        await fixture.SweepAsync();
+        if (waitForCompletion)
+            await fixture.SweepAsync();
+
+        var child = Assert.IsType<WorkflowExecutionState>(await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId));
+        Assert.Equal(WorkflowExecutionStatus.Completed, child.Status);
+        Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity.ArtifactId, child.PinnedExecutable.ArtifactId);
+        // The child keeps the publication the step chose as its provenance.
+        Assert.Equal("source-child", child.PinnedSource?.SourceReferenceId);
+        Assert.Single(fixture.ChildProbe.Observations);
+        Assert.Single(fixture.Actors.Envelopes, envelope =>
+            envelope.WorkflowExecutionId != run.Start.WorkflowExecutionId &&
+            envelope.Command.Kind == WorkflowExecutionCommandKind.Start);
+        Assert.Equal(
+            WorkflowExecutionStatus.Completed,
+            (await fixture.FindWorkflowAsync(run.Start.WorkflowExecutionId))?.Status);
+    }
+
+    [Fact]
+    public async Task Literal_target_dispatch_record_carries_no_run_time_marker()
+    {
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+
+        var run = await fixture.StartParentAsync(
+            caseId: "literal-no-marker",
+            parentWorkflowExecutionId: "parent-literal-no-marker",
+            parentCorrelationId: "correlation-parent");
+
+        Assert.False(run.Dispatch.Metadata.ContainsKey(RuntimeMetadataKeys.DispatchTargetResolvedAtRunTime));
+    }
+
+    [Theory]
+    [InlineData("pinned-target", "committed-dispatch-target-not-resolved-at-run-time")]
+    [InlineData("unknown-child", "committed-dispatch-not-found")]
+    [InlineData("other-correlation", "committed-dispatch-not-found")]
+    [InlineData("ended", "committed-dispatch-ended")]
+    public async Task Committed_dispatch_authority_is_refused_without_the_exact_live_record(string scenario, string reasonCode)
+    {
+        // FR-007: the authority is the record's alone. A record of a target pinned at publication, no record for this
+        // child, a record of another start context and a record that has ended authorize nothing.
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+        var run = await fixture.StartParentAsync(
+            caseId: $"authority-{scenario}",
+            parentWorkflowExecutionId: $"parent-authority-{scenario}",
+            parentCorrelationId: "correlation-parent",
+            computedTarget: scenario == "pinned-target" ? null : new(DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId));
+        if (scenario == "ended")
+        {
+            await fixture.SweepAsync();
+            Assert.Equal(WorkflowExecutionStatus.Completed, (await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId))?.Status);
+        }
 
         await using var scope = fixture.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(
             PersistenceAccessContext.Scoped(new PersistenceScope(run.Dispatch.TenantId!)));
-        var timeProvider = fixture.Services.GetRequiredService<TimeProvider>();
-        var outboxStore = scope.ServiceProvider.GetRequiredService<IRuntimePostCommitOutboxStore>();
         var dispatchStore = scope.ServiceProvider.GetRequiredService<IWorkflowDispatchStore>();
-        var processor = new RuntimePostCommitOutboxProcessor(
-            outboxStore,
-            new HandlerIntentDispatcher(new ChildStartExecutor(
-                scope.ServiceProvider.GetRequiredService<IWorkflowStartDispatcher>(), dispatchStore, timeProvider)),
-            timeProvider,
-            DefaultRuntimeFaultCapturePolicy.CreateDefault(),
-            dispatchStore,
-            [new WorkflowDispatchDeliveryFailureProjector(dispatchStore)],
-            logger: null);
+        var dispatch = Assert.IsType<WorkflowDispatchRecord>(await dispatchStore.FindAsync(run.Dispatch.DispatchId));
+        if (scenario == "ended")
+            Assert.NotEqual(WorkflowDispatchStatus.Pending, dispatch.Status);
+        var request = new WorkflowExecutionStartDispatchRequest(
+            artifactId: dispatch.ChildExecutable.ArtifactId,
+            requestedBy: dispatch.Authority.SystemIdentity,
+            workflowExecutionId: scenario == "unknown-child" ? "child-nobody-committed" : dispatch.ChildWorkflowExecutionId,
+            idempotencyKey: null,
+            metadata: null,
+            variables: null,
+            inputs: new Dictionary<string, object?>(),
+            stimulusInput: null,
+            triggerNodeId: null,
+            runKind: dispatch.RunKind,
+            sourceSelection: null,
+            provenanceRequirement: WorkflowExecutableProvenanceRequirement.AllowReferenceLessLegacy,
+            parentWorkflowExecutionId: dispatch.ParentWorkflowExecutionId,
+            correlationId: scenario == "other-correlation" ? "correlation-other" : dispatch.CorrelationId,
+            tenantId: dispatch.TenantId,
+            partition: dispatch.Partition,
+            authority: dispatch.Authority,
+            startAuthority: WorkflowExecutableStartAuthority.CommittedDispatch,
+            dispatchNestingDepth: dispatch.DispatchNestingDepth,
+            testScope: dispatch.TestScope);
 
-        for (var attempt = 1; attempt <= 4; attempt++)
-        {
-            var result = await processor.ProcessAsync(new RuntimePostCommitOutboxProcessRequest(
-                10,
-                intentKind: DispatchWorkflowConstants.StartChildIntentKind));
-            Assert.Equal(
-                attempt < 4 ? RuntimePostCommitOutboxStatus.FailedRetryable : RuntimePostCommitOutboxStatus.FailedFinal,
-                Assert.Single(result.Items).RequestedDeliveryResultStatus);
-            if (attempt < 4)
-                fixture.AdvanceTime(TimeSpan.FromSeconds(1));
-        }
+        var exception = await Assert.ThrowsAsync<Elsa.Workflows.Runtime.Core.Exceptions.WorkflowExecutableStartRejectedException>(async () =>
+            await scope.ServiceProvider.GetRequiredService<IWorkflowStartDispatcher>().DispatchAsync(
+                request, WorkflowExecutableReferenceScope.Published));
 
-        var failed = Assert.IsType<WorkflowDispatchRecord>(await dispatchStore.FindAsync(run.Dispatch.DispatchId));
-        Assert.Equal(WorkflowDispatchStatus.DispatchFailed, failed.Status);
-        Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity, failed.ChildExecutable);
-        Assert.Null(await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId));
-        Assert.Empty(fixture.ChildProbe.Observations);
-        Assert.DoesNotContain(fixture.Actors.Envelopes, envelope =>
-            envelope.WorkflowExecutionId != run.Start.WorkflowExecutionId &&
-            envelope.Command.Kind == WorkflowExecutionCommandKind.Start);
-
-        if (!waitForCompletion)
-            return;
-
-        // An awaited parent takes the DispatchFailed outcome.
-        await fixture.SweepAsync();
-        Assert.Equal(WorkflowExecutionStatus.Completed, (await fixture.FindWorkflowAsync(run.Start.WorkflowExecutionId))?.Status);
-        Assert.Empty(fixture.ChildProbe.Observations);
-    }
-
-    private sealed class HandlerIntentDispatcher(ChildStartExecutor handler) : IRuntimePostCommitIntentDispatcher
-    {
-        public ValueTask DispatchAsync(RuntimePostCommitIntent intent, CancellationToken cancellationToken = default) =>
-            handler.HandleAsync(intent, cancellationToken);
+        Assert.Equal(reasonCode, exception.ReasonCode);
     }
 }

@@ -193,6 +193,12 @@ public static class RuntimeMetadataKeys
     public const string WorkflowDispatchId = "runtime.workflowDispatchId";
 
     /// <summary>
+    /// Dispatch-record metadata, value <c>"true"</c>: the step resolved its target when it ran, so the committed record
+    /// is what authorizes the child start (spec 1255 FR-007). Absent for a target pinned at publication.
+    /// </summary>
+    public const string DispatchTargetResolvedAtRunTime = "runtime.dispatch.targetResolvedAtRunTime";
+
+    /// <summary>
     /// Operational-state metadata key carrying the highest execution-ownership fencing token ever issued for a
     /// workflow execution. Preserved across a lease release so a subsequent acquisition always issues a
     /// strictly greater token and a token is never reused. See

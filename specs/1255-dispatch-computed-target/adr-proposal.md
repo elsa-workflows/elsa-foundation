@@ -1,10 +1,9 @@
 # ADR change proposal for spec 1255
 
-**Status**: proposal, not accepted. ADR changes need the architects (Sipke and Frans). Nothing in `docs/adr/` is
-changed by the pull request that carries this file.
+**Status**: proposed. The amendment text below is in ADR 0043 and ADR 0040 in the pull request that carries this
+file, and the architect approves it on that pull request (decided 2026-12-07). The pull request is not merged before.
 
-**Needed by**: [spec 1255](spec.md) FR-007a only. That requirement is not implemented until this proposal is accepted.
-What ships meanwhile is FR-007: the dispatch ends as `DispatchFailed`.
+**Needed by**: [spec 1255](spec.md) FR-007, which is built on it.
 
 ## The problem
 
@@ -44,18 +43,26 @@ it holds, kept for exactly the admitted work.
 
 Add a third root set to the decision:
 
-> 3. artifact IDs named by workflow-dispatch records that have not reached a terminal status and whose child
->    execution does not exist yet.
+> 3. artifact IDs named by workflow-dispatch records whose status is `Pending` or `Started`.
 >
-> Once the child execution exists, its own execution record is the root (set 2). A dispatch that ends as
-> `DispatchFailed` releases the root. The distinct pinned-artifact query covers this set with the same provider
-> efficiency requirement.
+> Once the child execution exists, its own execution record is a root as well (set 2). A dispatch that reaches a
+> terminal status, `DispatchFailed` included, releases this root. The distinct pinned-artifact query covers this set
+> with the same provider efficiency requirement.
 
-The window is short in normal operation (commit to delivery) and unbounded during an outage, which is why creation
-grace alone does not cover it.
+The runtime already applies this root (`IWorkflowDispatchRetentionRootStore`); the amendment records it in the
+decision. The window is short in normal operation (commit to delivery) and unbounded during an outage, which is why
+creation grace alone does not cover it.
 
-## Until this is accepted
+One gap stays open and is stated in the amendment: the dispatch record is written by the parent's checkpoint, which
+takes root-write leases for the parent's closure only. An executable chosen at run time is not in that closure, so
+between the step's resolution and its commit nothing fences it against collection. For that, its publication must be
+retired, the creation grace must have passed and a sweep must run, all inside one step's run. The result is a
+`DispatchFailed` dispatch, never another version. Closing it means leasing the chosen executable's closure in the
+checkpoint commit stores.
 
-Spec 1255 ships FR-007: when the chosen executable is no longer the serving publication at child start, the dispatch
-ends as `DispatchFailed`, and an awaited parent takes that outcome. This is a defined result, but it makes a republish
-of the target race with dispatches in flight, which a literal target never does.
+## If this is not approved
+
+Without the ADR 0043 amendment the child start of a computed target is an ordinary start: when the chosen executable
+is no longer the serving publication at child start, the dispatch ends as `DispatchFailed`, and an awaited parent
+takes that outcome. That is a defined result, but it makes a republish of the target race with dispatches in flight,
+which a literal target never does.
