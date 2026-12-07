@@ -18,6 +18,10 @@ public record HttpEndpointOptions
     /// </summary>
     public string BasePath { get; set; } = "/workflows/http";
 
+    /// <summary>The externally callable workflow HTTP mount, including any gateway or shell path.
+    /// Leave unset when the connected backend address is the only known address.</summary>
+    public string? PublicBaseUrl { get; set; }
+
     private TimeSpan _syncRequestTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>

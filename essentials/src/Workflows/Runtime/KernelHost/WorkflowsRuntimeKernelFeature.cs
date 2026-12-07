@@ -113,6 +113,7 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(TService) && !descriptor.IsKeyedService))
             throw new InvalidOperationException(
                 $"The {FeatureName} feature serves on the kernel the host composes, and this host composes no {typeof(TService).Name}. " +
-                "Configure the host's Actor Foundation services or select WorkflowsRuntimeKernelHosting to compose them in the shell.");
+                "Select WorkflowsRuntimeKernelInProcessHosting for an in-process shell, " +
+                "WorkflowsRuntimeKernelHosting for a web shell, or configure the host's Actor Foundation services explicitly.");
     }
 }

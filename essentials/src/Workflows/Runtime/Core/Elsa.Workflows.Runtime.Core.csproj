@@ -22,7 +22,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api.Http" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHosting" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelInProcessHosting" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore" />

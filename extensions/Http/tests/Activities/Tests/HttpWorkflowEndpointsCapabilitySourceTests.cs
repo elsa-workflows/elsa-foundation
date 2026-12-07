@@ -26,6 +26,24 @@ public sealed class HttpWorkflowEndpointsCapabilitySourceTests
         Assert.Equal("workflows/http", link.Href);
     }
 
+    [Fact]
+    public async Task Capability_advertises_the_public_address_resource_when_configured()
+    {
+        var document = await GetDocumentAsync(publicBaseUrl: "https://public.example/tenant/hooks/");
+        var capability = Assert.Single(document.Capabilities);
+        Assert.Contains(capability.Links, link => link.Rel == "workflow-http-address" && link.Href == "_elsa/workflow-http-address");
+    }
+
+    [Theory]
+    [InlineData("https://public.example/hooks?unexpected=true")]
+    [InlineData("file:///tmp/hooks")]
+    [InlineData("https://user@public.example/hooks")]
+    public async Task Invalid_public_address_is_not_advertised(string url)
+    {
+        var document = await GetDocumentAsync(publicBaseUrl: url);
+        Assert.Single(Assert.Single(document.Capabilities).Links);
+    }
+
     [Theory]
     [InlineData("/tenant/workflows/", "tenant/workflows")]
     [InlineData("/werkstromen/één/", "werkstromen/één")]
@@ -139,13 +157,14 @@ public sealed class HttpWorkflowEndpointsCapabilitySourceTests
     private static async Task<ApiCapabilitiesDocument> GetDocumentAsync(
         string featureBasePath = "/workflows/http",
         string? hostBasePathOverride = null,
-        bool includeFeature = true)
+        bool includeFeature = true,
+        string? publicBaseUrl = null)
     {
         var services = new ServiceCollection();
         services.AddApiCapabilities();
         services.AddLogging();
         if (includeFeature)
-            new KernelActivitiesHttpFeature { BasePath = featureBasePath }.ConfigureServices(services);
+            new KernelActivitiesHttpFeature { BasePath = featureBasePath, PublicBaseUrl = publicBaseUrl }.ConfigureServices(services);
         if (hostBasePathOverride is not null)
             services.Configure<HttpEndpointOptions>(options => options.BasePath = hostBasePathOverride);
 

@@ -619,8 +619,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     }
 }
 
-internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, IServiceProvider services,
-    KernelHttpEndpointSelection httpSelection, ILogger<PrepareKernelShell> logger) : IShellInitializer
+internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, ILogger<PrepareKernelShell> logger) : IShellInitializer
 {
     public Task InitializeAsync(CancellationToken cancellationToken)
     {
@@ -632,8 +631,6 @@ internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, 
             logger.LogWarning("Kernel hosting requires a host restart to replace the active shell {ShellName}.", defaultShell);
             throw new InvalidOperationException("Kernel hosting requires a host restart to replace the active shell.");
         }
-        if (httpSelection.IsSelected(services))
-            _ = WorkflowsRuntimeKernelHostingFeature.HttpBasePath(WorkflowsRuntimeKernelHostingFeature.RequireHttpSettings(services));
         return Task.CompletedTask;
     }
 }

@@ -5,7 +5,6 @@ using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Services;
-using Elsa.Workflows.Runtime.KernelApi;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Kernel.Foundation.Contracts;
@@ -64,7 +63,11 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         await WorkflowStartAdmission.EnforceStartPolicyAsync(request, executable.Identity, test.Partition, policy, cancellationToken);
 
         var provenance = WorkflowExecutableSourceProvenance.From(source);
-        var mode = KernelPersistenceMode.Resolve(services, executable);
+        // A published activity result needs an inspectable, committed root. Keep the existing
+        // host choice for ordinary workflow Test Runs.
+        var mode = source.SourceKind == IPublishedActivityTestRunReader.SourceKind
+            ? PersistenceMode.Balanced
+            : KernelPersistenceMode.Resolve(services, executable);
         var inline = mode == PersistenceMode.Ephemeral;
         var syncHttp = triggered && request.TriggerMetadata.GetValueOrDefault("http:responseMode") == "Sync";
         var inlineHeld = inline && syncHttp && runtime.TakesHeldEphemeralHttp;
@@ -242,6 +245,14 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             return null;
 
         return IsStopped(found.View) ? WorkflowDirectTestRunObservation.Ended : WorkflowDirectTestRunObservation.Started;
+    }
+
+    public async ValueTask<bool> WasCommittedRootRetiredAsync(WorkflowTestScopeRecord scope, CancellationToken cancellationToken)
+    {
+        if ((scope.Scope.TenantId ?? PersistenceScope.DefaultValue) != persistence.Value || scope.IsolatedActor is not { } binding)
+            return false;
+        return await runtime.ConfirmPreparedTestAsync(new(binding.ActorReference), binding.Issuance,
+            cancellationToken) == RootStartProof.BirthRetired;
     }
 
     public async ValueTask RequestStopAsync(WorkflowTestScope scope, string workflowExecutionId,
