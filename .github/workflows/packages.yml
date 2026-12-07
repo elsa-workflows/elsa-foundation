@@ -19,6 +19,13 @@ name: Packages
 #                push the feed rejects by the input fingerprint of the feed's copy (FR-018), and writes the record back
 #                with this workflow's GITHUB_TOKEN (FR-017). A manual run can force-advance named packages (FR-003).
 #
+# A push to main first waits for that commit's own CI push run (#4002, tools/ci/await_ci_result.py). CI used to race
+# this workflow: 4.0.23-preview was published from a commit whose CI failed half an hour later. If the commit's CI
+# run fails or is cancelled by a newer push, this run fails before anything is packed, so no package reaches the
+# feed and docker.yml's admission (a successful Packages run) blocks the image build too; the newer commit's own run
+# publishes everything this one would have (FR-020). Manual runs do not wait: the operator chose the commit. If no
+# CI push run for the commit ever appears, the gate waits out its budget and fails; publish it with a manual run.
+#
 # A GitHub Release publishes nothing until the 4.0 release cut, #2085. The reserved contributor-preview prereleases
 # are metadata-only; every other release keeps the explicit refusal.
 #
@@ -52,13 +59,16 @@ on:
 # FR-020: every run from main - each push, each manual run, the bootstrap - is serialized on one group from its plan to
 # its write-back, so no two runs compute against the same record. A run in progress is never cancelled. GitHub drops a
 # queued run when a newer one queues, which FR-020 allows: the newer run publishes every change the dropped one would
-# have. publish-repair.yml writes publish-state too, and joins this same group. Every other run has its own.
+# have. Every other run has its own.
 concurrency:
   group: ${{ github.ref == 'refs/heads/main' && 'publish-state' || format('packages-{0}', github.run_id) }}
   cancel-in-progress: false
 
 permissions:
   contents: read
+  # The CI gate below lists this repository's workflow runs; without actions: read the default token gets a 403 and
+  # every main push would fail to publish (docker.yml grants the same for the same query).
+  actions: read
 
 env:
   feedz_feed_source: 'https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json'
@@ -68,16 +78,27 @@ jobs:
     name: Build packages
     if: ${{ github.event_name != 'release' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Main pushes wait for the commit's CI run (about an hour at the full tier) before the thirty-minute pack itself.
+    timeout-minutes: 120
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
       affected: ${{ steps.plan.outputs.affected }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           # The calculator compares trees at the commits the record names and proves ancestry (FR-021).
           fetch-depth: 0
+
+      # Publish only what CI has passed (#4002). Fails, rather than skips, when the commit's CI push run did not
+      # succeed, so a red commit produces no artifact, no publish and no image build.
+      - name: Wait for the commit's CI run to succeed
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # 85 minutes of waiting plus the thirty-minute pack stays inside the job's 120.
+        run: python3 tools/ci/await_ci_result.py --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --timeout-minutes 85
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -134,7 +155,22 @@ jobs:
           -p:CustomBeforeDirectoryBuildProps="$RUNNER_TEMP/versions/package-versions.props" -p:WarningsNotAsErrors=NU1603
           -p:PackageOutputPath="$RUNNER_TEMP/versions/nuget"
 
+      - name: Install inventory tools
+        if: ${{ steps.plan.outputs.affected != '0' }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Generate and validate affected package SBOMs
+        if: ${{ steps.plan.outputs.affected != '0' }}
+        run: |
+          npm ci --prefix tools/versioning/package-evidence --ignore-scripts --no-audit --no-fund
+          node --test tools/versioning/package-evidence/test-generation.mjs
+          python3 tools/versioning/package-evidence/collect.py "$GITHUB_WORKSPACE" "$RUNNER_TEMP/versions" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+          node tools/versioning/package-evidence/attest.mjs "$RUNNER_TEMP/versions" validate
+
       - name: Upload artifact
+        id: upload
         # The packages under nuget/, with the plan and computation the publish job checks them against.
         uses: actions/upload-artifact@v4
         with:
@@ -142,8 +178,8 @@ jobs:
           path: ${{ runner.temp }}/versions
           if-no-files-found: error
 
-  publish:
-    name: Publish to feedz.io
+  attest:
+    name: Attest affected packages
     needs: pack
     # Only a build of main that planned a publish or the bootstrap gets here; the publisher refuses anything else again.
     if: >-
@@ -152,12 +188,53 @@ jobs:
       && (needs.pack.outputs.mode == 'publish' || needs.pack.outputs.mode == 'bootstrap')
       && needs.pack.outputs.affected != '0' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    outputs:
+      subjects_digest: ${{ steps.sign.outputs.subjects_digest }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/versions
+      - name: Store build provenance and signed per-package inventories
+        id: sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm ci --prefix tools/versioning/package-evidence --ignore-scripts --no-audit --no-fund
+          node tools/versioning/package-evidence/attest.mjs "$RUNNER_TEMP/versions" sign
+
+  publish:
+    name: Publish to feedz.io
+    needs: [pack, attest]
+    # Only a build of main that planned a publish or the bootstrap gets here; the publisher refuses anything else again.
+    if: >-
+      ${{ github.ref == 'refs/heads/main'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && (needs.pack.outputs.mode == 'publish' || needs.pack.outputs.mode == 'bootstrap')
+      && needs.pack.outputs.affected != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       # FR-017: the write-back to publish-state is pushed with this job's GITHUB_TOKEN, which actions/checkout persists
       # for origin. Pushes made with it start no workflow run.
       contents: write
+      attestations: read
     steps:
+      - name: Reserve time for publish-state write-back
+        id: budget
+        run: echo "deadline=$(date -u -d '+45 minutes' +%s)" >> "$GITHUB_OUTPUT"
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -174,8 +251,14 @@ jobs:
       - name: Download packages
         uses: actions/download-artifact@v4
         with:
-          name: elsa-foundation-nuget-packages
+          artifact-ids: ${{ needs.pack.outputs.artifact_id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/versions
+
+      - name: Check all package bytes against the signed subjects before pushing
+        env:
+          SUBJECTS_SHA256: ${{ needs.attest.outputs.subjects_digest }}
+        run: python3 tools/versioning/package-evidence/verify.py "$RUNNER_TEMP/versions" --manifest-digest "$SUBJECTS_SHA256"
 
       - name: Publish
         # Refuses unless publish-state is where the plan found it (or, for the bootstrap, absent) and the versions
@@ -183,10 +266,12 @@ jobs:
         # whatever landed.
         env:
           FEEDZ_API_KEY: ${{ secrets.FEEDZ_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE_DEADLINE: ${{ steps.budget.outputs.deadline }}
         run: >-
           dotnet run --project tools/versioning/Elsa.Versioning.Publisher -c Release --no-build --
           publish --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --plan-dir "$RUNNER_TEMP/versions"
-          --feed "$feedz_feed_source" --api-key-env FEEDZ_API_KEY --summary "$GITHUB_STEP_SUMMARY"
+          --verify-evidence true --evidence-deadline "$EVIDENCE_DEADLINE" --feed "$feedz_feed_source" --api-key-env FEEDZ_API_KEY --summary "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Release packages

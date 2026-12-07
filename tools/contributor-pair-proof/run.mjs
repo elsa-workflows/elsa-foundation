@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { observeEditor } from "./diagnostics.mjs";
+import { observeWorkflowCreation, selectFlowchartRoot } from "./creation.mjs";
 
 const images = {
   workbench: {
@@ -42,6 +43,7 @@ let cleanupError;
 let ownershipApproved = false;
 let ownedWorkbenchContainerId;
 let editorDiagnostics;
+let creationDiagnostics;
 
 function log(message) {
   console.log(`[published-pair] ${message}`);
@@ -277,6 +279,13 @@ function inspectImage(image) {
   return { imageId, platform, source, revision, version };
 }
 
+// Images name the application by its assembly. The Workbench assembly is Elsa.Workbench.Host from #5675 on and the
+// Studio assembly is Elsa.Studio.Workbench.Host from #5768 on; images built before those publish the legacy names.
+function hostApplication(containerId, current, legacy) {
+  const published = commandOutput("docker", ["exec", containerId, "ls", "/app"]).split(/\s+/);
+  return published.includes(`${current}.deps.json`) ? current : legacy;
+}
+
 function inspectApplicationVersion(containerId, application) {
   const manifest = commandOutput("docker", ["exec", containerId, "cat", `/app/${application}.deps.json`]);
   const libraries = Object.keys(JSON.parse(manifest).libraries ?? {});
@@ -447,9 +456,11 @@ async function runBrowserJourney() {
   stage = "browser-login";
   await signIn(page);
   log("Authenticated through the published Studio and Workbench sign-in flow");
+  creationDiagnostics = observeWorkflowCreation(page, { backendOrigin: workbenchUrl });
   editorDiagnostics = observeEditor(page, {
     studioOrigin: studioUrl,
-    outputDir: path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "published-pair-diagnostics")
+    outputDir: path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "published-pair-diagnostics"),
+    creationState: () => creationDiagnostics.snapshot()
   });
 
   stage = "workflow-create";
@@ -458,10 +469,17 @@ async function runBrowserJourney() {
   await createButton.click();
   const createDialog = page.getByRole("dialog", { name: "Create Workflow" });
   await createDialog.getByLabel("Display name", { exact: true }).fill(workflowName);
+  stage = "workflow-root-selection";
+  creationDiagnostics.select(await selectFlowchartRoot(createDialog, state => {
+    stage = state.phase === "card-visible" ? "workflow-root-card-visible" : state.phase === "card-click" ? "workflow-root-card-click" : "workflow-root-selection";
+    creationDiagnostics.observeChoice(state);
+  }));
+  stage = "workflow-create";
   await createDialog.getByRole("button", { name: "Create", exact: true }).click();
   await page.waitForFunction(() => new URL(window.location.href).searchParams.has("definition"));
   const definitionId = await page.evaluate(() => new URL(window.location.href).searchParams.get("definition"));
   assert.ok(definitionId, "created workflow definition ID is missing from the Studio URL");
+  creationDiagnostics.bindEditor(definitionId);
   log(`Created workflow definition ${definitionId} through the Studio UI`);
 
   stage = "activity-picker-trigger-visible";
@@ -729,7 +747,9 @@ async function main() {
     if (name === "workbench") ownedWorkbenchContainerId = containerId;
     log(`${name}: image ID=${metadata.imageId}; running image ID=${runningImageId}; OCI source=${metadata.source}; revision=${metadata.revision}; version=${metadata.version}; platform=${metadata.platform}`);
     stage = "application-version-provenance";
-    const application = name === "workbench" ? "Elsa.Workbench" : "Elsa.Studio.Web";
+    const application = name === "workbench"
+      ? hostApplication(containerId, "Elsa.Workbench.Host", "Elsa.Workbench")
+      : hostApplication(containerId, "Elsa.Studio.Workbench.Host", "Elsa.Studio.Web");
     const artifact = inspectApplicationVersion(containerId, application);
     log(`${application}: dependency-manifest host version=${artifact.version}; trimmed manifest SHA256=${artifact.manifestHash}; this is distinct from the image tag and OCI base-image version`);
   }
@@ -757,6 +777,7 @@ try {
   process.exitCode = 1;
 } finally {
   try { editorDiagnostics?.dispose(); } catch {}
+  try { creationDiagnostics?.dispose(); } catch {}
   if (browser) await browser.close().catch(() => {});
   try {
     await cleanupOwnedResources();

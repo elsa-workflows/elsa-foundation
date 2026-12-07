@@ -8,6 +8,7 @@ Start here if you are a developer who wants to run, understand or contribute to 
 
 - [Docker Hub quickstart](docker-hub-quickstart.md): run the prebuilt images with plain `docker run`, supply your own `shells.json`, and see how Studio feature toggles are saved.
 - [Docker and compose](docker.md): the production image for Elsa.Workbench, and the PostgreSQL + Elsa.Workbench + Elsa Studio reference stack.
+- [PostgreSQL tuning](postgresql-tuning.md): one connection string, the defaults it turns on, and the settings that override them.
 
 ## Understand it
 
@@ -21,9 +22,12 @@ Read these roughly in order:
 6. [Durable timers](runtime-durable-timers.md): the `Delay` activity, the durable timer store and pump, why firing is safe to repeat, and the at-least-once guarantee of Timer/Cron start triggers.
 7. [Bookmark expiration](bookmark-expiration.md): the `ExpiresAt` cut-off, why it is not a timeout, and examples of finite and indefinite waits.
 
+Looking ahead: the [kernel walkthrough](https://vowful-mustard-pd8t.here.now/) is an interactive tour of the proposed clean-slate execution kernel. It is a design under review, not the architecture the pages above describe.
+
 ## Build human work into a workflow
 
-- [User Tasks](user-tasks.md): author action paths and reusable forms, work from assigned/group inboxes, and integrate custom task/form clients.
+- [Named blocks](named-blocks.md): group steps into named Sequence, Flowchart and BPMN blocks, extract and ungroup them, and promote a block to a reusable activity.
+- [User Tasks](user-tasks.md): browse the task inbox and author reusable forms. Includes the classic workflow-task integration guide.
 
 ## Rules to follow
 
