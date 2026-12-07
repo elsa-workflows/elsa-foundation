@@ -13,5 +13,5 @@
 - [x] The spec covers restart, ordering, opt-in and default off, access and audit, omission, null, expiry, erasure, and final outputs.
 - [x] No clarification markers remain.
 
-The scope and scenarios apply the agreed ADR 0100. The revised spec awaits final confirmation.
+The scope and scenarios apply the agreed ADR 0100. Spec 1253 is approved.
 No production acceptance tests were run for this documentation draft.

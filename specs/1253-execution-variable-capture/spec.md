@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-06
 
-**Status**: Draft — awaiting confirmation of the revised spec.
+**Status**: Approved
 
 **Input**: The [first-slice scope for #5647](https://github.com/elsa-workflows/elsa-foundation/issues/5647#issuecomment-7358907443).
 
