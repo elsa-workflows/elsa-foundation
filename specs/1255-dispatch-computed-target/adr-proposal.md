@@ -1,0 +1,60 @@
+# ADR change proposal for spec 1255
+
+**Status**: proposal, not accepted. ADR changes need the architects (Sipke and Frans). Nothing in `docs/adr/` is
+changed by the pull request that carries this file.
+
+**Needed by**: [spec 1255](spec.md) FR-007, last two points. The rest of the specification does not depend on it.
+
+## The problem
+
+A `DispatchWorkflow` whose target is an expression chooses the child executable when the step runs. The step's
+checkpoint commits a dispatch record that names that exact executable. The child is started afterwards, by delivery of
+the start intent.
+
+Example. A step resolves `acme-handle-order` to version 3 and commits. Before the child start is delivered, an
+operator publishes version 4. Version 3's source reference is retired.
+
+Two accepted decisions then leave version 3 without cover:
+
+- **Start authority (ADR 0043).** A fresh start needs the serving publication. A child that is no longer published
+  can be started only through its parent's dependency edge (spec 097, research decision 6). A computed target has no
+  edge, so the start of version 3 is refused.
+- **Lifetime (ADR 0040).** An executable is kept by a live source reference or a retained workflow-execution record,
+  and their dependency closures. Version 3 has neither until its child execution exists, so collection may remove it.
+
+For a literal target neither gap exists: the parent's dependency edge gives both.
+
+## Proposed amendment to ADR 0043
+
+Add, after the standalone ingress amendment of 2026-11-06:
+
+> Run-time dispatch amendment (proposed). A `DispatchWorkflow` whose target is resolved when the step runs selects
+> the definition's serving publication at that moment, in the parent execution's tenant, under the same eligibility
+> rule publication applies to a literal target. The parent checkpoint that commits the dispatch record captures the
+> exact executable and its source provenance. That committed record is scoped retained start authority for that exact
+> dispatched child and nothing else. Later slot replacement or unpublication stops new selections of that executable
+> and does not erase the committed responsibility. Delivery and retry cannot select another publication. The host
+> start-deny policy still applies to the start. Fresh starts and literal-target dispatches are unchanged.
+
+This applies to a dispatch the rule the 2026-11-06 amendment gave to accepted trigger work: authority captured while
+it holds, kept for exactly the admitted work.
+
+## Proposed amendment to ADR 0040
+
+Add a third root set to the decision:
+
+> 3. artifact IDs named by workflow-dispatch records that have not reached a terminal status and whose child
+>    execution does not exist yet.
+>
+> Once the child execution exists, its own execution record is the root (set 2). A dispatch that ends as
+> `DispatchFailed` releases the root. The distinct pinned-artifact query covers this set with the same provider
+> efficiency requirement.
+
+The window is short in normal operation (commit to delivery) and unbounded during an outage, which is why creation
+grace alone does not cover it.
+
+## If this is not accepted
+
+Spec 1255 falls back to: when the chosen executable is no longer the serving publication at child start, the dispatch
+ends as `DispatchFailed`, and an awaited parent takes that outcome. This is a defined result, but it makes a republish
+of the target race with dispatches in flight, which a literal target never does.
