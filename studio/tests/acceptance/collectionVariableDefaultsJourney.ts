@@ -221,6 +221,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await expect(firstItem).toBeDisabled();
     await expect(row("Dates").getByLabel("Variable default value item 1", { exact: true })).toBeDisabled();
     await capture(page, info, "collection-read-only");
+    if (await expandInspector.isVisible()) await expandInspector.click();
     await executionControls.getByRole("button", { name: "Return to editing", exact: true }).click();
     await showVariables();
     await expect(firstItem).toHaveValue("new draft value");
