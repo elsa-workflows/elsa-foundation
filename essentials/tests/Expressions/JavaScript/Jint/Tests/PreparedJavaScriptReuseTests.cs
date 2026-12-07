@@ -107,7 +107,7 @@ public sealed class PreparedJavaScriptReuseTests(ITestOutputHelper output)
     [Theory]
     [InlineData("const value = ;", 1)]
     [InlineData("const x = 1;\nconst value = ;", 2)]
-    public async Task Script_parse_error_positions_are_unchanged(string source, int line)
+    public async Task Script_parse_error_positions_inside_source_are_unchanged(string source, int line)
     {
         using var provider = JintTestHost.Build();
         using var scope = provider.CreateScope();
