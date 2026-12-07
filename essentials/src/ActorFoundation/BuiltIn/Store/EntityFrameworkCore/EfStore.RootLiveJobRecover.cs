@@ -4,7 +4,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record LiveRootJob(string Proof, string[] Ids);
+    internal sealed record LiveRootJob(string Proof, string[] Ids);
     internal sealed record LiveRootJobRow(string Id, string Kind, long Seq, long Due, bool Valid = true);
 
     private readonly record struct RecoverableRootJob(string? ConsumedId = null, LiveRootJob? Live = null)
@@ -27,7 +27,7 @@ public sealed partial class EfStore
         return live?.Proof == pinnedLive ? new(Live: live) : null;
     }
 
-    private static async Task<LiveRootJob?> ReadLiveRootJobAsync(KernelDb db, string actor, int partition, string model,
+    internal static async Task<LiveRootJob?> ReadLiveRootJobAsync(KernelDb db, string actor, int partition, string model,
         string? registry, CancellationToken token)
     {
         if (!RecordsConsumedRootJob(db) || JobRegistry.Read(registry) is not [{ Key.Length: > 0, Generation: >= 0 and < long.MaxValue } job])
@@ -121,7 +121,7 @@ public sealed partial class EfStore
         """;
 
     // The opener establishes membership only after validating and locking the timed envelopes.
-    private static Task ProtectLiveJobAsync(KernelDb db, string actor, int partition, LiveRootJob job, CancellationToken token) =>
+    internal static Task ProtectLiveJobAsync(KernelDb db, string actor, int partition, LiveRootJob job, CancellationToken token) =>
         RootLiveJobStatements.For(db).ProtectAsync(db, actor, partition, job.Ids, token);
 
     private static string PostgresParkLiveJobGuards() => $"""
@@ -170,7 +170,7 @@ public sealed partial class EfStore
 
     // Fenced timed settlement releases the exact rows it verified. A fault applying a result instead
     // transfers its envelope from this live reference to the consumed result pin.
-    private static Task ReleaseProtectedTimedJobsAsync(KernelDb db, string actor, string[] ids, CancellationToken token)
+    internal static Task ReleaseProtectedTimedJobsAsync(KernelDb db, string actor, string[] ids, CancellationToken token)
     {
         if (!RecordsConsumedRootJob(db) || ids.Length == 0) return Task.CompletedTask;
         return RootLiveJobStatements.For(db).ReleaseAsync(db, actor, ids, token);

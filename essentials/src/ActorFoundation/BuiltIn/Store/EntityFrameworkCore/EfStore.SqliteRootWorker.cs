@@ -110,6 +110,12 @@ public sealed partial class EfStore
     private async Task<Message?> ReadSqlitePendingCreatorAsync(string tenant, string reference, CancellationToken token)
     {
         await using var db = create();
+        return await ReadSqlitePendingCreatorAsync(db, tenant, reference, token);
+    }
+
+    internal static async Task<Message?> ReadSqlitePendingCreatorAsync(KernelDb db, string tenant, string reference,
+        CancellationToken token)
+    {
         await RequireSqliteOperationalFormatAsync(db, token);
         var row = await ReadSqliteCreatorAsync(db, tenant, reference, fingerprint: null, token);
         return row is null ? null : DecodeSqliteCreator(row, db.UsesRootChildren);
