@@ -64,6 +64,10 @@ public interface IWorkflowDirectTestRunDispatcher : IWorkflowStartDispatcher
     ValueTask<WorkflowDirectTestRunObservation?> ObserveAsync(WorkflowTestScopeRecord scope, WorkflowExecutableSourceReference source,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Confirms physical retirement of the exact committed root bound to this scope.</summary>
+    ValueTask<bool> WasCommittedRootRetiredAsync(WorkflowTestScopeRecord scope, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(false);
+
     /// <summary>Requests cancellation of the exact isolated actor after its authoring scope closes.</summary>
     ValueTask RequestStopAsync(WorkflowTestScope scope, string workflowExecutionId, CancellationToken cancellationToken = default);
 

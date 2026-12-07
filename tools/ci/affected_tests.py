@@ -391,7 +391,7 @@ def read_only_by_always_run_jobs(path: str) -> bool:
       (check-catalog-links.py), and the extension-point map in Generated maps fresh.
     - A spec contract (specs/*/contracts/**). change_scope keeps them out of the fast path for
       ManagementApiOperationInventoryTests, which is in Architecture guards.
-    - A solution filter (.slnf). No shard builds one: every shard builds Elsa.Server.slnx. Core-only builds
+    - A committed solution filter (.slnf). PR shards derive their build from Elsa.Server.slnx. Core-only builds
       Elsa.Server.Core.slnf, and Generated maps fresh regenerates and compares every filter."""
     return path.endswith((".md", ".slnf")) or change_scope._matches(path, CONTRACTS)
 

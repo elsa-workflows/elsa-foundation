@@ -276,14 +276,20 @@ export interface ActivityDraftTestRunCancellation {
   reason?: string | null;
 }
 
+export type PublishedActivityTestRunResultStatus = "Pending" | "Available" | "Failed" | "Expired" | "Unavailable";
+
 export interface ActivityDraftTestRunView {
   testRunId: string;
   draftId: string;
   sourceVersionId?: string | null;
+  /** Published graph activity results only; the two values are returned together when Available. */
+  resultStatus?: PublishedActivityTestRunResultStatus | null;
+  outputs?: Record<string, unknown> | null;
+  outcome?: string | null;
   draftRevision: number;
   artifactId?: string | null;
   sourceReferenceId?: string | null;
-  workflowExecutionId: string;
+  workflowExecutionId: string | null;
   outerActivityExecutionId?: string | null;
   status: string;
   commandDispatchStatus?: string | null;
