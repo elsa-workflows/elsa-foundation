@@ -28,7 +28,8 @@ export root, use `/` separators, and are ordinal-sorted. A zip entry path is use
 ## Summary
 
 `definitions`, `goesSmoothly`, `published`, `exported`, `blockedByDependency`, `notConverted`, plus
-`byCategory { mustFix, reconsider, takeIntoAccount }` (finding counts) and
+`byCategory { mustFix, reconsider, takeIntoAccount, mustFixNotBlocked }` (finding counts; `mustFixNotBlocked` is
+`mustFix` without the findings that only say a dependency was not published, so it counts the findings that need an edit) and
 `byBucket { convertAsIs, convertWithAdjustments, incompatible }` (definition counts).
 
 ## Finding
@@ -58,7 +59,8 @@ Findings within a definition are ordered by stage, then path, then code, all ord
 
 `definitionId`, `name`, `version`, `sourceVersionId`, `isReusable`, `bucket`, `blockedBy` (the source version ids of
 the **root** refused definitions, the ones refused for a finding of their own, reached through any chain of
-dependencies; empty when not blocked), `published` (boolean), `exportedTo` (a path relative to `--out`, or `null`; for a reusable, the activities file), and `findings`.
+dependencies; empty when not blocked), `directlyBlockedBy` (the source version ids of every definition this one uses or
+starts itself that was not published; a root two levels down is in `blockedBy` only), `published` (boolean), `exportedTo` (a path relative to `--out`, or `null`; for a reusable, the activities file), and `findings`.
 *(2026-11-29, Joey: no wrappers; running an activity directly is #6325. `wrapperExportedTo` is removed.)*
 
 **Bucket rule** (FR-017): `incompatible` if any finding has remedy `none`. Otherwise `convert-as-is` if there is no

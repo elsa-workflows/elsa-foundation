@@ -58,6 +58,7 @@
   card("definitions", s.definitions); card("go smoothly", s.goesSmoothly); card("published", s.published); card("exported", s.exported);
   card("blocked by dependency", s.blockedByDependency); card("not converted", s.notConverted);
   categories.forEach(function (c) { card(c[1] + " findings", s.byCategory[c[0]], c[0]); });
+  card("Must fix findings that need an edit", s.byCategory.mustFixNotBlocked, "mustFix");
   card("convert as is", s.byBucket.convertAsIs); card("convert with adjustments", s.byBucket.convertWithAdjustments); card("incompatible", s.byBucket.incompatible);
 
   add(app, el("h2", "Custom components"));
@@ -70,7 +71,7 @@
     inBucket.forEach(function (d) {
       var box = add(app, el("details"));
       add(box, el("summary", d.definitionId + " v" + d.version + (d.name ? " · " + d.name : "") + (d.isReusable ? " · reusable" : "") + " · " + d.findings.length + " findings"));
-      table(box, ["Source version", "Published", "Exported to", "Blocked by"], [[code(d.sourceVersionId), d.published ? "yes" : "no", d.exportedTo || "", d.blockedBy.join(", ")]]);
+      table(box, ["Source version", "Published", "Exported to", "Waits for (direct)", "Root cause"], [[code(d.sourceVersionId), d.published ? "yes" : "no", d.exportedTo || "", (d.directlyBlockedBy || []).join(", "), d.blockedBy.join(", ")]]);
       categories.forEach(function (c) {
         var inCategory = d.findings.filter(function (f) { return f.category === c[0]; });
         if (inCategory.length === 0) return;

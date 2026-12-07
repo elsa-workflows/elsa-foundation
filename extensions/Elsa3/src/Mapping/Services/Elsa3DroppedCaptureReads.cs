@@ -27,13 +27,7 @@ internal static class Elsa3DroppedCaptureReads
             Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
             $"This uses {subject}, which Send HTTP Request '{node}' captured its Result into. {Held}, so the value used here would differ.",
             $"In the Elsa 3 workflow, {Outputs}, or remove the Result capture from '{node}' if nothing needs the response object, and run the migration again. " +
-            "Before: 'AcmeSendOrder' captures Result into 'AcmeResponse', and a script reads 'getAcmeResponse().StatusCode'. " +
-            "After: 'AcmeSendOrder' has no Result output and captures StatusCode into variable 'AcmeStatus' of type Object " +
-            "(in the activity's JSON: \"statusCode\": { \"typeName\": \"Int32\", \"memoryReference\": { \"id\": \"<the id of variable AcmeStatus>\" } }), and the script reads 'getAcmeStatus()'. " +
-            "Check when the new variables are filled: Elsa 3 set StatusCode, ParsedContent and ResponseHeaders whenever a response arrived, also one whose status matched none of the expected status codes; " +
-            "on a time-out or a failure to connect it set none of them, as it set no Result, so read them only where a response arrived. " +
-            $"Check also a use that can run before '{node}' as well as after it (in a loop, or where paths join): before the request, {subject} held what it had before, null when nothing else wrote it, " +
-            "and the new variables do the same, so a test like 'getAcmeResponse() != null' becomes 'getAcmeStatus() != null'.")
+            Replacement(node, subject))
         : new(
             Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
             $"This uses {subject}. Send HTTP Request '{node}' captures its Result into it, and {(otherWriters == 1 ? "1 other activity also writes" : $"{otherWriters} other activities also write")} it. " +
@@ -44,7 +38,22 @@ internal static class Elsa3DroppedCaptureReads
             "Before: 'AcmeSendOrder' captures Result into 'AcmeState', which a Set Variable also writes, and 'return getAcmeState();' is reported. " +
             "After: 'AcmeSendOrder' captures Result into 'AcmeResponse'; 'return getAcmeState();' reads only what the Set Variable wrote and converts. " +
             $"Check every use that runs after '{node}' and before the next write of the variable: in Elsa 3 it saw the response object. Point each of those at the new variable; " +
-            $"the next run then reports only those, with what to use instead ({Outputs}). The other uses need no change.");
+            $"the next run then reports only those, with what to use instead ({Outputs}). The other uses need no change. " +
+            "To save that run, replace those uses in the same edit. " + Replacement(node, "the new variable"));
+
+    /// <summary>
+    /// What a use of the response object becomes, with what to check: the same text for a capture with a variable of its
+    /// own and for one that still shares its variable, so the second does not cost a run to learn it.
+    /// </summary>
+    private static string Replacement(string node, string subject) =>
+        "Before: 'AcmeSendOrder' captures Result into 'AcmeResponse', and a script reads 'getAcmeResponse().StatusCode'. " +
+        "After: 'AcmeSendOrder' has no Result output and captures StatusCode into variable 'AcmeStatus' of type Object " +
+        "(in the activity's JSON: \"statusCode\": { \"typeName\": \"Int32\", \"memoryReference\": { \"id\": \"<the id of variable AcmeStatus>\" } }), and the script reads 'getAcmeStatus()'. " +
+        "Check when the new variables are filled: Elsa 3 set StatusCode, ParsedContent and ResponseHeaders whenever a response arrived, also one whose status matched none of the expected status codes; " +
+        "on a time-out or a failure to connect it set none of them, as it set no Result, so read them only where a response arrived (not on what the 'Timeout' or 'Failed to connect' port leads to). " +
+        $"Check also a use that can run before '{node}' as well as after it (in a loop, or where paths join): before the request, {subject} held what it had before, null when nothing else wrote it, " +
+        "and the new variables do the same, so a test like 'getAcmeResponse() != null' becomes 'getAcmeStatus() != null'. " +
+        $"The end state: '{node}' has no Result output (its 'result' property is gone from the activity's JSON), and no script or input reads a variable that held the response object.";
 
     /// <summary>A script construct that can reach a variable without naming it where the conversion can see it.</summary>
     internal static Elsa3ExpressionRewriteIssue IndirectRead(string construct, IReadOnlyList<string> variables) => new(

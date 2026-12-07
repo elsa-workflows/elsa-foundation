@@ -401,7 +401,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
         $"In Elsa 3, choose one of two changes and run the migration again. " +
         $"(1) Keep '{target}' an activity: replace this activity with '{target}' used as an activity step, with the same inputs. It then runs inside this workflow instead of as a workflow instance of its own, " +
         "so this workflow waits for it and nothing runs in the background; for Bulk Dispatch Workflows use a For Each over the items with the activity in its body, which runs the items one after another. " +
-        $"(2) Make '{target}' a regular workflow: clear 'Usable as activity' in its settings and publish it. Do this only when no workflow uses '{target}' as an activity step; each such use is refused afterwards. " +
+        $"(2) Make '{target}' a regular workflow: clear 'Usable as activity' in its settings (in its JSON: 'options.usableAsActivity' set to false) and publish it. Do this only when no workflow uses '{target}' as an activity step; each such use is refused afterwards. " +
         $"'{target}' is then converted under the rules for a workflow, not those for a reusable one, so the next run can report new findings on it: " +
         "a Complete with several outcomes is refused (a workflow finishes with one outcome), and a caller reads its outputs from the result of the Dispatch Workflow that waits for it. " +
         "Before: Dispatch Workflow 'AcmeStartEnrich' starts 'AcmeEnrichOrder', which is usable as an activity. " +
@@ -444,7 +444,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
             $"(1) Export the pinned version as well: export definition '{definitionId}' from Elsa 3 with all of its versions (or {pinned} of it) and add the file to the export. Nothing changes in the workflow. " +
             (newest is null
                 ? "(2) When the definition no longer exists in Elsa 3, this activity cannot run there either: remove the activity or replace it, then export this workflow again. "
-                : $"(2) Move this workflow to a version the export holds: in Elsa 3 open this workflow, update the activity to version {newest.Version} of '{definitionId}', publish and export it again. " +
+                : $"(2) Move this workflow to a version the export holds: in Elsa 3 open this workflow, update the activity to version {newest.Version} of '{definitionId}' (in the workflow's JSON: this activity's 'version', and its 'workflowDefinitionVersionId' when it has one, which then holds the id of that version), publish and export it again. " +
                   $"Check before choosing (2): compare {pinned} with version {newest.Version} of '{definitionId}'; the workflow then runs the newer version's logic, inputs, outputs and outcomes" +
                   (newest.IsPublished ? ". " : $", and version {newest.Version} is not published in Elsa 3, so publish it first if it is the one to use. ")) +
             "Before: activity 'AcmeEnrichOrder' pinned to version 3, export holds version 5. After (1): the export also holds version 3. After (2): the activity uses version 5.");
