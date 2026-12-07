@@ -896,7 +896,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         if (frame.Parent is null)
         {
-            Finish();
+            if (turn.TestScopeId is not null && _wf.ReturnGraphRootResult && frame.Node == _wf.Root.Id)
+                End(Contract.ActorStatus.Finished, null, new JsonObject
+                {
+                    ["outputs"] = result?.DeepClone() ?? new JsonObject(),
+                    ["outcome"] = JsonValue.Create(outcome)
+                });
+            else
+                Finish();
             return;
         }
         if (!_s.Frames.TryGetValue(frame.Parent, out var parent)) return;

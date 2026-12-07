@@ -1,4 +1,5 @@
 using Kernel.Durable;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
@@ -32,9 +33,10 @@ public sealed partial class EfStore
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            if (!db.UsesRootScheduleInventory) return false;
+            var sqlite = db.UsesSqliteRootRuntime;
+            if (!db.UsesRootScheduleInventory || !sqlite && (PostgresMarker is null || !db.Database.IsNpgsql()))
+                return false;
             var statements = RootRefusalStatements.For(db);
-            if (statements.BindsMarker && PostgresMarker is null) return false;
             var key = Refused.InboxKey;
             var row = await statements.ReadRefusedAsync(db, Root, key, PostgresMarker, token);
             if (row is null) return false;
