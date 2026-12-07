@@ -47,5 +47,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
       `ListAllByDefinitionAsync`, the in-memory and EF stores, `DispatchTargetResolver.ListCandidatesAsync` used by
       `DispatchPinSource` and the activity; tests for both stores, a literal published without a tenant, the
       ambiguous case, and a redrive after the workflow was published again (FR-004, FR-007)
-- [ ] T017 `python tools/ci/local_tests.py`; regenerate golden files and read the diff
-- [ ] T018 Review rounds until clean; set the spec's status to `Implemented`
+- [x] T017 `python tools/ci/local_tests.py`; regenerate golden files and read the diff. The tool selects every test
+      project for this change and its build stops in this worktree on three projects whose output paths are too long
+      for Windows, so the seven test projects the change reaches were run with `dotnet test` instead
+- [x] T018 Review rounds until clean; set the spec's status to `Implemented`
