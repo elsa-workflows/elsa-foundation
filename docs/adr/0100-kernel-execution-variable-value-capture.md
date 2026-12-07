@@ -1,9 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-06
 ---
 
 # Kernel execution variable value capture
+
+Status: accepted (6 December 2026).
 
 ## Context
 
