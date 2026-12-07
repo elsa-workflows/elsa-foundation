@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Runtime.Core.Models;
+namespace Elsa.Persistence.Core.Models;
 
 /// <summary>
 /// Immutable scope and authorization selected before a persistence operation reaches a provider.

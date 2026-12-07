@@ -1,6 +1,6 @@
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 
-namespace Elsa.Workflows.Runtime.Core.Contracts;
+namespace Elsa.Persistence.Core.Contracts;
 
 /// <summary>
 /// Supplies the finite snapshot of persistence partitions that background infrastructure must visit

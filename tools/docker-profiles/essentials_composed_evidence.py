@@ -33,9 +33,9 @@ UPGRADE_SETTING = f"{SHELL_FEATURES}WorkflowsRuntimeKernelHosting__UpgradeActorS
 SERVER_ALIAS = "essentials-server"
 ACTIVATION_FAILURE = re.compile(
     r"Eager activation of shell 'default' "
-    r"(?:(?P<retry>failed because the returned shell was not current|failed|was refused) \(attempt "
-    r"|(?P<fatal>failed with a fatal exception|could not be classified because of a fatal exception|"
-    r"could not be recorded because of a fatal exception) on attempt )(?P<attempt>\d{1,3})(?:\)|;)"
+    r"((failed because the returned shell was not current|failed|was refused) \(attempt "
+    r"|(failed with a fatal exception|could not be classified because of a fatal exception|"
+    r"could not be recorded because of a fatal exception) on attempt )([0-9]{1,3})(\)|;)"
 )
 LOG_BOUNDARY = re.compile(r"^\s*(?:trce|dbug|info|warn|fail|crit):")
 EXCEPTION_NAMES = re.compile(
@@ -123,12 +123,12 @@ def first_activation_failure(logs):
         match = ACTIVATION_FAILURE.search(line)
         if match is None:
             continue
-        event = match["retry"]
-        result = {"attempt": int(match["attempt"])}
+        event, fatal, attempt = match.group(2, 3, 4)
+        result = {"attempt": int(attempt)}
         if event == "failed because the returned shell was not current":
             return {**result, "category": "activation-failed", "reason": "shell-not-current"}
         category = "activation-refused" if event == "was refused" else "activation-failed"
-        result["category"] = "activation-fatal" if match["fatal"] else category
+        result["category"] = "activation-fatal" if fatal else category
         block = [line]
         for continuation in lines[index + 1:index + 49]:
             if LOG_BOUNDARY.match(continuation) or ACTIVATION_FAILURE.search(continuation):
@@ -144,16 +144,21 @@ def first_activation_failure(logs):
 
 
 def capture_activation_failure(container):
-    # Read a bounded prefix rather than a tail so a later retry cannot displace attempt one.
-    # Keep raw bytes inside this process. Only first_activation_failure's allowlisted fields are retained.
+    # Skip startup chatter before bounding the first activation entry. A bounded raw
+    # prefix can fill up before the first warning, and a tail can pick a later retry.
+    command = '''docker logs "$1" 2>&1 | grep -aE -m1 -A48 -- "$2" | head -c "$3"
+codes=("${PIPESTATUS[@]}")
+if (( codes[2] != 0 || (codes[1] > 1 && codes[1] != 141) || (codes[1] == 1 && codes[0] != 0) )); then exit 2; fi
+exit 0
+'''
     try:
-        result = subprocess.run(["bash", "-o", "pipefail", "-c", 'docker logs "$1" 2>&1 | head -c "$2"',
-                                 "activation-log", container, str(ACTIVATION_LOG_BYTES + 1)],
+        result = subprocess.run(["bash", "-c", command, "activation-log", container,
+                                 ACTIVATION_FAILURE.pattern, str(ACTIVATION_LOG_BYTES + 1)],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10, check=False)
     except (OSError, subprocess.SubprocessError):
         return {"category": "unavailable", "reason": "container-logs-unavailable"}
     truncated = len(result.stdout) > ACTIVATION_LOG_BYTES
-    if result.returncode and not truncated:
+    if result.returncode:
         return {"category": "unavailable", "reason": "container-logs-unavailable"}
     observation = first_activation_failure(result.stdout[:ACTIVATION_LOG_BYTES].decode(errors="replace"))
     if truncated:

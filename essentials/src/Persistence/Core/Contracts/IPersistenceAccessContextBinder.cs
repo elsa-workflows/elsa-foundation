@@ -1,6 +1,6 @@
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 
-namespace Elsa.Workflows.Runtime.Core.Contracts;
+namespace Elsa.Persistence.Core.Contracts;
 
 /// <summary>
 /// Binds an explicitly transported access context to a newly created dependency-injection scope.

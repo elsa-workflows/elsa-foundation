@@ -1,10 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Core.Services;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
+using Elsa.Persistence.Core.Services;
 
-namespace Elsa.Workflows.Runtime.Core.Extensions;
+namespace Elsa.Persistence.Core.Extensions;
 
 public static class PersistenceCoreServiceCollectionExtensions
 {

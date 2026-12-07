@@ -6,6 +6,10 @@ This file is the AI-provider-neutral front door for AI agents and engineers work
 
 The org-wide [AGENTS.md][org-agents] is the protocol for finding, claiming, branching, opening PRs, review and merge ([Issue Bus Lite][org-agents-ibl]). If this file or a doc it links conflicts with the org file, the org file wins, unless the repo note names an explicit owner exception. Everything below is a repo-specific note, such as structure, builds and the build-slot wrapper, generated maps, the constitution and the evidence a PR must carry here.
 
+## Cross-harness coordination (Issue Bus Lite v1.0)
+
+The owner-approved coordination scope follows [Issue Bus Lite](https://github.com/elsa-workflows/.github/blob/main/AGENTS.md#issue-bus-lite), the [pinned v1.0 protocol](https://github.com/elsa-workflows/.github/blob/ccb34b3ae63ff01fce8683019a45b150f03ec8bb/coordination/PROTOCOL.md), and [onboarding and rollout](https://github.com/elsa-workflows/.github/blob/ccb34b3ae63ff01fce8683019a45b150f03ec8bb/coordination/ONBOARDING.md). Preserve the repository's existing scoped instructions, human assignments, exact claims, architecture/product decisions, review/CI gates and explicit owner exceptions. This reference does not authorize pickup, App identities, permissions, handoffs or merges. Activate new worker receipts and routines only after recorded repository opt-in, verified role/principal bindings, stand-down and owner-approved compatibility/pilot or restart.
+
 ## Repository intent
 
 `elsa-foundation` is the transitional Elsa foundation workspace. It contains the main Elsa domain core libraries, default foundation implementations, Speckit specs, and architecture knowledge needed to guide the Elsa modular refactor.
@@ -43,7 +47,7 @@ Do not duplicate concept explanations in new docs. Link to the canonical glossar
 
 ## Concurrent work claims
 
-Claim, branch and hand off as [Issue Bus Lite][org-agents-ibl] says: comment `claim: <worker> starting`, re-read, and if the earliest unabandoned claim is yours, assign yourself and remove `ready-for-agent`. Claude sessions post as `elsa-workflows-claude[bot]` and Codex sessions as `elsa-workflows-codex[bot]`, with no role prefix, so a Claude claim is `claim: claude starting`. Only when you post through the owner's account does your role tag come first, for example `[Claude] claim: claude starting`. Branch `agent/<worker>/<issue>-<slug>`. Several sessions run here at once in separate worktrees, so re-check the issue and its open PRs before committing. Repo detail: [Claims](docs/contributing/repository-hygiene.md#claims); commands: [Issue tracker](docs/agents/issue-tracker.md).
+Claim, branch and hand off under [Issue Bus Lite][org-agents-ibl] and the v1 protocol above: validate the authenticated principal, stable worker and exact claim receipt, retain the returned comment URL/ID, and settle the earliest valid claim race before editing. Remove readiness only after winning and recheck labels, existing human assignments, and open PRs. Do not assign a bot or the owner. Use the required v1 attribution after activation; historical receipts retain their original validity. Branch `agent/<worker>/<issue>-<slug>`. Recheck ownership and open PRs before committing; stop or release only your exact claim under the canonical rules. Repo detail: [Claims](docs/contributing/repository-hygiene.md#claims); commands: [Issue tracker](docs/agents/issue-tracker.md).
 
 ## Branch and issue hygiene
 
@@ -70,7 +74,7 @@ For visible UI or interaction changes, follow [Studio UX acceptance](docs/contri
 
 ## Program bookkeeping
 
-Comment on the program issue at every state transition. Every PR carries this repo's gate evidence as a PR comment; that evidence is required for review, not permission to merge. Merging follows [Issue Bus Lite][org-agents-review]: request review with `@elsa-workflows-bot review`, Code Review (`elsa-workflows-review-bot[bot]`) approves and merges, and an author never merges its own PR. An initiative proposal (a PR whose base is an `initiative/*` branch, or the branch of a proposal stacked on one) is the exception: the initiative's coordinator merges it after the [pre-merge gate](docs/contributing/initiatives.md#the-pre-merge-gate). See [Program bookkeeping](docs/contributing/merging.md#program-bookkeeping) and [PR evidence](docs/contributing/merging.md#pr-evidence).
+Comment on the program issue at every state transition. Every PR carries this repo's gate evidence as a PR comment; that evidence is required for review, not permission to merge. Merging follows [Issue Bus Lite][org-agents-review]: request review using the [canonical attributed receipt and router command](docs/contributing/merging.md#review-and-merge), Code Review (`elsa-workflows-review-bot[bot]`) approves and merges, and an author never merges its own PR. An initiative proposal (a PR whose base is an `initiative/*` branch, or the branch of a proposal stacked on one) is the exception: the initiative's coordinator merges it after the [pre-merge gate](docs/contributing/initiatives.md#the-pre-merge-gate). See [Program bookkeeping](docs/contributing/merging.md#program-bookkeeping) and [PR evidence](docs/contributing/merging.md#pr-evidence).
 
 ## Post-merge gates
 

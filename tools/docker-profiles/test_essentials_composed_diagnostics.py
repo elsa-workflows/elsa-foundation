@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -42,19 +43,38 @@ info: unrelated event
             "attempt": 1, "category": "activation-refused", "reason": "unclassified", "exceptionTypes": [],
         })
 
-    def test_reads_bounded_prefix_and_classifies_fatal_attempt(self):
+    def test_bounds_the_captured_entry_and_classifies_a_fatal_attempt(self):
         log = (b"      Eager activation of shell 'default' failed with a fatal exception on attempt 1; stopping.\n"
                b"      Namespace.SqliteHostLockException: Cannot acquire the SQLite host lock.\n")
         prefix = log.ljust(evidence.ACTIVATION_LOG_BYTES + 1, b" ")
-        completed = subprocess.CompletedProcess(args=[], returncode=141, stdout=prefix)
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout=prefix)
         with patch.object(evidence.subprocess, "run", return_value=completed) as run:
             result = evidence.capture_activation_failure("container")
         command = run.call_args.args[0]
-        self.assertIn('head -c "$2"', command[4])
+        self.assertIn('head -c "$3"', command[2])
         self.assertEqual(command[-1], str(evidence.ACTIVATION_LOG_BYTES + 1))
         self.assertEqual(result, {
             "attempt": 1, "category": "activation-fatal", "reason": "sqlite-host-lock-unavailable",
             "exceptionTypes": ["SqliteHostLockException"], "logPrefixTruncated": True,
+        })
+
+    def test_skips_startup_chatter_larger_than_the_capture_limit(self):
+        with tempfile.TemporaryDirectory() as work:
+            binary = Path(work) / "docker"
+            binary.write_text(r'''#!/bin/sh
+printf '%s\n' "Eager activation of shell 'default' started."
+printf 'synthetic startup byte: \000\n'
+awk 'BEGIN { for (i = 0; i < 30000; ++i) print "fixture startup chatter" }'
+printf '%s\n' "Eager activation of shell 'default' failed (attempt 1); trying again."
+printf '%s\n' "Kernel.EntityFramework.StoreFormatException: Incompatible kernel store definitions revision."
+printf '%s\n' "Eager activation of shell 'default' failed (attempt 2); trying again."
+''', encoding="utf-8")
+            binary.chmod(0o700)
+            with patch.dict(os.environ, {"PATH": f"{work}{os.pathsep}{os.environ['PATH']}"}):
+                result = evidence.capture_activation_failure("container")
+        self.assertEqual(result, {
+            "attempt": 1, "category": "activation-failed", "reason": "sqlite-definitions-revision-mismatch",
+            "exceptionTypes": ["StoreFormatException"],
         })
 
     def test_unavailable_stop_confirmation_does_not_replace_teardown(self):

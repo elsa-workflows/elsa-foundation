@@ -981,6 +981,73 @@ starting an execution. Verify the pending and failed projections, and distinguis
 known to have expired from one that cannot be read. Verify that expiring a Source Reference
 alone does not hide a retained result, and that no public workflow definition was created.
 
+### Published installed CLR activity Test Run
+
+**Architecture approved.** This GA extension covers
+[#6608](https://github.com/elsa-workflows/elsa-foundation/issues/6608) under
+[#6325](https://github.com/elsa-workflows/elsa-foundation/issues/6325).
+See the [architecture approval](https://github.com/elsa-workflows/elsa-foundation/pull/6609#pullrequestreview-6206758528).
+
+**Eligibility and exact version.** A fresh request to the existing published-version route
+selects the exact active version in the URL and validates the tri-state inputs against its
+pinned published contract, including defaults and explicit null. The selected version must
+describe a CLR leaf that declares `ReplaySafe` and runs to completion without a durable
+wait. The target Runtime must establish that its activation registration is for the same activity
+identity and exact effective version as the published template. Use the existing
+[CLR reconciliation version rules](../../../essentials/src/Activities/Design/Reconciliation/Clr/Services/ActivityTypeVersionResolver.cs).
+An activation alias alone or a version string from an
+unrelated registration cannot establish the match. The contract does not require multiple
+versions of one CLR activity to be installed in the same Runtime.
+
+An ineligible contract, absent registration, or identity or version mismatch yields a
+structured rejection before the activity executes. The existing Studio Test Run dialog for
+a published version presents the selected version's eligibility independently of whether
+that version is editable. It explains an unsupported profile, missing installation, or
+version mismatch when known. Runtime admission remains authoritative if eligibility changes
+after Studio opens the dialog.
+
+**Activation and replay.** Admission establishes the match and activation must enforce it
+against the implementation that will execute, including on recovery before activation. If
+the exact match is lost after admission, the operation settles through the same receipt
+with `resultStatus: Failed` and a diagnostic. Keep any identity for an already committed
+execution binding, and leave it null if no binding committed. Repeating the same request
+while its receipt is retained reconciles that original operation, including after an install
+change. A retained successful result stays readable under its existing retention rules.
+Key conflicts and the rules for projecting `testRunId`, `workflowExecutionId` and
+`outerActivityExecutionId` carry over from the published graph contract.
+
+**Committed result.** Use the existing internal Test Run envelope, installed CLR activity
+execution path, and terminal commit. Apply the published template's declared output
+projections to the completed CLR result, including whole-result projection where declared.
+Return only declared reference keys, preserving explicit null and omitting optional values
+that were not produced. Successful completion with no output values returns `{}`. Report
+the activity's declared outcome under the same rules as the existing published result.
+Project `outputs` and `outcome` together only when `resultStatus` is `Available`, from the
+same committed terminal result of the bound execution. Existing value visibility, result
+statuses, and Source Reference, receipt, and Runtime Evidence retention apply. A failed or
+unreadable result cannot be reconstructed by executing the activity again.
+
+This extension uses the existing API and has no authored or published workflow definition.
+Published graph runs, draft Test Runs, and ordinary workflow completion keep their existing
+semantics. Selected configured occurrences, CLR triggers, durable CLR waits, background
+execution, and other side-effect profiles are separate work. Any new identity or durability
+guarantee beyond what the existing Runtime can establish requires a separate design decision.
+
+**Implementation checks.** Identify the authoritative installed identity to compare with the
+pinned template, and verify that admission and activation enforce the match across a deployment
+change. Verify that the existing terminal commit carries the declared CLR outputs and outcome
+without a separate result store or inspection reconstruction.
+
+**Acceptance for #6608.** Use an actual installed `ReplaySafe` CLR activity with benign
+inputs. In composed Studio, run the matching published version and verify the declared
+outputs, outcome, and actual Runtime inspection link. Open an older active catalog version
+while a different version is installed and verify that Studio explains the mismatch and a
+fresh API request cannot execute it. At the API boundary, cover missing installation,
+unsupported profile, and invalid inputs. Verify that a change between admission and activation
+cannot execute a substitute, that a retry after a successful run returns the same receipt
+and execution without a second activation, and that a failed run has no output
+projection. Verify that no public workflow definition is created.
+
 ## 14. Runtime requirement preflight
 
 ```http
