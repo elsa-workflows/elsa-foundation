@@ -43,7 +43,7 @@ internal static class PreparedJavaScript
                 return hit;
         }
 
-        var prepared = new Code(Engine.PrepareScript($"\"use strict\"; (() => {{ {source} }})()"), source);
+        var prepared = new Code(Engine.PrepareScript($"\"use strict\"; (() => {{ {source}\n}})()"), source);
         lock (ScriptIndexGate)
         {
             if (ScriptIndex.TryGetValue(key, out var reference) && reference.TryGetTarget(out var hit) &&
