@@ -5,6 +5,7 @@ using Elsa.Workflows.Runtime.Api.Endpoints;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.AspNetCore.Http;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a Studio Essentials Docker build context from Studio package archives."""
+"""Create a Studio profile Docker build context from Studio package archives."""
 
 import argparse
 import base64
@@ -15,7 +15,7 @@ import zipfile
 
 
 PROFILE = Path(__file__).resolve().parent
-FEED_NAME = "studio-essentials-packages"
+PROFILE_FEEDS = {"essentials": "studio-essentials-packages", "core": "studio-core-packages"}
 PROFILE_ROOT = "/studio-profile"
 PROFILE_TIME = "1970-01-01T00:00:00Z"
 
@@ -24,7 +24,15 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def stage_packages(archives, version, output, profile):
+def resolve_feed(profile):
+    marker = profile / "profile-id.txt"
+    identity = marker.read_text(encoding="utf-8").strip() if marker.exists() else "essentials"
+    if identity not in PROFILE_FEEDS:
+        raise ValueError(f"Unknown Studio profile identity: {identity!r}")
+    return PROFILE_FEEDS[identity]
+
+
+def stage_packages(archives, version, output, profile, feed):
     package_ids = (profile / "packages.txt").read_text(encoding="utf-8").split()
     package_directory = output / "packages"
     package_directory.mkdir()
@@ -48,7 +56,7 @@ def stage_packages(archives, version, output, profile):
         lock_entries.append({
             "id": package_id,
             "version": version,
-            "feed": FEED_NAME,
+            "feed": feed,
             "hash": f"sha512:{digest}",
             "timestamp": PROFILE_TIME,
         })
@@ -66,16 +74,23 @@ def stage_packages(archives, version, output, profile):
     (output / "version").write_text(version + "\n", encoding="utf-8")
 
 
-def stage_configuration(output, settings_directory):
+def stage_configuration(output, settings_directory, feed):
     settings = json.loads((settings_directory / "appsettings.json").read_text(encoding="utf-8"))
+    host_id = settings.get("Studio", {}).get("HostId")
+    for identity, canonical_feed in PROFILE_FEEDS.items():
+        if host_id == f"studio-{identity}" and feed != canonical_feed:
+            raise ValueError(f"Studio host identity {host_id!r} conflicts with selected feed {feed!r}")
     nuplane = settings.setdefault("Nuplane", {})
     nuplane["DesiredState"] = {"Manifest": {"Enabled": True, "Path": f"{PROFILE_ROOT}/desired.json"}}
     nuplane["LockFile"] = {"Mode": "Enforce", "Path": f"{PROFILE_ROOT}/nuplane.lock.json", "FailOnHashMismatch": True}
     write_json(output / "appsettings.json", settings)
 
     management = json.loads((settings_directory / "nuplane-management.json").read_text(encoding="utf-8"))
-    management["Nuplane"]["Setup"]["Feeds"].append({
-        "Name": FEED_NAME,
+    feeds = management["Nuplane"]["Setup"]["Feeds"]
+    if any(entry["Name"].casefold() in PROFILE_FEEDS.values() for entry in feeds):
+        raise ValueError("The baked Studio package feed is supplied by the profile assembler")
+    feeds.append({
+        "Name": feed,
         "Trust": "Trusted",
         "DirectoryPath": f"{PROFILE_ROOT}/packages",
         "Directory": {"Role": "Cache", "Watch": False},
@@ -103,12 +118,13 @@ def main():
             directory = Path(temporary) / "context"
             payload = directory / "profile"
             payload.mkdir(parents=True)
-            stage_packages(args.archives, args.version, payload, args.profile_source)
-            stage_configuration(directory, args.profile_source / "settings")
+            feed = resolve_feed(args.profile_source)
+            stage_packages(args.archives, args.version, payload, args.profile_source, feed)
+            stage_configuration(directory, args.profile_source / "settings", feed)
             shutil.copyfile(args.profile_source / "Dockerfile", directory / "Dockerfile")
             directory.rename(args.output)
     except (OSError, ValueError, ET.ParseError, zipfile.BadZipFile) as error:
-        print(f"Studio Essentials profile preparation failed: {error}", file=sys.stderr)
+        print(f"Studio profile preparation failed: {error}", file=sys.stderr)
         return 1
     return 0
 

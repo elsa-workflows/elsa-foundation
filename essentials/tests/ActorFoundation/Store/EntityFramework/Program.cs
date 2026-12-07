@@ -33,6 +33,14 @@ switch (args)
         Console.WriteLine(await store.UpgradeJobGenerationFormatAsync() ? "advanced" : "already current");
         return 0;
     }
+    case [var engine and ("sqlserver" or "mysql"), var check and ("provider-baseline" or "provider-definitions")]:
+    {
+        var connection = Environment.GetEnvironmentVariable("ELSA_KERNEL_BASELINE_CONNECTION")
+            ?? throw new ArgumentException("Supply the local disposable server through ELSA_KERNEL_BASELINE_CONNECTION.");
+        var definitions = check == "provider-definitions";
+        await ProviderBaselineChecks.RunAsync(new EfProvider(engine, connection, ["--owned-commit"], definitions), definitions);
+        return 0;
+    }
     case ["sqlite", "timed-job-worker", .. var options]:
         return await new EfProvider("sqlite", null, options).CheckTimedJobWorkerAsync();
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "timed-job-worker", .. var options]:
@@ -128,7 +136,7 @@ switch (args)
 }
 
 /// <summary>The suite's plug for <see cref="EfStore"/>: SQLite in a file; PostgreSQL, SQL Server or MySQL in a database of its own per store.</summary>
-internal sealed class EfProvider(string engine, string? server, string[] flags) : IStoreProvider
+internal sealed class EfProvider(string engine, string? server, string[] flags, bool providerDefinitions = false) : IStoreProvider
 {
     // The fence flag, else the engine's default (EfStore.FenceInBatch).
     private bool FenceInBatch => flags.Contains("--fence-in-batch") || !flags.Contains("--checked-fence") && (Dialect()?.FenceInBatchByDefault(Commit != CommitSql.EntityFramework) ?? true);
@@ -287,6 +295,8 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             _ => builder.UseSqlite(connection),
         };
         var options = builder.AddInterceptors(interceptors).Options;
+        if (providerDefinitions)
+            return () => KernelDb.ForUnshippedComposition(options, StoreFormat.SqlServerMySqlDefinitionsQualification, RootCapabilities.None);
         if (engine == "postgres" && flags.Contains("--stable-body"))
             return () => KernelDb.ForPostgresRootStableBody(options);
         if (engine == "postgres" && flags.Contains("--terminal-header"))
@@ -391,7 +401,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         return new Provided(this, store, Store(Factory(outside), FenceInBatch), admin, file, counter);
     }
 
-    private sealed class Provided(EfProvider provider, EfStore store, EfStore outside, string admin, string? file, Counting? counter) : ProvidedStore
+    internal sealed class Provided(EfProvider provider, EfStore store, EfStore outside, string admin, string? file, Counting? counter) : ProvidedStore
     {
         internal KernelDb CreateContext() => provider.Factory(admin)();
         public override IKernelStore Store => store;

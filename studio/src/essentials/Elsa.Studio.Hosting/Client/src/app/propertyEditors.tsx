@@ -53,6 +53,7 @@ export const builtInPropertyEditors: StudioActivityPropertyEditorContribution[] 
   },
   {
     id: "studio.property.checkbox",
+    authoringUiHints: [{ value: "checkbox", label: "Checkbox", defaultEditors: ["checkbox", "boolean", "bool"] }],
     order: 120,
     supportsValidationReporting: true,
     supports: (descriptor, context) => isElementScope(context) && (hasUiHint(descriptor, "checkbox") || isBooleanDescriptor(descriptor)),
@@ -93,6 +94,7 @@ export const builtInPropertyEditors: StudioActivityPropertyEditorContribution[] 
   },
   {
     id: "studio.property.multiline",
+    authoringUiHints: [{ value: "multiline", label: "Multiline text", defaultEditors: ["text"] }],
     presentsField: true,
     order: 140,
     supportsValidationReporting: true,
@@ -101,6 +103,7 @@ export const builtInPropertyEditors: StudioActivityPropertyEditorContribution[] 
   },
   {
     id: "studio.property.singleline",
+    authoringUiHints: [{ value: "singleline", label: "Single-line text", defaultEditors: ["text"] }],
     presentsField: true,
     order: 160,
     supportsValidationReporting: true,
