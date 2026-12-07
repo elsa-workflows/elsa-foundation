@@ -149,7 +149,7 @@ public sealed class Elsa3ExpressionRewriterTests
     [InlineData("var held = getVariable(getMeta().name); held.seen = true;")]
     public void A_variable_write_beside_an_input_read_is_not_a_changed_input(string source)
     {
-        // 'Order' is a variable here and every accessor reads an input, so the script reaches the input pass and converts.
+        // A variable name resolves to a variable here and every accessor reads an input, so the script reaches the input pass and converts.
         var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), reference => reference.Kind == Elsa3AmbientReferenceKind.Variable
             ? Elsa3ExpressionParameterResolution.Success(new VariableExpressionParameterBinding(VariableReference.WorkflowScopeId, $"variable-{reference.Name}"))
             : ResolveInputs(reference), Elsa3JavaScriptMode.Script);
