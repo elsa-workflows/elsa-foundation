@@ -141,9 +141,9 @@ JSON (fields readable downstream) and one returning an empty body (the capture f
 
 1. **Given** `ParsedContent` captured into an `Object` (or untyped) workflow variable, **When** converted, **Then** the
    Elsa 4 node captures `ResponseBody` into that variable with a JSON conversion and the warning above is raised.
-2. **Given** `ParsedContent` captured into a `String` variable, or a variable of any other type, **When** converted,
-   **Then** it stays refused, with guidance that names the Elsa 4 way: capture `ResponseBody` after conversion (as text,
-   or with a JSON conversion) and handle empty responses.
+2. **Given** `ParsedContent` captured into a `String` variable, **When** converted, **Then** the Elsa 4 node captures
+   `ResponseBody` into that variable as text and `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT` is raised (FR-015). **Given**
+   a variable of any other type, **Then** it stays refused, with guidance that names the change in the Elsa 3 workflow.
 3. **Given** `ParsedContent` captured into something that is not a workflow variable, **When** converted, **Then** it
    is refused with guidance to capture it into an Object workflow variable.
 4. **Given** `Result` captured, **When** converted, **Then** it stays refused with guidance to read `StatusCode`,
@@ -274,10 +274,20 @@ actually differs.
   Elsa 4 cannot follow Elsa 3 here: a capture's conversion sees the body text, not the response content type, so the
   conversion cannot choose by it. This is the documented, accepted difference of decision 3; the warning names it so
   the author can check the endpoint's content type (analysis PR #6313, item 6a).
-- **FR-015** (converter): a `ParsedContent` capture into a `String` variable stays refused (decision 3 covers Object
-  captures only: `ResponseBody` as text is exact for JSON, XML and text responses, but Elsa 3 gave null for an empty
-  body and a file for any other content type), with guidance: remove the capture before converting; after conversion,
-  capture `ResponseBody` into the String variable and handle an empty body where a reader expects null.
+- **FR-015** (converter; changed 2026-12-07, it was a refusal): a `ParsedContent` capture into a `String` variable
+  converts to a `ResponseBody` capture into that variable, the body as text, with no conversion. No change in the
+  Elsa 3 workflow could lift the refusal, so it left the migrator without a way on. The capture raises behaviour warning
+  `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT` at the capture, which names the variable and the three cases in which
+  Elsa 3 stored something else:
+  - an empty body: Elsa 3 stored null, Elsa 4 stores an empty text;
+  - a content type that holds neither `json` nor `xml` and is not `text/plain` or `text/html` (`text/csv` included), or
+    no content type: Elsa 3 stored a file object, Elsa 4 stores the body as text;
+  - the charset: Elsa 3 read the bytes as UTF-8 unless they began with a byte order mark, whatever charset the content
+    type named; Elsa 4 reads them in the charset the content type names, and as UTF-8 when it names none.
+
+  The guidance asks for no change when the endpoint answers JSON, XML or text with a body in UTF-8; otherwise it says
+  what to check in the readers of the variable, with a before and after for a null check, in the Elsa 3 workflow.
+  Changing the variable to Object (FR-014) stays an option for a JSON endpoint, not a need.
 - **FR-016** (converter): other `ParsedContent` captures stay refused, with guidance: after conversion, capture
   `ResponseBody` into a variable with a JSON conversion and handle empty responses; remove the `ParsedContent` capture
   before converting.
@@ -322,7 +332,7 @@ actually differs.
   folds it or is refused.
 - **SC-003**: the "Content must be a known literal" refusals drop to the form, computed-type and Variable cases of
   FR-013.
-- **SC-004**: `ParsedContent` refusals drop to captures into variables that are not `Object`/untyped.
+- **SC-004**: `ParsedContent` refusals drop to captures into variables that are neither `Object`/untyped nor `String`.
 - **SC-005**: the two narrowed warnings appear only on nodes matching FR-007 and FR-018.
 - **SC-006**: an integration test shows, for each converted shape (headers with several values, folded authorization,
   empty String body, object JSON body, string returned by an Object script, parsed JSON response, empty response

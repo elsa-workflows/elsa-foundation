@@ -184,6 +184,28 @@ public sealed class SendHttpRequestParityRunTests
         Assert.False(run.Workflow?.Status == WorkflowExecutionStatus.Completed && run.Incidents.Count == 0 && run.Activities.All(a => a.Fault is null), run.Describe());
     }
 
+    // Decided 2026-12-07: ParsedContent into a String variable is the body as text. A JSON answer gives its text, as in
+    // Elsa 3; an empty answer gives the empty text where Elsa 3 gave null, which the warning states.
+    [Theory]
+    [InlineData("/order", "return getVariable('AcmeBody');", "{\"orderId\":42}")]
+    [InlineData("/plain", "return getVariable('AcmeBody') === '' ? 'empty text' : 'other';", "empty text")]
+    public async Task ParsedContent_captured_into_a_String_variable_is_the_body_as_text(string path, string reader, string expected)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var fetch = Call(receiver.Url + path, id: "fetch");
+        fetch["parsedContent"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "AcmeBody" } };
+        var echo = Call(receiver.Url + "/echo", "POST", id: "echo");
+        echo["contentType"] = Literal("text/plain");
+        echo["content"] = Script("String", reader);
+        var definition = Definition(Sequence(fetch, echo));
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "AcmeBody", ["name"] = "AcmeBody", ["typeName"] = "String" });
+
+        Completed(await host.RunAsync(await ImportPublish(host, definition)));
+
+        Assert.Equal(expected, receiver.Requests.Single(request => request.Path == "/echo").Body);
+    }
+
     // #6418: Elsa 3's Result was the live response object, never persisted; a capture nothing uses is dropped.
     [Fact]
     public async Task A_Result_capture_nothing_uses_publishes_and_the_request_runs()
