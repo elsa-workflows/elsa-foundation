@@ -397,7 +397,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 - **BulkDispatchWorkflows** (spec 1242). It becomes the Elsa 4 structural activity `BulkDispatchWorkflows` with the
   same `Items` and branches. The conversion generates its `Dispatch` slot child, a `DispatchWorkflow` with id
   `{elsa3NodeId}.dispatch`, from the Elsa 3 dispatch members:
-  - `WorkflowDefinitionId` is a literal (pinned at publish) or an expression (see the last point); `StartNewTrace` and `ChannelName` must be unset,
+  - `WorkflowDefinitionId` is a literal (pinned at publish) or an expression (see the point on an expression below); `StartNewTrace` and `ChannelName` must be unset,
     false or empty (`ELS3-ACTIVITY-REMOVED-INPUT-BOUND`); `CancelChildOnParentCancellation` is `false`.
   - `WaitForCompletion` goes to the Dispatch node: missing is `true` (Elsa 3's default), null or a valueless literal is
     `false`, a literal is read in any letter case, an expression is carried and now evaluated once per item.

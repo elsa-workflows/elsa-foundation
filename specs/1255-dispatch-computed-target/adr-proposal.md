@@ -29,12 +29,15 @@ For a literal target neither gap exists: the parent's dependency edge gives both
 Add, after the standalone ingress amendment of 2026-11-06:
 
 > Run-time dispatch amendment (proposed). A `DispatchWorkflow` whose target is resolved when the step runs selects
-> the definition's serving publication at that moment, in the parent execution's tenant, under the same eligibility
-> rule publication applies to a literal target. The parent checkpoint that commits the dispatch record captures the
-> exact executable and its source provenance. That committed record is scoped retained start authority for that exact
-> dispatched child and nothing else. Later slot replacement or unpublication stops new selections of that executable
-> and does not erase the committed responsibility. Delivery and retry cannot select another publication. The host
-> start-deny policy still applies to the start. Fresh starts and literal-target dispatches are unchanged.
+> the definition's serving publication at that moment, among the publications of the parent execution's tenant and
+> those without a tenant, under the eligibility check publication applies to a literal target. The parent checkpoint
+> that commits the dispatch record captures the exact executable and its source provenance. That committed record is
+> scoped retained start authority for that exact dispatched child and nothing else, while the record has not ended.
+> Later slot replacement or unpublication stops new selections of that executable and does not erase the committed
+> responsibility. Delivery and retry cannot select another publication. The host start-deny policy still applies to
+> the start. Fresh starts and literal-target dispatches are unchanged.
+
+The ADR carries this text with an example and a link to the spec.
 
 This applies to a dispatch the rule the 2026-11-06 amendment gave to accepted trigger work: authority captured while
 it holds, kept for exactly the admitted work.
@@ -62,7 +65,7 @@ checkpoint commit stores.
 
 ## If this is not approved
 
-Without the ADR 0043 amendment the child start of a computed target is an ordinary start: when the chosen executable
-is no longer the serving publication at child start, the dispatch ends as `DispatchFailed`, and an awaited parent
-takes that outcome. That is a defined result, but it makes a republish of the target race with dispatches in flight,
-which a literal target never does.
+The pull request does not merge as it is. The alternative is to drop the `CommittedDispatch` authority and make the
+child start of a computed target an ordinary start: when the chosen executable is no longer the serving publication at
+child start, the dispatch ends as `DispatchFailed`, and an awaited parent takes that outcome. That is a defined
+result, but it makes a republish of the target race with dispatches in flight, which a literal target never does.

@@ -7,6 +7,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Checkpoints;
 using Elsa.Workflows.Runtime.Services.Incidents;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Elsa.Activities.DispatchWorkflow.Tests;
@@ -33,7 +34,7 @@ public sealed class DispatchWorkflowComputedTargetTests
             waitForCompletion: waitForCompletion,
             computedTarget: new($"  {DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId} "));
 
-        // FR-006: the record committed with the step names the exact executable and the publication it came from.
+        // FR-007: the record committed with the step names the exact executable and the publication it came from.
         Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity, run.Dispatch.ChildExecutable);
         Assert.Equal("source-child", run.Dispatch.ChildSource.SourceReferenceId);
         Assert.Equal(ParentTenant, run.Dispatch.TenantId);
@@ -257,6 +258,42 @@ public sealed class DispatchWorkflowComputedTargetTests
         var child = Assert.IsType<WorkflowExecutionState>(await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId));
         Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity.ArtifactId, child.PinnedExecutable.ArtifactId);
         Assert.Single(fixture.ChildProbe.Observations);
+
+        // The child start is delivered a second time, after the workflow was published again: still that one child.
+        await fixture.ReplaceChildPublicationAsync();
+        fixture.AdvanceTime(TimeSpan.FromMinutes(2));
+        var startIntent = Assert.Single(run.CompletionCommit.PostCommitIntents, intent => intent.Kind == DispatchWorkflowConstants.StartChildIntentKind);
+        await using var scope = fixture.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(
+            PersistenceAccessContext.Scoped(new PersistenceScope(run.Dispatch.TenantId!)));
+        await new ChildStartExecutor(
+            scope.ServiceProvider.GetRequiredService<IWorkflowStartDispatcher>(),
+            scope.ServiceProvider.GetRequiredService<IWorkflowDispatchStore>(),
+            fixture.Services.GetRequiredService<TimeProvider>()).HandleAsync(startIntent);
+
+        Assert.Single(fixture.ChildProbe.Observations);
+        Assert.Single(fixture.Actors.Envelopes, envelope =>
+            envelope.WorkflowExecutionId != parentId && envelope.Command.Kind == WorkflowExecutionCommandKind.Start);
+    }
+
+    [Fact]
+    public async Task Host_start_policy_still_decides_a_start_under_the_committed_dispatch_authority()
+    {
+        // FR-007: the record authorizes which executable starts; whether a start is allowed at all stays the host's.
+        var policy = new DenyCommittedDispatchStarts();
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync(configureServices: services =>
+            services.Replace(ServiceDescriptor.Singleton<IWorkflowExecutableStartPolicy>(policy)));
+        var run = await fixture.StartParentAsync(
+            caseId: "computed-denied",
+            parentWorkflowExecutionId: "parent-computed-denied",
+            parentCorrelationId: "correlation-parent",
+            computedTarget: new(DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId));
+
+        await fixture.SweepAsync();
+
+        Assert.True(policy.Denied >= 1);
+        Assert.Null(await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId));
+        Assert.Empty(fixture.ChildProbe.Observations);
     }
 
     [Fact]
@@ -324,6 +361,21 @@ public sealed class DispatchWorkflowComputedTargetTests
         Assert.False(run.Dispatch.Metadata.ContainsKey(RuntimeMetadataKeys.DispatchTargetResolvedAtRunTime));
     }
 
+    private sealed class DenyCommittedDispatchStarts : IWorkflowExecutableStartPolicy
+    {
+        public int Denied { get; private set; }
+        public bool Enabled { get; set; } = true;
+
+        public ValueTask<WorkflowExecutableStartDecision> EvaluateAsync(
+            WorkflowExecutableStartPolicyContext context, CancellationToken cancellationToken = default)
+        {
+            if (!Enabled || context.AuthorityKind != WorkflowExecutableStartAuthorityKind.CommittedDispatch)
+                return ValueTask.FromResult(WorkflowExecutableStartDecision.Allow());
+            Denied++;
+            return ValueTask.FromResult(WorkflowExecutableStartDecision.Deny("acme-denied", "The host denies this start."));
+        }
+    }
+
     [Theory]
     [InlineData("pinned-target", "committed-dispatch-target-not-resolved-at-run-time")]
     [InlineData("unknown-child", "committed-dispatch-not-found")]
@@ -332,8 +384,10 @@ public sealed class DispatchWorkflowComputedTargetTests
     public async Task Committed_dispatch_authority_is_refused_without_the_exact_live_record(string scenario, string reasonCode)
     {
         // FR-007: the authority is the record's alone. A record of a target pinned at publication, no record for this
-        // child, a record of another start context and a record that has ended authorize nothing.
-        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+        // child, a record of another start context and a record that has ended without a child authorize nothing.
+        var policy = new DenyCommittedDispatchStarts { Enabled = scenario == "ended" };
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync(configureServices: services =>
+            services.Replace(ServiceDescriptor.Singleton<IWorkflowExecutableStartPolicy>(policy)));
         var run = await fixture.StartParentAsync(
             caseId: $"authority-{scenario}",
             parentWorkflowExecutionId: $"parent-authority-{scenario}",
@@ -341,8 +395,15 @@ public sealed class DispatchWorkflowComputedTargetTests
             computedTarget: scenario == "pinned-target" ? null : new(DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId));
         if (scenario == "ended")
         {
-            await fixture.SweepAsync();
-            Assert.Equal(WorkflowExecutionStatus.Completed, (await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId))?.Status);
+            // The host denies the child start until its delivery is given up, which ends the dispatch with no child.
+            for (var attempt = 0; attempt < 6; attempt++)
+            {
+                await fixture.SweepAsync();
+                fixture.AdvanceTime(TimeSpan.FromMinutes(1));
+            }
+
+            policy.Enabled = false;
+            Assert.Null(await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId));
         }
 
         await using var scope = fixture.Services.CreateAsyncScope();
@@ -351,7 +412,7 @@ public sealed class DispatchWorkflowComputedTargetTests
         var dispatchStore = scope.ServiceProvider.GetRequiredService<IWorkflowDispatchStore>();
         var dispatch = Assert.IsType<WorkflowDispatchRecord>(await dispatchStore.FindAsync(run.Dispatch.DispatchId));
         if (scenario == "ended")
-            Assert.NotEqual(WorkflowDispatchStatus.Pending, dispatch.Status);
+            Assert.Equal(WorkflowDispatchStatus.DispatchFailed, dispatch.Status);
         var request = new WorkflowExecutionStartDispatchRequest(
             artifactId: dispatch.ChildExecutable.ArtifactId,
             requestedBy: dispatch.Authority.SystemIdentity,
@@ -379,5 +440,54 @@ public sealed class DispatchWorkflowComputedTargetTests
                 request, WorkflowExecutableReferenceScope.Published));
 
         Assert.Equal(reasonCode, exception.ReasonCode);
+    }
+
+    [Fact]
+    public async Task Start_delivered_again_after_the_child_ran_is_answered_from_the_child_and_starts_nothing()
+    {
+        // The record has ended because its child completed. A late redelivery is not refused as a new start: it finds
+        // the child that exists, as a redelivery of every other dispatch start does.
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+        var run = await fixture.StartParentAsync(
+            caseId: "authority-late-redelivery",
+            parentWorkflowExecutionId: "parent-authority-late-redelivery",
+            parentCorrelationId: "correlation-parent",
+            computedTarget: new(DispatchWorkflowRuntimeTestFixture.ChildIdentity.DefinitionId));
+        await fixture.SweepAsync();
+        Assert.Equal(WorkflowExecutionStatus.Completed, (await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId))?.Status);
+
+        await using var scope = fixture.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(
+            PersistenceAccessContext.Scoped(new PersistenceScope(run.Dispatch.TenantId!)));
+        var dispatch = Assert.IsType<WorkflowDispatchRecord>(
+            await scope.ServiceProvider.GetRequiredService<IWorkflowDispatchStore>().FindAsync(run.Dispatch.DispatchId));
+        Assert.Equal(WorkflowDispatchStatus.Completed, dispatch.Status);
+
+        var result = await scope.ServiceProvider.GetRequiredService<IWorkflowStartDispatcher>().DispatchAsync(
+            new WorkflowExecutionStartDispatchRequest(
+                artifactId: dispatch.ChildExecutable.ArtifactId,
+                requestedBy: dispatch.Authority.SystemIdentity,
+                workflowExecutionId: dispatch.ChildWorkflowExecutionId,
+                idempotencyKey: null,
+                metadata: null,
+                variables: null,
+                inputs: new Dictionary<string, object?>(),
+                stimulusInput: null,
+                triggerNodeId: null,
+                runKind: dispatch.RunKind,
+                sourceSelection: null,
+                provenanceRequirement: WorkflowExecutableProvenanceRequirement.AllowReferenceLessLegacy,
+                parentWorkflowExecutionId: dispatch.ParentWorkflowExecutionId,
+                correlationId: dispatch.CorrelationId,
+                tenantId: dispatch.TenantId,
+                partition: dispatch.Partition,
+                authority: dispatch.Authority,
+                startAuthority: WorkflowExecutableStartAuthority.CommittedDispatch,
+                dispatchNestingDepth: dispatch.DispatchNestingDepth,
+                testScope: dispatch.TestScope),
+            WorkflowExecutableReferenceScope.Published);
+
+        Assert.Equal(WorkflowExecutionCommandDispatchStatus.Duplicate, result.CommandDispatch.Status);
+        Assert.Single(fixture.ChildProbe.Observations);
     }
 }

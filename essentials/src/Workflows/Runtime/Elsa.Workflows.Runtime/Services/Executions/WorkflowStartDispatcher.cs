@@ -512,7 +512,11 @@ public sealed class WorkflowStartDispatcher : IWorkflowStartDispatcher
                 "The committed dispatch pinned its target at publication; its start needs the parent's dependency edge or a live publication.");
         }
 
-        if (committedDispatch.Status is not (WorkflowDispatchStatus.Pending or WorkflowDispatchStatus.Started))
+        // A record that has ended authorizes no new child. A redelivery that arrives after the child ran is not a new
+        // child: the caller answers it from the child's own state, as it does for every dispatch start.
+        if (committedDispatch.Status is not (WorkflowDispatchStatus.Pending or WorkflowDispatchStatus.Started) &&
+            (_workflowExecutionStateStore is null ||
+             await _workflowExecutionStateStore.FindAsync(request.WorkflowExecutionId, cancellationToken) is null))
         {
             throw AuthorityRejected(
                 "committed-dispatch-ended",

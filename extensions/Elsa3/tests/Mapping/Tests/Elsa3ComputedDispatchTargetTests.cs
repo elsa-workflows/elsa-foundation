@@ -101,6 +101,22 @@ public sealed class Elsa3ComputedDispatchTargetTests
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DispatchTargetComputed);
     }
 
+    [Theory]
+    [InlineData("Elsa.DispatchWorkflow", """{"typeName":"String","memoryReference":{"id":"acme-reference"}}""")]
+    [InlineData("Elsa.ExecuteWorkflow", """{"typeName":"String","memoryReference":{"id":"acme-reference"}}""")]
+    public async Task A_target_bound_to_no_script_is_refused(string type, string target)
+    {
+        // Bound by a memory reference only, with no literal and no script: nothing names the workflow, so it is no computed target.
+        var result = await ConvertAsync(Sequence("root", Activity("dispatch", type,
+            ("workflowDefinitionId", JsonDocument.Parse(target).RootElement.Clone()),
+            ("items", Expression("JavaScript", "return getLines();", "Object")))));
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
+        Assert.Contains("neither a literal id nor an expression that gives one", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DispatchTargetComputed);
+    }
+
     // ── Bulk Dispatch Workflows (FR-021) ──────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -125,6 +141,10 @@ public sealed class Elsa3ComputedDispatchTargetTests
         Assert.StartsWith("Each child is passed every member of its item", itemInputs.Message, StringComparison.Ordinal);
         var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed);
         Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, warning.Severity);
+        // The architect's requirement on this text (2026-12-07): it publishes, and what faults until Items is changed.
+        Assert.Contains("The workflow publishes.", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("will fault its dispatch until the Items expression is changed", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("Before: Items is 'return getAcmeOrders();'", warning.Guidance, StringComparison.Ordinal);
         foreach (var difference in new[]
                  {
                      "(1) A member the chosen workflow does not declare faults that item's dispatch",

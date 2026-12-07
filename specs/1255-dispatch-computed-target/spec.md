@@ -131,8 +131,8 @@ For a parent run that is already under way when the target is republished:
 The same table holds when the target is unpublished instead of republished, with one difference in the first row: the
 step faults (FR-008).
 
-The second row is a short window in normal operation, from the step's commit to the delivery of the child start. It
-is the one place where a computed target behaves worse than a literal one until the proposal is accepted.
+The second row is a short window in normal operation, from the step's commit to the delivery of the child start. In
+this window the dispatch record authorizes the start and keeps the version (FR-007).
 
 ### When the expression names no eligible workflow
 

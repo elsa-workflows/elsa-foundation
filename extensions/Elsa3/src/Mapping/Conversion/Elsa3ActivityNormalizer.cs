@@ -1111,6 +1111,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 // A blank script gives null in Elsa 3, which names no workflow: the activity faulted every time it ran.
                 if (IsBlankExpression(value))
                     return Outside("has an empty expression, which names no workflow", "Give the definition id of the workflow to start, as a literal or with an expression.");
+                // Bound, but to no script: only a memory reference captures it.
+                if (!Elsa3TypedValues.IsExpression(value))
+                    return Outside("is neither a literal id nor an expression that gives one", "Give the definition id of the workflow to start, as a literal or with an expression.");
                 context.Warning(DispatchTargetComputed, $"Input '{propertyName}' {ComputedTargetMessage}.", ComputedTargetGuidance, propertyName);
                 return value;
             case Elsa3ValueContract.StringOnly:

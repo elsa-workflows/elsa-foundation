@@ -36,6 +36,9 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 - [x] T014 BPMN export writes `elsa:workflowDefinitionId` only for a literal target; test (FR-015)
 - [x] T015 Activity README, `EXTENSION_POINTS.md`, converter mapping README (FR-023)
 - [x] T016 Restore the original target script in the adjusted spec 1245 acceptance fixture (FR-023); the JTest
-      suite run that proves SC-010 is the acceptance run's, not this pull request's
+      suite run that proves SC-010 is the acceptance run's, not this pull request's. The same holds for the run-time
+      half of SC-009 (a converted bulk dispatch with a computed target run against published children): this pull
+      request tests the conversion, the generated `Inputs` script and the `Dispatch` node's own run-time checks.
+      The marker of FR-010 is node metadata, which the executable inspection shows for every node
 - [ ] T017 `python tools/ci/local_tests.py`; regenerate golden files and read the diff
 - [ ] T018 Review rounds until clean; set the spec's status to `Implemented`

@@ -62,8 +62,9 @@ refusal reason (`not-published`, `ambiguous`, `republish-needed`, missing or inc
     except a missing or inconsistent stored executable, which is a store defect and throws `InvalidOperationException`. The
     message names the id, cut to 200 characters;
   - build a `DispatchWorkflowPin` from the result and continue with the existing code from the input validation on.
-    `hasRetainedEdge` is false for such a node, so the start payload carries the source provenance and the child start
-    is an ordinary start (FR-007).
+    `hasRetainedEdge` is false for such a node, so the start payload carries the source provenance. The step writes
+    `runtime.dispatch.targetResolvedAtRunTime` on the dispatch record, and the child start uses the
+    `CommittedDispatch` authority (FR-007).
 - Neither: today's exception.
 
 `WorkflowDefinitionId` stays a required `string` input. The value model refuses a null (`VF-ACT-004`) and a value
