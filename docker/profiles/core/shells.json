@@ -1,0 +1,76 @@
+{
+  "CShells": {
+    "Shells": {
+      "default": {
+        "Name": "default",
+        "Features": {
+          "Primitives": {},
+          "Serialization": {},
+          "Mediator": {},
+          "MemoryCache": {},
+          "Events": {},
+          "Tasks": {},
+          "FileSystemDistributedLocking": {},
+          "Expressions": {},
+          "ApiCapabilities": {},
+          "ActivitiesPrimitives": {},
+          "ActivitiesSequence": {},
+          "ActivitiesFlowchart": {},
+          "ActivitiesControlFlow": {},
+          "ActivitiesRuntimeHosting": {},
+          "ActivitiesGraphRuntimeHosting": {},
+          "ActivitiesGraphDesign": {},
+          "ActivitiesDesignApi": {},
+          "ActivitiesDesignEntityFrameworkCore": {},
+          "ActivitiesDesignReconciliation": {},
+          "ClrActivityReconciliation": {
+            "Options": {
+              "FolderPath": "/app/profile-activities"
+            }
+          },
+          "WorkflowsDesignApi": {},
+          "WorkflowsDesignEntityFrameworkCore": {
+            "WorkflowTemplatesEnabled": false
+          },
+          "WorkflowDesignValidations": {},
+          "WorkflowsPublishing": {},
+          "WorkflowsPublishingApi": {},
+          "WorkflowsPublishingEntityFrameworkCore": {},
+          "WorkflowsRuntimeKernelOptionalHttpHosting": {
+            "Provider": "SQLite",
+            "SqlitePath": "/app/data/elsa-kernel.db",
+            "Tenant": "default"
+          },
+          "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {},
+          "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
+          "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
+          "StandaloneTriggersApi": false,
+          "StandaloneEventTriggerAuthoring": false,
+          "FoundationIdentityAbstractions": {},
+          "FoundationIdentityAspNetCoreIdentity": {
+            "IsDefault": true
+          },
+          "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore": {
+            "SeedAdminUserName": "admin"
+          },
+          "IdentityIamEntityFrameworkCore": {},
+          "StandaloneHttpTriggerAuthoring": false,
+          "StandaloneScheduleTriggerAuthoring": false,
+          "PreparedStandaloneScheduleTriggers": false,
+          "ExpressionsApi": {},
+          "JavaScriptExpressions": {},
+          "JavaScriptJintEngine": {},
+          "ActivitiesScripting": {},
+          "JavaScriptActivities": {},
+          "JavaScriptWorkflowsDesign": {},
+          "JavaScriptEndpoints": {}
+        },
+        "Configuration": {
+          "WebRouting": {
+            "Path": ""
+          }
+        }
+      }
+    }
+  }
+}

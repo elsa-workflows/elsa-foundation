@@ -1,4 +1,4 @@
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 using Microsoft.Data.Sqlite;
 using Xunit;
 

@@ -81,10 +81,14 @@ public static class WorkflowsPublishingApi
         {
             api.MapEndpoint<Endpoints.ActivityTestRuns.Cancel.Endpoint>();
             api.MapEndpoint<Endpoints.ActivityTestRuns.Get.Endpoint>();
-            api.MapEndpoint<Endpoints.ActivityTestRuns.GetByIdempotencyKey.Endpoint>();
             api.MapEndpoint<Endpoints.ActivityTestRuns.GetVersionByIdempotencyKey.Endpoint>();
-            api.MapEndpoint<Endpoints.ActivityTestRuns.Start.Endpoint>();
             api.MapEndpoint<Endpoints.ActivityTestRuns.StartVersion.Endpoint>();
+        }
+
+        if (testRuns.ActivityDraft)
+        {
+            api.MapEndpoint<Endpoints.ActivityTestRuns.GetByIdempotencyKey.Endpoint>();
+            api.MapEndpoint<Endpoints.ActivityTestRuns.Start.Endpoint>();
         }
 
         // Export is intentionally a plain Minimal API operation. It returns bytes produced by a target rather

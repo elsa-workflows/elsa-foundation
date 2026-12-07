@@ -91,6 +91,7 @@ Its typed fixture is outside default Workbench builds.
 > - **`http/Test-HttpResponseFlowchart.ps1` and `templates/Test-WorkflowTemplates.ps1` own isolated servers** and takes no `-BaseUrl` argument.
 > - **`http/Test-JsonActivityBindings.ps1` owns an isolated server** and checks JSON output capture, defaults and typed-variable bindings with exact response bodies.
 > - **`variables/Test-SetVariableLoop.ps1` owns an isolated server** and checks the exact counter output; it takes no `-BaseUrl` argument.
+> - **`reusable-activities/Test-PublishedActivityTestRunRestart.ps1` owns and restarts its Workbench** on a free loopback port. Pass `-BaseUrl` to choose a free address.
 > - **Every other server-dependent script only sends HTTP requests** to `-BaseUrl` (default `http://localhost:5095`).
 > - **Do not add `Stop-Process`, `kill`, or a port lookup that feeds one, to a script.** Use
 >   `Start-OwnedElsaServer` / `Restart-OwnedElsaServer` / `Remove-OwnedElsaServer`. `Test-ServerLifecycleGuard.ps1`
@@ -105,6 +106,10 @@ pwsh ./e2e-tests/Test-WorkflowFlow.ps1 -BaseUrl http://localhost:5295
 # A restart-style script that starts, restarts and stops its own Workbench on a free port.
 pwsh ./e2e-tests/file-deployment/Test-FileBasedDeployment.ps1
 ```
+
+To qualify a published graph activity Test Run across a durable Delay, run
+`pwsh ./e2e-tests/reusable-activities/Test-PublishedActivityTestRunRestart.ps1` after building Workbench.
+It restarts its own Workbench on the same disposable store and checks the committed result and original receipt.
 
 **Run the two stock Actor workflow smokes against your Workbench on a non-default port.**
 They read the committed activity evidence through the retained Runtime API.
