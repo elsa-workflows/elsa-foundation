@@ -23,8 +23,9 @@ also when the parent was published while version 2 was live.
   published only in another tenant. A null, or a value that is not text, is refused before the step runs by the value
   model's rule for a required input (`VF-ACT-004` for null).
 - **Replaced before the child starts.** A computed target has no dependency edge. Its dispatch record carries
-  `runtime.dispatch.targetResolvedAtRunTime`, and `ChildStartExecutor` starts the child with the start authority
-  `CommittedDispatch`: the start dispatcher accepts it only from the `Pending` or `Started` record that names this
+  `runtime.dispatch.targetResolvedAtRunTime`, and `ChildStartExecutor`, when it reads that durable record, starts the
+  child with the start authority `CommittedDispatch` (without a dispatch store the start is an ordinary one and needs
+  a live publication): the start dispatcher accepts it only from the `Pending` or `Started` record that names this
   child, this executable and this start context (a start delivered again after the child ran is answered from that
   child). So when the chosen version is replaced or unpublished between the
   step's commit and the delivery of the child start, the child still starts on the chosen version, and no other

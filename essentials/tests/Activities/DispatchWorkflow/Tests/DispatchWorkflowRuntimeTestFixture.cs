@@ -304,7 +304,8 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
         string? tenantId = null,
         string version = "1.0.0",
         bool withInputContract = true,
-        string? slotId = null)
+        string? slotId = null,
+        bool withExecutable = true)
     {
         var identity = new WorkflowExecutableIdentity(
             $"artifact-{definitionId}-{version}",
@@ -318,7 +319,8 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
                 executable.CompatibilityMetadata, null, executable.Dependencies,
                 executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy,
                 executable.PersistenceMode, executable.WorkflowVariables, executable.ValuePolicies);
-        await _provider.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable);
+        if (withExecutable)
+            await _provider.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable);
         await _provider.GetRequiredService<IWorkflowExecutableSourceReferenceStore>().SaveAsync(NewSourceReference(
             $"source-{definitionId}-{version}",
             identity,

@@ -65,7 +65,8 @@ refusal reason (`not-published`, `ambiguous`, `republish-needed`, missing or inc
   - build a `DispatchWorkflowPin` from the result and continue with the existing code from the input validation on.
     `hasRetainedEdge` is false for such a node, so the start payload carries the source provenance. The step writes
     `runtime.dispatch.targetResolvedAtRunTime` on the dispatch record, and the child start uses the
-    `CommittedDispatch` authority (FR-007).
+    `CommittedDispatch` authority (FR-007). `ChildStartExecutor` asks for it only when it read the durable dispatch
+    record; a composition without a dispatch store keeps the ordinary start, which needs a live publication.
 - Neither: today's exception.
 
 `WorkflowDefinitionId` stays a required `string` input. The value model refuses a null (`VF-ACT-004`) and a value

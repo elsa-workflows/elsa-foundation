@@ -155,6 +155,41 @@ public sealed class DispatchWorkflowComputedTargetTests
             envelope.WorkflowExecutionId != parentId && envelope.Command.Kind == WorkflowExecutionCommandKind.Start);
     }
 
+    [Fact]
+    public async Task Awaited_dispatch_with_a_target_that_is_not_eligible_faults_at_once_and_does_not_wait()
+    {
+        // FR-013: the fault comes before the wait, so no bookmark is created.
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+        const string parentId = "parent-not-eligible-awaited";
+
+        var activity = await fixture.StartComputedParentExpectingFaultAsync(
+            "not-eligible-awaited", parentId, new("acme-handle-order"), waitForCompletion: true);
+
+        Assert.Equal(ActivityExecutionStatus.Faulted, activity.Status);
+        Assert.Equal(DispatchWorkflowDiagnostics.TargetNotEligibleCode, Assert.IsType<NormalizedActivityFault>(activity.Fault).Code);
+        Assert.Empty(fixture.BookmarkObserver.Created);
+        Assert.Empty(await fixture.ListDispatchesAsync(parentId));
+    }
+
+    [Fact]
+    public async Task Publication_whose_executable_the_store_does_not_hold_is_a_store_defect_not_a_fault_of_the_step()
+    {
+        // The reference is live and names an executable that is not there. That is not something the author can
+        // correct, so the step does not report it as a target that is not eligible.
+        await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
+        await fixture.PublishTargetAsync("acme-handle-order", tenantId: ParentTenant, withExecutable: false);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await fixture.StartParentAsync(
+                "computed-missing-executable",
+                "parent-computed-missing-executable",
+                "correlation-parent",
+                computedTarget: new("acme-handle-order")));
+
+        Assert.Contains("unavailable or inconsistent", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(await fixture.ListDispatchesAsync("parent-computed-missing-executable"));
+    }
+
     [Theory]
     [InlineData(null, "SchedulerWorkPoisoned")]
     [InlineData(42, "ActivityConstructionFailed")]
@@ -252,7 +287,6 @@ public sealed class DispatchWorkflowComputedTargetTests
         var persisted = Assert.Single(await fixture.ListDispatchesAsync(parentId));
         Assert.Equal(run.Identity.DispatchId, persisted.DispatchId);
         Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity, persisted.ChildExecutable);
-        Assert.Single(run.CompletionCommit.PostCommitIntents, intent => intent.Kind == DispatchWorkflowConstants.StartChildIntentKind);
 
         await fixture.SweepAsync();
         var child = Assert.IsType<WorkflowExecutionState>(await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId));

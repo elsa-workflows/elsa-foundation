@@ -349,7 +349,7 @@ wait. These tests prove the public SDK hook reaches both Test Drive surfaces.
 ### `IWorkflowExecutableStartPolicy` *(Core — `Elsa.Workflows.Runtime.Core`)*
 - **Kind:** Replacement (exactly one policy decides whether an otherwise-authorized future executable start may materialize).
 - **Signature:** evaluates immutable executable, authority, and typed runtime context and returns an allow or classifiable deny decision.
-- **Usage:** evaluated after retained/live authority, input, and dispatch-depth validation and before actor lookup. A denial creates no workflow execution state and does not mutate the executable. Multiple policy registrations fail composition deterministically.
+- **Usage:** evaluated after retained/live authority (a committed-dispatch authority included: the context's `AuthorityKind` is `CommittedDispatch` for a child whose `DispatchWorkflow` target was resolved when the step ran, spec 1255), input, and dispatch-depth validation and before actor lookup. A denial creates no workflow execution state and does not mutate the executable. Multiple policy registrations fail composition deterministically.
 - **Default implementation:** `AllowWorkflowExecutableStartPolicy`.
 
 ### `WorkflowExecutableDependencyGraph` *(Runtime implementation service)*

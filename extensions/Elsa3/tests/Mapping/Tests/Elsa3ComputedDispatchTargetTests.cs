@@ -104,6 +104,7 @@ public sealed class Elsa3ComputedDispatchTargetTests
     [Theory]
     [InlineData("Elsa.DispatchWorkflow", """{"typeName":"String","memoryReference":{"id":"acme-reference"}}""")]
     [InlineData("Elsa.ExecuteWorkflow", """{"typeName":"String","memoryReference":{"id":"acme-reference"}}""")]
+    [InlineData("Elsa.BulkDispatchWorkflows", """{"typeName":"String","memoryReference":{"id":"acme-reference"}}""")]
     public async Task A_target_bound_to_no_script_is_refused(string type, string target)
     {
         // Bound by a memory reference only, with no literal and no script: nothing names the workflow, so it is no computed target.
