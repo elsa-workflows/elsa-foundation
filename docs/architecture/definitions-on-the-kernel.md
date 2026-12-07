@@ -124,7 +124,7 @@ sequenceDiagram
 **Activity types** resolve through `NativeActivityCatalog.Resolve`, which takes the catalog key and the declared key a
 compiled node carries. A compiled intrinsic node carries `elsa.intrinsic.{kind}` and skips `Resolve`: the mapper maps
 its `IntrinsicKind` (Set, SetOutput, SetCorrelationId, SetInstanceName, Finish) and its variable target directly.
-Merge, Reduce, Return and Control intrinsics are refused. One of the eight hidden activities, or an unknown type, is
+Merge, Reduce, Return and Control intrinsics are refused. One of the nine hidden activities, or an unknown type, is
 refused with the node named.
 
 **Structures.** Each structure payload maps onto the Native shape:

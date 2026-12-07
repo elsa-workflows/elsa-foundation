@@ -3,6 +3,7 @@ using Elsa.Activities.Runtime.Core;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -30,8 +31,11 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding("category", SecretBindingRefusalReason.EchoedToOutput)]
 [Activity(Icon = "ScrollText")]
 [ActivityOutcome("Done")]
-public sealed class Log(ILoggerFactory loggerFactory) : Activity<ActivityUnit>
+public sealed class Log(ILoggerFactory? loggerFactory = null) : Activity<ActivityUnit>
 {
+    // A host that registers no logging has no destination: the step then writes nothing and completes.
+    private readonly ILoggerFactory _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
+
     /// <summary>The logger category used when <see cref="Category"/> is unset or blank.</summary>
     public const string DefaultCategory = "Process";
 
@@ -81,7 +85,7 @@ public sealed class Log(ILoggerFactory loggerFactory) : Activity<ActivityUnit>
 
     private void Write(ActivityExecutionContext context)
     {
-        var logger = loggerFactory.CreateLogger(string.IsNullOrWhiteSpace(Category) ? DefaultCategory : Category.Trim());
+        var logger = _loggerFactory.CreateLogger(string.IsNullOrWhiteSpace(Category) ? DefaultCategory : Category.Trim());
         if (!logger.IsEnabled(Level))
             return;
 
@@ -103,7 +107,7 @@ public sealed class Log(ILoggerFactory loggerFactory) : Activity<ActivityUnit>
     {
         try
         {
-            loggerFactory.CreateLogger<Log>().LogError("A Log step could not write its entry: {FailureType}.", failure.GetType().FullName);
+            _loggerFactory.CreateLogger<Log>().LogError("A Log step could not write its entry: {FailureType}.", failure.GetType().FullName);
         }
         catch (Exception)
         {

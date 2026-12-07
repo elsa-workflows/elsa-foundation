@@ -87,7 +87,7 @@ Elsa.Activities.Primitives.Activities.Log.Category.get -> string?
 Elsa.Activities.Primitives.Activities.Log.Category.set -> void
 Elsa.Activities.Primitives.Activities.Log.Level.get -> Microsoft.Extensions.Logging.LogLevel
 Elsa.Activities.Primitives.Activities.Log.Level.set -> void
-Elsa.Activities.Primitives.Activities.Log.Log(Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Activities.Primitives.Activities.Log.Log(Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null) -> void
 Elsa.Activities.Primitives.Activities.Log.Message.get -> string?
 Elsa.Activities.Primitives.Activities.Log.Message.set -> void
 Elsa.Activities.Primitives.Activities.PublishEvent

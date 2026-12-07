@@ -102,6 +102,30 @@ public sealed class WriteLineDrive : PrimitiveDrive
     }
 }
 
+/// <summary>Log (spec 1254): writes one entry with every input bound, and one with none, and completes Done both times.</summary>
+public sealed class LogDrive : PrimitiveDrive
+{
+    public override Type ActivityType => typeof(Log);
+
+    public override async Task DriveAsync(ActivityDriveRecorder recorder)
+    {
+        var bound = Nodes.Leaf("node-log", typeof(Log), new Dictionary<string, object?>
+        {
+            ["Message"] = "Acme order {OrderId}",
+            ["Level"] = "Warning",
+            ["Category"] = "Acme.Orders",
+            ["Arguments"] = new { OrderId = 42 },
+            ["Attributes"] = new Dictionary<string, object?> { ["AcmeTenant"] = "north" },
+        });
+        var run = await RunLeafAsync(recorder, bound, "actexec-seq", "actexec-log");
+        run.AssertWorkflowCompleted();
+
+        var bare = Nodes.Leaf("node-log-bare", typeof(Log), new Dictionary<string, object?>());
+        run = await RunLeafAsync(recorder, bare, "actexec-seq-bare", "actexec-log-bare");
+        run.AssertWorkflowCompleted();
+    }
+}
+
 /// <summary>WriteLines: a null collection writes nothing and still completes, and a real collection writes each line.</summary>
 public sealed class WriteLinesDrive : PrimitiveDrive
 {
