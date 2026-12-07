@@ -16,6 +16,7 @@ internal static partial class WorkbenchPostgresPreview
         var workspace = Directory.CreateTempSubdirectory("elsa-assignment-capture-");
         var sqlite = postgres ? null : Path.Combine(workspace.FullName, "actor.sqlite");
         const string workflow = "capture-approved-variable";
+        const string lifecycleWorkflow = "capture-payload-lifecycle";
         const string variable = "synthetic-balance";
         const string result = "independent terminal result";
         const string journalValue = "9876543210";
@@ -31,25 +32,37 @@ internal static partial class WorkbenchPostgresPreview
         {
             string defaultOff;
             string unselectedDefinition;
+            string lifecycleDefinition;
             using (var publisher = Start())
             using (var client = await SignInAsync(publisher))
             {
-                settings["AssignmentCaptureDefinition"] = await PublishAsync(client, workflow, capture: true);
+                settings["AssignmentCaptureDefinition"] = await PublishAsync(client, workflow, capture: true, lifecycle: false);
+                lifecycleDefinition = await PublishAsync(client, lifecycleWorkflow, capture: true);
                 unselectedDefinition = await PublishAsync(client, "capture-unselected", capture: false);
                 defaultOff = await InvokeAsync(client, workflow);
-                await RequireCompletedAsync(client, defaultOff);
+                await RequireCompletedAsync(client, defaultOff, expectedBalance: 120);
                 await CheckEventOutputAsync(client);
                 Require((await ReadAsync(client, CapturePath(defaultOff))).GetProperty("items").GetArrayLength() == 0,
                     "an opted-in publication captures nothing while the host allowance is off");
                 await publisher.StopAsync();
             }
 
+            string threeWrites;
+            using (var owner = Start(settings))
+            using (var client = await SignInAsync(owner))
+            {
+                threeWrites = await InvokeAsync(client, workflow);
+                await RequireCompletedAsync(client, threeWrites, expectedBalance: 120);
+                await owner.StopAsync();
+            }
+
             string run;
+            settings["AssignmentCaptureDefinition"] = lifecycleDefinition;
             using (var owner = Start(settings))
             using (var client = await SignInAsync(owner))
             {
                 if (postgres) await ArmCommitRetryAsync();
-                run = await InvokeAsync(client, workflow);
+                run = await InvokeAsync(client, lifecycleWorkflow);
                 await RequireCompletedAsync(client, run);
                 if (postgres) await VerifyCommitRetryAsync();
                 await owner.StopAsync();
@@ -61,6 +74,7 @@ internal static partial class WorkbenchPostgresPreview
             using (var reopened = Start(settings))
             using (var client = await SignInAsync(reopened))
             {
+                await RequireThreeWritesAsync(client, threeWrites);
                 var history = await ReadAsync(client, CapturePath(run));
                 var rows = history.GetProperty("items").EnumerateArray().ToArray();
                 Require(rows.Length == 5 && rows.All(row => row.GetProperty("declaration").GetString() == variable) &&
@@ -158,7 +172,7 @@ internal static partial class WorkbenchPostgresPreview
                 Require((await ReadAsync(client, PayloadPath(run, after[0]))).GetProperty("status").GetString() == "Erased" &&
                     (await ReadAsync(client, PayloadPath(run, after[1]))).GetProperty("status").GetString() == "Expired",
                     "the ordinary path distinguishes the erased and expired payloads after restart");
-                await RequireCompletedAsync(client, defaultOff);
+                await RequireCompletedAsync(client, defaultOff, expectedBalance: 120);
                 await RequireCompletedAsync(client, run);
                 await retired.StopAsync();
             }
@@ -237,7 +251,7 @@ internal static partial class WorkbenchPostgresPreview
             return client;
         }
 
-        async Task<string> PublishAsync(HttpClient client, string name, bool capture)
+        async Task<string> PublishAsync(HttpClient client, string name, bool capture, bool lifecycle = true)
         {
             var start = await NodeAsync("entry", "Elsa.Activities.Http.Activities.HttpEndpoint",
                 [("Path", $"core-preview/{name}"), ("CanStartWorkflow", true), ("SupportedMethods", new[] { "POST" })]);
@@ -255,11 +269,12 @@ internal static partial class WorkbenchPostgresPreview
                         parameters = new { balance = new { kind = "Variable", declaringScopeNodeId = "workflow", variableKey = variable } } }
                 } } }
             };
+            List<object> activities = [start, Assign("one", 110), Assign("two", 125), Assign("three", 120)];
+            if (lifecycle) activities.AddRange([Assign("clear", null), Assign("over-budget", 9876543210L)]);
+            activities.AddRange([setOutput, answer]);
             var root = await NodeAsync("root", "Elsa.Activities.Sequence.Activities.Sequence", [], new
             {
-                kind = "elsa.sequence.structure", schemaVersion = "1.0.0",
-                payload = new { activities = new[] { start, Assign("one", 110), Assign("two", 125), Assign("three", 120),
-                    Assign("clear", null), Assign("over-budget", 9876543210L), setOutput, answer } }
+                kind = "elsa.sequence.structure", schemaVersion = "1.0.0", payload = new { activities }
             });
 
             var submitted = await ReadAsync(client, "/design/workflows/definitions/submit", new
@@ -376,7 +391,35 @@ internal static partial class WorkbenchPostgresPreview
             }
         }
 
-        async Task RequireCompletedAsync(HttpClient client, string run)
+        async Task RequireThreeWritesAsync(HttpClient client, string id)
+        {
+            var rows = (await ReadAsync(client, CapturePath(id))).GetProperty("items").EnumerateArray().ToArray();
+            Require(rows.Length == 3 && rows.All(row => row.GetProperty("status").GetString() == "Captured" &&
+                    row.GetProperty("declaration").GetString() == variable) &&
+                rows.Select(row => row.GetProperty("revision").GetInt64()).Distinct().Count() == 1 &&
+                rows.Select(row => row.GetProperty("ordinal").GetInt32()).SequenceEqual([1, 2, 3]),
+                "the three-write publication retains exactly three captured occurrences in one commit after restart");
+            var activityHistory = await ReadAsync(client, RunPath(id) + "/history?limit=100");
+            var ids = activityHistory.GetProperty("items").EnumerateArray()
+                .Where(item => item.GetProperty("name").GetString() == "ActivityStarted")
+                .ToDictionary(item => item.GetProperty("executableNodeId").GetString()!,
+                    item => item.GetProperty("activityExecutionId").GetString(), StringComparer.Ordinal);
+            Require(rows.Select(row => row.GetProperty("activityExecution").GetString())
+                .SequenceEqual(new[] { "one", "two", "three" }.Select(node => ids[node])),
+                "all three records identify the exact activity executions");
+            int[] expected = [110, 125, 120];
+            for (var index = 0; index < expected.Length; index++)
+                Require((await ReadAsync(client, PayloadPath(id, rows[index]))).GetProperty("value").GetInt32() == expected[index],
+                    $"the three-write publication returns original value {expected[index]}");
+            await using var db = OpenDatabase();
+            Require(await db.Database.SqlQuery<bool>($"""
+                SELECT count(*) = 3 AND min(length("Subject")) > 0 AND min(length("Correlation")) > 0 AS "Value"
+                FROM "FoundationAssignmentPayloadReads" WHERE "Tenant" = 'default' AND "Reference" = {id}
+                """).SingleAsync(token), "all three reads have attributed audit rows");
+            await RequireCompletedAsync(client, id, expectedBalance: 120);
+        }
+
+        async Task RequireCompletedAsync(HttpClient client, string run, long expectedBalance = 9876543210L)
         {
             while (true)
             {
@@ -389,8 +432,8 @@ internal static partial class WorkbenchPostgresPreview
                 }
                 var output = details.GetProperty("outputs").GetProperty("Result").GetProperty("value");
                 Require(state == "Completed" && output.GetProperty("message").GetString() == result &&
-                    output.GetProperty("finalBalance").GetInt64() == 9876543210L,
-                    "ordinary output retains the final assigned value after quota omission and historical erasure");
+                    output.GetProperty("finalBalance").GetInt64() == expectedBalance,
+                    $"ordinary output retains final assigned value {expectedBalance}");
                 return;
             }
         }

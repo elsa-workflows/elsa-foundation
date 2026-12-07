@@ -18,6 +18,7 @@ internal static partial class WorkbenchPostgresPreview
                 Wf.Node<FixtureResult>("bound-result").Capture(variable),
                 Wf.GraphActivity("shadow", new GraphBoundary { Variables = [new(variable)] },
                     Wf.Set("local-write", variable, Binding.Literal(840))),
+                Wf.Set("unapproved-shape", variable, Binding.Literal("outside-number-shape")),
                 Wf.Set("root-write", variable, Binding.Literal(120))),
             new Dictionary<string, JsonNode?> { [variable] = JsonValue.Create(910) })
         {
@@ -50,7 +51,7 @@ internal static partial class WorkbenchPostgresPreview
         var history = (IActorAssignmentCapture)reads;
         var entries = await history.ListAssignmentsAsync(scope, actor, 0, 0, 10, token);
         Require(entries.Count == 2 && entries.All(entry => entry.Declaration == variable),
-            "root result binding and explicit Set capture, with zero occurrences for initialization and a shadowing graph");
+            "root result binding and explicit Set capture, with zero occurrences for initialization, a shadowing graph, and an unapproved shape");
         var values = new List<int>();
         foreach (var entry in entries)
         {
