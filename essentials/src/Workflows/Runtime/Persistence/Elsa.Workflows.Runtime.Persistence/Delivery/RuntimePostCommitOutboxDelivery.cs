@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;

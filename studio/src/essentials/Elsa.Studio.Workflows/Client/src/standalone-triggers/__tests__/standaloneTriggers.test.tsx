@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createContributionRegistry, StudioHttpError, studioSlots, type ElsaStudioModuleApi, type StudioEndpointContext, type StudioTriggerConfigurationEditorContribution, type StudioTriggerTypePresentationContribution } from "@elsa-workflows/studio-sdk";
 import { triggerClient, type TriggerClient } from "../api";
+import { resolveStandaloneHttpAddress, StandaloneHttpEntryPoint } from "../HttpEntryPoint";
 import { ChangeReview } from "../ChangeReview";
 import { ConfigurationForm } from "../ConfigurationForm";
 import { DeliveriesSection, DeliveryDetails, RecipientEvidence } from "../Deliveries";
@@ -53,6 +54,32 @@ const preview: ChangePreview = { previewId: "preview-1", expiresAt: "2099-01-01T
 function apiStub(context?: StudioEndpointContext) { return { backend: context ?? { baseUrl: "https://backend.example/shell/", http: { getJson: vi.fn(), requestJson: vi.fn() } }, runtime: {}, notifications: { notify: vi.fn() }, dialogs: { confirm: vi.fn(async () => true) } } as unknown as ElsaStudioModuleApi; }
 
 describe("standalone trigger API and literal handling", () => {
+  it("displays the advertised public mount while keeping the selected backend separate", async () => {
+    discovery.document.capabilities.push({ id: "elsa.http.workflow-endpoints", contractVersion: "1", links: [
+      { rel: "workflow-http-base", href: "workflows/http" }, { rel: "workflow-http-address", href: "_elsa/workflow-http-address" }
+    ] });
+    const http = { getJson: vi.fn(async () => ({ publicBaseUrl: "https://public.example/hooks" })), requestResponse: vi.fn() };
+    const context = { baseUrl: "https://backend.example/tenant/", http } as unknown as StudioEndpointContext;
+    expect(await resolveStandaloneHttpAddress(context, "kick")).toEqual({
+      mount: "/tenant/workflows/http", connectedUrl: "https://backend.example/tenant/workflows/http/kick", publicUrl: "https://public.example/hooks/kick"
+    });
+    const resource = { ...trigger(), configuration: { method: "GET", path: "kick" },
+      http: { mode: "AsyncFanOut" as const, proposedEndpoint: "/Kick/", reservedEndpoint: "kick", reservationState: "Reserved" as const } };
+    const { container, render } = mount(<StandaloneHttpEntryPoint context={context} trigger={resource} />);
+    await vi.waitFor(() => expect(container.textContent).toContain("https://public.example/hooks/kick"));
+    expect(button(container, "Try it").disabled).toBe(true);
+    render(<StandaloneHttpEntryPoint context={context} trigger={{ ...resource, desiredState: "Enabled", effectiveState: "Enabled" }} />);
+    expect(button(container, "Try it").disabled).toBe(false);
+    expect(container.textContent).not.toContain("Proposed route:");
+    render(<StandaloneHttpEntryPoint context={context} trigger={{ ...resource, revision: 2, desiredState: "Enabled", effectiveState: "Enabled", http: { ...resource.http, proposedEndpoint: "orders/{id}", reservedEndpoint: "orders/{id}" } }} />);
+    await vi.waitFor(() => expect(container.textContent).toContain("https://public.example/hooks/orders/{id}"));
+    expect(button(container, "Try it").disabled).toBe(true);
+    expect(button(container, "Copy URL template").disabled).toBe(false);
+    expect(button(container, "Copy cURL").disabled).toBe(true);
+    expect(container.textContent).toContain("Replace route placeholders");
+    expect(http.requestResponse).not.toHaveBeenCalled();
+  });
+
   it("uses advertised relation paths through the selected transport", async () => {
     const context = { baseUrl: "https://backend.example/tenant/elsa/", http: { getJson: vi.fn(async () => actor) } } as unknown as StudioEndpointContext;
     await triggerClient(context).actor();
@@ -659,7 +686,7 @@ describe("review regression cases", () => {
     const { container } = mount(<TriggersRoute api={apiStub(context)} view="details" navigate={vi.fn()} />);
 
     await vi.waitFor(() => expect(container.querySelector('[aria-label="Trigger overview"]')).not.toBeNull());
-    expect(container.querySelector('[aria-label="HTTP mode and endpoint"]')).not.toBeNull();
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="HTTP mode and endpoint"]')).not.toBeNull());
     // The associations load separately from the overview.
     await vi.waitFor(() => expect(container.textContent).toContain("No live associations"));
     // Deliveries tab is lazy-loaded when selected.

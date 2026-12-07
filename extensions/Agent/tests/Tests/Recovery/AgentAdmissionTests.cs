@@ -6,7 +6,7 @@ using Elsa.Agent.Services;
 using Elsa.Agent.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Agent.Tests.Runtime;
 using Elsa.Secrets.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
