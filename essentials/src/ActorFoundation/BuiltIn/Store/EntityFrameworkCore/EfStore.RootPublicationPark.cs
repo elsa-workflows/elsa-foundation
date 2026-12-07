@@ -20,7 +20,7 @@ public sealed partial class EfStore
         }
     }
 
-    private static async Task<bool> RequeueParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
+    internal static async Task<bool> RequeueParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
     {
         if (!db.UsesRootPagedPublicEvents) return true;
         var bind = await PinParkPublicationSourceAsync(db, token);

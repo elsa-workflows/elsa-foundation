@@ -591,7 +591,7 @@ public sealed partial class EfStore
                 !await SettleRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), [Command.InboxKey], [persistedCommand], SelfIssuer,
                     suspended: !db.UsesRootParkArrivals || prior.ClearingKind is not null, token, includePrivateInputs: false, parked: true)) return false;
             var window = Command.Operator!.RootParkWindow!.Value;
-            if (!await ClearPostgresParkRowsAsync(db, Root, page, window, token) ||
+            if (!await PostgresParkCheckpointStatements.ClearParkRowsAsync(db, Root, page, window, token) ||
                 Ends && !await AbandonParkPublicationsAsync(db, Root, token)) return false;
             var total = checked(Cleared + page.Length);
             // S5b-3b: a protected Delete's end keeps the row Faulted and its Suspended flag.
@@ -641,7 +641,7 @@ public sealed partial class EfStore
                         floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {window}, false, 0, 0, 0)
                     """, token);
             }
-            if (!await VerifyClearedPostgresParkRowsAsync(db, Root, page, window, token) ||
+            if (!await PostgresParkCheckpointStatements.VerifyClearedParkRowsAsync(db, Root, page, window, token) ||
                 ChildEffects is not null && !await ChildEffects.BindAsync(db, Root.Tenant, token)) return false;
             return await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition}

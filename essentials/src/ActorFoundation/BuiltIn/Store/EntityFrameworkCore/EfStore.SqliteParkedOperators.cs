@@ -9,9 +9,9 @@ public sealed partial class EfStore
     private sealed record SqliteKeptEnvelope(string Id, long InboxScope, long Seq, short KeptBy, long Bytes, long TotalRows,
         string? Kind, string? Header, string? Payload, long? Due, string? ReplyTo, long? KeepUntil, long? JobGeneration, string? Sender);
 
-    private sealed record SqliteKeptRow(string Id, long Scope, KeptRow Facts);
+    internal sealed record SqliteKeptRow(string Id, long Scope, KeptRow Facts);
 
-    private static Task<ParkMarkRow?> ReadSqliteParkMarkAsync(KernelDb db, string actor, int partition, CancellationToken token,
+    internal static Task<ParkMarkRow?> ReadSqliteParkMarkAsync(KernelDb db, string actor, int partition, CancellationToken token,
         bool endsAttachedChild = false) =>
         db.Database.SqlQuery<ParkMarkRow>(SelectParkJobPins(db, $"""
             SELECT i."FoundationParkAt" AS "At", i."FoundationParkRevision" AS "Revision",
@@ -27,7 +27,7 @@ public sealed partial class EfStore
             FROM "Instances" i WHERE i."Id" = {actor} AND i."Partition" = {partition} AND NOT i."Retired"
             """)).SingleOrDefaultAsync(token);
 
-    private static async Task<List<SqliteKeptRow>> ReadSqliteKeptAsync(KernelDb db, string actor, int partition, bool opening, CancellationToken token,
+    internal static async Task<List<SqliteKeptRow>> ReadSqliteKeptAsync(KernelDb db, string actor, int partition, bool opening, CancellationToken token,
         bool omitPinnedJob = false)
     {
         var kept = new List<SqliteKeptRow>();

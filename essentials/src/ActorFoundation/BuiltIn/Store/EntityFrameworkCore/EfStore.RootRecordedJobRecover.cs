@@ -14,12 +14,12 @@ public sealed partial class EfStore
             ? RootLiveJobStatements.For(db).WithLiveParkJob(update, proof)
             : update;
 
-    private static FormattableString ClearParkJobPins(KernelDb db, FormattableString update, bool recovered) =>
+    internal static FormattableString ClearParkJobPins(KernelDb db, FormattableString update, bool recovered) =>
         RecordsConsumedRootJob(db) && recovered
             ? RootLiveJobStatements.For(db).ClearParkJobPins(update)
             : update;
 
-    private static FormattableString SelectParkJobPins(KernelDb db, FormattableString query) =>
+    internal static FormattableString SelectParkJobPins(KernelDb db, FormattableString query) =>
         RootLiveJobStatements.For(db).SelectParkJobPins(query, RecordsConsumedRootJob(db));
 
     private static async Task<string?> ReadConsumedRootJobAsync(KernelDb db, string actor, int partition, string? registry,
