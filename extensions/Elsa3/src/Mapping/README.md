@@ -284,7 +284,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`; a script with a typed declaration is `VF-IMP-008` (above). A content type expression with
   a blank script is dropped.
 - **Log** (`Elsa.Log` of the Elsa 3 `Elsa.Logging` module, spec 1254) converts to Elsa 4's Log activity. Message,
-  level, category and attributes carry over. Three things differ, and each is reported:
+  level, category and attributes carry over. A null level converts to `Trace`, which is what Elsa 3 ran with, and a
+  null message is refused with `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`, because Elsa 3 faults the step on it. Three things
+  differ, and each is reported:
   - Elsa 3 queued the entry and a worker wrote it to the host's default sinks (`LoggingFramework` configuration), with
     the definition's id, version id and version. Elsa 4 writes it during the step to the host's own logging under the
     step's category, with the workflow instance id only. Every converted Log carries

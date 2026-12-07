@@ -164,7 +164,9 @@ public sealed class Elsa3LogConversionTests
 
         Assert.False(result.Succeeded, "The conversion succeeded.");
         var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Severity == Elsa3MigrationDiagnosticSeverity.Error);
-        Assert.Contains("Elsa 3 faults the step on a null message", error.Message + " " + error.Guidance, StringComparison.Ordinal);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.NullUnconvertible, error.Code);
+        Assert.Contains("Elsa 3 faults the step on a null message", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Set a value for 'message'", error.Guidance, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -219,6 +221,12 @@ public sealed class Elsa3LogConversionTests
         var result = await ConvertAsync(RealActivityCatalog.Create(), Log((member, NullLiteral(typeName))));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var input = Input(Node(result.Value!.State, "log"), member);
+        // A null category is Elsa 3's default; null arguments and attributes stay null, which the Elsa 4 inputs take.
+        if (member == "category")
+            Assert.Equal("Process", Text(input));
+        else
+            Assert.Null(input.Value.Value);
     }
 
     private static void AssertDestinationWarning(Elsa3MigrationResult<Elsa3ConvertedDefinition> result)

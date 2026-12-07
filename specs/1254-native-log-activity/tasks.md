@@ -8,4 +8,4 @@
 - [x] T006 Mapping tests: surface fixture, FR-014 rows, the finish-line shape.
 - [x] T007 Integration test: `acme` fixture converts, publishes, runs, entries captured.
 - [x] T008 Docs: Primitives README, member map, diagnostic codes, Mapping README, kernel pages.
-- [ ] T009 `python tools/ci/local_tests.py`; review rounds until clean; Status Implemented; merge.
+- [x] T009 `python tools/ci/local_tests.py`; review rounds until clean; Status Implemented; merge.
