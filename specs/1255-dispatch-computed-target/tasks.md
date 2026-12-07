@@ -20,7 +20,8 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 
 ## Phase 2: conversion of Execute Workflow and Dispatch Workflow
 
-- [x] T007 New value contract for the target; remove the refusal and `ComputedTargetGuidance` (FR-018)
+- [x] T007 New value contract for the target; remove the refusal; `ComputedTargetGuidance` becomes the warning's
+      guidance (FR-018)
 - [x] T008 Warning `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED`, code-table entry (FR-019)
 - [x] T009 Report: definitions with a computed target under Take into account (FR-020)
 - [x] T010 Tests: conversion, publish of the converted definition, report carries no expression text (US4)

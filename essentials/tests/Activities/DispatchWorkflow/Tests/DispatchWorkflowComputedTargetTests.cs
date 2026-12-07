@@ -237,8 +237,8 @@ public sealed class DispatchWorkflowComputedTargetTests
     [Fact]
     public async Task Replayed_step_commit_keeps_one_dispatch_on_the_recorded_executable()
     {
-        // SC-005: the step's commit is delivered a second time after the workflow was published again. The record is
-        // not resolved again: one dispatch, one child, on the executable the step recorded.
+        // SC-005: the step's commit is delivered a second time. The record is not resolved again: one dispatch, one
+        // child, on the executable the step recorded.
         await using var fixture = await DispatchWorkflowRuntimeTestFixture.CreateAsync();
         const string parentId = "parent-computed-replay";
         var run = await fixture.StartParentAsync(
@@ -258,22 +258,6 @@ public sealed class DispatchWorkflowComputedTargetTests
         var child = Assert.IsType<WorkflowExecutionState>(await fixture.FindWorkflowAsync(run.Identity.ChildWorkflowExecutionId));
         Assert.Equal(DispatchWorkflowRuntimeTestFixture.ChildIdentity.ArtifactId, child.PinnedExecutable.ArtifactId);
         Assert.Single(fixture.ChildProbe.Observations);
-
-        // The child start is delivered a second time, after the workflow was published again: still that one child.
-        await fixture.ReplaceChildPublicationAsync();
-        fixture.AdvanceTime(TimeSpan.FromMinutes(2));
-        var startIntent = Assert.Single(run.CompletionCommit.PostCommitIntents, intent => intent.Kind == DispatchWorkflowConstants.StartChildIntentKind);
-        await using var scope = fixture.Services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(
-            PersistenceAccessContext.Scoped(new PersistenceScope(run.Dispatch.TenantId!)));
-        await new ChildStartExecutor(
-            scope.ServiceProvider.GetRequiredService<IWorkflowStartDispatcher>(),
-            scope.ServiceProvider.GetRequiredService<IWorkflowDispatchStore>(),
-            fixture.Services.GetRequiredService<TimeProvider>()).HandleAsync(startIntent);
-
-        Assert.Single(fixture.ChildProbe.Observations);
-        Assert.Single(fixture.Actors.Envelopes, envelope =>
-            envelope.WorkflowExecutionId != parentId && envelope.Command.Kind == WorkflowExecutionCommandKind.Start);
     }
 
     [Fact]

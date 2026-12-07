@@ -19,7 +19,8 @@ author.
   request (decided 2026-12-07). The child start for a computed target uses a new start authority,
   `WorkflowExecutableStartAuthorityKind.CommittedDispatch`: `ChildStartExecutor` asks for it when the dispatch record
   carries `runtime.dispatch.targetResolvedAtRunTime`, and `WorkflowStartDispatcher` grants it only to the exact
-  `Pending` or `Started` record that names this child, executable and start context. The record's `ChildSource` stays
+  `Pending` or `Started` record that names this child, executable and start context (a redelivery for a child that
+  already exists is answered from that child). The record's `ChildSource` stays
   the child's source provenance. Retention needs no code: `IWorkflowDispatchRetentionRootStore` already lists the
   executables of `Pending` and `Started` dispatch records as collection roots.
 - Tests are xunit only. Pre-stable: no shim for the old refusal; changed converter fixtures and golden reports are
@@ -89,7 +90,8 @@ an expression: …"). No Studio code changes.
 - `Elsa3BuiltInActivityMap.Entries`: `WorkflowDefinitionId` on `ExecuteWorkflow` and `DispatchWorkflow` moves from
   `LiteralOnly` to a new contract `DispatchTarget`: a literal passes as today; an expression is carried, declared as
   text, and raises `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED`.
-- `Elsa3ActivityNormalizer`: `ComputedTargetGuidance` and its `Outside(...)` branch are removed.
+- `Elsa3ActivityNormalizer`: the `Outside(...)` branch for a computed target is removed; `ComputedTargetGuidance`
+  becomes the guidance of the new warning.
 - `CheckDispatchInputs`: with no literal target it already carries the map with the existing warning; verify and test.
 - `Elsa3BulkDispatchChildRewrite`: `TargetId` returns the literal or marks the target computed. For a computed target:
   carry the expression on the `Dispatch` node, skip `Declared`, build `Inputs` with a script that passes the static

@@ -325,6 +325,10 @@ list and verify the warning is gone and the list behaves as before.
   is the step's own run, before its record exists. Collection also needs the creation grace to have passed and a
   sweep to run in that window. If it happens, the child start finds no executable, delivery fails, and the dispatch
   ends as `DispatchFailed`. No other version starts.
+- **A dispatch that ended as `DispatchFailed` is reopened by an operator's redrive.** While it was ended, the record
+  kept nothing and authorized nothing. If the redrive makes the record `Pending` again, it authorizes the start of the
+  executable it names again. If that executable was collected meanwhile, the start fails again. No other version
+  starts.
 - **A host start-deny policy refuses the chosen executable.** As today: no child state, and the dispatch ends as
   `DispatchFailed`.
 - **A literal target that is an empty string, or an unbound target.** Refused at publication as today.
@@ -367,7 +371,8 @@ list and verify the warning is gone and the list behaves as before.
   - The committed record authorizes starting the exact executable it names, also after the target was republished
     or unpublished (ADR 0043, run-time dispatch amendment). The start needs no live publication. It is refused when
     no committed record names this child, this executable and this start context, when the record's target was not
-    resolved at run time, or when the record has ended. The host start-deny policy still applies. It MUST NOT start
+    resolved at run time, or when the record has ended and no child exists. A start delivered again after the child
+    ran starts nothing: it is answered from the child that exists. The host start-deny policy still applies. It MUST NOT start
     another version.
   - The record keeps that executable from collection while its status is `Pending` or `Started` (ADR 0040, third
     root set). Once the child exists, the child's own execution record keeps it.

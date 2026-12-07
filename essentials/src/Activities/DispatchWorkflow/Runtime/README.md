@@ -25,7 +25,8 @@ also when the parent was published while version 2 was live.
 - **Replaced before the child starts.** A computed target has no dependency edge. Its dispatch record carries
   `runtime.dispatch.targetResolvedAtRunTime`, and `ChildStartExecutor` starts the child with the start authority
   `CommittedDispatch`: the start dispatcher accepts it only from the `Pending` or `Started` record that names this
-  child, this executable and this start context. So when the chosen version is replaced or unpublished between the
+  child, this executable and this start context (a start delivered again after the child ran is answered from that
+  child). So when the chosen version is replaced or unpublished between the
   step's commit and the delivery of the child start, the child still starts on the chosen version, and no other
   version is started. The record also keeps that executable from collection until the dispatch ends (ADR 0040).
 - **Secrets.** `WorkflowDefinitionId` refuses a secret binding with reason `PersistedByActivity`: the id is written to

@@ -1,3 +1,4 @@
+using Elsa.Activities.DispatchWorkflow.Design.Models;
 using Elsa.Activities.DispatchWorkflow.Design.Services;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Expressions.Core.Models;
@@ -54,6 +55,27 @@ public sealed class DispatchComputedTargetValidatorTests
     [Fact]
     public async Task A_dispatch_without_a_target_has_no_finding() =>
         Assert.Empty(await ValidateAsync(new ActivityNode("dispatch-1", DispatchVersion, [], [])));
+
+    [Fact]
+    public async Task A_dispatch_inside_a_bulk_dispatch_slot_is_warned_about_too()
+    {
+        // FR-014, FR-021: the converter puts a bulk dispatch's computed target on the DispatchWorkflow in its slot.
+        var validator = new DispatchComputedTargetValidator(
+            new DefaultActivityStructureService([new BulkDispatchWorkflowsStructureHandler()]),
+            new TypeKeyActivityCatalog()
+                .Add(DispatchVersion, typeof(DispatchWorkflowActivity).FullName!)
+                .Add("activity-version-bulk", typeof(Runtime.Activities.BulkDispatchWorkflows).FullName!));
+        var bulk = new ActivityNode("bulk", "activity-version-bulk", [], [], new ActivityNodeStructure(
+            BulkDispatchWorkflowsConstants.StructureKind,
+            BulkDispatchWorkflowsConstants.StructureSchemaVersion,
+            System.Text.Json.JsonSerializer.SerializeToElement(
+                new BulkDispatchWorkflowsAuthoredStructure(Dispatch("bulk.dispatch", "return getAcmeSettings().handlerId;", "JavaScript"), null, null),
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))));
+
+        var findings = await validator.Validate(new StubDraft(new WorkflowDefinitionState([], bulk, [], [], null)), CancellationToken.None);
+
+        Assert.Equal("bulk.dispatch/inputs/WorkflowDefinitionId", Assert.Single(findings).Path);
+    }
 
     [Fact]
     public async Task Another_activity_with_an_input_of_the_same_name_has_no_finding() =>

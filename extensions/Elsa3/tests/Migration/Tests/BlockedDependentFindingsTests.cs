@@ -276,6 +276,8 @@ public sealed class BlockedDependentFindingsTests
 
         using var report = await InventoryAsync(host, export);
 
+        // The converted definition goes through publication: a JavaScript binding on the target is accepted there.
+        Assert.True(Definitions(report.RootElement)["acme-computed"].GetProperty("published").GetBoolean());
         var findings = Definitions(report.RootElement)["acme-computed"].GetProperty("findings").EnumerateArray().ToArray();
         Assert.DoesNotContain(findings, finding => finding.GetProperty("severity").GetString() == "error");
         var warning = Assert.Single(findings, finding => finding.GetProperty("code").GetString() == "ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED");
