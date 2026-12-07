@@ -233,8 +233,9 @@ reason. Nothing was dispatched.
 **Why this priority**: with the publication check gone, this is the only place the author learns of a wrong target.
 
 **Independent Test**: Run the parent with the expression giving, in turn: an id no workflow has, an id whose workflow
-is not published, an id published only in another tenant, a blank string, null and a number. Verify one fault per
-run with the documented code and reason, no dispatch record and no child.
+is not published, an id published only in another tenant and a blank string. Verify one fault per run with the
+documented code and reason, no dispatch record and no child. Run it with null and with a number, and verify the
+platform's input refusal, no dispatch record and no child.
 
 **Acceptance Scenarios**:
 
@@ -243,8 +244,9 @@ run with the documented code and reason, no dispatch record and no child.
    id.
 2. **Given** the id is published only in another tenant, **When** the step runs, **Then** the fault is the same as in
    scenario 1 and does not reveal that the other tenant has it.
-3. **Given** the expression gives null, a blank string or a value that is not text, **When** the step runs, **Then**
-   it faults with reason `no-id`.
+3. **Given** the expression gives a blank string, **When** the step runs, **Then** it faults with reason `no-id`.
+   **Given** it gives null or a value that is not text, **Then** the platform refuses the input before the step runs,
+   as it does for every required text input (`VF-ACT-004` for null), and nothing is staged.
 4. **Given** the target is published and the inputs name something the target does not declare, **When** the step
    runs, **Then** it faults as it does today for a literal target with an input map built by an expression.
 5. **Given** an awaited dispatch, **When** the target is not eligible, **Then** the step faults at once and does not
@@ -345,7 +347,9 @@ list and verify the warning is gone and the list behaves as before.
 - **FR-004**: When a step with a computed target runs, it MUST evaluate the target once and resolve the result, trimmed
   of surrounding white space, with the rule publication uses for a literal: the definition has exactly one live
   published executable in the parent execution's tenant, and that executable carries the current input contract.
-  A workflow of another tenant MUST never be eligible.
+  A workflow of another tenant MUST never be eligible. A publication that carries no tenant (a host without tenants)
+  counts as published in every tenant, which is the rule the runtime already applies when it starts a workflow in a
+  named tenant.
 - **FR-005**: The executable chosen is the one published when the step runs. The step MUST NOT prefer a version
   published when the parent was published or when the parent run started.
 - **FR-006**: The realized inputs MUST be validated against the chosen executable's declared inputs before the dispatch
@@ -363,13 +367,17 @@ list and verify the warning is gone and the list behaves as before.
   It extends ADR 0043 and ADR 0040; see *Recorded decisions*.
 - **FR-008**: When the target is not eligible, the step MUST fault before any dispatch record, start intent, wait or
   child exists.
-  - The fault carries code `dispatch.target-not-eligible` and one reason: `no-id` (null, blank or not text),
+  - The fault carries code `dispatch.target-not-eligible` and one reason: `no-id` (an empty or blank text),
     `not-published` (no live published executable in the tenant, whatever the cause), `ambiguous` (more than one) or
     `republish-needed` (no current input contract).
   - The message names the id the expression gave, cut to 200 characters, and says what to do: publish the workflow,
     or correct the value the expression reads.
   - `not-published` MUST read the same whether the id is unknown, unpublished or published in another tenant.
   - No outcome is selected. The workflow's incident strategy applies.
+  - The target stays a required text input. A null, and a value that is not text, are refused by the value model's
+    own rule for such an input before the activity runs (`VF-ACT-004` for null, spec 1228), exactly as for any other
+    required input. This spec adds no second rule for them. Where a workflow's null policy turns null into the empty
+    text, the step sees an empty text and faults with `no-id`.
 - **FR-009**: The outcome set, the outputs (`ChildWorkflowExecutionId`, `Status`, `Output`), the deterministic child
   id, the nesting limit, the lineage the child inherits and the cancellation rules MUST be the same for a computed
   target as for a literal one.
@@ -551,8 +559,9 @@ as is the literal-only rule for `WorkflowDefinitionId` in spec 1242 FR-012 (FR-0
   after this change is identical.
 - **SC-003**: In the republish tests, the child runs the version published when the step ran in every case. A
   dispatch committed before a republish or unpublish never starts another version: it ends as `DispatchFailed`.
-- **SC-004**: Each of the not-eligible cases (unknown id, unpublished, other tenant, blank, null, not text, several
-  live executables, no input contract) produces one fault with the documented code and reason, and zero dispatch
+- **SC-004**: Each of the not-eligible cases (unknown id, unpublished, other tenant, blank, several live executables,
+  no input contract) produces one fault with the documented code and reason, and zero dispatch records and zero
+  children. A null and a value that is not text are refused by the platform's input rule, also with zero dispatch
   records and zero children.
 - **SC-005**: Redelivering the step's checkpoint and the child start at least twice yields one child, on the recorded
   version.

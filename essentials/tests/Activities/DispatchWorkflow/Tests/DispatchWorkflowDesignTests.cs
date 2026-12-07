@@ -263,11 +263,45 @@ public sealed class DispatchWorkflowDesignTests
     }
 
     [Theory]
-    [InlineData(nameof(DispatchWorkflowActivity.WorkflowDefinitionId), SecretBindingRefusalReason.FixedAtPublish)]
+    [InlineData(nameof(DispatchWorkflowActivity.WorkflowDefinitionId), SecretBindingRefusalReason.PersistedByActivity)]
     [InlineData(nameof(DispatchWorkflowActivity.Inputs), SecretBindingRefusalReason.PersistedByActivity)]
     [InlineData(nameof(DispatchWorkflowActivity.CorrelationId), SecretBindingRefusalReason.PersistedByActivity)]
     public void DispatchWorkflow_declares_the_inputs_it_pins_or_persists_as_refusing_secret_bindings(string inputKey, SecretBindingRefusalReason reason) =>
         SecretBindingTestSupport.AssertRefusesSecretBinding(typeof(DispatchWorkflowActivity), inputKey, reason);
+
+    [Fact]
+    public async Task Computed_target_gets_the_marker_and_no_pin_dependency_or_input_check()
+    {
+        // Spec 1255 FR-001, FR-010: nothing is published under 'child-definition', and the Inputs map names an input no
+        // contract could be checked against. Publication records only that the step resolves its target when it runs.
+        var node = WithComputedTarget(DispatchNodeWithLiteralInputs("dispatch-node", "unused", Json("""{"anything":1}""")));
+        var source = new DispatchPinSource(
+            new InMemoryWorkflowExecutableSourceReferenceStore(),
+            new InMemoryWorkflowExecutableStore(),
+            InputValidator(),
+            new FakeTimeProvider(Now));
+
+        var contribution = await source.GetContributionAsync(CompilationContext(node));
+
+        var metadata = Assert.Single(contribution.NodeMetadata);
+        Assert.Equal(node.ExecutableNodeId, metadata.ExecutableNodeId);
+        Assert.Equal(DispatchWorkflowConstants.ComputedTargetMetadataKey, metadata.Key);
+        Assert.Equal(DispatchWorkflowConstants.ComputedTargetMetadataValue, metadata.Value);
+        Assert.Empty(contribution.Dependencies);
+    }
+
+    [Fact]
+    public async Task Target_that_is_not_bound_is_refused_at_publication()
+    {
+        var node = DispatchNode("dispatch-node", "unused");
+        var unbound = new ExecutableNode(
+            node.ExecutableNodeId, node.AuthoredActivityId, node.ActivityType, node.ActivityTypeVersion, node.Descriptor,
+            new Dictionary<string, RuntimeInputBinding>(), node.OutputCaptures, node.Metadata, node.ChildSlots, node.Structure);
+
+        var error = await AssertPinInputFailureAsync(unbound, Contract());
+
+        Assert.Contains("requires a WorkflowDefinitionId", error.Message, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task Pin_contribution_rejects_missing_stale_and_unpublished_targets()
@@ -641,6 +675,20 @@ public sealed class DispatchWorkflowDesignTests
             },
             new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string> { ["authoredNodeId"] = nodeId });
+
+    private static ExecutableNode WithComputedTarget(ExecutableNode node)
+    {
+        var bindings = node.InputBindings.ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
+        bindings["WorkflowDefinitionId"] = new RuntimeInputBinding(
+            "WorkflowDefinitionId",
+            ValueType(typeof(string)),
+            ValueProtectionPolicy.InstanceInline,
+            RuntimeInputBindingSource.Expression,
+            expression: new RuntimeExpressionBinding("JavaScript", "return getAcmeSettings().handlerId;"));
+        return new ExecutableNode(
+            node.ExecutableNodeId, node.AuthoredActivityId, node.ActivityType, node.ActivityTypeVersion, node.Descriptor,
+            bindings, node.OutputCaptures, node.Metadata, node.ChildSlots, node.Structure);
+    }
 
     private static ExecutableNode DispatchNodeWithLiteralInputs(string nodeId, string definitionId, JsonElement inputs) =>
         DispatchNodeWithInputs(

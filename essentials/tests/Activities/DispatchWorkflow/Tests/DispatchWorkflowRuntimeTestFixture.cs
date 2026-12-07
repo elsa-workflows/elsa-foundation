@@ -140,7 +140,8 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
         int? controlConsumerVersion = null,
         string controlResponse = "auto",
         WorkflowExecutionPartition? parentPartition = null,
-        WorkflowValuePolicies? parentValuePolicies = null)
+        WorkflowValuePolicies? parentValuePolicies = null,
+        ComputedDispatchTarget? computedTarget = null)
     {
         var parentExecutable = NewParentExecutable(
             caseId,
@@ -150,7 +151,8 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
             waitForCompletion,
             cancelChildOnParentCancellation,
             controlConsumerVersion,
-            controlResponse);
+            controlResponse,
+            computedTarget is not null);
         if (parentValuePolicies is not null) parentExecutable = WithValuePolicies(parentExecutable, parentValuePolicies);
         var parentReference = NewSourceReference(
             sourceReferenceId: $"source-parent-{caseId}",
@@ -181,7 +183,7 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
                 idempotencyKey: $"start:{parentWorkflowExecutionId}",
                 metadata: null,
                 variables: null,
-                inputs: null,
+                inputs: computedTarget?.StartInputs(),
                 stimulusInput: null,
                 triggerNodeId: null,
                 runKind: runKind,
@@ -241,6 +243,94 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
         var commit = Checkpoints.SingleDispatchCommit(identity.DispatchId);
         return new ParentDispatchRun(start, activityState, identity, dispatch, commit);
     }
+
+    /// <summary>
+    /// Starts a parent whose target is read from its workflow input <c>target</c> (spec 1255) and whose step is expected
+    /// to fault before it stages a dispatch. Returns the parent's dispatch activity state.
+    /// </summary>
+    internal async ValueTask<ActivityExecutionState> StartComputedParentExpectingFaultAsync(
+        string caseId,
+        string parentWorkflowExecutionId,
+        ComputedDispatchTarget computedTarget,
+        bool waitForCompletion = false)
+    {
+        var parentExecutable = NewParentExecutable(
+            caseId,
+            correlationOverride: null,
+            dispatchInputs: null,
+            parentDefinitionId: null,
+            waitForCompletion,
+            cancelChildOnParentCancellation: null,
+            computedTarget: true);
+        var parentReference = NewSourceReference(
+            sourceReferenceId: $"source-parent-{caseId}",
+            identity: parentExecutable.Identity,
+            activationId: $"publication-parent-{caseId}",
+            slotId: $"slot-parent-{caseId}");
+        await _provider.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(parentExecutable);
+        await _provider.GetRequiredService<IWorkflowExecutableSourceReferenceStore>().SaveAsync(parentReference);
+        var authority = new WorkflowExecutionAuthoritySnapshot("parent-caller", "root-initiator");
+        await using var scope = _provider.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IWorkflowStartDispatcher>().DispatchAsync(
+            new WorkflowExecutionStartDispatchRequest(
+                artifactId: parentExecutable.Identity.ArtifactId,
+                requestedBy: authority.SystemIdentity,
+                workflowExecutionId: parentWorkflowExecutionId,
+                idempotencyKey: $"start:{parentWorkflowExecutionId}",
+                metadata: null,
+                variables: null,
+                inputs: computedTarget.StartInputs(),
+                stimulusInput: null,
+                triggerNodeId: null,
+                runKind: WorkflowRunKind.BackgroundWeaverRun,
+                sourceSelection: new WorkflowExecutableSourceSelection(parentReference.SourceReferenceId),
+                provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
+                parentWorkflowExecutionId: null,
+                correlationId: "correlation-parent",
+                tenantId: "tenant-42",
+                partition: new WorkflowExecutionPartition("partition-eu"),
+                authority: authority,
+                startAuthority: null,
+                dispatchNestingDepth: 0));
+        return AssertSingle(await _provider.GetRequiredService<IActivityExecutionStateStore>().ListAllAsync(parentWorkflowExecutionId));
+    }
+
+    internal async ValueTask<IReadOnlyCollection<IncidentState>> ListIncidentsAsync(string workflowExecutionId) =>
+        await _provider.GetRequiredService<IIncidentStateStore>().ListAsync(workflowExecutionId);
+
+    /// <summary>Publishes another workflow definition with the child's shape, in <paramref name="tenantId"/>.</summary>
+    internal async ValueTask<WorkflowExecutableIdentity> PublishTargetAsync(
+        string definitionId,
+        string? tenantId = null,
+        string version = "1.0.0",
+        bool withInputContract = true,
+        string? slotId = null)
+    {
+        var identity = new WorkflowExecutableIdentity(
+            $"artifact-{definitionId}-{version}",
+            definitionId,
+            $"version-{definitionId}-{version}",
+            version,
+            $"sha256:{definitionId}-{version}");
+        var executable = NewChildExecutable(identity, _childActivityType);
+        if (!withInputContract)
+            executable = new WorkflowExecutable(executable.Identity, executable.RootActivity, executable.ResumeTargets, executable.CreatedAt,
+                executable.CompatibilityMetadata, null, executable.Dependencies,
+                executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy,
+                executable.PersistenceMode, executable.WorkflowVariables, executable.ValuePolicies);
+        await _provider.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable);
+        await _provider.GetRequiredService<IWorkflowExecutableSourceReferenceStore>().SaveAsync(NewSourceReference(
+            $"source-{definitionId}-{version}",
+            identity,
+            $"publication-{definitionId}-{version}",
+            slotId ?? $"slot-{definitionId}") with { TenantId = tenantId });
+        return identity;
+    }
+
+    /// <summary>Retires the publication <see cref="PublishTargetAsync"/> made, as of the fixture's current time.</summary>
+    internal async ValueTask RetireTargetAsync(string definitionId, string version = "1.0.0") =>
+        await _provider.GetRequiredService<IWorkflowExecutableSourceReferenceStore>()
+            .RetireAsync($"source-{definitionId}-{version}", _timeProvider.GetUtcNow(), "replaced");
 
     internal async ValueTask<WorkflowExecutionStartDispatchResult> StartParentExpectingFailureAsync(
         string caseId,
@@ -409,7 +499,8 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
         bool waitForCompletion,
         bool? cancelChildOnParentCancellation,
         int? controlConsumerVersion = null,
-        string controlResponse = "auto")
+        string controlResponse = "auto",
+        bool computedTarget = false)
     {
         dispatchInputs ??= new Dictionary<string, object?>
         {
@@ -423,10 +514,13 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
             StringComparer.Ordinal);
         var inputs = new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal)
         {
-            [nameof(DispatchWorkflowActivity.WorkflowDefinitionId)] = LiteralBinding(
-                nameof(DispatchWorkflowActivity.WorkflowDefinitionId),
-                ChildIdentity.DefinitionId,
-                typeof(string)),
+            // Spec 1255: a computed target is any binding that is not a literal; here the parent's workflow input 'target'.
+            [nameof(DispatchWorkflowActivity.WorkflowDefinitionId)] = computedTarget
+                ? WorkflowInputBinding(nameof(DispatchWorkflowActivity.WorkflowDefinitionId), typeof(string), ComputedDispatchTarget.InputName)
+                : LiteralBinding(
+                    nameof(DispatchWorkflowActivity.WorkflowDefinitionId),
+                    ChildIdentity.DefinitionId,
+                    typeof(string)),
             [nameof(DispatchWorkflowActivity.Inputs)] = LiteralBinding(
                 nameof(DispatchWorkflowActivity.Inputs),
                 jsonDispatchInputs,
@@ -454,12 +548,18 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
                 typeof(bool));
         }
 
-        var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            [DispatchWorkflowConstants.PinnedTargetMetadataKey] = JsonSerializer.Serialize(
-                new DispatchWorkflowPin(ChildIdentity, WorkflowExecutableSourceProvenance.From(ChildSourceReference())),
-                SerializerOptions)
-        };
+        // What DispatchPinSource writes: the pin for a literal target, the marker for a computed one.
+        var metadata = computedTarget
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DispatchWorkflowConstants.ComputedTargetMetadataKey] = DispatchWorkflowConstants.ComputedTargetMetadataValue
+            }
+            : new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DispatchWorkflowConstants.PinnedTargetMetadataKey] = JsonSerializer.Serialize(
+                    new DispatchWorkflowPin(ChildIdentity, WorkflowExecutableSourceProvenance.From(ChildSourceReference())),
+                    SerializerOptions)
+            };
         var node = NewNode(
             executableNodeId: "node-dispatch",
             activityType: typeof(DispatchWorkflowActivity),
@@ -485,13 +585,15 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
             createdAt: Now,
             compatibilityMetadata: new Dictionary<string, string>(),
             inputContract: null,
-            dependencies:
-            [
-                new WorkflowExecutableDependency(
-                    ChildIdentity.ArtifactId,
-                    ChildIdentity.ArtifactHash,
-                    [node.ExecutableNodeId])
-            ],
+            dependencies: computedTarget
+                ? []
+                :
+                [
+                    new WorkflowExecutableDependency(
+                        ChildIdentity.ArtifactId,
+                        ChildIdentity.ArtifactHash,
+                        [node.ExecutableNodeId])
+                ],
             incidentStrategy: IncidentStrategyBuiltIns.FaultReference);
     }
 
@@ -896,6 +998,14 @@ internal sealed partial class DispatchWorkflowRuntimeTestFixture : IAsyncDisposa
                 .WithControl(batch);
         }
     }
+}
+
+/// <summary>The value a parent's target expression gives (spec 1255): the parent reads it from its workflow input.</summary>
+internal sealed record ComputedDispatchTarget(object? Value)
+{
+    internal const string InputName = "target";
+
+    internal IReadOnlyDictionary<string, object?> StartInputs() => new Dictionary<string, object?> { [InputName] = Value };
 }
 
 internal sealed record ParentDispatchRun(
