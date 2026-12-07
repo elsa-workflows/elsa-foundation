@@ -226,6 +226,19 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string HttpResponseJsonVariant = "ELS3-BEHAVIOUR-HTTP-RESPONSE-JSON-VARIANT";
 
+    /// <summary>
+    /// Log (spec 1254 FR-016): Elsa 3 queued the entry for the host's default log sinks and added the definition's id,
+    /// version id and version; Elsa 4 writes it to the host's own logging under the step's category, with the workflow
+    /// instance id only.
+    /// </summary>
+    public const string LogDestination = "ELS3-BEHAVIOUR-LOG-DESTINATION";
+
+    /// <summary>
+    /// Log (spec 1254 FR-017): Elsa 3 filled the message's placeholders by position, an object's members as name/value
+    /// pairs; Elsa 4 fills an object's values by placeholder name.
+    /// </summary>
+    public const string LogArgumentsByName = "ELS3-BEHAVIOUR-LOG-ARGUMENTS-BY-NAME";
+
     /// <summary>A connection Elsa 3 never follows (leaving Complete, End or Break, a FlowFork port outside its branches, or a port that differs only in letter case from an Elsa 3 outcome the activity map names or a FlowSwitch case label) is removed.</summary>
     public const string DeadConnectionRemoved = "ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED";
 

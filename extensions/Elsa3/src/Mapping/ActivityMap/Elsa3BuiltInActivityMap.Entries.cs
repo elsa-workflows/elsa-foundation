@@ -92,6 +92,18 @@ internal sealed partial class Elsa3BuiltInActivityMap
     [
         Catalog("WriteLine", Primitives + "WriteLine", [DefaultFlip("Text", "text", "")]),
         Catalog("ReadLine", Primitives + "ReadLine", [CarryOutput("Result", "Result")]),
+        // Spec 1254: Elsa.Log of the Elsa.Logging module (elsa-extensions). Elsa 4 writes to the host's logging by
+        // category and has no named sinks, so a step that names sinks is refused; unset, Elsa 3 used the host's defaults.
+        Catalog("Log", Primitives + "Log",
+            [
+                DefaultFlip("Message", "message", ""),
+                DefaultFlip("Level", "level", "Information"),
+                DefaultFlip("Category", "category", "Process"),
+                Narrow("Arguments", "arguments", Elsa3ValueContract.JsonOnly) with { BehaviourWarning = LogArgumentsByName, OnNull = NullAsNull },
+                Carry("Attributes", "attributes") with { OnNull = NullAsNull },
+                Removed("SinkNames")
+            ],
+            warnings: LogDestination),
         Catalog("Fault", Primitives + "Fault",
             [
                 DefaultFlip("Code", "code", "0"),
