@@ -3,7 +3,8 @@
 **Status**: proposal, not accepted. ADR changes need the architects (Sipke and Frans). Nothing in `docs/adr/` is
 changed by the pull request that carries this file.
 
-**Needed by**: [spec 1255](spec.md) FR-007, last two points. The rest of the specification does not depend on it.
+**Needed by**: [spec 1255](spec.md) FR-007a only. That requirement is not implemented until this proposal is accepted.
+What ships meanwhile is FR-007: the dispatch ends as `DispatchFailed`.
 
 ## The problem
 
@@ -53,8 +54,8 @@ Add a third root set to the decision:
 The window is short in normal operation (commit to delivery) and unbounded during an outage, which is why creation
 grace alone does not cover it.
 
-## If this is not accepted
+## Until this is accepted
 
-Spec 1255 falls back to: when the chosen executable is no longer the serving publication at child start, the dispatch
+Spec 1255 ships FR-007: when the chosen executable is no longer the serving publication at child start, the dispatch
 ends as `DispatchFailed`, and an awaited parent takes that outcome. This is a defined result, but it makes a republish
 of the target race with dispatches in flight, which a literal target never does.
