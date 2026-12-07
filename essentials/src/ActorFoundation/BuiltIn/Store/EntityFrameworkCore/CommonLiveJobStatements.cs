@@ -6,7 +6,7 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// The live job statements PostgreSQL and SQLite share. Each engine supplies its row lock and its release of a list of ids.
 /// </summary>
-internal abstract class CommonRootLiveJobStatements : RootLiveJobStatements
+internal abstract class CommonLiveJobStatements : RootLiveJobStatements
 {
     internal override Task<LiveRootJobRow[]> ReadLiveMetadataAsync(KernelDb db, string actor, int partition, long generation,
         CancellationToken token) =>
@@ -40,11 +40,11 @@ internal abstract class CommonRootLiveJobStatements : RootLiveJobStatements
 }
 
 /// <summary>The PostgreSQL live job statements: the shared text, a row lock and an array release.</summary>
-internal sealed class PostgresRootLiveJobStatements : CommonRootLiveJobStatements
+internal sealed class PostgresLiveJobStatements : CommonLiveJobStatements
 {
-    internal static readonly PostgresRootLiveJobStatements Instance = new();
+    internal static readonly PostgresLiveJobStatements Instance = new();
 
-    private PostgresRootLiveJobStatements() { }
+    private PostgresLiveJobStatements() { }
 
     private protected override string LockRows => "FOR UPDATE";
 
@@ -55,11 +55,11 @@ internal sealed class PostgresRootLiveJobStatements : CommonRootLiveJobStatement
 }
 
 /// <summary>The SQLite live job statements: the shared text without a row lock, and a JSON list release.</summary>
-internal sealed class SqliteRootLiveJobStatements : CommonRootLiveJobStatements
+internal sealed class SqliteLiveJobStatements : CommonLiveJobStatements
 {
-    internal static readonly SqliteRootLiveJobStatements Instance = new();
+    internal static readonly SqliteLiveJobStatements Instance = new();
 
-    private SqliteRootLiveJobStatements() { }
+    private SqliteLiveJobStatements() { }
 
     private protected override string LockRows => "";
 
