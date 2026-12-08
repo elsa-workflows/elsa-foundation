@@ -44,9 +44,9 @@ public sealed partial class EfStore
         _rootChildMessageHandle = seed => FoundationSelfSend.Handle(key, "child-" + seed);
     }
 
-    private sealed record RootChildStart(string Reference, Message Creator);
+    internal sealed record RootChildStart(string Reference, Message Creator);
 
-    private sealed record RootChildEffects(string ParentReference, string? Children, RootChildStart[] Starts, Message[] Inputs, Message? Notice,
+    internal sealed record RootChildEffects(string ParentReference, string? Children, RootChildStart[] Starts, Message[] Inputs, Message? Notice,
         IReadOnlyList<PendingChildBirth>? PendingBirths)
     {
         internal RootChildCascade? Cascade { get; init; }

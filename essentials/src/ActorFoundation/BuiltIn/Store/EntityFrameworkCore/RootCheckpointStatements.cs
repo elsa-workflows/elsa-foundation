@@ -6,7 +6,8 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The database operations a root checkpoint adds after its turn for one engine (#6350 step 3): the workflow terminal output
-/// and the retained root response, with their reads, and the source pin, key locks and clock of a public event publication page.
+/// and the retained root response, with their reads, the source pin, key locks and clock of a public event publication page, and
+/// the first root binder.
 /// A member owns one operation's statements, parameters and result reading.
 /// </summary>
 internal abstract class RootCheckpointStatements
@@ -59,4 +60,10 @@ internal abstract class RootCheckpointStatements
 
     /// <summary>The database clock a publication page checks its deadline against.</summary>
     internal abstract Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token);
+
+    /// <summary>
+    /// Binds the first checkpoint of a generated root in the turn's transaction: settles its exact creator and qualifies the
+    /// Instances row. False rolls the turn back.
+    /// </summary>
+    internal abstract Task<bool> BindFirstRootAsync(KernelDb db, EfStore.FirstRootCheckpoint first, CancellationToken token);
 }
