@@ -245,8 +245,9 @@ public sealed partial class EfStore
     {
         if (Engine is not null) throw new NotSupportedException("Qualified root actor reads require the local store.");
         await using var db = create();
-        if (!postgres && !db.UsesSqliteRootRuntime)
-            throw new NotSupportedException("Qualified root actor reads require PostgreSQL or a shipped SQLite root store.");
+        if (!postgres && db.UsesSqliteRootRuntime)
+            return await RootActorStatements.For(db).ReadActorAsync(db, tenant, reference, cancellationToken);
+        if (!postgres) throw new NotSupportedException("Qualified root actor reads require PostgreSQL or a shipped SQLite root store.");
         return await RootActorStatements.For(db).ReadActorAsync(db, tenant, reference, cancellationToken);
     }
 
@@ -255,8 +256,10 @@ public sealed partial class EfStore
     {
         if (Engine is not null) throw new NotSupportedException("Qualified root actor lists require the local store.");
         await using var db = create();
-        if (!postgres && !db.UsesSqliteRootRuntime)
-            throw new NotSupportedException("Qualified root actor lists require PostgreSQL or a shipped SQLite root store.");
+        if (!postgres && db.UsesSqliteRootRuntime)
+            return await RootActorStatements.For(db).ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit,
+                cancellationToken);
+        if (!postgres) throw new NotSupportedException("Qualified root actor lists require PostgreSQL or a shipped SQLite root store.");
         return await RootActorStatements.For(db).ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit,
             cancellationToken);
     }
