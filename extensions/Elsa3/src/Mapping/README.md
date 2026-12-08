@@ -81,18 +81,20 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 
 - **Workflow options** (#6068). Each option of an Elsa 3.6.3 workflow converts or is reported:
   - `incidentStrategyType`: `FaultStrategy` becomes `Fault` and `ContinueWithIncidentsStrategy` becomes
-    `ContinueWithIncidents`, fixed on the workflow. Any other type is `ELS3-ACTIVITY-NO-COUNTERPART`. A workflow without
-    one takes the default of the Elsa 4 host that publishes it, as it took the Elsa 3 host's; the
+    `ContinueWithIncidents`, fixed on the workflow. Any other type is `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`. A
+    workflow without one takes the default of the Elsa 4 host that publishes it, as it took the Elsa 3 host's; the
     [readiness page](../../../../docs/reference/elsa3-migration-readiness.md#incident-handling) says how to match it.
   - `activationStrategyType`: Always, or none, converts, because Elsa 4 starts a run for every start request. Singleton,
-    Correlated singleton, Correlation and custom strategies are `ELS3-ACTIVITY-NO-COUNTERPART`.
-  - `commitStrategyName`: converts with warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY`. Elsa 4 saves a run's state at the
-    points its persistence mode sets; `Durable` saves after every activity, as Elsa 3's `ActivityExecuted` did.
+    Correlated singleton, Correlation and custom strategies are `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
+  - `commitStrategyName`: converts with warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED`. Elsa 4 saves a run's state
+    at the points its persistence mode sets; `Durable` saves after every activity, as Elsa 3's `ActivityExecuted` did.
   - `activityCategory`: the imported activity's category, from the definition's first version like its display name.
     Without one the category is `Elsa 3 reusable workflows`.
   - `autoUpdateConsumingWorkflows` on a reusable workflow: converts with warning `ELS3-BEHAVIOUR-CONSUMERS-PINNED`. Elsa 4
     keeps a published workflow on the activity version it was published with.
-  - `usableAsActivity` decides whether the workflow imports as a reusable activity (spec 246).
+  - `usableAsActivity` decides whether the workflow imports as a reusable activity (spec 246). A reusable workflow
+    imports as an activity only, and its incident, activation and commit strategies are not read: Elsa 3 ignored them
+    when the workflow ran as an activity, and the calling workflow's strategies apply in Elsa 4 too.
 - **Variable expressions** (#3201). An Elsa 3 `Variable` expression reads the variable's declared id, using the
   nearest enclosing container's scope or workflow scope. Its embedded name and storage-driver metadata do not
   select another variable. Missing, ambiguous, malformed and out-of-scope references are refused during import;

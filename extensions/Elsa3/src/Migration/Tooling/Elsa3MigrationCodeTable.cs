@@ -105,6 +105,7 @@ internal static class Elsa3MigrationCodeTable
         // Workflow options (#6068): the author picks a persistence mode, or republishes consumers to take a newer version.
         [Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried] = Patch,
         [Elsa3ActivityDiagnosticCodes.ConsumersPinned] = Patch,
+        [Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported] = Patch,
         // BulkDispatchWorkflows (spec 1242): the author adds the target to the export, reroutes Completed or Canceled,
         // or stops reading what Elsa 3 passed a branch about the child; the behaviour changes are the author's to accept.
         [Elsa3ActivityDiagnosticCodes.BulkDispatchTargetUnknown] = Patch,

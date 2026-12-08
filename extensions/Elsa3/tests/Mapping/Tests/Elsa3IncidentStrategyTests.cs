@@ -35,7 +35,7 @@ public sealed class Elsa3IncidentStrategyTests
         Assert.False(result.Succeeded);
         var diagnostic = Assert.Single(result.Diagnostics, d => d.Path == "$.options.incidentStrategyType");
         Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Equal(Elsa3ActivityDiagnosticCodes.NoCounterpart, diagnostic.Code);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported, diagnostic.Code);
         Assert.Contains("FaultStrategy becomes Fault and ContinueWithIncidentsStrategy becomes ContinueWithIncidents", diagnostic.Guidance);
         Assert.Contains("write it as an Elsa 4 incident strategy", diagnostic.Guidance);
         Assert.DoesNotContain(source, diagnostic.Message + diagnostic.Guidance, StringComparison.Ordinal);

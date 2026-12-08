@@ -358,6 +358,9 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default,
             Elsa3ActivityDiagnosticCodes.DispatchInputNames,
             Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
+            // #6068: the workflow options pass raises these for a commit strategy and for auto-updated consumers.
+            Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried,
+            Elsa3ActivityDiagnosticCodes.ConsumersPinned,
             // Spec 1255: the dispatch target contract and the bulk dispatch rewrite raise these for a computed target.
             Elsa3ActivityDiagnosticCodes.DispatchTargetComputed,
             Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed,

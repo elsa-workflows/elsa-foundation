@@ -4,11 +4,6 @@ using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
 
 namespace Elsa3.Mapping.Conversion;
 
-/// <summary>
-/// The workflow options: every member of Elsa 3.6.3's <c>WorkflowOptions</c> converts or is reported, and none is dropped
-/// silently (#6068). <c>usableAsActivity</c> decides how the import treats the workflow, and <c>activityCategory</c>
-/// becomes the imported activity's category (<c>Elsa3ReusableActivityImportMaterializer</c>); the rest are read here.
-/// </summary>
 internal sealed partial class Elsa3ActivityNormalizer
 {
     /// <summary>The assembly of Elsa 3's built-in incident strategies and of its <c>AllowAlwaysStrategy</c>.</summary>
@@ -23,11 +18,11 @@ internal sealed partial class Elsa3ActivityNormalizer
 
     /// <summary>The guidance of an activation strategy other than Elsa 3's Always.</summary>
     internal const string ActivationStrategyGuidance =
-        "Elsa 4 starts a new run for every start request, as Elsa 3's Always strategy did. It has no Singleton, " +
-        "Correlated singleton or Correlation strategy, and no custom ones, so the converted workflow could run more than " +
-        "once at the same time. In Elsa 3, set the workflow's activation strategy to Always and export again, once the " +
-        "workflow is safe to run more than once at the same time, or once whatever starts it checks for a run that is " +
-        "already going.";
+        "Elsa 4 starts a new run for every start request, as Elsa 3's Always strategy did. It has no per-workflow " +
+        "Singleton, Correlated singleton, Correlation or custom strategy, so the converted workflow could run more than " +
+        "once at the same time; a host can only replace its start policy for every workflow it runs. In Elsa 3, set the " +
+        "workflow's activation strategy to Always and export again, once the workflow is safe to run more than once at " +
+        "the same time, or once whatever starts it checks for a run that is already going.";
 
     /// <summary>The guidance of a commit strategy.</summary>
     internal const string CommitStrategyGuidance =
@@ -42,15 +37,26 @@ internal sealed partial class Elsa3ActivityNormalizer
         "a published workflow keeps the activity version it was published with. To take a newer version of this " +
         "activity, change each workflow that uses it to that version and publish it again.";
 
+    /// <summary>
+    /// The workflow options: every member of Elsa 3.6.3's <c>WorkflowOptions</c> converts or is reported, and none is
+    /// dropped silently (#6068). <c>usableAsActivity</c> decides how the import treats the workflow, and
+    /// <c>activityCategory</c> becomes the imported activity's category (<c>Elsa3ReusableActivityImportMaterializer</c>);
+    /// the rest are read here. A reusable workflow converts to an activity only (running one directly is #6325). Elsa 3
+    /// ignored its incident, activation and commit strategies when it ran as an activity, where the calling workflow's
+    /// strategies applied, so the activity has nothing to carry them to and they are not read.
+    /// </summary>
     private static void MapWorkflowOptions(Elsa3ConversionPlan plan)
     {
         if (plan.Definition.Options is not { } options)
             return;
 
+        CheckConsumerUpdates(plan, options);
+        if (plan.Request.IsReusable)
+            return;
+
         MapIncidentStrategy(plan, options);
         CheckActivationStrategy(plan, options);
         CheckCommitStrategy(plan, options);
-        CheckConsumerUpdates(plan, options);
     }
 
     /// <summary>
@@ -74,12 +80,12 @@ internal sealed partial class Elsa3ActivityNormalizer
         }
         if (plan.IncidentStrategy is null)
             plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
-                NoCounterpart, "The workflow's incident strategy is not an Elsa 3 built-in, so it has no Elsa 4 conversion.",
+                WorkflowOptionUnsupported, "The workflow's incident strategy is not an Elsa 3 built-in, so the converter cannot carry it over.",
                 IncidentStrategyGuidance, "$.options.incidentStrategyType"));
     }
 
     /// <summary>
-    /// Elsa 4 has no activation strategies: every start request starts a run. Elsa 3's Always strategy, and no strategy,
+    /// Elsa 4 has no per-workflow activation strategies: every start request starts a run. Elsa 3's Always strategy, and no strategy,
     /// mean the same, so they convert; any other strategy could block a start that Elsa 4 would let through, so it is refused.
     /// </summary>
     private static void CheckActivationStrategy(Elsa3ConversionPlan plan, Elsa3WorkflowOptions options)
@@ -88,7 +94,7 @@ internal sealed partial class Elsa3ActivityNormalizer
             return;
 
         plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
-            NoCounterpart, "The workflow's activation strategy can refuse to start a run, and Elsa 4 has no activation strategies.",
+            WorkflowOptionUnsupported, "The workflow's activation strategy can refuse to start a run, and Elsa 4 has no per-workflow activation strategies.",
             ActivationStrategyGuidance, "$.options.activationStrategyType"));
     }
 

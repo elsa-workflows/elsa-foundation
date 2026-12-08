@@ -37,7 +37,7 @@ public sealed class Elsa3WorkflowOptionsTests
         Assert.False(result.Succeeded);
         var diagnostic = Assert.Single(result.Diagnostics, d => d.Path == "$.options.activationStrategyType");
         Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Equal(Elsa3ActivityDiagnosticCodes.NoCounterpart, diagnostic.Code);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported, diagnostic.Code);
         Assert.Contains("set the workflow's activation strategy to Always", diagnostic.Guidance);
         Assert.DoesNotContain(source, diagnostic.Message + diagnostic.Guidance, StringComparison.Ordinal);
     }
@@ -80,7 +80,7 @@ public sealed class Elsa3WorkflowOptionsTests
         {
             options.UsableAsActivity = reusable;
             options.AutoUpdateConsumingWorkflows = autoUpdate;
-        });
+        }, isReusable: reusable == true);
 
         var warnings = result.Diagnostics.Where(d => d.Code == Elsa3ActivityDiagnosticCodes.ConsumersPinned).ToArray();
         if (!reported)
@@ -95,11 +95,31 @@ public sealed class Elsa3WorkflowOptionsTests
         Assert.Contains("publish it again", diagnostic.Guidance);
     }
 
-    private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Action<Elsa3WorkflowOptions> configure)
+    /// <summary>
+    /// A reusable workflow converts to an activity, where the calling workflow's strategies apply, as they did in Elsa 3:
+    /// its own incident, activation and commit strategies are not read, so none refuses or warns.
+    /// </summary>
+    [Fact]
+    public async Task A_reusable_workflow_does_not_read_its_run_strategies()
+    {
+        var result = await ConvertAsync(options =>
+        {
+            options.UsableAsActivity = true;
+            options.IncidentStrategyType = "Acme.Incidents.NotifyOperationsStrategy, Acme.Incidents";
+            options.ActivationStrategyType = "Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy, Elsa.Workflows.Runtime";
+            options.CommitStrategyName = "ActivityExecuted";
+        }, isReusable: true);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Path?.StartsWith("$.options.", StringComparison.Ordinal) == true);
+        Assert.Null(result.Value!.State.StrategyOptions?.IncidentStrategy);
+    }
+
+    private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Action<Elsa3WorkflowOptions> configure, bool isReusable = false)
     {
         var definition = ConversionServices.Definition(Sequence("root"));
         configure(definition.Options);
-        return ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition,
+        return ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition, isReusable: isReusable,
             feature: new Elsa3MappingFeature { ApplyElsa3NullPolicies = false });
     }
 }

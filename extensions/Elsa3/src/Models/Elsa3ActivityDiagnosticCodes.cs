@@ -291,11 +291,17 @@ public static class Elsa3ActivityDiagnosticCodes
     /// The workflow names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
     /// mode decides (#6068).
     /// </summary>
-    public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY";
+    public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED";
 
     /// <summary>
-    /// A reusable workflow that Elsa 3 moved its consuming workflows to on every publish. Elsa 4 keeps a published workflow
-    /// on the activity version it was published with (#6068).
+    /// A reusable workflow whose consuming workflows Elsa 3 moved to its newest version on every publish. Elsa 4 keeps a
+    /// published workflow on the activity version it was published with (#6068).
     /// </summary>
     public const string ConsumersPinned = "ELS3-BEHAVIOUR-CONSUMERS-PINNED";
+
+    /// <summary>
+    /// The workflow names an incident strategy other than an Elsa 3 built-in, or an activation strategy other than Always.
+    /// The converter cannot carry it over: the author changes the definition in Elsa 3 and exports again (#6068).
+    /// </summary>
+    public const string WorkflowOptionUnsupported = "ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED";
 }

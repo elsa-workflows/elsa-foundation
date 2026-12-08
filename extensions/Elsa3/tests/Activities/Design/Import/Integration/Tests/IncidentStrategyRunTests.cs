@@ -20,8 +20,9 @@ public sealed class IncidentStrategyRunTests
     private const string Continue = "Elsa.Workflows.IncidentStrategies.ContinueWithIncidentsStrategy, Elsa.Workflows.Core";
 
     /// <summary>
-    /// <c>acme.import-orders</c> imports order lines side by side. Under ContinueWithIncidents a failing line raises an
-    /// incident, the other line is still imported, and the run carries on, here on a host whose default is Fault.
+    /// <c>acme.import-orders</c> imports order lines side by side. Under ContinueWithIncidents, here on a host whose
+    /// default is Fault, a failing line raises an incident that stays open, and the run carries on: the workflow stays
+    /// Running where the theory below shows Fault ends it as Faulted.
     /// </summary>
     [Fact]
     public async Task A_failing_line_raises_an_incident_and_the_run_continues()
@@ -66,9 +67,10 @@ public sealed class IncidentStrategyRunTests
 
     /// <summary>A custom incident strategy or a start-limiting activation strategy is refused at the import, with guidance.</summary>
     [Theory]
-    [InlineData("incidentStrategyType", "Acme.Incidents.NotifyOperationsStrategy, Acme.Incidents")]
-    [InlineData("activationStrategyType", "Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy, Elsa.Workflows.Runtime")]
-    public async Task An_option_with_no_Elsa4_counterpart_is_refused_at_the_import(string option, string value)
+    [InlineData("incidentStrategyType", "Acme.Incidents.NotifyOperationsStrategy, Acme.Incidents", "write it as an Elsa 4 incident strategy")]
+    [InlineData("activationStrategyType", "Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy, Elsa.Workflows.Runtime",
+        "activation strategy to Always and export again")]
+    public async Task An_option_with_no_Elsa4_counterpart_is_refused_at_the_import(string option, string value, string guidance)
     {
         await using var host = await Elsa3ImportHost.StartAsync();
         var source = ImportOrders(null);
@@ -78,10 +80,11 @@ public sealed class IncidentStrategyRunTests
 
         Assert.Single(items);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, apply.StatusCode);
-        Assert.Contains(Elsa3ActivityDiagnosticCodes.NoCounterpart, apply.DiagnosticCodes);
+        Assert.Contains(Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported, apply.DiagnosticCodes);
         var body = apply.Body.ToJsonString();
         Assert.Contains($"$.options.{option}", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("Acme.Incidents", body, StringComparison.Ordinal);
+        Assert.Contains(guidance, body, StringComparison.Ordinal);
+        Assert.DoesNotContain(value, body, StringComparison.Ordinal);
     }
 
     /// <summary>A commit strategy imports, publishes and runs; the receipt names what Elsa 4 does instead.</summary>
