@@ -1,0 +1,8 @@
+# Actor workflow authoring and execution; do not install concrete trigger packs.
+@actor-engine
+@sqlite
+Elsa.Activities.Scripting
+Elsa.Expressions.Api
+Elsa.Expressions.JavaScript
+Elsa.Workflows.Design.JavaScript
+Elsa.Workflows.Runtime.JavaScript

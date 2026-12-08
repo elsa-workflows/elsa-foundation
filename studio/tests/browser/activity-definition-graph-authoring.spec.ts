@@ -161,8 +161,11 @@ test("Activity Definition graph authoring shares the designer without workflow l
   await expect(diagnostics.getByText("Provider", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Test Run" }).click();
-  await expect(page.getByRole("dialog", { name: "Browser graph activity" })).toContainText("Revision 3 validated");
-  await page.getByRole("button", { name: "Close Test Run" }).click();
+  const testRun = page.getByRole("dialog", { name: "Browser graph activity" });
+  await expect(testRun).toContainText("Runs draft revision 3 without publishing.");
+  await expect(testRun.getByRole("button", { name: "Run test", exact: true })).toBeEnabled();
+  expect(requests).toHaveLength(1);
+  await testRun.getByRole("button", { name: "Close Test Run" }).click();
 
   await page.getByRole("button", { name: "Preview legacy schema" }).click();
   await page.getByRole("tab", { name: "Public Interface" }).click();

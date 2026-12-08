@@ -143,6 +143,7 @@ export function isExpiredActivityTestRun(view: ActivityDraftTestRunView) {
 }
 
 export function activityTestRunWorkbenchUrl(view: ActivityDraftTestRunView) {
+  if (!view.workflowExecutionId?.trim()) return null;
   const base = `/workflows/instances/${encodeURIComponent(view.workflowExecutionId)}`;
   return view.outerActivityExecutionId
     ? `${base}?activityExecutionId=${encodeURIComponent(view.outerActivityExecutionId)}`
@@ -150,7 +151,7 @@ export function activityTestRunWorkbenchUrl(view: ActivityDraftTestRunView) {
 }
 
 export function activityTestRunWorkflowUrl(view: ActivityDraftTestRunView) {
-  if (!hasInspectableActivityTestRunEvidence(view) || !view.workflowExecutionId.trim()) return null;
+  if (!hasInspectableActivityTestRunEvidence(view) || !view.workflowExecutionId?.trim()) return null;
   return `/workflows/instances/${encodeURIComponent(view.workflowExecutionId)}`;
 }
 

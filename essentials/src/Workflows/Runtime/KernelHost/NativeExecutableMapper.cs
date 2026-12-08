@@ -71,7 +71,9 @@ public static class NativeExecutableMapper
             {
                 workflow = new Native.Workflow(executable.Identity.ArtifactId, root, variables, definition ?? executable.Identity.DefinitionId)
                 {
-                    ExecutableSelection = JsonSerializer.Serialize(executable.Identity)
+                    ExecutableSelection = JsonSerializer.Serialize(executable.Identity),
+                    ReturnGraphRootResult = root.Type == typeof(Native.GraphActivity) &&
+                        executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope") == IPublishedActivityTestRunReader.ExecutableScope
                 };
             }
             catch (Native.NativeDefinitionException invalid)

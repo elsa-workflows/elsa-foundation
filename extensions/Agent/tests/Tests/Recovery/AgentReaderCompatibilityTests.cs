@@ -11,7 +11,7 @@ using Elsa.Agent.Services;
 using Elsa.Agent.Tests.Runtime;
 using Elsa.Secrets.Core.Contracts;
 using Elsa.Secrets.Features;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
