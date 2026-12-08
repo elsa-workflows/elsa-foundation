@@ -28,7 +28,10 @@ internal sealed class DefaultVariableTypeDescriptorProvider : IVariableTypeDescr
         Descriptor("DateTimeOffset", typeof(DateTimeOffset), "Date/Time Offset", "date", false),
         Descriptor("TimeSpan", typeof(TimeSpan), "Duration", "text", false),
         Descriptor("Guid", typeof(Guid), "GUID", "text", false),
-        Descriptor("Object", typeof(object), "Object", "text", true),
+        // An Object default is JSON (#3190), edited with the JSON editor. A variable's default is saved as JSON text under
+        // the Object syntax, which workflow publication and reusable-activity compilation turn into structured data; a
+        // workflow input or contract member default is saved as the parsed value.
+        Descriptor("Object", typeof(object), "Object", "json", true),
         Descriptor("System.Text.Json.JsonElement", typeof(JsonElement), "JSON", "json", true)
     ];
 
