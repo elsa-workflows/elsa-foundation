@@ -58,7 +58,7 @@ public sealed partial class EfStore
         return payload;
     }
 
-    private static async Task<bool> WriteRootValuesAsync(KernelDb db, CreationAddress actor,
+    internal static async Task<bool> WriteRootValuesAsync(KernelDb db, CreationAddress actor,
         IReadOnlyList<FoundationValue> values, CancellationToken token)
     {
         if (!db.UsesRootValueProtocol) return false;

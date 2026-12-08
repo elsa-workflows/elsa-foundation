@@ -118,4 +118,7 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
 
     internal override Task<bool> BindFirstRootAsync(KernelDb db, EfStore.FirstRootCheckpoint first, CancellationToken token) =>
         EfStore.BindSqliteFirstRootAsync(db, first, token);
+
+    internal override Task<bool> BindRootTurnAsync(KernelDb db, EfStore.RootTurnCheckpoint turn, CancellationToken token) =>
+        EfStore.BindSqliteRootTurnAsync(db, turn, token);
 }

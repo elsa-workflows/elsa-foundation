@@ -6,7 +6,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record RootJobState(string? Jobs, long? NextGeneration);
+    internal sealed record RootJobState(string? Jobs, long? NextGeneration);
 
     internal const long RootJobScope = -6;
     internal const long RootTimedJobScope = -7;
@@ -143,7 +143,7 @@ public sealed partial class EfStore
     }
 
     // A job completion takes its original row, independently of the ordinary input FIFO.
-    private static async Task<bool> ConsumeRootJobAsync(KernelDb db, CreationAddress actor, Message original, CancellationToken token)
+    internal static async Task<bool> ConsumeRootJobAsync(KernelDb db, CreationAddress actor, Message original, CancellationToken token)
     {
         if (!db.UsesRootJobProtocol || !original.HasIssuedTicket) return false;
         var id = StoredJobId(original.InboxKey);

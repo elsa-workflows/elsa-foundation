@@ -36,7 +36,7 @@ public sealed partial class EfStore
                 "Children" jsonb NOT NULL CHECK ("Cursor" < jsonb_array_length("Children")));
             """, token);
 
-    private static string ChildCascadePrefix(string reference) => reference + "/child/cascade/";
+    internal static string ChildCascadePrefix(string reference) => reference + "/child/cascade/";
 
     private static string ChildCascadeKey(string reference, long revision, int cursor) =>
         ChildCascadePrefix(reference) + FormattableString.Invariant($"{revision}.{cursor}");
