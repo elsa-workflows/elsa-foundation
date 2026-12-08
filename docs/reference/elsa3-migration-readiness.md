@@ -199,6 +199,10 @@ with **Dispatch Workflow** or **Execute Workflow** instead; otherwise that calle
   publisher's dependency diagnostic.
 - The engineer who applies an import holds `elsa3-import:manage` and `workflows/publishing:manage`, because the apply
   publishes the imported activities.
+- Elsa 3 host-level defaults are not carried, because they are not part of a workflow definition and the export does
+  not hold them. Examples are a default commit strategy and a default incident strategy registered on the Elsa 3 host.
+  Set the Elsa 4 counterpart on the Elsa 4 host or on each converted workflow: the incident strategy as described under
+  [Incident handling](#incident-handling), and the persistence mode in place of a commit strategy.
 
 ## After an apply
 
