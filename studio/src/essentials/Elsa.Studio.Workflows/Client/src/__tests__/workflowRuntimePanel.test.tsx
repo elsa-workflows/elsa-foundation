@@ -2,6 +2,8 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkflowRuntimePanel } from "../workflow-editor/editorPanels";
+import { AttachedTestRunControls } from "../workflow-editor/AttachedTestRunControls";
+import type { EditorRunCanvas } from "../workflow-editor/useEditorRunCanvas";
 import type { WorkflowInstanceSummary, WorkflowTestRunView } from "../workflowTypes";
 import type { TestRunObservation } from "../workflow-editor/useTestRunObservation";
 
@@ -158,5 +160,16 @@ describe("Runtime panel information hierarchy", () => {
       observation={observation("Completed")} onOpenRun={() => {}} />));
     expect(container.querySelector(".wf-runtime-card .studio-status-chip")?.textContent).toBe("Expired");
     expect([...container.querySelectorAll("button")].map(button => button.textContent)).not.toContain("Open run");
+  });
+
+  it("does not offer to show an expired Test Run's execution on the canvas", () => {
+    const attach = vi.fn();
+    const canvas = { eligible: true, attached: false, stale: false, snapshotView: false, loading: false, details: null,
+      repeated: false, error: "", attach } as unknown as EditorRunCanvas;
+    flushSync(() => root.render(<AttachedTestRunControls canvas={canvas} />));
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).toContain("Show execution");
+    flushSync(() => root.render(<AttachedTestRunControls canvas={{ ...canvas, stale: true }} expired />));
+    expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(attach).not.toHaveBeenCalled();
   });
 });

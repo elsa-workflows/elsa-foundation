@@ -16,7 +16,7 @@ If an activity ran more than once, choose the exact occurrence in its execution 
 
 The **Runtime** panel offers the supported waits and Stop control for the attached Test Run. Delivering an event targets the selected active wait. A Stop receipt remains pending until Runtime confirms the execution's terminal state. When the connection is unavailable, Studio labels retained evidence and disables commands that cannot be verified.
 
-Choose **Return to editing** to resume the separate draft. Later edits do not change the executed snapshot. **Inspect captured snapshot** opens that snapshot read only and retains your draft for your return. After a page reload, **Restore Test Run** rechecks the saved design, access and run expiry. If the design no longer matches, open the existing run instead. If that Test Run has expired, the **Previous Test Run** group offers only **Dismiss**; start a new Test Run instead.
+Choose **Return to editing** to resume the separate draft. Later edits do not change the executed snapshot. **Inspect captured snapshot** opens that snapshot read only and retains your draft for your return. After a page reload, **Restore Test Run** rechecks the saved design, access and run expiry. If the design no longer matches, open the existing run instead. If that Test Run has expired, Studio offers only **Dismiss**; start a new Test Run instead.
 
 ## Follow an existing run
 

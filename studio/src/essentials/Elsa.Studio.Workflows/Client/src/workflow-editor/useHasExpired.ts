@@ -26,3 +26,12 @@ export function useHasExpired(expiresAt: string | null | undefined) {
   // Comparing during render also covers a new deadline that has already passed and a timer delayed by system sleep.
   return Number.isFinite(deadline) && (passed === deadline || deadline <= Date.now());
 }
+
+/**
+ * Whether a Test Run has expired: its `expiresAt` passed, the server reported it expired, or an observation read found
+ * it expired. An expired Test Run cannot be read any more, so Studio stops offering actions that read or change it.
+ */
+export function useTestRunExpired(view: { expiresAt?: string | null; status?: string } | null | undefined, observationStatus?: string) {
+  const deadlinePassed = useHasExpired(view?.expiresAt);
+  return deadlinePassed || view?.status === "Expired" || observationStatus === "expired";
+}

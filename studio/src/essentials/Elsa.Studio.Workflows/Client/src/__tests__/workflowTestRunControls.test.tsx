@@ -118,6 +118,15 @@ describe("Workflow Test Run controls", () => {
     expect(restored.textContent).toContain("Event delivered");
   });
 
+  it("offers no stop, reconnect or waiting triggers once the Test Run expired", async () => {
+    const container = render({ stimulusEditors: [], expired: true });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const labels = [...container.querySelectorAll("button")].map(button => button.textContent);
+    expect(labels).not.toContain("Stop Test Run");
+    expect(labels).not.toContain("Reconnect execution");
+    expect(container.querySelector(".wf-test-run-waits")).toBeNull();
+  });
+
   it("stops a Test Run and refreshes its view", async () => {
     const stoppedView = { ...testRun.view, status: "Stopped" };
     publishingMocks.stop.mockResolvedValue(testRun.view);

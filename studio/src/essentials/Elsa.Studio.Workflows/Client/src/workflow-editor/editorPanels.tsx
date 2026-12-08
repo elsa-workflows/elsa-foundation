@@ -17,7 +17,7 @@ import { isRejectedTestRun } from "./editorHelpers";
 import { WorkflowStatusBadge } from "./WorkflowStatusBadge";
 import { LazyWorkflowTestRunControls } from "./lazyTestDriveUi";
 import type { TestRunObservation } from "./useTestRunObservation";
-import { useHasExpired } from "./useHasExpired";
+import { useTestRunExpired } from "./useHasExpired";
 import { StudioLink } from "../StudioLink";
 import { isWarningSeverity } from "./publicationReview";
 
@@ -196,7 +196,7 @@ export function WorkflowRuntimePanel({ testRun, context, currentDraftSignature, 
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   // Past its expiry the Test Run's run page is no longer found, so Studio stops offering it.
-  const deadlinePassed = useHasExpired(testRun ? ("view" in testRun ? testRun.view : testRun).expiresAt : null);
+  const expired = useTestRunExpired(testRun ? ("view" in testRun ? testRun.view : testRun) : null, observation?.status);
 
   if (!testRun) {
     return (
@@ -220,7 +220,6 @@ export function WorkflowRuntimePanel({ testRun, context, currentDraftSignature, 
   const workflowExecutionId = view.workflowExecutionId;
   const triggerPrepared = view.status === "Prepared" && !workflowExecutionId;
   const execution = observation?.details?.instance;
-  const expired = deadlinePassed || view.status === "Expired" || observation?.status === "expired";
   const canOpenRun = !observation || Boolean(execution);
   const activityCount = execution?.activityCount ?? view.activityCount;
   const incidentCount = execution?.incidentCount ?? view.incidentCount;
@@ -298,6 +297,7 @@ export function WorkflowRuntimePanel({ testRun, context, currentDraftSignature, 
               onWaitDraftUpdated={onWaitDraftUpdated}
               observation={observation}
               showExecutionStatus={!execution}
+              expired={expired}
             />
           ) : null}
         </DisclosureFold>

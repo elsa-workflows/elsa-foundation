@@ -122,7 +122,8 @@ it("marks a stored receipt expired when its deadline passes while the editor sta
     render({ testRun: null });
     expect(current.receipt?.expiresAt).toBe(expiresAt); expect(current.expired).toBe(false);
     await vi.advanceTimersByTimeAsync(60_000);
-    await vi.waitFor(() => { flushSync(() => root.render(<Probe />)); expect(current.expired).toBe(true); });
+    // No forced render: the hook's own timer must flip the value.
+    await vi.waitFor(() => expect(current.expired).toBe(true));
   } finally { vi.useRealTimers(); }
 });
 

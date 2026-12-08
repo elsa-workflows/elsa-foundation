@@ -111,6 +111,9 @@ for (const theme of ["light", "dark"]) {
     await expect(runtime).toContainText("This Test Run has expired. Start a new Test Run to test this draft.");
     await expect(runtime.getByRole("button", { name: "Open run", exact: true })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`expired-attached-test-run-${theme}.png`) });
+    // Its run data can no longer be read, so once detached it is not offered for attaching again.
+    await runtime.getByRole("button", { name: "Return to editing", exact: true }).click();
+    await expect(runtime.getByRole("button", { name: /^(Show execution|Inspect captured snapshot)$/ })).toHaveCount(0);
   });
 
   test(`keeps the existing canvas and viewport when attaching and detaching a run (${theme})`, async ({ page }) => {
