@@ -197,14 +197,21 @@ public sealed partial class EfStore
         if (query.IncludeDescendants && !db.UsesRootPlaybackDescendants)
             throw new NotSupportedException("This store does not carry the descendant playback projection.");
         string? source = null;
-        if (!db.UsesSqliteRootRuntime && !postgres)
-            throw new NotSupportedException("The playback projection requires a physical foundation store.");
-        var statements = RootPlaybackStatements.For(db);
-        return await statements.ReadPageAsync(db, (pinned, readAt) =>
+        RootPlaybackStatements statements;
+        if (db.UsesSqliteRootRuntime)
+        {
+            statements = RootPlaybackStatements.For(db);
+            return await statements.ReadPageAsync(db, ReadPinnedAsync, token);
+        }
+        if (!postgres) throw new NotSupportedException("The playback projection requires a physical foundation store.");
+        statements = RootPlaybackStatements.For(db);
+        return await statements.ReadPageAsync(db, ReadPinnedAsync, token);
+
+        Task<ActorPlaybackPage?> ReadPinnedAsync(string? pinned, long readAt)
         {
             source = pinned;
             return ReadAsync(readAt);
-        }, token);
+        }
 
         async Task<ActorPlaybackPage?> ReadAsync(long asOf)
         {
