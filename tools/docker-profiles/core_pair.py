@@ -13,6 +13,8 @@
 """
 
 import argparse
+import base64
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -53,6 +55,28 @@ def foundation_children(run, pin):
     """Each product's pinned Foundation children, read and hashed from RUN/foundations."""
     return {product: oci_layout.verify(run / "foundations" / product, pin[key].rsplit("@", 1)[1])
             for product, key in PRODUCTS.items()}
+
+
+def check_studio_lock(run, pin, lock):
+    """Require the Studio lock to name exactly the Studio packages the package-run manifest pins."""
+    pinned = {name[len("studio/"):].casefold(): name for name in pin["files"] if name.startswith("studio/")}
+    named = set()
+    for entry in lock["packages"]:
+        name = pinned.get(f"{entry['id']}.{entry['version']}.nupkg".casefold())
+        if entry["version"] != pin["studio_version"] or name is None or name in named:
+            raise ValueError(f"The Studio lock names {entry['id']} {entry['version']}, "
+                             "which the package run does not pin once")
+        if not plan_core_pair.PACKAGE.fullmatch(name):
+            raise ValueError(f"Invalid package-run file pin: {name}")
+        archive = run / name
+        if plan_core_pair.file_digest(archive) != pin["files"][name]:
+            raise ValueError(f"{name} differs from the package-run manifest")
+        digest = base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode("ascii")
+        if entry.get("hash") != f"sha512:{digest}":
+            raise ValueError(f"The Studio lock's hash for {entry['id']} is not the pinned package's SHA-512")
+        named.add(name)
+    if named != set(pinned.values()):
+        raise ValueError(f"The Studio lock omits pinned Studio packages: {sorted(set(pinned.values()) - named)}")
 
 
 def check_image(record, product, platform, pin, manifest_sha256, foundations):
@@ -149,6 +173,8 @@ def join(run, builds, output, manifest_sha256):
         same_bytes([build / "server-locks" / lock for build in builds] + [run / "online-locks" / lock],
                    f"Server {lock}")
     same_bytes([build / "studio-nuplane.lock.json" for build in builds], "Studio nuplane.lock.json")
+    # The lock travels in the build artifacts; the receipt's Studio inventory comes from it.
+    check_studio_lock(run, pin, read_json(builds[0] / "studio-nuplane.lock.json"))
     foundations = foundation_children(run, pin)
     output.mkdir(parents=True)
     products = {}

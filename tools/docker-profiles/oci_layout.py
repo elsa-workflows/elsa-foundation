@@ -182,9 +182,20 @@ def merge(archives, output, platforms=PLATFORMS, ref_name=None):
         (stage / "index.json").write_bytes(canonical({"schemaVersion": 2, "mediaType": INDEX_TYPE,
                                                        "manifests": [top]}))
         (stage / "oci-layout").write_bytes(canonical(LAYOUT_VERSION))
-        output.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(stage), str(output))
+        place(stage, output)
     return {"index": index_digest, "children": children}
+
+
+def place(stage, output, move=None):
+    """Move the finished STAGE to OUTPUT whole.
+
+    The move lands beside OUTPUT first, so a copy across devices that fails leaves no OUTPUT behind.
+    """
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".place-", dir=output.parent) as temporary:
+        beside = Path(temporary) / output.name
+        (move or shutil.move)(str(stage), str(beside))
+        beside.rename(output)
 
 
 def verify(layout, index_digest, platforms=PLATFORMS):

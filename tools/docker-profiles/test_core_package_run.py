@@ -9,10 +9,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 import core_package_run
 import plan_core_pair
+from test_oci_layout import partial_move
 
 ROOT = plan_core_pair.ROOT
 SOURCE_SHA = "a" * 40
@@ -141,6 +143,13 @@ class CorePackageRunTests(unittest.TestCase):
             name = f"{entry['id'].lower()}.{entry['version'].lower()}.nupkg"
             self.assertEqual(entry["sha256"], plan_core_pair.file_digest(output / "feed" / name))
 
+    def test_resolve_feed_leaves_no_output_when_its_copy_fails(self):
+        module, profile = self.assembler(self.archives())
+        output = self.directory / "mount" / "server"
+        with mock.patch.object(shutil, "move", partial_move), self.assertRaises(OSError):
+            core_package_run.resolve_feed(module, profile, output)
+        self.assertEqual(list(output.parent.iterdir()), [])
+
     def test_resolve_feed_runs_one_online_restore_from_the_profile(self):
         module, profile = self.assembler(self.archives())
         loaded = []
@@ -238,6 +247,19 @@ class CorePackageRunTests(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in output.iterdir()), [
             f"Elsa.Studio.ExpressionEditors.JavaScript.{STUDIO_VERSION}.nupkg",
             f"Elsa.Studio.Workflows.{STUDIO_VERSION}.nupkg"])
+
+    def test_pack_studio_leaves_no_output_when_its_copy_fails(self):
+        def run(command, check, cwd):
+            version = next(part for part in command if part.startswith("-p:Version="))[len("-p:Version="):]
+            folder = Path(next(part for part in command if part.startswith("-p:PackageOutputPath="))
+                          [len("-p:PackageOutputPath="):])
+            package_id = Path(command[2]).stem
+            (folder / f"{package_id}.{version}.nupkg").write_bytes(nupkg(package_id, version))
+
+        output = self.directory / "packed" / "studio"
+        with mock.patch.object(shutil, "move", partial_move), self.assertRaises(OSError):
+            core_package_run.pack_studio(self.studio_profile(), STUDIO_VERSION, output, run=run)
+        self.assertEqual(list(output.parent.iterdir()), [])
 
     def test_pack_studio_refuses_unknown_packages_missing_archives_and_ranges(self):
         self.assertFails("No packable project for Not.A.Package", core_package_run.pack_studio,

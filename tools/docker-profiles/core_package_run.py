@@ -31,6 +31,7 @@ import types
 import xml.etree.ElementTree as ET
 import zipfile
 
+import oci_layout
 import plan_core_pair
 
 
@@ -124,8 +125,8 @@ def resolve_feed(assembler_path, profile, output):
         for lock in LOCKS:
             shutil.copyfile(work / "assembled" / lock, stage / "locks" / lock)
         plan_core_pair.write_json(stage / "feed.json", {"packages": packages})
-        output.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(stage), str(output))
+        # In the resolver container the output is a bind mount, so this move copies across devices.
+        oci_layout.place(stage, output)
     return packages
 
 
@@ -152,9 +153,11 @@ def pack_studio(profile, version, output, identities=IDENTITIES, run=subprocess.
             if len(matches) != 1:
                 raise ValueError(f"Packing produced {len(matches)} archives named {name}")
             archives.append((matches[0], name))
-        output.mkdir(parents=True)
+        stage = Path(temporary) / "studio-packages"
+        stage.mkdir()
         for archive, name in archives:
-            shutil.copyfile(archive, output / name)
+            shutil.copyfile(archive, stage / name)
+        oci_layout.place(stage, output)
     return package_ids
 
 

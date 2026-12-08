@@ -1,5 +1,7 @@
 """Inventory and pair tests with synthetic native builds of the Core Server and Studio images."""
 
+import base64
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -16,7 +18,10 @@ STUDIO_VERSION = "4.0.0-core.9.1"
 REPOSITORIES = {"server": "elsaworkflows/elsa-foundation-host", "studio": "elsaworkflows/elsa-studio-foundation"}
 SERVER_LOCK = {"packages": [{"id": "Elsa.Root", "version": "4.0.0-test.1"}, {"id": "Dep", "version": "1.0.0"}]}
 RESTORE_LOCK = {"version": 1, "dependencies": {"net10.0": {"Elsa.Root": {"resolved": "4.0.0-test.1"}}}}
-STUDIO_LOCK = {"packages": [{"id": "Elsa.Studio.Workflows", "version": STUDIO_VERSION}]}
+STUDIO_ARCHIVE = f"Elsa.Studio.Workflows.{STUDIO_VERSION}.nupkg"
+STUDIO_BYTES = b"Elsa.Studio.Workflows package"
+STUDIO_HASH = "sha512:" + base64.b64encode(hashlib.sha512(STUDIO_BYTES).digest()).decode("ascii")
+STUDIO_LOCK = {"packages": [{"id": "Elsa.Studio.Workflows", "version": STUDIO_VERSION, "hash": STUDIO_HASH}]}
 
 
 def write(path, value):
@@ -46,6 +51,8 @@ class CorePairTests(unittest.TestCase):
                                          "children": joined["children"]}
         write(self.run / "online-locks/packages.lock.json", RESTORE_LOCK)
         write(self.run / "online-locks/nuplane.lock.json", SERVER_LOCK)
+        (self.run / "studio").mkdir()
+        (self.run / "studio" / STUDIO_ARCHIVE).write_bytes(STUDIO_BYTES)
         self.pin = {
             "source_sha": SOURCE_SHA,
             "package_run_id": RUN_ID,
@@ -57,7 +64,7 @@ class CorePairTests(unittest.TestCase):
             "server_versions_run_id": "654",
             "online_locks": {lock: plan_core_pair.file_digest(self.run / "online-locks" / lock)
                              for lock in ("packages.lock.json", "nuplane.lock.json")},
-            "files": {},
+            "files": {f"studio/{STUDIO_ARCHIVE}": plan_core_pair.file_digest(self.run / "studio" / STUDIO_ARCHIVE)},
         }
         self.manifest_sha256 = plan_core_pair.file_digest(write(self.run / "manifest.json", self.pin))
 
@@ -188,6 +195,30 @@ class CorePairTests(unittest.TestCase):
         builds = self.builds()
         write(builds[1] / "studio-nuplane.lock.json", {"packages": []})
         self.assertFails("Studio nuplane.lock.json differs", core_pair.pair, self.run, builds, self.directory / "b", self.manifest_sha256)
+
+    def test_pair_holds_the_studio_lock_to_the_pinned_packages(self):
+        """The Studio lock travels in the build artifacts, and the receipt's Studio inventory comes from it."""
+        entry = STUDIO_LOCK["packages"][0]
+        cases = [
+            ([{**entry, "id": "Totally.Other"}], "Studio lock names Totally.Other"),
+            ([{**entry, "version": "9.9.9"}], "Studio lock names Elsa.Studio.Workflows 9.9.9"),
+            ([{**entry, "hash": "sha512:" + "A" * 86 + "=="}], "not the pinned package's SHA-512"),
+            ([entry, entry], "does not pin once"),
+            ([], "omits pinned Studio packages"),
+        ]
+        for packages, message in cases:
+            with self.subTest(message=message):
+                builds = self.builds()
+                for build in builds:
+                    write(build / "studio-nuplane.lock.json", {"packages": packages})
+                output = self.directory / "pair"
+                self.assertFails(message, core_pair.pair, self.run, builds, output, self.manifest_sha256)
+                self.assertFalse(output.exists())
+        # The package-run artifact cannot carry other Studio bytes than the manifest pins.
+        (self.run / "studio" / STUDIO_ARCHIVE).write_bytes(b"other package")
+        self.assertFails("differs from the package-run manifest", core_pair.pair, self.run, self.builds(),
+                         self.directory / "pair", self.manifest_sha256)
+        self.assertEqual(list(self.directory.glob(".core-pair-*")), [])
 
     def test_pair_requires_one_build_per_platform_from_this_run(self):
         builds = self.builds()

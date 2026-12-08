@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 import oci_layout
 
@@ -65,6 +66,15 @@ def image_archive(path, platform, payload=b"payload", labels=None, extra=None, d
     path.write_bytes(_tar(files))
     return descriptor["digest"]
 
+
+
+def partial_move(source, target):
+    """What shutil.move across devices leaves when its copy fails after the first file."""
+    first = sorted(path for path in Path(source).rglob("*") if path.is_file())[0]
+    copied = Path(target) / first.relative_to(source)
+    copied.parent.mkdir(parents=True)
+    shutil.copyfile(first, copied)
+    raise OSError("simulated failure copying across devices")
 
 class OciLayoutTests(unittest.TestCase):
     def setUp(self):
@@ -197,6 +207,24 @@ class OciLayoutTests(unittest.TestCase):
         content[-1] ^= 0xFF
         changed.write_bytes(bytes(content))
         self.assertFails("does not match its digest", oci_layout.verify, output, joined["index"])
+
+    def test_place_leaves_no_output_after_a_partial_move(self):
+        stage = self.directory / "stage"
+        (stage / "feed").mkdir(parents=True)
+        for name in ("a", "b", "c"):
+            (stage / "feed" / name).write_bytes(name.encode())
+        output = self.directory / "out" / "server"
+        with self.assertRaises(OSError):
+            oci_layout.place(stage, output, move=partial_move)
+        self.assertFalse(output.exists())
+        self.assertEqual(list(output.parent.iterdir()), [])
+        oci_layout.place(stage, output)
+        self.assertEqual(sorted(path.name for path in (output / "feed").iterdir()), ["a", "b", "c"])
+        self.assertEqual(sorted(path.name for path in output.parent.iterdir()), ["server"])
+        joined = self.directory / "merged" / "layout"
+        with mock.patch.object(shutil, "move", partial_move), self.assertRaises(OSError):
+            oci_layout.merge([self.amd64, self.arm64], joined)
+        self.assertEqual(list(joined.parent.iterdir()), [])
 
     def test_archive_is_deterministic_and_round_trips(self):
         joined = oci_layout.merge([self.amd64, self.arm64], self.directory / "joined")
