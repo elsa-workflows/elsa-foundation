@@ -29,9 +29,11 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
     await moreActions.click();
     await page.locator(".ad-authoring-advanced > summary").click();
     const validated = page.waitForResponse(item => item.request().method() === "POST" && item.url() === `${draftUrl}/validate`);
-    await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
+    const validate = page.getByRole("button", { name: "Validate saved revision", exact: true });
+    await validate.click();
     expect((await validated).ok()).toBe(true);
-    await moreActions.click();
+    // The menu closes on Escape at every width; on narrow layouts its open panel covers its own trigger.
+    await validate.press("Escape");
     await expect(page.locator(".ad-authoring-advanced > summary")).toBeHidden();
     await expect(page.getByRole("button", { name: "View 1 draft error", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "View 1 draft error", exact: true }).press("Enter");
