@@ -140,7 +140,7 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| Provider-neutral Runtime persistence scope | [`IPersistenceAccessContextAccessor`](essentials/src/Workflows/Runtime/Core/Contracts/IPersistenceAccessContextAccessor.cs) |
+| Provider-neutral persistence scope | [`IPersistenceAccessContextAccessor`](essentials/src/Persistence/Core/Contracts/IPersistenceAccessContextAccessor.cs) |
 | Entity Framework persistence policy (history table, provider guard, migrate vs validate; shared policy under ADR 0073) | [`essentials/src/Persistence/EntityFramework/EXTENSION_POINTS.md`](essentials/src/Persistence/EntityFramework/EXTENSION_POINTS.md) |
 
 ### Activities

@@ -459,8 +459,8 @@ implementation:
 - One approver records in a PR comment that it is the agreed set. That **attestation** stands in for the per-PR
   agreement rule, because every decision in it was already agreed on its own PR. It is not a fresh review of each
   decision and not a review approval, so having authored a proposal in it does not bar an approver from giving it.
-- The coordinator tags the branch tip `archive/initiative/<n>-<slug>` and requests Code Review. Code Review approves
-  and merges it through the normal [merge path](merging.md), with a merge commit so that `main` keeps the decision
+- The coordinator tags the branch tip `archive/initiative/<n>-<slug>` and records the exact-head review request. Registered independent Code Review approves;
+  the existing merge actor merges it through the normal [merge path](merging.md), with a merge commit so that `main` keeps the decision
   log. Every required check runs.
 - The coordinator moves the board to the implementation phase, and a repository admin deletes the branch, since the
   ruleset blocks everyone else.

@@ -1,3 +1,5 @@
+using Elsa.Persistence.Core.Models;
+
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>

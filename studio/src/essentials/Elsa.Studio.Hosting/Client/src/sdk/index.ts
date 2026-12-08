@@ -915,6 +915,14 @@ export interface StudioDraftValidationContext {
 
 export interface StudioActivityPropertyEditorContribution extends StudioBackendAwareContribution {
   id: string;
+  /** Explicitly advertises hints safe to author on a custom activity input. Omit context-specific hints. */
+  authoringUiHints?: readonly {
+    value: string;
+    label: string;
+    /** Restrict by the advertised contract type's default editor (lower case). */
+    defaultEditors?: readonly string[];
+    collectionKinds?: readonly string[];
+  }[];
   /** The editor presents its descriptor label in its own shared field. */
   presentsField?: boolean;
   /** Groups this input's row with adjacent rows from contributions declaring the same group id. */
