@@ -159,6 +159,13 @@ example, `4.0.31-preview` becomes `4.0.32`, subject to the final computation). L
 coordinated and Line B independent. Existing last-published records are never lowered or removed.
 An unrecorded package starts at patch zero under the ordinary rule.
 
+ADR 0080 D4 suspends Line A and constitution §E5's two-line gate until GA. This amendment does not
+end the pre-GA suspension early. At the cut, reconcile the current graph, contract membership and
+existing tooling with the two-line rule, restore the applicable constitution gate through its normal
+ratification path, and verify that the coordinated Line A version is above every member's previous
+record. Do not assume the historical ten-member list is the current approved closure. If the current
+implementation or constitution differs, resolve that explicitly before producing the final candidate.
+
 **Build with final identities, qualify, and promote.** A GA candidate is a lifecycle state, not a
 prerelease suffix. Produce the final stable package identities and corresponding images and Studio
 distributions in a non-publishing mode, pinned to an exact main revision, dependency map, approved
