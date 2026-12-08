@@ -15,9 +15,6 @@ internal abstract partial class RootAdmissionStatements
     /// </summary>
     internal abstract bool IsUnavailableSource(Exception error);
 
-    /// <summary>Whether <paramref name="error"/> is a failure of this engine's database provider.</summary>
-    internal abstract bool IsProviderFailure(Exception error);
-
     /// <summary>
     /// The actor and creation a root reference names, locked so held operator admissions for one birth run one at a time,
     /// or null.
