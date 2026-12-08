@@ -124,7 +124,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       if (!await weaverDisclosure.evaluate(element => (element as HTMLDetailsElement).open)) await weaverDisclosure.locator("summary").click();
       // With Weaver's provider disabled, Ask Weaver explains that ordinary editing remains and offers no question to send.
       const askWeaver = page.getByRole("region", { name: "Ask Weaver", exact: true });
-      await expect(askWeaver.getByRole("status")).toContainText("Ordinary editing remains available.");
+      await expect(askWeaver.getByRole("status")).toHaveText("Weaver's provider is unavailable. Ordinary editing, saving and refresh remain available.");
       await expect(askWeaver.getByLabel("Your question", { exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Ask Weaver", exact: true })).toHaveCount(0);
       await capture(page, info, "question-controls");
