@@ -1455,11 +1455,13 @@ export function WorkflowEditor({
       render: () => <WorkflowRuntimePanel testRun={testRun} context={context} observation={observation} currentDraftSignature={draft ? getDraftSignature(draft) : ""} stimulusEditors={testStimulusEditors} publishedEquivalent={publishedEquivalent} onOpenRun={openWorkflowRun} activityLabels={activityLabels} onRunViewUpdated={editorDoc.updateTestRunView} onWaitDraftUpdated={editorDoc.updateTestRunWaitDraft} executionControls={renderedTestRun ? <AttachedTestRunControls canvas={{ ...runCanvas,
           attach: () => { if (!runCanvas.stale || editorDoc.showSnapshot()) { runCanvas.attach(); setInspectorView("run-data"); } },
           detach: () => { editorDoc.returnToEditing(); runCanvas.detach(); } }} /> : restoration.receipt ? <div className="wf-attached-test-run" role="group" aria-label="Previous Test Run">
-          <span>Restore the previous Test Run after verifying the saved design and current access.</span>
-          <button type="button" disabled={restoration.pending} onClick={() => void restoration.restore()}>{restoration.pending ? "Verifying Test Run…" : "Restore Test Run"}</button>
-          {restoration.receipt.workflowExecutionId ? <button type="button" onClick={() => openWorkflowRun(restoration.receipt!.workflowExecutionId!)}>Open run</button> : null}
+          {restoration.expired ? <span role="status">The previous Test Run has expired. Start a new Test Run to test this draft.</span> : <>
+            <span>Restore the previous Test Run after verifying the saved design and current access.</span>
+            <button type="button" disabled={restoration.pending} onClick={() => void restoration.restore()}>{restoration.pending ? "Verifying Test Run…" : "Restore Test Run"}</button>
+            {restoration.receipt.workflowExecutionId ? <button type="button" onClick={() => openWorkflowRun(restoration.receipt!.workflowExecutionId!)}>Open run</button> : null}
+          </>}
           <button type="button" onClick={restoration.dismiss}>Dismiss</button>
-          {restoration.message ? <span role="status">{restoration.message}</span> : null}
+          {restoration.message && !restoration.expired ? <span role="status">{restoration.message}</span> : null}
         </div> : null} />
     },
     {

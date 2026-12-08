@@ -443,7 +443,7 @@ export function WorkflowInstances({ context, navigate }: {
 
   return (
     <>
-      <StudioPageHeader title="Runs" headingLevel={2} description="Inspect workflow runs, their progress, and run data." refresh={{
+      <StudioPageHeader title="Runs" headingLevel={2} description="Inspect workflow runs, their progress, and run data. Test Runs started in the workflow editor appear only in that editor's Runtime panel." refresh={{
         id: `workflow-runs:${context.baseUrl}`,
         label: "Refresh workflow runs",
         onRefresh: () => load(true),
@@ -500,15 +500,6 @@ export function WorkflowInstances({ context, navigate }: {
                     <option value="Completed">Completed</option>
                     <option value="Faulted">Faulted</option>
                     <option value="Cancelled">Cancelled</option>
-                  </select>
-                </StudioField>
-                <StudioField className="wf-run-filter-field" label="Kind">
-                  <select aria-label="Run Kind" value={draftFilters.runKind} onChange={event => setDraftFilters(current => ({ ...current, runKind: event.target.value }))}>
-                    <option value="">All kinds</option>
-                    <option value="TestRun">Test Run</option>
-                    <option value="PublishedRun">Published Run</option>
-                    <option value="BackgroundWeaverRun">Background Weaver Run</option>
-                    <option value="Unknown">Unknown / legacy</option>
                   </select>
                 </StudioField>
                 <StudioField className="wf-run-filter-field" label="Incident health">

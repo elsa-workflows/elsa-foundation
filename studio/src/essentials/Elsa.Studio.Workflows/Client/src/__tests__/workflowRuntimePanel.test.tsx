@@ -124,4 +124,29 @@ describe("Runtime panel information hierarchy", () => {
     expect(container.querySelector(".wf-runtime-card .studio-status-chip")?.textContent).toBe("Expired");
     expect(container.querySelector(".wf-runtime-outcome")?.textContent).toContain("expired");
   });
+
+  it("stops offering the run page and incident review once the Test Run's expiry passes", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-08T12:00:00Z") });
+    try {
+      const buttons = () => [...container.querySelectorAll("button")].map(button => button.textContent);
+      const opened = vi.fn();
+      flushSync(() => root.render(<WorkflowRuntimePanel testRun={{ ...receipt, expiresAt: "2026-12-08T12:30:00Z" }}
+        observation={observation("Faulted", {}, { incidentCount: 1 })} onOpenRun={opened} />));
+      expect(buttons()).toEqual(expect.arrayContaining(["Open run", "Review incidents"]));
+
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      await vi.waitFor(() => expect(container.querySelector(".wf-runtime-card .studio-status-chip")?.textContent).toBe("Expired"));
+      expect(buttons()).not.toContain("Open run");
+      expect(buttons()).not.toContain("Review incidents");
+      expect(container.querySelector(".wf-runtime-outcome")?.textContent).toContain("expired");
+      expect(opened).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("treats an expiry already in the past as expired on the first render", () => {
+    flushSync(() => root.render(<WorkflowRuntimePanel testRun={{ view: { ...receipt, expiresAt: "2000-01-01T00:00:00Z" }, draftSignature: "draft" }}
+      observation={observation("Completed")} onOpenRun={() => {}} />));
+    expect(container.querySelector(".wf-runtime-card .studio-status-chip")?.textContent).toBe("Expired");
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).not.toContain("Open run");
+  });
 });

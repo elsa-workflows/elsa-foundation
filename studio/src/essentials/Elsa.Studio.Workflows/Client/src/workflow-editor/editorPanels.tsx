@@ -17,6 +17,7 @@ import { isRejectedTestRun } from "./editorHelpers";
 import { WorkflowStatusBadge } from "./WorkflowStatusBadge";
 import { LazyWorkflowTestRunControls } from "./lazyTestDriveUi";
 import type { TestRunObservation } from "./useTestRunObservation";
+import { useHasExpired } from "./useHasExpired";
 import { StudioLink } from "../StudioLink";
 import { isWarningSeverity } from "./publicationReview";
 
@@ -194,6 +195,8 @@ export function WorkflowRuntimePanel({ testRun, context, currentDraftSignature, 
   executionControls?: ReactNode;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // Past its expiry the Test Run's run page is no longer found, so Studio stops offering it.
+  const deadlinePassed = useHasExpired(testRun ? ("view" in testRun ? testRun.view : testRun).expiresAt : null);
 
   if (!testRun) {
     return (
@@ -217,11 +220,12 @@ export function WorkflowRuntimePanel({ testRun, context, currentDraftSignature, 
   const workflowExecutionId = view.workflowExecutionId;
   const triggerPrepared = view.status === "Prepared" && !workflowExecutionId;
   const execution = observation?.details?.instance;
+  const expired = deadlinePassed || view.status === "Expired" || observation?.status === "expired";
   const canOpenRun = !observation || Boolean(execution);
   const activityCount = execution?.activityCount ?? view.activityCount;
   const incidentCount = execution?.incidentCount ?? view.incidentCount;
   const acceptedWithIncidents = !rejected && (hasAcceptedRuntimeIssue({ ...view, incidentCount }) || execution?.status === "Faulted");
-  const summary = runtimeSummary(view, observation, triggerPrepared, acceptedWithIncidents);
+  const summary = runtimeSummary(view, expired, observation, triggerPrepared, acceptedWithIncidents);
   // The equivalence signal resolves asynchronously; re-check the artifact id so a match computed for an
   // earlier test run never captions a newer one. A rejected dispatch can still mint a valid artifact id,
   // but pairing a green "identical" banner with a rejection reason reads as contradictory — suppress it.
@@ -247,7 +251,7 @@ export function WorkflowRuntimePanel({ testRun, context, currentDraftSignature, 
         {/* Primary action */}
         {workflowExecutionId || view.artifactId ? (
           <div className="wf-runtime-actions">
-            {workflowExecutionId ? <StudioButton size="sm" variant="primary" disabled={!canOpenRun} onClick={() => onOpenRun(workflowExecutionId)}>Open run</StudioButton> : null}
+            {workflowExecutionId && !expired ? <StudioButton size="sm" variant="primary" disabled={!canOpenRun} onClick={() => onOpenRun(workflowExecutionId)}>Open run</StudioButton> : null}
             {view.artifactId ? <StudioLink className="wf-runtime-artifact-link" href={`/workflows/executables/${encodeURIComponent(view.artifactId)}`}>View artifact</StudioLink> : null}
           </div>
         ) : null}
@@ -272,7 +276,7 @@ export function WorkflowRuntimePanel({ testRun, context, currentDraftSignature, 
               <span>{incidentCount != null && incidentCount > 0
                 ? `The test run was accepted and recorded ${incidentCount} incident${incidentCount === 1 ? "" : "s"}. Review the incident details on the linked Run.`
                 : "The test run was accepted with a runtime issue. Incident details may be unavailable in this response; review the linked Run."}</span>
-              {workflowExecutionId ? <StudioButton size="sm" disabled={!canOpenRun} onClick={() => onOpenRun(workflowExecutionId, "issues")}>Review incidents</StudioButton> : null}
+              {workflowExecutionId && !expired ? <StudioButton size="sm" disabled={!canOpenRun} onClick={() => onOpenRun(workflowExecutionId, "issues")}>Review incidents</StudioButton> : null}
             </div>
           ) : null}
           {equivalent ? (
@@ -326,9 +330,9 @@ function formatEvidenceCount(count: number, label: string) {
   return `${count} ${count === 1 ? label : label === "activity" ? "activities" : `${label}s`}`;
 }
 
-function runtimeSummary(view: WorkflowTestRunView, observation: TestRunObservation | undefined, prepared: boolean, runtimeIssue: boolean) {
+function runtimeSummary(view: WorkflowTestRunView, expired: boolean, observation: TestRunObservation | undefined, prepared: boolean, runtimeIssue: boolean) {
   if (isRejectedTestRun(view)) return { status: "Rejected", description: "The server rejected this test run." };
-  if (view.status === "Expired" || observation?.status === "expired") return { status: "Expired", description: "Test Run data has expired." };
+  if (expired) return { status: "Expired", description: "Test Run data has expired." };
   const execution = observation?.details?.instance;
   const terminal = ["Completed", "Faulted", "Cancelled"].includes(execution?.status ?? "");
   if (!terminal && (view.status === "StopRequested" || view.status === "Stopped" && execution))

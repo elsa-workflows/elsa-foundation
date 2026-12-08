@@ -72,6 +72,29 @@ for (const theme of ["light", "dark"]) {
     await expect(inspector.getByText("Current: 1", { exact: true })).toBeVisible();
   });
 
+  test(`offers only Dismiss for an expired previous Test Run (${theme})`, async ({ page }, testInfo) => {
+    await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}`);
+    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Test run summary", exact: true })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith("elsa.editor.test-run:")))).toBe(true);
+    // Age the stored receipt past its expiry, as a tab left open for more than 30 minutes would.
+    await page.evaluate(() => {
+      for (const key of Object.keys(sessionStorage).filter(item => item.startsWith("elsa.editor.test-run:"))) {
+        sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)!), expiresAt: "2000-01-01T00:00:00Z" }));
+      }
+    });
+    await page.reload();
+    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
+    const previous = page.getByRole("group", { name: "Previous Test Run", exact: true });
+    await expect(previous.getByRole("status")).toHaveText("The previous Test Run has expired. Start a new Test Run to test this draft.");
+    await expect(previous.getByRole("button")).toHaveText(["Dismiss"]);
+    await page.screenshot({ path: testInfo.outputPath(`expired-previous-test-run-${theme}.png`) });
+    await previous.getByRole("button", { name: "Dismiss", exact: true }).click();
+    await expect(previous).toHaveCount(0);
+    expect(await page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith("elsa.editor.test-run:")))).toBe(false);
+  });
+
   test(`keeps the existing canvas and viewport when attaching and detaching a run (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 950 });
     await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}`);

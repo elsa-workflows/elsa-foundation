@@ -57,5 +57,17 @@ export async function corePreviewTestRunInspectorJourney(page: Page, info: TestI
   await expect(page).toHaveURL(new RegExp(`/workflows/instances/${run.workflowExecutionId}`));
   await expect(page.getByRole("region", { name: "Executed activities", exact: true })).toBeVisible();
   await capture(page, info, "test-run-opened");
-  await receipt(info, "test-run-inspector.json", { run: details.instance, runtimeResponses, isolatedFromProductionList: true });
+
+  // Runs lists published runs only, says where Test Runs live, and offers no Kind filter that could never match.
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Runs", exact: true }).click();
+  await expect(page).toHaveURL(/\/workflows\/instances(\?|$)/);
+  const runsNote = "Test Runs started in the workflow editor appear only in that editor's Runtime panel.";
+  await expect(page.getByText(runsNote)).toBeVisible();
+  await page.getByRole("button", { name: /^More filters/ }).click();
+  await expect(page.getByRole("combobox", { name: "Workflow run status", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Run Kind", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: new RegExp(run.workflowExecutionId!) })).toHaveCount(0);
+  await capture(page, info, "runs-page-without-test-runs");
+  await receipt(info, "test-run-inspector.json", { run: details.instance, runtimeResponses, isolatedFromProductionList: true,
+    runsPage: { note: runsNote, runKindFilter: false } });
 }
