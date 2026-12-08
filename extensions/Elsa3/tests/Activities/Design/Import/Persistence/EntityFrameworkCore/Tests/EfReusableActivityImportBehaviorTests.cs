@@ -245,6 +245,29 @@ public sealed class EfReusableActivityImportBehaviorTests : IAsyncLifetime
         Assert.Null(projection.Head);
     }
 
+    /// <summary>
+    /// A later export holds a newer, published version that names another activity category. Its import reuses the
+    /// activity definition: the category comes from the oldest version, so it matches the stored one (#6068).
+    /// </summary>
+    [Fact]
+    public async Task A_later_version_with_another_category_reuses_the_activity_definition()
+    {
+        var service = Db.Service(access);
+        var v1 = Workflow("a", "a-v1", 1, true, Leaf("root-v1"));
+        v1.Options.ActivityCategory = "Acme orders";
+        var v2 = Workflow("a", "a-v2", 2, true, Leaf("root-v2"));
+        v2.Options.ActivityCategory = "Acme lookups";
+        v2.IsPublished = true;
+
+        var (upload, planId) = await UploadAsync(service, Scope, [v1]);
+        await service.ApplyAsync(upload.CollectionHandle, planId, ["a-v1"], "category-v1", Scope);
+        var (laterUpload, laterPlanId) = await UploadAsync(service, Scope, [v1, v2]);
+        var later = await service.ApplyAsync(laterUpload.CollectionHandle, laterPlanId, ["a-v2"], "category-v2", Scope);
+
+        Assert.Equal(ReusableActivityImportResourceDisposition.Reused, Assert.Single(later.Sources).ActivityDefinitionDisposition);
+        Assert.Equal(1, (await Db.CountAsync()).ActivityDefinitions);
+    }
+
     [Fact]
     public async Task Failure_after_the_design_writes_rolls_back_every_context_of_a_first_import()
     {
