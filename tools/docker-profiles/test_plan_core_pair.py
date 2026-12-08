@@ -10,7 +10,9 @@ import tempfile
 import unittest
 import zipfile
 
-from plan_core_pair import ROOT, SERVER, STUDIO, VERSIONS, file_digest, write_json
+import oci_layout
+from plan_core_pair import NO_ATTESTATIONS, PLATFORMS, ROOT, SERVER, STUDIO, VERSIONS, file_digest, write_json
+from test_oci_layout import image_archive
 
 PLANNER = Path(__file__).with_name("plan_core_pair.py").resolve()
 VERSION = "4.0.0-test.1"
@@ -57,12 +59,13 @@ class CorePairPlanTests(unittest.TestCase):
             "files": files,
         }
 
-    def invoke(self, platform="linux/amd64", error=None, digest=None):
+    def invoke(self, platform="linux/amd64", error=None, digest=None, layouts=None):
         write_json(self.manifest, self.pin)
         result = subprocess.run(
             [sys.executable, PLANNER, "--manifest", self.manifest,
              "--manifest-sha256", digest or file_digest(self.manifest),
-             "--platform", platform, "--output", self.output], capture_output=True, text=True,
+             "--platform", platform, "--output", self.output,
+             *(["--foundation-layouts", layouts] if layouts else [])], capture_output=True, text=True,
         )
         if error is None:
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -135,6 +138,55 @@ class CorePairPlanTests(unittest.TestCase):
             ["git", "rev-parse", "HEAD^{tree}"], cwd=ROOT, text=True,
         ).strip()
         self.invoke(error="source SHA must identify a Git commit")
+
+    def foundation_layouts(self):
+        """Join synthetic Foundation images per product and pin both indexes in the package run."""
+        layouts = self.directory / "layouts"
+        children = {}
+        for product in ("server", "studio"):
+            archives = []
+            for platform in PLATFORMS:
+                archives.append(self.directory / f"{product}-{platform.split('/')[1]}.oci.tar")
+                image_archive(archives[-1], platform, payload=f"{product} {platform}".encode())
+            joined = oci_layout.merge(archives, layouts / product)
+            key = f"{product}_foundation"
+            self.pin[key] = f"{self.pin[key].split('@')[0]}@{joined['index']}"
+            children[product] = joined["children"]
+        return layouts, children
+
+    def test_plan_reads_both_foundations_from_local_layouts(self):
+        layouts, children = self.foundation_layouts()
+        for platform in PLATFORMS:
+            with self.subTest(platform=platform):
+                self.output = self.directory / platform.split("/")[1]
+                self.invoke(platform, layouts=layouts)
+                bake = json.loads((self.output / "bake.json").read_bytes())
+                provenance = json.loads((self.output / "provenance.json").read_bytes())
+                self.assertEqual(provenance["foundation_children"], {
+                    product: children[product][platform]["manifest"] for product in ("server", "studio")})
+                for product, targets in (("server", ("server-builder", "server-locks", "server")),
+                                         ("studio", ("studio",))):
+                    reference = self.pin[f"{product}_foundation"]
+                    layout = f"oci-layout://{(layouts / product).resolve()}@{reference.split('@')[1]}"
+                    for name in targets:
+                        self.assertEqual(bake["target"][name]["contexts"][reference], layout)
+                self.assertEqual(bake["target"]["server"]["contexts"]["profilelocks"], "target:server-locks")
+                for name, target in bake["target"].items():
+                    self.assertEqual(target["attest"], NO_ATTESTATIONS, name)
+
+    def test_plan_without_layouts_names_no_local_foundations(self):
+        self.invoke()
+        bake = json.loads((self.output / "bake.json").read_bytes())
+        self.assertNotIn("foundation_children", json.loads((self.output / "provenance.json").read_bytes()))
+        self.assertNotIn("contexts", bake["target"]["studio"])
+        self.assertFalse(any(value.startswith("oci-layout://") for target in bake["target"].values()
+                             for value in target.get("contexts", {}).values()))
+
+    def test_plan_refuses_layouts_without_the_pinned_index(self):
+        layouts, _ = self.foundation_layouts()
+        self.pin["studio_foundation"] = "elsaworkflows/elsa-studio-foundation@sha256:" + "2" * 64
+        self.invoke(error="does not hold the pinned index", layouts=layouts)
+        self.invoke(error="Not an OCI image layout", layouts=self.directory / "missing")
 
     def test_print_buildx_plan_without_building(self):
         if not shutil.which("docker") or subprocess.run(

@@ -88,6 +88,13 @@ on:
         required: false
         type: boolean
         default: false
+      produce_core_pair:
+        description: >-
+          Build the Core Server and Studio pair natively for this commit, which must be on main with a successful
+          Packages run. Artifacts only; pushes nothing. Select it by itself.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -96,13 +103,14 @@ permissions:
 concurrency:
   # Isolate manual profile releases so a newer main build cannot cancel a partially published release.
   # These runs only publish release-specific tags. Ineligible events also have their own group.
-  group: docker-image-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || (github.event.workflow_run.event != 'push' && github.event.workflow_run.event != 'workflow_dispatch')) && format('ineligible-{0}', github.run_id) || (inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_essentials) && format('profiles-{0}', github.run_id) || github.ref }}
+  group: docker-image-${{ github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || (github.event.workflow_run.event != 'push' && github.event.workflow_run.event != 'workflow_dispatch')) && format('ineligible-{0}', github.run_id) || (inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_essentials || inputs.produce_core_pair) && format('profiles-{0}', github.run_id) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   admission:
     name: Admit source event
-    if: github.event_name != 'workflow_dispatch' || !inputs.image_builder_essentials
+    # The two artifact-only modes skip admission, and with it every job that pushes an image.
+    if: github.event_name != 'workflow_dispatch' || !(inputs.image_builder_essentials || inputs.produce_core_pair)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -170,6 +178,18 @@ jobs:
           path: ${{ runner.temp }}/profile-evidence/
           if-no-files-found: ignore
           retention-days: 7
+
+  # Artifact-only Core Server and Studio pair (#6619). The called workflow gets no secrets and pushes nothing.
+  core-pair:
+    name: Produce the Core pair as artifacts
+    if: github.event_name == 'workflow_dispatch' && inputs.produce_core_pair
+    uses: ./.github/workflows/core-pair-producer.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      commit: ${{ inputs.commit }}
+      exclusive: ${{ !(inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_essentials) }}
 
   versions:
     name: Compute package versions

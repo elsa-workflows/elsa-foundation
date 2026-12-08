@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Check native Core builds and join them into the matched Core Server and Studio pair.
+
+  core_pair.py inventory --plan PLAN --package-run RUN --platform linux/ARCH --output DIR
+      After `docker buildx bake` in PLAN: describe both single-platform OCI archives,
+      check their platform, labels and Foundation base against the package run, and
+      collect the resolved package inventories.
+  core_pair.py pair --package-run RUN --output DIR AMD64_DIR ARM64_DIR
+      Join each product's two children into one OCI index, require identical
+      resolved inventories on both platforms and equal to the package job's online
+      resolution, and write core-pair.json.
+"""
+
+import argparse
+import json
+from pathlib import Path
+import shutil
+import tempfile
+
+import oci_layout
+import plan_core_pair
+
+
+PRODUCTS = {"server": "server_foundation", "studio": "studio_foundation"}
+SERVER_LOCKS = ("packages.lock.json", "nuplane.lock.json")
+
+
+def read_json(path):
+    return json.loads(path.read_bytes())
+
+
+def package_run(directory, manifest_sha256=None):
+    manifest = directory / "manifest.json"
+    if manifest_sha256 and plan_core_pair.file_digest(manifest) != manifest_sha256:
+        raise ValueError("Package-run manifest does not match the pinned SHA-256")
+    return read_json(manifest), plan_core_pair.file_digest(manifest)
+
+
+def expected_labels(pin, manifest_sha256, product):
+    return {
+        "org.opencontainers.image.revision": pin["source_sha"],
+        "io.elsaworkflows.package-run": pin["package_run_id"],
+        "io.elsaworkflows.package-manifest-sha256": manifest_sha256,
+        "org.opencontainers.image.base.name": pin[PRODUCTS[product]],
+    }
+
+
+def inventory(plan, run, platform, output):
+    """Evidence for one native build. Nothing here trusts the build's own description of itself."""
+    if output.exists():
+        raise ValueError(f"Output directory already exists: {output}")
+    pin, manifest_sha256 = package_run(run)
+    provenance = read_json(plan / "provenance.json")
+    if (provenance["platform"], provenance["package_manifest_sha256"]) != (platform, manifest_sha256):
+        raise ValueError("The build plan belongs to another platform or package run")
+    images = {}
+    for product in PRODUCTS:
+        record = oci_layout.describe(plan / f"{product}.oci.tar")
+        if record["platform"] != platform:
+            raise ValueError(f"{product} image is {record['platform']}, expected {platform}")
+        for label, value in expected_labels(pin, manifest_sha256, product).items():
+            if record["labels"].get(label) != value:
+                raise ValueError(f"{product} image label {label} is {record['labels'].get(label)!r}, expected {value!r}")
+        images[product] = record
+    output.mkdir(parents=True)
+    for product, record in images.items():
+        shutil.copyfile(plan / f"{product}.oci.tar", output / f"{product}.oci.tar")
+        if oci_layout.sha256_file(output / f"{product}.oci.tar") != record["archiveSha256"]:
+            raise ValueError(f"{product}.oci.tar changed while it was inventoried")
+    (output / "server-locks").mkdir()
+    for lock in SERVER_LOCKS:
+        shutil.copyfile(plan / "server-locks" / lock, output / "server-locks" / lock)
+    shutil.copyfile(plan / "studio/profile/nuplane.lock.json", output / "studio-nuplane.lock.json")
+    shutil.copyfile(plan / "provenance.json", output / "provenance.json")
+    if (plan / "bake-metadata.json").is_file():
+        shutil.copyfile(plan / "bake-metadata.json", output / "bake-metadata.json")
+    plan_core_pair.write_json(output / "inventory.json", {
+        "platform": platform,
+        "source_sha": pin["source_sha"],
+        "package_run_id": pin["package_run_id"],
+        "package_manifest_sha256": manifest_sha256,
+        "images": images,
+    })
+    return images
+
+
+def same_bytes(paths, description):
+    contents = {path.read_bytes() for path in paths}
+    if len(contents) != 1:
+        raise ValueError(f"{description} differs between {', '.join(str(path) for path in paths)}")
+
+
+def pair(run, builds, output, manifest_sha256=None):
+    """Join the native children and record the pair. OUTPUT appears only when every check passed."""
+    if output.exists():
+        raise ValueError(f"Output directory already exists: {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".core-pair-", dir=output.parent) as temporary:
+        stage = Path(temporary) / "pair"
+        receipt = join(run, builds, stage, manifest_sha256)
+        stage.rename(output)
+    return receipt
+
+
+def join(run, builds, output, manifest_sha256):
+    if output.exists():
+        raise ValueError(f"Output directory already exists: {output}")
+    pin, manifest_sha256 = package_run(run, manifest_sha256)
+    inventories = [read_json(build / "inventory.json") for build in builds]
+    platforms = sorted(entry["platform"] for entry in inventories)
+    if platforms != sorted(oci_layout.PLATFORMS):
+        raise ValueError(f"Expected one build per platform {list(oci_layout.PLATFORMS)}, found {platforms}")
+    for entry in inventories:
+        if (entry["source_sha"], entry["package_run_id"], entry["package_manifest_sha256"]) != (
+                pin["source_sha"], pin["package_run_id"], manifest_sha256):
+            raise ValueError(f"The {entry['platform']} build belongs to another package run")
+    for lock in SERVER_LOCKS:
+        same_bytes([build / "server-locks" / lock for build in builds] + [run / "online-locks" / lock],
+                   f"Server {lock}")
+    same_bytes([build / "studio-nuplane.lock.json" for build in builds], "Studio nuplane.lock.json")
+    output.mkdir(parents=True)
+    products = {}
+    for product in PRODUCTS:
+        layout = output / f"core-{product}"
+        joined = oci_layout.merge([build / f"{product}.oci.tar" for build in builds], layout,
+                                  ref_name=f"core-{product}-{pin['studio_version']}")
+        for entry in inventories:
+            child = joined["children"][entry["platform"]]
+            if child["manifest"] != entry["images"][product]["manifest"]:
+                raise ValueError(f"The joined {product} child for {entry['platform']} is not the inventoried image")
+        archive_sha256 = oci_layout.archive(layout, output / f"core-{product}.oci.tar")
+        shutil.rmtree(layout)
+        products[product] = {
+            "index": joined["index"],
+            "archive": f"core-{product}.oci.tar",
+            "archiveSha256": archive_sha256,
+            "foundation": pin[PRODUCTS[product]],
+            "children": {platform: {"manifest": child["manifest"], "config": child["config"]}
+                         for platform, child in sorted(joined["children"].items())},
+        }
+    for lock in SERVER_LOCKS:
+        shutil.copyfile(builds[0] / "server-locks" / lock, output / f"server-{lock}")
+    shutil.copyfile(builds[0] / "studio-nuplane.lock.json", output / "studio-nuplane.lock.json")
+    server_lock = read_json(output / "server-nuplane.lock.json")
+    studio_lock = read_json(output / "studio-nuplane.lock.json")
+    receipt = {
+        "schemaVersion": 1,
+        "profile": "core",
+        "source_sha": pin["source_sha"],
+        "package_run_id": pin["package_run_id"],
+        "package_manifest_sha256": manifest_sha256,
+        "studio_version": pin["studio_version"],
+        "server_versions_run_id": pin.get("server_versions_run_id"),
+        "server_builder_sdk": pin["server_builder_sdk"],
+        "products": products,
+        "inventories": {
+            "server": [f"{entry['id']} {entry['version']}" for entry in server_lock["packages"]],
+            "studio": [f"{entry['id']} {entry['version']}" for entry in studio_lock["packages"]],
+        },
+    }
+    plan_core_pair.write_json(output / "core-pair.json", receipt)
+    return receipt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    command = commands.add_parser("inventory")
+    command.add_argument("--plan", type=Path, required=True)
+    command.add_argument("--package-run", type=Path, required=True)
+    command.add_argument("--platform", choices=oci_layout.PLATFORMS, required=True)
+    command.add_argument("--output", type=Path, required=True)
+    command = commands.add_parser("pair")
+    command.add_argument("--package-run", type=Path, required=True)
+    command.add_argument("--manifest-sha256", required=True)
+    command.add_argument("--output", type=Path, required=True)
+    command.add_argument("builds", type=Path, nargs=2)
+    args = parser.parse_args()
+    try:
+        if args.command == "inventory":
+            result = inventory(args.plan, args.package_run, args.platform, args.output)
+        else:
+            result = pair(args.package_run, args.builds, args.output, args.manifest_sha256)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.exit(1, f"Core pair {args.command} failed: {error}\n")
+    print(json.dumps(result, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

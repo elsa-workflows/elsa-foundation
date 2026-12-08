@@ -10,6 +10,9 @@ Studio packages. Planning validates Server roots. The offline lock build
 checks the transitive dependency closure.
 Pass the manifest's SHA-256 from the package-run receipt. The planner
 checks input bytes against that pin and records the staged input hashes.
+With --foundation-layouts, DIRECTORY/server and DIRECTORY/studio are OCI
+layouts holding the pinned Foundation indexes. The plan then reads both
+Foundations from those layouts, so the build needs no registry.
 
 Inspect without building: cd OUTPUT && docker buildx bake -f bake.json --print
 """
@@ -27,6 +30,8 @@ import sys
 import tarfile
 import tempfile
 
+import oci_layout
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = Path("docker/profiles")
@@ -37,6 +42,9 @@ SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 IMAGE = re.compile(r"[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}\Z")
 # Buildx can apply a recorded platform plan to the corresponding native worker.
 PLATFORMS = ("linux/amd64", "linux/arm64")
+FOUNDATIONS = {"server": "server_foundation", "studio": "studio_foundation"}
+# Images carry no attestation manifests. Provenance is written beside them.
+NO_ATTESTATIONS = ["type=provenance,disabled=true", "type=sbom,disabled=true"]
 
 
 def file_digest(path):
@@ -106,6 +114,30 @@ def package_inputs(manifest_path, manifest_sha256, output):
     return pin
 
 
+def pinned_builder(source, sdk_image):
+    """Write the profile builder recipe with its SDK base replaced by the digest-pinned SDK image."""
+    builder = (source / SERVER / "builder.Dockerfile").read_text(encoding="utf-8")
+    sdk_from = "FROM mcr.microsoft.com/dotnet/sdk:10.0\n"
+    if builder.count(sdk_from) != 1:
+        raise ValueError("Server profile builder recipe changed its SDK base")
+    path = source / SERVER / "core-builder.Dockerfile"
+    path.write_text(builder.replace(sdk_from, f"FROM {sdk_image}\n"), encoding="utf-8")
+    return path
+
+
+def foundation_contexts(layouts, pin, platform):
+    """Map each pinned Foundation reference to its verified local OCI layout."""
+    contexts, children = {}, {}
+    for product, key in FOUNDATIONS.items():
+        reference = pin[key]
+        digest = reference.rsplit("@", 1)[1]
+        layout = (layouts / product).resolve()
+        child = oci_layout.verify(layout, digest)[platform]
+        contexts[product] = {reference: f"oci-layout://{layout}@{digest}"}
+        children[product] = child["manifest"]
+    return contexts, children
+
+
 def stage_server(source, inputs, output, sdk_image):
     assembler = runpy.run_path(str(source / SERVER / "prepare.py"))
     versions = assembler["read_versions"](inputs / VERSIONS)
@@ -115,12 +147,7 @@ def stage_server(source, inputs, output, sdk_image):
         if f"{package}.{version}.nupkg".casefold() not in archives:
             raise ValueError(f"Missing pinned Server Core package: {package} {version}")
 
-    builder = (source / SERVER / "builder.Dockerfile").read_text(encoding="utf-8")
-    sdk_from = "FROM mcr.microsoft.com/dotnet/sdk:10.0\n"
-    if builder.count(sdk_from) != 1:
-        raise ValueError("Server profile builder recipe changed its SDK base")
-    (source / SERVER / "core-builder.Dockerfile").write_text(
-        builder.replace(sdk_from, f"FROM {sdk_image}\n"), encoding="utf-8")
+    pinned_builder(source, sdk_image)
 
     context = shutil.copytree(source / SERVER / "core", output / "server")
     dockerfile = context / "Dockerfile"
@@ -142,7 +169,8 @@ def stage_server(source, inputs, output, sdk_image):
     return [{"id": package, "version": version} for package, version in roots.values()]
 
 
-def bake_plan(pin, manifest_sha256, platform):
+def bake_plan(pin, manifest_sha256, platform, contexts=None):
+    contexts = contexts or {"server": {}, "studio": {}}
     labels = {"org.opencontainers.image.revision": pin["source_sha"],
               "io.elsaworkflows.package-run": pin["package_run_id"],
               "io.elsaworkflows.package-manifest-sha256": manifest_sha256}
@@ -150,8 +178,10 @@ def bake_plan(pin, manifest_sha256, platform):
         "context": "server",
         "platforms": [platform],
         "args": {"FOUNDATION_IMAGE": pin["server_foundation"], "PROFILE_BUILDER_IMAGE": "profilebuilder"},
-        "contexts": {"profilebuilder": "target:server-builder", "packagefeed": "./inputs/server/feed"},
+        "contexts": {"profilebuilder": "target:server-builder", "packagefeed": "./inputs/server/feed",
+                     **contexts["server"]},
         "network": "none",
+        "attest": NO_ATTESTATIONS,
     }
     return {
         "group": {"default": {"targets": ["server-locks", "server", "studio"]}},
@@ -161,7 +191,8 @@ def bake_plan(pin, manifest_sha256, platform):
                 "dockerfile": str(SERVER / "core-builder.Dockerfile"),
                 "platforms": [platform],
                 "args": {"FOUNDATION_IMAGE": pin["server_foundation"]},
-                "contexts": {"versions": "./inputs/server"},
+                "contexts": {"versions": "./inputs/server", **contexts["server"]},
+                "attest": NO_ATTESTATIONS,
             },
             "server-locks": {**server, "target": "locks", "output": ["type=local,dest=server-locks"]},
             "server": {**server, "contexts": {**server["contexts"], "profilelocks": "target:server-locks"},
@@ -170,7 +201,9 @@ def bake_plan(pin, manifest_sha256, platform):
                 "context": "studio",
                 "platforms": [platform],
                 "args": {"FOUNDATION_IMAGE": pin["studio_foundation"], "STUDIO_VERSION": pin["studio_version"]},
+                **({"contexts": contexts["studio"]} if contexts["studio"] else {}),
                 "network": "none",
+                "attest": NO_ATTESTATIONS,
                 "labels": labels,
                 "output": ["type=oci,dest=studio.oci.tar"],
             },
@@ -178,7 +211,7 @@ def bake_plan(pin, manifest_sha256, platform):
     }
 
 
-def plan(repo, manifest, sha256, output, platform):
+def plan(repo, manifest, sha256, output, platform, layouts=None):
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
     with tempfile.TemporaryDirectory(prefix=".core-pair-", dir=output.parent) as temp:
@@ -193,7 +226,8 @@ def plan(repo, manifest, sha256, output, platform):
              "--profile-source", source / STUDIO / "core", "--version", pin["studio_version"],
              "--output", stage / "studio"], check=True,
         )
-        write_json(stage / "bake.json", bake_plan(pin, sha256, platform))
+        contexts, foundation_children = foundation_contexts(layouts, pin, platform) if layouts else (None, None)
+        write_json(stage / "bake.json", bake_plan(pin, sha256, platform, contexts))
         inventory = {path.relative_to(stage).as_posix(): file_digest(path)
                      for path in sorted(stage.rglob("*"))
                      if path.is_file()}
@@ -205,6 +239,7 @@ def plan(repo, manifest, sha256, output, platform):
             "package_manifest_sha256": sha256,
             "platform": platform,
             "foundation_images": {"server": pin["server_foundation"], "studio": pin["studio_foundation"]},
+            **({"foundation_children": foundation_children} if foundation_children else {}),
             "server_builder_sdk": pin["server_builder_sdk"],
             "server_package_roots": server_roots,
             "studio_package_lock": studio_lock["packages"],
@@ -219,9 +254,11 @@ def main():
     parser.add_argument("--manifest-sha256", required=True)
     parser.add_argument("--platform", choices=PLATFORMS, required=True)
     parser.add_argument("--output", type=Path, required=True, help="new directory for the local build plan")
+    parser.add_argument("--foundation-layouts", type=Path,
+                        help="directory with server/ and studio/ OCI layouts holding the pinned Foundations")
     args = parser.parse_args()
     try:
-        plan(ROOT, args.manifest, args.manifest_sha256, args.output, args.platform)
+        plan(ROOT, args.manifest, args.manifest_sha256, args.output, args.platform, args.foundation_layouts)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Core pair plan failed: {error}\n")
 
