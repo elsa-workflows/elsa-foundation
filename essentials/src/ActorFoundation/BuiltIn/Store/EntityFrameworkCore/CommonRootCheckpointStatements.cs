@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 using Response = Kernel.Foundation.Hosting.PreparedRootResponse;
@@ -9,6 +10,21 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal abstract class CommonRootCheckpointStatements : RootCheckpointStatements
 {
+    private protected static FormattableString ReplaceFirstRootKeys(FormattableString query, string actorAddress, string tenant,
+        string reference) =>
+        FormattableStringFactory.Create(query.Format
+            .Replace("/*root-actor-address*/", actorAddress, StringComparison.Ordinal)
+            .Replace("/*root-tenant*/", tenant, StringComparison.Ordinal)
+            .Replace("/*root-reference*/", reference, StringComparison.Ordinal),
+            query.GetArguments());
+
+    private protected static FormattableString ReplacePhysicalRootColumns(KernelDb db, FormattableString query, string parkAt, string clock) =>
+        FormattableStringFactory.Create(
+            query.Format.Replace("/*root-wire*/", db.UsesRootStableBody ? """i."FoundationStateWire" """ : "NULL::bytea", StringComparison.Ordinal)
+                .Replace("/*root-park-at*/", parkAt, StringComparison.Ordinal)
+                .Replace("/*root-read-clock*/", clock, StringComparison.Ordinal),
+            query.GetArguments());
+
     internal override Task<int> InsertTerminalOutputAsync(KernelDb db, EfStore.WorkerRoot root, long revision, TerminalOutput output,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -103,6 +119,16 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
         bool parked, long? retentionMarker) =>
         EfStore.SettlePostgresRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, issue, suspended, token,
             includePrivateInputs, parked, retentionMarker);
+
+    // PostgreSQL can seek the birth by its logical key and the checkpoint by its primary key.
+    // Keep the ordinal comparison as well, since the primary-key collation need not be ordinal.
+    internal override FormattableString BindFirstRootImage(FormattableString query) => ReplaceFirstRootKeys(query,
+        """i."Id" = b."Actor" COLLATE pg_catalog."default" AND i."Id" COLLATE pg_catalog."C" = b."Actor" """,
+        """b."Tenant" """, """b."Reference" """);
+
+    internal override FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) => ReplacePhysicalRootColumns(db, query,
+        db.UsesRootParkOpening && db.UsesRootTimedJobSettlement ? """i."FoundationParkAt" """ : "NULL::bigint",
+        "floor(extract(epoch from statement_timestamp()) * 1000)::bigint");
 }
 
 /// <summary>
@@ -146,4 +172,10 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
         bool parked, long? retentionMarker) =>
         EfStore.SettleSqliteRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, suspended, token, parked,
             includePrivateInputs ? issue : null);
+
+    internal override FormattableString BindFirstRootImage(FormattableString query) =>
+        ReplaceFirstRootKeys(query, """b."Actor" = i."Id" """, """i."FoundationTenant" """, """i."FoundationReference" """);
+
+    internal override FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
+        ReplacePhysicalRootColumns(db, query, """i."FoundationParkAt" """, SqliteCommitDialect.MillisecondClock);
 }
