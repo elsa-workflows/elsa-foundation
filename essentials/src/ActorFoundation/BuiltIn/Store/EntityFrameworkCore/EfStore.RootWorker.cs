@@ -410,7 +410,7 @@ public sealed partial class EfStore
             var fences = Batch.Fenced;
             var checkFence = !Store.FenceInBatch && !Store.Unfenced && !Store.FenceIgnoresCount && !Store.UnorderedFenceLocks &&
                 Batch.DueBacklog is null;
-            var (matches, source, fenceTime) = await PostgresRootAdmission.PinRootMarkBindingsAsync(db, Scope.FixedPartition,
+            var (matches, source, fenceTime) = await RootAdmissionStatements.For(db).PinMarkBindingsAsync(db, Scope.FixedPartition,
                 inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray(),
                 checkFence ? fences : null, token);
             if (matches.Any(root => !Scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition)) throw RootShape();
