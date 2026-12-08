@@ -29,8 +29,8 @@ internal sealed partial class PostgresRootAdmissionStatements : RootAdmissionSta
 
     private PostgresRootAdmissionStatements() { }
 
-    internal override async Task<RootSource?> PinAsync(KernelDb db, bool loadIssuer, CancellationToken token) =>
-        await PinRootNamespaceAsync(db, loadIssuer, token);
+    internal override async Task<RootSource?> PinAsync(KernelDb db, bool loadIssuer, CancellationToken token, bool prove = false) =>
+        await PinRootNamespaceAsync(db, loadIssuer, token, prove: prove);
 
     internal override async Task<RootIssuer> ReadIssuerAsync(KernelDb db, bool guarded, CancellationToken token)
     {
