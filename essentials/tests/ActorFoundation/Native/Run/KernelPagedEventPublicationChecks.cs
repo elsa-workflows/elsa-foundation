@@ -310,7 +310,7 @@ internal static partial class KernelAuthoredEventChecks
         async Task<Func<FormattableString, FormattableString>?> BindPageSourceAsync(KernelDb db)
         {
             if (!db.Database.IsNpgsql()) return null;
-            var marker = await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
+            var marker = await PostgresRootAdmissionStatements.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
             var bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
             await RootAdmissionStatements.For(db).LockKeysAsync(db, [qualified], token);
             return bind;
@@ -344,7 +344,7 @@ internal static partial class KernelAuthoredEventChecks
         Func<FormattableString, FormattableString>? bind = null;
         if (db.Database.IsNpgsql())
         {
-            var marker = await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
+            var marker = await PostgresRootAdmissionStatements.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
             bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
             await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
         }

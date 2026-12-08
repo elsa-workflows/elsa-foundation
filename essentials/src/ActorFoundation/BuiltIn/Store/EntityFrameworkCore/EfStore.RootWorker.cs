@@ -473,7 +473,7 @@ public sealed partial class EfStore
                     {
                         opened = await scope.Database.BeginTransactionAsync(cancellationToken);
                         // Starts of a shared commit write their history in steps of their own.
-                        pinned = new(opened.GetDbTransaction(), await PostgresRootAdmission.PinRootCommitNamespaceAsync(scope,
+                        pinned = new(opened.GetDbTransaction(), await RootAdmissionStatements.For(scope).PinCommitNamespaceAsync(scope,
                             scope.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null && !SharesCommit(turn)),
                             cancellationToken), ReleaseAsync);
                     }

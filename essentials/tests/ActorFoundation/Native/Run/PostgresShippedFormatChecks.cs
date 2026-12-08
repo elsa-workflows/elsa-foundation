@@ -614,7 +614,7 @@ internal static class PostgresShippedFormatChecks
             await StoreFormatLock.IncrementGenerationAsync(migrating, token);
             await using var next = open();
             await using var waiting = await next.Database.BeginTransactionAsync(token);
-            var pinning = PostgresRootAdmission.PinRootNamespaceAsync(next, token);
+            var pinning = PostgresRootAdmissionStatements.PinRootNamespaceAsync(next, token);
             await BlockedByAsync(pinning, next, migrating);
             Require(!pinning.IsCompleted, "a pinned operation waits for a running migration");
             await migration.CommitAsync(token);
@@ -627,7 +627,7 @@ internal static class PostgresShippedFormatChecks
             await EfStore.LockCompatibleStoreFormatAsync(migrating, token, exclusive: true);
             await using var strict = open();
             await using var snapshot = await strict.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
-            var pinning = PostgresRootAdmission.PinRootNamespaceAsync(strict, token);
+            var pinning = PostgresRootAdmissionStatements.PinRootNamespaceAsync(strict, token);
             await BlockedByAsync(pinning, strict, migrating);
             Require(!pinning.IsCompleted, "a REPEATABLE READ operation waits for a running migration on the marker rows");
             await migration.RollbackAsync(token);
@@ -793,7 +793,7 @@ internal static class PostgresShippedFormatChecks
         {
             await using var db = open();
             await using var transaction = await db.Database.BeginTransactionAsync(isolation, token);
-            await PostgresRootAdmission.PinRootNamespaceAsync(db, token, writesJournal);
+            await PostgresRootAdmissionStatements.PinRootNamespaceAsync(db, token, writesJournal);
             await transaction.CommitAsync(token);
         }
 
@@ -856,7 +856,7 @@ internal static class PostgresShippedFormatChecks
             await EfStore.LockCompatibleStoreFormatAsync(advancing, token, exclusive: true);
             await using var reader = await passing.Database.BeginTransactionAsync(token);
             var blocker = ((NpgsqlConnection)advancing.Database.GetDbConnection()).ProcessID;
-            var waiting = PostgresRootAdmission.PinRootNamespaceAsync(passing, token);
+            var waiting = PostgresRootAdmissionStatements.PinRootNamespaceAsync(passing, token);
             while (!waiting.IsCompleted && !await observer.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM pg_stat_activity
                     WHERE datname = current_database() AND {blocker} = ANY(pg_blocking_pids(pid))) AS "Value"
@@ -907,7 +907,7 @@ internal static class PostgresShippedFormatChecks
             {
                 await using var db = PostgresPreviewHosting.CreateShippedContext(settings);
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                await PostgresRootAdmission.PinRootNamespaceAsync(db, token);
+                await PostgresRootAdmissionStatements.PinRootNamespaceAsync(db, token);
                 await transaction.CommitAsync(token);
             }
         }
