@@ -1,0 +1,36 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Kernel.EntityFramework;
+
+/// <summary>
+/// The database operations of a root's live timed job across Recover and Park for one engine (#6350 step 3): reading the
+/// envelopes of one job generation, and adding and releasing their protected membership. A member owns one operation's
+/// statements, parameters and result reading.
+/// </summary>
+internal abstract class RootLiveJobStatements
+{
+    internal static RootLiveJobStatements For(KernelDb db) =>
+        db.Database.IsNpgsql() ? PostgresLiveJobStatements.Instance
+        : db.Database.IsSqlite() ? SqliteLiveJobStatements.Instance
+        : throw new NotSupportedException("Root live jobs have no statements for this database engine.");
+
+    /// <summary>
+    /// The id, kind, sequence and due time of at most three live envelopes of the actor's job <paramref name="generation"/>, with
+    /// whether each is a valid, protected timed envelope of the actor.
+    /// </summary>
+    internal abstract Task<EfStore.LiveRootJobRow[]> ReadLiveMetadataAsync(KernelDb db, string actor, int partition, long generation,
+        CancellationToken token);
+
+    /// <summary>
+    /// At most three live envelopes of the actor's job <paramref name="generation"/> in sequence order, held until the transaction
+    /// ends where the engine locks rows.
+    /// </summary>
+    internal abstract Task<MessageEntity[]> ReadLiveAsync(KernelDb db, string actor, int partition, long generation,
+        CancellationToken token);
+
+    /// <summary>Protects the actor's timed envelopes <paramref name="ids"/> until timed settlement releases them.</summary>
+    internal abstract Task ProtectAsync(KernelDb db, string actor, int partition, string[] ids, CancellationToken token);
+
+    /// <summary>Releases the actor's protected timed envelopes <paramref name="ids"/>.</summary>
+    internal abstract Task ReleaseAsync(KernelDb db, string actor, string[] ids, CancellationToken token);
+}
