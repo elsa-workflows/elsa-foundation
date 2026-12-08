@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { clearApiCapabilityCache } from "../api/capabilities";
-import { cancelWorkflowInstance, isCancellableWorkflowStatus, supportsWorkflowInstanceCancellation } from "../api/runCancellation";
+import { StudioHttpError } from "@elsa-workflows/studio-sdk";
+import { cancelWorkflowInstance, isCancellableWorkflowStatus, supportsWorkflowInstanceCancellation, WorkflowRunCancellationRefused } from "../api/runCancellation";
 
 afterEach(clearApiCapabilityCache);
 
@@ -47,6 +48,18 @@ describe("workflow run cancellation client", () => {
 
     await expect(cancelWorkflowInstance(context(postJson, cancellationCapabilities), "run-1"))
       .rejects.toThrow("The run is unavailable or you do not have permission to cancel it.");
+    await expect(cancelWorkflowInstance(context(postJson, cancellationCapabilities), "run-1")).rejects.toBeInstanceOf(WorkflowRunCancellationRefused);
+  });
+
+  it("marks only the server's answers as refusals, so a lost or failed request is not reported as not cancelled", async () => {
+    const refused = vi.fn(async () => { throw new StudioHttpError(409, "This run has already ended."); });
+    const failed = vi.fn(async () => { throw new StudioHttpError(500, "Internal Server Error"); });
+    const lost = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+
+    await expect(cancelWorkflowInstance(context(refused, cancellationCapabilities), "run-1")).rejects.toBeInstanceOf(WorkflowRunCancellationRefused);
+    await expect(cancelWorkflowInstance(context(refused, cancellationCapabilities), "run-1")).rejects.toThrow("This run has already ended.");
+    await expect(cancelWorkflowInstance(context(failed, cancellationCapabilities), "run-1")).rejects.not.toBeInstanceOf(WorkflowRunCancellationRefused);
+    await expect(cancelWorkflowInstance(context(lost, cancellationCapabilities), "run-1")).rejects.not.toBeInstanceOf(WorkflowRunCancellationRefused);
   });
 
   it("preserves the server's reason for other refusals", async () => {

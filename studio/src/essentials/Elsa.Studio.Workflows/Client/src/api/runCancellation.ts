@@ -27,10 +27,17 @@ export async function cancelWorkflowInstance(context: StudioEndpointContext, wor
     }
     return response;
   } catch (error) {
+    const status = httpStatus(error);
     // As for deletion, a 404 can also mean resource authorization denied the cancellation.
-    if (httpStatus(error) === 404) throw new Error("The run is unavailable or you do not have permission to cancel it. Refresh to check its status.");
+    if (status === 404) throw new WorkflowRunCancellationRefused("The run is unavailable or you do not have permission to cancel it. Refresh to check its status.");
+    if (status !== undefined && status >= 400 && status < 500) throw new WorkflowRunCancellationRefused(error instanceof Error ? error.message : String(error));
     throw error;
   }
+}
+
+/** The server answered that it did not cancel the run. Any other failure leaves the outcome unknown. */
+export class WorkflowRunCancellationRefused extends Error {
+  override name = "WorkflowRunCancellationRefused";
 }
 
 function httpStatus(error: unknown) {

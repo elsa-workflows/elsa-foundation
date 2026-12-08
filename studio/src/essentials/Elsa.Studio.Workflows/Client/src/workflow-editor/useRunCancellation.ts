@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { cancelWorkflowInstance, supportsWorkflowInstanceCancellation } from "../api/runCancellation";
+import { cancelWorkflowInstance, supportsWorkflowInstanceCancellation, WorkflowRunCancellationRefused } from "../api/runCancellation";
 import { getDialogs } from "./dialogs";
 
 export interface RunCancellationFeedback {
@@ -57,6 +57,9 @@ export function useRunCancellation(context: StudioEndpointContext): RunCancellat
       sequence.current += 1;
       operation.current?.controller.abort();
       operation.current = null;
+      // A hidden workspace tab runs this cleanup but keeps state, so release the pending run too, or Cancel and Delete
+      // would stay disabled when the tab comes back.
+      setPending(null);
     };
   }, [context]);
 
@@ -80,7 +83,11 @@ export function useRunCancellation(context: StudioEndpointContext): RunCancellat
         await cancelWorkflowInstance(operationContext, workflowExecutionId, controller.signal);
       } catch (error) {
         if (!isCurrent()) return "stale";
-        report("error", `Workflow run ${workflowExecutionId} was not cancelled. ${error instanceof Error ? error.message : String(error)}`);
+        const reason = error instanceof Error ? error.message : String(error);
+        // Only a refusal means the run was not cancelled; a lost response or server error may follow a committed cancel.
+        report("error", error instanceof WorkflowRunCancellationRefused
+          ? `Workflow run ${workflowExecutionId} was not cancelled. ${reason}`
+          : `Studio could not confirm that workflow run ${workflowExecutionId} was cancelled. ${reason}`);
         return "failed";
       }
       if (!isCurrent()) return "stale";

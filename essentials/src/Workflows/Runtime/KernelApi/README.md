@@ -27,13 +27,16 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
 as the runtime capability link `workflow-instance-cancel`, beside `workflow-instance-delete` and
 `workflow-instance-recovery`, when it serves the kernel's operator ingress.
 
-- The caller needs the runtime manage permission on that run in its own tenant. Any other caller, a missing run and an
-  isolated Test Run get `404`; a Test Run stops through its own scope. The run's resource policy is asked once, before
-  the first Terminate, so a policy that denies managing an ended run still lets this request report its own cancellation.
+- The caller needs the runtime manage permission (`workflows/runtime:manage`) and the run's resource policy must let it
+  manage the run, in its own tenant. A caller without the permission gets `403`. A caller the run's policy refuses, a
+  missing run and an isolated Test Run get `404`; a Test Run stops through its own scope. The policy is asked once per
+  request, before the first Terminate, so a policy that denies managing an ended run still lets this request report its
+  own cancellation.
 - The route sends the foundation's Terminate operator for the run's selected revision, the same path Delete takes for an
   active run, and answers `200` with `{ workflowExecutionId, status: "Cancelled" }` once the run reads as Cancelled. The
   Runs list then finds it under the Cancelled status.
-- Cancelling a run that is already Cancelled answers the same `200`. A run that completed or faulted answers `409` and
+- Cancelling a run that is already Cancelled answers the same `200` when the caller may still manage the Cancelled run;
+  a caller whose policy denies managing ended runs gets `404` on that repeat. A run that completed or faulted answers `409` and
   stays as it is; a faulted run that is parked says to recover or delete it instead. A run that keeps changing, has no
   selected revision to terminate, or does not settle within 5 seconds also answers `409` with a problem detail that says
   to refresh and try again.

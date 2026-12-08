@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Activity } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
@@ -135,6 +135,46 @@ describe("Runs list Cancel (#6212)", () => {
     await waitFor(() => expect(container.querySelector(".wf-run-cancellation-feedback")?.textContent).toBe("Workflow run running-run was cancelled."));
   });
 
+  it("says it could not confirm the cancellation when the request fails without the server's refusal", async () => {
+    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? allCapabilities : runs(["running-run", "Running"]));
+    const postJson = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+    confirmRuns.mockResolvedValue(true);
+    const container = render(context(getJson, postJson));
+    await waitFor(() => expect(container.textContent).toContain("running-run"));
+
+    await selectMenuItem(container, "running-run", "Cancel run");
+
+    await waitFor(() => expect(container.querySelector(".wf-run-cancellation-feedback")?.textContent)
+      .toBe("Studio could not confirm that workflow run running-run was cancelled. Failed to fetch"));
+    await waitFor(() => expect(getJson.mock.calls.filter(([url]) => url.includes("instances/page"))).toHaveLength(2));
+  });
+
+  it("releases Cancel and Delete when the Runs tab is hidden while a cancellation is being sent", async () => {
+    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? allCapabilities : runs(["running-run", "Running"], ["other-run", "Running"]));
+    const postJson = vi.fn(() => new Promise(() => {}));
+    confirmRuns.mockResolvedValue(true);
+    const endpoint = context(getJson, postJson);
+    // Workspace tabs keep their screens in an Activity; a hidden one keeps state but runs effect cleanups.
+    const tab = (mode: "visible" | "hidden") => <Activity mode={mode}><WorkflowInstances context={endpoint} navigate={() => {}} /></Activity>;
+    const container = render(endpoint, tab("visible"));
+    await waitFor(() => expect(container.textContent).toContain("other-run"));
+    await selectMenuItem(container, "running-run", "Cancel run");
+    await waitFor(() => expect(postJson).toHaveBeenCalledTimes(1));
+    expect(await menuItems(container, "running-run")).toEqual(["Cancelling…", "Delete"]);
+
+    const pageLoads = () => getJson.mock.calls.filter(([url]) => url.includes("instances/page")).length;
+    const loadsBefore = pageLoads();
+    flushSync(() => mounted!.root.render(tab("hidden")));
+    flushSync(() => mounted!.root.render(tab("visible")));
+    // The list reloads when its effects reconnect; wait for that before opening a menu.
+    await waitFor(() => expect(pageLoads()).toBeGreaterThan(loadsBefore));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const menu = await openMenu(container, "running-run");
+    const items = [...menu.querySelectorAll<HTMLElement>("[role='menuitem']")];
+    expect(items.map(item => [item.textContent?.trim(), item.hasAttribute("disabled")])).toEqual([["Cancel run", false], ["Delete", false]]);
+  });
+
   it("offers no Cancel when the host does not advertise it", async () => {
     const getJson = vi.fn(async (url: string) => url === "/capabilities" ? deletionCapabilities : runs(["running-run", "Running"]));
     const container = render(context(getJson));
@@ -156,12 +196,12 @@ describe("Runs list Cancel (#6212)", () => {
   });
 });
 
-function render(contextValue: StudioEndpointContext) {
+function render(contextValue: StudioEndpointContext, element: React.ReactElement = <WorkflowInstances context={contextValue} navigate={() => {}} />) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   mounted = { root, container };
-  flushSync(() => root.render(<WorkflowInstances context={contextValue} navigate={() => {}} />));
+  flushSync(() => root.render(element));
   return container;
 }
 
