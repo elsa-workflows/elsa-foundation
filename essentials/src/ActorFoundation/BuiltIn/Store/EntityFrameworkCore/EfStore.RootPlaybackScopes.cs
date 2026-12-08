@@ -4,7 +4,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const string PlaybackScopesName = "FoundationJournalPlaybackScopes";
+    internal const string PlaybackScopesName = "FoundationJournalPlaybackScopes";
     private const string PlaybackScopeActivity = "kernel_playback_scope_activity";
     private const string PlaybackScopeKey = "kernel_playback_scope_key";
     private const string PlaybackScopeRank = "kernel_playback_scope_rank";
@@ -84,29 +84,15 @@ public sealed partial class EfStore
                     AND {PostgresPlaybackScopeLayout})
         """;
 
-    private const string ExactPlaybackObservation = """
+    internal const string ExactPlaybackObservation = """
         p."Partition" = member."Partition" AND p."Actor" = member."Actor"
             AND p."Activity" = member."Activity" AND p."Sequence" = member."Sequence"
         """;
 
-    // A scoped rank reads only the indexed window and its neighbors. Keep each PostgreSQL observation
-    // lookup correlated to one unique sequence, so the planner cannot pull the entire actor's prefix.
-    private static readonly string PostgresScopedObservation = $"""
-        CROSS JOIN LATERAL (
-            SELECT p."Activity", p."Revision", p."CommitOrdinal", p."Observation", p."RecordedAt"
-            FROM "{PlaybackName}" p WHERE {ExactPlaybackObservation}
-            LIMIT 1
-        ) p
-        """;
-
-    private static readonly string SqliteScopedObservation = $"""
-        JOIN "{PlaybackName}" p ON {ExactPlaybackObservation}
-        """;
-
-    private string ScopedPlaybackRowsSql() => $$"""
+    private static string ScopedPlaybackRowsSql(RootPlaybackStatements statements) => $$"""
         /* playback scoped rank */
         SELECT p."Activity", member."Ordinal", member."Sequence", p."Revision", p."CommitOrdinal", p."Observation", p."RecordedAt"
-        FROM "{{PlaybackScopesName}}" member {{(postgres ? PostgresScopedObservation : SqliteScopedObservation)}}
+        FROM "{{PlaybackScopesName}}" member {{statements.ScopedObservation}}
         WHERE member."Partition" = {0} AND member."Actor" = {1} AND member."Scope" = {2}
         """;
 
@@ -127,14 +113,15 @@ public sealed partial class EfStore
                 """, root.Partition, root.Actor, scope, root.RetainedAfter, upper);
     }
 
-    private FormattableString PlaybackRankRange(PlaybackRoot root, string? scope, long from, long through, long upper, int limit) =>
+    private static FormattableString PlaybackRankRange(RootPlaybackStatements statements, PlaybackRoot root, string? scope, long from,
+        long through, long upper, int limit) =>
         scope is null
             ? FormattableStringFactory.Create(PlaybackRowsSql + """
 
                 AND "Ordinal" BETWEEN {2} AND {3} AND "Sequence" > {4} AND "Sequence" <= {5}
                 ORDER BY "Ordinal" LIMIT {6}
                 """, root.Partition, root.Actor, from, through, root.RetainedAfter, upper, limit)
-            : FormattableStringFactory.Create(ScopedPlaybackRowsSql() + """
+            : FormattableStringFactory.Create(ScopedPlaybackRowsSql(statements) + """
 
                 AND member."Ordinal" BETWEEN {3} AND {4} AND member."Sequence" > {5} AND member."Sequence" <= {6}
                 ORDER BY member."Ordinal" LIMIT {7}
