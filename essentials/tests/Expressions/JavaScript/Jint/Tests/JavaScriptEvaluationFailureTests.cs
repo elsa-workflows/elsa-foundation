@@ -187,6 +187,34 @@ public sealed class JavaScriptEvaluationFailureTests
         Assert.IsType<JavaScriptException>(exception.InnerException);
     }
 
+    [Theory]
+    // Half of a surrogate pair makes Jint's String.prototype.normalize fail with a plain ArgumentException.
+    [InlineData(true, "return '\uD83D\uDE00'.slice(0, 1).normalize();")]
+    [InlineData(false, "'\uD83D\uDE00'.slice(0, 1).normalize('NFC')")]
+    public async Task Plain_exception_from_an_engine_builtin_is_an_evaluation_failure(bool script, string source)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(Evaluate(scope, source, script));
+
+        Assert.StartsWith("JavaScript evaluation failed: ", exception.Message, StringComparison.Ordinal);
+        Assert.IsAssignableFrom<ArgumentException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData(true, "return { a: { b: { c: 1 } } };")]
+    [InlineData(false, "({ a: { b: { c: 1 } } })")]
+    public async Task Result_limit_keeps_its_own_exception(bool script, string source)
+    {
+        using var provider = JintTestHost.Build(feature => feature.MaxResultDepth = 2);
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(Evaluate(scope, source, script));
+
+        Assert.Contains("depth limit of 2", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Limit_failure_has_no_position()
     {

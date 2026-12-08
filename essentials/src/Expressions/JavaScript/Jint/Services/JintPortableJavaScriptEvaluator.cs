@@ -75,14 +75,17 @@ internal sealed class JintPortableJavaScriptEvaluator(IOptions<FeatureOptions> f
         if (result.IsUndefined())
             throw new InvalidOperationException("A JavaScript binding must produce a value. Use an expression or return a value from the statement block; undefined is not supported.");
 
+        JsValue serialized;
         try
         {
-            return ValueTask.FromResult(JintResultMaterializer.Materialize(engine, result, featureOptions.Value));
+            serialized = JintResultMaterializer.Serialize(engine, result);
         }
         catch (Exception failure) when (JavaScriptFailures.Translate(failure, code, request.CancellationToken) is { } translated)
         {
             throw translated;
         }
+
+        return ValueTask.FromResult(JintResultMaterializer.Materialize(serialized, featureOptions.Value));
     }
 
     private static string[] ReferencedStrippedCapabilities(string source) =>

@@ -3,6 +3,7 @@ using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Exceptions;
 using Elsa.Expressions.JavaScript.Jint.Options;
 using Jint;
+using Jint.Native;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Expressions.JavaScript.Jint.Services;
@@ -22,15 +23,19 @@ internal sealed class JintJavaScriptScriptEvaluator(IOptions<FeatureOptions> fea
         IsolatedJintEngine.SetReadOnlyArgs(engine, request.Arguments, featureOptions.Value);
 
         var code = PreparedJavaScript.Script(request.Source);
+        JsValue? serialized;
         try
         {
+            // Everything the engine runs, the program's toJSON included, stays inside; the result limits are checked after.
             var result = engine.Evaluate(code.Script);
-            return ValueTask.FromResult<JsonElement?>(
-                result.IsUndefined() ? null : JintResultMaterializer.Materialize(engine, result, featureOptions.Value));
+            serialized = result.IsUndefined() ? null : JintResultMaterializer.Serialize(engine, result);
         }
         catch (Exception failure) when (JavaScriptFailures.Translate(failure, code, request.CancellationToken) is { } translated)
         {
             throw translated;
         }
+
+        return ValueTask.FromResult<JsonElement?>(
+            serialized is null ? null : JintResultMaterializer.Materialize(serialized, featureOptions.Value));
     }
 }

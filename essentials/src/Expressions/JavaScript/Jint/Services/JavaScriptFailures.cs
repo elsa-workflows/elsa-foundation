@@ -13,19 +13,23 @@ namespace Elsa.Expressions.JavaScript.Jint.Services;
 internal static class JavaScriptFailures
 {
     /// <summary>
-    /// The exception to throw for <paramref name="failure"/> raised while <paramref name="code"/> ran, or null when it is
-    /// not the engine's to translate.
+    /// The exception to throw for <paramref name="failure"/>, raised by the engine while <paramref name="code"/> ran or
+    /// its result was serialized, or null to let it through: a cancellation, or the runtime running out of memory.
+    /// Callers apply it only around engine calls, so their own checks keep their exception types.
     /// </summary>
     public static Exception? Translate(Exception failure, PreparedJavaScript.Code code, CancellationToken cancellationToken) => failure switch
     {
         ExecutionCanceledException => new OperationCanceledException(failure.Message, failure, cancellationToken),
+        OperationCanceledException or OutOfMemoryException => null,
         JavaScriptException error => Runtime(error, code),
         // The statement, recursion and memory limits are Jint's own exceptions; its time limit raises TimeoutException,
         // and code the program builds with eval or new Function, nested deeper than the stack, stops the parser with
         // InsufficientExecutionStackException.
         JintException or TimeoutException or InsufficientExecutionStackException =>
             new JavaScriptEvaluationException($"JavaScript evaluation stopped: {failure.Message}", null, null, failure),
-        _ => null
+        // Jint's built-ins can also fail with plain .NET exceptions (String.prototype.normalize on half a surrogate pair
+        // raises ArgumentException); those are the engine's failures too.
+        _ => new JavaScriptEvaluationException($"JavaScript evaluation failed: {failure.Message}", null, null, failure)
     };
 
     /// <summary>
