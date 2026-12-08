@@ -283,6 +283,19 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   Elsa 4 sends the JSON. An object with a non-JSON or computed content type and binary content are
   `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`; a script with a typed declaration is `VF-IMP-008` (above). A content type expression with
   a blank script is dropped.
+- **Log** (`Elsa.Log` of the Elsa 3 `Elsa.Logging` module, spec 1254) converts to Elsa 4's Log activity. Message,
+  level, category and attributes carry over. A null level converts to `Trace`, which is what Elsa 3 ran with, and a
+  null message is refused with `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`, because Elsa 3 faults the step on it. Three things
+  differ, and each is reported:
+  - Elsa 3 queued the entry and a worker wrote it to the host's default sinks (`LoggingFramework` configuration), with
+    the definition's id, version id and version. Elsa 4 writes it during the step to the host's own logging under the
+    step's category, with the workflow instance id only. Every converted Log carries
+    `ELS3-BEHAVIOUR-LOG-DESTINATION`, which says what to configure in the Elsa 4 host and how to keep a definition id.
+  - Bound `Arguments` carry `ELS3-BEHAVIOUR-LOG-ARGUMENTS-BY-NAME`: for `Acme order {OrderId}` and `{ OrderId: 42 }`
+    Elsa 3 wrote `Acme order [OrderId, 42]`, Elsa 4 writes `Acme order 42`.
+  - Named sinks (`SinkNames` with a name, or an expression) are refused with `ELS3-ACTIVITY-REMOVED-INPUT-BOUND`: Elsa 4
+    has no named sinks. The guidance says to clear Sinks in Elsa 3, give the step a category of its own and route that
+    category in the Elsa 4 host's logging. No sinks, null or an empty list converts.
 - **JavaScript** converts when Elsa 4 runs it the same, and is refused otherwise. See
   [Migrating Elsa 3 JavaScript](#migrating-elsa-3-javascript).
 - **Reusable workflows** (collection import, `IsReusable`):

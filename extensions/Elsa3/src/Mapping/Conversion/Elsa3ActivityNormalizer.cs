@@ -491,7 +491,12 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 if (rule.Contract == Elsa3ValueContract.ScriptBody)
                     context.Node.ScriptProperty = rule.Elsa4Key;
                 if (CheckContract(context, rule, propertyName, value) is { } fitted)
+                {
                     Add(context, rule.Elsa4Key!, propertyName, fitted, result, boundBy);
+                    // A contract that decides its own warning (HttpResponseBody) raises it itself.
+                    if (bound && rule is { Contract: Elsa3ValueContract.JsonOnly, BehaviourWarning: { } narrowedWarning })
+                        Warn(context, narrowedWarning, propertyName);
+                }
                 break;
             case Elsa3MemberRuleKind.ChildSlot:
                 if (value.ValueKind is JsonValueKind.Object)
@@ -970,7 +975,18 @@ internal sealed partial class Elsa3ActivityNormalizer(
     private static string RemovedInputLoss(string propertyName) => StringComparer.OrdinalIgnoreCase.Equals(propertyName, "StartNewTrace")
         ? " What is lost: Elsa 3 used this input only for distributed tracing (OpenTelemetry), to give the workflow it started a trace of its own instead of a place in the trace of the workflow that started it. " +
           "It changed nothing in what either workflow does, in the inputs or in the result, so clearing it is safe for the workflow's behaviour. Elsa 4 has no such setting."
-        : string.Empty;
+        : StringComparer.OrdinalIgnoreCase.Equals(propertyName, "SinkNames")
+            ? LogSinksGuidance
+            : string.Empty;
+
+    /// <summary>Spec 1254 FR-018: what a Log step's named sinks did, and what replaces them. It never quotes the names.</summary>
+    internal const string LogSinksGuidance =
+        " What Elsa 3 did: it wrote the entry only to the log sinks named here (sinks of the LoggingFramework configuration, each with its own file or console, minimum level and category filters). " +
+        "Elsa 4 has no named sinks: a Log step writes to the host's own logging, where the destination is chosen by the entry's category. " +
+        "Change in Elsa 3: clear Sinks on the step, and when the entry must reach a destination of its own, give the step a category of its own; then run the migration again. " +
+        "Before: Log 'AcmeAuditOrder' with Sinks 'AcmeAuditFile' and Category 'Process'. After: Log 'AcmeAuditOrder' with no Sinks and Category 'Acme.Audit'. " +
+        "Then route the category 'Acme.Audit' in the Elsa 4 host's logging configuration to the destination the sink wrote to. " +
+        "Check: after the change the Elsa 3 step writes to the host's default sinks, and in Elsa 4 the entry arrives where the named sink wrote.";
 
     /// <summary>For a Set Output without a name: the names the workflow declares, so the author can pick one from the report alone.</summary>
     private static string DeclaredOutputNames(Elsa3RewriteContext context, string propertyName)
@@ -1591,6 +1607,15 @@ internal sealed partial class Elsa3ActivityNormalizer(
             "with the same inputs and captures and one expected status code (200, for example), keep the connection from Done, and run the migration again; the Done connection then converts to a connection from every answer, matched or not. " +
             "Before: Send HTTP Request 'AcmeSendOrder' with Done connected to 'AcmeLogAnswer'. After: Flow Send HTTP Request 'AcmeSendOrder' with expected status code 200 and Done connected to 'AcmeLogAnswer'. " +
             "Check: in Elsa 3 the Done connection also ran after a connection failure and after a time-out; to keep that, connect 'Failed to connect' and 'Timeout' to the same activity as well.",
+        [LogDestination] = "In the Elsa 4 host's logging configuration, send this step's category ('Process' when the step sets none) to the destinations the Elsa 3 default sinks wrote to, with the same minimum level. " +
+            "Before: Elsa 3 LoggingFramework with default sink 'AcmeFile' at minimum level Information. After: the Elsa 4 host's logging writes category 'Process' at Information and above to the same file. " +
+            "Check: log queries and dashboards that filter on WorkflowDefinitionId, WorkflowDefinitionVersionId or WorkflowDefinitionVersion. When one is needed, add it in Elsa 3 to the step's Attributes as a literal " +
+            "(for example WorkflowDefinitionId with the definition's id) and run the migration again: Elsa 3 writes its own value over it, so nothing changes there, and Elsa 4 writes the literal. " +
+            "Check also: an entry Elsa 3 had queued was lost when the host stopped; Elsa 4 can write an entry twice when the step runs again after a crash.",
+        [LogArgumentsByName] = "No action is needed for the workflow. Check: log searches and alerts that match the text Elsa 3 wrote. " +
+            "Before (Elsa 3): message 'Acme order {OrderId}' with arguments { OrderId: 42 } wrote 'Acme order [OrderId, 42]'. After (Elsa 4): 'Acme order 42'. " +
+            "Two more cases differ: a single number or Boolean a script returns filled nothing in Elsa 3 (the message was written as it is) and fills the first placeholder in Elsa 4; " +
+            "a list written as literal text was one value in Elsa 3 and fills the placeholders by position in Elsa 4. A list an expression returns fills them by position in both.",
         [BulkDispatchCapped] = "For more than 1,000 items, split them into batches and run one bulk dispatch per batch from a sequential ForEach over the batches.",
     };
 
@@ -1616,6 +1641,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
         [OutcomeUndeclared] = "The reusable workflow completes with an outcome its definition does not declare; it is declared in the converted contract.",
         [OutcomeUnreached] = "The reusable workflow declares an outcome that nothing completes with; it is left out of the converted contract.",
         [BulkDispatchCapped] = "Elsa 4 faults a bulk dispatch of more than 1,000 items, and keeps at most 16 item passes open at once (a waiting pass ends when its child ends and its branch has run; a fire-and-forget pass ends once its child is dispatched), starting the next as one ends; Elsa 3 dispatched every child at once, with no cap.",
+        [LogDestination] = "Elsa 3 queued this entry and a background worker wrote it to the host's default log sinks, with the workflow definition's id, version id and version and the workflow instance id; " +
+            "Elsa 4 writes it during the step to the host's own logging under the step's category, with the workflow instance id only.",
+        [LogArgumentsByName] = "Elsa 3 filled the message's placeholders by position, and wrote each member of an object as a name and value pair; Elsa 4 fills an object's values by placeholder name.",
         [HttpResponseJsonVariant] = "Elsa 3 matched this JSON content type only by exact string and sent the object's type name; Elsa 4 sends the object as JSON.",
     };
 }

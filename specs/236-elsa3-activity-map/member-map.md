@@ -100,6 +100,10 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 |---|---|---|---|
 | WriteLine.Text | `text` | R1; unset or empty → R2 `""` (Elsa 3 writes an empty line; spec 248, amended 2026-10-19) | 39 |
 | ReadLine.Result | `Result` | R1 | 0 |
+| Log.Message / Level / Category | `message` / `level` / `category` | R1 + R2 (emit `""`, `"Information"`, `"Process"` when unset; a null Level emits `"Trace"`, as Elsa 3 ran; a null Message is refused, because Elsa 3 faults on it). Spec 1254. Every converted Log carries W `LOG-DESTINATION` | 0 |
+| Log.Arguments | `arguments` | R5 (JSON only); bound → W `LOG-ARGUMENTS-BY-NAME` (spec 1254 FR-017) | 0 |
+| Log.Attributes | `attributes` | R1 | 0 |
+| Log.SinkNames | none | R3: absent, null or `[]` converts; a name or an expression is refused with guidance (spec 1254 FR-018) | 0 |
 | Fault.Code / Category / FaultType / Message | `code` / `category` / `faultType` / `message` | R1 + R2 (emit `"0"`, `"General"`, `"System"` when unset; Message has no Elsa 3 default) | 0 |
 | SetVariable.Variable | `elsa.intrinsic.set@1` `variable` (`VariableReference`) | R7 (declaring scope computed) | 20 |
 | SetVariable.Value | `value` | R1; unbound or null → unconvertible (required) | 20 |
