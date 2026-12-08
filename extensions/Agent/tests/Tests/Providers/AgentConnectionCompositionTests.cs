@@ -7,7 +7,7 @@ using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Models;
 using Elsa.Connections.Features;
 using Elsa.Secrets.Features;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

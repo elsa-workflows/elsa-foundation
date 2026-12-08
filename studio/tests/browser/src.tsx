@@ -338,7 +338,7 @@ function ActivityDefinitionGraphAuthoringFixture() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <main className="ad-page ad-draft-editor is-graph-designer" aria-label="Activity Definition graph authoring fixture">
+      <main className={`ad-page ad-draft-editor is-graph-designer wf-editor${activeView !== "designer" ? " is-interface-workspace" : ""}`} aria-label="Activity Definition graph authoring fixture">
         <div className="ad-draft-editor-toolbar">
           <WorkflowEditorToolbarFrame
             className="ad-workbench-header"
@@ -370,11 +370,15 @@ function ActivityDefinitionGraphAuthoringFixture() {
           />
         </div>
         {createdMessage ? <p role="status">{createdMessage}</p> : null}
-        <WorkflowCanvasToolsHostContext.Provider value={canvasToolsHost}>
-          <ActivityDefinitionAuthoringTabsHostContext.Provider value={authoringTabsHostContext}>
-            <Suspense fallback={<p role="status">Loading graph designer…</p>}><ActivityGraphImplementationEditor {...implementationProps} /></Suspense>
-          </ActivityDefinitionAuthoringTabsHostContext.Provider>
-        </WorkflowCanvasToolsHostContext.Provider>
+        <section className="ad-designer-view">
+          <section className="ad-implementation-shell" aria-label="Provider implementation editor">
+            <WorkflowCanvasToolsHostContext.Provider value={canvasToolsHost}>
+              <ActivityDefinitionAuthoringTabsHostContext.Provider value={authoringTabsHostContext}>
+                <Suspense fallback={<p role="status">Loading graph designer…</p>}><ActivityGraphImplementationEditor {...implementationProps} /></Suspense>
+              </ActivityDefinitionAuthoringTabsHostContext.Provider>
+            </WorkflowCanvasToolsHostContext.Provider>
+          </section>
+        </section>
         {authoringTabs}
         {authoringViewPanels}
         <ActivityDefinitionDiagnosticsPanel
