@@ -205,6 +205,10 @@ public sealed class MappingRefusalTests
     [InlineData("const name = args.name; return getVariable(name);", true)]
     [InlineData("return complete(args.total, ['approve']);", false)]
     [InlineData("const variables = 1;", true)]
+    [InlineData("let sum = 0; for (let i = 0; i < args.items.length; i++) sum += args.items[i]; return sum;", false)]
+    [InlineData("return args.map[args.key];", false)]
+    [InlineData("return this;", false)]
+    [InlineData("return globalThis.variables;", true)]
     public void A_script_the_host_cannot_give_workflow_variables_is_refused_at_publish(string script, bool refused)
     {
         // #5888: a Native script runs with no variable session, so publishing refuses one that reads or writes variables;

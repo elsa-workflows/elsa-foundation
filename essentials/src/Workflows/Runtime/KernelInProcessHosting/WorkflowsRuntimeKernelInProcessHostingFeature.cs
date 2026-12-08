@@ -314,14 +314,19 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         _ => throw new InvalidOperationException($"{setting} must be nonnegative.")
     };
 
-    // Run JavaScript's script runs with no variable session on this host (#5888): publishing refuses one that reads or
-    // writes workflow variables. A script that does not parse is left to the engine, which reports it when it runs.
-    internal static Func<string, bool>? ScriptVariableUse(IServiceProvider services) =>
-        services.GetServices<Elsa.Expressions.Core.Contracts.IScriptVariableReadAnalyzer>()
+    // Run JavaScript's script runs with no variable session on this host (#5888): publishing refuses one that names a
+    // variable root. An opaque reach that names none (args.items[i], this, eval) is not refused: with no session the
+    // engine defines no variables, so it fails when it runs. A script that does not parse is left to the engine too.
+    // The analyzers resolve in a scope, since another language's may be scoped; the JavaScript one is a singleton.
+    internal static Func<string, bool>? ScriptVariableUse(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        return scope.ServiceProvider.GetServices<Elsa.Expressions.Core.Contracts.IScriptVariableReadAnalyzer>()
             .FirstOrDefault(analyzer => string.Equals(analyzer.Language, "JavaScript", StringComparison.OrdinalIgnoreCase)) is { } javaScript
             ? source => javaScript.Analyze(source, scriptBody: true) is { } analysis &&
-                (analysis.ReadsVariables || analysis.Writes.Count > 0 || analysis.HasComputedWrite)
+                (analysis.NamesVariableRoot || analysis.LiteralNames.Count > 0 || analysis.Writes.Count > 0)
             : null;
+    }
 }
 
 internal sealed record KernelHttpEndpointSelection(bool Allowed, bool Required)
