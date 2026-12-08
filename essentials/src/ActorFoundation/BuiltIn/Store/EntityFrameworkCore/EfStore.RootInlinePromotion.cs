@@ -333,8 +333,8 @@ public sealed partial class EfStore
             : captured.Result.Read<JobFinished>() is { Result: null, Error: "timeout" }) &&
         sends.Where(RootJobTicket.IsTimedSend).SequenceEqual([captured.Result]);
 
-    private sealed record InlineParkWire(Message Input, Message Wire, bool Failed);
-    private sealed record InlineParkOpening(IReadOnlyList<InlineParkWire> Inputs, FoundationSelfIssuer Issuer);
+    internal sealed record InlineParkWire(Message Input, Message Wire, bool Failed);
+    internal sealed record InlineParkOpening(IReadOnlyList<InlineParkWire> Inputs, FoundationSelfIssuer Issuer);
 
     private InlineParkOpening LowerInlinePark(WorkerRoot root, TurnCommit turn, InstanceRow row, InlineParkWitness park,
         InlineRootCreatorWitness? witness)
@@ -368,7 +368,7 @@ public sealed partial class EfStore
         return new(park.Inputs.Select((input, index) => new InlineParkWire(input.Envelope, wires[index], input.Failed)).ToArray(), issuer);
     }
 
-    private sealed record InlineRootCheckpoint(FirstRootCheckpoint First, Contract.BoundScope Scope, PreparedRootStart Stage, string Issuance,
+    internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, Contract.BoundScope Scope, PreparedRootStart Stage, string Issuance,
         (uint Marker, uint Namespace, long Table)? Postgres, long ReceiptWindow, long Position, string Journal, long Epoch,
         Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output, InlineParkOpening? Park, InlineJobWinner? Job,
         IReadOnlyList<AuthoredRootPublication> Publications)
