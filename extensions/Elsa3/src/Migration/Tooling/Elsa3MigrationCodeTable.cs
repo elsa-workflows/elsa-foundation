@@ -95,6 +95,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpParsedContentJson] = Patch,
+        [Elsa3ActivityDiagnosticCodes.HttpParsedContentText] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpContentTextOnly] = Patch,
         [Elsa3ActivityDiagnosticCodes.WhilePersistedCondition] = Patch,
         [Elsa3ActivityDiagnosticCodes.ForZeroStepFaults] = Patch,

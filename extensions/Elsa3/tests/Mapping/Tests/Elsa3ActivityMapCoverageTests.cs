@@ -371,10 +371,12 @@ public sealed class Elsa3ActivityMapCoverageTests
             // Spec 1246: the Switch rewrite raises it for a JavaScript mode.
             Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime,
             // Spec 1250: the SendHttpRequest authorization rewrite raises the first two when it folds an Authorization;
-            // value-flow lowering raises the third for a ParsedContent capture.
+            // the member pass raises the third for a ParsedContent capture into an Object variable and the fourth for one
+            // into a String variable.
             Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection,
             Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
             Elsa3ActivityDiagnosticCodes.HttpParsedContentJson,
+            Elsa3ActivityDiagnosticCodes.HttpParsedContentText,
             // Spec 1250 FR-011a: the member pass raises it for JavaScript content with a text or XML content type.
             Elsa3ActivityDiagnosticCodes.HttpContentTextOnly
         ];

@@ -20,7 +20,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `VersionUnavailable` | `ELS3-ACTIVITY-VERSION-UNAVAILABLE` | the target key has no valid-SemVer version in the catalog | FR-008 |
 | `StructureUnreadable` | `ELS3-ACTIVITY-STRUCTURE-UNREADABLE` | the target version is in the catalog, but its structure facet cannot be read (added in review) | FR-008 |
 | `UnknownMember` | `ELS3-ACTIVITY-UNKNOWN-MEMBER` | a property neither in the map nor a declared Elsa 4 member | FR-010 |
-| `MemberSemanticsChanged` | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | captured `SendHttpRequest.ParsedContent` into a workflow variable that is not Object (String included), or into anything that is not a workflow variable (spec 1250) | FR-004 |
+| `MemberSemanticsChanged` | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | captured `SendHttpRequest.ParsedContent` into a workflow variable that is neither Object nor String, or into anything that is not a workflow variable (spec 1250) | FR-004 |
 | `HttpAuthorizationLiteral` | `ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL` | SendHttpRequest.Authorization holds a literal credential, not carried forward (spec 1250 FR-006) | FR-004 |
 | `ValueOutsideContract` | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | R5 value does not provably fit (non-literal where literal-only, non-string, non-JSON, literal credential) | FR-004 |
 | `OutputNotRepresentable` | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | R4 output captured and no exact projection exists | FR-004 |
@@ -47,6 +47,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `AuthHeaderUnvalidated` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` | A folded SendHttpRequest.Authorization that Elsa 3 validated (DisableAuthorizationHeaderValidation not literal true), spec 1250 FR-007 |
 | `HttpAuthorizationUseConnection` | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` | A SendHttpRequest.Authorization computed at run time (JavaScript or a text variable) folded into RequestHeaders; move it to an http connection (spec 1250 FR-005) |
 | `HttpParsedContentJson` | `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON` | SendHttpRequest.ParsedContent captured into an Object variable as ResponseBody parsed as JSON: an empty or non-JSON body faults, and JSON under a non-JSON content type is parsed (spec 1250 FR-014) |
+| `HttpParsedContentText` | `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT` | SendHttpRequest.ParsedContent captured into a String variable as ResponseBody, the body as text: Elsa 3 stored null for an empty body and a file for a content type that is not JSON, XML, text/plain or text/html, and read the bytes as UTF-8 whatever charset the answer named, where Elsa 4 reads the named charset and fails the activity when the host does not know it (spec 1250 FR-015, 2026-12-07) |
 | `HttpContentTextOnly` | `ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY` | SendHttpRequest.Content computed by JavaScript with a text or XML content type: a string is sent as is, any other value faults the step at run time where Elsa 3 sent its .NET text or XML (spec 1250 FR-011a) |
 | `WhilePersistedCondition` | `ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION` | While.Condition |
 | `ForZeroStepFaults` | `ELS3-BEHAVIOUR-FOR-ZERO-STEP-FAULTS` | For.Step |

@@ -398,20 +398,28 @@ public sealed class Elsa3SendHttpRequestParityTests
     }
 
     [Fact]
-    public async Task ParsedContent_captured_into_a_String_variable_stays_refused_with_guidance()
+    public async Task ParsedContent_captured_into_a_String_variable_captures_ResponseBody_as_text()
     {
         var variables = new[] { new Elsa3Variable { Id = "AcmeText", Name = "AcmeText", TypeName = "String" } };
-        var result = await ConvertAsync(variables, ("parsedContent", Captured("AcmeText", "String")));
+        // The export writes the output's own type, Object; the variable's type decides.
+        var result = await ConvertAsync(variables, ("parsedContent", Captured("AcmeText")));
 
-        Assert.False(result.Succeeded);
-        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
-        // The message says where Elsa 3 and Elsa 4 agree and why the capture is still not converted.
-        Assert.Contains("The two agree for a JSON, XML, text/plain or text/html answer with a body and differ for the other two, and the migration cannot see what the endpoint answers", error.Message, StringComparison.Ordinal);
-        // A JSON endpoint has a change in Elsa 3; an XML or text endpoint has none, and the guidance says so.
-        Assert.StartsWith("What to do depends on what the endpoint answers. (1) It always answers with a JSON body: in Elsa 3, change the type of variable 'AcmeText' from String to Object and run the migration again", error.Guidance, StringComparison.Ordinal);
-        Assert.Contains("(2) It answers with XML or plain text (a SOAP service, for example), or can answer with an empty body: do not change the variable to Object", error.Guidance, StringComparison.Ordinal);
-        Assert.Contains("No change in the Elsa 3 workflow makes this capture convert today", error.Guidance, StringComparison.Ordinal);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpParsedContentJson);
+        // Decided 2026-12-07: the body as text, with no conversion, and a warning that names where Elsa 3 differed.
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var capture = Assert.Single(Call(result).Outputs, output => output.ReferenceKey == "ResponseBody");
+        Assert.Null(capture.Conversion);
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpParsedContentText);
+        Assert.False(warning.IsError);
+        Assert.StartsWith("Output 'parsedContent' is captured into String variable 'AcmeText' as the response body as text", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("(a) An empty body: Elsa 3 stored null, Elsa 4 stores an empty text ('').", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("(b) Any other content type (text/csv, a download), or an answer without a Content-Type header: Elsa 3 stored a file object", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("(c) A Content-Type that names a charset other than UTF-8: Elsa 3 read the bytes as UTF-8 all the same", warning.Message, StringComparison.Ordinal);
+        // No change is asked for an endpoint that answers JSON, XML or text with a body; the null check has an example.
+        Assert.StartsWith("No action is needed when the endpoint always answers with a body, in UTF-8, with a JSON, XML, text/plain or text/html content type.", warning.Guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: 'if (getAcmeBody() == null) { return \"no answer\"; }'. After: 'if (!getAcmeBody()) { return \"no answer\"; }'", warning.Guidance, StringComparison.Ordinal);
+        Assert.Contains("An option, not a need: when the endpoint always answers with JSON and the readers want the parsed value, change the type of variable 'AcmeText' from String to Object in Elsa 3", warning.Guidance, StringComparison.Ordinal);
+        Assert.DoesNotContain("after conversion", warning.Guidance, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code is Elsa3ActivityDiagnosticCodes.HttpParsedContentJson or Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
     }
 
     [Fact]
