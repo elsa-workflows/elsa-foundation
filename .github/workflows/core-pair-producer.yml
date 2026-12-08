@@ -224,7 +224,7 @@ jobs:
           path: ${{ runner.temp }}/foundations/
           if-no-files-found: error
           compression-level: 0
-          overwrite: true
+          overwrite: false
           retention-days: 7
 
   package-run:
@@ -358,7 +358,7 @@ jobs:
           path: ${{ runner.temp }}/package-run/
           if-no-files-found: error
           compression-level: 0
-          overwrite: true
+          overwrite: false
           # The pair's Foundation references resolve only to the layouts in this artifact. #6620 needs both.
           retention-days: 90
 
@@ -422,7 +422,7 @@ jobs:
           path: ${{ runner.temp }}/core-build/
           if-no-files-found: error
           compression-level: 0
-          overwrite: true
+          overwrite: false
           retention-days: 7
 
       - name: Retain the build log after a failure
@@ -492,7 +492,7 @@ jobs:
           path: ${{ runner.temp }}/core-pair/
           if-no-files-found: error
           compression-level: 0
-          overwrite: true
+          overwrite: false
           retention-days: 90
 
       - name: Record the artifact

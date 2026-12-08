@@ -116,6 +116,14 @@ class CorePairWorkflowTests(unittest.TestCase):
             upload = re.search(rf"name: {artifact}-\$\{{\{{ needs.source.outputs.run_key \}}\}}\n"
                                r"(?:\s{10}.*\n)+", self.producer + "\n")
             self.assertIn("retention-days: 90", upload.group(0), artifact)
+        # Re-running one job of a finished run reuses run_key; its upload must fail, never replace an artifact.
+        keyed = re.findall(r"uses: actions/upload-artifact@[^\n]*\n(?:\s+id: \S+\n)?\s+with:\n"
+                           r"\s+name: core-[^\n]*\$\{\{ needs.source.outputs.run_key \}\}\n((?:\s{10}.*\n)+)",
+                           self.producer + "\n")
+        self.assertEqual(len(keyed), 4)
+        for settings in keyed:
+            self.assertIn("overwrite: false", settings)
+        self.assertNotIn("overwrite: true", self.producer)
 
     def test_docker_images_calls_the_producer_without_secrets(self):
         jobs = blocks(self.docker, "jobs", 2)
