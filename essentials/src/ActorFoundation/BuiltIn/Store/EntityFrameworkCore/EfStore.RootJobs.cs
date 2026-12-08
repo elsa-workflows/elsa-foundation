@@ -22,17 +22,7 @@ public sealed partial class EfStore
         await using var db = create();
         if (!db.UsesRootJobProtocol || !(db.Database.IsNpgsql() || db.UsesSqliteRootRuntime))
             throw new StoreFormatException("Generated-root jobs require a qualified root runtime and job protocol.");
-        byte[] key;
-        if (db.UsesSqliteRootRuntime)
-        {
-            await RequireSqliteOperationalFormatAsync(db, token);
-            key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-        }
-        else
-        {
-            await RequireStoreVersionsAsync(db, token);
-            key = await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
-        }
+        var key = await RootLiveJobStatements.For(db).ReadIssuerKeyAsync(db, token);
         lock (_workerBinding)
         {
             if (_ordinaryRoots is not null)
