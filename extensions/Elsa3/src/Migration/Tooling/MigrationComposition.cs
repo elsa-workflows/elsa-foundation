@@ -33,6 +33,7 @@ internal sealed class MigrationComposition : IAsyncDisposable
     private const string WorkflowReconciliation = "JsonWorkflowReconciliation";
     private const string ActivityReconciliation = "JsonActivityReconciliation";
     private const string Locking = "FileSystemDistributedLocking";
+    private const string KernelHosting = "WorkflowsRuntimeKernelHosting";
     private const string DataProtectionStore = "Elsa:DataProtection:EntityFrameworkCore";
     private const string Elsa3Mapping = "Elsa3Mapping";
 
@@ -289,6 +290,9 @@ internal sealed class MigrationComposition : IAsyncDisposable
             overrides[$"{featuresPath}:Tasks:StartupTasksOnly"] = "true";
         if (listed.Contains(Locking))
             overrides[$"{featuresPath}:{Locking}:LocksFolderPath"] = Path.Combine(folders.Root, "locks");
+        // The kernel keeps its runs in a SQLite file of its own; the run's is in the run folder and goes with it.
+        if (listed.Contains(KernelHosting))
+            overrides[$"{featuresPath}:{KernelHosting}:SqlitePath"] = Path.Combine(folders.Root, "elsa-kernel.db");
         // --source-time-zone: a converter setting, so it goes to the CLI's own Elsa3Mapping feature in this run's layer only.
         if (sourceTimeZone is not null)
         {
@@ -476,8 +480,11 @@ internal sealed class MigrationComposition : IAsyncDisposable
         finally
         {
             if (keepAlive is not null)
+            {
                 await keepAlive.DisposeAsync();
-            SqliteConnection.ClearAllPools();
+                // This run's pool only (#2185): every store of the run opens the keep-alive connection's string.
+                SqliteConnection.ClearPool(keepAlive);
+            }
             try
             {
                 if (Directory.Exists(runFolder))

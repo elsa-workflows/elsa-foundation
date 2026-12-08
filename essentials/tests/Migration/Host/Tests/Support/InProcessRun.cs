@@ -111,7 +111,10 @@ internal sealed class InProcessRun : IAsyncDisposable
     /// <summary>Deletes a test's temporary root; a file the runtime still holds open is left for the OS to clean up.</summary>
     public static void DeleteRoot(string root)
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        // The pools of this folder's own databases only (#2185): a process-wide clear can close another test's connection.
+        if (Directory.Exists(root))
+            foreach (var database in Directory.EnumerateFiles(root, "*.db", SearchOption.AllDirectories))
+                Microsoft.Data.Sqlite.SqliteConnection.ClearPool(new($"Data Source={database}"));
         try
         {
             Directory.Delete(root, recursive: true);
