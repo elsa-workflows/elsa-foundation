@@ -28,6 +28,12 @@ BPMN connections and external execution boundaries do not gain inferred traversa
 
 Captured values depend on the server's capture policy and your access. Missing, unavailable or redacted values stay explicitly identified. Following a run does not enable additional data capture or provide engine pause or rewind.
 
+## Cancel a run
+
+A run that is **Running** or **Suspended** can be cancelled. In **Runs**, open the run's actions (⋯) and choose **Cancel run**; on the run's own page, the same action is under **More run actions** (⋯) in the header. Studio asks you to confirm. The run then stops and shows **Cancelled**, and activities that had not finished do not run. Cancelling cannot be undone. To list cancelled runs, filter **Runs** by **Status** › **Cancelled**.
+
+**Cancel run** appears only when the server offers it and you may manage the run. Runs that already completed, faulted or were cancelled do not offer it.
+
 ## Step through recorded activities
 
 Open an existing run from **Runs**. When its server provides activity recording, **Activity playback** lets you inspect recorded activity occurrences while keeping your chosen **Timeline** or **Diagram** view. Selecting a timeline entry keeps Timeline open. Choose **Inspect owning execution →** when you want the selected occurrence's Activity details.

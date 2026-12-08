@@ -21,6 +21,21 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
   including Flowchart runs. The timeline uses turn times and shows activity order and nesting. For runs already in
   progress when this evidence was introduced, the timeline begins with the first recorded frame start.
 
+## Cancel
+
+`POST runtime/workflows/instances/{workflowExecutionId}/cancel` cancels a running or suspended run. The host advertises it
+as the runtime capability link `workflow-instance-cancel`, beside `workflow-instance-delete` and
+`workflow-instance-recovery`, when it serves the kernel's operator ingress.
+
+- The caller needs the runtime manage permission on that run in its own tenant. Any other caller, a missing run and an
+  isolated Test Run get `404`; a Test Run stops through its own scope.
+- The route sends the foundation's Terminate operator for the run's selected revision, the same path Delete takes for an
+  active run, and answers `200` with `{ workflowExecutionId, status: "Cancelled" }` once the run reads as Cancelled. The
+  Runs list then finds it under the Cancelled status.
+- Cancelling a run that is already Cancelled answers the same `200`. A run that completed or faulted answers `409` and
+  stays as it is. A run that keeps changing, or a cancellation that does not settle within 5 seconds, also answers `409`
+  with a problem detail that says to refresh and try again.
+
 ## Read boundaries
 
 A Runs list request reads the tenant's Actor runs, restricted to a definition when the request names one, before projecting the API page.

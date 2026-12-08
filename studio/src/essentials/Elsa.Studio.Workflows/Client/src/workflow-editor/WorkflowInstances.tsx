@@ -33,6 +33,7 @@ import { Activity as ActivityIcon, AlertCircle, AlertTriangle, Boxes, ChevronLef
 import type { StudioActivityInputDescriptor, StudioWeaverRegistry, StudioBackendSession, StudioEndpointContext, StudioExpressionEditorContribution, StudioWorkflowRunRelatedLinkContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
 import { listActivities } from "../api/activityDesign";
 import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError } from "../api/capabilities";
+import { isCancellableWorkflowStatus } from "../api/runCancellation";
 import { deleteWorkflowInstance, getActivityExecutionInspection, getExecutable, getExecutableInputSources, listWorkflowInstances, supportsActivityExecutionInspection, supportsWorkflowInstanceDeletion, supportsWorkflowInstanceHealthFilter, WorkflowInstanceHealthFilterUnavailableError, type WorkflowInstanceListPage } from "../api/runtime";
 import { hasUnattributedChildDefinition } from "../workflowInstanceInspection";
 import { formatNamedIdentityTitle, formatRunPageTitle, loadDefinitionDisplayNames, resolveNamedIdentity } from "./definitionDisplayNames";
@@ -66,9 +67,11 @@ import { ReadOnlyWorkflowSequence } from "./ReadOnlyWorkflowSequence";
 import { decorateExecutionMotion, useConfirmedExecutionMotion } from "./executionMotion";
 import { CompensationScopeDesigner, type CompensationOperatorControls } from "../graph-authoring/CompensationScopeDesigner";
 import { compensationStepsSlotId } from "../compensationScope";
+import { readWorkflowInstancePermissions } from "../operatorActions";
 import { deriveCompensationRuntime, type CompensationJournalSource, type CompensationScopeRuntime } from "../compensationRuntime";
 import { useCompensationJournals, useOperatorActions, type CompensationJournals, type OperatorActionsApi } from "./useOperatorActions";
 import { RunParkRecovery } from "./RunParkRecovery";
+import { useRunCancellation, type RunCancellationFeedback } from "./useRunCancellation";
 import { RunParkEvidence } from "./RunParkEvidence";
 import { canReviewDefinition, IncidentNextStep, useDefinitionReviewAccess, type DefinitionAccessObservation } from "./IncidentNextStep";
 import { writeRunSelection } from "./runSelectionUrl";
@@ -198,6 +201,10 @@ export function WorkflowInstances({ context, navigate }: {
   const previousPage = getPreviousCursor(cursorHistory.current, cursorScope, location.cursor, page);
   const canFilterByHealth = healthFilterSupported === true;
   const canDeleteRuns = deleteCapability?.context === context && deleteCapability.supported;
+  const cancellation = useRunCancellation(context);
+  const canCancelRuns = cancellation.supported;
+  const clearCancellationFeedback = cancellation.clearFeedback;
+  const showRunActions = canDeleteRuns || canCancelRuns;
   const visibleSelectedCount = page.items.reduce((count, instance) => count + Number(selectedRunIds.has(instance.workflowExecutionId)), 0);
   const allVisibleSelected = page.items.length > 0 && visibleSelectedCount === page.items.length;
   const someVisibleSelected = visibleSelectedCount > 0 && !allVisibleSelected;
@@ -296,6 +303,9 @@ export function WorkflowInstances({ context, navigate }: {
     }
   }, [context, location]);
 
+  const latestLoad = useRef(load);
+  latestLoad.current = load;
+
   useEffect(() => {
     void load();
     return () => {
@@ -309,6 +319,7 @@ export function WorkflowInstances({ context, navigate }: {
       const next = readRunHistoryLocation();
       setSelectedRunIds(new Set());
       setDeleteFeedback(null);
+      clearCancellationFeedback();
       setDeletionPhase("idle");
       deletionSequence.current += 1;
       deletionController.current?.abort();
@@ -318,11 +329,12 @@ export function WorkflowInstances({ context, navigate }: {
     };
     window.addEventListener("popstate", restoreLocation);
     return () => window.removeEventListener("popstate", restoreLocation);
-  }, []);
+  }, [clearCancellationFeedback]);
 
   const updateLocation = (next: RunHistoryLocation, syncDraft = true) => {
     setSelectedRunIds(new Set());
     setDeleteFeedback(null);
+    clearCancellationFeedback();
     setDeletionPhase("idle");
     deletionSequence.current += 1;
     deletionController.current?.abort();
@@ -433,6 +445,14 @@ export function WorkflowInstances({ context, navigate }: {
     });
     setDeletionPhase("idle");
     if (successfulIds.length > 0) void load();
+  };
+
+  const cancelRun = async (workflowExecutionId: string) => {
+    if (!canCancelRuns || deletingRuns || cancellation.pending) return;
+    setDeleteFeedback(null);
+    if (await cancellation.cancel(workflowExecutionId)) await latestLoad.current(true);
+    // The row stays and shows Cancelled; when its menu has nothing left to offer, keep focus on the page.
+    if (!document.activeElement || document.activeElement === document.body) refreshButton.current?.focus();
   };
 
   const instances = page.items;
@@ -558,6 +578,7 @@ export function WorkflowInstances({ context, navigate }: {
           ) : null}
         </div>
       ) : null}
+      <RunCancellationNotice feedback={cancellation.feedback} />
       {state === "ready" && !error && instances.length === 0 ? (
         <StudioCollectionEmptyState headingLevel={3} aria-live="polite"
             icon={<Boxes size={22} />}
@@ -568,7 +589,7 @@ export function WorkflowInstances({ context, navigate }: {
           />
       ) : null}
       {state === "ready" && instances.length > 0 ? (
-        <div className={`studio-table-container studio-collection-table wf-grid wf-instance-grid${canDeleteRuns ? " wf-instance-grid--deletable" : ""}`} role="table" aria-label="Workflow runs">
+        <div className={`studio-table-container studio-collection-table wf-grid wf-instance-grid${canDeleteRuns ? " wf-instance-grid--deletable" : ""}${showRunActions ? " wf-instance-grid--actions" : ""}`} role="table" aria-label="Workflow runs">
           <div className="wf-grid-head" role="row">
             <span role="columnheader" className="wf-run-column-header">
               {canDeleteRuns ? <StudioField className="wf-run-select-all" label={<span className="wf-visually-hidden">Select all workflow runs on this page</span>}><input
@@ -588,7 +609,7 @@ export function WorkflowInstances({ context, navigate }: {
             <span role="columnheader">Activity</span>
             <span role="columnheader">Started</span>
             <span role="columnheader">Duration</span>
-            {canDeleteRuns ? <span role="columnheader">Actions</span> : null}
+            {showRunActions ? <span role="columnheader">Actions</span> : null}
           </div>
           {instances.map(instance => {
             const unattributedChild = hasUnattributedChildDefinition(instance);
@@ -639,11 +660,18 @@ export function WorkflowInstances({ context, navigate }: {
               </span>
               <span role="cell"><StudioTimestamp value={instance.startedAt ?? instance.createdAt} fallback="—" /></span>
               <span role="cell">{formatDuration(instance.startedAt ?? instance.createdAt, instance.completedAt ?? instance.updatedAt)}</span>
-              {canDeleteRuns ? <span role="cell" className="wf-run-row-actions wf-row-actions">
-                <OverflowMenu ariaLabel={`Actions for workflow run ${instance.workflowExecutionId}`} items={[{
-                  id: "delete", label: "Delete", destructive: true, disabled: deletingRuns,
-                  onSelect: () => { void deleteRuns([instance.workflowExecutionId]); }
-                }]} />
+              {showRunActions ? <span role="cell" className="wf-run-row-actions wf-row-actions">
+                {canDeleteRuns || (canCancelRuns && isCancellableWorkflowStatus(instance.status)) ? <OverflowMenu ariaLabel={`Actions for workflow run ${instance.workflowExecutionId}`} items={[
+                  ...(canCancelRuns && isCancellableWorkflowStatus(instance.status) ? [{
+                    id: "cancel", label: cancellation.pending === instance.workflowExecutionId ? "Cancelling…" : "Cancel run", destructive: true,
+                    disabled: deletingRuns || cancellation.pending !== null,
+                    onSelect: () => { void cancelRun(instance.workflowExecutionId); }
+                  }] : []),
+                  ...(canDeleteRuns ? [{
+                    id: "delete", label: "Delete", destructive: true, disabled: deletingRuns || cancellation.pending === instance.workflowExecutionId,
+                    onSelect: () => { void deleteRuns([instance.workflowExecutionId]); }
+                  }] : [])
+                ]} /> : null}
               </span> : null}
             </div>
             );
@@ -1129,6 +1157,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       node.activityVersionId);
   }, [data]);
   const [runRefreshVersion, setRunRefreshVersion] = useState(0);
+  const cancellation = useRunCancellation(context);
   const operator = useOperatorActions({
     context,
     workflowExecutionId,
@@ -2125,6 +2154,13 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     reloadDetailsRequested.current = true; refreshObservation();
   };
 
+  // Cancel needs the host's route, a live (not retained) observation and the user's manage permission on this exact run.
+  const cancellableRun = currentDataForCancellation(currentData, observation.canInteract && cancellation.supported);
+  const cancelRun = async () => {
+    if (!cancellableRun || cancellation.pending) return;
+    if (await cancellation.cancel(cancellableRun)) refreshWorkspace();
+  };
+
   const runViewTabs: StudioTabItem[] = [
     { id: "timeline", label: "Timeline", icon: <ListTree size={15} />, panelIndex: null },
     { id: "diagram", label: "Diagram", icon: <WorkflowIcon size={15} />, panelIndex: null }
@@ -2256,17 +2292,29 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
           <StudioButton size="sm" aria-label="Refresh execution" title="Refresh execution" onClick={refreshWorkspace}><RefreshCw size={14} aria-hidden="true" /> <span className="wf-detail-header__optional-label">Refresh</span></StudioButton>
           {currentData && selectedDefinitionCanBeReviewed && selectedDefinitionId ? <StudioButton size="sm"
             onClick={() => openDefinitionDesigner(selectedDefinitionId)}><WorkflowIcon size={14} aria-hidden="true" /> Open definition</StudioButton> : null}
-          {currentData && instanceAction ? <OverflowMenu ariaLabel="More run actions" items={[{
-            id: "explain-run", label: <><Sparkles size={13} aria-hidden="true" /> Explain</>,
-            onSelect: () => dispatchAiAction(ai, instanceAction, {
-              workflowExecutionId: currentData.details.instance.workflowExecutionId,
-              activityExecutionId: selectedActivity?.activityExecutionId ?? null,
-              status: currentData.details.instance.status,
-              attached: Boolean(weaver?.inspection?.runs)
-            })
-          }]} /> : null}
+          {currentData && (instanceAction || cancellableRun) ? <OverflowMenu ariaLabel="More run actions" items={[
+            ...(instanceAction ? [{
+              id: "explain-run", label: <><Sparkles size={13} aria-hidden="true" /> Explain</>,
+              onSelect: () => dispatchAiAction(ai, instanceAction, {
+                workflowExecutionId: currentData.details.instance.workflowExecutionId,
+                activityExecutionId: selectedActivity?.activityExecutionId ?? null,
+                status: currentData.details.instance.status,
+                attached: Boolean(weaver?.inspection?.runs)
+              })
+            }] : []),
+            ...(cancellableRun ? [{
+              id: "cancel-run", label: cancellation.pending ? "Cancelling…" : "Cancel run", destructive: true,
+              disabled: cancellation.pending !== null,
+              onSelect: () => { void cancelRun(); }
+            }] : [])
+          ]} /> : null}
         </div>
         {operator.status}
+        {cancellation.feedback?.workflowExecutionId === workflowExecutionId
+          ? <div className="wf-operator-status" data-tone={cancellation.feedback.tone}>
+            <span role={cancellation.feedback.tone === "error" ? "alert" : "status"}>{cancellation.feedback.text}</span>
+          </div>
+          : null}
         <RunParkRecovery key={workflowExecutionId} context={context} workflowExecutionId={workflowExecutionId}
           inspect={observation.canInteract && currentData?.details.instance.status === "Faulted"}
           refreshVersion={runRefreshVersion} refreshRun={refreshRun} />
@@ -4017,4 +4065,20 @@ function formatIncidentForClipboard(incident: IncidentStateSummary) {
   }
 
   return lines.join("\n");
+}
+
+/** The exact run the detail view may cancel: loaded, not ended, and manageable by the current user. */
+function currentDataForCancellation(data: { details: WorkflowInstanceDetails } | null | undefined, available: boolean) {
+  const details = data?.details;
+  return available && details && isCancellableWorkflowStatus(details.instance.status) && readWorkflowInstancePermissions(details).canManage
+    ? details.instance.workflowExecutionId
+    : null;
+}
+
+function RunCancellationNotice({ feedback }: { feedback: RunCancellationFeedback | null }) {
+  return feedback ? (
+    <div className="wf-run-deletion-feedback wf-run-cancellation-feedback" role={feedback.tone === "error" ? "alert" : "status"}>
+      <p>{feedback.text}</p>
+    </div>
+  ) : null;
 }

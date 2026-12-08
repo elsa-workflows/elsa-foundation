@@ -10,7 +10,8 @@
   column-gap: 12px;
 }
 
-.wf-grid.wf-instance-grid--deletable {
+.wf-grid.wf-instance-grid--deletable,
+.wf-grid.wf-instance-grid--actions {
   grid-template-columns: minmax(230px, 1.6fr) minmax(160px, 1fr) 64px max-content 92px 132px 64px 140px 64px 44px;
 }
 
