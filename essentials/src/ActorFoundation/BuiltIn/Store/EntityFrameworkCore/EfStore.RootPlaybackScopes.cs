@@ -69,11 +69,11 @@ public sealed partial class EfStore
         WHERE v."Known" = 1 OR a."Depth" = 0
         """;
 
-    private static readonly string PostgresPlaybackScopeRows = PlaybackScopeRows(
+    internal static readonly string PostgresPlaybackScopeRows = PlaybackScopeRows(
         """(p."Observation"::json->>'Parent') COLLATE "C" """,
         """(parent."Observation"::json->>'Parent') COLLATE "C" """);
 
-    private static readonly string SqlitePlaybackScopeRows = PlaybackScopeRows(
+    internal static readonly string SqlitePlaybackScopeRows = PlaybackScopeRows(
         """json_extract(p."Observation", '$.Parent') COLLATE BINARY""",
         """json_extract(parent."Observation", '$.Parent') COLLATE BINARY""");
 
