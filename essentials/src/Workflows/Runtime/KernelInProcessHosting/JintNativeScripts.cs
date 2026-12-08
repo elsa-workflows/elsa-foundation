@@ -7,15 +7,30 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 /// <summary>
 /// RunJavaScript's engine on the kernel host: the isolated Jint evaluator, with its time, statement and recursion
-/// limits. The program sees its arguments as frozen <c>args</c>; its value comes back with each number's JSON text kept, so a
-/// number names the outcome it names on the old core.
+/// limits. The program sees its arguments as <c>args</c>, a writable local copy (spec 1228). Its result comes back with
+/// each number's JSON text kept, and its outcome selection on its own channel: only a returned
+/// <c>complete(result, outcomes)</c> selects (spec 1208 FR-007).
 /// </summary>
 public sealed class JintNativeScripts(IJavaScriptScriptEvaluator evaluator) : INativeScripts
 {
     /// <inheritdoc />
-    public async ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, CancellationToken cancellationToken)
+    public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, CancellationToken cancellationToken)
     {
-        var result = await evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(script, JsonSerializer.SerializeToElement(arguments), cancellationToken));
-        return result.Value is { } value ? JsonNode.Parse(value.GetRawText()) : null;
+        JavaScriptScriptEvaluationResult result;
+        try
+        {
+            result = await evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(script, JsonSerializer.SerializeToElement(arguments), cancellationToken));
+        }
+        catch (JavaScriptCompletionException invalid)
+        {
+            throw new NativeScriptCompletionException(invalid.Code, invalid.Message);
+        }
+        var value = result.Value is { } element ? JsonNode.Parse(element.GetRawText()) : null;
+        return result.SelectionState switch
+        {
+            JavaScriptOutcomeSelectionState.Named => new NativeScriptResult(value, NativeScriptSelection.Named, result.OutcomeNames),
+            JavaScriptOutcomeSelectionState.Empty => new NativeScriptResult(value, NativeScriptSelection.Empty),
+            _ => new NativeScriptResult(value),
+        };
     }
 }

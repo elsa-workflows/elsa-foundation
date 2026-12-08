@@ -199,6 +199,36 @@ public sealed class MappingRefusalTests
     }
 
     [Theory]
+    [InlineData("return variables.order;", true)]
+    [InlineData("variables.total = args.total; return 1;", true)]
+    [InlineData("setVariable('total', 1);", true)]
+    [InlineData("const name = args.name; return getVariable(name);", true)]
+    [InlineData("return complete(args.total, ['approve']);", false)]
+    [InlineData("const variables = 1;", true)]
+    public void A_script_the_host_cannot_give_workflow_variables_is_refused_at_publish(string script, bool refused)
+    {
+        // #5888: a Native script runs with no variable session, so publishing refuses one that reads or writes variables;
+        // the shell's own predicate, on the JavaScript read analyzer, decides which.
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        new Elsa.Expressions.JavaScript.JavaScriptFeature().ConfigureServices(services);
+        var usesVariables = KernelHosting.WorkflowsRuntimeKernelInProcessHostingFeature.ScriptVariableUse(
+            Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services))!;
+        var capabilities = KernelHostCapabilities.All with { ScriptUsesVariables = usesVariables };
+        var executable = Executable(Sequence("root", Node("script", Types.RunJavaScript, [Literal("Script", script, "String")])));
+
+        if (!refused)
+        {
+            Assert.Equal(typeof(Kernel.Native.RunJavaScript), NativeExecutableMapper.Map(executable, capabilities).Nodes["script"].Type);
+            return;
+        }
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable, capabilities));
+        AssertActivity(refusal, "script");
+        Assert.Contains(KernelHostCapabilities.ScriptVariablesUnavailable, refusal.Message, StringComparison.Ordinal);
+        // A slot already published is mapped again without the check, as it is without the installed-activity check.
+        Assert.NotNull(NativeExecutableMapper.Map(executable, capabilities.Published));
+    }
+
+    [Theory]
     [InlineData("input")]
     [InlineData("output")]
     [InlineData("currentItem")]
