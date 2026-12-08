@@ -176,7 +176,7 @@ for (const width of [320, 1440, 2552]) for (const theme of ["light", "dark"]) {
     const advancedFilters = runFilters.locator(".wf-run-advanced-panel");
     await expect(advancedFilters).toBeVisible();
     const fieldWidths: number[] = [];
-    for (const [name, fieldCount] of [["Run attributes", 3], ["Workflow identifiers", 3], ["Date range", 2]] as const) {
+    for (const [name, fieldCount] of [["Run attributes", 2], ["Workflow identifiers", 3], ["Date range", 2]] as const) {
       const group = advancedFilters.getByRole("group", { name });
       const fields = group.locator(".wf-run-filter-field");
       await expect(fields).toHaveCount(fieldCount);

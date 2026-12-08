@@ -3887,26 +3887,29 @@ describe("workflows module", () => {
       throw new Error(`Unexpected request ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    const { container, unmount } = await renderRegisteredRoute("/workflows/instances");
+    // A Run Kind link (Home links to Published Runs) still filters, though the page offers no Kind control.
+    const { container, unmount } = await renderRegisteredRoute("/workflows/instances?runKind=TestRun");
 
-    await waitForText(container, "wfexec-1");
-    expect(container.textContent).toContain("Runs");
-    expect(container.textContent).toContain("Published Run");
-    expect(container.querySelector("nav[aria-label='Workflow views']")).toBeNull();
-    await select(selectByLabel(container, "Run Kind"), "TestRun");
-    await click(buttonByText(container, "Apply filters"));
     await waitForText(container, "wfexec-test");
-    expect(container.textContent).toContain("Test Run");
+    expect(container.textContent).toContain("Runs");
+    expect(container.textContent).toContain("Test Runs are not listed here; open one from the editor that started it.");
+    expect(container.textContent).toContain("Kind: Test Run");
+    expect(selectByLabel(container, "Run Kind")).toBeNull();
+    expect(container.querySelector(".studio-advanced-section")?.textContent).not.toMatch(/\d+ set/);
     expect(container.querySelector('[title="2 activities · 1 incidents"]')).not.toBeNull();
-    await click(rowByLabel(container, "Inspect workflow run wfexec-test · definition-1 · Completed · Current health unavailable"));
+    expect(container.querySelector("nav[aria-label='Workflow views']")).toBeNull();
+    await click(buttonByLabel(container, "Remove Kind filter"));
+    await waitForText(container, "wfexec-1");
+    expect(container.textContent).toContain("Published Run");
+    await click(rowByLabel(container, "Inspect workflow run wfexec-1 · definition-1 · Completed · Current health unavailable"));
 
-    expect(window.location.pathname).toBe("/workflows/instances/wfexec-test");
+    expect(window.location.pathname).toBe("/workflows/instances/wfexec-1");
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://server.example/runtime/workflows/instances?take=25",
+      "https://server.example/runtime/workflows/instances?runKind=TestRun&take=25",
       expect.any(Object)
     );
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://server.example/runtime/workflows/instances?runKind=TestRun&take=25",
+      "https://server.example/runtime/workflows/instances?take=25",
       expect.any(Object)
     );
 
@@ -6297,7 +6300,7 @@ function testRunView(overrides: Partial<Record<string, unknown>> = {}) {
     activityCount: 1,
     incidentCount: 0,
     reason: null,
-    expiresAt: "2026-06-24T12:00:00Z",
+    expiresAt: "2099-06-24T12:00:00Z",
     ...overrides
   };
 }

@@ -137,19 +137,15 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       activities, startNodeId: activities[0].nodeId, nodeMetadata: {}, connectionMetadata: {},
       connections: activities.slice(1).map((activity, index) => ({ id: `edge-${index}`, source: { nodeId: activities[index].nodeId, port: "Done" }, target: { nodeId: activity.nodeId } }))
     } } });
-  async function seed(name: string, rootActivity: Node, inputs: unknown[] = [], variables: unknown[] = [], outputs: unknown[] = [], mode: "submit" | "draft" = "submit") {
+  // Every seed is the editable draft a person starts from: its consumer input is often left for the journey to bind.
+  // Submit validates before it creates a version (#2792) and refuses such a draft, and no journey needs that version.
+  async function seed(name: string, rootActivity: Node, inputs: unknown[] = [], variables: unknown[] = [], outputs: unknown[] = []) {
     const displayName = `Activity data ${name} ${info.project.name} ${Date.now()}`;
     const state = { rootActivity, inputs, variables, outputs };
-    let created: Created;
-    if (mode === "draft") {
-      // An unfinished expression belongs in an editable draft. Submit now validates before creating a version (#2792).
-      const result = await api<{ definition: Created["definition"]; draft: { id: string } }>("/design/workflows/definitions", "POST", {
-        name: displayName, initialState: state, layout: [], activityPresentation: []
-      });
-      created = { definition: result.definition, draftId: result.draft.id };
-    } else {
-      created = await api<Created>("/design/workflows/definitions/submit", "POST", { name: displayName, state });
-    }
+    const result = await api<{ definition: Created["definition"]; draft: { id: string } }>("/design/workflows/definitions", "POST", {
+      name: displayName, initialState: state, layout: [], activityPresentation: []
+    });
+    const created: Created = { definition: result.definition, draftId: result.draft.id };
     definitions.push(created.definition.id);
     if (rootActivity.structure?.payload.activities.some(node => node.nodeId === "observed")) observedDefinitions.add(created.definition.id);
     return created;
