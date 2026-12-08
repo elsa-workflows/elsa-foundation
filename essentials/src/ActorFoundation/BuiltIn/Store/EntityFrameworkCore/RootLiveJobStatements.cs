@@ -10,8 +10,8 @@ namespace Kernel.EntityFramework;
 internal abstract class RootLiveJobStatements
 {
     internal static RootLiveJobStatements For(KernelDb db) =>
-        db.Database.IsNpgsql() ? PostgresRootLiveJobStatements.Instance
-        : db.Database.IsSqlite() ? SqliteRootLiveJobStatements.Instance
+        db.Database.IsNpgsql() ? PostgresLiveJobStatements.Instance
+        : db.Database.IsSqlite() ? SqliteLiveJobStatements.Instance
         : throw new NotSupportedException("Root live jobs have no statements for this database engine.");
 
     /// <summary>

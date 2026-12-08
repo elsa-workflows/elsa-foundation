@@ -14,9 +14,6 @@ internal abstract class RootRefusalStatements
         : db.Database.IsSqlite() ? SqliteRootRefusalStatements.Instance
         : throw new NotSupportedException("Root refusal has no statements for this database engine.");
 
-    /// <summary>Whether the statements bind the refused envelope to the checkpoint's source marker.</summary>
-    internal abstract bool BindsMarker { get; }
-
     /// <summary>
     /// The root's due, pending envelope <paramref name="key"/> from its first birth, and for a creator before its first checkpoint.
     /// The row is held until the transaction ends.

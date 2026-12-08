@@ -1,6 +1,7 @@
 using CShells.Features;
 using Elsa.Tasks.Core;
 using Elsa.Tasks.Schedules;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
