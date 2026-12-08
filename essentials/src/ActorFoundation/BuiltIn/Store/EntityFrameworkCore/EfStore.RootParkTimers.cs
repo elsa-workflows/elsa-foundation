@@ -10,7 +10,7 @@ public sealed partial class EfStore
 
     private static readonly string ParkTimerIndex = $"""("Partition", "Target", "Id") WHERE {ParkTimerRowPredicate}""";
 
-    private static async Task<string?> ReadRootParkTimersAsync(KernelDb db, string actor, int partition,
+    internal static async Task<string?> ReadRootParkTimersAsync(KernelDb db, string actor, int partition,
         FoundationSelfIssuer? issuer, bool lockRows, CancellationToken token)
     {
         if (!db.UsesRootPrivateParkInputs || issuer is null) return null;

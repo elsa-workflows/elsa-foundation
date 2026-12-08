@@ -78,7 +78,7 @@ public sealed partial class EfStore
         CASE {row}."FoundationParkClearingKind" WHEN '{Kinds.Terminate}' THEN '{ParkTerminating}' WHEN '{Kinds.Delete}' THEN '{ParkDeleting}' END
         """;
 
-    private static string? ParkResolutionFor(string? kind) => kind switch
+    internal static string? ParkResolutionFor(string? kind) => kind switch
     {
         Kinds.Terminate => ParkTerminating,
         Kinds.Delete => ParkDeleting,
