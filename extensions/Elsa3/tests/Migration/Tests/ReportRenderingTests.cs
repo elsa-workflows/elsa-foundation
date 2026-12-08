@@ -27,6 +27,26 @@ public sealed class ReportRenderingTests
     }
 
     [Fact]
+    public void Computed_targets_are_written_once_each_in_order_and_left_out_when_there_are_none()
+    {
+        // Spec 1255 FR-020.
+        var without = JsonNode.Parse(ReportJson.Serialize(ReportBuilder.Build(ReportBuilderTests.Input([]))))!;
+        var input = ReportBuilderTests.Input([]) with
+        {
+            ComputedTargets = [new ReportComputedTarget("b", "n1"), new ReportComputedTarget("a", "n2"), new ReportComputedTarget("a", "n1"), new ReportComputedTarget("a", "n1")]
+        };
+        var json = ReportJson.Serialize(ReportBuilder.Build(input));
+        var with = JsonNode.Parse(json)!;
+
+        Assert.False(without.AsObject().ContainsKey("computedTargets"));
+        Assert.Equal(
+            ["a/n1", "a/n2", "b/n1"],
+            with["computedTargets"]!.AsArray().Select(target => $"{(string?)target!["definitionId"]}/{(string?)target["nodeId"]}"));
+        Assert.Equal("starts a workflow chosen at run time; the export cannot show which", (string?)with["computedTargets"]![0]!["note"]);
+        AssertValid(json);
+    }
+
+    [Fact]
     public void The_source_time_zone_is_recorded_in_the_options_only_when_given()
     {
         var without = JsonNode.Parse(ReportJson.Serialize(ReportBuilder.Build(ReportBuilderTests.Input([]))))!;
@@ -133,6 +153,7 @@ public sealed class ReportRenderingTests
         {
             NotConverted = [new ReportVersionReference("root", 0, "root-v0")],
             MissingTargets = [new ReportMissingTarget("absent", ["root"])],
+            ComputedTargets = [new ReportComputedTarget("root", "n2"), new ReportComputedTarget("root", "n1"), new ReportComputedTarget("root", "n1")],
             RunFindings = [Finding(Elsa3.Migration.Tooling.Elsa3MigrationToolingCodes.ImportRefused, FindingSeverity.Error, FindingStage.Import, path: null)],
             InputFindings = [new CollectedInputFinding("sub/bad.json", Finding(Elsa3.Migration.Tooling.Elsa3MigrationToolingCodes.InputUnreadable, FindingSeverity.Error, FindingStage.Input, path: null))],
             AllVersions = true,

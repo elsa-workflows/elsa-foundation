@@ -71,8 +71,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference>? published = null;
         return BulkDispatchTargetInputsAsync(sources, sameImport, async (target, token) =>
         {
-            // The live published reference a dispatch would pin in the import's tenant, newest first, as DispatchPinSource
-            // picks it.
+            // The live published reference a dispatch would pin for the import's tenant, as DispatchPinSource picks it.
             published ??= await _sourceReferences.ListAllAsync(
                 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableReferenceScope.Published,
                 liveOnly: true,
@@ -96,15 +95,18 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
                 StringComparer.Ordinal);
 
     /// <summary>
-    /// The live published reference of <paramref name="definitionId"/> in <paramref name="tenantId"/> a dispatch would
-    /// pin: newest first, as DispatchPinSource picks it. Another tenant's workflow of the same id is never read.
+    /// The live published reference of <paramref name="definitionId"/> a dispatch in <paramref name="tenantId"/> would
+    /// pin, among the publications DispatchPinSource counts (spec 1255 FR-004): those of that tenant and those without a
+    /// tenant, newest first. When they name more than one executable, publication refuses the dispatch as ambiguous;
+    /// the newest is still read here, so the conversion does not report a published target as unknown. Another
+    /// tenant's workflow of the same id is never read.
     /// </summary>
     internal static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference? SelectPublishedTarget(
         IEnumerable<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference> published,
         string? tenantId,
         string definitionId) =>
         published
-            .Where(candidate => StringComparer.Ordinal.Equals(candidate.TenantId, tenantId) &&
+            .Where(candidate => (candidate.TenantId is null || StringComparer.Ordinal.Equals(candidate.TenantId, tenantId)) &&
                                 StringComparer.Ordinal.Equals(candidate.DefinitionId, definitionId))
             .OrderByDescending(candidate => candidate.PublishedAt)
             .ThenBy(candidate => candidate.SourceReferenceId, StringComparer.Ordinal)

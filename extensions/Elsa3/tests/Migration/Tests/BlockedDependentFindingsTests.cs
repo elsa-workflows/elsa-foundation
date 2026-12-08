@@ -266,24 +266,31 @@ public sealed class BlockedDependentFindingsTests
         Assert.Equal(expected, finding.Path);
     }
 
-    // A computed target of a Dispatch Workflow is refused at the member, as it is on Execute Workflow.
     [Fact]
-    public async Task A_dispatch_workflow_with_a_computed_target_is_refused_at_the_member()
+    public async Task A_dispatch_workflow_with_a_computed_target_converts_with_a_warning_and_is_listed_in_the_report()
     {
+        // Spec 1255 FR-018 to FR-020: the expression is carried as the target; the report names the step, not the script.
         using var host = new TestHostFolder();
-        var export = Export(host, ("computed.json", Definition("acme-computed", reusable: false, [DispatchNode("Start", null)])));
+        var export = Export(host, ("computed.json", Definition("acme-computed", reusable: false, [DispatchNode("Start", null)],
+            variables: $"[{AcmeAssessment.Variable("v1", "Settings", "Object")}]")));
 
         using var report = await InventoryAsync(host, export);
 
-        var finding = Assert.Single(Definitions(report.RootElement)["acme-computed"].GetProperty("findings").EnumerateArray(),
-            finding => finding.GetProperty("severity").GetString() == "error");
-        Assert.Equal("ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT", finding.GetProperty("code").GetString());
-        Assert.Equal("$.root.activities[0].workflowDefinitionId", finding.GetProperty("path").GetString());
-        // The guidance gives the pattern that keeps the behaviour for a known set of ids, and says an open-ended target has none.
-        var guidance = finding.GetProperty("guidance").GetString()!;
-        Assert.StartsWith("What to do depends on which ids the expression can give. (1) A known set of ids", guidance, StringComparison.Ordinal);
-        Assert.Contains("put a Switch in front of this activity with one case per id", guidance, StringComparison.Ordinal);
-        Assert.Contains("Elsa 4 does not support starting a workflow it cannot name at publication", guidance, StringComparison.Ordinal);
+        // The converted definition goes through publication: a JavaScript binding on the target is accepted there.
+        Assert.True(Definitions(report.RootElement)["acme-computed"].GetProperty("published").GetBoolean());
+        var findings = Definitions(report.RootElement)["acme-computed"].GetProperty("findings").EnumerateArray().ToArray();
+        Assert.DoesNotContain(findings, finding => finding.GetProperty("severity").GetString() == "error");
+        var warning = Assert.Single(findings, finding => finding.GetProperty("code").GetString() == "ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED");
+        Assert.Equal("warning", warning.GetProperty("severity").GetString());
+        Assert.Equal("$.root.activities[0].workflowDefinitionId", warning.GetProperty("path").GetString());
+
+        var computed = Assert.Single(report.RootElement.GetProperty("computedTargets").EnumerateArray());
+        Assert.Equal("acme-computed", computed.GetProperty("definitionId").GetString());
+        Assert.Equal("Workflow1:Start", computed.GetProperty("nodeId").GetString());
+        Assert.Equal("starts a workflow chosen at run time; the export cannot show which", computed.GetProperty("note").GetString());
+        Assert.Empty(report.RootElement.GetProperty("missingTargets").EnumerateArray());
+        // The report carries no input text (spec 1237 FR-019).
+        Assert.DoesNotContain("acmeTarget", report.RootElement.GetRawText(), StringComparison.Ordinal);
     }
 
     private static string DispatchNode(string id, string? target) => $$"""

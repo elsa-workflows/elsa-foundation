@@ -223,6 +223,8 @@ public sealed class WorkflowStartDispatcher : IWorkflowStartDispatcher
             ? await ResolveModelWorkAsync(request, executable, cancellationToken)
             : request.StartAuthority?.Kind == WorkflowExecutableStartAuthorityKind.RetainedDependency
             ? await ResolveRetainedDependencyAsync(request, executable, cancellationToken)
+            : request.StartAuthority?.Kind == WorkflowExecutableStartAuthorityKind.CommittedDispatch
+            ? await ResolveCommittedDispatchAsync(request, executable, cancellationToken)
             : await ResolvePinnedExecutableAsync(request, executable, requiredScope, cancellationToken);
         var partition = request.Partition ?? CurrentPartition();
         if (resolved.Dispatch is not null && _workflowExecutionStateStore is not null)
@@ -460,6 +462,68 @@ public sealed class WorkflowStartDispatcher : IWorkflowStartDispatcher
         // provenance remains on the dispatch record for inspection, but must not be copied into the start
         // command because the canonical payload deliberately makes those authority modes mutually exclusive.
         return new(child.Identity, null, committedDispatch);
+    }
+
+    // Spec 1255 FR-007 (ADR 0043 run-time dispatch amendment): a step that resolved its target when it ran committed a
+    // dispatch record naming the exact child executable and the publication it chose. That record, while it has not
+    // ended, authorizes this one start, also after the publication was replaced or retired. Nothing is selected here.
+    private async ValueTask<ResolvedPinnedExecutable> ResolveCommittedDispatchAsync(
+        WorkflowExecutionStartDispatchRequest request,
+        WorkflowExecutable child,
+        CancellationToken cancellationToken)
+    {
+        if (_workflowDispatchStore is null)
+        {
+            throw AuthorityRejected(
+                "committed-dispatch-store-unavailable",
+                "Committed-dispatch authority requires the workflow dispatch store.");
+        }
+
+        if (request.ParentWorkflowExecutionId is null || request.WorkflowExecutionId is null || request.Partition is null)
+        {
+            throw AuthorityRejected(
+                "committed-dispatch-context-missing",
+                "The committed-dispatch start is missing committed dispatch context.");
+        }
+
+        var committedDispatches = await _workflowDispatchStore.ListAsync(request.ParentWorkflowExecutionId, cancellationToken);
+        var committedDispatch = committedDispatches.SingleOrDefault(dispatch =>
+            StringComparer.Ordinal.Equals(dispatch.ChildWorkflowExecutionId, request.WorkflowExecutionId) &&
+            WorkflowExecutableIdentityComparer.MatchesPinnedSnapshot(dispatch.ChildExecutable, child.Identity) &&
+            StringComparer.Ordinal.Equals(dispatch.CorrelationId, request.CorrelationId) &&
+            StringComparer.Ordinal.Equals(dispatch.TenantId, request.TenantId) &&
+            Equals(dispatch.Partition, request.Partition) &&
+            dispatch.RunKind == request.RunKind &&
+            dispatch.DispatchNestingDepth == request.DispatchNestingDepth &&
+            WorkflowTestScope.ContextEquals(dispatch.TestScope, request.TestScope) &&
+            AuthorityEquals(request.Authority, dispatch.Authority));
+        if (committedDispatch is null)
+        {
+            throw AuthorityRejected(
+                "committed-dispatch-not-found",
+                "No committed dispatch authorizes this start.");
+        }
+
+        if (!committedDispatch.Metadata.TryGetValue(RuntimeMetadataKeys.DispatchTargetResolvedAtRunTime, out var resolvedAtRunTime) ||
+            !StringComparer.Ordinal.Equals(resolvedAtRunTime, "true"))
+        {
+            throw AuthorityRejected(
+                "committed-dispatch-target-not-resolved-at-run-time",
+                "The committed dispatch pinned its target at publication; its start needs the parent's dependency edge or a live publication.");
+        }
+
+        // A record that has ended authorizes no new child. A redelivery that arrives after the child ran is not a new
+        // child: the caller answers it from the child's own state, as it does for every dispatch start.
+        if (committedDispatch.Status is not (WorkflowDispatchStatus.Pending or WorkflowDispatchStatus.Started) &&
+            (_workflowExecutionStateStore is null ||
+             await _workflowExecutionStateStore.FindAsync(request.WorkflowExecutionId, cancellationToken) is null))
+        {
+            throw AuthorityRejected(
+                "committed-dispatch-ended",
+                "The committed dispatch has ended and no longer authorizes a start.");
+        }
+
+        return new(child.Identity, committedDispatch.ChildSource, committedDispatch);
     }
 
     private static string DescribeDispatchContextMismatch(

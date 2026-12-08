@@ -145,14 +145,6 @@ public sealed class Elsa3BulkDispatchConversionTests
 
     // ── Refusals (FR-012, FR-016, FR-019) ───────────────────────────────────────────────────────────────────────────
 
-    [Fact]
-    public async Task An_expression_target_is_refused()
-    {
-        var result = await ConvertAsync(Bulk(("workflowDefinitionId", Expression("JavaScript", "return 'x';"))));
-
-        AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "to the literal id of the workflow", "must be a literal");
-    }
-
     [Theory]
     [InlineData("channelName", "\"fast\"", "String")]
     [InlineData("startNewTrace", "true", "Boolean")]
@@ -672,7 +664,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     }
 
     [Fact]
-    public void A_published_target_is_read_only_from_the_import_tenant()
+    public void A_published_target_is_read_from_the_import_tenant_or_from_no_tenant_and_never_from_another()
     {
         static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference Reference(string id, string? tenant, int day) =>
             new(id, $"artifact-{id}", "workflow-definition", "acme.child", "1", "acme.child", "acme.child-v1", "1.0.0",
@@ -683,10 +675,16 @@ public sealed class Elsa3BulkDispatchConversionTests
 
         var select = Elsa3.Mapping.Services.Elsa3ReusableActivityImportMaterializer.SelectPublishedTarget;
 
-        Assert.Equal("tenant-a", select(published, "tenant-a", "acme.child")?.SourceReferenceId);
+        // Spec 1255 FR-004, the publications DispatchPinSource counts: own tenant or no tenant.
+        Assert.Equal("tenant-a", select(published[..2], "tenant-a", "acme.child")?.SourceReferenceId);
         Assert.Equal("global", select(published, null, "acme.child")?.SourceReferenceId);
-        Assert.Null(select(published, "tenant-c", "acme.child"));
+        Assert.Equal("global", select(published, "tenant-c", "acme.child")?.SourceReferenceId);
+        Assert.Null(select(published[..2], "tenant-c", "acme.child"));
         Assert.Null(select(published, "tenant-a", "acme.other"));
+        // Newest first among the tenant's own and those without a tenant; the reference id breaks a tie.
+        Assert.Equal("global", select(published, "tenant-a", "acme.child")?.SourceReferenceId);
+        Assert.Equal("tenant-a", select([Reference("global", null, 1), Reference("tenant-a", "tenant-a", 3)], "tenant-a", "acme.child")?.SourceReferenceId);
+        Assert.Equal("a-first", select([Reference("b-second", null, 2), Reference("a-first", "tenant-a", 2)], "tenant-a", "acme.child")?.SourceReferenceId);
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -67,4 +67,8 @@ internal sealed record ReportInput(
     IReadOnlyList<CollectedInputFinding> InputFindings,
     IReadOnlyList<string> Features,
     IReadOnlyList<string> SettingKeys,
-    bool PersistenceOverridden);
+    bool PersistenceOverridden)
+{
+    /// <summary>The steps of converted definitions that start a workflow an expression chooses (spec 1255 FR-020).</summary>
+    public IReadOnlyList<ReportComputedTarget> ComputedTargets { get; init; } = [];
+}

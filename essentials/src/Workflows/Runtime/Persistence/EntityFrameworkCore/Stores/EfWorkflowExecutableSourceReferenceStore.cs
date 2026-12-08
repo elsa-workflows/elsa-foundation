@@ -200,6 +200,8 @@ public sealed partial class EfWorkflowExecutableSourceReferenceStore(
             query = query.Where(x => x.ArtifactIdHash == EfRelationalIdentity.Hash(artifact) && x.ArtifactId == Encode(artifact));
         if (definition is not null)
             query = query.Where(x => x.DefinitionVersionIdHash == EfRelationalIdentity.Hash(definition) && x.DefinitionVersionId == Encode(definition));
+        if (all?.DefinitionId is { } definitionId)
+            query = query.Where(x => x.DefinitionIdHash == EfRelationalIdentity.Hash(definitionId) && x.DefinitionId == Encode(definitionId));
         if (all?.Scope is { } sourceScope)
             query = query.Where(x => x.Scope == sourceScope.ToString());
         if (all?.LiveOnly == true)
@@ -725,6 +727,7 @@ public sealed partial class EfWorkflowExecutableSourceReferenceStore(
             Artifact = artifact,
             Definition = definition,
             FilterScope = all?.Scope?.ToString(),
+            FilterDefinition = all?.DefinitionId,
             all?.LiveOnly,
             NowTicks = all?.Now?.UtcTicks
         });

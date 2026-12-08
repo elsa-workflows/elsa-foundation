@@ -211,6 +211,28 @@
         }
       }
     },
+    "computedTargets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "definitionId",
+          "nodeId",
+          "note"
+        ],
+        "properties": {
+          "definitionId": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "inputFindings": {
       "type": "array",
       "items": {

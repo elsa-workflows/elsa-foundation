@@ -302,7 +302,8 @@ public sealed class WorkflowExecutionStartDispatchRequest
             return;
 
         if (startAuthority.Kind is WorkflowExecutableStartAuthorityKind.RetainedDependency or WorkflowExecutableStartAuthorityKind.StimulusDelivery or
-            WorkflowExecutableStartAuthorityKind.ModelWork or WorkflowExecutableStartAuthorityKind.StandaloneTrigger)
+            WorkflowExecutableStartAuthorityKind.ModelWork or WorkflowExecutableStartAuthorityKind.StandaloneTrigger or
+            WorkflowExecutableStartAuthorityKind.CommittedDispatch)
         {
             if (sourceSelection is not null || provenanceRequirement != WorkflowExecutableProvenanceRequirement.AllowReferenceLessLegacy)
                 throw new ArgumentException("Saved authority cannot be combined with live-source selection or requirements.", nameof(startAuthority));
@@ -360,7 +361,14 @@ public enum WorkflowExecutableStartAuthorityKind
     RetainedDependency = 1,
     StimulusDelivery = 2,
     ModelWork = 3,
-    StandaloneTrigger = 4
+    StandaloneTrigger = 4,
+
+    /// <summary>
+    /// A child start authorized by the committed dispatch record of a <c>DispatchWorkflow</c> whose target was resolved
+    /// when the step ran (spec 1255 FR-007, ADR 0043 run-time dispatch amendment). The record names the exact child
+    /// executable and the publication it was chosen from; the start needs no live publication.
+    /// </summary>
+    CommittedDispatch = 5
 }
 
 /// <summary>
@@ -402,6 +410,8 @@ public sealed class WorkflowExecutableStartAuthority
             throw new ArgumentException("Model-work authority requires only its exact committed model invocation.", nameof(modelWork));
         if (kind == WorkflowExecutableStartAuthorityKind.LiveReference && (retainedDependency is not null || stimulusDelivery is not null))
             throw new ArgumentException("Live-reference authority cannot carry saved provenance.");
+        if (kind == WorkflowExecutableStartAuthorityKind.CommittedDispatch && (retainedDependency is not null || stimulusDelivery is not null))
+            throw new ArgumentException("Committed-dispatch authority carries no provenance of its own; the dispatch record is its evidence.");
         if (kind == WorkflowExecutableStartAuthorityKind.RetainedDependency && (retainedDependency is null || stimulusDelivery is not null))
             throw new ArgumentException("Retained-dependency start authority requires exact parent provenance.", nameof(retainedDependency));
         if (kind == WorkflowExecutableStartAuthorityKind.StimulusDelivery && (stimulusDelivery is null || retainedDependency is not null))
@@ -433,6 +443,12 @@ public sealed class WorkflowExecutableStartAuthority
         new(WorkflowExecutableStartAuthorityKind.ModelWork, null, null, origin);
 
     public static WorkflowExecutableStartAuthority LiveReference { get; } = new(WorkflowExecutableStartAuthorityKind.LiveReference);
+
+    /// <summary>
+    /// Authority of the committed dispatch record that names the child being started. It carries nothing: the start
+    /// dispatcher finds the record by the request's parent and child execution ids and checks it names this exact start.
+    /// </summary>
+    public static WorkflowExecutableStartAuthority CommittedDispatch { get; } = new(WorkflowExecutableStartAuthorityKind.CommittedDispatch);
 
     public static WorkflowExecutableStartAuthority FromRetainedDependency(
         string parentArtifactId,
@@ -761,6 +777,14 @@ public sealed class WorkflowExecutionStartCommandPayload
     {
         if (startAuthority is null)
             return;
+
+        if (startAuthority.Kind == WorkflowExecutableStartAuthorityKind.CommittedDispatch)
+        {
+            // The publication the step chose is kept as the child's provenance; it need not be live any more.
+            if (pinnedSource is null)
+                throw new ArgumentException("Committed-dispatch authority requires the source provenance its dispatch record captured.", nameof(startAuthority));
+            return;
+        }
 
         if (startAuthority.Kind is WorkflowExecutableStartAuthorityKind.RetainedDependency or WorkflowExecutableStartAuthorityKind.ModelWork)
         {
