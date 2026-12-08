@@ -7,12 +7,12 @@ public sealed partial class EfStore
     internal sealed record LiveRootJob(string Proof, string[] Ids);
     internal sealed record LiveRootJobRow(string Id, string Kind, long Seq, long Due, bool Valid = true);
 
-    private readonly record struct RecoverableRootJob(string? ConsumedId = null, LiveRootJob? Live = null)
+    internal readonly record struct RecoverableRootJob(string? ConsumedId = null, LiveRootJob? Live = null)
     {
         internal bool KeepsRegistration => Live is not null;
     }
 
-    private static async Task<RecoverableRootJob?> ReadRecoverableRootJobAsync(KernelDb db, string actor, int partition,
+    internal static async Task<RecoverableRootJob?> ReadRecoverableRootJobAsync(KernelDb db, string actor, int partition,
         string? registry, string? pinnedResult, string? pinnedLive, CancellationToken token)
     {
         if (registry is null) return pinnedResult is null && pinnedLive is null ? new RecoverableRootJob() : null;
@@ -176,7 +176,7 @@ public sealed partial class EfStore
         return RootLiveJobStatements.For(db).ReleaseAsync(db, actor, ids, token);
     }
 
-    private static async Task<bool> BindRecoverableRootJobAsync(KernelDb db, string actor, int partition, RecoverableRootJob job,
+    internal static async Task<bool> BindRecoverableRootJobAsync(KernelDb db, string actor, int partition, RecoverableRootJob job,
         CancellationToken token)
     {
         if (job.Live is not { Ids: var ids }) return await ClearConsumedRootJobAsync(db, actor, partition, job.ConsumedId, token);

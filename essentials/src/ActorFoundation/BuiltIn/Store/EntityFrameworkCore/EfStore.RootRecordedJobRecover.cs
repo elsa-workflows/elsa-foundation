@@ -16,12 +16,12 @@ public sealed partial class EfStore
             ? RootLiveJobStatements.For(db).WithLiveParkJob(update, proof)
             : update;
 
-    private static FormattableString ClearParkJobPins(KernelDb db, FormattableString update, bool recovered) =>
+    internal static FormattableString ClearParkJobPins(KernelDb db, FormattableString update, bool recovered) =>
         RecordsConsumedRootJob(db) && recovered
             ? RootLiveJobStatements.For(db).ClearParkJobPins(update)
             : update;
 
-    private static FormattableString SelectParkJobPins(KernelDb db, FormattableString query) =>
+    internal static FormattableString SelectParkJobPins(KernelDb db, FormattableString query) =>
         FormattableStringFactory.Create(query.Format.Replace("/*park-job-result*/",
                 RecordsConsumedRootJob(db) ? """i."FoundationParkJobResult" """ : "CAST(NULL AS text)", StringComparison.Ordinal)
             .Replace("/*park-live-job*/", RecordsConsumedRootJob(db) ? """i."FoundationParkLiveJob" """ : "CAST(NULL AS text)",
