@@ -6,8 +6,8 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The database operations a root checkpoint adds after its turn for one engine (#6350 step 3): the workflow terminal output
-/// and the retained root response, with their reads, the source pin, key locks and clock of a public event publication page, and
-/// the first root and root turn binders.
+/// and the retained root response with their reads; the source pin, key locks and clock of a public event publication page;
+/// the first root and root turn binders; and the inline promotion source.
 /// A member owns one operation's statements, parameters and result reading.
 /// </summary>
 internal abstract class RootCheckpointStatements
@@ -72,4 +72,10 @@ internal abstract class RootCheckpointStatements
     /// and writes the Instances row. False rolls the turn back.
     /// </summary>
     internal abstract Task<bool> BindRootTurnAsync(KernelDb db, EfStore.RootTurnCheckpoint turn, CancellationToken token);
+
+    /// <summary>
+    /// Pins the source inline promotion admits through: the root issuer key and, where the engine pins it, the physical
+    /// prepared-start source and its binder.
+    /// </summary>
+    internal abstract Task<EfStore.InlineRootSource> PinInlineSourceAsync(KernelDb db, CancellationToken token);
 }

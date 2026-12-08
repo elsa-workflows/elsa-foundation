@@ -7,7 +7,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record InlineRootSource(byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
+    internal sealed record InlineRootSource(byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
         Func<FormattableString, FormattableString>? Bind);
     private sealed record InlineStarts(Contract.BoundScope Scope, byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
         Func<StartSpec, object, bool> Validate, ProtectRootStartAsync Protect, TimeSpan ReceiptWindow,
@@ -463,14 +463,10 @@ public sealed partial class EfStore
         if (!db.UsesRootPreparedStarts || !db.UsesRootLiveEventWaits || !db.UsesRootStableBody)
             throw new StoreFormatException("Inline promotion requires the prepared stable root profile.");
         if (db.Database.IsNpgsql())
-        {
-            var (key, physical, bind) = await PostgresRootAdmissionStatements.PinInlineRootPreparationAsync(db, token);
-            return new(key, physical, bind);
-        }
+            return await RootCheckpointStatements.For(db).PinInlineSourceAsync(db, token);
         if (!db.UsesSqliteRootRuntime)
             throw new StoreFormatException("Inline promotion requires an installed SQLite owner context.");
-        await RequireSqliteOperationalFormatAsync(db, token);
-        return new(await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token), null, null);
+        return await RootCheckpointStatements.For(db).PinInlineSourceAsync(db, token);
     }
 
     private static Task<long> ReadInlineClockAsync(KernelDb db, CancellationToken token) =>

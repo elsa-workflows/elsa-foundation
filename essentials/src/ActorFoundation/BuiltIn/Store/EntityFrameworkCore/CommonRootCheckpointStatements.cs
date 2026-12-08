@@ -92,6 +92,12 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
 
     internal override Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token) =>
         RootAdmissionStatements.For(db).ReadClockAsync(db, token);
+
+    internal override async Task<EfStore.InlineRootSource> PinInlineSourceAsync(KernelDb db, CancellationToken token)
+    {
+        var (key, physical, bind) = await PostgresRootAdmissionStatements.PinInlineRootPreparationAsync(db, token);
+        return new(key, physical, bind);
+    }
 }
 
 /// <summary>
@@ -121,4 +127,10 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
 
     internal override Task<bool> BindRootTurnAsync(KernelDb db, EfStore.RootTurnCheckpoint turn, CancellationToken token) =>
         EfStore.BindSqliteRootTurnAsync(db, turn, token);
+
+    internal override async Task<EfStore.InlineRootSource> PinInlineSourceAsync(KernelDb db, CancellationToken token)
+    {
+        await EfStore.RequireSqliteOperationalFormatAsync(db, token);
+        return new(await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token), null, null);
+    }
 }
