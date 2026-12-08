@@ -11,7 +11,7 @@ namespace Elsa.Expressions.Core.Models;
 /// <param name="ClrType">The CLR type the alias resolves to (resolution datum consumed by the registry seed).</param>
 /// <param name="DisplayName">Picker label.</param>
 /// <param name="Category">Grouping key (e.g. "Primitives", "Http").</param>
-/// <param name="DefaultEditor">Open hint for the default-value editor (e.g. <c>text</c>, <c>checkbox</c>, <c>number</c>, <c>date</c>).</param>
+/// <param name="DefaultEditor">Open hint for the default-value editor (e.g. <c>text</c>, <c>checkbox</c>, <c>number</c>, <c>date</c>, <c>json</c>).</param>
 public sealed record TypeDescriptor(
     string Alias,
     Type ClrType,

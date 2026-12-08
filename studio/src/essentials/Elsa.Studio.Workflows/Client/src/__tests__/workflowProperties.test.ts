@@ -16,6 +16,7 @@ import {
   readStoredPersistenceMode,
   readStringField,
   readVariableDefault,
+  variableDefaultFromEditor,
   readWorkflowInputDefault,
   shortenTypeName,
   updateInput,
@@ -136,6 +137,22 @@ describe("variable shape construction", () => {
     expect(readVariableDefault(null)).toBe("");
   });
 
+  it("shows text saved under another syntax as a JSON string in the JSON editor (#3190)", () => {
+    expect(readVariableDefault({ value: "hello", expressionType: "Literal" }, "json")).toBe('"hello"');
+    expect(readVariableDefault({ value: '{"a":1}', expressionType: "Literal" }, "json")).toBe('"{\\"a\\":1}"');
+    expect(readVariableDefault({ value: '{"a":1}', expressionType: "Object" }, "json")).toBe('{"a":1}');
+    expect(readVariableDefault({ value: { a: 1 }, expressionType: "Literal" }, "json")).toBe('{"a":1}');
+    expect(readVariableDefault({ value: "hello", expressionType: "Literal" }, "text")).toBe("hello");
+  });
+
+  it("saves JSON editor text under the Object syntax and clears a whitespace-only default (#3190)", () => {
+    expect(variableDefaultFromEditor('{"a":1}', "json")).toEqual({ value: '{"a":1}', expressionType: "Object" });
+    expect(variableDefaultFromEditor("", "json")).toBeNull();
+    expect(variableDefaultFromEditor(" \n  ", "json")).toBeNull();
+    expect(variableDefaultFromEditor(" text ", "text")).toEqual({ value: " text ", expressionType: "Literal" });
+    expect(variableDefaultFromEditor("", "text")).toBeNull();
+  });
+
   it("parses typed literal workflow defaults without rounding or losing empty and false values", () => {
     const numberInput = { ...createInput({ name: "Max", alias: "Int32" }), isRequired: true };
     const booleanInput = createInput({ name: "Enabled", alias: "Boolean" });
@@ -151,6 +168,16 @@ describe("variable shape construction", () => {
     expect(parseWorkflowInputDefault(collectionInput, "{invalid", "json").error).toBe("Invalid JSON.");
     expect(readWorkflowInputDefault(false)).toBe("false");
     expect(readWorkflowInputDefault(null)).toBe("null");
+  });
+
+  it("round-trips every stored JSON default through the JSON editor (#3190)", () => {
+    const objectInput = { ...createInput({ name: "Order", alias: "Object" }), isNullable: true };
+    for (const stored of ["text", "", "{\"a\":1}", 42, true, null, { a: [1, "x"] }, ["x"]]) {
+      const draft = readWorkflowInputDefault(stored, "json");
+      expect(parseWorkflowInputDefault(objectInput, draft, "json")).toEqual({ value: stored });
+    }
+    expect(readWorkflowInputDefault("text", "json")).toBe('"text"');
+    expect(readWorkflowInputDefault("text", "text")).toBe("text");
   });
 
   it("stores a storage driver as a bare alias string", () => {
