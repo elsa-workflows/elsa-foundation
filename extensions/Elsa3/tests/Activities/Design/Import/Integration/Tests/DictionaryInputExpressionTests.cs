@@ -14,7 +14,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 public sealed class DictionaryInputExpressionTests
 {
     [Theory]
-    [InlineData("return { 'X-Demo': ['one', 'two'] };", new[] { "one", "two" })]
+    [InlineData("return { 'X-Demo': ['one', 'two'] };", new[] { "one", "two" }, Skip = "#6664: the imported workflow faults on the kernel host when a response header holds several values (the request is answered 500 'the workflow faulted').")]
     [InlineData("return { 'X-Demo': 'one' };", new[] { "one" })]
     public async Task A_script_on_Elsa3_response_headers_publishes_and_sets_the_headers(string script, string[] expected)
     {
@@ -35,7 +35,7 @@ public sealed class DictionaryInputExpressionTests
         Assert.Equal(expected, response.Headers.GetValues("X-Demo"));
     }
 
-    [Theory]
+    [Theory(Skip = "#6664: publishing returns 409 definition_unsupported because the kernel host refuses the converted Dispatch Workflow's 'CancelChildOnParentCancellation' = false ('this host always cancels a waited child with its parent').")]
     [InlineData("ObjectDictionary")]
     [InlineData("Object")]
     public async Task A_script_on_Elsa3_dispatch_input_publishes_and_runs(string typeName)

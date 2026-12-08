@@ -688,7 +688,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         await WaitForSettledAsync(await ExecuteAsync(workflow, inputs));
 
     /// <summary>The exact run and its bounded committed activity summaries.</summary>
-    private async Task<RunState> ReadRunAsync(string workflowExecutionId)
+    public async Task<RunState> ReadRunAsync(string workflowExecutionId)
     {
         await using var scope = await Shell.ServiceProvider.GetRequiredService<IPersistenceOperationScopeFactory>()
             .CreateAsync(new PersistenceScope(TenantId));
@@ -766,6 +766,34 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                 return Assert.Single(candidates);
             await Task.Delay(100, deadline.Token);
         }
+    }
+
+    /// <summary>
+    /// The fault a faulted run ended with, as the Actor committed it: its retained code and message, else its fault
+    /// description, else its fault code; null for any other run.
+    /// </summary>
+    public async Task<string?> ReadFaultAsync(string workflowExecutionId)
+    {
+        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var actor = new ActorRef(workflowExecutionId);
+        var (_, run) = await runs.GetAsync(actor);
+        if (run is not { View.Header: { Status: ActorStatus.Faulted } header } faulted)
+            return null;
+        if (header.EndedAt is { } endedAt && await runs.ReadTerminalOutputAsync(actor, endedAt, includeValues: true) is { Values: { } values })
+            return Encoding.UTF8.GetString(values);
+        return header.Fault ?? faulted.Run.SubStatus;
+    }
+
+    /// <summary>The workflow outputs the completed run committed, by name; null for a run that has not completed or committed none.</summary>
+    public async Task<JsonObject?> ReadOutputsAsync(string workflowExecutionId)
+    {
+        var runs = Shell.ServiceProvider.GetRequiredService<KernelRuns>();
+        var actor = new ActorRef(workflowExecutionId);
+        var (_, run) = await runs.GetAsync(actor);
+        if (run?.View.Header is not { Status: ActorStatus.Finished, EndedAt: { } endedAt })
+            return null;
+        var output = await runs.ReadTerminalOutputAsync(actor, endedAt, includeValues: true);
+        return output?.Values is { } values ? JsonNode.Parse(values)?.AsObject() : null;
     }
 
     // ---- HTTP ----------------------------------------------------------------------------------------------------

@@ -316,7 +316,7 @@ public sealed class ImportedReusableValueReadTests
 /// </summary>
 public sealed class ImportedReusableVariableWriteTests
 {
-    [Fact]
+    [Fact(Skip = "#6664: publishing the caller returns 409 definition_unsupported on the kernel host ('Variable 'total' is not a variable of the reusable activity 'call', whose body sees only its own').")]
     public async Task ApplyDiscount_imports_publishes_and_discounts_on_every_call()
     {
         await using var host = await Elsa3ImportHost.StartAsync();

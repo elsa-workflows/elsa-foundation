@@ -187,7 +187,7 @@ public sealed class Elsa3JsonReconciliationTests(FolderImportFixture fixture) : 
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         var inner = ReusableActivityImportIdentity.ActivityTypeKey("inner");
-        Assert.Contains(run.Activities, state => state.Execution.ActivityType == inner && state.Status == ActivityExecutionStatus.Completed);
+        Assert.Contains(run.Activities, state => state.ActivityType == inner && state.Status == ActivityExecutionStatus.Completed);
     }
 
     [Fact]
