@@ -105,16 +105,25 @@ for (const theme of ["light", "dark"]) {
     const runtime = page.getByRole("region", { name: "Test run summary", exact: true });
     await expect(runtime.locator(".studio-status-chip")).toHaveText("Completed");
     await expect(runtime.getByRole("button", { name: "Open run", exact: true })).toBeVisible();
+    const node = page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ });
+    await expect(node).toHaveAccessibleName(/Run state: Completed/);
+    await page.getByRole("tab", { name: "Inspector", exact: true }).click();
+    const runData = page.getByRole("tab", { name: "Run data", exact: true });
+    await expect(runData).toBeVisible();
+    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
 
     await page.clock.fastForward("30:01");
     await expect(runtime.locator(".studio-status-chip")).toHaveText("Expired");
     await expect(runtime).toContainText("This Test Run has expired. Start a new Test Run to test this draft.");
     await expect(runtime.getByRole("button", { name: "Open run", exact: true })).toHaveCount(0);
-    // Its run data is gone: the canvas drops the overlays, and nothing is left to follow or refresh.
-    await expect(page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ })).not.toHaveAccessibleName(/Run state:/);
+    // Its run data is gone: the canvas drops the overlays, the Inspector drops Run data, and nothing is left to follow or refresh.
+    await expect(node).not.toHaveAccessibleName(/Run state:/);
     await expect(runtime.getByRole("group", { name: "Live updates", exact: true })).toHaveCount(0);
     await expect(runtime.getByRole("alert")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`expired-attached-test-run-${theme}.png`) });
+    await page.getByRole("tab", { name: "Inspector", exact: true }).click();
+    await expect(runData).toHaveCount(0);
+    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
     // Its run data can no longer be read, so once detached it is not offered for attaching again.
     await runtime.getByRole("button", { name: "Return to editing", exact: true }).click();
     await expect(runtime.getByRole("button", { name: /^(Show execution|Inspect captured snapshot)$/ })).toHaveCount(0);
