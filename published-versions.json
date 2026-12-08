@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_publish_commit": "aa0cdc06e31a6f4f9c87796536eddb2608a9d3a8",
+  "last_publish_commit": "91c91e91ee5411a905e78923853214a9216effe8",
   "packages": [
     {
       "package_id": "Elsa.Activities.Bpmn",
@@ -619,13 +619,13 @@
     },
     {
       "package_id": "Elsa.Expressions.JavaScript.Core",
-      "version": "4.0.18-preview",
-      "commit": "5f45a3b687874c9137742f8633c30649106824a8"
+      "version": "4.0.19-preview",
+      "commit": "91c91e91ee5411a905e78923853214a9216effe8"
     },
     {
       "package_id": "Elsa.Expressions.JavaScript.Jint",
-      "version": "4.0.26-preview",
-      "commit": "4527df438b6f37b5062bc30f21d13291b444ad54"
+      "version": "4.0.27-preview",
+      "commit": "91c91e91ee5411a905e78923853214a9216effe8"
     },
     {
       "package_id": "Elsa.Expressions.JavaScript.Rendering",
@@ -1259,8 +1259,8 @@
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Activities",
-      "version": "4.0.15-preview",
-      "commit": "5f45a3b687874c9137742f8633c30649106824a8"
+      "version": "4.0.16-preview",
+      "commit": "91c91e91ee5411a905e78923853214a9216effe8"
     },
     {
       "package_id": "Elsa.Workflows.Runtime.Native.Model",
