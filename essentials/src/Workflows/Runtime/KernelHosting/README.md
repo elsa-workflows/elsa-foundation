@@ -10,6 +10,8 @@ Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `Cancelled
 
 The sweep reads one projected page at a time and sends an exact terminal selection. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
+For the standalone runtime selection, see [in-process Actor hosting](../KernelInProcessHosting/README.md).
+
 ## Prepared statements on PostgreSQL
 
 The kernel sends a small, fixed set of statements many times. PostgreSQL parses and plans a statement on every call unless it is prepared.

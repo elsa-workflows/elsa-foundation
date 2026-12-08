@@ -511,3 +511,21 @@ html[data-theme-material] .ad-version-row > button:hover, html[data-theme-materi
   .ad-draft-editor.is-graph-designer { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto; }
   .ad-draft-editor.is-graph-designer .ad-designer-view { flex: 1 0 20rem; }
 }
+
+/* The interface owns the center workspace; retain graph state rather than remounting the designer. */
+.ad-draft-editor.is-graph-designer.is-interface-workspace .ad-designer-view {
+  min-height: min(30rem, 50vh);
+}
+.ad-graph-workspace.ad-graph-interface-workspace {
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.ad-graph-workspace.ad-graph-interface-workspace > :is(.wf-palette, .wf-inspector, .wf-side-resize-handle, .wf-side-resize-spacer) {
+  display: none !important;
+}
+.ad-graph-workspace.ad-graph-interface-workspace > .wf-canvas-shell {
+  display: flex !important;
+  grid-column: 1 / -1 !important;
+  grid-row: 1;
+  min-height: 0;
+}
