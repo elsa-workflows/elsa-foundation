@@ -24,10 +24,7 @@ public sealed partial class EfStore
         if (!db.UsesRootValueProtocol || !db.Database.IsNpgsql())
             throw new StoreFormatException("Generated-root values require the PostgreSQL qualification profile.");
         await RequireStoreVersionsAsync(db, token);
-        if (!await db.Database.SqlQueryRaw<bool>("""
-            SELECT to_regclass('"FoundationRootValues"') IS NOT NULL AS "Value"
-            """).SingleAsync(token))
-            throw new StoreFormatException("The generated-root value table is missing.");
+        await RootCheckpointStatements.For(db).RequireValuesAsync(db, token);
         lock (_workerBinding)
         {
             if (_ordinaryRoots is not null)
