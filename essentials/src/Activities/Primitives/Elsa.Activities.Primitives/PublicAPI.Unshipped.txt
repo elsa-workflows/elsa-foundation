@@ -78,6 +78,18 @@ Elsa.Activities.Primitives.Activities.Inline
 Elsa.Activities.Primitives.Activities.Inline.Expression.get -> object?
 Elsa.Activities.Primitives.Activities.Inline.Expression.set -> void
 Elsa.Activities.Primitives.Activities.Inline.Inline() -> void
+Elsa.Activities.Primitives.Activities.Log
+Elsa.Activities.Primitives.Activities.Log.Arguments.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Primitives.Activities.Log.Arguments.set -> void
+Elsa.Activities.Primitives.Activities.Log.Attributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>?
+Elsa.Activities.Primitives.Activities.Log.Attributes.set -> void
+Elsa.Activities.Primitives.Activities.Log.Category.get -> string?
+Elsa.Activities.Primitives.Activities.Log.Category.set -> void
+Elsa.Activities.Primitives.Activities.Log.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Elsa.Activities.Primitives.Activities.Log.Level.set -> void
+Elsa.Activities.Primitives.Activities.Log.Log(Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null) -> void
+Elsa.Activities.Primitives.Activities.Log.Message.get -> string?
+Elsa.Activities.Primitives.Activities.Log.Message.set -> void
 Elsa.Activities.Primitives.Activities.PublishEvent
 Elsa.Activities.Primitives.Activities.PublishEvent.CorrelationId.get -> string?
 Elsa.Activities.Primitives.Activities.PublishEvent.CorrelationId.set -> void
@@ -151,6 +163,8 @@ const Elsa.Activities.Primitives.Activities.Fault.DefaultMessage = "The workflow
 const Elsa.Activities.Primitives.Activities.PublishEvent.ActivityType = "Elsa.PublishEvent" -> string!
 const Elsa.Activities.Primitives.Activities.PublishStimulusConstants.PublishStimulusIntentKind = "Elsa.Activities.Primitives.PublishStimulus" -> string!
 const Elsa.Activities.Primitives.Activities.PublishStimulusConstants.RequestedBy = "runtime.publish-event" -> string!
+const Elsa.Activities.Primitives.Activities.Log.DefaultCategory = "Process" -> string!
+const Elsa.Activities.Primitives.Activities.Log.WorkflowInstanceIdAttribute = "WorkflowInstanceId" -> string!
 override Elsa.Activities.Primitives.Activities.EventReceived.Equals(object? obj) -> bool
 override Elsa.Activities.Primitives.Activities.EventReceived.GetHashCode() -> int
 override Elsa.Activities.Primitives.Activities.EventReceived.ToString() -> string!

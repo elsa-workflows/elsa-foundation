@@ -41,9 +41,9 @@ public sealed class WorkbenchCorePreviewKernelShellTests
     }
 
     [Fact]
-    public void The_kernel_shell_toolbox_hides_the_eight_beside_its_own_exclusions()
+    public void The_kernel_shell_toolbox_hides_the_nine_beside_its_own_exclusions()
     {
-        Assert.Equal(8, NativeActivityCatalog.Unsupported.Count);
+        Assert.Equal(9, NativeActivityCatalog.Unsupported.Count);
         Assert.Equal(["Custom.Shown"], Addable(servesOnKernel: true));
     }
 

@@ -113,6 +113,9 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.OutcomeUndeclared] = Patch,
         [Elsa3ActivityDiagnosticCodes.OutcomeUnreached] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpResponseJsonVariant] = Patch,
+        // Log (spec 1254): the operator routes the category in the Elsa 4 host's logging; the texts are the author's to check.
+        [Elsa3ActivityDiagnosticCodes.LogDestination] = Patch,
+        [Elsa3ActivityDiagnosticCodes.LogArgumentsByName] = Patch,
         [Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved] = Patch,
         [Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime] = Patch,
         // The null-policy record the converter adds to every definition: routine, so a definition can still go smoothly.

@@ -1540,6 +1540,111 @@
       "structure": null
     },
     {
+      "alias": "Elsa.Activities.Primitives.Activities.Log",
+      "activityTypeKey": "Elsa.Activities.Primitives.Activities.Log",
+      "version": "1.0.0",
+      "category": "Primitives",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "arguments",
+          "name": "Arguments",
+          "type": "System.Text.Json.JsonElement?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "attributes",
+          "name": "Attributes",
+          "type": "System.Text.Json.JsonElement",
+          "collectionKind": "Dictionary",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": "Process",
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "level",
+          "name": "Level",
+          "type": "Microsoft.Extensions.Logging.LogLevel",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": "dropdown",
+          "defaultValue": "Information",
+          "defaultSyntax": null,
+          "uiSpecifications": {
+            "options": [
+              {
+                "label": "Trace",
+                "value": "Trace"
+              },
+              {
+                "label": "Debug",
+                "value": "Debug"
+              },
+              {
+                "label": "Information",
+                "value": "Information"
+              },
+              {
+                "label": "Warning",
+                "value": "Warning"
+              },
+              {
+                "label": "Error",
+                "value": "Error"
+              },
+              {
+                "label": "Critical",
+                "value": "Critical"
+              }
+            ]
+          }
+        },
+        {
+          "key": "message",
+          "name": "Message",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Done"
+        ],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
       "alias": "Elsa.Activities.Primitives.Activities.PublishEvent",
       "activityTypeKey": "Elsa.Activities.Primitives.Activities.PublishEvent",
       "version": "1.0.0",
