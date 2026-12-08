@@ -212,6 +212,8 @@ CLASSIC_JOURNEYS = {
     'existing home widgets and layout defaults',
     'explicit authored activity names survive publication and execution',
     'native BPMN reusable blocks preserve reviewed XML bindings',
+    # The stock kernel host offers no runnable BpmnProcess in release 1, so it cannot create a BPMN subprocess (#6706).
+    'native BPMN reusable blocks retain authoring boundaries',
     'native BPMN workflow blocks preserve reviewed XML bindings',
     'native BPMN workflow blocks retain authoring boundaries',
     'native child and compensation history navigation',
