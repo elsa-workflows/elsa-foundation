@@ -235,6 +235,55 @@ class OciLayoutTests(unittest.TestCase):
         unpacked = oci_layout.unpack(self.directory / "first.tar", self.directory / "unpacked")
         self.assertEqual(sorted(oci_layout.verify(unpacked, joined["index"])), sorted(oci_layout.PLATFORMS))
 
+    def test_loadable_adds_the_docker_manifest_beside_the_same_layout(self):
+        image_archive(self.arm64, "linux/arm64", labels={"role": "test"}, base_payloads=[b"base"])
+        before = oci_layout.sha256_file(self.arm64)
+        output = self.directory / "load" / "arm64.tar"
+        result = oci_layout.loadable(self.arm64, output, "core-server:smoke")
+        self.assertEqual(oci_layout.sha256_file(self.arm64), before)
+        self.assertEqual(result["loadableSha256"], oci_layout.sha256_file(output))
+        record = oci_layout.describe(self.arm64)
+        self.assertEqual(result["image"], {key: value for key, value in record.items() if key != "archiveSha256"})
+        source, loadable = self.entries(self.arm64), self.entries(output)
+        self.assertEqual({name: content for name, content in loadable.items() if name != "manifest.json"}, source)
+        self.assertEqual(json.loads(loadable["manifest.json"]), [{
+            "Config": "blobs/sha256/" + record["config"].split(":")[1],
+            "RepoTags": ["core-server:smoke"],
+            "Layers": ["blobs/sha256/" + digest.split(":")[1] for digest in record["layers"]],
+        }])
+        self.assertEqual(len(record["layers"]), 2)
+        for name in json.loads(loadable["manifest.json"])[0]["Layers"]:
+            self.assertIn(name, loadable)
+        # Deterministic, and an existing output is never replaced.
+        again = oci_layout.loadable(self.arm64, self.directory / "again.tar", "core-server:smoke")
+        self.assertEqual(again["loadableSha256"], result["loadableSha256"])
+        self.assertFails("Output already exists", oci_layout.loadable, self.arm64, output)
+        untagged = oci_layout.loadable(self.arm64, self.directory / "untagged.tar")
+        self.assertEqual(json.loads(self.entries(self.directory / "untagged.tar")["manifest.json"])[0]["RepoTags"], [])
+        self.assertNotEqual(untagged["loadableSha256"], result["loadableSha256"])
+
+    def test_loadable_refuses_other_archives(self):
+        attestation = {"mediaType": MANIFEST, "digest": "sha256:" + "0" * 64, "size": 1,
+                       "platform": {"architecture": "unknown", "os": "unknown"}}
+        image_archive(self.arm64, "linux/arm64", extra=[attestation])
+        self.assertFails("exactly one image", oci_layout.loadable, self.arm64, self.directory / "a.tar")
+        # A joined multi-platform layout names an index, not one image.
+        image_archive(self.arm64, "linux/arm64")
+        oci_layout.merge([self.amd64, self.arm64], self.directory / "joined")
+        oci_layout.archive(self.directory / "joined", self.directory / "joined.tar")
+        self.assertFails("Expected an image manifest", oci_layout.loadable, self.directory / "joined.tar",
+                         self.directory / "b.tar")
+        entries = self.entries(self.amd64)
+        layer = next(name for name, content in entries.items() if content.startswith(b"\x1f\x8b"))
+        self.amd64.write_bytes(_tar(dict(entries, **{layer: gzip.compress(b"changed", mtime=0)})))
+        self.assertFails("does not match its digest", oci_layout.loadable, self.amd64, self.directory / "c.tar")
+        self.amd64.write_bytes(_tar({name: content for name, content in entries.items() if name != layer}))
+        self.assertFails("Missing or truncated layer", oci_layout.loadable, self.amd64, self.directory / "d.tar")
+        self.amd64.write_bytes(_tar(dict(entries, **{"manifest.json": b"[]"})))
+        self.assertFails("already carries a manifest.json", oci_layout.loadable, self.amd64, self.directory / "e.tar")
+        self.assertEqual([name for name in ("a", "b", "c", "d", "e") if (self.directory / f"{name}.tar").exists()], [])
+        self.assertEqual(list(self.directory.glob(".place-*")), [])
+
     def test_buildx_reads_a_digest_pinned_base_from_the_joined_layout(self):
         """Set CORE_PAIR_TEST_BUILDER to a docker-container Buildx builder to run this check."""
         builder = os.environ.get("CORE_PAIR_TEST_BUILDER")
