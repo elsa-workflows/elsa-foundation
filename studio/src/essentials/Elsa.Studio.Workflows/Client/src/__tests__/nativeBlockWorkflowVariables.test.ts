@@ -96,6 +96,20 @@ describe("Extract block result variables (#6707)", () => {
     expect(describeNativeBlockChange(ctx.document, plan.document, ctx.catalog).addedVariables).toEqual(["Block result 2 in Sequence"]);
   });
 
+  it("lets a nested extraction proceed beside a malformed workflow declaration, which only a root extraction refuses", () => {
+    const malformed = [existing, { name: "No key" }] as unknown as VariableDefinition[];
+    const inner = container("sequence", "inner", [node("b"), node("c")]);
+    children(inner)[1].inputs = reader("scope:inner");
+    const nested = context(container("sequence", "root", [node("a"), inner]), malformed);
+    nested.scope = [{ ownerNodeId: "inner", slotId: `${sequenceStructureKind}:activities`, label: "Inner" }];
+    const plan = accepted(planExtractNativeBlock(nested, { ...request, activityVersionId: sequenceActivity.activityVersionId, selectedNodeIds: ["b"] }));
+    expect(children(plan.document.rootActivity)[1].structure!.payload.variables).toEqual([expect.objectContaining({ referenceKey: "new-block-result-2" })]);
+    const root = container("sequence", "root", [node("a"), node("b"), node("c")]);
+    children(root)[2].inputs = reader();
+    const refused = planExtractNativeBlock(context(root, malformed), { ...request, activityVersionId: sequenceActivity.activityVersionId, selectedNodeIds: ["b"] });
+    expect(refused).toMatchObject({ status: "refused", diagnostics: [{ code: "malformed-variables", path: "workflowVariables" }] });
+  });
+
   it("keeps the root container declaration for a host without a workflow scope", () => {
     const root = container("sequence", "root", [node("a"), node("b"), node("c")]);
     children(root)[2].inputs = reader();

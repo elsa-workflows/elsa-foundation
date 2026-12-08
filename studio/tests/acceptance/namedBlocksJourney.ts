@@ -230,10 +230,13 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       await page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true }).click();
       await expect(row(blockId)).toHaveCount(0);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(false);
+      // Undo takes the workflow-level result variable back with the block, and Redo restores it.
+      if (profile === "expression-results") expect(((await saved()) as Content).state.variables ?? []).toHaveLength(0);
       await expect(page.locator('.wf-sequence-step[aria-pressed="true"], .react-flow__node[aria-pressed="true"]')).toHaveCount(2);
       await page.getByRole("button", { name: host === "workflow" ? "Redo" : "Redo Activity Graph edit", exact: true }).click();
       await expect(page.locator(".wf-breadcrumb")).toContainText(name);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(true);
+      if (profile === "expression-results") expect(((await saved()) as Content).state.variables).toHaveLength(1);
       await page.reload(); await canvas();
       await expect(row(blockId)).toBeVisible();
       await capture(page, info, `${host}-${kind}-reopened`);

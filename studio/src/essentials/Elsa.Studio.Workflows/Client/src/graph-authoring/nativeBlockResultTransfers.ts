@@ -85,10 +85,11 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
   };
   // A root block's result is declared on the workflow when the host has a workflow scope (the kernel maps
   // workflow variables only); a nested block's result stays on its owning container.
-  const declaredWorkflowVariables = context.document.workflowVariables;
-  if (declaredWorkflowVariables !== undefined && (!Array.isArray(declaredWorkflowVariables) || declaredWorkflowVariables.some(item => !record(item) || typeof item.referenceKey !== "string")))
+  const declaredWorkflowVariables = Array.isArray(context.document.workflowVariables) ? context.document.workflowVariables : undefined;
+  const workflowVariables = owner === context.document.rootActivity ? context.document.workflowVariables : undefined;
+  // Only an extraction that writes the workflow's declarations needs them well formed; a nested one only avoids their keys.
+  if (workflowVariables !== undefined && (!Array.isArray(workflowVariables) || workflowVariables.some(item => !record(item) || typeof item.referenceKey !== "string")))
     refuse("malformed-variables", "workflowVariables", "Repair the workflow's variable declarations before transferring a result.");
-  const workflowVariables = owner === context.document.rootActivity ? declaredWorkflowVariables : undefined;
   const declaringScopeId = workflowVariables ? WORKFLOW_SCOPE_ID : ownerId;
   inspectScopeReads(owner, `nodes.${ownerId}`);
   // A workflow variable is also visible to the resource's declarations and bindings outside the graph.
@@ -103,7 +104,7 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
   const transfers = new Map<string, { producerId: string; projection: string; scope?: string; key: string; nodeId: string }>();
   const occupied = new Set([...(routing?.reservedIds ?? []), ...locations.map(item => item.node.nodeId), ...context.document.layout.map(item => item.nodeId),
     ...context.document.activityPresentation.map(item => item.nodeId), ...(Array.isArray(declarations) ? declarations.map(item => (item as Fields).referenceKey as string) : []),
-    ...(declaredWorkflowVariables ?? []).map(item => item.referenceKey)]);
+    ...(declaredWorkflowVariables ?? []).flatMap(item => record(item) && typeof item.referenceKey === "string" ? [item.referenceKey] : [])]);
   for (const { node } of locations) if (node.structure?.kind === flowchartStructureKind) {
     const payload = node.structure.payload;
     for (const field of [payload.nodeMetadata, payload.connectionMetadata]) if (record(field)) Object.keys(field).forEach(id => occupied.add(id));
