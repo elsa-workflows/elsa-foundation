@@ -692,7 +692,8 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await expect(navLink("Activity definitions")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("table", { name: "Activity Definitions", exact: true }).or(page.getByRole("heading", { name: "No designed activities yet", exact: true }))).toBeVisible();
   await capture(page, info, "library");
-  // Activity availability moved into Settings under Workflow authoring. Alt opens Settings as another screen.
+  // Activity availability moved into Settings under Workflow authoring. It stands in for Runtime diagnostics, which the
+  // stock host does not offer (#4704). Alt opens Settings as another screen.
   const screens = page.getByRole("tablist", { name: "Open screens", exact: true });
   const previousScreenCount = await screens.getByRole("tab").count();
   await navLink("Settings").click({ modifiers: ["Alt"] });
@@ -747,7 +748,11 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
     await expect(screens.getByRole("tab")).toHaveCount(sectionTabCount + 1);
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(settingsDocument);
   }
-  // An existing bookmarked route resolves to its new Settings surface as well.
+  // An existing bookmarked route resolves to its new Settings surface as well. Leave that section first, so the
+  // bookmark itself has to select it.
+  if (compactSettings) await settingsSelect.selectOption({ label: "Appearance" });
+  else await settingsSections.getByRole("link", { name: "Appearance", exact: true }).click();
+  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
   await page.goto("/workflows/activity-availability");
   await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
   if (compactSettings) await expect(settingsSelect.locator("option:checked")).toHaveText("Activity availability");

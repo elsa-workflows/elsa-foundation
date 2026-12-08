@@ -229,7 +229,7 @@ test("coarse pointer grouped navigation", async ({ page }, info) => {
 
   await tap(link("Settings"), "Settings entry");
   // Settings controls are tapped and recorded, outside the changed shell targets' 44px rule. The stock host offers no
-  // Runtime diagnostics section (its runtime API omits that relation), so a Workflow authoring section stands in.
+  // Runtime diagnostics section (its runtime API omits that relation, #4704), so a Workflow authoring section stands in.
   await activateSettingsSection(page, "Activity availability", tap);
   await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
   await expect(link("Settings")).toHaveAttribute("aria-current", "page");

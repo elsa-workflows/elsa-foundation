@@ -69,7 +69,8 @@ export async function tabbedSecretsJourney(page: Page, info: TestInfo, capture: 
   await expect(editor.getByRole("tablist")).not.toContainText(value);
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editor).toHaveCount(0);
-  const row = page.getByRole("row").filter({ hasText: name });
+  // The row is found by its name link: the shown technical name is shortened in the middle when the cell is too narrow.
+  const row = page.getByRole("row").filter({ has: page.locator(`a[data-secret-open="${name}"]`) });
   await expect(row.locator(`a[data-secret-open="${name}"]`)).toBeFocused();
   await page.reload(); await expect(row).toBeVisible();
   await capture(page, info, "persisted-list");
