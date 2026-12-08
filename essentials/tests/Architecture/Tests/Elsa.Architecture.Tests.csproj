@@ -46,7 +46,7 @@
     <ProjectReference Include="..\..\..\..\extensions\Integrations\src\Templates\Elsa.Integrations.Templates.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\..\..\server\apps\Elsa.Workbench.Host\Elsa.Workbench.Host.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\..\..\server\apps\Elsa.Foundation.Host\Elsa.Foundation.Host.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\..\..\..\apps\Elsa.Migration.Host\Elsa.Migration.Host.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\..\server\apps\Elsa.Migration.Host\Elsa.Migration.Host.csproj" ReferenceOutputAssembly="false" />
     <!-- The JSON hash guard inspects Studio C# images, including the standalone host and optional sample. -->
     <ProjectReference Include="../../../../studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../../../extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Elsa.Studio.Samples.WeatherForecast.csproj" ReferenceOutputAssembly="false" />

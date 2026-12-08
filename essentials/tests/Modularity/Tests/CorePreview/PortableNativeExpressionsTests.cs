@@ -136,7 +136,10 @@ public sealed class PortableNativeExpressionsTests
 
         public ValueTask<JsonElement> EvaluateAsync(ExpressionEvaluationRequest request)
         {
-            AmbientVariables = request.AmbientVariables;
+            // The request's reader serves exactly the variables the source references (spec 1222 FR-008); none, no reader.
+            AmbientVariables = request.VariableReader is { } reader
+                ? reader.CandidateNames.ToDictionary(name => name, name => reader.Read(name).Value, StringComparer.Ordinal)
+                : new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             return ValueTask.FromResult(JsonSerializer.SerializeToElement<object?>(null));
         }
     }

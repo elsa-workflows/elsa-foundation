@@ -5141,7 +5141,7 @@
       "classification": "non_json",
       "reason": "Studio preference row ID hashes length-framed subject/tenant/host/namespace keys; preference JSON value is separate.",
       "sources": [
-        "essentials/src/Studio/Preferences/Persistence/EntityFrameworkCore/Stores/EfStudioPreferenceStore.cs"
+        "essentials/src/Preferences/Persistence/EntityFrameworkCore/Stores/EfStudioPreferenceStore.cs"
       ],
       "goldenEvidence": [],
       "sites": [

@@ -25,7 +25,7 @@ public sealed class SendHttpRequestExecutionTests
 
         var run = await SendAsync(host);
 
-        Assert.Equal(ActivityOutcomes.Done, run.Outcome);
+        Assert.Equal([ActivityOutcomes.Done], run.Selection.ResolveNames());
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public sealed class SendHttpRequestExecutionTests
         var run = await SendAsync(host, expectedStatusCodes: [201, 202]);
 
         // Issue #926: a matching status branches on the outcome port named after its numeric code.
-        Assert.Equal("201", run.Outcome);
+        Assert.Equal(["201"], run.Selection.ResolveNames());
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class SendHttpRequestExecutionTests
 
         var run = await SendAsync(host, expectedStatusCodes: [201]);
 
-        Assert.Equal(HttpActivityOutcomes.UnmatchedStatusCode, run.Outcome);
+        Assert.Equal([HttpActivityOutcomes.UnmatchedStatusCode], run.Selection.ResolveNames());
     }
 
     // Spec 1208 FR-002b: with expected codes configured the pinned set has no Done, so every response, matched or not,
@@ -56,13 +56,10 @@ public sealed class SendHttpRequestExecutionTests
     [InlineData(HttpStatusCode.OK, HttpActivityOutcomes.UnmatchedStatusCode)]
     public async Task With_expected_codes_every_response_completes_with_a_named_selection(HttpStatusCode status, string expected)
     {
-        await using var harness = NewHarness(_ => Respond(status, "body"));
+        await using var host = NewHost(_ => Respond(status, "body"));
 
-        var run = await harness.RunAsync(WorkflowExecutionHarness.NewExecutable(
-            NewSendNode(expectedStatusCodes: new[] { 201, 202 })));
+        var completion = await SendAsync(host, expectedStatusCodes: [201, 202]);
 
-        var completion = run.AssertCompleted(NodeId).Completion;
-        Assert.True(completion is not null, "SendHttpRequest recorded no completion, so its selection is unknown.");
         Assert.Equal(OutcomeSelectionState.Named, completion.Selection.State);
         Assert.Equal([expected], completion.Selection.ResolveNames());
     }
@@ -74,7 +71,7 @@ public sealed class SendHttpRequestExecutionTests
 
         var run = await SendAsync(host);
 
-        Assert.Equal(HttpActivityOutcomes.Failed, run.Outcome);
+        Assert.Equal([HttpActivityOutcomes.Failed], run.Selection.ResolveNames());
     }
 
     [Fact]
@@ -84,7 +81,7 @@ public sealed class SendHttpRequestExecutionTests
 
         var run = await SendAsync(host);
 
-        Assert.Equal(HttpActivityOutcomes.Failed, run.Outcome);
+        Assert.Equal([HttpActivityOutcomes.Failed], run.Selection.ResolveNames());
     }
 
     [Fact]
@@ -94,7 +91,7 @@ public sealed class SendHttpRequestExecutionTests
 
         var run = await SendAsync(host, requestHeaders: new Dictionary<string, string[]> { ["authorization"] = [_headersEntryValue] });
 
-        Assert.Equal(ActivityOutcomes.Done, run.Outcome);
+        Assert.Equal([ActivityOutcomes.Done], run.Selection.ResolveNames());
         Assert.Equal([_headersEntryValue], Assert.Single(AuthorizationHeaders(Assert.Single(_requests))));
     }
 

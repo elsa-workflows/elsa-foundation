@@ -1760,13 +1760,13 @@ public sealed partial class KernelPublishedExecuteTests
         public (TaskCompletionSource Entered, TaskCompletionSource Released) AfterReply { get; } =
             (new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously));
 
-        public async ValueTask<JsonElement?> EvaluateAsync(JavaScriptScriptEvaluationRequest request)
+        public async ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request)
         {
             Interlocked.Increment(ref _calls);
             var (entered, released) = request.Source == AfterReplySource ? AfterReply : (Entered, Released);
             entered.TrySetResult();
             await released.Task.WaitAsync(request.CancellationToken);
-            return JsonSerializer.SerializeToElement(1);
+            return new JavaScriptScriptEvaluationResult(JsonSerializer.SerializeToElement(1));
         }
     }
 

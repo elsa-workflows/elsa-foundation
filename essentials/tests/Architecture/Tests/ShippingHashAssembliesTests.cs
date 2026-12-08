@@ -16,7 +16,7 @@ public sealed class ShippingHashAssembliesTests(ITestOutputHelper output)
         Assert.Contains(projects, project => project.Path.Replace('\\', '/').Contains("studio/src/", StringComparison.Ordinal));
         Assert.Contains(projects, project => project.Path.Replace('\\', '/').Contains("extensions/Connections/studio/", StringComparison.Ordinal));
         Assert.DoesNotContain(projects, project => !ModuleRoots.IsNotTestFile(RepoPaths.RepoRoot, project.Path));
-        var preferences = projects.Where(project => project.Path.Replace('\\', '/').Contains("essentials/src/Studio/Preferences/", StringComparison.Ordinal)).ToArray();
+        var preferences = projects.Where(project => project.Path.Replace('\\', '/').Contains("essentials/src/Preferences/", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(preferences);
         Assert.All(preferences,
             project => Assert.False(ShippingHashAssemblies.IsStudioProject(RepoPaths.RepoRoot, project.Path)));

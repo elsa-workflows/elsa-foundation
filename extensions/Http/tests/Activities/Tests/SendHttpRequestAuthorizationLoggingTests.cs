@@ -36,7 +36,7 @@ public sealed class SendHttpRequestAuthorizationLoggingTests
     {
         var run = await SendAsync(() => Respond(HttpStatusCode.OK, "hello"));
 
-        Assert.Equal("Done", run.Outcome);
+        Assert.Equal(["Done"], run.Selection.ResolveNames());
         AssertLogsDoNotContainTheValue();
     }
 
@@ -46,7 +46,7 @@ public sealed class SendHttpRequestAuthorizationLoggingTests
         // The exception's message carries the value, so a logger that wrote the message or the exception would hold it.
         var run = await SendAsync(() => throw new HttpRequestException($"refused {_authorizationValue}"));
 
-        Assert.Equal(HttpActivityOutcomes.Failed, run.Outcome);
+        Assert.Equal([HttpActivityOutcomes.Failed], run.Selection.ResolveNames());
         AssertLogsDoNotContainTheValue();
         Assert.Contains(_logs.Lines, line => line.Category == ClientLoggerCategory && line.Text.Contains(nameof(HttpRequestException), StringComparison.Ordinal));
     }

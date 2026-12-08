@@ -83,7 +83,9 @@ public sealed partial class WorkflowExecutableCompilerTests
 
         Assert.Contains(isInput ? "input 'document'" : "output 'report'", exception.Message, StringComparison.Ordinal);
         Assert.Contains(driver.DriverKey, exception.Message, StringComparison.Ordinal);
-        Assert.Contains("not supported", exception.Message, StringComparison.Ordinal);
+        // One refusal for both sides' fix of this (#5698, #6369): the coded one, which the Elsa 3 migration report reads.
+        Assert.StartsWith("VF-ACT-005: ", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -123,7 +125,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Contains("VF-ACT-005", exception.Message, StringComparison.Ordinal);
         Assert.Contains("document", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Acme.BlobStorageDriver", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("not supported for variables yet", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
     }
 
     // Studio's JSON editor saves an Object variable's default as JSON text under the Object syntax (#3190); the
@@ -135,7 +137,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     {
         const string json = "{\"a\":1,\"items\":[\"x\",{\"b\":true}]}";
         var variable = new Elsa.Expressions.Core.Models.VariableDefinition("payload", "Payload", new("Object"), null,
-            new ArgumentValue(json, syntax));
+            new ArgumentValue(JsonSerializer.SerializeToElement(json), syntax));
         var version = WorkflowVersion(Node("consumer", Text("hello")), variables: [variable]);
 
         var executable = await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
@@ -143,7 +145,8 @@ public sealed partial class WorkflowExecutableCompilerTests
         var declaration = Assert.Single(executable.WorkflowVariables);
         var initial = Assert.IsType<RuntimeInputBinding>(declaration.InitialBinding);
         Assert.Equal(RuntimeInputBindingSource.Literal, initial.Source);
-        Assert.Equal("Object", initial.TargetType.Alias);
+        // The Object type reads as Any (spec 1228 FR-018).
+        Assert.Equal(Elsa.Primitives.Models.TypeAliasConvention.AnyAlias, initial.TargetType.Alias);
         var value = initial.Literal!.InlineValue!.Value;
         Assert.Equal(expectedKind, value.ValueKind);
         if (value.ValueKind == JsonValueKind.Object)
@@ -164,7 +167,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Contains("container", exception.Message, StringComparison.Ordinal);
         Assert.Contains("document", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Acme.BlobStorageDriver", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("not supported for variables yet", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

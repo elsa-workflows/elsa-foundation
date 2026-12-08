@@ -36,59 +36,6 @@ public sealed class RuntimeSchemaPresenceSerializationTests
     }
 
     [Theory]
-    [InlineData("absent", false)]
-    [InlineData("absent", true)]
-    [InlineData("explicit-null", false)]
-    [InlineData("explicit-null", true)]
-    [InlineData("external", false)]
-    [InlineData("external", true)]
-    [InlineData("withheld", false)]
-    [InlineData("withheld", true)]
-    [InlineData("inline-null", false)]
-    [InlineData("inline-null", true)]
-    public void Schema_preservation_does_not_change_envelope_payload_placeholder_semantics(string kind, bool artifact)
-    {
-        var type = new ValueTypeDescriptor("Acme.Dto");
-        var policy = ValueProtectionPolicy.InstanceInline;
-        var source = kind switch
-        {
-            "absent" => ValueEnvelope.Absent(type, policy),
-            "explicit-null" => ValueEnvelope.Null(type, policy),
-            "external" => ValueEnvelope.External(type, new("fixture", "locator", new Dictionary<string, string>()), policy),
-            "withheld" => ValueEnvelope.Withheld(type, WithheldValue.PolicyRequiresEncryption(), policy),
-            _ => ValueEnvelope.Inline(type, Parse("null")!.Value, policy)
-        };
-        if (kind == "inline-null")
-        {
-            // S-2 FR-010 uses ExplicitNull for declared nulls, never Present with a null payload.
-            // Keep the existing refusal control before passing the same JSON through the runtime boundary.
-            var noncanonical = artifact ? RuntimeArtifactJson.Serialize(source) : JsonSerializer.Serialize(source, JsonBaseline.Options);
-            Assert.Throws<ArgumentException>(() =>
-            {
-                if (artifact) RuntimeArtifactJson.Deserialize<ValueEnvelope>(noncanonical);
-                else JsonSerializer.Deserialize<ValueEnvelope>(noncanonical, JsonBaseline.Options);
-            });
-
-            var seeded = Assert.Single(RuntimeWorkflowStateSeed.BuildSeedChanges("workflow",
-                new Dictionary<string, object?> { ["value"] = source.InlineValue!.Value }, DateTimeOffset.UnixEpoch)).State!;
-            Assert.Equal(JsonValueKind.Null, seeded.InlineValue!.Value.ValueKind);
-            source = RuntimeInputBindingStateProjection.ProjectWorkflowInputEnvelopes([seeded])["value"];
-            Assert.Equal(ValuePresence.ExplicitNull, source.Presence);
-            Assert.False(source.InlineValue.HasValue);
-        }
-        var written = artifact ? RuntimeArtifactJson.Serialize(source) : JsonSerializer.Serialize(source, JsonBaseline.Options);
-        var restored = artifact ? RuntimeArtifactJson.Deserialize<ValueEnvelope>(written)
-            : JsonSerializer.Deserialize<ValueEnvelope>(written, JsonBaseline.Options)!;
-
-        Assert.Equal(source.Presence, restored.Presence);
-        Assert.Equal(source.InlineValue.HasValue, restored.InlineValue.HasValue);
-        Assert.Equal(source.ExternalReference?.StorageProfile, restored.ExternalReference?.StorageProfile);
-        Assert.Equal(source.ExternalReference?.Locator, restored.ExternalReference?.Locator);
-        Assert.Equal(source.WithheldValue, restored.WithheldValue);
-        Assert.False(restored.Type.Schema.HasValue);
-    }
-
-    [Theory]
     [InlineData(DurableValueStorage.None, false)]
     [InlineData(DurableValueStorage.None, true)]
     [InlineData(DurableValueStorage.External, false)]

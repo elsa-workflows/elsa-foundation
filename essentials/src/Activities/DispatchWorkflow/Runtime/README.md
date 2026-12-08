@@ -51,7 +51,7 @@ Spec 1245 gives the activity three outputs: `ChildWorkflowExecutionId`, `Status`
   - Outputs that are sensitive, require encryption, or carry a redaction mode or a retention policy, and outputs not stored inline, are left out. That loss is declared on the `Output` contract (ADR 0046 V6). Each run that leaves one out reports the `dispatch.child-output-withheld` warning, whose `outputs` detail lists the names in ordinal order and never a value.
 - The terminal status, the allow-listed fault and cancellation diagnostics, and the child-control transport stay in the stored activity result as `Terminal`. It is not an output, but the whole-result read still reaches it.
 
-`BulkDispatchWorkflows` (spec 1242) implements the Workflows.Runtime contracts `IRuntimeStructuralActivity`, `IRuntimeActivityChildCompletionHandler` and the `IRuntimeAcceptsRescheduledFaultedChild` marker from the Activities domain; see [Elsa.Activities.Runtime EXTENSION_POINTS.md](../../Runtime/Elsa.Activities.Runtime/EXTENSION_POINTS.md).
+`BulkDispatchWorkflows` (spec 1242) implements the Workflows.Runtime contracts `IRuntimeStructuralActivity`, `IRuntimeActivityChildCompletionHandler` and the `IRuntimeAcceptsRescheduledFaultedChild` marker from the Activities domain; see [Elsa.Workflows.Runtime.Core](../../../Workflows/Runtime/Core/README.md).
 
 ### BulkDispatchWorkflows
 

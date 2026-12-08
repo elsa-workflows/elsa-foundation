@@ -57,7 +57,7 @@ public sealed class JsonModuleReflectionTests
             type.GetConstructor(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null, Type.EmptyTypes, null) is not null).ToArray();
         Assert.True(resolverTypes.Length >= 4, "The four module HTTP resolver contributions must all be inspected.");
         var resolvers = resolverTypes.Select(type => (Resolver: (IJsonTypeInfoResolver)Activator.CreateInstance(type, nonPublic: true)!,
-            Owner: type.Assembly.GetName().Name![..^4])).ToArray();
+            Owner: ModuleOf(type.Assembly.GetName().Name!))).ToArray();
         var candidates = contexts.SelectMany(context => CustomAttributeData.GetCustomAttributes(context.GetType())
                 .Where(attribute => attribute.AttributeType == typeof(JsonSerializableAttribute))
                 .Select(attribute => attribute.ConstructorArguments[0].Value).OfType<Type>())
@@ -124,6 +124,10 @@ public sealed class JsonModuleReflectionTests
         Assert.True(missing.Count == 0, "API contexts missing an owned WireContext: " + string.Join(", ", missing));
         return result;
     }
+
+    // The module a resolver's assembly belongs to: its name up to the Api segment (Elsa.Workflows.Runtime.Api.Http is
+    // Elsa.Workflows.Runtime's).
+    private static string ModuleOf(string assembly) => assembly[..assembly.LastIndexOf(".Api", StringComparison.Ordinal)];
 
     private static bool IsOwned(Type type, string owner)
     {
