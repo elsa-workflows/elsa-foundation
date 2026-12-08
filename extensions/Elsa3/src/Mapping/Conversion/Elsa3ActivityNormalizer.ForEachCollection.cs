@@ -100,6 +100,9 @@ internal sealed partial class Elsa3ActivityNormalizer
                 text = value.ToString();
                 break;
             default:
+                // Elsa 3 removed _type metadata from the whole binding as it loaded the workflow.
+                if (TryStripElsa3TypeMetadata(value) is null)
+                    return Outside(TypeWrapperMessage);
                 if (!value.TryGetProperty("typeName", out _))
                     return Outside($"has no typeName, {NoInput}", ForEachWrapperGuidance);
                 if (!value.TryGetProperty("expression", out var expression))
@@ -143,6 +146,8 @@ internal sealed partial class Elsa3ActivityNormalizer
                         text = digits;
                         break;
                     }
+                    case JsonValueKind.Number when !literal.TryGetDecimal(out _):
+                        return Outside("is a number too large for a decimal, which Elsa 3 could not load, so the workflow never ran");
                     default:
                         return Outside("is a number or a true/false literal, which Elsa 3 could not read as a list, so the loop faulted every time it ran");
                 }
@@ -186,10 +191,16 @@ internal sealed partial class Elsa3ActivityNormalizer
             if (items.Any(HoldsEscapedHalfCharacter))
                 return Outside("holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not run and Elsa 4 cannot hold");
 
-            // Elsa 3 kept the list a bare value gave when it loaded the workflow, and each run read that list again as a
-            // JSON array: an item a $ref repeated then repeated its $id, and the read failed.
-            if (bare && ReadElsa3Collection(AsJsonArray(items), out items) != Elsa3CollectionText.Read)
-                return Outside("is a bare value Elsa 3 read once when it loaded the workflow and again each time the loop ran; the second read failed on the list the first gave, so the loop faulted every time it ran", ForEachDefinitionGuidance);
+            if (bare)
+            {
+                // Elsa 3 stored the list a bare value gave as a JSON array and loaded it again, which removed its _type
+                // metadata and failed on a _type list wrapper or a repeated name; each run then read the array again, where
+                // an item a $ref had repeated repeated its $id, and the read failed.
+                if (TryStripElsa3TypeMetadata(ParsedText(AsJsonArray(items))) is not { } stored)
+                    return Outside(TypeWrapperMessage, ForEachDefinitionGuidance);
+                if (ReadElsa3Collection(stored, out items) != Elsa3CollectionText.Read)
+                    return Outside("is a bare value Elsa 3 read once when it loaded the workflow and again each time the loop ran; the second read failed on the list the first gave, so the loop faulted every time it ran", ForEachDefinitionGuidance);
+            }
 
             // The list as written when Elsa 3 read it unchanged, so the literal keeps its spelling.
             var original = written ?? ParsedText(json);

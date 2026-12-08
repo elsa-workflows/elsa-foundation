@@ -139,6 +139,9 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$id\":\"1\",\"b\":2}]", "when it loaded the workflow")]
     [InlineData("\"[1,\"", "when it loaded the workflow")]
     [InlineData("\"{\\\"$id\\\":\\\"1\\\",\\\"$values\\\":[{\\\"$ref\\\":\\\"1\\\"}]}\"", "which Elsa 3 could not load")]
+    // Elsa 3 loaded the stored list again, which failed on a _type list wrapper or a repeated name.
+    [InlineData("\"[{\\\"_type\\\":\\\"Acme.List\\\",\\\"items\\\":[1]}]\"", "which Elsa 3 could not load")]
+    [InlineData("\"[{\\\"a\\\":1,\\\"a\\\":2}]\"", "which Elsa 3 could not load")]
     public async Task A_bare_value_Elsa_3_could_not_read_twice_is_refused(string json, string reason)
     {
         var result = await ConvertAsync(Binding(json));
@@ -151,11 +154,25 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$id\":\"2\",\"$ref\":\"1\"}]", "[{\"$id\":\"1\",\"a\":1},{\"$id\":\"2\",\"$ref\":\"1\"}]")]
     [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$id\":\"2\",\"b\":2}]", "[{\"$id\":\"1\",\"a\":1},{\"$id\":\"2\",\"b\":2}]")]
     [InlineData("\"[\\\"acme-a\\\",\\\"acme-b\\\"]\"", "[\"acme-a\",\"acme-b\"]")]
+    // Loading the stored list again removed its _type metadata.
+    [InlineData("\"[{\\\"_type\\\":\\\"Acme.Order\\\",\\\"id\\\":1}]\"", "[{\"id\":1}]")]
+    [InlineData("\"[{\\\"a\\\":{\\\"_type\\\":\\\"Acme.Line\\\",\\\"n\\\":1}}]\"", "[{\"a\":{\"n\":1}}]")]
     public async Task A_bare_value_converts_to_the_items_of_its_second_read(string json, string expected)
     {
         var result = await ConvertAsync(Binding(json));
 
         AssertCollection(result, expected);
+    }
+
+    /// <summary>Elsa 3 removed _type metadata from the whole binding as it loaded the workflow, and read a literal number as a decimal there.</summary>
+    [Fact]
+    public async Task A_binding_Elsa_3_could_not_load_is_refused()
+    {
+        var typeWrapper = await ConvertAsync(Binding("{\"_type\":\"Acme.List\",\"items\":[\"a\",\"b\"]}"));
+        var largeNumber = await ConvertAsync(Bound("Literal", "1e40"));
+
+        AssertRefused(typeWrapper, "with a '_type' object around an 'items' or 'values' list");
+        AssertRefused(largeNumber, "too large for a decimal, which Elsa 3 could not load");
     }
 
     /// <summary>A list Elsa 3 read unchanged keeps its spelling: escapes, white space and number tokens.</summary>
