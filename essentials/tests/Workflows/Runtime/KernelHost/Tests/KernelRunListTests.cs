@@ -373,6 +373,8 @@ public sealed class KernelRunListTests
         Assert.Equal(Views[0].Header.Ref.Id, row.WorkflowExecutionId);
         // The kernel does not count a run's activities or incidents, so its rows say so instead of reporting 0 and Healthy.
         Assert.Equal((null, null, null, null), (row.ActivityCount, row.IncidentCount, row.ActiveIncidentCount, row.BlockingIncidentCount));
+        using var health = await client.GetAsync("/runtime/workflows/instances/page?incidentHealth=none");
+        Assert.Equal(HttpStatusCode.BadRequest, health.StatusCode);
         using var detail = await client.GetAsync("/runtime/workflows/instances/" + Views[0].Header.Ref.Id);
         Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
         var instance = (await detail.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("instance");

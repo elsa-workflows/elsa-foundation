@@ -94,13 +94,13 @@ test("a host that does not count activities or incidents shows them as unknown, 
   await expect(cells.nth(5)).toHaveText("UnknownCurrent health unavailable");
   await expect(cells.nth(6)).toHaveText("—Activity and incident counts not reported by this host");
   await expect(page.locator(".wf-instance-grid")).not.toContainText(/\b0 activities|Healthy/);
-  const overlap = await cells.nth(4).evaluate(cell => {
-    const chip = cell.firstElementChild!.getBoundingClientRect();
-    return { chipRight: chip.right, cellRight: cell.getBoundingClientRect().right, healthLeft: cell.nextElementSibling!.getBoundingClientRect().left };
+  await expect(cells.nth(4).locator("small")).toHaveText("workflow.fault");
+  const overflow = await cells.nth(4).evaluate(cell => {
+    const right = Math.max(...[...cell.children].map(child => child.getBoundingClientRect().right));
+    return { right, cellRight: cell.getBoundingClientRect().right, healthLeft: cell.nextElementSibling!.getBoundingClientRect().left };
   });
-  expect(overlap.chipRight, "the status chip stays inside its cell").toBeLessThanOrEqual(overlap.cellRight + 0.5);
-  expect(overlap.chipRight, "the status chip does not reach the Health column").toBeLessThan(overlap.healthLeft);
-  await expect(cells.nth(4)).toHaveAttribute("title", "Faulted · workflow.fault");
+  expect(overflow.right, "the status and sub-status stay inside their cell").toBeLessThanOrEqual(overflow.cellRight + 0.5);
+  expect(overflow.right, "the status and sub-status do not reach the Health column").toBeLessThan(overflow.healthLeft);
   await row.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("runs-uncounted-kernel-host.png") });
 });

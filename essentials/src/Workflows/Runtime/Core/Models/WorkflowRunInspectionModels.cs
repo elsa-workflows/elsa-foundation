@@ -86,7 +86,10 @@ public sealed record WorkflowRunInspectionDetails(
     string InspectionGranularity,
     DateTimeOffset ReadAt);
 
-/// <summary>The Workflow Instance of a Run. <see cref="IsTerminal"/> is false while the Run is still executing.</summary>
+/// <summary>
+/// The Workflow Instance of a Run. <see cref="IsTerminal"/> is false while the Run is still executing. <see cref="ActivityCount"/>
+/// and <see cref="IncidentCount"/> are null when the host does not count them (a kernel host).
+/// </summary>
 public sealed record WorkflowRunInspectionInstance(
     string WorkflowExecutionId,
     string ArtifactId,
