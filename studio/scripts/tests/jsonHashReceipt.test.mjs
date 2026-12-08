@@ -204,7 +204,7 @@ test("a first-party side-effect JavaScript import cannot escape the receipt", ()
 }));
 
 test("shared build helpers, alternate configs, inherited tsconfig and HTML import maps are bound", () => fixture(({ root }) => {
-  const studio = join(root, "Studio"), client = join(studio, "Client"), tools = join(root, "tools");
+  const studio = join(root, "studio"), client = join(studio, "Client"), tools = join(root, "tools");
   mkdirSync(join(client, "src"), { recursive: true }); mkdirSync(tools);
   const put = (file, value) => writeFileSync(file, value);
   put(join(client, "src/entry.ts"), "export {};\n");
@@ -284,7 +284,7 @@ test("nested module scopes bind to their real package and an unowned external co
 }));
 
 test("only the reviewed output-only build observer may read the filesystem, and it stays an input", () => fixture(({ root }) => {
-  const studio = join(root, "Studio"), client = join(studio, "Client");
+  const studio = join(root, "studio"), client = join(studio, "Client");
   mkdirSync(client, { recursive: true });
   const reviewed = readFileSync(new URL("../../vite.release-inventory.ts", import.meta.url), "utf8");
   const config = join(client, "vite.config.ts");
@@ -306,7 +306,7 @@ test("only the reviewed output-only build observer may read the filesystem, and 
 }));
 
 test("computed active build modules and filesystem reads refuse instead of losing their inputs", () => fixture(({ root }) => {
-  const studio = join(root, "Studio"), client = join(studio, "Client"), probes = join(client, "probes");
+  const studio = join(root, "studio"), client = join(studio, "Client"), probes = join(client, "probes");
   mkdirSync(probes, { recursive: true });
   writeFileSync(join(probes, "hash-mode.mjs"), 'export default "before";');
   const config = join(client, "vite.config.ts");

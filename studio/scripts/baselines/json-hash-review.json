@@ -1,9 +1,9 @@
 {
   "formatVersion": 1,
-  "sourceSignature": "e307ac00447bb9d4e5d78dc4aa215c9aefb77a59c793003cf4a9cba8f65d9a84",
-  "rootSignature": "b6da7687d40aea1cb0dfcd0e0e38f66d7bfb1812bf207483ed03f465617b08c2",
-  "authoritySignature": "e78bf28b15cbee34da81266ca03f3472811edd0dbc79c3324b064718a39c12be",
-  "moduleSignature": "a6081f3d7d8764ff15344d761af95f8e7f519f49f1bf39337ff64f959b6c509c",
+  "sourceSignature": "3516abf1bf90751d81b71bc8501bfe0b2acf1ded35e6cfc97f9abac414d5500e",
+  "rootSignature": "ee20323c1b22a4b4b89de7bf5c48b98c7db2de7f41f1e0a2bb052750a2d5406c",
+  "authoritySignature": "e0c34a20431b71ed70fe49eca5facecb7cd53c1fae7d3c1c2f7a7b56003f9a82",
+  "moduleSignature": "1ebf0b63802992ddedfd55b48c3bf75ff41bf194ea7e6c0e71fc9615ca33a6e7",
   "owners": [
     {
       "identity": "extensions/Agent/studio/Elsa.Studio.Agent/Client/src/playgroundApi.ts::newIdempotencyKey",
@@ -46,9 +46,71 @@
       ]
     },
     {
-      "identity": "extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionsApi.ts::operationId",
+      "identity": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/module.tsx::register",
       "classification": "random_identity",
-      "reason": "Decisions operation UUID; no DMN or JSON hashing.",
+      "reason": "Dashboard authoring client identity from Weaver clientId or fresh UUID.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        }
+      ]
+    },
+    {
+      "identity": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/DashboardDependencyReview.tsx::copy",
+      "classification": "random_identity",
+      "reason": "Copy idempotency UUID retained per accepted name for retry; no question JSON preimage.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        }
+      ]
+    },
+    {
+      "identity": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards.tsx::uuid",
+      "classification": "random_identity",
+      "reason": "Native question/dashboard mutation UUID helper, unrelated to content.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        }
+      ]
+    },
+    {
+      "identity": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResourceDialogs.tsx::addToDashboard",
+      "classification": "random_identity",
+      "reason": "Add-to-dashboard tile id and save idempotency UUID; no question JSON preimage.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        },
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 2
+        }
+      ]
+    },
+    {
+      "identity": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/weaverAuthoring.tsx::dispatch",
+      "classification": "random_identity",
+      "reason": "dashboards-authoring: UUID requestId; bound origin/interpretation JSON is separate.",
       "goldenEvidence": [],
       "sites": [
         {
@@ -114,6 +176,20 @@
       ]
     },
     {
+      "identity": "extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionsApi.ts::operationId",
+      "classification": "random_identity",
+      "reason": "Decisions operation UUID; no DMN or JSON hashing.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        }
+      ]
+    },
+    {
       "identity": "extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/newDecisionHandoff.ts::token",
       "classification": "random_identity",
       "reason": "Single-use new-decision handoff UUID or timestamp/random token; stored JSON is separate.",
@@ -136,6 +212,26 @@
           "kind": "reference",
           "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
           "occurrence": 3
+        }
+      ]
+    },
+    {
+      "identity": "extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Client/src/Elsa3ReusableImportPage.tsx::createIdempotencyKey",
+      "classification": "random_identity",
+      "reason": "Elsa3 import UUID or elsa3-import timestamp/random operation identity.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        },
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 2
         }
       ]
     },
@@ -191,62 +287,6 @@
       "identity": "studio/src/essentials/Elsa.Studio.Backends/Client/src/connections.ts::backendConnectionNonce",
       "classification": "random_nonce",
       "reason": "16 random bytes as lowercase hex backend connection generation ID; no payload digest.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        }
-      ]
-    },
-    {
-      "identity": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/module.tsx::register",
-      "classification": "random_identity",
-      "reason": "Dashboard authoring client identity from Weaver clientId or fresh UUID.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        }
-      ]
-    },
-    {
-      "identity": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/DashboardDependencyReview.tsx::copy",
-      "classification": "random_identity",
-      "reason": "Copy idempotency UUID retained per accepted name for retry; no question JSON preimage.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        }
-      ]
-    },
-    {
-      "identity": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards.tsx::uuid",
-      "classification": "random_identity",
-      "reason": "Native question/dashboard mutation UUID helper, unrelated to content.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        }
-      ]
-    },
-    {
-      "identity": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/weaverAuthoring.tsx::dispatch",
-      "classification": "random_identity",
-      "reason": "dashboards-authoring: UUID requestId; bound origin/interpretation JSON is separate.",
       "goldenEvidence": [],
       "sites": [
         {
@@ -579,6 +619,26 @@
       ]
     },
     {
+      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/ActivityUpgradeWorkbenchPage.tsx::operationId",
+      "classification": "random_identity",
+      "reason": "Activity-upgrade UUID/timestamp-random operation idempotency identity.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        },
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 2
+        }
+      ]
+    },
+    {
       "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/activityUpgradeModel.ts::sha256",
       "classification": "non_json_identifier_hash",
       "reason": "Only callers derive activity-upgrade-receipt- plus lowerhex SHA256(UTF8(planId+U+001F+lowerhex SHA256(UTF8(idempotencyKey)))); opaque IDs, no JSON.",
@@ -615,26 +675,6 @@
           "kind": "call",
           "target": "typescript/lib/lib.dom.d.ts::digest@1486399",
           "occurrence": 1
-        }
-      ]
-    },
-    {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/ActivityUpgradeWorkbenchPage.tsx::operationId",
-      "classification": "random_identity",
-      "reason": "Activity-upgrade UUID/timestamp-random operation idempotency identity.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        },
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 2
         }
       ]
     },
@@ -691,26 +731,6 @@
           "kind": "reference",
           "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
           "occurrence": 1
-        }
-      ]
-    },
-    {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/Elsa3ReusableImportPage.tsx::createIdempotencyKey",
-      "classification": "random_identity",
-      "reason": "Elsa3 import UUID or elsa3-import timestamp/random operation identity.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        },
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 2
         }
       ]
     },
@@ -849,6 +869,98 @@
           "kind": "reference",
           "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
           "occurrence": 2
+        }
+      ]
+    },
+    {
+      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowFolderDeletionDialog.tsx::submit",
+      "classification": "random_identity",
+      "reason": "Folder deletion operation UUID; previewRevision is opaque server concurrency authority.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        }
+      ]
+    },
+    {
+      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowTemplatesPage.tsx::WorkflowTemplatesPage",
+      "classification": "random_identity",
+      "reason": "Visible template-list origin generation UUID/timestamp fallback; content revision is separate pageRevision.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        },
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 2
+        }
+      ]
+    },
+    {
+      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowTestRunControls.tsx::createDeliveryId",
+      "classification": "random_identity",
+      "reason": "UUID or 16 random bytes with v4/variant bits encoded as hyphenated lowercase UUID; no JSON preimage.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        },
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 2
+        },
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 3
+        },
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 4
+        }
+      ]
+    },
+    {
+      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/activityClipboardTab.ts::randomClipboardId",
+      "classification": "random_identity",
+      "reason": "Activity clipboard tab and claim UUID or timestamp/random identity; no content input.",
+      "goldenEvidence": [],
+      "sites": [
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 1
+        },
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 2
+        },
+        {
+          "role": "crypto-authority",
+          "kind": "reference",
+          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
+          "occurrence": 3
         }
       ]
     },
@@ -1047,20 +1159,6 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowFolderDeletionDialog.tsx::submit",
-      "classification": "random_identity",
-      "reason": "Folder deletion operation UUID; previewRevision is opaque server concurrency authority.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        }
-      ]
-    },
-    {
       "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/workflowLibraryWeaver.ts::pageRevision",
       "classification": "json_routed",
       "reason": "'sha256:'+hashJson(body); entire caller-composed visible page/context body; array order/null presence retained.",
@@ -1073,58 +1171,6 @@
           "kind": "call",
           "target": "studio/src/essentials/Elsa.Studio.Hosting/Client/src/sdk/jsonHashInput.ts::hashJson@37",
           "occurrence": 1
-        }
-      ]
-    },
-    {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowTemplatesPage.tsx::WorkflowTemplatesPage",
-      "classification": "random_identity",
-      "reason": "Visible template-list origin generation UUID/timestamp fallback; content revision is separate pageRevision.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        },
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 2
-        }
-      ]
-    },
-    {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowTestRunControls.tsx::createDeliveryId",
-      "classification": "random_identity",
-      "reason": "UUID or 16 random bytes with v4/variant bits encoded as hyphenated lowercase UUID; no JSON preimage.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        },
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 2
-        },
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 3
-        },
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 4
         }
       ]
     },
@@ -1209,29 +1255,9 @@
           "occurrence": 1
         }
       ]
-    },
-    {
-      "identity": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResourceDialogs.tsx::addToDashboard",
-      "classification": "random_identity",
-      "reason": "Add-to-dashboard tile id and save idempotency UUID; no question JSON preimage.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        },
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 2
-        }
-      ]
     }
   ],
-  "rootCount": 831,
-  "sourceCount": 1532,
-  "goldenSignature": "8d4691571071442f51ce1df61e1a31d64067536aacb9498f2ce28665c33f5f1d"
+  "rootCount": 843,
+  "sourceCount": 1636,
+  "goldenSignature": "da41766fc8d1f3a0db865d3bf369141ee085e9f1e0760b25afc53cde2349e606"
 }
