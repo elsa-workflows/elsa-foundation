@@ -22,6 +22,9 @@ internal sealed partial class Elsa3ActivityNormalizer
     private const string TypeWrapperMessage =
         "holds JSON with a '_type' object around an 'items' or 'values' list, or with a repeated property name, which Elsa 3 could not load, so the workflow never ran";
 
+    private const string EscapedHalfMessage =
+        "holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not load, so the workflow never ran";
+
     private const string ForEachObjectSyntax = "Object";
 
     /// <summary>Elsa 3's obsolete name for the Object expression type, which it evaluated the same way.</summary>
@@ -34,6 +37,9 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// </summary>
     private static bool IsElsa3CollectionValue(JsonElement value)
     {
+        // Elsa 3 could not load such a binding, whatever its expression type; the check refuses it.
+        if (HoldsEscapedHalfCharacter(value))
+            return true;
         if (value.ValueKind != JsonValueKind.Object)
             return value.ValueKind != JsonValueKind.Null;
         if (!value.TryGetProperty("typeName", out _) ||
@@ -65,11 +71,13 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// The value converts to a literal holding the JSON array of the items Elsa 3 iterated. It is refused where Elsa 3
     /// faulted on every run or could not load the workflow, where the items depended on the Elsa 3 host's culture, and
     /// where Elsa 4 cannot hold an item: half of a character outside the Basic Multilingual Plane, or a list that holds
-    /// itself. Each case was replayed on Elsa 3.6.3 (elsa-core <c>7eac7de6</c>).
+    /// itself. A binding with an escaped half of such a character is refused too: Elsa 3 could not load it. Each case was replayed on Elsa 3.6.3 (elsa-core <c>7eac7de6</c>).
     /// </summary>
     private static JsonElement? CheckForEachCollection(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
         const string NoInput = "so Elsa 3 read no value and the loop faulted every time it ran";
+        if (HoldsEscapedHalfCharacter(value))
+            return Outside(EscapedHalfMessage);
         string text;
         switch (value.ValueKind)
         {
@@ -158,18 +166,11 @@ internal sealed partial class Elsa3ActivityNormalizer
                     return Outside("is a JSON list that holds itself through a $ref; Elsa 3 gave the list itself to a pass, which Elsa 4 cannot hold");
             }
 
-            var collection = Fitted(writer =>
+            return Fitted(writer =>
             {
                 foreach (var item in items)
                     item.WriteTo(writer);
-            });
-            if (collection is null)
-                return Outside("holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not run and Elsa 4 cannot hold");
-
-            // Every property name now reads as text, so a repeated one can be found.
-            return items.Any(HasRepeatedName)
-                ? Outside("holds an object that repeats a property name, which the converted workflow cannot carry")
-                : collection;
+            }) ?? Outside("holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not run and Elsa 4 cannot hold");
         }
 
         // The typed value bound to a literal holding the array, or null when an item cannot be written as JSON text.
@@ -199,6 +200,25 @@ internal sealed partial class Elsa3ActivityNormalizer
         {
             context.Error(code, $"Input '{propertyName}' {reason}.", guidance, propertyName);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Whether a JSON escape in the binding writes half of a character outside the Basic Multilingual Plane, in a value or
+    /// a property name. Elsa 3 read the definition's strings with System.Text.Json, which refused such text: the import
+    /// failed ("Cannot read incomplete UTF-16 JSON text").
+    /// </summary>
+    private static bool HoldsEscapedHalfCharacter(JsonElement value)
+    {
+        try
+        {
+            using var writer = new Utf8JsonWriter(Stream.Null);
+            value.WriteTo(writer);
+            return false;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+        {
+            return true;
         }
     }
 
@@ -327,14 +347,6 @@ internal sealed partial class Elsa3ActivityNormalizer
 
         return names.Zip(item.EnumerateObject(), (name, property) => (name, property.Value)).ToList();
     }
-
-    private static bool HasRepeatedName(JsonElement value) => value.ValueKind switch
-    {
-        JsonValueKind.Object => value.EnumerateObject().GroupBy(property => property.Name, StringComparer.Ordinal).Any(group => group.Count() > 1) ||
-                                value.EnumerateObject().Any(property => HasRepeatedName(property.Value)),
-        JsonValueKind.Array => value.EnumerateArray().Any(HasRepeatedName),
-        _ => false
-    };
 
     /// <summary>
     /// The JSON Elsa 3.6.3 read for a JSON array or object value: <c>ActivityConstructorContext.StripTypeMetadata</c> ran over

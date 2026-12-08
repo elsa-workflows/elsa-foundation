@@ -122,16 +122,39 @@ public sealed class Elsa3ForEachCollectionTests
             AssertCollection(result, JsonSerializer.Serialize(items));
     }
 
+    /// <summary>
+    /// JSON text whose item repeats a property name ran its passes on Elsa 3.6.3, and a body reading the item faulted;
+    /// Elsa 4 imports and runs the same item. A JSON value with a repeated name is different: Elsa 3 removed its
+    /// <c>_type</c> metadata first, which threw on the repeated name, so the import failed.
+    /// </summary>
     [Fact]
-    public async Task An_object_that_repeats_a_property_name_is_refused()
+    public async Task An_object_that_repeats_a_property_name_converts_from_text()
     {
         var text = await ConvertAsync(Literal("[{\"a\":1,\"a\":2}]", "Object"));
-        using var raw = JsonDocument.Parse("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[{\"a\":1,\"a\":2}]}}");
-        var value = await ConvertAsync(raw.RootElement.Clone());
+        var value = await ConvertAsync(Binding("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[{\"a\":1,\"a\":2}]}}"));
 
-        AssertRefused(text, "repeats a property name");
-        // Elsa 3 removed _type metadata from a JSON value first, which threw on the repeated name: the import failed.
+        AssertCollection(text, "[{\"a\":1,\"a\":2}]");
         AssertRefused(value, "which Elsa 3 could not load");
+    }
+
+    /// <summary>
+    /// A JSON escape that writes half of a character outside the Basic Multilingual Plane, anywhere in the binding: Elsa
+    /// 3.6.3's import refused it ("Cannot read incomplete UTF-16 JSON text"), so the workflow never ran. A literal string or
+    /// an expression type holding one fails before any member rule runs, on every activity (#6679).
+    /// </summary>
+    [Theory]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Object\",\"value\":\"\\ud800\"}}")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Object\",\"value\":{\"a\":\"\\ud800\"}}}")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[{\"\\ud800\":1}]}}")]
+    [InlineData("{\"typeName\":\"Obj\\ud800\",\"expression\":{\"type\":\"Literal\",\"value\":\"acme\"}}")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[\"\\ud800\"]}}")]
+    [InlineData("[\"\\ud800\"]")]
+    [InlineData("[{\"a\":\"\\udc00\"}]")]
+    public async Task A_binding_with_an_escaped_half_character_is_refused_as_Elsa_3_could_not_load_it(string json)
+    {
+        var result = await ConvertAsync(Binding(json));
+
+        AssertRefused(result, "holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not load");
     }
 
     /// <summary>Elsa 3 read a literal <c>Items</c> as <c>ICollection&lt;object&gt;</c>, whatever type the value declared.</summary>
@@ -346,6 +369,13 @@ public sealed class Elsa3ForEachCollectionTests
         var result = await ConvertAsync(Literal(text, "Object"));
 
         AssertRefused(result, "half of a character");
+    }
+
+    // The binding as written: an escaped half character cannot pass through a serializer.
+    private static JsonElement Binding(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
     }
 
     private static JsonElement Bound(string? syntax, string json)
