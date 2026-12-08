@@ -201,7 +201,7 @@
                     "typeName": "Object",
                     "expression": {
                         "type": "JavaScript",
-                        "value": "var result = getInputMemory();\r\nresult.correlationId = getCorrelationId();\r\nreturn result;"
+                        "value": "var result = Object.assign({}, getInputMemory());\r\nresult.correlationId = getCorrelationId();\r\nreturn result;"
                     }
                 },
                 "id": "2a8ea0fa7d1daf20",
@@ -237,7 +237,7 @@
                     "typeName": "Object",
                     "expression": {
                         "type": "JavaScript",
-                        "value": "var result = getInputWorkflowInstance();\r\nresult.correlationId = getCorrelationId();\r\nreturn result;"
+                        "value": "var result = Object.assign({}, getInputWorkflowInstance());\r\nresult.correlationId = getCorrelationId();\r\nreturn result;"
                     }
                 },
                 "id": "7e8a877b0b380c9f",

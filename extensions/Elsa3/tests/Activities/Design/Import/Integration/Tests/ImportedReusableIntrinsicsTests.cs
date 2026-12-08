@@ -86,7 +86,8 @@ public sealed class ImportedReusableIntrinsicsTests
     public async Task The_S15_storage_drivers_definitions_publish()
     {
         // US3 AS5, SC-002: the S-15 JTest sub (Set Variable of its own variables, Set Output) and its root, which starts
-        // on an HTTP endpoint.
+        // on an HTTP endpoint. The sub is the adjusted copy of the JTest run set (JTest/adjusted): its two scripts change
+        // a copy of the input, since the original is refused with ELS3-INPUT-CHANGES-VARIABLE.
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var (apply, items) = await host.ImportAsync("storage-drivers",
             "jtest-storage-drivers-variables-sub-workflow", "jtest-storage-drivers-variables-root-workflow");
