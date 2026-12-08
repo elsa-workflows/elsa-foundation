@@ -578,7 +578,7 @@ function ArgumentsEditor({
                 ) : (
                   <DefaultValueCell
                     ariaLabel={`${namePrefix} default value`}
-                    value={readVariableDefault((item as VariableDefinition).default)}
+                    value={readVariableDefault((item as VariableDefinition).default, editor)}
                     editor={editor}
                     onChange={value => update(index, { default: editor === "json" && value !== ""
                       ? { value, expressionType: "Object" }

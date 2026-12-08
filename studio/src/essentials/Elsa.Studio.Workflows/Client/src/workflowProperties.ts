@@ -165,9 +165,13 @@ export function literalDefault(value: string): ArgumentValue | null {
 }
 
 // Read a variable's literal default as a string for the editor (non-literal defaults show their raw value).
-export function readVariableDefault(value: ArgumentValue | null | undefined): string {
+// The JSON editor shows text saved under another syntax (a Literal from before #3190) as a JSON string: that is
+// the value it holds at run time, and the draft parses without an error.
+export function readVariableDefault(value: ArgumentValue | null | undefined, editor?: string): string {
   if (value == null || value.value == null) return "";
-  return typeof value.value === "object" ? JSON.stringify(value.value) : String(value.value);
+  if (typeof value.value === "object") return JSON.stringify(value.value);
+  if (editor === "json" && typeof value.value === "string" && value.expressionType?.toLowerCase() !== "object") return JSON.stringify(value.value);
+  return String(value.value);
 }
 
 // The JSON editor shows a stored string as JSON text ("\"text\""), so parsing the draft gives the same string back.

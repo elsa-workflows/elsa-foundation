@@ -136,6 +136,14 @@ describe("variable shape construction", () => {
     expect(readVariableDefault(null)).toBe("");
   });
 
+  it("shows text saved under another syntax as a JSON string in the JSON editor (#3190)", () => {
+    expect(readVariableDefault({ value: "hello", expressionType: "Literal" }, "json")).toBe('"hello"');
+    expect(readVariableDefault({ value: '{"a":1}', expressionType: "Literal" }, "json")).toBe('"{\\"a\\":1}"');
+    expect(readVariableDefault({ value: '{"a":1}', expressionType: "Object" }, "json")).toBe('{"a":1}');
+    expect(readVariableDefault({ value: { a: 1 }, expressionType: "Literal" }, "json")).toBe('{"a":1}');
+    expect(readVariableDefault({ value: "hello", expressionType: "Literal" }, "text")).toBe("hello");
+  });
+
   it("parses typed literal workflow defaults without rounding or losing empty and false values", () => {
     const numberInput = { ...createInput({ name: "Max", alias: "Int32" }), isRequired: true };
     const booleanInput = createInput({ name: "Enabled", alias: "Boolean" });

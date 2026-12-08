@@ -58,6 +58,13 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
     name: `Object variable default ${info.project.name} ${Date.now()}`, state
   });
   registerCleanup(async () => { await api(`/design/workflows/definitions/${created.definition.id}`, "DELETE"); });
+  // The proof is written at cleanup, so a failed run still attaches what it reached.
+  const proof: Record<string, unknown> = { sourceSha: process.env.UX_SOURCE_SHA, project: info.project.name, definitionId: created.definition.id, completed: false };
+  registerCleanup(async () => {
+    const path = info.outputPath("object-variable-default-proof.json");
+    writeFileSync(path, JSON.stringify(proof, null, 2));
+    await info.attach("object-variable-default-proof.json", { path, contentType: "application/json" });
+  });
   const savedDraft = async () => (await api<Draft>(`/design/workflows/drafts/${created.draftId}`)).state;
   const savedDefault = async () => (await savedDraft()).variables.find(item => item.referenceKey === "payload")?.default ?? null;
   const savedInputDefault = async () => {
@@ -103,6 +110,7 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   await expect(field).toBeFocused();
   // Studio saves the JSON text under the Object syntax, which publication compiles to structured data.
   await expect.poll(savedDefault, { timeout: 30_000 }).toEqual({ expressionType: "Object", value: json });
+  proof.savedDefault = await savedDefault();
   await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
   await capture(page, info, "object-default-json");
 
@@ -122,6 +130,7 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   await expect(inputField).not.toHaveAttribute("aria-invalid", "true");
   // A workflow input default is stored as the parsed value.
   await expect.poll(savedInputDefault, { timeout: 30_000 }).toEqual({ defaultValue: expectedOrder, defaultSyntax: "Literal" });
+  proof.savedInputDefault = await savedInputDefault();
   await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
   await capture(page, info, "object-input-default");
 
@@ -138,9 +147,11 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   const activation = slots.items.find(slot => slot.slotName === "default")?.activeActivationId;
   expect(activation, "The published default activation").toBeTruthy();
   const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/publications/${activation}`);
+  proof.publication = publication;
   const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST",
     { inputs: {}, sourceReferenceId: publication.sourceReferenceId });
   const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
+  proof.workflowExecutionId = run.workflowExecutionId;
   // An accepted Execute is readable once its first turn commits; until then the instance reads 404.
   await expect.poll(async () => {
     const response = await page.request.fetch(base + instance);
@@ -155,7 +166,9 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   // The variable started as the object itself, not as the JSON text.
   expect(typeof output.value).toBe("object");
   expect(output.value).toEqual(expected);
+  proof.payloadOutput = output;
   const orderOutput = completed.outputs.Order;
+  proof.orderOutput = orderOutput;
   expect(orderOutput, "The finished run's Order output").toBeTruthy();
   expect(orderOutput.isRedacted).toBe(false);
   expect(orderOutput.value).toEqual(expectedOrder);
@@ -195,11 +208,5 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
     await expect(maximize).toBeVisible();
   }
 
-  const proof = info.outputPath("object-variable-default-proof.json");
-  writeFileSync(proof, JSON.stringify({
-    sourceSha: process.env.UX_SOURCE_SHA, project: info.project.name, definitionId: created.definition.id,
-    savedDefault: await savedDefault(), savedInputDefault: await savedInputDefault(), publication, workflowExecutionId: id,
-    payloadOutput: output, orderOutput
-  }, null, 2));
-  await info.attach("object-variable-default-proof.json", { path: proof, contentType: "application/json" });
+  proof.completed = true;
 }
