@@ -1,7 +1,7 @@
 using Elsa.Primitives.Versioning;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Primitives.Exceptions;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Entities;

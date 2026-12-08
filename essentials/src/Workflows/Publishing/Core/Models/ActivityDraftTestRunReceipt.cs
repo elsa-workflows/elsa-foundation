@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Core.Models;
@@ -25,7 +26,12 @@ public sealed record ActivityDraftTestRunReceipt(
     DateTimeOffset SourceReferenceExpiresAt,
     DateTimeOffset ReceiptExpiresAt,
     ActivityDraftTestRunCancellationStatus CancellationStatus,
-    long Revision);
+    long Revision)
+{
+    /// <summary>A successful result was observed for this exact bound run. The receipt does not retain the result.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PublishedResultObserved { get; init; }
+}
 
 public sealed record ActivityDraftTestRunFailure(
     ActivityDraftTestRunFailureKind Kind,
