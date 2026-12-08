@@ -7,6 +7,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import tempfile
@@ -27,7 +28,8 @@ POSTGRES_IMAGE = "postgres:17-alpine"
 SHELL_FEATURES = "CShells__Shells__default__Features__"
 POSTGRES_KERNEL_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeKernelHosting__PostgresConnectionString"
 SMOKE_TLS_DIRECTORY = "/run/elsa-smoke-tls"
-ACTOR_PROFILES = {LEAN, CURATED, "elsa3-import"}
+CORE = "core"
+ACTOR_PROFILES = {LEAN, CURATED, "elsa3-import", CORE}
 WRITE_LINE = "Elsa.Activities.Primitives.Activities.WriteLine"
 WRITE_LINE_NODE = "write-line"
 LOGIN_PATH = "/_elsa/identity/login"
@@ -45,6 +47,16 @@ OPTIONAL_TRIGGER_ACTIVITIES = {
     "timer": "Elsa.Activities.Scheduling.Activities.Timer",
 }
 STANDALONE_TRIGGER_CAPABILITY = "elsa.api.standalone-triggers"
+HTTP_ENDPOINTS_CAPABILITY = "elsa.http.workflow-endpoints"
+USER_TASKS_CAPABILITY = "elsa.api.user-tasks"
+EXPRESSIONS_CAPABILITY = "elsa.api.expressions"
+# The type JavaScriptExpressionDescriptor registers and /expressions/descriptors lists.
+JAVASCRIPT_EXPRESSION = "JavaScript"
+RUN_JAVASCRIPT = "Elsa.Activities.Scripting.Activities.RunJavaScript"
+CREATE_USER_TASK = "Elsa.Activities.Primitives.Activities.CreateUserTask"
+# A capability id or link relation naming User Tasks or Forms, and an activity type key naming either.
+USER_TASK_OR_FORM_NAME = re.compile(r"(?<![a-z])(user-tasks?|forms?)(?![a-z])")
+USER_TASK_OR_FORM_TYPE = re.compile(r"UserTask|\bForms?\b")
 ALL_OPTIONAL_TRIGGER_TYPES = [kind for family in OPTIONAL_TRIGGER_TYPES.values() for kind in family]
 OPTIONAL_TRIGGER_FEATURE_NAMES = {name for group in OPTIONAL_TRIGGER_FEATURES.values() for name in group}
 
@@ -196,6 +208,13 @@ def verify_actor_workflow_history(container, instance, execution, version, publi
     return write_line[0]["historyEventId"]
 
 
+def write_line_text(variant, marker):
+    """The WriteLine text input and the log line it must produce. Core computes the line with JavaScript."""
+    if variant == CORE:
+        return {"value": f'"{marker}-" + (6 * 7)', "expressionType": JAVASCRIPT_EXPRESSION}, f"{marker}-42"
+    return {"value": marker, "expressionType": "Literal"}, marker
+
+
 def run_workflow(container, args):
     unauthenticated_status, login_status = authenticate(container, args)
     for type_key in args.expect_activity:
@@ -224,13 +243,14 @@ def run_workflow(container, args):
     if len(write_line) != 1:
         raise RuntimeError(f"Expected one {WRITE_LINE} definition, found {len(write_line)}")
     marker = f"elsa-profile-smoke-{uuid4().hex}"
+    text, output = write_line_text(args.variant, marker)
     submitted = read_json(container, "/design/workflows/definitions/submit", {
         "name": marker,
         "state": {
             "variables": [], "inputs": [], "outputs": [],
             "rootActivity": {
                 "nodeId": WRITE_LINE_NODE, "activityVersionId": write_line[0]["headVersionId"],
-                "inputs": [{"referenceKey": "text", "value": {"value": marker, "expressionType": "Literal"}}],
+                "inputs": [{"referenceKey": "text", "value": text}],
                 "outputs": [],
             },
         },
@@ -256,11 +276,12 @@ def run_workflow(container, args):
                     history_event = verify_actor_workflow_history(container, instance, execution, version, publication)
                 elif instance["activityCount"] < 1:
                     raise RuntimeError(f"Unexpected workflow activity count: {instance}")
-                if marker not in docker("logs", container).splitlines():
+                if output not in docker("logs", container).splitlines():
                     raise RuntimeError("WriteLine output was absent from container logs")
                 return {
                     "unauthenticatedStatus": unauthenticated_status, "loginStatus": login_status,
-                    "executionId": execution, "workflowStatus": instance["status"], "output": marker,
+                    "executionId": execution, "workflowStatus": instance["status"], "output": output,
+                    **({"outputExpressionType": text["expressionType"]} if args.variant == CORE else {}),
                     "standaloneTriggerTypes": trigger_types,
                     **({"activityHistoryEventId": history_event} if history_event is not None else {}),
                 }
@@ -378,6 +399,56 @@ def verify_authored_schedule(container, marker, kind, inputs, enabled):
     raise RuntimeError(f"The authored Actor {kind} did not complete its published workflow")
 
 
+def check_core_profile(capabilities, expression_types, addable_types, all_types, trigger_catalog_status):
+    """Hold what one Core server serves to the Core product: JavaScript, and no concrete triggers or User Tasks.
+
+    CAPABILITIES maps /capabilities ids to their entries. ADDABLE_TYPES are the Addable catalog's type keys, and
+    ALL_TYPES maps each type key of the All catalog to whether it is available. Create User Task is a primitive
+    activity, so the All catalog lists it, unavailable, when the host serves no User Tasks.
+    """
+    expressions = capabilities.get(EXPRESSIONS_CAPABILITY)
+    if expressions is None or "expression-descriptors" not in {link["rel"] for link in expressions["links"]}:
+        raise RuntimeError("Core did not advertise the expression descriptors")
+    if JAVASCRIPT_EXPRESSION not in expression_types:
+        raise RuntimeError(f"Core did not list the JavaScript expression type: {sorted(expression_types)}")
+    if RUN_JAVASCRIPT not in addable_types:
+        raise RuntimeError(f"Core did not offer {RUN_JAVASCRIPT} in the addable catalog")
+
+    trigger_capabilities = sorted({STANDALONE_TRIGGER_CAPABILITY, HTTP_ENDPOINTS_CAPABILITY}.intersection(capabilities))
+    if trigger_capabilities:
+        raise RuntimeError(f"Core advertised trigger capabilities: {trigger_capabilities}")
+    if trigger_catalog_status != 404:
+        raise RuntimeError(f"Core served the standalone trigger catalog with HTTP {trigger_catalog_status}")
+    triggers = sorted(type_key for type_key in OPTIONAL_TRIGGER_ACTIVITIES.values()
+                      if type_key in addable_types or type_key in all_types)
+    if triggers:
+        raise RuntimeError(f"Core lists concrete trigger activities: {triggers}")
+
+    named = sorted({capability_id for capability_id in capabilities if USER_TASK_OR_FORM_NAME.search(capability_id)} |
+                   {f"{capability_id}#{link['rel']}" for capability_id, capability in capabilities.items()
+                    for link in capability["links"] if USER_TASK_OR_FORM_NAME.search(link["rel"])})
+    if USER_TASKS_CAPABILITY in capabilities or named:
+        raise RuntimeError(f"Core advertised User Tasks or Forms: {named}")
+    activities = {type_key for type_key in {*addable_types, *all_types}
+                  if type_key == CREATE_USER_TASK or USER_TASK_OR_FORM_TYPE.search(type_key)}
+    offered = sorted(type_key for type_key in activities if type_key in addable_types or all_types.get(type_key))
+    if offered:
+        raise RuntimeError(f"Core offers User Task or Forms activities: {offered}")
+    return {"core": {"expressionTypes": sorted(expression_types), "javaScriptActivity": RUN_JAVASCRIPT,
+                     "capabilities": sorted(capabilities), "standaloneTriggerCatalog": trigger_catalog_status,
+                     "addableActivityCount": len(addable_types), "unavailableUserTaskActivities": sorted(activities)}}
+
+
+def verify_core_profile(container):
+    capabilities = {value["id"]: value for value in read_json(container, "/capabilities")["capabilities"]}
+    expression_types = {value["type"] for value in read_json(container, "/expressions/descriptors")["items"]}
+    catalogs = {availability: {value["activityTypeKey"]: value["available"] for value in read_json(
+        container, f"/design/activities/catalog?availability={availability}")["activities"]}
+        for availability in ("Addable", "All")}
+    status, _, _ = request(container, "/runtime/standalone-trigger-types")
+    return check_core_profile(capabilities, expression_types, set(catalogs["Addable"]), catalogs["All"], status)
+
+
 def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_resume=False):
     environment = "Production" if preset else "Development"
     create = ["create", "--pull", "never", "--network", network,
@@ -443,6 +514,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                         results.update(verify_lean_triggers(container, args.lean_authored_triggers, bool(args.expect_trigger)))
                     if args.variant == CURATED and not preset:
                         results.update(verify_curated_profile(container, args))
+                    if args.variant == CORE:
+                        results.update(verify_core_profile(container))
                 lines = docker("logs", container).splitlines()
                 if migrated_directory and results["migratedFiles"]["output"] not in lines:
                     raise RuntimeError("Output from the mounted catalog activity was absent from container logs")
@@ -708,6 +781,14 @@ def verify_profile(args):
             lines.append(f"Elsa__ModuleManagement__ApiKey={args.management_key}\n")
         args.env_file.write_text("".join(lines))
 
+        if args.variant == CORE:
+            # Core installs no trigger activity packages, so no catalog holds their definitions.
+            args.expect_activity.append(RUN_JAVASCRIPT)
+            args.omit_activity.extend(OPTIONAL_TRIGGER_ACTIVITIES.values())
+            args.omit_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
+            smoke(args)
+            return
+
         if args.variant != LEAN:
             args.expect_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
             smoke(args)
@@ -747,7 +828,7 @@ def main():
     parser.add_argument("image", help="locally available image reference")
     parser.add_argument("--env-file", type=Path, help="Docker env file with local test configuration")
     parser.add_argument("--username", default="admin", help="local seeded username")
-    parser.add_argument("--variant", choices=("essentials", "elsa3-import", CURATED),
+    parser.add_argument("--variant", choices=("essentials", "elsa3-import", CURATED, CORE),
                         help="verify a built profile with generated local test configuration")
     parser.add_argument("--shells", type=Path, help="read-only shells.json override")
     parser.add_argument("--expect-activity", action="append", default=[], help="CLR type key required in the catalog")

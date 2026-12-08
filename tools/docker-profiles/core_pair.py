@@ -9,7 +9,10 @@
   core_pair.py pair --package-run RUN --output DIR AMD64_DIR ARM64_DIR
       Join each product's two children into one OCI index, require identical
       resolved inventories on both platforms and equal to the package job's online
-      resolution, and write core-pair.json.
+      resolution, and write core-pair.json. Each build directory also holds
+      smoke/server.json and smoke/studio.json, the Core smoke results for its
+      images; they are checked against the inventory and copied to
+      DIR/provenance/ARCH/.
 """
 
 import argparse
@@ -26,6 +29,7 @@ import plan_core_pair
 
 PRODUCTS = {"server": "server_foundation", "studio": "studio_foundation"}
 SERVER_LOCKS = ("packages.lock.json", "nuplane.lock.json")
+SMOKE = "smoke"
 
 
 def read_json(path):
@@ -137,6 +141,26 @@ def record_build(plan, pin, manifest_sha256, platform, images, output):
     })
 
 
+def check_smokes(build, entry):
+    """Require the Core smoke results in BUILD to name the inventoried images on their platform."""
+    results = {}
+    for product in PRODUCTS:
+        result = read_json(build / SMOKE / f"{product}.json")
+        image = entry["images"][product]
+        # Docker exposes either the config or the manifest digest as the ID of a loaded image.
+        if result.get("imageId") not in (image["manifest"], image["config"]):
+            raise ValueError(f"The {entry['platform']} {product} smoke tested {result.get('imageId')}, "
+                             "not the inventoried image")
+        if result.get("network") != "none":
+            raise ValueError(f"The {entry['platform']} {product} smoke did not run with networking disabled")
+        checked = "core" in result if product == "server" else (
+            (result.get("profile"), result.get("platform")) == ("core", entry["platform"]) and "core" in result["demo"])
+        if not checked:
+            raise ValueError(f"The {entry['platform']} {product} smoke did not check the Core profile")
+        results[product] = result
+    return results
+
+
 def same_bytes(paths, description):
     contents = {path.read_bytes() for path in paths}
     if len(contents) != 1:
@@ -175,8 +199,15 @@ def join(run, builds, output, manifest_sha256):
     same_bytes([build / "studio-nuplane.lock.json" for build in builds], "Studio nuplane.lock.json")
     # The lock travels in the build artifacts; the receipt's Studio inventory comes from it.
     check_studio_lock(run, pin, read_json(builds[0] / "studio-nuplane.lock.json"))
+    for build, entry in zip(builds, inventories):
+        check_smokes(build, entry)
     foundations = foundation_children(run, pin)
     output.mkdir(parents=True)
+    for build, entry in zip(builds, inventories):
+        target = output / "provenance" / entry["platform"].split("/")[1]
+        target.mkdir(parents=True)
+        for product in PRODUCTS:
+            shutil.copyfile(build / SMOKE / f"{product}.json", target / f"{product}-smoke.json")
     products = {}
     for product in PRODUCTS:
         layout = output / f"core-{product}"
@@ -184,7 +215,9 @@ def join(run, builds, output, manifest_sha256):
                                   ref_name=f"core-{product}-{pin['studio_version']}")
         for entry in inventories:
             child = joined["children"][entry["platform"]]
-            if child["manifest"] != entry["images"][product]["manifest"]:
+            # The smoke results name the image by either digest, so both must be the archive's own.
+            inventoried = entry["images"][product]
+            if (child["manifest"], child["config"]) != (inventoried["manifest"], inventoried["config"]):
                 raise ValueError(f"The joined {product} child for {entry['platform']} is not the inventoried image")
             # inventory.json travels with the archive, so check the joined child itself again.
             check_image(child, product, entry["platform"], pin, manifest_sha256, foundations)
