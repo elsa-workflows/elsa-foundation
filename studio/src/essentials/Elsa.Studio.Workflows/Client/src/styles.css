@@ -3532,6 +3532,8 @@
 }
 
 .wf-properties-table th {
+  /* Contain the visually hidden "Actions" label, so the scrolling view clips it instead of the page scrolling sideways. */
+  position: relative;
   text-align: left;
   color: var(--wf-muted-text);
   font-size: var(--studio-label-size);

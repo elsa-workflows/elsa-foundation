@@ -38,6 +38,7 @@ import { activityDataMembersJourney } from "./activityDataMembersJourney";
 import { activityDataSourcesJourney } from "./activityDataSourcesJourney";
 import { activityExpressionInsertionJourney, expressionModulePreservationJourney } from "./activityExpressionInsertionJourney";
 import { numericBindingJourney } from "./numericBindingJourney";
+import { objectVariableDefaultJourney } from "./objectVariableDefaultJourney";
 import { typedVariableCompletionJourney } from "./typedVariableCompletionJourney";
 import { typedCollectionCompletionJourney } from "./typedCollectionCompletionJourney";
 import { chooseDataJourney } from "./chooseDataJourney";
@@ -1172,6 +1173,10 @@ test("choose declared and scoped activity data", async ({ page }, info) => {
 
 test("Double activity output binds to text", async ({ page }, info) => {
   await numericBindingJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("Object variable default starts as structured data", async ({ page }, info) => {
+  await objectVariableDefaultJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("choose data for activity outputs", async ({ page }, info) => {
