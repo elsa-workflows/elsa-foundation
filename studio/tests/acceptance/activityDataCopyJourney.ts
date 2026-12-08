@@ -268,11 +268,12 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
 
   if (mode === "scopes") {
     // The kernel does not map container-declared variables in 4.0 (owner decision on #4929, post-GA #6684), so Payload is
-    // a workflow variable. Copying the Sequence keeps references to it pointing at the workflow, not at the copy. The
-    // members `a.b` and `""` stay: the kernel's Native paths split on '.' and refuse them at publish (#6692).
+    // a workflow variable. Copying the Sequence keeps references to it pointing at the workflow, not at the copy. Its
+    // member names hold no dot and none is empty: the kernel's Native paths split on '.' and refuse such a member. Owner
+    // decision: https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004
     const variable = { referenceKey: "payload", name: "Payload", type: { alias: "Object", collectionKind: "Single" }, storageDriverType: "elsa.json",
-      default: { expressionType: "Object", value: JSON.stringify({ "a.b": { "": "scope-copy-id" }, enabled: true }) } };
-    const consumer = canonicalLeaf(s.line()); consumer.inputs = [{ referenceKey: "text", value: { expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: "workflow", memberPath: ["a.b", ""] } } }];
+      default: { expressionType: "Object", value: JSON.stringify({ customer: { id: "scope-copy-id" }, enabled: true }) } };
+    const consumer = canonicalLeaf(s.line()); consumer.inputs = [{ referenceKey: "text", value: { expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: "workflow", memberPath: ["customer", "id"] } } }];
     const portable = canonicalLeaf(s.line()); portable.nodeId = "portable";
     const portableValue = { language: "JavaScript", source: 'args.customer.customerId', resultType: { alias: "String", collectionKind: "Single" },
       parameters: { customer: { kind: "ActivityResult", producerNodeId: "producer", projectionKey: "Customer", isOptional: false } }, options: {}, capabilityProfile: "binding-pure-v1" };
@@ -316,14 +317,13 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const copiedCase = (copiedSwitch.structure!.payload.cases as { activity: Node; condition: { value: Binding } }[])[0];
     expect(copiedCase.activity.nodeId).not.toBe("case-consumer");
     expect(copiedCase.condition.value).toEqual({ expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: "workflow", memberPath: ["enabled"] } });
-    expect(input(copiedConsumer)).toEqual({ expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: "workflow", memberPath: ["a.b", ""] } });
+    expect(input(copiedConsumer)).toEqual({ expressionType: "VariableMember", value: { referenceKey: "payload", declaringScopeId: "workflow", memberPath: ["customer", "id"] } });
     expect(input(copiedPortable)).toEqual({ expressionType: "JavaScript", value: { ...portableValue, parameters: { customer: { ...portableValue.parameters.customer, producerNodeId: copiedProducer.nodeId } } } });
     receipts.push({ definitionId: created.definition.id, operation: "paste-sequence-scope-portable", before: duplicatedState, after: (await s.saved(created)).state,
       producerId: copiedProducer.nodeId, consumerId: copiedConsumer.nodeId });
     await codeReopen(created, copiedGroup.nodeId, "group");
     await s.canvas(); await node(copiedGroup.nodeId).locator("..").getByRole("button", { name: /^Open Activities/ }).click();
-    await s.select(copiedConsumer.nodeId); await expect(s.reference()).toContainText("Payload (Workflow)");
-    await expect(s.reference()).toContainText('"a.b"'); await expect(s.reference()).toContainText('""');
+    await s.select(copiedConsumer.nodeId); await expect(s.reference()).toContainText("Payload (Workflow) › customer › id");
     await capture(page, info, "scope-copied-reference");
     // The case condition lives in the Slots tab; the Inputs tab only points there.
     const sections = page.getByLabel("Activity inspector sections", { exact: true });
