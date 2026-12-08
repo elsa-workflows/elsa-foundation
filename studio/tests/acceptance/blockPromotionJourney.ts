@@ -57,7 +57,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
       // A run that faulted or never finished still leaves its last read, with its incidents, in the proof.
       if (!instance) {
         const last = await page.request.fetch(`${backend}/runtime/workflows/instances/${started.workflowExecutionId}`).catch(() => undefined);
-        if (last?.ok()) instance = await last.json();
+        if (last?.ok()) instance = await last.json().catch(() => undefined);
       }
       proof[`run-${started.workflowExecutionId}`] = instance;
     }
