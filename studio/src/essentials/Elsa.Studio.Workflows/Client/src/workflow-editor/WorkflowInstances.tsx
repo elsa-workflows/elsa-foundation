@@ -26,8 +26,9 @@ import { useScopedCanvasActivities } from "./scopedExecutionEvidence";
 import { browseActivityExecutions, supportsActivityExecutionBrowsing, type ActivityExecutionBrowseEntry } from "../api/runtime";
 import type { PreparedAttachedExecution } from "./prepareAttachedExecution";
 import { runtimeValueContextId } from "./RuntimeValueEvidence";
+import { KeepFocusWhenRemoved } from "./KeepFocusWhenRemoved";
 import { createCursorHistory, getPreviousCursor, moveCursorHistoryNext, moveCursorHistoryPrevious, reconcileCursorHistory } from "./cursorHistory";
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ReactFlow, Background, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
 import { Activity as ActivityIcon, AlertCircle, AlertTriangle, Boxes, ChevronLeft, ChevronRight, Info, ListTree, Loader2, Maximize2, Minimize2, PanelLeftClose, Play, RefreshCw, SlidersHorizontal, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
 import type { StudioActivityInputDescriptor, StudioWeaverRegistry, StudioBackendSession, StudioEndpointContext, StudioExpressionEditorContribution, StudioWorkflowRunRelatedLinkContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
@@ -4076,27 +4077,6 @@ function formatIncidentForClipboard(incident: IncidentStateSummary) {
   }
 
   return lines.join("\n");
-}
-
-/**
- * Render just before a menu, under the same condition. When the menu goes away while its trigger has focus (its run was
- * cancelled, ended or was refreshed), focus moves to the fallback instead of falling to the page body.
- */
-function KeepFocusWhenRemoved({ owns, fallback }: { owns(element: Element): boolean; fallback(): HTMLElement | null }) {
-  const latest = useRef({ owns, fallback });
-  latest.current = { owns, fallback };
-  // A layout cleanup runs before React removes the sibling menu after it, while its trigger still holds focus.
-  useLayoutEffect(() => () => {
-    const active = document.activeElement;
-    if (!active || !latest.current.owns(active)) return;
-    const { fallback: target } = latest.current;
-    queueMicrotask(() => {
-      const current = document.activeElement;
-      const element = target();
-      if ((!current || current === document.body) && element?.isConnected) element.focus();
-    });
-  }, []);
-  return null;
 }
 
 /** The exact run the detail view may offer to cancel: loaded and not ended. The server checks the caller may manage it. */

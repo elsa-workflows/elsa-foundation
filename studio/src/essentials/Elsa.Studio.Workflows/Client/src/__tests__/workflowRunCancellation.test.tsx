@@ -112,7 +112,7 @@ describe("Runs list Cancel (#6212)", () => {
     await selectMenuItem(container, "running-run", "Cancel run");
 
     await waitFor(() => expect(container.querySelector("button[aria-label='Actions for workflow run running-run']")).toBeNull());
-    await waitFor(() => expect(document.activeElement?.textContent).toContain("Refresh"));
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Refresh workflow runs"));
   });
 
   it("holds Delete while a cancellation is being sent", async () => {
