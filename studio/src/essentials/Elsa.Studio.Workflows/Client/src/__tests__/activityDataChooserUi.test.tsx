@@ -1279,9 +1279,13 @@ describe("Choose data with member capability", () => {
     await vi.waitFor(() => expect(document.querySelector("input[aria-label='Member name']")).not.toBeNull());
     expect(document.body.textContent).toContain("A name that contains a dot or is empty can't be named on this host.");
     expect(document.body.textContent).not.toContain("Dots and empty names are kept literally");
-    // Empty: no "Open empty member", and the button stays off.
+    // Empty: no "Open empty member", and neither the button nor Enter opens it.
     expect(button("Open empty member")).toBeUndefined();
     expect(button("Open member")!.disabled).toBe(true);
+    const before = requestSources.mock.calls.length;
+    flushSync(() => document.querySelector<HTMLInputElement>("input[aria-label='Member name']")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(requestSources.mock.calls.length).toBe(before);
     enterMemberText("Member name", "a.b");
     const input = document.querySelector<HTMLInputElement>("input[aria-label='Member name']")!;
     expect(button("Open member")!.disabled).toBe(true);
@@ -1296,6 +1300,22 @@ describe("Choose data with member capability", () => {
     flushSync(() => button("Open member")!.click());
     await vi.waitFor(() => expect(document.querySelector("[aria-label='Member path']")?.textContent).toContain("customer"));
     expect(requestSources.mock.calls.at(-1)![3]?.memberPath).toEqual(["customer"]);
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("flags a saved dotted or empty member only where member paths split on '.' (%s)", async plainMemberNames => {
+    const { dataHost } = variableMemberHost(plainMemberNames, memberShape({ state: "unknown", kind: "unknown", type: null }));
+    const value = { referenceKey: "stable-key", declaringScopeId: "scope", memberPath: ["a.b", ""] };
+    const activity: ActivityNode = { nodeId: "node-1", activityVersionId: "invoice-1", inputs: [], outputs: [],
+      customerId: { typeName: "System.String", expression: { type: "VariableMember", value } } };
+    const changes = vi.fn();
+    const container = render({ activity, dataHost, onChange: changes });
+    await vi.waitFor(() => expect(container.querySelector(".wf-data-reference")).not.toBeNull());
+    const guidance = "This host can't name a member that contains a dot or is empty. Read the whole value and select the member in an expression.";
+    const problems = () => [...container.querySelectorAll(".wf-data-reference-problem")].map(problem => problem.textContent);
+    if (plainMemberNames) await vi.waitFor(() => expect(problems()).toContain(guidance));
+    else { await settle(); expect(problems()).not.toContain(guidance); }
+    expect(container.querySelector(".wf-data-reference")?.getAttribute("data-problem")).toBe(plainMemberNames ? "true" : null);
     expect(changes).not.toHaveBeenCalled();
   });
 

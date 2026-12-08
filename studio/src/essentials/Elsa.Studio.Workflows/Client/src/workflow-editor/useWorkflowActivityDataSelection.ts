@@ -43,7 +43,9 @@ export function useWorkflowActivityDataSelection({
   revealActivity
 }: WorkflowActivityDataSelectionParams): ActivityDataSelectionHost | null {
   const [available, setAvailable] = useState(false);
-  const [plainMemberNames, setPlainMemberNames] = useState(false);
+  // Keyed by the endpoint it was read from, so a flag read from one host never applies to the next.
+  const [plainMemberNamesFor, setPlainMemberNamesFor] = useState<StudioEndpointContext | null>(null);
+  const plainMemberNames = plainMemberNamesFor === context;
   const owner = useRef({ endpoint: context, token: Object.freeze({}) });
   if (owner.current.endpoint !== context) owner.current = { endpoint: context, token: Object.freeze({}) };
   const ownerContext = owner.current.token;
@@ -53,7 +55,7 @@ export function useWorkflowActivityDataSelection({
 
   useEffect(() => {
     setAvailable(false);
-    setPlainMemberNames(false);
+    setPlainMemberNamesFor(null);
     if (!enabled) return;
     let active = true;
     hasWorkflowActivityDataSelection(contextRef.current).then(
@@ -61,9 +63,10 @@ export function useWorkflowActivityDataSelection({
       () => { if (active) setAvailable(false); }
     );
     // A host whose runtime splits member paths on '.' says so; any other keeps literal member names (#6692).
-    hasCapabilityLink(contextRef.current, capabilityIds.runtime, plainMemberNamesRelation).then(
-      plain => { if (active) setPlainMemberNames(plain); },
-      () => { if (active) setPlainMemberNames(false); }
+    const asked = contextRef.current;
+    hasCapabilityLink(asked, capabilityIds.runtime, plainMemberNamesRelation).then(
+      plain => { if (active) setPlainMemberNamesFor(plain ? asked : null); },
+      () => { if (active) setPlainMemberNamesFor(null); }
     );
     return () => { active = false; };
   }, [baseUrl, context, enabled]);

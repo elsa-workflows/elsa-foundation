@@ -30,7 +30,9 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
     await expect(s.chooser().getByRole("status").filter({ hasText: guidance })).toBeVisible();
     await expect(openMember()).toBeDisabled();
     if (captures) await capture(page, info, "variable-literal-refused");
-    await s.memberName().press("Enter"); await expect(s.path().getByRole("button")).toHaveCount(1);
+    const asked = s.contexts.length;
+    await s.memberName().press("Enter"); await expect(s.chooser().locator(".wf-data-members")).not.toHaveAttribute("aria-busy", "true");
+    await expect(s.path().getByRole("button")).toHaveCount(1); expect(s.contexts.length, "a refused name asks the server nothing").toBe(asked);
     await s.memberName().fill("customer"); await expect(s.memberName()).not.toHaveAttribute("aria-invalid", "true");
     await s.memberName().press("Enter"); await expect(s.path()).toContainText("customer");
     await expect(s.memberName()).toBeEnabled(); await s.memberName().fill("id");

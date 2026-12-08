@@ -29,7 +29,8 @@ import {
   type ActivityDataSelectionHost,
   type ActivityResultReference
 } from "./activityDataSelection";
-import { activityDataBreadcrumbs, describeActivityDataMember, describeActivityDataMemberFinding, readActivityDataMemberReference } from "./activityDataPickerModel";
+import { activityDataBreadcrumbs, describeActivityDataMember, describeActivityDataMemberFinding, isPlainMemberName, plainMemberNameGuidance,
+  readActivityDataMemberReference } from "./activityDataPickerModel";
 import { useWorkflowReferenceAuthoring } from "./workflowReferenceAuthoring";
 import { ActivityDataMemberBrowser } from "./ActivityDataMemberBrowser";
 import { ActivityOutputIcon } from "./activityOutputIcon";
@@ -721,7 +722,9 @@ function ActivityDataMemberReferenceEditor({ descriptor, syntax, value, disabled
     const path = parseValidationErrorPath(finding.path);
     return finding.type && path.nodeId === target.nodeId && path.bag === "inputs" && path.referenceKey === target.inputKey;
   }).map(describeActivityDataMemberFinding).find(Boolean);
-  const problem = focusedProblem ?? host?.findingsFor(target).map(describeReferenceFinding).find(text => text != null);
+  // A saved member the host cannot name (imported, applied as code, or authored before #6692) is flagged before publish refuses it.
+  const unnameable = host?.plainMemberNames && member?.memberPath.some(segment => !isPlainMemberName(segment)) ? plainMemberNameGuidance : null;
+  const problem = focusedProblem ?? host?.findingsFor(target).map(describeReferenceFinding).find(text => text != null) ?? unnameable;
   return <div className="wf-data-reference" data-problem={problem ? "true" : undefined}>
     {text ? <p className="wf-data-reference-source"><ActivityOutputIcon size={14} aria-hidden="true" /><span><span className="wf-visually-hidden">Source: </span>{text}</span></p>
       : <p className="wf-data-reference-problem">This reference is not supported here. Its value is preserved.</p>}

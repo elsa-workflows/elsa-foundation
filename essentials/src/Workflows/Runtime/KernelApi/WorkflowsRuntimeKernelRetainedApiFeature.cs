@@ -67,6 +67,9 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         links.Add(new("activity-executions", "runtime/workflows/instances/{workflowExecutionId}/activity-executions", templated: true));
         // Native member paths split on '.', so publishing refuses a member that contains a dot or is empty
         // (NativeExecutableMapper.RequireSegment). Studio reads this link to refuse such a name while authoring (#6692).
+        // It states a fact about this host and is never followed; its href only names where the refusal happens. It sits
+        // here because the kernel host features advertise their runtime routes through this feature: a kernel shell
+        // without it would only lose the authoring-time warning, and publishing still refuses such a member.
         links.Add(new(MemberPathsSplitOnDotRelation, "runtime/workflows/executables"));
         services.AddApiCapability(new ApiCapabilityDeclaration(RuntimeApiCapabilities.CapabilityId, 1, links, FeatureName));
         services.AddApiCapabilitySource<OptionalRuntimeRoutesCapability>();
