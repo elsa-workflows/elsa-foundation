@@ -839,7 +839,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
             // Read through the producer's result, a reader would get ResponseBody's text where Elsa 3 gave the parsed value.
             context.Error(MemberSemanticsChanged,
                 $"Output '{propertyName}' is captured into '{memoryId}', which is not a workflow variable. Elsa 3 parsed the response for it; Elsa 4 returns the response body as text, and parses it only when captured into a workflow variable.",
-                "Capture ParsedContent into a workflow variable of type Object, or remove the capture, before converting.",
+                "In Elsa 3, capture ParsedContent into a workflow variable of type Object (the body parsed as JSON) or String (the body as text), or remove the capture, and run the migration again.",
                 propertyName);
             return null;
         }
@@ -1022,8 +1022,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// </summary>
     private static string ParsedContentGuidance(string variableName, string variableType) =>
         $"In Elsa 3, change the type of variable '{variableName}' from {variableType} to Object and run the migration again; the capture then converts, as the response body parsed as JSON. " +
-        "Before: variable 'AcmeOrder' of type AcmeOrder captures ParsedContent. " +
-        "After: variable 'AcmeOrder' of type Object captures ParsedContent. " +
+        "Before: variable 'AcmeOrderResponse' of type AcmeOrder captures ParsedContent. " +
+        "After: variable 'AcmeOrderResponse' of type Object captures ParsedContent. " +
         $"Check two things. First, every reader of '{variableName}': it now gets the parsed JSON value (an object, a list, a number, a text), in Elsa 3 as well, so change each reader to use that value, " +
         "or to make the text it needs with 'JSON.stringify(...)'. " +
         "Second, what the endpoint answers: this change is right only when it always answers with JSON. " +

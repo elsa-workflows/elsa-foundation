@@ -219,7 +219,8 @@ public sealed class SendHttpRequestParityRunTests
 
         var run = await host.RunAsync(await ImportPublish(host, definition));
 
-        Assert.False(run.Workflow?.Status == WorkflowExecutionStatus.Completed && run.Incidents.Count == 0 && run.Activities.All(a => a.Fault is null), run.Describe());
+        // The request itself faults, not something around it.
+        Assert.Contains("fetch=Faulted", run.Describe(), StringComparison.Ordinal);
     }
 
     // #6418: Elsa 3's Result was the live response object, never persisted; a capture nothing uses is dropped.
