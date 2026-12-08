@@ -40,6 +40,12 @@ public sealed class ReusableActivityCategoryTests
 
         Assert.Equal("Acme orders", Assert.Single(alone.Activities).Definition.Category);
         Assert.Equal("Acme orders", Assert.Single(later.Activities).Definition.Category);
+        Assert.DoesNotContain(alone.Warnings ?? [], warning => warning.Code == ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion);
+        var notice = Assert.Single(later.Warnings ?? [], warning => warning.Code == ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion);
+        Assert.Equal(Elsa3.Models.Elsa3MigrationDiagnosticSeverity.Info, notice.Severity);
+        Assert.Equal("$.options.activityCategory", notice.Path);
+        Assert.Equal("lookup-v2", notice.Metadata["SourceVersionId"]);
+        Assert.DoesNotContain("Acme", notice.Message + notice.Guidance, StringComparison.Ordinal);
     }
 
     /// <summary>A version that was not usable as an activity had no activity in Elsa 3, so its category does not count.</summary>
@@ -52,6 +58,7 @@ public sealed class ReusableActivityCategoryTests
         var mutation = await ApplyAsync([plain, Reusable("lookup-v2", 2, "Acme orders")], "lookup-v2");
 
         Assert.Equal("Acme orders", Assert.Single(mutation.Activities).Definition.Category);
+        Assert.DoesNotContain(mutation.Warnings ?? [], warning => warning.Code == ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion);
     }
 
     private static Elsa3.Models.Elsa3WorkflowDefinition Reusable(string versionId, int version, string? category)

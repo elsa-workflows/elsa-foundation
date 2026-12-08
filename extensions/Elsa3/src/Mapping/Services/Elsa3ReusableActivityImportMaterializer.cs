@@ -197,6 +197,19 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         return string.IsNullOrWhiteSpace(oldest?.Options?.ActivityCategory) ? DefaultCategory : oldest.Options.ActivityCategory;
     }
 
+    /// <summary>The info of a reusable version whose own category is not the one the imported activity keeps (#6068).</summary>
+    private static Elsa3MigrationDiagnostic? CategoryNotice(ReusableActivityImportItem item, Elsa3WorkflowDefinition source, string category)
+    {
+        var own = string.IsNullOrWhiteSpace(source.Options?.ActivityCategory) ? DefaultCategory : source.Options.ActivityCategory;
+        return StringComparer.Ordinal.Equals(own, category) ? null : new Elsa3MigrationDiagnostic(
+            Elsa3MigrationDiagnosticSeverity.Info,
+            ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion,
+            "This version names another activity category than the definition's oldest reusable version, and Elsa 4 keeps one category per activity.",
+            "$.options.activityCategory",
+            "Elsa 4 lists the imported activity under the category of the definition's oldest reusable version, so a later export imports onto the same activity. Elsa 3 listed it under the published version's category.",
+            DiagnosticMetadata(item));
+    }
+
     private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
     /// <summary>Structure kinds that complete only with Done or Break, so a wrapping Sequence's Done is theirs.</summary>
@@ -285,8 +298,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             {
                 convertedById[item.SourceVersionId] = converted;
                 var lineage = canonicalByDefinition[source.DefinitionId];
-                activities.Add(BuildActivity(item, source, lineage, categoryByDefinition[source.DefinitionId],
-                    await WithInitialOutputsAsync(item, converted, cancellationToken)));
+                var category = categoryByDefinition[source.DefinitionId];
+                if (CategoryNotice(item, source, category) is { } notice)
+                    warnings.Add(notice);
+                activities.Add(BuildActivity(item, source, lineage, category, await WithInitialOutputsAsync(item, converted, cancellationToken)));
             }
             else
             {

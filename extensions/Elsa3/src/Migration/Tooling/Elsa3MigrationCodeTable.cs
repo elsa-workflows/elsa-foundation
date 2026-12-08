@@ -183,6 +183,8 @@ internal static class Elsa3MigrationCodeTable
         [ReusableActivityImportDiagnosticCodes.DependencyNotPublished] = Patch,
         // The finding names the target by its definition name and id, which the report lists anyway.
         [ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity] = Patch,
+        // An info (#6068): the activity is listed under its oldest reusable version's category.
+        [ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion] = Patch,
 
         // Reconciliation: Elsa3ReconciliationDiagnosticCodes (ELS3-RECONCILE-*). Skips are reported at Error. Their causes
         // can carry an Elsa 4 message, so the report writes a fixed text.

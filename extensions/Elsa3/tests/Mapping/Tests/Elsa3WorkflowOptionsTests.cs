@@ -7,7 +7,8 @@ using static Elsa3.Mapping.Tests.Elsa3BuiltInConversionTests;
 namespace Elsa3.Mapping.Tests;
 
 /// <summary>
-/// The Elsa 3.6.3 workflow options other than the incident strategy (#6068): each converts, or is reported.
+/// The Elsa 3.6.3 workflow options (#6068): each converts, or is reported. The incident strategy's mapping has its own
+/// tests (<see cref="Elsa3IncidentStrategyTests"/>); here it appears for reusable workflows and the import plan.
 /// </summary>
 public sealed class Elsa3WorkflowOptionsTests
 {

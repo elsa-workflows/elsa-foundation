@@ -360,6 +360,13 @@ public static class ReusableActivityImportDiagnosticCodes
     /// workflow of it to start; running an activity directly is #6325.
     /// </summary>
     public const string DispatchTargetIsActivity = "ELS3-REUSABLE-DISPATCH-TARGET-IS-ACTIVITY";
+
+    /// <summary>
+    /// Info: a reusable version names another activity category than the definition's oldest reusable version. Elsa 4
+    /// keeps one category per imported activity, the oldest reusable version's, so a later export imports onto the same
+    /// activity definition (#6068).
+    /// </summary>
+    public const string CategoryFromOldestVersion = "ELS3-REUSABLE-CATEGORY-FROM-OLDEST-VERSION";
 }
 
 public static class ReusableActivityImportIdentity

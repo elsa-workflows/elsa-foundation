@@ -22,8 +22,8 @@ public sealed class IncidentStrategyRunTests
     /// <summary>
     /// <c>acme.import-orders</c> imports order lines side by side, and line 2 waits for its approval first. Under
     /// ContinueWithIncidents, here on a host whose default is Fault, the failing line raises an incident that stays open
-    /// and the run carries on: once the incident is resolved, a separate workflow publishes the approval, and the run
-    /// resumes and imports line 2.
+    /// and the run carries on: once the strategy has handled the incident, a separate workflow publishes the approval, and
+    /// the run resumes and imports line 2.
     /// </summary>
     [Fact]
     public async Task A_failing_line_raises_an_incident_and_the_run_continues()
