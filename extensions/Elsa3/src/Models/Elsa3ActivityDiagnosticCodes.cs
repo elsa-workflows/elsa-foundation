@@ -33,6 +33,12 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>The activity, or this use of it, has no Elsa 4 counterpart.</summary>
     public const string NoCounterpart = "ELS3-ACTIVITY-NO-COUNTERPART";
 
+    /// <summary>
+    /// The workflow names an incident strategy other than an Elsa 3 built-in, or an activation strategy other than Always.
+    /// The converter cannot carry it over: the author changes the definition in Elsa 3 and exports again (#6068).
+    /// </summary>
+    public const string WorkflowOptionUnsupported = "ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED";
+
     /// <summary>The target type key has no valid-SemVer version in the catalog.</summary>
     public const string VersionUnavailable = "ELS3-ACTIVITY-VERSION-UNAVAILABLE";
 
@@ -286,4 +292,16 @@ public static class Elsa3ActivityDiagnosticCodes
     /// the switch. With no cases the mode decides nothing and is no longer evaluated (spec 1246).
     /// </summary>
     public const string SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME";
+
+    /// <summary>
+    /// The workflow names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
+    /// mode decides (#6068).
+    /// </summary>
+    public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED";
+
+    /// <summary>
+    /// A reusable workflow whose consuming workflows Elsa 3 moved to its newest version on every publish. Elsa 4 keeps a
+    /// published workflow on the activity version it was published with (#6068).
+    /// </summary>
+    public const string ConsumersPinned = "ELS3-BEHAVIOUR-CONSUMERS-PINNED";
 }

@@ -102,6 +102,11 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel] = Patch,
         [Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation] = Patch,
         [Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable] = Patch,
+        // Workflow options (#6068): a refused option is changed in Elsa 3 and exported again; for the warnings the author
+        // picks a persistence mode, or republishes consumers to take a newer version.
+        [Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried] = Patch,
+        [Elsa3ActivityDiagnosticCodes.ConsumersPinned] = Patch,
+        [Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported] = Patch,
         // BulkDispatchWorkflows (spec 1242): the author adds the target to the export, reroutes Completed or Canceled,
         // or stops reading what Elsa 3 passed a branch about the child; the behaviour changes are the author's to accept.
         [Elsa3ActivityDiagnosticCodes.BulkDispatchTargetUnknown] = Patch,
@@ -178,6 +183,8 @@ internal static class Elsa3MigrationCodeTable
         [ReusableActivityImportDiagnosticCodes.DependencyNotPublished] = Patch,
         // The finding names the target by its definition name and id, which the report lists anyway.
         [ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity] = Patch,
+        // An info (#6068): the activity is listed under its oldest version's category.
+        [ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion] = Patch,
 
         // Reconciliation: Elsa3ReconciliationDiagnosticCodes (ELS3-RECONCILE-*). Skips are reported at Error. Their causes
         // can carry an Elsa 4 message, so the report writes a fixed text.
