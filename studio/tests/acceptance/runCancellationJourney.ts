@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
 
@@ -79,7 +79,9 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   await capture(page, info, "run-cancel-header-menu");
   await headerCancel.click();
   await confirm(headerRun, "run-cancel-confirmation");
-  await expect(header.getByRole("status").filter({ hasText: `Workflow run ${headerRun} was cancelled.` })).toBeVisible();
+  const headerNotice = header.getByRole("status").filter({ hasText: `Workflow run ${headerRun} was cancelled.` });
+  await expect(headerNotice).toBeVisible();
+  await expectWithinViewport(page, headerNotice, "The run page's cancel notice");
   await expect(header.locator(".wf-detail-header__identity")).toContainText("Cancelled");
   // Another action (Explain) may keep the menu, but an ended run offers no Cancel.
   if (await more.count()) {
@@ -105,7 +107,9 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   await capture(page, info, "run-cancel-row-menu");
   await rowCancel.click();
   await confirm(rowRun);
-  await expect(page.getByRole("status").filter({ hasText: `Workflow run ${rowRun} was cancelled.` })).toBeVisible();
+  const rowNotice = page.getByRole("status").filter({ hasText: `Workflow run ${rowRun} was cancelled.` });
+  await expect(rowNotice).toBeVisible();
+  await expectWithinViewport(page, rowNotice, "The Runs list's cancel notice");
   await expect(row(rowRun)).toHaveAccessibleName(/ · Cancelled · /);
   await expect(row(keptRun)).toHaveAccessibleName(/ · Running · /);
 
@@ -127,4 +131,12 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   writeFileSync(oraclePath, JSON.stringify({ sourceSha: process.env.UX_SOURCE_SHA, definitionId, published,
     cancelledFromHeader: headerRun, cancelledFromRow: rowRun, keptWaiting: keptRun, settled }, null, 2));
   await info.attach("run-cancellation.json", { path: oraclePath, contentType: "application/json" });
+}
+
+/** A notice naming a 64-character run id must wrap inside the viewport, not run off its right edge. */
+async function expectWithinViewport(page: Page, locator: Locator, what: string) {
+  const box = await locator.boundingBox();
+  const width = page.viewportSize()?.width ?? 0;
+  expect(box, `${what} has a layout box`).not.toBeNull();
+  expect(box!.x + box!.width, `${what} ends inside the ${width}px viewport`).toBeLessThanOrEqual(width);
 }
