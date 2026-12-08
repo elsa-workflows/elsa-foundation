@@ -51,12 +51,13 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     for (const id of definitions) await api(`/design/workflows/definitions/${id}`, "DELETE", undefined, cleanupRequestTimeout);
   });
   const stamp = `${info.project.name} ${Date.now()}`;
+  // The Text input starts unbound for the journey to choose, so seed an editable draft: submit refuses it (#2792).
   async function seed(name: string, root: Node) {
-    const submitted = await api<{ definition: { id: string }; draftId: string }>("/design/workflows/definitions/submit", "POST", {
-      name: `Choose data ${name} ${stamp}`, state: { rootActivity: root, variables: [], inputs: [], outputs: [] }
+    const created = await api<{ definition: { id: string }; draft: { id: string } }>("/design/workflows/definitions", "POST", {
+      name: `Choose data ${name} ${stamp}`, initialState: { rootActivity: root, variables: [], inputs: [], outputs: [] }, layout: [], activityPresentation: []
     });
-    definitions.push(submitted.definition.id);
-    return submitted;
+    definitions.push(created.definition.id);
+    return { definition: created.definition, draftId: created.draft.id };
   }
   async function storedText(draftId: string): Promise<Binding> {
     const draft = await api<{ state: { rootActivity: Node } }>(`/design/workflows/drafts/${draftId}`);

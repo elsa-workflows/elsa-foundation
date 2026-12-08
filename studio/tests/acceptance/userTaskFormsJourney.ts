@@ -21,6 +21,9 @@ export async function userTaskFormsJourney(page: Page, info: TestInfo, capture: 
   const title = `Approval form ${info.project.name}`;
   await confirmNewResource(page, "form", title);
   const showPanel = async (label: string) => {
+    // At phone width an open panel is a sheet over the canvas (#4779) and hides the other panels' toggles: leave it first.
+    const back = page.getByRole("button", { name: "Back to canvas", exact: true });
+    if (await back.isVisible()) await back.click();
     const expand = page.getByRole("button", { name: `Expand ${label} panel`, exact: true });
     if (await expand.isVisible()) await expand.click();
   };

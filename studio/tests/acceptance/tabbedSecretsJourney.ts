@@ -29,7 +29,8 @@ export async function tabbedSecretsJourney(page: Page, info: TestInfo, capture: 
   const editor = page.getByRole("dialog", { name: "New secret", exact: true });
   const technicalName = editor.getByLabel("Technical name", { exact: true });
   await expect(technicalName).toBeFocused();
-  await expect(page.getByRole("table", { name: "Secrets", exact: true })).toHaveCount(0);
+  // New secret opens as a modal dialog over the list (#5341); the list stays behind it.
+  await expect(editor).toHaveAttribute("aria-modal", "true");
   await expect(editor.getByRole("button", { name: /^More options/ })).toHaveCount(0);
   await capture(page, info, "secret-section");
 
@@ -113,12 +114,14 @@ export async function tabbedSecretsJourney(page: Page, info: TestInfo, capture: 
   await capture(page, info, "configuration-reference");
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editor).toHaveCount(0);
+  // A row opens its editor through the secret's name link; the row's menu holds only Rotate, Test, Revoke and Delete.
   const configurationRow = page.getByRole("row").filter({ hasText: `Configuration-${stamp}` });
-  await configurationRow.getByRole("button", { name: `Edit Configuration-${stamp}`, exact: true }).click();
+  const configurationLink = configurationRow.getByRole("link", { name: `Configuration-${stamp}`, exact: true });
+  await configurationLink.click();
   await expect(edit).not.toContainText("Logging:LogLevel:Default");
   await section(edit, "Storage & lifetime");
   await expect(edit.locator(".secrets-metadata-grid div").filter({ has: page.locator("dt", { hasText: /^Store$/ }) }).locator("dd")).toHaveText(/Configuration/i);
   await capture(page, info, "configuration-metadata");
   await edit.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(configurationRow.getByRole("button", { name: `Edit Configuration-${stamp}`, exact: true })).toBeFocused();
+  await expect(configurationLink).toBeFocused();
 }
