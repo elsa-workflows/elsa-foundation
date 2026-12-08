@@ -649,8 +649,6 @@ public sealed record WorkflowExecutionStartDispatchView(
     bool Shed = false,
     int? RetryAfterSeconds = null)
 {
-    internal const string PersistenceOutcomeKey = "elsa.kernel.start.persistence-outcome";
-    internal const string StartActorStatusKey = "elsa.kernel.start.actor-status";
     internal const string PersistenceOutcomeUnknown = "Unknown";
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -662,7 +660,7 @@ public sealed record WorkflowExecutionStartDispatchView(
     public static WorkflowExecutionStartDispatchView From(WorkflowExecutionStartDispatchResult result)
     {
         var metadata = result.CommandDispatch.Metadata;
-        var outcome = metadata.GetValueOrDefault(PersistenceOutcomeKey);
+        var outcome = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelPersistenceOutcome);
         var hasAddress = outcome is null or "Committed";
         return new(
             hasAddress ? result.WorkflowExecutionId : null,
@@ -683,7 +681,7 @@ public sealed record WorkflowExecutionStartDispatchView(
             IsShed(metadata), ReadRetryAfterSeconds(metadata))
         {
             PersistenceOutcome = outcome,
-            ActorStatus = metadata.GetValueOrDefault(StartActorStatusKey)
+            ActorStatus = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelStartActorStatus)
         };
     }
 

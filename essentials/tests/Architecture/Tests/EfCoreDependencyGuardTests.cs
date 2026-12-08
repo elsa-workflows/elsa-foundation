@@ -86,6 +86,9 @@ public sealed class EfCoreDependencyGuardTests
             ["essentials/src/ActorFoundation/BuiltIn/Sqlite/Elsa.ActorFoundation.BuiltIn.Sqlite.csproj"] =
                 BuiltInActorFoundationEfPackages,
             ["essentials/src/Workflows/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj"] =
+                BuiltInActorFoundationEfPackages,
+            // #6591 extracts the existing provider selection into in-process hosting. The compatibility web host still uses it.
+            ["essentials/src/Workflows/Runtime/KernelInProcessHosting/Elsa.Workflows.Runtime.KernelInProcessHosting.csproj"] =
                 BuiltInActorFoundationEfPackages
         };
 

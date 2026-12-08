@@ -789,6 +789,7 @@
     "pr": [
       {
         "name": "pr-1",
+        "qualifiedBuildRootsSha256": "080fc7bebab702dfab11b69a562d77a91f53921bcbf13fc0d62e6ed8a6d3dec5",
         "units": [
           "essentials/tests/Activities/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
           "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj",
@@ -871,6 +872,7 @@
       },
       {
         "name": "pr-3",
+        "qualifiedBuildRootsSha256": "bb4761a9aaf4ce0d0e12e55d1d8478fd62380eb2df2741bf17e77546beb979ea",
         "units": [
           "extensions/Secrets/tests/Workflows/Tests/Elsa.Secrets.Workflows.Tests.csproj",
           "essentials/tests/Persistence/EntityFrameworkCore/Migrations/Tests/Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.csproj",

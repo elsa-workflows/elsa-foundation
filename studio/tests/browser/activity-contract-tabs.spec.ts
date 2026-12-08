@@ -31,7 +31,8 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
       await name.press("Enter");
       const referenceKey = kind === "input" ? "text" : "suggestions";
       const row = contractEditor.locator(`tr[data-contract-row-kind="${kind}"][data-contract-reference-key="${referenceKey}"]`);
-      await expect(row.locator("input[data-contract-field='name']")).toHaveValue(kind === "input" ? "Text" : "Suggestions");
+      if (kind === "input") await expect(row).toContainText("Text");
+      else await expect(row.locator("input[data-contract-field='name']")).toHaveValue("Suggestions");
       const toggle = row.locator(".ad-contract-details-toggle");
       if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
       const pane = contractEditor.locator(`.ad-contract-workbench-member[data-contract-kind="${kind}"][data-contract-reference-key="${referenceKey}"]`);
@@ -73,7 +74,7 @@ test("invalid defaults survive empty tabs and keep revision-sensitive actions bl
   const detailsToggle = quantityRow.locator(".ad-contract-details-toggle");
   if (await detailsToggle.getAttribute("aria-expanded") !== "true") await detailsToggle.click();
   const quantity = page.locator(".ad-contract-workbench-member[data-contract-kind='input'][data-contract-reference-key='quantity']");
-  await quantityRow.getByRole("combobox", { name: "Type", exact: true }).selectOption("Decimal");
+  await quantity.getByRole("combobox", { name: "Type", exact: true }).selectOption("Decimal");
   await quantity.getByRole("combobox", { name: /^Default/ }).selectOption("literal");
   const value = quantity.getByRole("textbox", { name: "Value", exact: true });
   await value.fill("2x");
@@ -89,6 +90,30 @@ test("invalid defaults survive empty tabs and keep revision-sensitive actions bl
   await quantity.getByRole("button", { name: "Apply default", exact: true }).click();
   await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
   await expect(page.getByRole("button", { name: "Test Run", exact: true })).toBeEnabled();
+});
+
+test("blank input name stays visible until corrected, then Done returns focus", async ({ page }) => {
+  await page.goto("/?mode=activity-authoring&contract=outcome-only");
+  const tabs = page.getByRole("tablist", { name: "Activity Definition authoring views" });
+  await tabs.getByRole("tab", { name: /^Inputs/ }).click();
+  await page.getByRole("button", { name: "Add input", exact: true }).click();
+  await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Notes");
+  await page.getByRole("textbox", { name: "Input name", exact: true }).press("Enter");
+  const pane = page.locator("section[data-contract-kind='input'][data-contract-reference-key='notes']");
+  const name = pane.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("");
+  await pane.getByRole("button", { name: "Done editing", exact: true }).click();
+  await expect(pane).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(pane.getByRole("alert")).toContainText("Name cannot be blank");
+  await expect(page.getByRole("button", { name: "Test Run", exact: true })).toBeDisabled();
+  await name.fill("Corrected notes");
+  await name.press("Enter");
+  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  await pane.getByRole("button", { name: "Done editing", exact: true }).click();
+  await expect(pane).toBeHidden();
+  await expect(page.getByRole("button", { name: "Edit input Corrected notes", exact: true })).toBeFocused();
 });
 
 test("diagnostics select each matching collection and focus its exact field", async ({ page }) => {
