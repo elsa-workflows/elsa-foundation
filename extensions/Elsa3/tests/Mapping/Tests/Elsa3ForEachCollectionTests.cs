@@ -81,7 +81,7 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("[{\"$id\":1}]", "could not read it as a JSON array")]
     [InlineData("[\"acme-a\",]", "could not read it as a JSON array")]
     [InlineData("[\"acme-a\" /* note */]", "could not read it as a JSON array")]
-    [InlineData(" [\"acme-a\"]", "could not read it as a JSON array")]
+    [InlineData("\u00a0[\"acme-a\"]", "could not read it as a JSON array")]
     [InlineData("", "is blank")]
     [InlineData("   ", "is blank")]
     public async Task A_literal_Elsa_3_faulted_on_is_refused_at_the_input(string text, string reason)
@@ -113,6 +113,100 @@ public sealed class Elsa3ForEachCollectionTests
         var result = await ConvertAsync(Literal(text, "Object"));
 
         AssertRefused(result, reason);
+    }
+
+    /// <summary>Elsa 3 read a value without the typed wrapper as its JSON text, <c>true</c> as <c>True</c>, and ran the text as a literal's.</summary>
+    [Theory]
+    [InlineData("42", "[\"4\",\"2\"]")]
+    [InlineData("true", "[\"T\",\"r\",\"u\",\"e\"]")]
+    [InlineData("\"acme\"", "[\"a\",\"c\",\"m\",\"e\"]")]
+    [InlineData("\"[\\\"acme-a\\\",\\\"acme-b\\\"]\"", "[\"acme-a\",\"acme-b\"]")]
+    public async Task A_bare_value_is_read_as_its_text(string json, string expected)
+    {
+        using var bare = JsonDocument.Parse(json);
+
+        var result = await ConvertAsync(bare.RootElement.Clone());
+
+        AssertCollection(result, expected);
+    }
+
+    /// <summary>Elsa 3 turned an Object expression's value into text and read the text as a literal's; a whole number reads the same in every culture.</summary>
+    [Theory]
+    [InlineData("\"[\\\"acme-a\\\",\\\"acme-b\\\"]\"", "[\"acme-a\",\"acme-b\"]")]
+    [InlineData("\"acme\"", "[\"a\",\"c\",\"m\",\"e\"]")]
+    [InlineData("[\"acme-a\",\"acme-b\"]", "[\"acme-a\",\"acme-b\"]")]
+    [InlineData("\"{\\\"$id\\\":\\\"1\\\",\\\"$values\\\":[\\\"acme-a\\\"]}\"", "[\"acme-a\"]")]
+    [InlineData("42", "[\"4\",\"2\"]")]
+    [InlineData("true", "[\"T\",\"r\",\"u\",\"e\"]")]
+    public async Task An_Object_expression_is_read_as_its_text(string json, string expected)
+    {
+        var result = await ConvertAsync(Bound("Object", json));
+
+        AssertCollection(result, expected);
+    }
+
+    /// <summary>Elsa 3 faulted on blank and non-array JSON text, and wrote any other number in its host's culture.</summary>
+    [Theory]
+    [InlineData("\"\"", "is blank")]
+    [InlineData("\"{\\\"a\\\":1}\"", "could not read it as a JSON array")]
+    [InlineData("2.5", "other than a plain whole number")]
+    [InlineData("-1", "other than a plain whole number")]
+    [InlineData("1e2", "other than a plain whole number")]
+    public async Task An_Object_expression_without_known_items_is_refused(string json, string reason)
+    {
+        var result = await ConvertAsync(Bound("Object", json));
+
+        AssertRefused(result, reason);
+    }
+
+    /// <summary>Elsa 3 read no input from these wrappers, and the loop faulted.</summary>
+    [Theory]
+    [InlineData("literal", "in a letter case Elsa 3 did not recognise")]
+    [InlineData("LITERAL", "in a letter case Elsa 3 did not recognise")]
+    [InlineData("object", "in a letter case Elsa 3 did not recognise")]
+    [InlineData(null, "has no typeName")]
+    public async Task A_wrapper_Elsa_3_read_no_input_from_is_refused(string? syntax, string reason)
+    {
+        var items = syntax is null
+            ? JsonSerializer.SerializeToElement(new { expression = new { type = "Literal", value = "[\"acme-a\"]" } })
+            : Bound(syntax, "\"[\\\"acme-a\\\"]\"");
+
+        var result = await ConvertAsync(items);
+
+        AssertRefused(result, reason);
+    }
+
+    /// <summary>Elsa 3 removed <c>_type</c> from a JSON value before it read it, and could not load an object with <c>_type</c> around a list.</summary>
+    [Fact]
+    public async Task Type_metadata_in_a_JSON_value_is_removed_as_Elsa_3_removed_it()
+    {
+        var result = await ConvertAsync(Bound("Literal", "[{\"_type\":\"Acme.Order\",\"id\":1,\"lines\":[{\"_type\":\"Acme.Line\"}]}]"));
+
+        AssertCollection(result, "[{\"id\":1,\"lines\":[{}]}]");
+    }
+
+    [Theory]
+    [InlineData("{\"_type\":\"Acme.List\",\"items\":[1]}")]
+    [InlineData("[{\"_type\":\"Acme.List\",\"values\":[1]}]")]
+    public async Task A_JSON_value_Elsa_3_could_not_load_is_refused(string json)
+    {
+        var result = await ConvertAsync(Bound("Literal", json));
+
+        AssertRefused(result, "which Elsa 3 could not load");
+    }
+
+    [Fact]
+    public async Task An_escaped_half_character_is_refused()
+    {
+        var result = await ConvertAsync(Literal("[\"\\uD800\"]", "Object"));
+
+        AssertRefused(result, "half of a character");
+    }
+
+    private static JsonElement Bound(string syntax, string json)
+    {
+        using var value = JsonDocument.Parse(json);
+        return JsonSerializer.SerializeToElement(new { typeName = "Object", expression = new { type = syntax, value = value.RootElement } });
     }
 
     private static void AssertCollection(Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> result, string expected)

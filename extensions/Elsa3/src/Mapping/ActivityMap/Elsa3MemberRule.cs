@@ -209,8 +209,9 @@ public enum Elsa3ValueContract
     DispatchInputs,
 
     /// <summary>
-    /// A sequential ForEach collection. A literal converts to the JSON array of the items Elsa 3 iterated: JSON text as
-    /// read, other text as its characters; a literal on which Elsa 3 faulted is refused (#6010).
+    /// A sequential ForEach collection. A literal or an Object expression converts to the JSON array of the items Elsa 3
+    /// iterated: JSON text as read, other text as its characters; a value on which Elsa 3 faulted, or whose items Elsa 4
+    /// cannot hold, is refused (#6010).
     /// </summary>
     ForEachCollection
 }
