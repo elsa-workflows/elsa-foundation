@@ -11,10 +11,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Elsa.Workflows.Runtime.KernelApi;
 
-internal sealed record KernelOperatorIngress(
-    Func<Func<BoundScope, ActorRef, string, bool>, CancellationToken, Task<IIngress>> Open,
-    Func<CancellationToken, ValueTask<long>> ReadClock);
-
 internal sealed class KernelWorkflowInstanceDeletionService(
     KernelRunReader runs,
     KernelRuns foundation,

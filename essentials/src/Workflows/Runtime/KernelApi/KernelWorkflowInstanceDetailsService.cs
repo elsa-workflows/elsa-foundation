@@ -5,6 +5,7 @@ using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Kernel.Foundation.Contracts;
 
@@ -31,7 +32,9 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive),
             [],
             [],
-            ProjectOutputs(await runs.ReadTerminalOutputAsync(run, canInspectSensitive, cancellationToken), canInspectSensitive),
+            run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind
+                ? Outputs
+                : ProjectOutputs(await runs.ReadTerminalOutputAsync(run, canInspectSensitive, cancellationToken), canInspectSensitive),
             mode.PersistenceMode,
             mode.InspectionGranularity,
             // Operator routes authorize the selected execution independently.

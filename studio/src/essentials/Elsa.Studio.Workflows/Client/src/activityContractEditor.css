@@ -8,19 +8,15 @@
 }
 
 .ad-contract-editor.is-input .wf-properties-table th:nth-child(1),
-.ad-contract-editor.is-input .wf-properties-table td:nth-child(1) { width: 25%; }
+.ad-contract-editor.is-input .wf-properties-table td:nth-child(1) { width: 38%; }
 .ad-contract-editor.is-input .wf-properties-table th:nth-child(2),
-.ad-contract-editor.is-input .wf-properties-table td:nth-child(2) { width: 16%; }
+.ad-contract-editor.is-input .wf-properties-table td:nth-child(2) { width: 22%; }
 .ad-contract-editor.is-input .wf-properties-table th:nth-child(3),
-.ad-contract-editor.is-input .wf-properties-table td:nth-child(3) { width: 12%; }
+.ad-contract-editor.is-input .wf-properties-table td:nth-child(3) { width: 27%; }
 .ad-contract-editor.is-input .wf-properties-table th:nth-child(4),
-.ad-contract-editor.is-input .wf-properties-table td:nth-child(4) { width: 15%; }
+.ad-contract-editor.is-input .wf-properties-table td:nth-child(4) { width: 80px; }
 .ad-contract-editor.is-input .wf-properties-table th:nth-child(5),
-.ad-contract-editor.is-input .wf-properties-table td:nth-child(5) { width: 15%; }
-.ad-contract-editor.is-input .wf-properties-table th:nth-child(6),
-.ad-contract-editor.is-input .wf-properties-table td:nth-child(6) { width: 56px; }
-.ad-contract-editor.is-input .wf-properties-table th:nth-child(7),
-.ad-contract-editor.is-input .wf-properties-table td:nth-child(7) { width: 36px; }
+.ad-contract-editor.is-input .wf-properties-table td:nth-child(5) { width: 36px; }
 
 .ad-contract-editor.is-output .wf-properties-table th:nth-child(1),
 .ad-contract-editor.is-output .wf-properties-table td:nth-child(1) { width: 34%; }
@@ -99,13 +95,14 @@
 
 .ad-contract-details-toggle {
   display: inline-flex;
-  flex: 0 0 28px;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 28px;
   min-height: 28px;
-  padding: 0;
-  border: 1px solid transparent;
+  padding: 2px 8px;
+  border: 1px solid var(--studio-border);
+  white-space: nowrap;
+  font: inherit;
   border-radius: var(--studio-radius-sm);
   color: var(--studio-text-muted);
   background: transparent;
@@ -610,3 +607,6 @@
   .ad-output-primary.has-value-editor { grid-template-columns: minmax(0, 1fr); }
   .ad-output-value-source { border-left: 0; border-top: 1px solid var(--studio-border); padding-left: 0; padding-top: 16px; }
 }
+
+.ad-contract-name-cell > strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ad-ui-hint-field { display: grid; gap: 8px; min-width: 0; }

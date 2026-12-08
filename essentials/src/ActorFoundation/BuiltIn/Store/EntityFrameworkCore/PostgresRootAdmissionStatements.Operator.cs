@@ -8,8 +8,6 @@ internal sealed partial class PostgresRootAdmissionStatements
 {
     internal override bool IsUnavailableSource(Exception error) => error is PostgresException postgres && IsUnavailableSelectedSchema(postgres);
 
-    internal override bool IsProviderFailure(Exception error) => error is NpgsqlException;
-
     // NO KEY UPDATE remains compatible with receipt FKs.
     internal override Task<CreationAddress?> LockRootAddressAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
         db.Database.SqlQuery<CreationAddress>($"""
