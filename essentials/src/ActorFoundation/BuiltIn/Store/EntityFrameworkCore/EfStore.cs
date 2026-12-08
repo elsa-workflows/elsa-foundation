@@ -1287,11 +1287,11 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         : "";
     private string PollMessages(KernelDb db) => _ordinaryRoots is { Discover: true }
         ? $"""
-           ({RootInboxSource} m {(db.UsesRootPagedPublicEvents ? "LEFT " : "")}JOIN "FoundationRootBirths" b ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
+           ({RootInboxSource(db)} m {(db.UsesRootPagedPublicEvents ? "LEFT " : "")}JOIN "FoundationRootBirths" b ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
               AND b."Creation" = 1 AND m."EventMatch" IS NULL
               AND ((m."InboxScope" = 0 AND m."Id" = b."Creator") OR m."InboxScope" IN ({RootInputScopes})))
            """
-        : RootInboxSource + " m";
+        : RootInboxSource(db) + " m";
 
     private string PollQualifiedInputs(KernelDb db)
     {
