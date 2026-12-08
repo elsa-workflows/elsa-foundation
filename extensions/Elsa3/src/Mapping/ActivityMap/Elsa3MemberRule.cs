@@ -210,8 +210,9 @@ public enum Elsa3ValueContract
 
     /// <summary>
     /// A sequential ForEach collection. A binding Elsa 3 read as a value (a literal, an Object expression, a bare value)
-    /// converts to the JSON array of the items Elsa 3 iterated: JSON text as read, other text as its characters; a value
-    /// on which Elsa 3 faulted, or whose items Elsa 4 cannot hold, is refused (#6010).
+    /// converts to the JSON array of the items Elsa 3 iterated: JSON text as read, other text as its characters. A value
+    /// Elsa 3 could not load or faulted on every run, one whose items depended on the Elsa 3 host's culture, and one whose
+    /// items Elsa 4 cannot hold are refused (#6010).
     /// </summary>
     ForEachCollection
 }

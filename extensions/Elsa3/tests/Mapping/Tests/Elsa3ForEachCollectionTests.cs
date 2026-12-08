@@ -142,6 +142,9 @@ public sealed class Elsa3ForEachCollectionTests
     // Elsa 3 loaded the stored list again, which failed on a _type list wrapper or a repeated name.
     [InlineData("\"[{\\\"_type\\\":\\\"Acme.List\\\",\\\"items\\\":[1]}]\"", "which Elsa 3 could not load")]
     [InlineData("\"[{\\\"a\\\":1,\\\"a\\\":2}]\"", "which Elsa 3 could not load")]
+    // JSON text whose first read gave half of a character: Elsa 3 could not load it.
+    [InlineData("\"[\\\"\\\\ud800\\\"]\"", "escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not load")]
+    [InlineData("\"[{\\\"\\\\ud800\\\":1}]\"", "escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not load")]
     public async Task A_bare_value_Elsa_3_could_not_read_twice_is_refused(string json, string reason)
     {
         var result = await ConvertAsync(Binding(json));
@@ -171,8 +174,8 @@ public sealed class Elsa3ForEachCollectionTests
         var typeWrapper = await ConvertAsync(Binding("{\"_type\":\"Acme.List\",\"items\":[\"a\",\"b\"]}"));
         var largeNumber = await ConvertAsync(Bound("Literal", "1e40"));
 
-        AssertRefused(typeWrapper, "with a '_type' object around an 'items' or 'values' list");
-        AssertRefused(largeNumber, "too large for a decimal, which Elsa 3 could not load");
+        AssertRefused(typeWrapper, "with a '_type' object around an 'items' or 'values' list", DefinitionGuidance);
+        AssertRefused(largeNumber, "too large for a decimal, which Elsa 3 could not load", DefinitionGuidance);
     }
 
     /// <summary>A list Elsa 3 read unchanged keeps its spelling: escapes, white space and number tokens.</summary>
@@ -181,6 +184,19 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[ \"caf\\u00e9\" , 1.50 ]}}", "[ \"caf\\u00e9\" , 1.50 ]")]
     [InlineData("[ \"caf\\u00e9\" , 1.50 ]", "[ \"caf\\u00e9\" , 1.50 ]")]
     public async Task A_list_Elsa_3_read_unchanged_keeps_its_spelling(string json, string expected)
+    {
+        var result = await ConvertAsync(Binding(json));
+
+        AssertCollection(result, expected);
+        Assert.Equal(expected, Collection(result).GetRawText());
+    }
+
+    /// <summary>A list Elsa 3 changed is written with the relaxed encoder docs/serialization.md sets for changed data.</summary>
+    [Theory]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":{\"$id\":\"1\",\"$values\":[\"Ren\u00e9\"]}}}", "[\"Ren\u00e9\"]")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[{\"_type\":\"X\",\"name\":\"Ren\u00e9\"}]}}", "[{\"name\":\"Ren\u00e9\"}]")]
+    [InlineData("\"[{\\\"_type\\\":\\\"X\\\",\\\"name\\\":\\\"Ren\u00e9\\\"}]\"", "[{\"name\":\"Ren\u00e9\"}]")]
+    public async Task A_list_Elsa_3_changed_keeps_its_text_unescaped(string json, string expected)
     {
         var result = await ConvertAsync(Binding(json));
 
@@ -200,7 +216,7 @@ public sealed class Elsa3ForEachCollectionTests
         var value = await ConvertAsync(Binding("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[{\"a\":1,\"a\":2}]}}"));
 
         AssertCollection(text, "[{\"a\":1,\"a\":2}]");
-        AssertRefused(value, "which Elsa 3 could not load");
+        AssertRefused(value, "which Elsa 3 could not load", DefinitionGuidance);
     }
 
     /// <summary>
@@ -220,7 +236,7 @@ public sealed class Elsa3ForEachCollectionTests
     {
         var result = await ConvertAsync(Binding(json));
 
-        AssertRefused(result, "holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not load");
+        AssertRefused(result, "holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not load", DefinitionGuidance);
     }
 
     /// <summary>Elsa 3 read a literal <c>Items</c> as <c>ICollection&lt;object&gt;</c>, whatever type the value declared.</summary>
@@ -298,6 +314,11 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("\"[\\\"acme-a\\\",\\\"acme-b\\\"]\"", "[\"acme-a\",\"acme-b\"]")]
     [InlineData("[\"acme-a\",\"acme-b\"]", "[\"acme-a\",\"acme-b\"]")]
     [InlineData("[{\"_type\":\"Acme.Order\",\"id\":1}]", "[{\"id\":1}]")]
+    // Elsa 3 stored a bare value's characters as a JSON array, which wrote each half of a split character as U+FFFD.
+    [InlineData("\"a\\ud83d\\ude00\"", "[\"a\",\"\\ufffd\",\"\\ufffd\"]")]
+    [InlineData("\"\\u00e9\\ud83d\\ude00b\"", "[\"\\u00e9\",\"\\ufffd\",\"\\ufffd\",\"b\"]")]
+    // JSON text kept the character whole.
+    [InlineData("\"[\\\"\\ud83d\\ude00\\\"]\"", "[\"\\ud83d\\ude00\"]")]
     public async Task A_bare_value_is_read_as_its_text(string json, string expected)
     {
         using var bare = JsonDocument.Parse(json);
@@ -345,12 +366,12 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("2.5", "with a sign or a decimal separator")]
     [InlineData("100.0", "with a sign or a decimal separator")]
     [InlineData("-1", "with a sign or a decimal separator")]
-    [InlineData("1e40", "too large for a decimal")]
-    public async Task An_Object_expression_without_known_items_is_refused(string json, string reason)
+    [InlineData("1e40", "too large for a decimal", DefinitionGuidance)]
+    public async Task An_Object_expression_without_known_items_is_refused(string json, string reason, string guidance = "JSON array")
     {
         var result = await ConvertAsync(Bound("Object", json));
 
-        AssertRefused(result, reason);
+        AssertRefused(result, reason, guidance);
     }
 
     /// <summary>Elsa 3 read no input from these wrappers, and the loop faulted.</summary>
@@ -420,10 +441,10 @@ public sealed class Elsa3ForEachCollectionTests
         using var bare = JsonDocument.Parse(json);
         var bareResult = await ConvertAsync(bare.RootElement.Clone());
 
-        AssertRefused(literal, "which Elsa 3 could not load");
+        AssertRefused(literal, "which Elsa 3 could not load", DefinitionGuidance);
         // A bare JSON array is read the same way; a bare object is a typed wrapper, without a typeName here.
         if (bare.RootElement.ValueKind == JsonValueKind.Array)
-            AssertRefused(bareResult, "which Elsa 3 could not load");
+            AssertRefused(bareResult, "which Elsa 3 could not load", DefinitionGuidance);
     }
 
     [Theory]
