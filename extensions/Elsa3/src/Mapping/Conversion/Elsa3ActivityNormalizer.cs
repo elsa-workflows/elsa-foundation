@@ -267,7 +267,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         // #6320: a typed literal with no value is a literal holding null, as Elsa 3 read it. Its own input slot is
         // dropped with it, so the slot is not taken for a reference to a variable or to another activity's result.
         // One with an escaped half of a character outside the Basic Multilingual Plane stays as written: Elsa 3 could not
-        // load it, and the checks that refuse such a value read it as written.
+        // load it, and the ForEach.Items check refuses it as written (on other activities, see #6679).
         foreach (var (name, value) in node.AdditionalProperties.ToArray())
             if (Elsa3TypedValues.IsUnsetLiteral(value, node) && !HoldsEscapedHalfCharacter(value))
                 node.AdditionalProperties[name] = Elsa3TypedValues.AsUnset(value);

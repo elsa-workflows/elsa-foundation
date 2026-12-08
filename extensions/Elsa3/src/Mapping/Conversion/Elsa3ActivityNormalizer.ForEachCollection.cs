@@ -289,9 +289,9 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// <summary>
     /// Whether a body ran no activity on Elsa 3.6.3. A Flowchart's converter (<c>FlowchartJsonConverter</c>) read only a
     /// lower-case <c>activities</c>, and ran none when it was missing, null or empty. A Sequence's <c>Activities</c> was
-    /// bound in any letter case, and faulted every pass when it was null, so it is empty only when no such member holds
-    /// an entry or is null. Anything else, including a body that is not a JSON object, counts as a body, so the checks
-    /// for a loop with a body apply.
+    /// bound in any letter case, the last such member winning, and faulted every pass when it was null, so it is empty
+    /// when it has no such member or the last one is an empty list. Anything else, including a body that is not a JSON
+    /// object, counts as a body, so the checks for a loop with a body apply.
     /// </summary>
     private static bool IsEmptyBody(JsonElement body)
     {
@@ -303,9 +303,10 @@ internal sealed partial class Elsa3ActivityNormalizer
                 return !body.TryGetProperty("activities", out var activities) || activities.ValueKind == JsonValueKind.Null ||
                        activities.ValueKind == JsonValueKind.Array && activities.GetArrayLength() == 0;
             case "Elsa.Sequence":
-                return body.EnumerateObject()
-                    .Where(property => StringComparer.OrdinalIgnoreCase.Equals(property.Name, "activities"))
-                    .All(property => property.Value.ValueKind == JsonValueKind.Array && property.Value.GetArrayLength() == 0);
+                var last = body.EnumerateObject()
+                    .LastOrDefault(property => StringComparer.OrdinalIgnoreCase.Equals(property.Name, "activities"));
+                return last.Value.ValueKind == JsonValueKind.Undefined ||
+                       last.Value.ValueKind == JsonValueKind.Array && last.Value.GetArrayLength() == 0;
             default:
                 return false;
         }

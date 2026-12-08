@@ -366,8 +366,8 @@ public sealed class Elsa3ForEachCollectionTests
     /// <summary>
     /// A body Elsa 3.6.3 ran an activity in, or could not run or load, keeps the checks of a loop with a body: these
     /// <c>Object</c> 2.5 items depended on the host's culture. A Sequence bound <c>Activities</c> in any letter case and
-    /// ran them (three passes), faulted every pass on a null list, and Elsa 3 could not load a body that is not a JSON
-    /// object.
+    /// ran the last such list (three passes), faulted every pass on a null list, and Elsa 3 could not load a body that is
+    /// not a JSON object or has no type.
     /// </summary>
     [Theory]
     [InlineData("""{"id":"bodyseq","type":"Elsa.Sequence","version":1,"Activities":[{"id":"say","type":"Elsa.WriteLine","version":1}]}""")]
@@ -378,6 +378,7 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("\"x\"")]
     [InlineData("1")]
     [InlineData("true")]
+    [InlineData("{}")]
     public async Task A_body_that_ran_an_activity_or_could_not_run_keeps_the_refusals(string body)
     {
         var loop = Activity("loop", "Elsa.ForEach", ("items", Binding("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""")), ("body", Binding(body)));
@@ -388,14 +389,20 @@ public sealed class Elsa3ForEachCollectionTests
     }
 
     /// <summary>
-    /// Elsa 3.6.3's Flowchart converter read only a lower-case <c>activities</c>: a body Flowchart that holds its list
-    /// as <c>Activities</c> ran nothing, so the items no pass read convert to an empty list.
+    /// A body Elsa 3.6.3 ran no activity in: its Flowchart converter read only a lower-case <c>activities</c>, and a
+    /// Sequence bound the last <c>Activities</c> in any letter case. The <c>Object</c> 2.5 items no pass read convert to
+    /// an empty list.
     /// </summary>
-    [Fact]
-    public async Task A_Flowchart_body_Elsa_3_read_no_activities_from_is_empty()
+    [Theory]
+    [InlineData("""{"id":"bodyflow","type":"Elsa.Flowchart","version":1,"Activities":[{"id":"say","type":"Elsa.WriteLine","version":1}],"connections":[]}""")]
+    [InlineData("""{"id":"bodyflow","type":"Elsa.Flowchart","version":1,"connections":[]}""")]
+    [InlineData("""{"id":"bodyflow","type":"Elsa.Flowchart","version":1,"activities":null,"connections":[]}""")]
+    [InlineData("""{"id":"bodyseq","type":"Elsa.Sequence","version":1}""")]
+    [InlineData("""{"id":"bodyseq","type":"Elsa.Sequence","version":1,"Activities":[]}""")]
+    [InlineData("""{"id":"bodyseq","type":"Elsa.Sequence","version":1,"Activities":[{"id":"say","type":"Elsa.WriteLine","version":1}],"activities":[]}""")]
+    public async Task A_body_Elsa_3_ran_no_activity_in_is_empty(string body)
     {
-        var body = Binding("""{"id":"bodyflow","type":"Elsa.Flowchart","version":1,"Activities":[{"id":"say","type":"Elsa.WriteLine","version":1}],"connections":[]}""");
-        var loop = Activity("loop", "Elsa.ForEach", ("items", Binding("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""")), ("body", body));
+        var loop = Activity("loop", "Elsa.ForEach", ("items", Binding("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""")), ("body", Binding(body)));
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(loop));
 
