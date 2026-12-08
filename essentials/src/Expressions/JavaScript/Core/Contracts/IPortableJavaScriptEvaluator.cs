@@ -14,5 +14,10 @@ public interface IPortableJavaScriptEvaluator
     /// The expression failed after reaching for an ambient capability the deterministic binding sandbox withholds, such
     /// as <c>Date</c> or <c>Math.random</c>. The evaluator's own error is the inner exception.
     /// </exception>
+    /// <exception cref="JavaScriptEvaluationException">
+    /// The expression failed to parse, threw, or exceeded the time, statement, recursion or memory limit. Positions refer
+    /// to the expression as written.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The request's cancellation token was cancelled.</exception>
     ValueTask<JsonElement> EvaluateAsync(ExpressionEvaluationRequest request);
 }

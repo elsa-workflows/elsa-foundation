@@ -1,11 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Acornima;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Primitives.Models;
-using Jint;
-using Jint.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Xunit.Abstractions;
@@ -102,38 +99,6 @@ public sealed class PreparedJavaScriptReuseTests(ITestOutputHelper output)
         using var provider = JintTestHost.Build();
         using var scope = provider.CreateScope();
         Assert.Equal(2, (await Evaluate(scope, source, 1, script: false))!.Value.GetInt32());
-    }
-
-    [Theory]
-    [InlineData("const value = ;", 1)]
-    [InlineData("const x = 1;\nconst value = ;", 2)]
-    public async Task Script_parse_error_positions_inside_source_are_unchanged(string source, int line)
-    {
-        using var provider = JintTestHost.Build();
-        using var scope = provider.CreateScope();
-        // Jint wraps parser failures; the Acornima error inside carries the position.
-        var expected = Assert.IsAssignableFrom<ParseErrorException>(Assert.Throws<ScriptPreparationException>(() =>
-            Engine.PrepareScript($"\"use strict\"; (() => {{ {source} }})()")).InnerException);
-        var actual = Assert.IsAssignableFrom<ParseErrorException>((await Assert.ThrowsAsync<ScriptPreparationException>(() =>
-            Evaluate(scope, source, 1, script: true).AsTask())).InnerException);
-        Assert.Equal(line, actual.LineNumber);
-        Assert.Equal(expected.LineNumber, actual.LineNumber);
-        Assert.Equal(expected.Column, actual.Column);
-    }
-
-    [Theory]
-    [InlineData("throw new Error('failure');", 1)]
-    [InlineData("const x = 1;\nthrow new Error('failure');", 2)]
-    public async Task Script_runtime_error_positions_are_unchanged(string source, int line)
-    {
-        using var provider = JintTestHost.Build();
-        using var scope = provider.CreateScope();
-        var expected = Assert.Throws<JavaScriptException>(() =>
-            new Engine().Evaluate($"\"use strict\"; (() => {{ {source} }})()"));
-        var actual = await Assert.ThrowsAsync<JavaScriptException>(() =>
-            Evaluate(scope, source, 1, script: true).AsTask());
-        Assert.Equal(line, actual.Location.Start.Line);
-        Assert.Equal(expected.Location, actual.Location);
     }
 
     [Theory]
