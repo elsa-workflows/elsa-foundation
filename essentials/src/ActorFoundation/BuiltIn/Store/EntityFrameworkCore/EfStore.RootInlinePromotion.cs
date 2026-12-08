@@ -462,7 +462,9 @@ public sealed partial class EfStore
     {
         if (!db.UsesRootPreparedStarts || !db.UsesRootLiveEventWaits || !db.UsesRootStableBody)
             throw new StoreFormatException("Inline promotion requires the prepared stable root profile.");
-        if (!db.Database.IsNpgsql() && !db.UsesSqliteRootRuntime)
+        if (db.Database.IsNpgsql())
+            return await RootCheckpointStatements.For(db).PinInlineSourceAsync(db, token);
+        if (!db.UsesSqliteRootRuntime)
             throw new StoreFormatException("Inline promotion requires an installed SQLite owner context.");
         return await RootCheckpointStatements.For(db).PinInlineSourceAsync(db, token);
     }

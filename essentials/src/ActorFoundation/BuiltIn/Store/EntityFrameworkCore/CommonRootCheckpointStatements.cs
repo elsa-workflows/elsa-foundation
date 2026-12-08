@@ -130,8 +130,6 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
 
     internal override async Task<EfStore.InlineRootSource> PinInlineSourceAsync(KernelDb db, CancellationToken token)
     {
-        if (!db.UsesSqliteRootRuntime)
-            throw new StoreFormatException("Inline promotion requires an installed SQLite owner context.");
         await EfStore.RequireSqliteOperationalFormatAsync(db, token);
         return new(await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token), null, null);
     }
