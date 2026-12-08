@@ -133,7 +133,7 @@ public class JintSandboxConstraintTests
         var evaluation = EvaluateAsync(scope.ScriptEvaluator(), GarbageScript(passes: 10_000)).AsTask();
 
         if (faults)
-            await Assert.ThrowsAsync<MemoryLimitExceededException>(() => evaluation);
+            await ThrowsEngineFailureAsync<MemoryLimitExceededException>(() => evaluation);
         else
             Assert.Equal(10_004, (await evaluation)!.Value.GetInt32());
     }
@@ -150,7 +150,7 @@ public class JintSandboxConstraintTests
         });
         using var scope = provider.CreateScope();
 
-        await Assert.ThrowsAsync<MemoryLimitExceededException>(() => EvaluateAsync(
+        await ThrowsEngineFailureAsync<MemoryLimitExceededException>(() => EvaluateAsync(
             scope.ScriptEvaluator(),
             "var keep = []; for (var i = 0; i < 15000; i++) { keep.push('x'.repeat(10000) + i); } return keep.length;").AsTask());
     }
@@ -354,4 +354,12 @@ public class JintSandboxConstraintTests
             source,
             arguments ?? JsonSerializer.SerializeToElement(new { }),
             cancellationToken))).Value;
+
+    // An engine failure reaches the caller wrapped; the tests assert on the engine exception inside.
+    private static async Task<T> ThrowsEngineFailureAsync<T>(Func<Task> work)
+        where T : Exception
+    {
+        var failure = await Assert.ThrowsAsync<JavaScriptEvaluationException>(work);
+        return Assert.IsType<T>(failure.InnerException);
+    }
 }
