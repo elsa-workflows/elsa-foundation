@@ -144,6 +144,20 @@ public sealed class JavaScriptEvaluationFailureTests
         Assert.Contains("Original evaluator error at line 2, column 8: ", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("({ get now() { return Date.now(); } })", "Date")]
+    [InlineData("({ toJSON() { return new Date(); } })", "Date")]
+    public async Task Capability_reached_while_serializing_the_result_keeps_the_binding_diagnostic(string source, string capability)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptBindingEvaluationException>(() => EvaluateBinding(scope, source).AsTask());
+
+        Assert.Contains($"ambient capability [{capability}]", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(1, exception.Line);
+    }
+
     [Fact]
     public async Task Error_inside_code_built_with_eval_has_no_position()
     {
