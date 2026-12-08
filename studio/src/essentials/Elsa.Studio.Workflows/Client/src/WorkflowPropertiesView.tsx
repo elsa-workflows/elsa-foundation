@@ -16,7 +16,6 @@ import {
   friendlyTypeLabel,
   generateUniqueName,
   isPlainRecord,
-  literalDefault,
   parseWorkflowInputDefault,
   readArgumentType,
   readStringField,
@@ -29,6 +28,7 @@ import {
   updateOutput,
   updatePersistenceMode,
   updateVariable,
+  variableDefaultFromEditor,
   variableNameKeys
 } from "./workflowProperties";
 import { collectionKinds } from "./workflowTypes";
@@ -304,15 +304,23 @@ function WorkflowInputDefaultCell({ input, editor, onChange }: {
 }) {
   const enabledFromInput = Object.prototype.hasOwnProperty.call(input, "defaultValue") && input.defaultValue !== undefined;
   const [enabled, setEnabled] = useState(enabledFromInput);
-  const [draft, setDraft] = useState(() => readWorkflowInputDefault(input.defaultValue, editor));
+  // Collection defaults keep their raw text until #3191 settles how they are edited.
+  const readEditor = input.type.collectionKind === "Single" ? editor : undefined;
+  const [draft, setDraft] = useState(() => readWorkflowInputDefault(input.defaultValue, readEditor));
   const unsupportedSyntax = Boolean(input.defaultSyntax && input.defaultSyntax !== "Literal");
   const [error, setError] = useState(() => defaultInputError(input, editor, enabledFromInput));
 
   useEffect(() => {
     setEnabled(enabledFromInput);
-    setDraft(readWorkflowInputDefault(input.defaultValue, editor));
+    // Keep the author's text, with its spacing and line breaks, while it still parses to the stored default.
+    setDraft(current => {
+      const kept = parseWorkflowInputDefault(input, current, editor);
+      return !kept.error && JSON.stringify(kept.value) === JSON.stringify(input.defaultValue)
+        ? current
+        : readWorkflowInputDefault(input.defaultValue, readEditor);
+    });
     setError(defaultInputError(input, editor, enabledFromInput));
-  }, [enabledFromInput, editor, input]);
+  }, [enabledFromInput, editor, readEditor, input]);
 
   const commit = (nextDraft: string) => {
     setDraft(nextDraft);
@@ -411,7 +419,7 @@ function initialWorkflowInputDefault(input: WorkflowInput, editor: string): stri
 function defaultInputError(input: WorkflowInput, editor: string, enabled: boolean): string | undefined {
   if (!enabled) return undefined;
   if (input.defaultSyntax && input.defaultSyntax !== "Literal") return "Literal defaults only.";
-  return parseWorkflowInputDefault(input, readWorkflowInputDefault(input.defaultValue, editor), editor).error;
+  return parseWorkflowInputDefault(input, readWorkflowInputDefault(input.defaultValue, input.type.collectionKind === "Single" ? editor : undefined), editor).error;
 }
 
 export function WorkflowPropertySection({ title, headingLevel = 3, description, addLabel, addDisabled, emptyLabel, headers, isEmpty, keepMountedChildren, onAdd, children, afterTable }: {
@@ -578,11 +586,9 @@ function ArgumentsEditor({
                 ) : (
                   <DefaultValueCell
                     ariaLabel={`${namePrefix} default value`}
-                    value={readVariableDefault((item as VariableDefinition).default, editor)}
+                    value={readVariableDefault((item as VariableDefinition).default, argType.collectionKind === "Single" ? editor : undefined)}
                     editor={editor}
-                    onChange={value => update(index, { default: editor === "json" && value !== ""
-                      ? { value, expressionType: "Object" }
-                      : literalDefault(value) })}
+                    onChange={value => update(index, { default: variableDefaultFromEditor(value, editor) })}
                   />
                 )}
               </td>

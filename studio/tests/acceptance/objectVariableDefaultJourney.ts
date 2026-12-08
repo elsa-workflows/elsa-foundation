@@ -195,12 +195,13 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   const outputs = page.getByRole("region", { name: "Workflow outputs", exact: true });
   const payload = outputs.getByRole("listitem").filter({ has: page.getByText("Payload", { exact: true }) });
   await expect(payload).toHaveCount(1);
-  // Studio shows a structured value as JSON.stringify(value, null, 2) and a string as its own text, so the reformatted
-  // text (the authored one kept "customer" on one line) shows the run held the object.
+  // Studio shows a structured value as JSON.stringify(value, null, 2) and a string as its own text. The authored text
+  // kept "customer" on one line, so matching the re-indented text exactly shows the run held the object.
   const disclosure = payload.locator("details");
   await expect(disclosure).toHaveCount(1);
   await disclosure.locator("summary").click();
-  await expect(disclosure.locator("pre")).toHaveText(JSON.stringify(expected, null, 2));
+  await expect(disclosure.locator("pre")).toBeVisible();
+  expect(await disclosure.locator("pre").evaluate(element => element.textContent)).toBe(JSON.stringify(expected, null, 2));
   await payload.scrollIntoViewIfNeeded();
   await capture(page, info, "object-default-run");
   if (maximizedByJourney) {

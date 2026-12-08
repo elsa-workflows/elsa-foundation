@@ -129,9 +129,9 @@ public sealed class WorkflowExecutableCompilerTests
     // Studio's JSON editor saves an Object variable's default as JSON text under the Object syntax (#3190); the
     // variable starts as that structured value. The same text under the Literal syntax stays a string.
     [Theory]
-    [InlineData("Object", "Object")]
-    [InlineData("Literal", "String")]
-    public async Task An_object_variable_default_starts_as_structured_json_only_under_the_object_syntax(string syntax, string expectedKind)
+    [InlineData("Object", JsonValueKind.Object)]
+    [InlineData("Literal", JsonValueKind.String)]
+    public async Task An_object_variable_default_starts_as_structured_json_only_under_the_object_syntax(string syntax, JsonValueKind expectedKind)
     {
         const string json = "{\"a\":1,\"items\":[\"x\",{\"b\":true}]}";
         var variable = new Elsa.Expressions.Core.Models.VariableDefinition("payload", "Payload", new("Object"), null,
@@ -145,7 +145,7 @@ public sealed class WorkflowExecutableCompilerTests
         Assert.Equal(RuntimeInputBindingSource.Literal, initial.Source);
         Assert.Equal("Object", initial.TargetType.Alias);
         var value = initial.Literal!.InlineValue!.Value;
-        Assert.Equal(Enum.Parse<JsonValueKind>(expectedKind), value.ValueKind);
+        Assert.Equal(expectedKind, value.ValueKind);
         if (value.ValueKind == JsonValueKind.Object)
             Assert.Equal(json, value.GetRawText());
         else
