@@ -144,7 +144,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         {
             // The bound roots' list and history rows, with Type and Labels from the headers read here.
             var filters = cohort.Select(item => EfStore.RootListFilter(item.First.Header)).ToArray();
-            var list = new NpgsqlBatchCommand(EfStore.RootListRows(db, """
+            var list = new NpgsqlBatchCommand(PostgresRootListStatements.RootListRows(db, """
                 (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) AS w("vId", "vType", "vLabels")) w
                 """));
             list.Parameters.AddRange((NpgsqlParameter[])[Column(NpgsqlDbType.Text, item => item.Stage.Actor),
