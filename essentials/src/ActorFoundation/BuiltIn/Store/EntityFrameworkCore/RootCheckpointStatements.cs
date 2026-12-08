@@ -7,7 +7,8 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// The database operations a root checkpoint adds after its turn for one engine (#6350 step 3): the workflow terminal output
 /// and the retained root response with their reads; the source pin, key locks and clock of a public event publication page;
-/// the first root and root turn binders; and the inline promotion source and shared inline commit.
+/// the first root and root turn binders; the inline promotion source and shared inline commit; and the settlement of a
+/// turn's due inputs.
 /// A member owns one operation's statements, parameters and result reading.
 /// </summary>
 internal abstract class RootCheckpointStatements
@@ -84,4 +85,11 @@ internal abstract class RootCheckpointStatements
     /// entry and qualifies its Instances row in the turn's transaction. False rolls the commit back.
     /// </summary>
     internal abstract Task<bool> BindSharedInlineAsync(KernelDb db, EfStore.InlineRootCheckpoint[] cohort, CancellationToken token);
+
+    /// <summary>
+    /// Settles the due FIFO prefix a model turn or a terminal no-turn disposition consumed. False rolls the commit back.
+    /// </summary>
+    internal abstract Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
+        Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken token, bool includePrivateInputs,
+        bool parked, long? retentionMarker);
 }
