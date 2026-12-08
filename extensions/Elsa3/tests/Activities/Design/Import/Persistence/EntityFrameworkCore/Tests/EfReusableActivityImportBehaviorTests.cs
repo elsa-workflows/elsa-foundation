@@ -189,7 +189,7 @@ public sealed class EfReusableActivityImportBehaviorTests : IAsyncLifetime
 
     /// <summary>
     /// A later export holds a newer, published version that names another activity category. Its import reuses the
-    /// activity definition: the category comes from the oldest reusable version, so it matches the stored one (#6068).
+    /// activity definition: the category comes from the oldest version, so it matches the stored one (#6068).
     /// </summary>
     [Fact]
     public async Task A_later_version_with_another_category_reuses_the_activity_definition()

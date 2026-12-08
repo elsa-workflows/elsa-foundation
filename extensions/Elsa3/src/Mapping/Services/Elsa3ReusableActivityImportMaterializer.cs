@@ -181,21 +181,13 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     internal const string DefaultCategory = "Elsa 3 reusable workflows";
 
     /// <summary>
-    /// The imported activity's category (#6068): the <c>activityCategory</c> of the definition's oldest reusable version,
-    /// or <see cref="DefaultCategory"/> when it sets none. A version that is not reusable had no activity in Elsa 3. The
-    /// category is part of the activity definition's identity, like its display name, so it comes from a version a later
-    /// export still holds: a newer version's category would change it, and the next import would collide with the
-    /// stored definition.
+    /// The imported activity's category (#6068): the <c>activityCategory</c> of the definition's oldest version, the one
+    /// its display name, description and creation time come from, or <see cref="DefaultCategory"/> when it sets none.
+    /// These fields are the activity definition's identity, which a later import compares, so they all come from that
+    /// one version.
     /// </summary>
-    private static string ActivityCategory(IEnumerable<Elsa3WorkflowDefinition> versions)
-    {
-        var oldest = versions
-            .Where(version => version.Options?.UsableAsActivity == true)
-            .OrderBy(version => version.Version)
-            .ThenBy(version => version.Id, StringComparer.Ordinal)
-            .FirstOrDefault();
-        return string.IsNullOrWhiteSpace(oldest?.Options?.ActivityCategory) ? DefaultCategory : oldest.Options.ActivityCategory;
-    }
+    private static string ActivityCategory(Elsa3WorkflowDefinition lineage) =>
+        string.IsNullOrWhiteSpace(lineage.Options?.ActivityCategory) ? DefaultCategory : lineage.Options.ActivityCategory;
 
     /// <summary>The info of a reusable version whose own category is not the one the imported activity keeps (#6068).</summary>
     private static Elsa3MigrationDiagnostic? CategoryNotice(ReusableActivityImportItem item, Elsa3WorkflowDefinition source, string category)
@@ -204,9 +196,9 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         return StringComparer.Ordinal.Equals(own, category) ? null : new Elsa3MigrationDiagnostic(
             Elsa3MigrationDiagnosticSeverity.Info,
             ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion,
-            "This version names another activity category than the definition's oldest reusable version, and Elsa 4 keeps one category per activity.",
+            "This version names another activity category than the definition's oldest version, and Elsa 4 keeps one category per activity.",
             "$.options.activityCategory",
-            "Elsa 4 lists the imported activity under the category of the definition's oldest reusable version, so a later export imports onto the same activity. Elsa 3 listed it under the published version's category.",
+            "Elsa 4 lists the imported activity under the category of the definition's oldest version, the one its name comes from, so a later export imports onto the same activity. Elsa 3 listed it under the published version's category.",
             DiagnosticMetadata(item));
     }
 
@@ -243,10 +235,6 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
                 x => x.Key,
                 x => x.OrderBy(y => y.Version).ThenBy(y => y.Id, StringComparer.Ordinal).First(),
                 StringComparer.Ordinal);
-        var categoryByDefinition = collection.Definitions
-            .Where(x => selectedDefinitionIds.Contains(x.DefinitionId))
-            .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
-            .ToDictionary(x => x.Key, ActivityCategory, StringComparer.Ordinal);
         var activities = new List<ImportedReusableActivity>();
         var workflows = new List<ImportedWorkflow>();
         var failures = new List<Elsa3MigrationDiagnostic>();
@@ -298,7 +286,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             {
                 convertedById[item.SourceVersionId] = converted;
                 var lineage = canonicalByDefinition[source.DefinitionId];
-                var category = categoryByDefinition[source.DefinitionId];
+                var category = ActivityCategory(lineage);
                 if (CategoryNotice(item, source, category) is { } notice)
                     warnings.Add(notice);
                 activities.Add(BuildActivity(item, source, lineage, category, await WithInitialOutputsAsync(item, converted, cancellationToken)));

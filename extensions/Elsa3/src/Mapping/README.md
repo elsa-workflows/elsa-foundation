@@ -88,10 +88,10 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     Correlated singleton, Correlation and custom strategies are `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
   - `commitStrategyName`: converts with warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED`. Elsa 4 saves a run's state
     at the points its persistence mode sets; `Durable` saves after every activity, as Elsa 3's `ActivityExecuted` did.
-  - `activityCategory`: the imported activity's category, from the definition's oldest reusable version. The category
-    is part of the activity definition's identity, like its display name, so a newer version's category does not
-    change it; a version with another category gets the info `ELS3-REUSABLE-CATEGORY-FROM-OLDEST-VERSION`. Without one
-    the category is `Elsa 3 reusable workflows`.
+  - `activityCategory`: the imported activity's category, from the definition's oldest version like its display name.
+    Both are part of the activity definition's identity, so a newer version's category does not change it; a version
+    with another category gets the info `ELS3-REUSABLE-CATEGORY-FROM-OLDEST-VERSION`. Without one the category is
+    `Elsa 3 reusable workflows`.
   - `autoUpdateConsumingWorkflows` on a reusable workflow: converts with warning `ELS3-BEHAVIOUR-CONSUMERS-PINNED`. Elsa 4
     keeps a published workflow on the activity version it was published with.
   - `usableAsActivity` decides whether the workflow imports as a reusable activity (spec 246). A reusable workflow

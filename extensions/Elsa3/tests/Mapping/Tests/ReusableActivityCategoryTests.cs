@@ -22,13 +22,13 @@ public sealed class ReusableActivityCategoryTests
     }
 
     /// <summary>
-    /// The oldest reusable version decides, whichever is published, so a later export with a newer version keeps the
+    /// The oldest version decides, whichever is published, so a later export with a newer version keeps the
     /// category and the stored activity definition matches the next import.
     /// </summary>
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public async Task The_oldest_reusable_version_decides_the_category(bool firstPublished, bool secondPublished)
+    public async Task The_oldest_version_decides_the_category(bool firstPublished, bool secondPublished)
     {
         var first = Reusable("lookup-v1", 1, "Acme orders");
         var second = Reusable("lookup-v2", 2, "Acme lookups");
@@ -48,17 +48,20 @@ public sealed class ReusableActivityCategoryTests
         Assert.DoesNotContain("Acme", notice.Message + notice.Guidance, StringComparison.Ordinal);
     }
 
-    /// <summary>A version that was not usable as an activity had no activity in Elsa 3, so its category does not count.</summary>
+    /// <summary>
+    /// The oldest version decides even when it was not usable as an activity, as it decides the display name: the
+    /// reusable version's own category is reported.
+    /// </summary>
     [Fact]
-    public async Task A_version_that_is_not_reusable_does_not_count()
+    public async Task An_oldest_version_that_is_not_reusable_still_decides()
     {
         var plain = ReusableActivityImportFixtures.Workflow("acme.lookup", "lookup-v1", 1, false, Elsa3FlowchartDiagnosticsTests.Write("looked-up"));
         plain.IsPublished = true;
 
         var mutation = await ApplyAsync([plain, Reusable("lookup-v2", 2, "Acme orders")], "lookup-v2");
 
-        Assert.Equal("Acme orders", Assert.Single(mutation.Activities).Definition.Category);
-        Assert.DoesNotContain(mutation.Warnings ?? [], warning => warning.Code == ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion);
+        Assert.Equal(Elsa3ReusableActivityImportMaterializer.DefaultCategory, Assert.Single(mutation.Activities).Definition.Category);
+        Assert.Single(mutation.Warnings ?? [], warning => warning.Code == ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion);
     }
 
     private static Elsa3.Models.Elsa3WorkflowDefinition Reusable(string versionId, int version, string? category)
