@@ -21,10 +21,10 @@ It accepts one explicit JSON argument document and returns JSON. It is not regis
 expression handler, cannot evaluate canonical input bindings, and shares only the closed
 `IsolatedJintEngine` implementation with portable expression evaluation.
 
-Both evaluator contracts report a failed parse, a thrown error or an exceeded sandbox limit as
-`JavaScriptEvaluationException` from `Elsa.Expressions.JavaScript.Core`, with the engine's error as the inner
-exception and the line and column in the source as the author wrote it. Cancellation surfaces as
-`OperationCanceledException`. A replacement engine keeps this contract, so no engine type reaches a caller.
+Both evaluator contracts report a failed parse, a thrown error or an exceeded time, statement, recursion or memory
+limit as `JavaScriptEvaluationException` from `Elsa.Expressions.JavaScript.Core`, with the engine's error as the inner
+exception and, when the failure has one, its line and column in the source as the author wrote it. Cancellation
+surfaces as `OperationCanceledException`. A replacement engine keeps this contract, so no engine type reaches a caller.
 
 ## Cross-references
 

@@ -77,6 +77,88 @@ public sealed class JavaScriptEvaluationFailureTests
         Assert.StartsWith($"{kind} at line {line}, column {column}: ", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Source_beyond_the_engine_nesting_limit_fails_without_a_position(bool script)
+    {
+        // Jint refuses syntax nested deeper than 256 levels, and a chain of 300 additions is nested that deep. The
+        // failure carries no parser error, so there is no position to report.
+        var source = "return " + string.Join(" + ", Enumerable.Repeat("'a'", 300)) + ";";
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(Evaluate(scope, source, script));
+
+        Assert.Null(exception.Line);
+        Assert.Null(exception.Column);
+        Assert.StartsWith("JavaScript could not be parsed: ", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("nesting", exception.Message, StringComparison.Ordinal);
+        Assert.IsType<ScriptPreparationException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Source_nested_deeper_than_the_stack_fails_without_a_position(bool script)
+    {
+        // The parser stops before the thread's stack runs out, whatever its size, by throwing
+        // InsufficientExecutionStackException.
+        const int depth = 100_000;
+        var source = new string('(', depth) + "1" + new string(')', depth);
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(Evaluate(scope, source, script));
+
+        Assert.Null(exception.Line);
+        Assert.StartsWith("JavaScript could not be parsed: ", exception.Message, StringComparison.Ordinal);
+        Assert.IsType<InsufficientExecutionStackException>(exception.GetBaseException());
+    }
+
+    [Fact]
+    public async Task Error_inside_code_built_with_eval_has_no_position()
+    {
+        // Code built with eval has positions in its own text: line 3 of the eval'd string is not the author's line 3.
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateScript(scope,
+            "const a = 1;\nconst b = 2;\nconst c = 3;\neval('1;\\n2;\\n  null.x');").AsTask());
+
+        Assert.Null(exception.Line);
+        Assert.Null(exception.Column);
+        Assert.Equal("JavaScript error: Cannot read properties of null (reading 'x')", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(true, "return { toJSON() { throw new Error('nope'); } };", 1, 27)]
+    [InlineData(false, "({ toJSON() { throw new Error('nope'); } })", 1, 21)]
+    public async Task Error_while_serializing_the_result_keeps_its_position(bool script, string source, int line, int column)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(Evaluate(scope, source, script));
+
+        Assert.Equal((line, column), (exception.Line, exception.Column));
+        Assert.Equal($"JavaScript error at line {line}, column {column}: nope", exception.Message);
+        Assert.IsType<JavaScriptException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData(true, "return 10n;")]
+    [InlineData(false, "10n")]
+    public async Task Result_the_serializer_rejects_is_an_evaluation_failure(bool script, string source)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(Evaluate(scope, source, script));
+
+        Assert.IsType<JavaScriptException>(exception.InnerException);
+    }
+
     [Fact]
     public async Task Limit_failure_has_no_position()
     {
@@ -125,6 +207,10 @@ public sealed class JavaScriptEvaluationFailureTests
         Assert.Equal((6, 1), SourceFrame.None.Locate(source, line: 6, column: 0));
         Assert.Null(SourceFrame.None.Locate(source, line: 7, column: 0));
     }
+
+    private static Func<Task> Evaluate(IServiceScope scope, string source, bool script) => script
+        ? () => EvaluateScript(scope, source).AsTask()
+        : () => EvaluateBinding(scope, source).AsTask();
 
     private static ValueTask<JsonElement?> EvaluateScript(IServiceScope scope, string source) =>
         scope.ScriptEvaluator().EvaluateAsync(new JavaScriptScriptEvaluationRequest(

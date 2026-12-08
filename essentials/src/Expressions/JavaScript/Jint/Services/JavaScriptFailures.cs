@@ -25,20 +25,28 @@ internal static class JavaScriptFailures
         _ => null
     };
 
-    /// <summary>The runtime position of <paramref name="error"/> in the author's source, if it has one there.</summary>
+    /// <summary>
+    /// The runtime position of <paramref name="error"/> in the author's source, if it has one there. Code the program
+    /// builds with <c>eval</c> or <c>new Function</c> has positions in its own text and another source name, so an
+    /// error inside it has none.
+    /// </summary>
     public static (int Line, int Column)? Position(JavaScriptException error, PreparedJavaScript.Code code) =>
-        error.Location.Start.Line > 0 ? code.Frame.Locate(code.Source, error.Location.Start.Line, error.Location.Start.Column) : null;
+        error.Location.Start.Line > 0 &&
+        StringComparer.Ordinal.Equals(error.Location.SourceFile, code.Script.Program?.Location.SourceFile)
+            ? code.Frame.Locate(code.Source, error.Location.Start.Line, error.Location.Start.Column)
+            : null;
 
     /// <summary>
     /// A syntax error for <paramref name="source"/>, positioned by the parser error in <paramref name="parsed"/> (the
     /// error itself or the inner exception of Jint's preparation error). <paramref name="original"/> is the inner
-    /// exception when the position came from a second parse.
+    /// exception when the position came from a second parse. A failure that carries no parser error, such as Jint's
+    /// nesting limit, is reported without a position.
     /// </summary>
     public static JavaScriptEvaluationException Syntax(Exception parsed, string source, SourceFrame frame, Exception? original = null)
     {
         var failure = original ?? parsed;
         if ((parsed as ParseErrorException ?? parsed.InnerException as ParseErrorException) is not { } parse)
-            return new($"JavaScript syntax error: {parsed.Message}", null, null, failure);
+            return new($"JavaScript could not be parsed: {parsed.GetBaseException().Message}", null, null, failure);
 
         var position = parse.LineNumber > 0 ? frame.Locate(source, parse.LineNumber, parse.Column) : null;
         return new(Message("JavaScript syntax error", position, parse.Description), position?.Line, position?.Column, failure);

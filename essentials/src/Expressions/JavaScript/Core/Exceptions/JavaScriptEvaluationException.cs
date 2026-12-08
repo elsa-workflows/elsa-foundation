@@ -1,8 +1,9 @@
 namespace Elsa.Expressions.JavaScript.Core.Exceptions;
 
 /// <summary>
-/// Raised when JavaScript fails to parse, throws while it runs, or exceeds a sandbox limit such as the time, statement,
-/// recursion or memory limit. The engine's own error is the inner exception.
+/// Raised when JavaScript fails to parse, throws while it runs or while its result is serialized, or exceeds the
+/// evaluator's time, statement, recursion or memory limit. The engine's own error is the inner exception. Limits on the
+/// size of the arguments or of the result are checked outside the engine and raise <see cref="InvalidOperationException"/>.
 /// </summary>
 /// <remarks>
 /// <see cref="Line"/> and <see cref="Column"/> are one-based positions in the source the author wrote, not in the text

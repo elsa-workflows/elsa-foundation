@@ -34,8 +34,10 @@ internal static class PreparedJavaScript
         {
             expression = JavaScriptBindingSyntax.IsExpression(text);
         }
-        catch (ParseErrorException failure)
+        catch (Exception failure) when (failure is ParseErrorException or InsufficientExecutionStackException)
         {
+            // The parser gives up on input nested too deeply for the thread's stack; that is no syntax error, but it
+            // still must not leave the evaluator as a raw exception.
             throw JavaScriptFailures.Syntax(failure, text, SourceFrame.None);
         }
 
@@ -98,13 +100,16 @@ internal static class PreparedJavaScript
         // The wrapper's own tokens can be what fails: an unclosed brace meets the closing "})()", and the parser names a
         // token the author never wrote, past the end of their source. Parsing the source as written, as a statement body
         // with a top-level return, reports the error the way the author sees it. Only a failing script pays for it.
+        // When that parse fails for another reason (Jint's nesting limit, a stack too shallow for the nesting), or
+        // succeeds, the original failure is reported instead.
         try
         {
             Engine.PrepareScript(source, strict: true, options: StatementBodyOptions(allowReturn: true));
         }
-        catch (ScriptPreparationException own) when (own.InnerException is ParseErrorException)
+        catch (ScriptPreparationException own)
         {
-            return JavaScriptFailures.Syntax(own, source, SourceFrame.None, failure);
+            if (own.InnerException is ParseErrorException)
+                return JavaScriptFailures.Syntax(own, source, SourceFrame.None, failure);
         }
 
         return JavaScriptFailures.Syntax(failure, source, ScriptFrame);
