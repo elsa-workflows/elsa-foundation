@@ -54,8 +54,9 @@ internal static class NativeRecoveryMaterial
             ["Parameters"] = new JsonArray(h.Parameters.Select(p => (JsonNode?)new JsonObject { ["Name"] = p.Name, ["Value"] = DescribeBinding(p.Value) }).ToArray()),
         };
         // What the expression may read by a computed name decides what it yields; one without such reads describes as before.
+        // A refused read has no variable. Why it is refused is host wording, which may change without changing a run.
         if (h.VariableReads is { } reads)
-            material["VariableReads"] = new JsonArray(reads.Select(r => (JsonNode?)new JsonObject { ["Name"] = r.Name, ["Variable"] = r.Variable, ["Refusal"] = r.Refusal }).ToArray());
+            material["VariableReads"] = new JsonArray(reads.Select(r => (JsonNode?)new JsonObject { ["Name"] = r.Name, ["Variable"] = r.Variable }).ToArray());
         return material;
     }
 

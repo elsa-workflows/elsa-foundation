@@ -860,7 +860,9 @@ public static class NativeExecutableMapper
             }
             if (scope.Graph is { } graph)
             {
-                if ((declaringScope == WorkflowScopeId || declaringScope == LegacyGraphScopeId) && graph.Variables.TryGetValue(key, out var local)) return local;
+                // Placement rewrites the scope of a body's own variable to the placed boundary's id (PlacedReferenceRemapper).
+                if ((declaringScope == WorkflowScopeId || declaringScope == LegacyGraphScopeId || declaringScope == graph.Node) &&
+                    graph.Variables.TryGetValue(key, out var local)) return local;
                 refusal = $"Variable '{VariableLabel(key, declaringScope)}' is not a variable of the reusable activity '{graph.Node}', whose body sees only its own. Read one of its inputs or variables.";
                 return null;
             }
@@ -882,18 +884,35 @@ public static class NativeExecutableMapper
         /// Native variable that serves it. A candidate this host does not map (a transient variable, FR-017, or a
         /// container's own) keeps its refusal instead, and faults the node only if the script reads it: a workflow whose
         /// script never reads it runs. Null for an expression without the marker, which pays nothing for the lookup (FR-013).
+        /// <para>
+        /// A marker without candidates is what placement gives a script in a reusable activity's body, whose reads
+        /// publication does not resolve (ActivityTemplatePlacer.MarkScriptReads): every read it makes, named or computed,
+        /// is served from the variables visible to the node. So such a marker maps to all of them: the iteration
+        /// variables of the loops around the node, then the body's own variables, or the workflow's outside a body.
+        /// </para>
         /// </summary>
         private IReadOnlyList<Native.HostVariableRead>? VariableReads(VariableReadFallback? fallback, Scope scope)
         {
             if (fallback is null) return null;
             var reads = new List<Native.HostVariableRead>();
-            foreach (var candidate in fallback.Candidates)
+            // The nearest scope comes first, so the first of a name is the one a script reads.
+            void Add(string name, string? variable, string? refusal)
             {
-                // Candidates come nearest scope first, so the first of a name is the one a script reads.
-                if (reads.Any(read => StringComparer.Ordinal.Equals(read.Name, candidate.Name))) continue;
-                var variable = ResolveVariable(candidate.VariableKey, candidate.DeclaringScopeNodeId, scope, out var refusal);
-                reads.Add(new(candidate.Name, variable, refusal));
+                if (!reads.Any(read => StringComparer.Ordinal.Equals(read.Name, name))) reads.Add(new(name, variable, refusal));
             }
+
+            foreach (var candidate in fallback.Candidates)
+                Add(candidate.Name, ResolveVariable(candidate.VariableKey, candidate.DeclaringScopeNodeId, scope, out var refusal), refusal);
+            if (fallback.Candidates.Count > 0) return reads;
+
+            foreach (var (_, type) in scope.Loops)
+                if (IterationVariables.TryGetValue(type, out var iteration))
+                    foreach (var name in iteration) Add(name, name, null);
+            if (scope.Graph is { } graph)
+                foreach (var name in graph.Variables.Values.Order(StringComparer.Ordinal)) Add(name, name, null);
+            else
+                foreach (var (key, declaration) in _variables.OrderBy(variable => variable.Value.Name, StringComparer.Ordinal))
+                    Add(declaration.Name, ResolveVariable(key, WorkflowScopeId, scope, out var refusal), refusal);
             return reads;
         }
 

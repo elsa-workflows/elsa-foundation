@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// Host-evaluated expressions on the kernel host (owner decision of 25 November): each one runs on the shell's
 /// <see cref="IPortableExpressionEvaluator"/>, which applies the binding-pure profile and normalizes the result by its type,
 /// in one service scope a turn opens the first time it evaluates one. The resolved parameters become the definition's
-/// literal parameters, which carry the variables the source names (<c>variables.&lt;name&gt;</c>, pinned at publication).
+/// parameters. One keyed <c>variables.&lt;name&gt;</c> carries a variable the source names, pinned at publication.
 /// An expression publication marked with a computed or opaque variable read also gets a lookup over the variables it
 /// may read (spec 1222 FR-008); a name that matches none is reported to <paramref name="warnings"/> as VF-READ-001.
 /// An evaluation that does not complete synchronously faults, since a turn evaluates bindings synchronously. A shell that is
@@ -133,7 +133,7 @@ internal sealed class KernelVariableReads : IExpressionVariableReader
         }
         if (candidate.Variable is not { } variable)
         {
-            var refusal = $"A script read variable '{name}' by a computed name, which this host refuses. {candidate.Refusal}";
+            var refusal = $"A script read variable '{name}' by a computed name, which this host refuses. {candidate.Refusal ?? "This host does not map the variable."}";
             Refusal ??= refusal;
             return ExpressionVariableRead.Refused(refusal);
         }
@@ -143,13 +143,15 @@ internal sealed class KernelVariableReads : IExpressionVariableReader
 
 /// <summary>
 /// Writes a kernel expression's warnings to the host's log. The kernel keeps no warning record on an activity execution
-/// yet, so the log is where an operator finds them.
+/// yet, so the log is where an operator finds them. A line names no instance or node, which the sink is not given, and
+/// an expression evaluated again, such as a loop's condition, writes its line again.
 /// </summary>
 internal sealed class LoggedExecutionWarnings(ILogger logger) : IExecutionWarningSink
 {
     public void Report(ExecutionWarning warning)
     {
         ArgumentNullException.ThrowIfNull(warning);
-        logger.LogWarning("A kernel expression reported {Code}: {Message}", warning.Code, warning.Message);
+        // The message starts with the code.
+        logger.LogWarning("A kernel expression reported {Message}", warning.Message);
     }
 }

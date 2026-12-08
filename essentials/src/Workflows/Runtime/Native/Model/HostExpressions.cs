@@ -130,7 +130,7 @@ internal sealed class VisibleValues(IReadOnlyList<IReadOnlyDictionary<string, Js
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
-/// <summary>A scope that can list what it shows, for a host expression's ambient variables.</summary>
+/// <summary>A scope that can list what it shows, for the variables a host expression may read by a computed name.</summary>
 internal interface IVisibleScope
 {
     IReadOnlyDictionary<string, JsonNode?> Visible();

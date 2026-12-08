@@ -1,9 +1,15 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Expressions;
+using Elsa.Expressions.Core.Contracts;
+using Elsa.Expressions.Core.Models;
+using Elsa.Expressions.JavaScript;
+using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Executables;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
@@ -34,6 +40,47 @@ public sealed class MappedRunTests
         // The GraphActivity's body set its variable from its input and assigned its output, which the capture read.
         Assert.Equal(7, turn.Output["approved"]!.GetValue<int>());
         Assert.Equal("order-42", turn.Labels[Native.NativeLabels.CorrelationId]);
+    }
+
+    [Fact]
+    public async Task A_script_in_a_reusable_activitys_body_reads_the_variables_the_body_sees()
+    {
+        // Spec 1222 FR-008: placement marks a body's script without candidates, and every read it makes, named or
+        // computed, is served from the body's variables. The body sets total from its input (7). The workflow's own
+        // variable is not visible in the body, so it reads undefined, with a VF-READ-001 warning (FR-011).
+        var script = Expression("value", "JavaScript", "variables.total + variables['to' + 'tal'] + (variables.out === undefined ? 1 : 100)", "Int32",
+            fallback: new VariableReadFallback([]));
+        var root = Sequence("root", Set("seed", "v-out", Literal("value", 50, "Int32")),
+            MappingStructureTests.Graph("approve", out _, assigned: script), SetOutput("approved", "approved", VariableRead("value", "v-out")));
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
+        var services = new ServiceCollection();
+        new ExpressionsFeature().ConfigureServices(services);
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        var warnings = new Warnings();
+        var validator = new WorkflowExecutableInputValidator(new NumberTypes());
+
+        var turn = await NativeTurn.StartAsync(workflow, new()
+        {
+            ValidateGraphOutput = (output, value) => KernelShellRuntime.IsValidGraphOutput(validator, output, value),
+            Expressions = new PortableNativeExpressions(() => (provider, new NoLifetime()), warnings),
+        });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(15, turn.Output!["approved"]!.GetValue<int>());
+        Assert.Equal(["VF-READ-001:out"], warnings.Reported.Select(warning => $"{warning.Code}:{warning.Details!["variable"]}"));
+    }
+
+    private sealed class Warnings : IExecutionWarningSink
+    {
+        public List<ExecutionWarning> Reported { get; } = [];
+        public void Report(ExecutionWarning warning) => Reported.Add(warning);
+    }
+
+    private sealed class NoLifetime : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     [Theory]

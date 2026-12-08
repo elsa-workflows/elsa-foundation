@@ -189,8 +189,13 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   frame's visible variables by name with each evaluation, and the host reads them only through that list.
   - A name that is no candidate reads `undefined` (nil in Liquid), and the host reports `VF-READ-001`. The kernel keeps
     no warning record on an activity execution, so the report goes to the host's log.
-  - A candidate this host does not map, such as a container's own variable, keeps the mapper's refusal. Mapping still
-    succeeds. The node faults only when a script reads that variable, also when the script catches the error.
+  - A candidate this host does not map keeps the mapper's refusal. Mapping still succeeds. The node faults only when a
+    script reads that variable, also when the script catches the error. No publication reaches this today: a
+    container that declares variables is refused as a whole, and a compiled variable cannot be transient. The rule is
+    there for when one of the two is mapped.
+  - A marker without candidates is what placement gives a script in a reusable activity's body, whose reads
+    publication does not resolve. Every read it makes, named or computed, is served from the variables visible to the
+    node. The mapper lists them: the iteration variables of the loops around the node, then the body's own variables.
   - An expression without the marker gets no lookup, so it cannot read a variable it does not name.
 - **The host.** It supplies `INativeExpressions` on `NativeExecutionOptions`, a synchronous evaluator, because bindings
   are evaluated synchronously inside a turn. The Workbench adapter calls the default shell's
@@ -224,7 +229,7 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 ## Slices
 
 1. This design note.
-2. The expression seam in the Native model, with `VariableBinding` paths and ambient variables, and checks on a
+2. The expression seam in the Native model, with `VariableBinding` paths and visible variables, and checks on a
    stand-in evaluator.
 3. The host evaluator in the Workbench, over `IPortableExpressionEvaluator`.
 4. The workflow actor's definition label and artifact pinning, with migration plans selecting by both, and
@@ -245,8 +250,13 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 - The `VF-UNDEF-001` fault for a consumed RunJavaScript result that is undefined (spec 1232): the kernel's RunJavaScript
   returns null for a program whose own value is undefined, under either policy.
 - The record of a computed variable read (spec 1222 FR-010): the kernel keeps no input read set and no warning record
-  on an activity execution, so a read is not recorded with its version, and `VF-READ-001` is only logged. The kernel
-  also holds no withheld value, so the protection checks of FR-018 and FR-020 have nothing to refuse here.
+  on an activity execution, so a read is not recorded with its version, and `VF-READ-001` is only logged. The log line
+  names no instance or node. The kernel also holds no withheld value, so the protection checks of FR-018 and FR-020
+  have nothing to refuse here.
+- The `variables` root in a RunJavaScript body (spec 1222 FR-033): the kernel's RunJavaScript gives its program `args`
+  only, so a body that reads a variable fails.
+- The type default of an unset variable (spec 1232 FR-001c): a declared variable with no value reads null, whatever
+  its type.
 - Studio's run views on the projections, which is the rest of K10.
 - Several kernel nodes: each rebuilds its registry from the publication journal on start. Telling the other nodes of
   a new activation is a follow-up for the cluster profile.

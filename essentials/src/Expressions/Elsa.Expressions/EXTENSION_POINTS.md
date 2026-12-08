@@ -46,7 +46,7 @@ Shipped implementations are `PortableJavaScriptExpressionHandler` and
   expressions publish marked with a `VariableReadFallback`), `GraphVariableReader` (`Elsa.Activities.Graph.Runtime`,
   a graph expression's own variables) and `KernelVariableReads` (`Elsa.Workflows.Runtime.KernelInProcessHosting`, the
   kernel host's expressions: the candidates of an expression publish marked with a `VariableReadFallback`, served from
-  the variables visible to the node).
+  the variables visible to the node; it records no read, since the kernel keeps no input read set).
 - **Consumers:** the Jint evaluator's `variables` root, `getVariable` and, in a script body, `setVariable`, and the
   Liquid handler's `variables` root.
 

@@ -115,8 +115,9 @@ public sealed class PortableNativeExpressionsTests
             Assert.Contains("declared on container 'body'", refused.ToString(), StringComparison.Ordinal);
             Assert.DoesNotContain("kept in memory", refused.ToString(), StringComparison.Ordinal);
         }
-        // A failed evaluation reports no warning for the names it missed.
-        Assert.ThrowsAny<Exception>(() => Read("variables['nowhere'] === undefined && variables[args.key]", "scratch"));
+        // A failed evaluation reports no warning for the names it missed, also when the script caught the refused read
+        // and returned a value.
+        Assert.ThrowsAny<Exception>(() => Read("(() => { try { variables[args.key]; } catch { } return variables['nowhere'] === undefined; })()", "scratch"));
         Assert.Empty(warnings.Reported);
     }
 
