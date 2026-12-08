@@ -352,9 +352,11 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       // the first Write Line ran, the Complete ended the reusable graph, and the trailing Write Line never started. Their
       // full execution records are retained for independent inspection.
       if (terminal) for (const run of [item.before, item.after] as Run[]) {
-        expect(startedLines(run).map(value => value.status)).toEqual(["Completed"]);
+        // The graph has two Write Lines. A step that never started has no execution record, so exactly one Write Line
+        // execution inside the call, started and completed, shows the trailing one never ran.
+        expect(run.activities.filter(value => value.insideCall && value.activityType === writeLine).map(value => value.status)).toEqual(["Completed"]);
+        expect(startedLines(run)).toHaveLength(1);
         expect(completes(run).map(value => value.status)).toEqual(["Completed"]);
-        expect(run.activities.filter(value => value.insideCall && value.activityType === writeLine && value.startedAt == null).every(value => value.status === "Cancelled")).toBe(true);
         expect(run.activities.filter(value => value.fixtureNodeId === "caller-after").map(value => value.status)).toEqual(["Completed"]);
       }
       let currentDraftName: string | undefined;
@@ -371,7 +373,8 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         await expect(runtime.getByText("Workflow execution completed.", { exact: true })).toBeVisible({ timeout: 25_000 });
         await runtime.getByRole("button", { name: "Technical details", exact: true }).click();
         const snapshotRunId = await runtime.locator('[aria-label^="Run ID: "]').getAttribute("title");
-        // A Test Run is isolated from production runs: it expires with its test data and is not deleted as a run.
+        // A Test Run is isolated from production runs: it lives in its TestRun scope until the scope's ExpiresAt
+        // (WorkflowTestStart), and the instances API does not delete it.
         expect(snapshotRunId).toBeTruthy(); testRunIds.push(snapshotRunId!);
         await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Return to editing", exact: true }).click();
         await collapseInspector(); await row(blockId).click(); await showInspector();

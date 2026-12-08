@@ -125,8 +125,9 @@ export async function bpmnNamedBlocksJourney(page: Page, info: TestInfo, capture
         await element("element-one").click(); await details();
         await page.getByRole("tablist", { name: "Activity inspector sections", exact: true }).getByRole("tab", { name: "Inputs", exact: true }).click();
         await expect(page.getByRole("button", { name: "Collapse inspector panel", exact: true })).toBeVisible();
-        // The block commands sit in the editor's canvas tools (#5360), outside the canvas. With the inspector open, each
-        // shown command stays whole within its clipping containers and the viewport, and nothing covers it.
+        // The block commands sit in the Blocks menu in the editor's canvas tools (#5360), outside the canvas. With the
+        // inspector open, every button in that group (the Blocks button and Import BPMN body…) stays whole within its
+        // clipping containers and the viewport, and nothing covers it.
         await expect.poll(() => page.getByRole("group", { name: "Named block commands", exact: true }).evaluate(async commands => {
           const buttons = [...commands.querySelectorAll("button")];
           const entries = await new Promise<IntersectionObserverEntry[]>(resolve => {
