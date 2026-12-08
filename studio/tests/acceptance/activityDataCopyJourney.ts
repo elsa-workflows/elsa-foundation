@@ -70,8 +70,14 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const before = (await s.saved(created)).state;
     await s.canvas(); await page.getByRole("tab", { name: "Code", exact: true }).click();
     const code = page.getByRole("textbox", { name: "Workflow JSON", exact: true });
-    await expect(code).toBeVisible(); await code.press("ControlOrMeta+End"); await code.press("Enter");
-    await page.locator(".wf-code-view").getByRole("button", { name: "Apply", exact: true }).click();
+    const apply = page.locator(".wf-code-view").getByRole("button", { name: "Apply", exact: true });
+    await expect(code).toBeVisible();
+    // The editor can receive its first keys before it is ready; the whitespace edit is in once Apply enables.
+    await expect(async () => {
+      await code.press("ControlOrMeta+End"); await code.press("Enter");
+      await expect(apply).toBeEnabled({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    await apply.click();
     await page.getByRole("tab", { name: "Designer", exact: true }).click();
     await expect.poll(async () => wireIdentity((await s.saved(created)).state)).toBe(wireIdentity(before));
     await s.settleContext(); await page.reload(); await expect(node(visibleNodeId)).toBeAttached();
