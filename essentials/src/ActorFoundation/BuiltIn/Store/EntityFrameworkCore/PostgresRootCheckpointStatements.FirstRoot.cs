@@ -12,7 +12,7 @@ internal sealed partial class PostgresRootCheckpointStatements
     internal override async Task<bool> BindFirstRootAsync(KernelDb db, EfStore.FirstRootCheckpoint first, CancellationToken cancellationToken)
     {
         if (db.UsesRootChildren && first.Row is { Status: InstanceStatus.Faulted, Fault: not null })
-            return await EfStore.BindPostgresCreatorParkAsync(db, first, cancellationToken);
+            return await BindCreatorParkAsync(db, first, cancellationToken);
         // The existing transaction owns the fence. Return the exact deleted envelope for application-side
         // comparison. A missing bind or changed envelope returns false and rolls back all effects.
         var family = EfStore.RootStatePrefix(db);

@@ -5,7 +5,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record RootPublicationPark(Message Input, long Sequence, int Attempts)
+    internal sealed record RootPublicationPark(Message Input, long Sequence, int Attempts)
     {
         internal async Task<bool> KeepAsync(KernelDb db, WorkerRoot root, CancellationToken token)
         {

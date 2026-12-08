@@ -6,12 +6,12 @@ public sealed partial class EfStore
 {
     internal static bool RecordsConsumedRootJob(KernelDb db) => db.UsesRootComposedParkRecovery && db.UsesRootTimedJobSettlement;
 
-    private static FormattableString WithParkJobResult(KernelDb db, FormattableString update, string? consumedId) =>
+    internal static FormattableString WithParkJobResult(KernelDb db, FormattableString update, string? consumedId) =>
         RecordsConsumedRootJob(db) && consumedId is not null
             ? RootLiveJobStatements.For(db).WithParkJobResult(update, consumedId)
             : update;
 
-    private static FormattableString WithLiveParkJob(KernelDb db, FormattableString update, string? proof) =>
+    internal static FormattableString WithLiveParkJob(KernelDb db, FormattableString update, string? proof) =>
         RecordsConsumedRootJob(db) && proof is not null
             ? RootLiveJobStatements.For(db).WithLiveParkJob(update, proof)
             : update;
