@@ -897,8 +897,10 @@ export interface WorkflowInstanceSummary {
   sourceKind?: string | null;
   sourceId?: string | null;
   sourceVersion?: string | null;
-  activityCount: number;
-  incidentCount: number;
+  /** Null when the host does not count a run's activities (a kernel host); never read that as 0. */
+  activityCount?: number | null;
+  /** Null when the host does not count a run's incidents (a kernel host); never read that as 0. */
+  incidentCount?: number | null;
   /** Current unresolved incidents, excluding Resolved and Suppressed; absent on older Runtime hosts. */
   activeIncidentCount?: number | null;
   /** Current blocking incidents; absent on older Runtime hosts. */
