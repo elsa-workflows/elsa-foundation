@@ -229,6 +229,11 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Object\",\"value\":{\"a\":\"\\ud800\"}}}")]
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[{\"\\ud800\":1}]}}")]
     [InlineData("{\"typeName\":\"Obj\\ud800\",\"expression\":{\"type\":\"Literal\",\"value\":\"acme\"}}")]
+    // A literal without a value, whose typeName holds one: it is not read as a literal holding null (#6320).
+    [InlineData("{\"typeName\":\"Obj\\ud800\",\"expression\":{\"type\":\"Literal\"}}")]
+    [InlineData("{\"typeName\":[\"\\ud800\"],\"expression\":{\"type\":\"Literal\"}}")]
+    [InlineData("{\"typeName\":{\"\\ud800\":1},\"expression\":{\"type\":\"Literal\"}}")]
+    [InlineData("{\"typeName\":[\"\\ud800\"],\"expression\":{\"type\":\"Literal\",\"value\":\"ab\"}}")]
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[\"\\ud800\"]}}")]
     [InlineData("[\"\\ud800\"]")]
     [InlineData("[{\"a\":\"\\udc00\"}]")]
@@ -307,39 +312,63 @@ public sealed class Elsa3ForEachCollectionTests
     }
 
     /// <summary>
-    /// Elsa 3.6.3 ran each of these to Done in a loop without a body, or with a null one: no pass ran, so no item reached
-    /// one. Items Elsa 4 cannot hold, or items that depended on the host's culture, convert to an empty list then.
+    /// Elsa 3.6.3 ran each of these to Done in a loop without a body, with a null one, or with the empty Flowchart or
+    /// Sequence its designer wrote for a port left untouched: no pass ran an activity, so no item reached one. Items Elsa 4
+    /// cannot hold, or items that depended on the host's culture, convert to an empty list then.
     /// </summary>
     [Theory]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"a\ud83d\ude00"}}""", false)]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"a\ud83d\ude00"}}""", true)]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":"a\ud83d\ude00"}}""", false)]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""", false)]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""", true)]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":-1}}""", false)]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[{\"$ref\":\"1\"}]}"}}""", false)]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[{\"$ref\":\"1\"}]}"}}""", true)]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[\"a\",{\"$ref\":\"1\"}]}"}}""", false)]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"[\"\\ud83d\"]"}}""", false)]
-    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"[{\"\\ud83d\":1}]"}}""", false)]
-    public async Task A_loop_without_a_body_converts_items_no_pass_read_to_an_empty_list(string json, bool nullBody)
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"a\ud83d\ude00"}}""", NoBody.Missing)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"a\ud83d\ude00"}}""", NoBody.Null)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"a\ud83d\ude00"}}""", NoBody.EmptyFlowchart)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"a\ud83d\ude00"}}""", NoBody.EmptySequence)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":"a\ud83d\ude00"}}""", NoBody.Missing)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":"a\ud83d\ude00"}}""", NoBody.EmptyFlowchart)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""", NoBody.Missing)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""", NoBody.Null)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""", NoBody.EmptyFlowchart)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""", NoBody.EmptySequence)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":-1}}""", NoBody.Missing)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":-1}}""", NoBody.EmptyFlowchart)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[{\"$ref\":\"1\"}]}"}}""", NoBody.Missing)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[{\"$ref\":\"1\"}]}"}}""", NoBody.Null)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[{\"$ref\":\"1\"}]}"}}""", NoBody.EmptyFlowchart)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[{\"$ref\":\"1\"}]}"}}""", NoBody.EmptySequence)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[\"a\",{\"$ref\":\"1\"}]}"}}""", NoBody.Missing)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[\"a\",{\"$ref\":\"1\"}]}"}}""", NoBody.EmptyFlowchart)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"[\"\\ud83d\"]"}}""", NoBody.Missing)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"[\"\\ud83d\"]"}}""", NoBody.EmptyFlowchart)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"[\"\\ud83d\"]"}}""", NoBody.EmptySequence)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"[{\"\\ud83d\":1}]"}}""", NoBody.Missing)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"[{\"\\ud83d\":1}]"}}""", NoBody.EmptyFlowchart)]
+    public async Task A_loop_without_a_body_converts_items_no_pass_read_to_an_empty_list(string json, NoBody body)
     {
-        var result = await ConvertWithoutBodyAsync(Binding(json), nullBody);
+        var result = await ConvertWithoutBodyAsync(Binding(json), body);
 
         AssertCollection(result, "[]");
     }
 
-    /// <summary>Without a body, Elsa 3.6.3 still faulted on a blank literal, and ran a literal it could read as its items.</summary>
-    [Fact]
-    public async Task A_loop_without_a_body_keeps_its_items_and_its_refusals()
+    /// <summary>Without a body, or with an empty one, Elsa 3.6.3 still faulted on a blank literal, and ran a literal it could read as its items.</summary>
+    [Theory]
+    [InlineData(NoBody.Missing)]
+    [InlineData(NoBody.Null)]
+    [InlineData(NoBody.EmptyFlowchart)]
+    [InlineData(NoBody.EmptySequence)]
+    public async Task A_loop_without_a_body_keeps_its_items_and_its_refusals(NoBody body)
     {
-        var blank = await ConvertWithoutBodyAsync(Literal("", "Object"), nullBody: false);
-        var nullBodyBlank = await ConvertWithoutBodyAsync(Literal("", "Object"), nullBody: true);
-        var text = await ConvertWithoutBodyAsync(Literal("ab", "Object"), nullBody: false);
+        var blank = await ConvertWithoutBodyAsync(Literal("", "Object"), body);
+        var text = await ConvertWithoutBodyAsync(Literal("ab", "Object"), body);
 
         AssertRefused(blank, "is blank");
-        AssertRefused(nullBodyBlank, "is blank");
         AssertCollection(text, "[\"a\",\"b\"]");
+    }
+
+    /// <summary>How a loop goes without a body: no <c>Body</c> property, JSON null, or the empty container Elsa 3's designer wrote for a port left untouched.</summary>
+    public enum NoBody
+    {
+        Missing,
+        Null,
+        EmptyFlowchart,
+        EmptySequence,
     }
 
     /// <summary>Elsa 3 read a value without the typed wrapper as its JSON text, <c>true</c> as <c>True</c>, and ran the text as a literal's.</summary>
@@ -535,16 +564,23 @@ public sealed class Elsa3ForEachCollectionTests
 
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(JsonElement items)
     {
-        var loop = Activity("loop", "Elsa.ForEach", ("items", items), ("body", Port(Sequence("body"))));
+        // A body that runs an activity on each pass; an empty one ran none.
+        var body = Sequence("body", Activity("say", "Elsa.WriteLine", ("text", Literal("pass"))));
+        var loop = Activity("loop", "Elsa.ForEach", ("items", items), ("body", Port(body)));
         return ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(loop));
     }
 
-    // A loop with no body property, or with a body of JSON null.
-    private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertWithoutBodyAsync(JsonElement items, bool nullBody)
+    private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertWithoutBodyAsync(JsonElement items, NoBody body)
     {
-        var loop = nullBody
-            ? Activity("loop", "Elsa.ForEach", ("items", items), ("body", Binding("null")))
-            : Activity("loop", "Elsa.ForEach", ("items", items));
+        var loop = body switch
+        {
+            NoBody.Missing => Activity("loop", "Elsa.ForEach", ("items", items)),
+            NoBody.Null => Activity("loop", "Elsa.ForEach", ("items", items), ("body", Binding("null"))),
+            // As Elsa 3.6.3 exported a ForEach whose Body port was never filled.
+            NoBody.EmptyFlowchart => Activity("loop", "Elsa.ForEach", ("items", items), ("body", Binding(
+                """{"id":"bodyflow","nodeId":"Workflow1:root:loop:bodyflow","type":"Elsa.Flowchart","version":1,"activities":[],"variables":[],"connections":[]}"""))),
+            _ => Activity("loop", "Elsa.ForEach", ("items", items), ("body", Port(Sequence("bodyseq")))),
+        };
         return ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(loop));
     }
 }

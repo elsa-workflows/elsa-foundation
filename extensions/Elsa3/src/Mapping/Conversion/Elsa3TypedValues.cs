@@ -201,10 +201,11 @@ internal static class Elsa3TypedValues
     }
 
     /// <summary>
-    /// An unset literal (<see cref="IsUnsetLiteral"/>) without its memory reference. With a <c>typeName</c> it becomes a
-    /// literal holding null, which is what Elsa 3 ran; the <c>typeName</c> is kept as written, whatever its JSON kind,
-    /// because Elsa 3's <c>InputJsonConverter</c> checked only that the wrapper had one. Without one Elsa 3 read no input at
-    /// all, so the value stays value-less and converts as that shape does with no reference.
+    /// An unset literal (<see cref="IsUnsetLiteral"/>) without its memory reference, on any activity. With a
+    /// <c>typeName</c> it becomes a literal holding null, which is what Elsa 3 ran; the <c>typeName</c> is kept as written,
+    /// whatever its JSON kind, because Elsa 3's <c>InputJsonConverter</c> checked only that the wrapper had one. Without one
+    /// Elsa 3 read no input at all, so the value stays value-less and converts as that shape does with no reference. The
+    /// caller leaves a value with an escaped half character as written: Elsa 3 could not load it.
     /// </summary>
     public static JsonElement AsUnset(JsonElement value)
     {

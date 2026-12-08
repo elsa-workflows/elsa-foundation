@@ -51,6 +51,18 @@ public sealed class ForEachLiteralItemsRunTests(ITestOutputHelper output)
         Assert.Equal("after-ran", await ImportAndRunAsync(WithoutBody(Collection(syntax, value))));
     }
 
+    /// <summary>
+    /// The empty Flowchart Elsa 3's designer wrote for a Body port left untouched ran no activity either: Elsa 3.6.3 went
+    /// on from Done with these items, and the converted workflow does the same.
+    /// </summary>
+    [Theory]
+    [InlineData("Literal", "\"a\\ud83d\\ude00\"")]
+    [InlineData("Object", "2.5")]
+    public async Task A_loop_with_an_empty_body_runs_on_from_Done(string syntax, string value)
+    {
+        Assert.Equal("after-ran", await ImportAndRunAsync(WithoutBody(Collection(syntax, value), emptyBody: true)));
+    }
+
     // Imports, publishes and runs the collection's workflow, and returns the value it left in 'seen'.
     private async Task<string?> ImportAndRunAsync(string collection)
     {
@@ -113,12 +125,15 @@ public sealed class ForEachLiteralItemsRunTests(ITestOutputHelper output)
 
     // The collection with the loop's body removed and an activity that records 'after-ran' connected to its Done, as the
     // Elsa 3.6.3 replay ran it.
-    private static string WithoutBody(string json)
+    private static string WithoutBody(string json, bool emptyBody = false)
     {
         var collection = JsonNode.Parse(json)!.AsArray();
         var root = collection[0]!["root"]!;
         var activities = root["activities"]!.AsArray();
         activities[0]!.AsObject().Remove("body");
+        if (emptyBody)
+            activities[0]!["body"] = JsonNode.Parse(
+                """{"id":"bodyflow","nodeId":"Workflow1:root:loop:bodyflow","type":"Elsa.Flowchart","version":1,"activities":[],"variables":[],"connections":[]}""");
         activities.Add(JsonNode.Parse(
             """{"id":"after","nodeId":"Workflow1:root:after","type":"Elsa.SetVariable","version":1,"variable":{"id":"seen","name":"Seen","typeName":"Object"},"value":{"typeName":"Object","expression":{"type":"JavaScript","value":"return 'after-ran';"}}}"""));
         root["connections"] = JsonNode.Parse("""[{"source":{"activity":"loop","port":"Done"},"target":{"activity":"after","port":"In"}}]""");

@@ -94,6 +94,33 @@ public sealed class Elsa3UnsetLiteralTests
         Assert.Equal(type == "Elsa.ForEach", unset.Diagnostics.Any(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.NullUnconvertible));
     }
 
+    /// <summary>
+    /// On an activity other than ForEach too: Elsa 3.6.3 ran a Set Variable whose value had a <c>typeName</c> of JSON null
+    /// or a number and no value, and set the variable to null. It converts as the same literal holding null does.
+    /// </summary>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("1")]
+    public async Task A_typeName_that_is_not_text_sets_a_variable_as_a_literal_holding_null(string typeName)
+    {
+        Elsa3Activity Set(string expression) => Activity("subject", "Elsa.SetVariable",
+            ("variable", JsonSerializer.SerializeToElement(new { id = "id-Total", name = "Total", typeName = "Object" })),
+            ("value", JsonDocument.Parse($$"""{ "typeName": {{typeName}}, "expression": {{expression}} }""").RootElement.Clone()));
+        Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> Convert(Elsa3Activity subject) =>
+            ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", subject),
+                variables: [new Elsa3Variable { Id = "id-Total", Name = "Total", TypeName = "Object" }]));
+
+        var unset = await Convert(Set("""{ "type": "Literal" }"""));
+        var holdsNull = await Convert(Set("""{ "type": "Literal", "value": null }"""));
+
+        Assert.True(unset.Succeeded, Describe(unset.Diagnostics));
+        Assert.True(holdsNull.Succeeded, Describe(holdsNull.Diagnostics));
+        Assert.Equal(holdsNull.Diagnostics.Select(diagnostic => diagnostic.Code), unset.Diagnostics.Select(diagnostic => diagnostic.Code));
+        Assert.Equal(
+            JsonSerializer.Serialize(Subject(holdsNull).Inputs, Elsa.Serialization.Core.JsonBaseline.Options),
+            JsonSerializer.Serialize(Subject(unset).Inputs, Elsa.Serialization.Core.JsonBaseline.Options));
+    }
+
     [Theory]
     // Embedded in a known activity's property, and under an activity the conversion does not know (the scan goes on).
     [InlineData("Elsa.If")]

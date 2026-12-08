@@ -79,10 +79,10 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// The value converts to a literal holding the JSON array of the items Elsa 3 iterated. It is refused where Elsa 3
     /// faulted on every run or could not load the workflow, where the items depended on the Elsa 3 host's culture, and
     /// where Elsa 4 cannot hold an item: half of a character outside the Basic Multilingual Plane, or a list that holds
-    /// itself. A binding with an escaped half of such a character is refused too: Elsa 3 could not load it. A loop without
-    /// a body ran no pass on Elsa 3 and runs none on Elsa 4, so no item reached one: where only the host's culture or an
-    /// item Elsa 4 cannot hold stands in the way, it converts to an empty list. Each case was replayed on Elsa 3.6.3
-    /// (elsa-core <c>7eac7de6</c>).
+    /// itself. A binding with an escaped half of such a character is refused too: Elsa 3 could not load it. In a loop
+    /// without a body, or with an empty one (<see cref="HasBody"/>), no activity read an item: where only the host's
+    /// culture or an item Elsa 4 cannot hold stands in the way, it converts to an empty list. Each case was replayed on
+    /// Elsa 3.6.3 (elsa-core <c>7eac7de6</c>).
     /// </summary>
     private static JsonElement? CheckForEachCollection(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
@@ -238,7 +238,7 @@ internal sealed partial class Elsa3ActivityNormalizer
             });
         }
 
-        // A loop without a body: the empty list, as no pass read an item.
+        // A loop without a body, or with an empty one: the empty list, as no activity read an item.
         JsonElement? NoPass() => Fitted(writer =>
         {
             writer.WriteStartArray();
@@ -274,13 +274,17 @@ internal sealed partial class Elsa3ActivityNormalizer
     }
 
     /// <summary>
-    /// Whether the ForEach has a body: a <c>Body</c> property, in any letter case as the conversion reads members, that is
-    /// not JSON null. Without one, Elsa 3 completed the loop at its first item (<c>ForEach&lt;T&gt;.HandleIteration</c>)
-    /// and Elsa 4 completes it before any pass (<c>ForEach.ExecuteStructureAsync</c>).
+    /// Whether the ForEach has a body that runs an activity: a <c>Body</c> property, in any letter case as the conversion
+    /// reads members, that is not JSON null and not an empty Flowchart or Sequence, which the Elsa 3 designer writes for a
+    /// port nobody touched (<see cref="IsEmptyContainer"/>). Without a body, Elsa 3 completed the loop at its first item
+    /// (<c>ForEach&lt;T&gt;.HandleIteration</c>) and Elsa 4 completes it before any pass
+    /// (<c>ForEach.ExecuteStructureAsync</c>); an empty body completed each pass at once. Either way no activity read an
+    /// item.
     /// </summary>
     private static bool HasBody(Elsa3Activity activity) =>
         activity.AdditionalProperties?.Any(property =>
-            StringComparer.OrdinalIgnoreCase.Equals(property.Key, "Body") && property.Value.ValueKind != JsonValueKind.Null) == true;
+            StringComparer.OrdinalIgnoreCase.Equals(property.Key, "Body") && property.Value.ValueKind != JsonValueKind.Null &&
+            !IsEmptyContainer(property.Value)) == true;
 
     /// <summary>
     /// Whether a JSON escape in the binding writes half of a character outside the Basic Multilingual Plane, in a value or
