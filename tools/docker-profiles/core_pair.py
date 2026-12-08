@@ -215,7 +215,9 @@ def join(run, builds, output, manifest_sha256):
                                   ref_name=f"core-{product}-{pin['studio_version']}")
         for entry in inventories:
             child = joined["children"][entry["platform"]]
-            if child["manifest"] != entry["images"][product]["manifest"]:
+            # The smoke results name the image by either digest, so both must be the archive's own.
+            inventoried = entry["images"][product]
+            if (child["manifest"], child["config"]) != (inventoried["manifest"], inventoried["config"]):
                 raise ValueError(f"The joined {product} child for {entry['platform']} is not the inventoried image")
             # inventory.json travels with the archive, so check the joined child itself again.
             check_image(child, product, entry["platform"], pin, manifest_sha256, foundations)

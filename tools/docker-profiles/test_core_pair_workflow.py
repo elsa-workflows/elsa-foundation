@@ -143,7 +143,11 @@ class CorePairWorkflowTests(unittest.TestCase):
         step = steps(core)["Smoke both Core images offline"]
         code = self.code(step)
         # The archives load into the runner's own daemon; nothing is pulled, tagged for a registry or pushed.
-        self.assertIn('docker load -i "$build/$product.oci.tar"', code)
+        # The classic store needs the Docker manifest.json; the loadable copy lives outside the uploaded build.
+        self.assertIn('oci_layout.py loadable --tag "core-$product:smoke" \\\n'
+                      '              "$build/$product.oci.tar" "$logs/load/$product.tar"', code)
+        self.assertIn('docker load -i "$logs/load/$product.tar"', code)
+        self.assertNotIn('docker load -i "$build/', code)
         # The smokes test the inventoried image, found by the digests inventory.json records.
         self.assertIn(".images[$product] | .manifest, .config' \"$build/inventory.json\"", code)
         for forbidden in ("docker pull", "docker tag", "docker push", "--network host", "secrets."):
@@ -160,6 +164,7 @@ class CorePairWorkflowTests(unittest.TestCase):
         diagnostics = steps(core)["Retain the build and smoke logs after a failure"]
         self.assertIn("if: failure()", diagnostics)
         self.assertIn("${{ runner.temp }}/core-smoke/", diagnostics)
+        self.assertIn("${{ runner.temp }}/core-build/smoke/", diagnostics)
         # pair checks the smoke results and copies them into the checksummed core-pair artifact.
         pair = self.code(blocks(self.producer, "jobs", 2)["pair"])
         self.assertLess(pair.index("core_pair.py pair"), pair.index("> SHA256SUMS"))

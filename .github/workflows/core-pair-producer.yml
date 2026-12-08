@@ -428,10 +428,14 @@ jobs:
           set -euo pipefail
           build="$RUNNER_TEMP/core-build"
           logs="$RUNNER_TEMP/core-smoke"
-          mkdir -p "$build/smoke" "$logs"
+          mkdir -p "$build/smoke" "$logs/load"
           declare -A images
           for product in server studio; do
-            docker load -i "$build/$product.oci.tar"
+            # The classic image store loads only a tar with a Docker manifest.json. The inventoried archive stays as built.
+            python3 tools/docker-profiles/oci_layout.py loadable --tag "core-$product:smoke" \
+              "$build/$product.oci.tar" "$logs/load/$product.tar" > /dev/null
+            docker load -i "$logs/load/$product.tar"
+            rm "$logs/load/$product.tar"
             # Docker IDs a loaded image by its manifest or its config digest, depending on the image store.
             for digest in $(jq -er --arg product "$product" '.images[$product] | .manifest, .config' "$build/inventory.json"); do
               if docker image inspect "$digest" > /dev/null 2>&1; then
@@ -464,6 +468,7 @@ jobs:
           path: |
             ${{ runner.temp }}/core-build.log
             ${{ runner.temp }}/core-smoke/
+            ${{ runner.temp }}/core-build/smoke/
           if-no-files-found: ignore
           retention-days: 7
 

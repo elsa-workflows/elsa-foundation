@@ -288,6 +288,18 @@ class CorePairTests(unittest.TestCase):
         self.assertFalse((self.directory / "a").exists())
         self.assertEqual(list(self.directory.glob(".core-pair-*")), [])
 
+    def test_pair_refuses_an_inventory_config_the_archive_lacks(self):
+        """A smoke may name the image by its config digest, so the inventory's config must be the archive's."""
+        builds = self.builds()
+        inventory = json.loads((builds[0] / "inventory.json").read_bytes())
+        inventory["images"]["server"]["config"] = "sha256:" + "9" * 64
+        write(builds[0] / "inventory.json", inventory)
+        self.smoke(builds[0], inventory["platform"], inventory["images"])
+        output = self.directory / "pair"
+        self.assertFails("joined server child for linux/amd64 is not the inventoried image", core_pair.pair,
+                         self.run, builds, output, self.manifest_sha256)
+        self.assertFalse(output.exists())
+
     def test_pair_rechecks_an_archive_swapped_with_its_inventory(self):
         """inventory.json and the smoke results travel in the same artifact as the archive, so pair checks the joined
         child itself."""
