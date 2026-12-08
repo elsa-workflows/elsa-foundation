@@ -128,6 +128,12 @@ class CoreServerSmokeTests(unittest.TestCase):
                 self.assertRefused(f"offers User Task or Forms activities: ['{type_key}']",
                                    addable=self.addable | {type_key})
 
+    def test_uncounted_incidents_are_not_incidents(self):
+        self.assertEqual(smoke.incident_count({"incidentCount": None}), 0)
+        self.assertEqual(smoke.incident_count({}), 0)
+        self.assertEqual(smoke.incident_count({"incidentCount": 0}), 0)
+        self.assertEqual(smoke.incident_count({"incidentCount": 2}), 2)
+
     def test_core_runs_a_javascript_write_line(self):
         text, output = smoke.write_line_text(smoke.CORE, "marker")
         self.assertEqual(text, {"value": '"marker-" + (6 * 7)', "expressionType": "JavaScript"})

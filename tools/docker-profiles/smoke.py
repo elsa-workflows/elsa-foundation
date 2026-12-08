@@ -263,7 +263,7 @@ def run_workflow(container, args):
             details = json.loads(body)
             instance = details["instance"]
             if instance["status"] in ("Completed", "Finished"):
-                if instance["incidentCount"] != 0:
+                if incident_count(instance) != 0:
                     raise RuntimeError(f"Unexpected workflow incidents: {instance}")
                 history_event = None
                 if args.variant in ACTOR_PROFILES:
@@ -285,6 +285,12 @@ def run_workflow(container, args):
             raise RuntimeError(f"Runtime instance returned HTTP {status}: {body}")
         time.sleep(0.25)
     raise RuntimeError(f"Workflow {execution} did not complete within 30s")
+
+
+def incident_count(instance):
+    """Return a run's counted incidents. A host that counts none, such as the kernel host, reports null (#6211)."""
+    count = instance.get("incidentCount")
+    return 0 if count is None else count
 
 
 def profile_activity(container, type_key, node_id, inputs=None, structure=None):
@@ -462,7 +468,7 @@ def verify_run_after_restart(container, args, results, preset):
     wait_ready(container, started, args.timeout)
     authenticate(container, args)
     instance = read_json(container, f"/runtime/workflows/instances/{results['executionId']}")["instance"]
-    if instance["status"] != results["workflowStatus"] or instance["incidentCount"] != 0:
+    if instance["status"] != results["workflowStatus"] or incident_count(instance) != 0:
         raise RuntimeError(f"The {preset} preset lost the completed workflow after restart: {instance}")
     event = verify_actor_workflow_history(
         container, instance, results["executionId"], instance["definitionVersionId"], instance)
@@ -521,11 +527,11 @@ def verify_delayed_run_after_restart(container, args):
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
         instance = read_json(container, path)["instance"]
-        if instance["status"] == "Completed" and instance["incidentCount"] == 0:
+        if instance["status"] == "Completed" and incident_count(instance) == 0:
             if marker not in docker("logs", container).splitlines():
                 raise RuntimeError("WriteLine output after the delay was absent from container logs")
             return verify_actor_workflow_history(container, instance, execution, version, publication)
-        if instance["status"] in ("Faulted", "Cancelled") or instance["incidentCount"] != 0:
+        if instance["status"] in ("Faulted", "Cancelled") or incident_count(instance) != 0:
             raise RuntimeError(f"The delayed workflow failed after restart: {instance}")
         time.sleep(0.25)
     raise RuntimeError(f"The delayed workflow did not resume after restart: {execution}")
