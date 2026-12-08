@@ -40,7 +40,7 @@ public sealed partial class EfStore
         internal long AsOf { get; init; }
     }
 
-    private sealed record RootHeader(string Model, string Definition, string TypeData, KeyValuePair<string, string>[] Labels, bool EscapedState);
+    internal sealed record RootHeader(string Model, string Definition, string TypeData, KeyValuePair<string, string>[] Labels, bool EscapedState);
 
     // DurableKeyJson writes JSON escapes of up to six bytes per admitted UTF-8 byte.
     // A tagged UTF-16 wire is smaller than that bound. Charge all five label wrappers
