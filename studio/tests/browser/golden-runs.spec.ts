@@ -94,7 +94,10 @@ test("a host that does not count activities or incidents shows them as unknown, 
   await expect(cells.nth(5)).toHaveText("UnknownCurrent health unavailable");
   await expect(cells.nth(6)).toHaveText("—Activity and incident counts not reported by this host");
   await expect(page.locator(".wf-instance-grid")).not.toContainText(/\b0 activities|Healthy/);
-  await expect(cells.nth(4).locator("small")).toHaveText("workflow.fault");
+  const subStatus = cells.nth(4).locator("small");
+  await expect(subStatus).toHaveText("billing.payment-declined");
+  // A sub-status longer than the column wraps instead of being cut off.
+  expect(await subStatus.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   const overflow = await cells.nth(4).evaluate(cell => {
     const right = Math.max(...[...cell.children].map(child => child.getBoundingClientRect().right));
     return { right, cellRight: cell.getBoundingClientRect().right, healthLeft: cell.nextElementSibling!.getBoundingClientRect().left };

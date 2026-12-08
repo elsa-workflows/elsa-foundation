@@ -42,7 +42,7 @@ function createRuns(): WorkflowInstanceSummary[] {
       status: index <= 11 ? "Running" : index === 14 ? "Faulted" : "Completed",
       runKind: index < 13 ? "PublishedRun" : "BackgroundWeaverRun",
       correlationId: `corr-${String(index).padStart(2, "0")}`,
-      subStatus: kernelHost && index === 14 ? "workflow.fault" : null,
+      subStatus: kernelHost && index === 14 ? "billing.payment-declined" : null,
       createdAt,
       startedAt: createdAt,
       updatedAt: index <= 11 ? createdAt : null,
