@@ -233,6 +233,7 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("{\"typeName\":\"Obj\\ud800\",\"expression\":{\"type\":\"Literal\"}}")]
     [InlineData("{\"typeName\":[\"\\ud800\"],\"expression\":{\"type\":\"Literal\"}}")]
     [InlineData("{\"typeName\":{\"\\ud800\":1},\"expression\":{\"type\":\"Literal\"}}")]
+    // A typeName that is not text and holds one, beside a value.
     [InlineData("{\"typeName\":[\"\\ud800\"],\"expression\":{\"type\":\"Literal\",\"value\":\"ab\"}}")]
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[\"\\ud800\"]}}")]
     [InlineData("[\"\\ud800\"]")]
@@ -360,6 +361,45 @@ public sealed class Elsa3ForEachCollectionTests
 
         AssertRefused(blank, "is blank");
         AssertCollection(text, "[\"a\",\"b\"]");
+    }
+
+    /// <summary>
+    /// A body Elsa 3.6.3 ran an activity in, or could not run or load, keeps the checks of a loop with a body: these
+    /// <c>Object</c> 2.5 items depended on the host's culture. A Sequence bound <c>Activities</c> in any letter case and
+    /// ran them (three passes), faulted every pass on a null list, and Elsa 3 could not load a body that is not a JSON
+    /// object.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"id":"bodyseq","type":"Elsa.Sequence","version":1,"Activities":[{"id":"say","type":"Elsa.WriteLine","version":1}]}""")]
+    [InlineData("""{"id":"bodyseq","type":"Elsa.Sequence","version":1,"activities":[],"Activities":[{"id":"say","type":"Elsa.WriteLine","version":1}]}""")]
+    [InlineData("""{"id":"bodyseq","type":"Elsa.Sequence","version":1,"activities":null}""")]
+    [InlineData("""{"id":"bodyseq","type":"Elsa.Sequence","version":1,"Activities":null}""")]
+    [InlineData("[]")]
+    [InlineData("\"x\"")]
+    [InlineData("1")]
+    [InlineData("true")]
+    public async Task A_body_that_ran_an_activity_or_could_not_run_keeps_the_refusals(string body)
+    {
+        var loop = Activity("loop", "Elsa.ForEach", ("items", Binding("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""")), ("body", Binding(body)));
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(loop));
+
+        AssertRefused(result, "decimal separator");
+    }
+
+    /// <summary>
+    /// Elsa 3.6.3's Flowchart converter read only a lower-case <c>activities</c>: a body Flowchart that holds its list
+    /// as <c>Activities</c> ran nothing, so the items no pass read convert to an empty list.
+    /// </summary>
+    [Fact]
+    public async Task A_Flowchart_body_Elsa_3_read_no_activities_from_is_empty()
+    {
+        var body = Binding("""{"id":"bodyflow","type":"Elsa.Flowchart","version":1,"Activities":[{"id":"say","type":"Elsa.WriteLine","version":1}],"connections":[]}""");
+        var loop = Activity("loop", "Elsa.ForEach", ("items", Binding("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""")), ("body", body));
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(loop));
+
+        AssertCollection(result, "[]");
     }
 
     /// <summary>How a loop goes without a body: no <c>Body</c> property, JSON null, or the empty container Elsa 3's designer wrote for a port left untouched.</summary>
@@ -579,7 +619,8 @@ public sealed class Elsa3ForEachCollectionTests
             // As Elsa 3.6.3 exported a ForEach whose Body port was never filled.
             NoBody.EmptyFlowchart => Activity("loop", "Elsa.ForEach", ("items", items), ("body", Binding(
                 """{"id":"bodyflow","nodeId":"Workflow1:root:loop:bodyflow","type":"Elsa.Flowchart","version":1,"activities":[],"variables":[],"connections":[]}"""))),
-            _ => Activity("loop", "Elsa.ForEach", ("items", items), ("body", Port(Sequence("bodyseq")))),
+            NoBody.EmptySequence => Activity("loop", "Elsa.ForEach", ("items", items), ("body", Port(Sequence("bodyseq")))),
+            _ => throw new ArgumentOutOfRangeException(nameof(body), body, null),
         };
         return ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(loop));
     }

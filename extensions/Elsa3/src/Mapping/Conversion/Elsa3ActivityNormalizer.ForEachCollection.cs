@@ -275,8 +275,8 @@ internal sealed partial class Elsa3ActivityNormalizer
 
     /// <summary>
     /// Whether the ForEach has a body that runs an activity: a <c>Body</c> property, in any letter case as the conversion
-    /// reads members, that is not JSON null and not an empty Flowchart or Sequence, which the Elsa 3 designer writes for a
-    /// port nobody touched (<see cref="IsEmptyContainer"/>). Without a body, Elsa 3 completed the loop at its first item
+    /// reads members, that is not JSON null and not an empty Flowchart or Sequence (<see cref="IsEmptyBody"/>), which the
+    /// Elsa 3 designer writes for a port nobody touched. Without a body, Elsa 3 completed the loop at its first item
     /// (<c>ForEach&lt;T&gt;.HandleIteration</c>) and Elsa 4 completes it before any pass
     /// (<c>ForEach.ExecuteStructureAsync</c>); an empty body completed each pass at once. Either way no activity read an
     /// item.
@@ -284,7 +284,32 @@ internal sealed partial class Elsa3ActivityNormalizer
     private static bool HasBody(Elsa3Activity activity) =>
         activity.AdditionalProperties?.Any(property =>
             StringComparer.OrdinalIgnoreCase.Equals(property.Key, "Body") && property.Value.ValueKind != JsonValueKind.Null &&
-            !IsEmptyContainer(property.Value)) == true;
+            !IsEmptyBody(property.Value)) == true;
+
+    /// <summary>
+    /// Whether a body ran no activity on Elsa 3.6.3. A Flowchart's converter (<c>FlowchartJsonConverter</c>) read only a
+    /// lower-case <c>activities</c>, and ran none when it was missing, null or empty. A Sequence's <c>Activities</c> was
+    /// bound in any letter case, and faulted every pass when it was null, so it is empty only when no such member holds
+    /// an entry or is null. Anything else, including a body that is not a JSON object, counts as a body, so the checks
+    /// for a loop with a body apply.
+    /// </summary>
+    private static bool IsEmptyBody(JsonElement body)
+    {
+        if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String)
+            return false;
+        switch (type.GetString())
+        {
+            case "Elsa.Flowchart":
+                return !body.TryGetProperty("activities", out var activities) || activities.ValueKind == JsonValueKind.Null ||
+                       activities.ValueKind == JsonValueKind.Array && activities.GetArrayLength() == 0;
+            case "Elsa.Sequence":
+                return body.EnumerateObject()
+                    .Where(property => StringComparer.OrdinalIgnoreCase.Equals(property.Name, "activities"))
+                    .All(property => property.Value.ValueKind == JsonValueKind.Array && property.Value.GetArrayLength() == 0);
+            default:
+                return false;
+        }
+    }
 
     /// <summary>
     /// Whether a JSON escape in the binding writes half of a character outside the Basic Multilingual Plane, in a value or

@@ -123,8 +123,8 @@ public sealed class ForEachLiteralItemsRunTests(ITestOutputHelper output)
         return collection.ToJsonString();
     }
 
-    // The collection with the loop's body removed and an activity that records 'after-ran' connected to its Done, as the
-    // Elsa 3.6.3 replay ran it.
+    // The collection with the loop's body removed, or replaced by the empty Flowchart Elsa 3 exported when emptyBody is
+    // set, and an activity that records 'after-ran' connected to its Done, as the Elsa 3.6.3 replay ran it.
     private static string WithoutBody(string json, bool emptyBody = false)
     {
         var collection = JsonNode.Parse(json)!.AsArray();
