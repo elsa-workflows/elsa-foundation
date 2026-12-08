@@ -289,7 +289,7 @@ public sealed partial class EfStore
             AND NOT EXISTS (SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = {target}."Id"))
         """;
 
-    private static bool IsRootChildTerminate(Message message) => message.FoundationRootChildInput && message.Kind == Kinds.Terminate;
+    internal static bool IsRootChildTerminate(Message message) => message.FoundationRootChildInput && message.Kind == Kinds.Terminate;
 
     private static bool IsStoredRootChildInput(string? header) =>
         header?.StartsWith(RootChildInputPrefix, StringComparison.Ordinal) == true;

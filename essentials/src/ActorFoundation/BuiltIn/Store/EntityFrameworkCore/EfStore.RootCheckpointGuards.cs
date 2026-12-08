@@ -312,7 +312,7 @@ public sealed partial class EfStore
             RenderRootGuards(db, template).Replace("ROW(", "(", StringComparison.Ordinal));
     }
 
-    private static string RenderSqliteOutcomePrefixes(string sql) => PostgresOutcomePrefix.Replace(sql,
+    internal static string RenderSqliteOutcomePrefixes(string sql) => PostgresOutcomePrefix.Replace(sql,
         static match => $"{match.Groups["column"].Value}{match.Groups["negation"].Value} GLOB '{{{match.Groups["prefix"].Value}*'");
 
     // Only literal outcome prefixes appear in the shared predicates. GLOB keeps their PostgreSQL case sensitivity.
