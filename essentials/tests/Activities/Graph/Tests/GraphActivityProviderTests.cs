@@ -503,7 +503,7 @@ public sealed partial class GraphActivityProviderTests
         Assert.False(first.ExecutableRoot.Descriptor.Payload.TryGetProperty("templateHash", out _));
         // Every graph compiled now is a closed value scope, so placement remaps its body.
         Assert.Equal("closed", first.ExecutableRoot.Descriptor.Payload.GetProperty("scopeModel").GetString());
-        Assert.Equal("elsa.activity-graph/compiler/5.2.0", GraphActivityProvider.Fingerprint);
+        Assert.Equal("elsa.activity-graph/compiler/5.3.0", GraphActivityProvider.Fingerprint);
         Assert.Equal(2, first.ResourceMeasurements.LocalNodeCount);
         Assert.Equal(2, first.ResourceMeasurements.MaximumObservedAuthoredDepth);
         Assert.Equal(2, first.ResourceMeasurements.DependencyCount);
@@ -1616,6 +1616,8 @@ public sealed partial class GraphActivityProviderTests
             Capability("Decimal"),
             Capability("Int64"),
             Capability("Object"),
+            // A stored Object alias reads as Any when a manifest loads (spec 1228 FR-018).
+            Capability(Elsa.Primitives.Models.TypeAliasConvention.AnyAlias),
             Capability("String"),
             Capability("System.Text.Json.JsonElement")
         ];

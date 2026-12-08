@@ -31,7 +31,7 @@ import type {
   StudioExpressionEditingMode
 } from "@elsa-workflows/studio-sdk";
 import { GenericObjectExpandedEditor, objectExpressionEditorId } from "./objectExpressionEditor";
-import { isJsonTypeName } from "./jsonType";
+import { isJsonElementTypeName } from "./jsonType";
 import type { ActivityNode, ScriptBodyWriteSet, VisibleVariableView, WorkflowDefinitionState } from "./workflowTypes";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ScopedVariableAnalysisStatus } from "./api/workflowDesign";
@@ -892,7 +892,7 @@ function PropertyRow({
   const inlineExpressionEditor = inlineExpressionContext
     ? currentRequiresAdmission ? admittedExpressionEditor : resolveExpressionEditor(expressionEditors, inlineExpressionContext)
     : null;
-  const rawJson = !!wrapped && isJsonTypeName(input.typeName) && (syntax === "Literal" || syntax === "Object") &&
+  const rawJson = !!wrapped && isJsonElementTypeName(input.typeName) && (syntax === "Literal" || syntax === "Object") &&
     (!input.collectionKind || input.collectionKind === "Single") &&
     (!editor || editor.id === "studio.property.text-fallback") &&
     (!inlineExpressionEditor || inlineExpressionEditor.id === objectExpressionEditorId);

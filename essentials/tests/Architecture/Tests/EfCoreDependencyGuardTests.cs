@@ -45,7 +45,8 @@ public sealed class EfCoreDependencyGuardTests
     /// <c>Elsa.Migration.Host</c>, the temporary Elsa 3 migration host (spec 1236, removed by the cleanup on #5800), compiles
     /// in the EF modules of the features it composes, the Data Protection key store and the OpenIddict token store with its
     /// in-memory demo store. It references no EF package itself: this closure is what those projects bring. No design-time
-    /// package and no MySQL engine: no composed module selects one.
+    /// package. Since main removed the old execution core the host composes the kernel engine, whose store package carries
+    /// all four provider engines (ADR 0099, #4229), so the MySQL engine arrives with it; no composed module selects it.
     /// </summary>
     private static readonly string[] AllowedMigrationHostEfPackages =
     [
@@ -57,6 +58,7 @@ public sealed class EfCoreDependencyGuardTests
         "Microsoft.EntityFrameworkCore.Sqlite",
         "Microsoft.EntityFrameworkCore.Sqlite.Core",
         "Microsoft.EntityFrameworkCore.SqlServer",
+        "MySql.EntityFrameworkCore",
         "Npgsql.EntityFrameworkCore.PostgreSQL",
         "OpenIddict.EntityFrameworkCore",
         "OpenIddict.EntityFrameworkCore.Models"

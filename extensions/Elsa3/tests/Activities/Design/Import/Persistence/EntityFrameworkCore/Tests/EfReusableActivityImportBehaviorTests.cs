@@ -56,7 +56,8 @@ public sealed class EfReusableActivityImportBehaviorTests : IAsyncLifetime
         Assert.NotNull(activity.ActivityDraftId);
         Assert.Equal((activity.ActivityDefinitionVersionId!, "1.0.0"), await Db.OperationStore(access).FindReservationAsync(activity.ActivityDraftId, default));
         await using var workflows = Db.Workflows();
-        Assert.Equal(2, await workflows.Drafts.CountAsync());
+        // Only the caller has a workflow draft: a reusable imports as its activity only (2026-11-29, #6325).
+        Assert.Equal(1, await workflows.Drafts.CountAsync());
         Assert.Contains(await workflows.Drafts.AsNoTracking().ToArrayAsync(), row => row.SourceVersionId == "c-v1");
         await using var activities = Db.Activities();
         Assert.Empty(await activities.ActivityDefinitionVersions.ToArrayAsync());
