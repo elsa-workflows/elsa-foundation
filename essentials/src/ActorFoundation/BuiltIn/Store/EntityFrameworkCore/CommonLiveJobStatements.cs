@@ -72,12 +72,6 @@ internal abstract class CommonLiveJobStatements : RootLiveJobStatements
                 StringComparison.Ordinal),
             update.GetArguments());
 
-    internal override FormattableString SelectParkJobPins(FormattableString query, bool recorded) =>
-        FormattableStringFactory.Create(query.Format.Replace("/*park-job-result*/",
-                recorded ? """i."FoundationParkJobResult" """ : "CAST(NULL AS text)", StringComparison.Ordinal)
-            .Replace("/*park-live-job*/", recorded ? """i."FoundationParkLiveJob" """ : "CAST(NULL AS text)",
-                StringComparison.Ordinal), query.GetArguments());
-
     /// <summary>The suffix that holds the read rows until the transaction ends, where the engine locks rows.</summary>
     private protected abstract string LockRows { get; }
 }

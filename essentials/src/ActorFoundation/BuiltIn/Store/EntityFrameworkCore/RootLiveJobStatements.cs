@@ -52,10 +52,4 @@ internal abstract class RootLiveJobStatements
 
     /// <summary>Clears both Park job pins at the update's <c>/*park-job-result*/</c> marker.</summary>
     internal abstract FormattableString ClearParkJobPins(FormattableString update);
-
-    /// <summary>
-    /// Selects both Park job pins at the query's markers: the stored columns when <paramref name="recorded"/>, otherwise null
-    /// text.
-    /// </summary>
-    internal abstract FormattableString SelectParkJobPins(FormattableString query, bool recorded);
 }
