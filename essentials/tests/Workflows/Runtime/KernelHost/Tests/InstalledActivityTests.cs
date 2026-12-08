@@ -156,6 +156,42 @@ public sealed class InstalledActivityTests
         Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
     }
 
+    /// <summary>
+    /// Publishing keeps the value as it was authored, and the catalog and Studio write an enum by its member's name. The
+    /// number is the form the conversion contract writes.
+    /// </summary>
+    [Theory]
+    [InlineData("\"Express\"")]
+    [InlineData("1")]
+    public async Task An_enum_input_is_read_by_its_member_name_and_by_its_number(string authored)
+    {
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = JsonNode.Parse(authored) }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Equal("""{"delivery":1,"postalCode":null}""", transition.Result!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task An_enum_input_that_names_no_member_faults_the_activity()
+    {
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["delivery"] = "express" }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal("hosted.input-invalid", transition.Fault!.Code);
+        Assert.Contains("Expected one of: Standard, Express", transition.Fault.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_input_is_read_with_the_conversion_its_property_declares()
+    {
+        var address = new JsonObject { ["street"] = "Dam 1", ["postal_code"] = "1012" };
+
+        var transition = await ShipRunner().RunAsync(NoServices, ShipCall(new JsonObject { ["address"] = address }), CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Equal("""{"delivery":0,"postalCode":"1012"}""", transition.Result!.ToJsonString());
+    }
+
     [Fact]
     public async Task A_mapped_workflow_runs_its_installed_activity_and_reads_its_result()
     {
@@ -421,6 +457,14 @@ public sealed class InstalledActivityTests
 
     private static Native.NativeHostedCall Call(JsonObject inputs) => new(Alias, inputs, "instance-1", "frame-1", "producer", 0, "effect-1");
 
+    private const string ShipAlias = "Tests.Installed.Ship";
+
+    private static IServiceProvider NoServices => new ServiceCollection().BuildServiceProvider();
+
+    private static InstalledActivities ShipRunner() => new(new Registry((ShipAlias, typeof(Ship))));
+
+    private static Native.NativeHostedCall ShipCall(JsonObject inputs) => Call(inputs) with { Activity = ShipAlias };
+
     private static (InstalledActivities Runner, IServiceProvider Services) Runner()
     {
         var services = new ServiceCollection().AddSingleton<CustomerDirectory>().BuildServiceProvider();
@@ -474,6 +518,29 @@ public sealed class InstalledActivityTests
     }
 
     public sealed record CustomerResult(Customer Customer, string Attempt, string OperationKey);
+
+    public enum Delivery
+    {
+        Standard,
+        Express,
+    }
+
+    public sealed record Address(string Street, string PostalCode);
+
+    public sealed record ShipResult(Delivery Delivery, string? PostalCode);
+
+    public sealed class Ship : Activity<ShipResult>
+    {
+        [ActivityInput(Key = "delivery")]
+        public Delivery Delivery { get; set; }
+
+        [ActivityInput(Key = "address")]
+        [JsonConversion(NamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+        public Address? Address { get; set; }
+
+        protected override ValueTask<ActivityTransition<ShipResult>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(new ShipResult(Delivery, Address?.PostalCode)));
+    }
 
     public sealed record Customer(string CustomerId, [property: JsonPropertyName("display_name")] string DisplayName, string? Nickname);
 
