@@ -1,0 +1,48 @@
+using Microsoft.EntityFrameworkCore;
+using Contract = Kernel.Foundation.Contracts;
+using Response = Kernel.Foundation.Hosting.PreparedRootResponse;
+
+namespace Kernel.EntityFramework;
+
+/// <summary>
+/// The database operations a root checkpoint adds after its turn for one engine (#6350 step 3): the workflow terminal output
+/// and the retained root response, with their reads. A member owns one operation's statements, parameters and result reading.
+/// </summary>
+internal abstract class RootCheckpointStatements
+{
+    internal static RootCheckpointStatements For(KernelDb db) =>
+        db.Database.IsNpgsql() ? PostgresRootCheckpointStatements.Instance
+        : db.Database.IsSqlite() ? SqliteRootCheckpointStatements.Instance
+        : throw new NotSupportedException("Root checkpoints have no statements for this database engine.");
+
+    /// <summary>Checks that the terminal output relations belong to the installed root schema, on engines that check it at run time.</summary>
+    internal abstract Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token);
+
+    /// <summary>
+    /// Records <paramref name="output"/> for the finished <paramref name="root"/> at <paramref name="revision"/>, returning the
+    /// number of rows written: one when the committed history and actor checkpoint match.
+    /// </summary>
+    internal abstract Task<int> InsertTerminalOutputAsync(KernelDb db, EfStore.WorkerRoot root, long revision, TerminalOutput output,
+        CancellationToken token);
+
+    /// <summary>The terminal output captured at <paramref name="endedAt"/> for the root, with its values when requested.</summary>
+    internal abstract Task<Contract.ActorTerminalOutput?> ReadTerminalOutputAsync(KernelDb db, string tenant, string reference,
+        long endedAt, bool includeValues, CancellationToken token);
+
+    /// <summary>Checks that the retained response relation belongs to the installed root source, on engines that check it at run time.</summary>
+    internal abstract Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token);
+
+    /// <summary>Whether the root's first birth and its actor checkpoint at <paramref name="revision"/> are in place.</summary>
+    internal abstract Task<bool> HasCheckpointedBirthAsync(KernelDb db, EfStore.WorkerRoot root, long revision, bool retired,
+        CancellationToken token);
+
+    /// <summary>Retains <paramref name="response"/> for the root unless one is retained already, returning the rows written.</summary>
+    internal abstract Task<int> InsertRetainedResponseAsync(KernelDb db, string reference, RetainedRootResponse response,
+        CancellationToken token);
+
+    /// <summary>Whether the root retains a response under <paramref name="responseKey"/>.</summary>
+    internal abstract Task<bool> HasRetainedResponseAsync(KernelDb db, string reference, string responseKey, CancellationToken token);
+
+    /// <summary>The response the root retains under <paramref name="responseKey"/>, or null.</summary>
+    internal abstract Task<Response?> ReadRetainedResponseAsync(KernelDb db, string reference, string responseKey, CancellationToken token);
+}

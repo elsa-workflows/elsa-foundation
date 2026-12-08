@@ -108,7 +108,7 @@ public sealed partial class EfStore
         if (!same) throw new StoreFormatException($"The installed PostgreSQL {installed} definitions differ from the selected profile.");
     }
 
-    private static async Task RequirePostgresRetainedRootResponsesAsync(KernelDb db, CancellationToken token)
+    internal static async Task RequirePostgresRetainedRootResponsesAsync(KernelDb db, CancellationToken token)
     {
         try
         {
@@ -150,29 +150,13 @@ public sealed partial class EfStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             if (!db.UsesRetainedRootResponse) return false;
-            if (db.Database.IsNpgsql()) await RequirePostgresRetainedRootResponsesAsync(db, token);
+            await RootCheckpointStatements.For(db).RequireRetainedResponsesAsync(db, token);
             // The same fenced transaction must have already written this actor checkpoint.
-            if (!await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (
-                    SELECT 1 FROM "Instances" current
-                    JOIN "FoundationRootBirths" birth ON birth."Reference" = current."FoundationReference"
-                    WHERE birth."Tenant" = {Root.Tenant} AND birth."Reference" = {Root.Reference} AND
-                        birth."Actor" = {Root.Actor} AND birth."Partition" = {Root.Partition} AND birth."Creation" = 1
-                        AND current."Id" = birth."Actor" AND current."Partition" = birth."Partition"
-                        AND current."FoundationTenant" = birth."Tenant" AND current."Revision" = {Revision} AND current."Retired" = {Retired})
-                AS "Value"
-                """).SingleAsync(token))
+            if (!await RootCheckpointStatements.For(db).HasCheckpointedBirthAsync(db, Root, Revision, Retired, token))
                 return false;
 
-            var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootResponses" ("Reference", "ResponseKey", "CapturedAt", "Present", "Payload")
-                VALUES ({Root.Reference}, {Response.Key}, {Response.CapturedAt}, {Response.Present}, {Response.Payload})
-                ON CONFLICT ("Reference") DO NOTHING
-                """, token);
-            return inserted == 1 || await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationRootResponses" WHERE "Reference" = {Root.Reference}
-                    AND "ResponseKey" = {Response.Key}) AS "Value"
-                """).SingleAsync(token);
+            var inserted = await RootCheckpointStatements.For(db).InsertRetainedResponseAsync(db, Root.Reference, Response, token);
+            return inserted == 1 || await RootCheckpointStatements.For(db).HasRetainedResponseAsync(db, Root.Reference, Response.Key, token);
         }
     }
 
@@ -181,12 +165,9 @@ public sealed partial class EfStore
     {
         if (!db.UsesRetainedRootResponse || db.Database.CurrentTransaction is null)
             return null;
-        if (db.Database.IsNpgsql()) await RequirePostgresRetainedRootResponsesAsync(db, token);
+        await RootCheckpointStatements.For(db).RequireRetainedResponsesAsync(db, token);
         if (!await PreparedStartStatements.For(db).HasAcceptedBirthAsync(db, birth, token, bindSource))
             return null;
-        return await db.Database.SqlQuery<Response>($"""
-            SELECT "CapturedAt", "Present", "Payload" FROM "FoundationRootResponses"
-            WHERE "Reference" = {birth.Reference} AND "ResponseKey" = {responseKey}
-            """).SingleOrDefaultAsync(token);
+        return await RootCheckpointStatements.For(db).ReadRetainedResponseAsync(db, birth.Reference, responseKey, token);
     }
 }
