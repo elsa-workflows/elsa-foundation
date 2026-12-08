@@ -22,9 +22,11 @@ using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Workflows.Runtime.Core.Extensions;
+using Elsa.Persistence.Core.Extensions;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.KernelApi;
@@ -55,7 +57,7 @@ public sealed class KernelRunListTests
     private static readonly BoundScope Scope = EmbeddedTenant.Bind(Tenant);
 
     /// <summary>The foundation's reads over fixed views, two to a page, so a list reads every page.</summary>
-    private sealed class Reads(params ActorView[] views) : IActorReads, IActorSequencedJournalReads
+    private sealed class Reads(params ActorView[] views) : IActorReads, IActorSequencedJournalReads, IActorTerminalOutputReads
     {
         public List<ActorQuery> Queries { get; } = [];
         public List<(BoundScope Scope, ActorRef Actor)> Gets { get; } = [];
@@ -68,6 +70,11 @@ public sealed class KernelRunListTests
         public Func<ActorSequencedJournalPage, ActorSequencedJournalPage>? SequencePage { get; set; }
         public int SequenceReads { get; private set; }
         public bool SupportsSequencedJournal => Sequence is not null;
+        public ActorTerminalOutput? TerminalOutput { get; init; }
+
+        public ValueTask<ActorTerminalOutput?> ReadTerminalOutputAsync(BoundScope scope, ActorRef actor, long endedAt,
+            bool includeValues, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(includeValues && TerminalOutput?.CapturedAt == endedAt ? TerminalOutput : null);
 
         public ValueTask<ActorSequencedJournalPage?> ReadSequencedJournalAsync(BoundScope scope, ActorRef actor, long afterSequence,
             long? upperSequence, int limit, CancellationToken cancellationToken = default)
@@ -165,6 +172,49 @@ public sealed class KernelRunListTests
         shell.CreateScope().ServiceProvider.GetRequiredService<IWorkflowInstanceListService>().ListAsync(request, CancellationToken.None);
 
     private static readonly PersistenceAccessContext HostTenant = PersistenceAccessContext.Scoped(new PersistenceScope(Tenant));
+
+    [Theory]
+    [InlineData(IPublishedActivityTestRunReader.SourceKind, true)]
+    [InlineData("WorkflowDesignDraft", false)]
+    public async Task Expired_source_does_not_hide_retained_published_activity_root(string sourceKind, bool publishedActivity)
+    {
+        var isolated = EmbeddedTenant.Isolate(Scope, "test-run");
+        var created = DateTimeOffset.UtcNow.AddMinutes(-60);
+        var scope = new WorkflowTestScope("bound", created.AddMinutes(30), Tenant, new(WorkflowExecutionPartition.DefaultValue));
+        var record = new WorkflowTestScopeRecord(scope, WorkflowTestScopeState.Closed, created,
+            scope.ExpiresAt, scope.ExpiresAt, WorkflowTestScopeCloseReason.Expired) { IsolatedActor = new("bound-actor", "issued") };
+        var actor = Run("bound-actor", ActorStatus.Finished, "activity-artifact", "activity-definition", 1000, 1500);
+        var data = System.Text.Json.Nodes.JsonNode.Parse(actor.Header.TypeData)!.AsObject();
+        data["TestStart"] = JsonSerializer.SerializeToNode(new Kernel.WorkflowActor.WorkflowTestStart(scope.ScopeId,
+            scope.ExpiresAt, Tenant, scope.Partition.Value, scope.ScopeId, sourceKind, "activity-v1", "1.0.0",
+            "activity-v1", "1.0.0", "digest", null));
+        var ordinary = new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(new Reads()));
+        var tests = new Reads(actor with { Header = actor.Header with { Tenant = isolated.Tenant, TypeData = data.ToJsonString() } })
+        {
+            TerminalOutput = new(1500, """["outputs","outcome"]""", false,
+                """{"outputs":{"echo":"benign"},"outcome":"Accepted"}"""u8.ToArray())
+        };
+        var reader = new KernelRunReader(ordinary, new InMemoryWorkflowExecutableStore(), new Access(HostTenant),
+            new KernelTestRuns(new KernelRuns(isolated, _ => ValueTask.FromResult<IActorReads>(tests))),
+            new RetainedTestScopeStore(record));
+        var results = new KernelPublishedActivityTestRunReader(reader, new KernelActivityTimeline(ordinary),
+            new AllowAllActivityExecutionInspectionAuthorizationContext());
+
+        var evidence = await results.ReadAsync(record, "activity-artifact", "activity-definition", "activity-v1", CancellationToken.None);
+        var inspection = await reader.GetAsync("bound-actor", CancellationToken.None);
+        if (publishedActivity)
+        {
+            Assert.NotNull(inspection);
+            Assert.Equal(inspection.State.WorkflowExecutionId, evidence?.Execution.WorkflowExecutionId);
+            Assert.Equal("Accepted", evidence?.Outcome);
+            Assert.Equal("benign", evidence?.Outputs?.GetProperty("echo").GetString());
+        }
+        else
+        {
+            Assert.Null(inspection);
+            Assert.Null(evidence);
+        }
+    }
 
     [Fact]
     public async Task Retained_run_stream_includes_exact_actor_test_scope_and_counts_hidden_candidates()

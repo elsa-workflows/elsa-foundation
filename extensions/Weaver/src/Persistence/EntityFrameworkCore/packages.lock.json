@@ -162,7 +162,10 @@
         }
       },
       "elsa.persistence.core": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
+        }
       },
       "elsa.persistence.entityframework": {
         "type": "Project",

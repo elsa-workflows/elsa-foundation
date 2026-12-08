@@ -9,12 +9,18 @@ import type { ActivityDraftTestRunView } from "../api/publishing";
 import type { ActivityExecutionInspection, ActivityExecutionInspectionValueSnapshot } from "../workflowTypes";
 
 const api = vi.hoisted(() => ({
+  startActivityDraftTestRun: vi.fn(),
+  getActivityDraftTestRun: vi.fn(),
+  getActivityVersionTestRunByIdempotencyKey: vi.fn(),
   startActivityVersionTestRun: vi.fn(),
   getActivityExecutionInspection: vi.fn()
 }));
 
 vi.mock("../api/publishing", async importOriginal => ({
   ...await importOriginal<typeof import("../api/publishing")>(),
+  startActivityDraftTestRun: api.startActivityDraftTestRun,
+  getActivityDraftTestRun: api.getActivityDraftTestRun,
+  getActivityVersionTestRunByIdempotencyKey: api.getActivityVersionTestRunByIdempotencyKey,
   startActivityVersionTestRun: api.startActivityVersionTestRun
 }));
 
@@ -24,6 +30,7 @@ vi.mock("../api/runtime", async importOriginal => ({
 }));
 
 afterEach(() => {
+  vi.resetAllMocks();
   document.body.replaceChildren();
 });
 
@@ -71,8 +78,9 @@ describe("ActivityDefinitionTestRunDialog", () => {
     flushSync(() => root.unmount());
   });
 
-  it("summarises a completed run and lists each recorded input once", async () => {
-    api.startActivityVersionTestRun.mockResolvedValue(completedRun());
+  it("keeps the draft result based on inspection and lists each recorded input once", async () => {
+    const { sourceVersionId: _, ...draftReceipt } = completedRun();
+    api.startActivityDraftTestRun.mockResolvedValue(draftReceipt);
     api.getActivityExecutionInspection.mockResolvedValue(inspection([
       snapshot("ActivityOutput", "greeting", "Hello, Jack Bauer!", "2026-07-20T00:00:02Z"),
       snapshot("ActivityInput", "FirstName", "Jack", "2026-07-20T00:00:01Z", "first-name"),
@@ -84,6 +92,135 @@ describe("ActivityDefinitionTestRunDialog", () => {
     document.body.appendChild(container);
     const root = createRoot(container);
 
+    flushSync(() => root.render(
+      <ActivityDefinitionTestRunDialog
+        context={{} as StudioEndpointContext}
+        draft={draft()}
+        definitionLabel="Greeter"
+        inputEditors={[]}
+        expressionEditors={[]}
+        prepareExactRevision={async () => ({ revision: 5, validation: {
+          draftId: "activity-draft-1", revision: 5, isValid: true, validatedAt: "2026-07-20T00:00:00Z", diagnostics: []
+        } })}
+        onFocusDiagnostic={vi.fn()}
+        onClose={vi.fn()}
+        onOpenRun={vi.fn()}
+      />
+    ));
+
+    await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
+    flushSync(() => buttonByText("Run test").click());
+
+    await waitFor(() => expect(document.body.querySelector("[aria-label='Outcome']")?.textContent).toContain("Done"));
+    expect(document.body.querySelector("[aria-label='Result status']")).toBeNull();
+    const result = document.body.querySelector("[aria-label='Test run result']")!;
+    expect(result.querySelector(".ad-test-run-stage")?.textContent).toBe("Completed");
+    expect(result.querySelector("[aria-label='Outputs']")?.textContent).toContain("Hello, Jack Bauer!");
+    expect(result.querySelector(".ad-selected-record")).toBeNull();
+    expect(buttonByText("Run again")).toBeTruthy();
+
+    const details = result.querySelector<HTMLDetailsElement>("details.ad-test-run-details")!;
+    flushSync(() => {
+      details.open = true;
+      details.dispatchEvent(new Event("toggle"));
+    });
+    await waitFor(() => expect(result.querySelector("[aria-label='Recorded inputs']")).not.toBeNull());
+    const recordedNames = [...result.querySelectorAll("[aria-label='Recorded inputs'] .wf-runtime-input header strong")].map(item => item.textContent);
+    expect(recordedNames).toEqual(["FirstName", "LastName"]);
+
+    flushSync(() => root.unmount());
+  });
+
+  it("waits for the exact published receipt, presents only committed values, and reruns the same version with a new key", async () => {
+    const first = completedRun();
+    const available = { ...first, resultStatus: "Available", outputs: { echo: "A committed greeting", none: null, count: 0, flag: false, empty: "" }, outcome: "Accepted" };
+    api.startActivityVersionTestRun
+      .mockResolvedValueOnce({ ...first, status: "Running", resultStatus: "Pending" })
+      .mockResolvedValueOnce({ ...available, testRunId: "rerun", workflowExecutionId: "rerun-execution" });
+    api.getActivityDraftTestRun.mockResolvedValueOnce(available);
+    api.getActivityExecutionInspection.mockResolvedValue(inspection([
+      snapshot("ActivityOutput", "echo", "Partial inspection value", first.updatedAt)
+    ]));
+    const { root, context, onOpenRun } = mountPublishedRun();
+    await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
+    flushSync(() => buttonByText("Run test").click());
+    await waitFor(() => expect(resultStatus()).toBe("ResultPending"));
+    expect(document.body.textContent).not.toContain("Partial inspection value");
+    expect(document.body.querySelector("[aria-label='Outcome']")).toBeNull();
+
+    await waitFor(() => expect(resultStatus()).toBe("ResultAvailable"));
+    expect(document.body.querySelector("[aria-label='Outcome']")?.textContent).toBe("OutcomeAccepted");
+    const rows = [...document.body.querySelectorAll("[aria-label='Outputs'] [role='listitem']")];
+    expect(rows.map(row => [row.querySelector("strong")?.textContent, row.querySelector("code")?.textContent]))
+      .toEqual([["echo", "A committed greeting"], ["none", "null"], ["count", "0"], ["flag", "false"], ["empty", '""']]);
+    expect(document.body.textContent).not.toContain("Partial inspection value");
+    expect(api.getActivityDraftTestRun).toHaveBeenCalledWith(context, first.testRunId);
+    openRunDetails();
+    flushSync(() => buttonByText("Open focused run data").click());
+    expect(onOpenRun).toHaveBeenCalledWith("/workflows/instances/workflow-execution-1?activityExecutionId=activity-execution-1");
+
+    flushSync(() => buttonByText("Run again").click());
+    await waitFor(() => expect(api.startActivityVersionTestRun).toHaveBeenCalledTimes(2));
+    const [[, versionA, requestA], [, versionB, requestB]] = api.startActivityVersionTestRun.mock.calls;
+    expect([versionA, versionB]).toEqual(["version-1", "version-1"]);
+    expect(requestA.idempotencyKey).not.toBe(requestB.idempotencyKey);
+    expect(api.startActivityDraftTestRun).not.toHaveBeenCalled();
+    flushSync(() => root.unmount());
+  });
+
+  it("reconciles an ambiguous published dispatch by its exact version and original key", async () => {
+    api.startActivityVersionTestRun.mockRejectedValueOnce(new Error("Lost acknowledgement"));
+    api.getActivityExecutionInspection.mockResolvedValue(inspection([]));
+    api.getActivityVersionTestRunByIdempotencyKey.mockResolvedValueOnce({
+      ...completedRun(), resultStatus: "Available", outputs: {}, outcome: "Done"
+    });
+    const { root, context } = mountPublishedRun();
+    await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
+    flushSync(() => buttonByText("Run test").click());
+    await waitFor(() => expect(resultStatus()).toBe("ResultAvailable"));
+    const [, version, request] = api.startActivityVersionTestRun.mock.calls[0];
+    expect(api.getActivityVersionTestRunByIdempotencyKey.mock.calls).toEqual([[context, version, request.idempotencyKey]]);
+    expect(api.startActivityVersionTestRun).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain("This execution produced no declared output values.");
+    flushSync(() => root.unmount());
+  });
+
+  it.each([
+    ["Failed", "Failed", "This Test Run ended without a successful result."],
+    ["Unavailable", "Unavailable", "The committed result could not be read."],
+    ["Expired", "Expired", "The committed result is no longer retained."],
+    [undefined, "Unavailable", "The committed result could not be read."]
+  ] as const)("keeps %s distinct from available output, even with inspection snapshots", async (status, label, message) => {
+    api.startActivityVersionTestRun.mockResolvedValue({
+      ...completedRun(), status: status === "Failed" ? "Faulted" : "Completed", resultStatus: status
+    });
+    api.getActivityExecutionInspection.mockResolvedValue(inspection([
+      snapshot("ActivityOutput", "echo", "Not the committed result", completedRun().updatedAt)
+    ]));
+    const { root } = mountPublishedRun();
+    await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
+    flushSync(() => buttonByText("Run test").click());
+    await waitFor(() => expect(resultStatus()).toBe(`Result${label}`));
+    expect(document.body.textContent).toContain(message);
+    expect(document.body.querySelector("[aria-label='Outcome']")).toBeNull();
+    expect(document.body.querySelector("[aria-label='Outputs']")).toBeNull();
+    expect(document.body.textContent).not.toContain("Not the committed result");
+    flushSync(() => root.unmount());
+  });
+
+  it("opens details for a rejected published run that has no execution identity", async () => {
+    api.getActivityExecutionInspection.mockClear();
+    const receipt = completedRun();
+    api.startActivityVersionTestRun.mockResolvedValue({
+      ...receipt,
+      status: "ValidationRejected",
+      workflowExecutionId: null,
+      outerActivityExecutionId: null,
+      expiration: { ...receipt.expiration, evidenceRetained: false }
+    } satisfies ActivityDraftTestRunView);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
     flushSync(() => root.render(
       <ActivityDefinitionTestRunDialog
         context={{} as StudioEndpointContext}
@@ -101,23 +238,15 @@ describe("ActivityDefinitionTestRunDialog", () => {
 
     await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
     flushSync(() => buttonByText("Run test").click());
-
-    await waitFor(() => expect(document.body.querySelector("[aria-label='Outcome']")?.textContent).toContain("Done"));
-    const result = document.body.querySelector("[aria-label='Test run result']")!;
-    expect(result.querySelector(".ad-test-run-stage")?.textContent).toBe("Completed");
-    expect(result.querySelector("[aria-label='Outputs']")?.textContent).toContain("Hello, Jack Bauer!");
-    expect(result.querySelector(".ad-selected-record")).toBeNull();
-    expect(buttonByText("Run again")).toBeTruthy();
-
-    const details = result.querySelector<HTMLDetailsElement>("details.ad-test-run-details")!;
+    await waitFor(() => expect(document.body.querySelector("details.ad-test-run-details")).not.toBeNull());
+    const details = document.body.querySelector<HTMLDetailsElement>("details.ad-test-run-details")!;
     flushSync(() => {
       details.open = true;
       details.dispatchEvent(new Event("toggle"));
     });
-    await waitFor(() => expect(result.querySelector("[aria-label='Recorded inputs']")).not.toBeNull());
-    const recordedNames = [...result.querySelectorAll("[aria-label='Recorded inputs'] .wf-runtime-input header strong")].map(item => item.textContent);
-    expect(recordedNames).toEqual(["FirstName", "LastName"]);
-
+    expect(details.textContent).toContain(receipt.testRunId);
+    expect(details.textContent).not.toContain("Reserved workflow execution");
+    expect(api.getActivityExecutionInspection).not.toHaveBeenCalled();
     flushSync(() => root.unmount());
   });
 
@@ -207,6 +336,41 @@ describe("ActivityDefinitionTestRunDialog", () => {
     flushSync(() => root.unmount());
   });
 });
+
+function mountPublishedRun() {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const context = {} as StudioEndpointContext;
+  const onOpenRun = vi.fn();
+  flushSync(() => root.render(
+    <ActivityDefinitionTestRunDialog
+      context={context}
+      draft={{ ...draft(), status: "published" }}
+      sourceVersion={{ versionId: "version-1", version: "1.1.0", publishedAt: "2026-07-20T00:00:00Z" }}
+      definitionLabel="Greeter"
+      inputEditors={[]}
+      expressionEditors={[]}
+      prepareExactRevision={vi.fn()}
+      onFocusDiagnostic={vi.fn()}
+      onClose={vi.fn()}
+      onOpenRun={onOpenRun}
+    />
+  ));
+  return { root, context, onOpenRun };
+}
+
+function resultStatus() {
+  return document.body.querySelector("[aria-label='Result status']")?.textContent;
+}
+
+function openRunDetails() {
+  const details = document.body.querySelector<HTMLDetailsElement>("details.ad-test-run-details")!;
+  flushSync(() => {
+    details.open = true;
+    details.dispatchEvent(new Event("toggle"));
+  });
+}
 
 function buttonByText(text: string) {
   const button = [...document.body.querySelectorAll("button")].find(candidate => candidate.textContent?.trim() === text);

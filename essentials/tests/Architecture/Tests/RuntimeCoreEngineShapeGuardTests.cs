@@ -63,14 +63,13 @@ public sealed class RuntimeCoreEngineShapeGuardTests
     [Fact]
     public void EngineAssembly_ContainsTheEngineShapedTypes()
     {
-        var engineAssembly = typeof(KernelHttpRequestHandler).Assembly;
+        var engineAssembly = typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly;
         Assert.NotEqual(typeof(WorkflowExecutable).Assembly, engineAssembly);
 
         var matches = EngineShapedTypes(engineAssembly).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
-
-        Assert.Contains(nameof(KernelHttpRequestHandler), matches);
         Assert.Contains("KernelPublishedRunDispatcher", matches);
         Assert.Contains("KernelDirectTestRunDispatcher", matches);
+        Assert.Contains(typeof(KernelHttpRequestHandler), EngineShapedTypes(typeof(KernelHttpRequestHandler).Assembly));
     }
 
     private static IEnumerable<Type> EngineShapedTypes(Assembly assembly) =>

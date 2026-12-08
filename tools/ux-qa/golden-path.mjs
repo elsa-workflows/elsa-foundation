@@ -24,8 +24,8 @@ await journey("golden-path", async qa => {
   });
 
   await run("create-workflow", async () => {
-    await page.locator('button[title="Create workflow"]').click();
-    const dialog = page.getByRole("dialog", { name: "Create Workflow" });
+    await page.getByRole("button", { name: /^\+?\s*New workflow$/i }).click();
+    const dialog = page.getByRole("dialog", { name: "New workflow", exact: true });
     await dialog.getByLabel("Display name", { exact: true }).fill(workflowName);
     // Choose the root explicitly once the activity catalog has enabled it. Create is clickable before the catalog
     // loads, and a workflow created then has no root and no way to add one.
@@ -48,8 +48,7 @@ await journey("golden-path", async qa => {
     await menu.getByRole("listbox", { name: "Activity picker", exact: true }).getByRole("option")
       .filter({ has: page.locator("strong").filter({ hasText: /^write\s*line$/i }) })
       .click();
-    const text = page.locator(".wf-property-row")
-      .filter({ has: page.locator(".wf-property-row-header > label").filter({ hasText: /^Text$/ }) })
+    const text = page.getByRole("group", { name: "Text property", exact: true })
       .getByRole("textbox");
     await text.fill(`Hello from ${workflowName}`);
   });
@@ -57,7 +56,7 @@ await journey("golden-path", async qa => {
   let artifactId;
   await run("publish", async () => {
     await page.getByRole("button", { name: "Review & publish", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Review and publish", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     const published = page.waitForResponse(response =>
       response.request().method() === "POST" && /\/publishing\/workflows\/[^/]+\/publish$/.test(new URL(response.url()).pathname));
     await dialog.getByRole("button", { name: "Publish", exact: true }).click();
@@ -99,11 +98,10 @@ await journey("golden-path", async qa => {
 
   await run("inspect-timeline", async () => {
     await page.getByRole("row", { name: new RegExp(`^Inspect workflow run ${workflowExecutionId} ·`) }).click();
-    const timeline = page.getByRole("list", { name: "Execution timeline" });
+    const timeline = page.getByRole("region", { name: "Executed activities", exact: true });
     await timeline.waitFor({ state: "visible", timeout: 60_000 });
-    const writeLine = timeline.locator(":scope > li").filter({ hasText: /write\s*line/i });
-    await writeLine.locator('[data-status="completed"]').waitFor({ state: "visible" });
-    await writeLine.getByRole("button").click();
+    const writeLine = timeline.getByRole("button", { name: /^Write Line\b/i });
+    await writeLine.and(page.locator('[data-status="Completed"]')).click();
   });
 
   await run("inspect-activity-tab", async () => {
