@@ -53,7 +53,14 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     try {
       await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), started.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
       instance = await api<{ instance: { status: string }; incidents?: unknown[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);
-    } finally { proof[`run-${started.workflowExecutionId}`] = instance; }
+    } finally {
+      // A run that faulted or never finished still leaves its last read, with its incidents, in the proof.
+      if (!instance) {
+        const last = await page.request.fetch(`${backend}/runtime/workflows/instances/${started.workflowExecutionId}`).catch(() => undefined);
+        if (last?.ok()) instance = await last.json();
+      }
+      proof[`run-${started.workflowExecutionId}`] = instance;
+    }
     // A step inside a reusable activity call reports the call's template root as its authored id, and the kernel host
     // serves no layout to name it (#6704). Its parents lead to the call that ran it. The kernel host keeps no activity
     // input values (#5647), so the text each call passed to its body is not read back here.

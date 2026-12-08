@@ -94,8 +94,9 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   await expect(validation).toContainText("No validation issues found");
   await capture(page, info, "recovered-conversion");
   const { instance, consumerInput, publication, run } = await s.publishRun(caller, "19.25");
-  const completed = await s.api<{ outputs: { CallerSum: { value: { kind: string; value: unknown } } } }>(instance);
-  expect(completed.outputs.CallerSum.value).toMatchObject({ kind: "number", value: 19.25 });
+  // The kernel host returns a workflow output's raw JSON value.
+  const completed = await s.api<{ outputs: { CallerSum: { value: unknown } } }>(instance);
+  expect(completed.outputs.CallerSum.value).toBe(19.25);
   expect(consumerInput).toMatchObject({ kind: "string", preview: "19.25" });
   await attachActivityDataJson(info, "numeric-binding-proof.json", {
     definitionId: caller.definition.id, activityVersionId: sum.outcome.definitionVersionId, binding, rejection: failure,

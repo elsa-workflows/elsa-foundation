@@ -626,7 +626,8 @@ def activity_data_verdict(title, attachments, composition):
         # settled, so the journey records each refusal the author reads instead of a run.
         refusals = proof.get('refusals', [])
         if runs or [item.get('label') for item in refusals] != ['inner', 'outer', 'declared'] or \
-                any('was retained' not in item.get('explanation', '') or 'does not map yet' not in item.get('explanation', '') for item in refusals):
+                any(not all(part in item.get('explanation', '') for part in ['was retained', "Node 'root'", 'declares its own variables', 'does not map yet'])
+                    for item in refusals):
             raise ValueError('Scoped/declared publish refusal evidence incomplete')
     else:
         whole_runs = [json.loads(Path(path).read_text()) for name, path in files.items() if name and name.startswith('whole-output-runtime-')]
