@@ -45,8 +45,8 @@ evidence must be recorded on #3582 and its PR; this design acceptance is not del
 multi-architect ratification of provisional constitution sections. The separate October amendment
 keeps its stated proposed status.
 
-Run-time dispatch amendment (2026-12-07, spec 1255). **Status: proposed by spec 1255, awaiting the architect's
-approval on its pull request.** A `DispatchWorkflow` whose target is resolved when the step runs selects the
+Run-time dispatch amendment (spec 1255). **Status: accepted (2026-12-08), approved by the architect:
+[approval](https://github.com/elsa-workflows/elsa-foundation/pull/6637#issuecomment-7512343155).** A `DispatchWorkflow` whose target is resolved when the step runs selects the
 definition's serving publication at that moment, among the publications of the parent execution's tenant and those
 without a tenant, under the eligibility check publication applies to a literal target. The parent checkpoint that
 commits the dispatch record captures the exact executable and its source provenance. That committed record is scoped

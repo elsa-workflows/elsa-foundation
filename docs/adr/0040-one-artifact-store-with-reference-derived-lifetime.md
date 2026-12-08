@@ -4,8 +4,9 @@ Status: accepted (2026-07-10; ratified in the same grilling session as ADR 0038)
 Amended: 2026-07-13 by spec 092 to include retained workflow-execution roots and race-safe GC
 Amended: 2026-07-16 by spec 097 to make retention transitive across immutable executable dependencies
 and to fence closure-root creation against collection
-Amendment proposed: 2026-12-07 by spec 1255, awaiting the architect's approval on its pull request, to record
-workflow-dispatch records as a third root set
+Amended: 2026-12-08 by spec 1255, approved by the architect
+([approval](https://github.com/elsa-workflows/elsa-foundation/pull/6637#issuecomment-7512343155)), to record workflow-dispatch records
+as a third root set
 Plan of record: `docs/plans/content-addressed-executables-and-inspector.md` and
 `specs/220-domain-owned-apis/`
 
@@ -41,7 +42,8 @@ durable root sets:
 1. artifact IDs named by live Source References; and
 2. artifact IDs pinned by retained workflow-execution records.
 
-> **Proposed amendment (2026-12-07, spec 1255).** A third root set:
+> **Amendment (spec 1255, accepted 2026-12-08, approved by the architect: [approval](https://github.com/elsa-workflows/elsa-foundation/pull/6637#issuecomment-7512343155)).**
+> A third root set:
 >
 > 3. artifact IDs named by workflow-dispatch records whose status is `Pending` or `Started`.
 >

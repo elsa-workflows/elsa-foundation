@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-07
 
-**Status**: Implemented (2026-12-07). Approved by the #3052 coordinator on 2026-12-07, with the architect's answers under *Clarifications*. The amendments to ADR 0043 and ADR 0040 that FR-007 is built on await the architect's approval on the pull request.
+**Status**: Implemented (2026-12-07). Approved by the #3052 coordinator on 2026-12-07, with the architect's answers under *Clarifications*. The architect approved the amendments to ADR 0043 and ADR 0040 that FR-007 is built on, on 2026-12-08 ([approval](https://github.com/elsa-workflows/elsa-foundation/pull/6637#issuecomment-7512343155)).
 
 **Initiative**: part of #3052 (Elsa 3 to Elsa 4 conversion).
 
@@ -572,8 +572,8 @@ No accepted decision is reversed. Two are extended, and the extension needs the 
   child's start, an executable chosen at run time is in neither set once its publication is retired. The proposal: a
   dispatch record that has not reached a terminal status is a third root for the executable it names.
 
-The amendment text is in both ADRs, in the pull request of this spec, marked as proposed by spec 1255. The architect
-approves it on that pull request (decided 2026-12-07), and the pull request is not merged before. The reasoning is in
+The amendment text is in both ADRs. The architect approved it on the pull request of this spec on 2026-12-08
+([approval](https://github.com/elsa-workflows/elsa-foundation/pull/6637#issuecomment-7512343155)), before the merge. The reasoning is in
 [adr-proposal.md](adr-proposal.md). FR-007 is built on it.
 
 Specs 096 and 097 are not ADRs. This specification supersedes one statement in each for a computed target only:
