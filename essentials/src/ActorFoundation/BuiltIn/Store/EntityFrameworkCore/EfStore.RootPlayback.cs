@@ -92,7 +92,7 @@ public sealed partial class EfStore
 
     // Keep the JSON number lexemes on PostgreSQL. jsonb would normalize exponent notation before
     // validating At, making records playable that Native's integral JSON decoder refuses.
-    private static readonly string PostgresPlaybackObservations = PlaybackObservations($"""
+    internal static readonly string PostgresPlaybackObservations = PlaybackObservations($"""
         SELECT slot - 1 AS "Slot", cell
         FROM "Journal" j CROSS JOIN LATERAL json_array_elements(
             CASE WHEN json_typeof(j."Entries"::json) = 'array'
@@ -107,7 +107,7 @@ public sealed partial class EfStore
             'Frame', cell->'Frame', 'Node', cell->'Node', 'Parent', cell->'Parent')::text
         """);
 
-    private static readonly string SqlitePlaybackObservations = PlaybackObservations($"""
+    internal static readonly string SqlitePlaybackObservations = PlaybackObservations($"""
         SELECT CAST(item.key AS INTEGER) AS "Slot", CASE WHEN item.type = 'object' THEN item.value ELSE json_object() END AS cell
         FROM "Journal" j, json_each(CASE WHEN json_type(j."Entries") = 'array' THEN j."Entries"
             ELSE json_array(json(j."Entries")) END) item
