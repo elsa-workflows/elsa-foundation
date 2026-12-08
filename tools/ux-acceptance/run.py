@@ -615,12 +615,14 @@ def activity_data_verdict(title, attachments, composition):
                                 item['producers'][0].get('status') != 'Completed' for item in runs):
             raise ValueError('Customer committed runtime/producer evidence incomplete')
     elif title == 'choose declared and scoped activity data':
-        expected = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['a.b', '']}}
+        # #6692: the kernel host cannot name a dotted or empty member, so the journey checks that Studio refuses one while
+        # authoring and binds ordinary members instead.
+        expected = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['customer', 'id']}}
                     for key, scope in [('inner-payload', 'root'), ('outer-payload', 'workflow')]]
-        expected += [{'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['a.b', '']}}] * 2
+        expected += [{'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['customer', 'id']}}] * 2
         if [item['binding'] for item in selections] != expected:
             raise ValueError('Scoped/declared canonical binding inventory incomplete')
-        # Owner decision (#6692 comment 7528305004): the kernel host refuses these at publish until #6692 and #6684 are
+        # Owner decision (#6692 comment 7528305004, point 1): the kernel host refuses these at publish until #6684 is
         # settled, so the journey records each refusal the author reads instead of a run.
         refusals = proof.get('refusals', [])
         if runs or [item.get('label') for item in refusals] != ['inner', 'outer', 'declared'] or \

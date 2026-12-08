@@ -7,6 +7,8 @@ import { activityDataSupport, type Binding, type Capture, type Created } from ".
  */
 export async function activityDataSourcesJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const s = await activityDataSupport(page, info, registerCleanup);
+  let contextRequests = 0;
+  page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/activity-data/context")) contextRequests++; });
   const variable = (referenceKey: string, sentinel: string) => ({ referenceKey, name: "Payload", type: { alias: "Object", collectionKind: "Single" },
     storageDriverType: "elsa.json", default: { expressionType: "Object", value: JSON.stringify({ customer: { id: sentinel } }) } });
   const input = { referenceKey: "request-payload", name: "payload", displayName: "Request payload", category: null,
@@ -30,20 +32,21 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
     await expect(s.chooser().getByRole("status").filter({ hasText: guidance })).toBeVisible();
     await expect(openMember()).toBeDisabled();
     if (captures) await capture(page, info, "variable-literal-refused");
-    const asked = s.contexts.length;
-    await s.memberName().press("Enter"); await expect(s.chooser().locator(".wf-data-members")).not.toHaveAttribute("aria-busy", "true");
-    await expect(s.path().getByRole("button")).toHaveCount(1); expect(s.contexts.length, "a refused name asks the server nothing").toBe(asked);
+    // Requests are counted as the browser sends them: the refused Enter sends none, so the next accepted name is the only one.
+    const asked = contextRequests;
+    await s.memberName().press("Enter"); await expect(s.path().getByRole("button")).toHaveCount(1);
     await s.memberName().fill("customer"); await expect(s.memberName()).not.toHaveAttribute("aria-invalid", "true");
     await s.memberName().press("Enter"); await expect(s.path()).toContainText("customer");
+    await expect.poll(() => contextRequests - asked, { message: "a refused name asks the server nothing" }).toBe(1);
     await expect(s.memberName()).toBeEnabled(); await s.memberName().fill("id");
     if (captures) await capture(page, info, "variable-literal");
     await openMember().press("Enter"); await expect(s.path().getByRole("button")).toHaveCount(3);
+    await expect.poll(() => contextRequests - asked, { message: "one request per accepted member, none for the refused one" }).toBe(2);
     await expect(s.chooser().getByRole("button", { name: "Use this value", exact: true })).toBeEnabled();
   }
-  // Owner decision (https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004): until #6692
-  // and #6684 are settled, this journey keeps its authoring steps and checks the kernel host's publish refusal instead
-  // of running each binding. The root Sequence declares its own Payload, so the host refuses that first (#6684), for
-  // every binding below.
+  // Owner decision (https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004, point 1):
+  // until #6684 is settled, this journey checks the kernel host's publish refusal instead of running each binding. The
+  // root Sequence declares its own Payload, which the host refuses (#6684), for every binding below.
   const containerRefusal = /activity-unsupported: Node 'root': The container declares its own variables, which this host does not map yet\./;
   async function refused(label: string, name: string) {
     const dialog = await s.publishRefused(created, label, containerRefusal);
