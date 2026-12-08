@@ -228,7 +228,7 @@ public sealed class MappingStructureTests
     /// <summary>A placed reusable activity: its boundary declares an input, a variable, two outputs and an outcome mapping.</summary>
     internal static ExecutableNode Graph(string id, out string body, string? assignedOutputReference = "result", bool isNullable = false,
         RuntimeInputBinding? amount = null, string outputDriver = WellKnownRuntimeDurableValueStorageDrivers.Json, ValueProtectionPolicy? outputPolicy = null,
-        string outputType = "Int32", RuntimeInputBinding? assigned = null)
+        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null)
     {
         body = "body";
         var descriptor = new
@@ -243,9 +243,10 @@ public sealed class MappingStructureTests
             outcomeMappings = new[] { new { sourceOutcomeName = "Done", boundaryOutcomeName = "Approved" } },
             completeOutcomes = Array.Empty<object>(),
         };
+        ExecutableNode[] before = inner is null ? [] : [inner];
         var bodyNode = Sequence("body",
-            Set("body-set", "v-total", Request("value", "amount")),
-            ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), isNullable, outputDriver, outputType));
+            [Set("body-set", "v-total", Request("value", "amount")), .. before,
+            ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), isNullable, outputDriver, outputType)]);
         return Node(id, "Acme.Approve", [amount ?? Literal("amount", 7, "Int32")], slots: [Slot("activity-graph", bodyNode)],
             captures: [Capture("result", "out")], descriptorType: "elsa.graph-activity", descriptor: descriptor);
     }

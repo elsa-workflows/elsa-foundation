@@ -1,4 +1,5 @@
 using Elsa.Expressions.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Native = Kernel.Native;
@@ -165,6 +166,64 @@ public sealed class MappingBindingTests
         Assert.Equal([("currentItem", "currentItem"), ("currentIndex", "currentIndex"), ("n", "n"), ("order", "order"), ("out", "out")], Reads("item", "Text"));
         // The body sees only its own variables, not the workflow's.
         Assert.Equal([("total", "total")], Reads("body-output", "Value"));
+    }
+
+    [Fact]
+    public void A_marker_without_candidates_follows_the_loops_inside_a_body_and_not_the_ones_around_it()
+    {
+        var all = new VariableReadFallback([]);
+        ExecutableNode Each(string id, string child, bool exposeIndex, ExecutableNode body) => Node(id, Types.ForEach,
+            [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", exposeIndex, "Boolean")], Structure("elsa.foreach.structure", new { body = child }),
+            [Slot("ForEach.Body", body)]);
+        // A loop in the body: the script sees the loop's variables and the body's.
+        var inner = Each("in-body", "line", true, WriteLine("line", Expression("text", "JavaScript", "variables.currentItem", "String", fallback: all)));
+        // A loop around the placed activity: the body sees none of it.
+        var root = Each("around", "approve", true,
+            MappingStructureTests.Graph("approve", out _, assigned: Expression("value", "JavaScript", "variables.total", "Int32", fallback: all), inner: inner));
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
+
+        IEnumerable<(string, string?)> Reads(string node, string input) =>
+            Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs[input]).VariableReads!.Select(read => (read.Name, read.Variable));
+        Assert.Equal([("currentItem", "currentItem"), ("currentIndex", "currentIndex"), ("total", "total")], Reads("line", "Text"));
+        Assert.Equal([("total", "total")], Reads("body-output", "Value"));
+    }
+
+    [Fact]
+    public void A_marker_without_candidates_lists_no_index_of_a_ForEach_that_does_not_expose_it()
+    {
+        // Publication declares no currentIndex for a ForEach whose ExposeIndex is the literal false, so a script reads
+        // undefined there. Native's ForEach always has the index, so an outer loop's index of that name is refused:
+        // Native would read the inner one.
+        var all = new VariableReadFallback([]);
+        ExecutableNode Each(string id, string child, bool exposeIndex, ExecutableNode body) => Node(id, Types.ForEach,
+            [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", exposeIndex, "Boolean")], Structure("elsa.foreach.structure", new { body = child }),
+            [Slot("ForEach.Body", body)]);
+        ExecutableNode Line(string id) => WriteLine(id, Expression("text", "JavaScript", "variables.currentIndex", "String", fallback: all));
+        var root = Sequence("root",
+            Each("hidden", "alone", false, Line("alone")),
+            Each("outer", "inner", true, Each("inner", "nested", false, Line("nested"))));
+        var workflow = NativeExecutableMapper.Map(Executable(root));
+
+        IReadOnlyList<Native.HostVariableRead> Reads(string node) => Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs["Text"]).VariableReads!;
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem") }, Reads("alone"));
+        var nested = Reads("nested");
+        Assert.Equal([("currentItem", "currentItem"), ("currentIndex", null)], nested.Select(read => (read.Name, read.Variable)));
+        Assert.Contains("inside loop 'inner'", nested[1].Refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_bodys_own_variable_is_read_under_the_placed_boundarys_scope()
+    {
+        // Placement rewrites the scope of a body's own variable to the placed boundary's id, for a plain read and for
+        // a pinned parameter alike.
+        var pinned = new Dictionary<string, ExpressionParameterBinding> { ["variables.total"] = new VariableExpressionParameterBinding("approve", "v-total", ExpressionParameterSurfaces.Variables) };
+        var plain = NativeExecutableMapper.Map(Executable(MappingStructureTests.Graph("approve", out _, assigned: VariableRead("value", "v-total", scope: "approve")), Variable("v-out", "out")));
+        var script = NativeExecutableMapper.Map(Executable(MappingStructureTests.Graph("approve", out _,
+            assigned: Expression("value", "JavaScript", "variables.total", "Int32", parameters: pinned)), Variable("v-out", "out")));
+
+        Assert.Equal(new Native.VariableBinding("total"), plain.Nodes["body-output"].Inputs["Value"]);
+        var parameter = Assert.Single(Assert.IsType<Native.HostExpressionBinding>(script.Nodes["body-output"].Inputs["Value"]).Parameters);
+        Assert.Equal(new Native.HostParameter("variables.total", new Native.VariableBinding("total")), parameter);
     }
 
     [Fact]

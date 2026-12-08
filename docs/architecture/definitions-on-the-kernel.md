@@ -195,7 +195,9 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
     there for when one of the two is mapped.
   - A marker without candidates is what placement gives a script in a reusable activity's body, whose reads
     publication does not resolve. Every read it makes, named or computed, is served from the variables visible to the
-    node. The mapper lists them: the iteration variables of the loops around the node, then the body's own variables.
+    node. The mapper lists them: the iteration variables of the loops around the node inside the body, then the body's
+    own variables (the workflow's, for such a marker outside a body). A ForEach whose `ExposeIndex` is the literal
+    `false` contributes no `currentIndex`.
   - An expression without the marker gets no lookup, so it cannot read a variable it does not name.
 - **The host.** It supplies `INativeExpressions` on `NativeExecutionOptions`, a synchronous evaluator, because bindings
   are evaluated synchronously inside a turn. The Workbench adapter calls the default shell's

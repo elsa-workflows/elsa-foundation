@@ -889,6 +889,9 @@ public static class NativeExecutableMapper
         /// publication does not resolve (ActivityTemplatePlacer.MarkScriptReads): every read it makes, named or computed,
         /// is served from the variables visible to the node. So such a marker maps to all of them: the iteration
         /// variables of the loops around the node, then the body's own variables, or the workflow's outside a body.
+        /// A ForEach whose ExposeIndex is the literal false declares no currentIndex at publication, but Native's ForEach
+        /// always has one. So that loop's index is not listed, and a variable of the same name further out is refused,
+        /// because Native would read the loop's index in its place.
         /// </para>
         /// </summary>
         private IReadOnlyList<Native.HostVariableRead>? VariableReads(VariableReadFallback? fallback, Scope scope)
@@ -905,16 +908,39 @@ public static class NativeExecutableMapper
                 Add(candidate.Name, ResolveVariable(candidate.VariableKey, candidate.DeclaringScopeNodeId, scope, out var refusal), refusal);
             if (fallback.Candidates.Count > 0) return reads;
 
-            foreach (var (_, type) in scope.Loops)
-                if (IterationVariables.TryGetValue(type, out var iteration))
-                    foreach (var name in iteration) Add(name, name, null);
+            // The loop whose undeclared index hides a variable of the same name further out.
+            string? hiding = null;
+            void Visible(string name, string? variable, string? refusal)
+            {
+                if (hiding is not null && name == ForEachIndex)
+                    Add(name, null, $"Variable '{name}' is read inside loop '{hiding}', whose index this host always declares under that name, and this host would read that index. Rename the variable.");
+                else
+                    Add(name, variable, refusal);
+            }
+
+            foreach (var (loop, type) in scope.Loops)
+            {
+                if (!IterationVariables.TryGetValue(type, out var iteration)) continue;
+                foreach (var name in iteration)
+                {
+                    if (name == ForEachIndex && hiding is null && HidesIndex(loop)) hiding = loop;
+                    else Visible(name, name, null);
+                }
+            }
             if (scope.Graph is { } graph)
-                foreach (var name in graph.Variables.Values.Order(StringComparer.Ordinal)) Add(name, name, null);
+                foreach (var name in graph.Variables.Values.Order(StringComparer.Ordinal)) Visible(name, name, null);
             else
                 foreach (var (key, declaration) in _variables.OrderBy(variable => variable.Value.Name, StringComparer.Ordinal))
-                    Add(declaration.Name, ResolveVariable(key, WorkflowScopeId, scope, out var refusal), refusal);
+                    Visible(declaration.Name, ResolveVariable(key, WorkflowScopeId, scope, out var refusal), refusal);
             return reads;
         }
+
+        private const string ForEachIndex = "currentIndex";
+
+        /// <summary>Whether a ForEach's ExposeIndex is the literal false, which is when publication declares no currentIndex for it.</summary>
+        private bool HidesIndex(string loop) =>
+            executable.NodesById.GetValueOrDefault(loop)?.InputBindings.GetValueOrDefault("ExposeIndex") is
+                { Source: RuntimeInputBindingSource.Literal, Literal: { Presence: ValuePresence.Present, InlineValue: { ValueKind: JsonValueKind.False } } };
 
         /// <summary>A variable's name from its declaration, where the mapper knows it, else its reference key.</summary>
         private string VariableLabel(string key, string declaringScope) =>
