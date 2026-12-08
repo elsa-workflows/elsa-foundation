@@ -6,8 +6,8 @@ using static Kernel.EntityFramework.EfStore;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The root actor reads for one engine (#6350 step 3): the actor point read, the actor list page and the inbox page. A member
-/// owns one read's statements, parameters, format checks and result reading.
+/// The root actor reads for one engine (#6350 step 3): the actor point read, the actor list page, the inbox page, and the
+/// generated-root value read and write. A member owns one operation's statements, parameters, format checks and result reading.
 /// </summary>
 internal abstract class RootActorStatements
 {
@@ -33,10 +33,25 @@ internal abstract class RootActorStatements
     /// </summary>
     internal abstract Task<RootInboxPage> ReadInboxAsync(KernelDb db, string tenant, string reference, long afterSeq,
         string afterOccurrence, int limit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The payload of the value <paramref name="reference"/> with <paramref name="digest"/> that the root <paramref name="actor"/>
+    /// of <paramref name="header"/> stored, or null when it has none.
+    /// </summary>
+    internal abstract Task<byte[]?> ReadValueAsync(KernelDb db, FoundationDispatchHeader header, CreationAddress actor,
+        FoundationValueReference reference, string digest, CancellationToken token);
+
+    /// <summary>
+    /// Stores <paramref name="payload"/> under <paramref name="digest"/> for <paramref name="actor"/> unless it is stored
+    /// already, returning one row: whether the stored value is this payload.
+    /// </summary>
+    internal abstract Task<List<bool>> WriteValueAsync(KernelDb db, CreationAddress actor, string digest, byte[] payload,
+        CancellationToken token);
 }
 
 /// <summary>
-/// The PostgreSQL root actor reads: one statement each, with the store marker, definitions stamp and source readiness.
+/// The PostgreSQL root actor reads: one statement each, with the store marker, definitions stamp and source readiness; and the
+/// generated-root value statements.
 /// </summary>
 internal sealed partial class PostgresRootActorStatements : RootActorStatements
 {
@@ -184,9 +199,37 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
             with { ParentReference = row.ParentReference }).ToArray();
         return new(items, first.AsOf);
     }
+
+    internal override Task<byte[]?> ReadValueAsync(KernelDb db, FoundationDispatchHeader header, CreationAddress actor,
+        FoundationValueReference reference, string digest, CancellationToken token) =>
+        db.Database.SqlQuery<byte[]>($"""
+            SELECT v."Payload" AS "Value" FROM "FoundationRootValues" v
+            JOIN "FoundationRootBirths" b ON b."Actor" = v."Actor" AND b."Creation" = v."Creation"
+            JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
+            WHERE b."Reference" = {header.Reference} AND b."Tenant" = {header.Tenant}
+                AND v."Actor" = {actor.Id} AND v."Creation" = {actor.Creation} AND NOT i."Retired"
+                AND v."Digest" = {digest} AND octet_length(v."Payload") = {reference.Length}
+            """).SingleOrDefaultAsync(token);
+
+    internal override Task<List<bool>> WriteValueAsync(KernelDb db, CreationAddress actor, string digest, byte[] payload,
+        CancellationToken token) =>
+        db.Database.SqlQuery<bool>($"""
+            WITH proposed AS (
+                SELECT {actor.Id}::text AS "Actor", {actor.Creation}::bigint AS "Creation",
+                    {digest}::text AS "Digest", {payload}::bytea AS "Payload"
+            ), inserted AS (
+                INSERT INTO "FoundationRootValues" ("Actor", "Creation", "Digest", "Payload")
+                SELECT "Actor", "Creation", "Digest", "Payload" FROM proposed
+                ON CONFLICT ("Actor", "Creation", "Digest") DO NOTHING RETURNING 1
+            )
+            SELECT EXISTS (SELECT 1 FROM inserted) OR EXISTS (
+                SELECT 1 FROM "FoundationRootValues" v JOIN proposed p ON v."Actor" = p."Actor"
+                    AND v."Creation" = p."Creation" AND v."Digest" = p."Digest" AND v."Payload" = p."Payload") AS "Value"
+            """).ToListAsync(token);
 }
 
-/// <summary>The SQLite root actor reads: the SQLite root runtime's snapshot reads.</summary>
+/// <summary>The SQLite root actor reads: the SQLite root runtime's snapshot reads. SQLite has no generated-root values.</summary>
 internal sealed class SqliteRootActorStatements : RootActorStatements
 {
     internal static readonly SqliteRootActorStatements Instance = new();
@@ -203,4 +246,12 @@ internal sealed class SqliteRootActorStatements : RootActorStatements
     internal override Task<RootInboxPage> ReadInboxAsync(KernelDb db, string tenant, string reference, long afterSeq,
         string afterOccurrence, int limit, CancellationToken cancellationToken) =>
         ReadSqliteRootInboxAsync(db, tenant, reference, afterSeq, afterOccurrence, limit, cancellationToken);
+
+    internal override Task<byte[]?> ReadValueAsync(KernelDb db, FoundationDispatchHeader header, CreationAddress actor,
+        FoundationValueReference reference, string digest, CancellationToken token) =>
+        throw new NotSupportedException("The generated-root value qualification requires PostgreSQL.");
+
+    internal override Task<List<bool>> WriteValueAsync(KernelDb db, CreationAddress actor, string digest, byte[] payload,
+        CancellationToken token) =>
+        throw new NotSupportedException("The generated-root value qualification requires PostgreSQL.");
 }
