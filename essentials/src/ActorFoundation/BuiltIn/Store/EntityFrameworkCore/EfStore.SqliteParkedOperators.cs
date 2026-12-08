@@ -128,7 +128,7 @@ public sealed partial class EfStore
         return true;
     }
 
-    private static async Task<bool> BindSqliteParkedTerminateAsync(KernelDb db, RootParkedTerminate turn, CancellationToken token)
+    internal static async Task<bool> BindSqliteParkedTerminateAsync(KernelDb db, RootParkedTerminate turn, CancellationToken token)
     {
         var root = turn.Root;
         var actor = new CreationAddress(root.Actor, 1);
@@ -178,7 +178,7 @@ public sealed partial class EfStore
     }
 
     // A refusal settles the exact operator envelope and leaves the Park and all kept inputs intact.
-    private static async Task<bool> BindSqliteParkedRefusalAsync(KernelDb db, RootParkedRefusal refusal, CancellationToken token)
+    internal static async Task<bool> BindSqliteParkedRefusalAsync(KernelDb db, RootParkedRefusal refusal, CancellationToken token)
     {
         var root = refusal.Root;
         var command = refusal.Command;
