@@ -56,4 +56,16 @@ describe("StudioDialog", () => {
     const { dialog } = mount();
     expect(dialog.hasAttribute("aria-describedby")).toBe(false);
   });
+
+  it("portals overlay and content as direct body children outside the page host", () => {
+    const { dialog } = mount();
+    const overlay = document.querySelector(".studio-dialog-overlay");
+    const pageHost = [...document.body.children].find(node => node.querySelector("button") && !node.contains(dialog));
+    expect(overlay).not.toBeNull();
+    expect(overlay!.parentElement).toBe(document.body);
+    expect(dialog.parentElement).toBe(document.body);
+    expect(pageHost).toBeDefined();
+    expect(pageHost!.contains(overlay!)).toBe(false);
+    expect(pageHost!.contains(dialog)).toBe(false);
+  });
 });
