@@ -209,6 +209,18 @@ class CorePairPlanTests(unittest.TestCase):
                     self.assertEqual(targets[product]["network"], "none")
                     self.assertEqual(targets[product]["output"], [{"type": "oci", "dest": f"{product}.oci.tar"}])
                 self.assertFalse(any(self.output.glob("*.oci.tar")))
+        layouts, _ = self.foundation_layouts()
+        self.output = self.directory / "with-layouts"
+        self.invoke("linux/arm64", layouts=layouts)
+        result = subprocess.run(["docker", "buildx", "bake", "-f", "bake.json", "--print"],
+                                cwd=self.output, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        targets = json.loads(result.stdout)["target"]
+        for product, names in (("server", ("server-builder", "server-locks", "server")), ("studio", ("studio",))):
+            reference = self.pin[f"{product}_foundation"]
+            for name in names:
+                self.assertEqual(targets[name]["contexts"][reference],
+                                 f"oci-layout://{(layouts / product).resolve()}@{reference.split('@')[1]}")
 
 
 if __name__ == "__main__":

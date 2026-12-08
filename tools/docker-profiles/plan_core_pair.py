@@ -12,7 +12,8 @@ Pass the manifest's SHA-256 from the package-run receipt. The planner
 checks input bytes against that pin and records the staged input hashes.
 With --foundation-layouts, DIRECTORY/server and DIRECTORY/studio are OCI
 layouts holding the pinned Foundation indexes. The plan then reads both
-Foundations from those layouts, so the build needs no registry.
+Foundations from those layouts, so the build pulls no Foundation from a
+registry. Pass --allow fs.read=DIRECTORY to docker buildx bake.
 
 Inspect without building: cd OUTPUT && docker buildx bake -f bake.json --print
 """

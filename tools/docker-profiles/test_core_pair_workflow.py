@@ -79,7 +79,32 @@ class CorePairWorkflowTests(unittest.TestCase):
                       'if [[ "$EXCLUSIVE" != true ]]', "resolve-packages-run"):
             self.assertIn(guard, select)
         self.assertIn("--foundation-layouts", jobs["core"])
-        self.assertIn("docker buildx bake --builder core-pair -f bake.json", jobs["core"])
+        # Bake reads the Foundation layouts outside the plan directory only with this grant.
+        self.assertIn('docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f bake.json',
+                      jobs["core"])
+
+    def test_producer_tools_come_from_the_same_files_as_the_workflow(self):
+        jobs = blocks(self.producer, "jobs", 2)
+        checked = set(re.findall(r"(tools/docker-profiles/\w+\.py)", jobs["source"]))
+        invoked = set(re.findall(r"(?:python3 |/src/)(tools/docker-profiles/\w+\.py)", self.producer))
+        self.assertEqual(invoked, {f"tools/docker-profiles/{name}.py"
+                                   for name in ("oci_layout", "core_package_run", "plan_core_pair", "core_pair")})
+        self.assertLessEqual(invoked, checked)
+        self.assertIn(".github/workflows/core-pair-producer.yml", jobs["source"])
+        self.assertIn('contents/$path?ref=$REQUESTED_COMMIT', jobs["source"])
+
+    def test_each_attempt_keeps_its_own_artifacts(self):
+        names = re.findall(r"name: (core-[a-z0-9-]+-\$\{\{ [^}]+ \}\}(?:-\$\{\{ [^}]+ \}\})?)", self.producer)
+        self.assertTrue(names)
+        for name in names:
+            self.assertTrue(name.endswith("${{ needs.source.outputs.run_key }}")
+                            or name.startswith("core-build-diagnostics-"), name)
+        self.assertIn('echo "run_key=$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"', self.producer)
+        self.assertIn('echo "studio_version=4.0.0-core.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"', self.producer)
+        for artifact in ("core-package-run", "core-pair"):
+            upload = re.search(rf"name: {artifact}-\$\{{\{{ needs.source.outputs.run_key \}}\}}\n"
+                               r"(?:\s{10}.*\n)+", self.producer + "\n")
+            self.assertIn("retention-days: 90", upload.group(0), artifact)
 
     def test_docker_images_calls_the_producer_without_secrets(self):
         jobs = blocks(self.docker, "jobs", 2)
@@ -95,9 +120,11 @@ class CorePairWorkflowTests(unittest.TestCase):
     def test_produce_core_pair_skips_admission_and_every_push(self):
         inputs = blocks(self.docker, "on", 2)["workflow_dispatch"]
         self.assertRegex(inputs, r"produce_core_pair:\n(?:\s{8}.*\n)*?\s{8}type: boolean\n\s{8}default: false")
-        admission = blocks(self.docker, "jobs", 2)["admission"]
+        jobs = blocks(self.docker, "jobs", 2)
         self.assertIn("if: github.event_name != 'workflow_dispatch' || "
-                      "!(inputs.image_builder_essentials || inputs.produce_core_pair)", admission)
+                      "!(inputs.image_builder_essentials || inputs.produce_core_pair)", jobs["admission"])
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.image_builder_essentials && "
+                      "!inputs.produce_core_pair", jobs["image-builder-essentials"])
         concurrency = blocks(self.docker, "concurrency", 2)["group"]
         self.assertIn("inputs.produce_core_pair", concurrency)
 

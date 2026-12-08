@@ -28,6 +28,8 @@ import shutil
 import subprocess
 import tempfile
 import types
+import xml.etree.ElementTree as ET
+import zipfile
 
 import plan_core_pair
 
@@ -160,7 +162,7 @@ def write_manifest(output, pins, versions, resolved, studio_packages, studio_pro
     """Lay out the package run and return the SHA-256 of its manifest.
 
     RESOLVED is the resolve-feed output. Its online locks are kept beside the
-    manifest, so the native offline builds can be compared with them.
+    manifest and pinned by it, so the native offline builds can be compared with them.
     """
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
@@ -183,16 +185,25 @@ def write_manifest(output, pins, versions, resolved, studio_packages, studio_pro
     copies.update({f"studio/{path.name}": path for path in sorted(supplied.values())})
     if len(copies) == len(supplied) + 1:
         raise ValueError("The Server feed is empty")
-    files = {}
-    for name, source in copies.items():
-        target = output / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
-        files[name] = sha256(target)
-    shutil.copytree(resolved / "locks", output / "online-locks")
-    shutil.copyfile(resolved / "feed.json", output / "feed.json")
-    plan_core_pair.write_json(output / "manifest.json", {**pins, "files": files})
-    return sha256(output / "manifest.json")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".core-package-run-", dir=output.parent) as temporary:
+        stage = Path(temporary) / "run"
+        files = {}
+        for name, source in copies.items():
+            target = stage / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+            files[name] = sha256(target)
+        (stage / "online-locks").mkdir()
+        online_locks = {}
+        for lock in LOCKS:
+            shutil.copyfile(resolved / "locks" / lock, stage / "online-locks" / lock)
+            online_locks[lock] = sha256(stage / "online-locks" / lock)
+        shutil.copyfile(resolved / "feed.json", stage / "feed.json")
+        plan_core_pair.write_json(stage / "manifest.json", {**pins, "online_locks": online_locks, "files": files})
+        digest = sha256(stage / "manifest.json")
+        stage.rename(output)
+    return digest
 
 
 def main():
@@ -230,7 +241,8 @@ def main():
                 "source_sha", "package_run_id", "studio_version", "server_foundation", "studio_foundation",
                 "server_builder_sdk", "server_versions_run_id")}
             print(write_manifest(args.output, pins, args.versions, args.resolved, args.studio_packages))
-    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, KeyError, TypeError, ET.ParseError, zipfile.BadZipFile,
+            subprocess.CalledProcessError) as error:
         parser.exit(1, f"Core package run failed: {error}\n")
 
 

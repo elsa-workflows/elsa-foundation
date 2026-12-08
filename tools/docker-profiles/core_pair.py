@@ -3,8 +3,9 @@
 
   core_pair.py inventory --plan PLAN --package-run RUN --platform linux/ARCH --output DIR
       After `docker buildx bake` in PLAN: describe both single-platform OCI archives,
-      check their platform, labels and Foundation base against the package run, and
-      collect the resolved package inventories.
+      check their platform and labels against the package run, check that each starts
+      with the layers of its Foundation in RUN/foundations, and collect the resolved
+      package inventories.
   core_pair.py pair --package-run RUN --output DIR AMD64_DIR ARM64_DIR
       Join each product's two children into one OCI index, require identical
       resolved inventories on both platforms and equal to the package job's online
@@ -46,7 +47,7 @@ def expected_labels(pin, manifest_sha256, product):
 
 
 def inventory(plan, run, platform, output):
-    """Evidence for one native build. Nothing here trusts the build's own description of itself."""
+    """Evidence for one native build. RUN/foundations holds the package run's Foundation layouts."""
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
     pin, manifest_sha256 = package_run(run)
@@ -54,15 +55,30 @@ def inventory(plan, run, platform, output):
     if (provenance["platform"], provenance["package_manifest_sha256"]) != (platform, manifest_sha256):
         raise ValueError("The build plan belongs to another platform or package run")
     images = {}
-    for product in PRODUCTS:
+    for product, key in PRODUCTS.items():
         record = oci_layout.describe(plan / f"{product}.oci.tar")
         if record["platform"] != platform:
             raise ValueError(f"{product} image is {record['platform']}, expected {platform}")
         for label, value in expected_labels(pin, manifest_sha256, product).items():
             if record["labels"].get(label) != value:
                 raise ValueError(f"{product} image label {label} is {record['labels'].get(label)!r}, expected {value!r}")
+        # The labels come from the build arguments. The layers show which Foundation the image was built on.
+        foundation = oci_layout.verify(run / "foundations" / product, pin[key].rsplit("@", 1)[1])[platform]
+        if provenance.get("foundation_children", {}).get(product) != foundation["manifest"]:
+            raise ValueError(f"The {product} plan did not read its Foundation from the package run")
+        if record["layers"][:len(foundation["layers"])] != foundation["layers"]:
+            raise ValueError(f"{product} image does not start with the layers of its pinned Foundation")
         images[product] = record
-    output.mkdir(parents=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".core-build-", dir=output.parent) as temporary:
+        stage = Path(temporary) / "build"
+        record_build(plan, pin, manifest_sha256, platform, images, stage)
+        stage.rename(output)
+    return images
+
+
+def record_build(plan, pin, manifest_sha256, platform, images, output):
+    output.mkdir()
     for product, record in images.items():
         shutil.copyfile(plan / f"{product}.oci.tar", output / f"{product}.oci.tar")
         if oci_layout.sha256_file(output / f"{product}.oci.tar") != record["archiveSha256"]:
@@ -81,7 +97,6 @@ def inventory(plan, run, platform, output):
         "package_manifest_sha256": manifest_sha256,
         "images": images,
     })
-    return images
 
 
 def same_bytes(paths, description):
@@ -115,6 +130,8 @@ def join(run, builds, output, manifest_sha256):
                 pin["source_sha"], pin["package_run_id"], manifest_sha256):
             raise ValueError(f"The {entry['platform']} build belongs to another package run")
     for lock in SERVER_LOCKS:
+        if plan_core_pair.file_digest(run / "online-locks" / lock) != pin["online_locks"][lock]:
+            raise ValueError(f"The online {lock} differs from the one the package-run manifest pins")
         same_bytes([build / "server-locks" / lock for build in builds] + [run / "online-locks" / lock],
                    f"Server {lock}")
     same_bytes([build / "studio-nuplane.lock.json" for build in builds], "Studio nuplane.lock.json")

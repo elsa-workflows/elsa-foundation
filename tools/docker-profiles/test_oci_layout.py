@@ -27,8 +27,17 @@ def _tar(entries):
     return buffer.getvalue()
 
 
-def image_archive(path, platform, payload=b"payload", labels=None, extra=None, descriptor_platform=None):
-    """Write a single-platform OCI archive the way Buildx's OCI exporter lays it out."""
+def layer(payload):
+    """A deterministic gzip layer, so the same payload in two images is the same blob."""
+    return gzip.compress(_tar({"app/file.txt": payload}), mtime=0)
+
+
+def image_archive(path, platform, payload=b"payload", labels=None, extra=None, descriptor_platform=None,
+                  base_payloads=(), variant=None, schema_version=2):
+    """Write a single-platform OCI archive the way Buildx's OCI exporter lays it out.
+
+    BASE_PAYLOADS become the first layers, as a Foundation's layers start an image built FROM it.
+    """
     os_name, architecture = platform.split("/")
     blobs = {}
 
@@ -37,16 +46,18 @@ def image_archive(path, platform, payload=b"payload", labels=None, extra=None, d
         blobs[digest] = content
         return {"mediaType": media_type, "digest": f"sha256:{digest}", "size": len(content)}
 
-    layer = gzip.compress(_tar({"app/file.txt": payload}), mtime=0)
-    layer_descriptor = add(layer, "application/vnd.oci.image.layer.v1.tar+gzip")
-    config = oci_layout.canonical({"architecture": architecture, "os": os_name,
-                                   "config": {"Labels": labels or {}},
-                                   "rootfs": {"type": "layers", "diff_ids": []}})
-    config_descriptor = add(config, "application/vnd.oci.image.config.v1+json")
-    manifest = oci_layout.canonical({"schemaVersion": 2, "mediaType": MANIFEST,
-                                     "config": config_descriptor, "layers": [layer_descriptor]})
+    layers = [add(layer(content), "application/vnd.oci.image.layer.v1.tar+gzip")
+              for content in (*base_payloads, payload)]
+    config = {"architecture": architecture, "os": os_name, "config": {"Labels": labels},
+              "rootfs": {"type": "layers", "diff_ids": []}}
+    platform_object = {"architecture": architecture, "os": os_name}
+    if variant:
+        config["variant"] = platform_object["variant"] = variant
+    config_descriptor = add(oci_layout.canonical(config), "application/vnd.oci.image.config.v1+json")
+    manifest = oci_layout.canonical({"schemaVersion": schema_version, "mediaType": MANIFEST,
+                                     "config": config_descriptor, "layers": layers})
     descriptor = add(manifest, MANIFEST)
-    descriptor["platform"] = descriptor_platform or {"architecture": architecture, "os": os_name}
+    descriptor["platform"] = descriptor_platform or platform_object
     index = {"schemaVersion": 2, "mediaType": oci_layout.INDEX_TYPE, "manifests": [descriptor, *(extra or [])]}
     files = {"oci-layout": oci_layout.canonical(oci_layout.LAYOUT_VERSION),
              "index.json": oci_layout.canonical(index)}
@@ -69,6 +80,10 @@ class OciLayoutTests(unittest.TestCase):
         with self.assertRaises(ValueError) as raised:
             call(*args, **kwargs)
         self.assertIn(message, str(raised.exception))
+
+    def entries(self, archive):
+        with tarfile.open(archive) as source:
+            return {entry.name: source.extractfile(entry).read() for entry in source if entry.isfile()}
 
     def test_describe_reads_platform_digests_and_labels(self):
         record = oci_layout.describe(self.arm64)
@@ -111,6 +126,41 @@ class OciLayoutTests(unittest.TestCase):
         image_archive(self.arm64, "linux/arm64", descriptor_platform={"architecture": "amd64", "os": "linux"})
         self.assertFails("Descriptor platform differs", oci_layout.describe, self.arm64)
 
+    def test_merge_keeps_the_platform_variant(self):
+        image_archive(self.arm64, "linux/arm64", variant="v8")
+        joined = oci_layout.merge([self.amd64, self.arm64], self.directory / "joined")
+        index = json.loads(oci_layout.blob_path(self.directory / "joined", joined["index"]).read_bytes())
+        self.assertEqual([entry["platform"] for entry in index["manifests"]], [
+            {"architecture": "amd64", "os": "linux"}, {"architecture": "arm64", "os": "linux", "variant": "v8"}])
+        self.assertEqual(joined["children"]["linux/arm64"]["variant"], "v8")
+
+    def test_images_without_labels_and_unknown_schemas(self):
+        image_archive(self.arm64, "linux/arm64", labels=None)
+        self.assertEqual(oci_layout.describe(self.arm64)["labels"], {})
+        image_archive(self.arm64, "linux/arm64", schema_version=1)
+        self.assertFails("Unexpected manifest schema", oci_layout.describe, self.arm64)
+
+    def test_descriptor_sizes_must_match_the_blobs(self):
+        entries = self.entries(self.amd64)
+        index = json.loads(entries["index.json"])
+        index["manifests"][0]["size"] += 1
+        self.amd64.write_bytes(_tar(dict(entries, **{"index.json": oci_layout.canonical(index)})))
+        self.assertFails("Blob size differs from its descriptor", oci_layout.describe, self.amd64)
+
+        image_archive(self.arm64, "linux/arm64")
+        entries = self.entries(self.arm64)
+        manifest_name = "blobs/sha256/" + json.loads(entries["index.json"])["manifests"][0]["digest"][7:]
+        manifest = json.loads(entries[manifest_name])
+        manifest["layers"][0]["size"] -= 1
+        content = oci_layout.canonical(manifest)
+        digest = hashlib.sha256(content).hexdigest()
+        index = json.loads(entries["index.json"])
+        index["manifests"][0].update(digest=f"sha256:{digest}", size=len(content))
+        del entries[manifest_name]
+        entries.update({f"blobs/sha256/{digest}": content, "index.json": oci_layout.canonical(index)})
+        self.arm64.write_bytes(_tar(entries))
+        self.assertFails("Missing or truncated layer", oci_layout.describe, self.arm64)
+
     def test_tampered_blob_and_unsafe_entries_are_refused(self):
         with tarfile.open(self.amd64) as source:
             entries = {entry.name: source.extractfile(entry).read() for entry in source if entry.isfile()}
@@ -119,15 +169,20 @@ class OciLayoutTests(unittest.TestCase):
         self.amd64.write_bytes(_tar(tampered))
         self.assertFails("does not match its digest", oci_layout.describe, self.amd64)
 
-        self.amd64.write_bytes(_tar(dict(entries, **{"../escape": b"x"})))
-        self.assertFails("Unsafe archive path", oci_layout.describe, self.amd64)
-        buffer = io.BytesIO()
-        with tarfile.open(fileobj=buffer, mode="w") as archive:
-            link = tarfile.TarInfo("blobs/link")
-            link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
-            archive.addfile(link)
-        self.amd64.write_bytes(buffer.getvalue())
-        self.assertFails("Unsupported archive entry", oci_layout.describe, self.amd64)
+        for unsafe in ("../escape", "/tmp/escape", "blobs/../../escape"):
+            with self.subTest(path=unsafe):
+                self.amd64.write_bytes(_tar(dict(entries, **{unsafe: b"x"})))
+                self.assertFails("Unsafe archive path", oci_layout.describe, self.amd64)
+        for kind, target in ((tarfile.SYMTYPE, "/etc/passwd"), (tarfile.LNKTYPE, "oci-layout"),
+                             (tarfile.FIFOTYPE, ""), (tarfile.CHRTYPE, "")):
+            with self.subTest(kind=kind):
+                buffer = io.BytesIO()
+                with tarfile.open(fileobj=buffer, mode="w") as archive:
+                    special = tarfile.TarInfo("blobs/special")
+                    special.type, special.linkname = kind, target
+                    archive.addfile(special)
+                self.amd64.write_bytes(buffer.getvalue())
+                self.assertFails("Unsupported archive entry", oci_layout.describe, self.amd64)
 
     def test_verify_requires_the_pinned_index_and_platforms(self):
         output = self.directory / "joined"
@@ -136,7 +191,11 @@ class OciLayoutTests(unittest.TestCase):
         self.assertFails("covers", oci_layout.verify, output, joined["index"], platforms=("linux/amd64",))
         self.assertFails("is not an OCI image index", oci_layout.verify, output,
                          joined["children"]["linux/amd64"]["manifest"])
-        oci_layout.blob_path(output, joined["children"]["linux/amd64"]["config"]).write_bytes(b"{}")
+        # A changed layer of the same size: only hashing every blob catches it.
+        changed = oci_layout.blob_path(output, joined["children"]["linux/amd64"]["layers"][0])
+        content = bytearray(changed.read_bytes())
+        content[-1] ^= 0xFF
+        changed.write_bytes(bytes(content))
         self.assertFails("does not match its digest", oci_layout.verify, output, joined["index"])
 
     def test_archive_is_deterministic_and_round_trips(self):

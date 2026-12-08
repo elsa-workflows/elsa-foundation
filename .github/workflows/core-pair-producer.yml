@@ -49,6 +49,7 @@ jobs:
       commit: ${{ steps.select.outputs.commit }}
       packages_run_id: ${{ steps.select.outputs.packages_run_id }}
       package_versions: ${{ steps.versions.outputs.package_versions }}
+      run_key: ${{ steps.select.outputs.run_key }}
       studio_version: ${{ steps.select.outputs.studio_version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -82,6 +83,16 @@ jobs:
             echo "::error::$REQUESTED_COMMIT is not part of main at $GITHUB_SHA (compare status: $status)."
             exit 1
           fi
+          # This workflow comes from the main tip and the tools from the requested commit. They must be the same files.
+          for path in .github/workflows/core-pair-producer.yml tools/docker-profiles/oci_layout.py \
+              tools/docker-profiles/core_package_run.py tools/docker-profiles/core_pair.py \
+              tools/docker-profiles/plan_core_pair.py; do
+            if [[ "$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$REQUESTED_COMMIT" --jq .sha || true)" != \
+                  "$(git rev-parse "HEAD:$path")" ]]; then
+              echo "::error::$path at $REQUESTED_COMMIT differs from main at $GITHUB_SHA. Dispatch a newer main commit."
+              exit 1
+            fi
+          done
           push_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=push&head_sha=$REQUESTED_COMMIT&per_page=100" \
             --jq '.workflow_runs')
           manual_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=workflow_dispatch&head_sha=$REQUESTED_COMMIT&per_page=100" \
@@ -94,8 +105,10 @@ jobs:
           {
             echo "commit=$REQUESTED_COMMIT"
             echo "packages_run_id=$run_id"
+            # Names this attempt's package run and artifacts. A re-run of failed jobs keeps it; a full re-run gets a new one.
+            echo "run_key=$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
             # The Studio packages are packed in this run and published nowhere.
-            echo "studio_version=4.0.0-core.$GITHUB_RUN_NUMBER"
+            echo "studio_version=4.0.0-core.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
           } >> "$GITHUB_OUTPUT"
 
       - name: Download the Packages run's computation
@@ -183,7 +196,7 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: core-foundations-${{ matrix.arch }}-${{ github.run_id }}
+          name: core-foundations-${{ matrix.arch }}-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/foundations/
           if-no-files-found: error
           compression-level: 0
@@ -201,6 +214,7 @@ jobs:
       COMMIT: ${{ needs.source.outputs.commit }}
       PACKAGES_RUN_ID: ${{ needs.source.outputs.packages_run_id }}
       PACKAGE_VERSIONS: ${{ needs.source.outputs.package_versions }}
+      RUN_KEY: ${{ needs.source.outputs.run_key }}
       STUDIO_VERSION: ${{ needs.source.outputs.studio_version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -210,12 +224,12 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-foundations-amd64-${{ github.run_id }}
+          name: core-foundations-amd64-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/foundations/amd64
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-foundations-arm64-${{ github.run_id }}
+          name: core-foundations-arm64-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/foundations/arm64
 
       - name: Join each Foundation pair into one pinned OCI index
@@ -296,7 +310,7 @@ jobs:
           set -euo pipefail
           run="$RUNNER_TEMP/package-run"
           sha256=$(python3 tools/docker-profiles/core_package_run.py manifest \
-            --source-sha "$COMMIT" --package-run-id "$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT" \
+            --source-sha "$COMMIT" --package-run-id "$RUN_KEY" \
             --studio-version "$STUDIO_VERSION" --server-foundation "$SERVER_FOUNDATION" \
             --studio-foundation "$STUDIO_FOUNDATION" --server-builder-sdk "$SDK_IMAGE" \
             --server-versions-run-id "$PACKAGES_RUN_ID" --versions "$RUNNER_TEMP/versions/package-versions.props" \
@@ -308,7 +322,7 @@ jobs:
           done
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
           {
-            echo "Core package run $GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT at $COMMIT, manifest SHA-256 \`$sha256\`."
+            echo "Core package run $RUN_KEY at $COMMIT, manifest SHA-256 \`$sha256\`."
             echo
             echo "- Server Foundation: \`$SERVER_FOUNDATION\`"
             echo "- Studio Foundation: \`$STUDIO_FOUNDATION\`"
@@ -319,12 +333,13 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: core-package-run-${{ github.run_id }}
+          name: core-package-run-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/package-run/
           if-no-files-found: error
           compression-level: 0
           overwrite: true
-          retention-days: 30
+          # The pair's Foundation references resolve only to the layouts in this artifact. #6620 needs both.
+          retention-days: 90
 
   core:
     name: Build Core Server and Studio natively (${{ matrix.arch }})
@@ -359,7 +374,7 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-package-run-${{ github.run_id }}
+          name: core-package-run-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/package-run
 
       - name: Plan and build both Core images offline
@@ -372,7 +387,9 @@ jobs:
             --foundation-layouts "$run/foundations" --output "$plan"
           docker buildx create --name core-pair --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap
           cd "$plan"
-          docker buildx bake --builder core-pair -f bake.json --metadata-file bake-metadata.json --progress plain \
+          # Bake reads files outside the plan directory only with an explicit grant.
+          docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f bake.json \
+            --metadata-file bake-metadata.json --progress plain \
             2>&1 | tee "$RUNNER_TEMP/core-build.log"
           cd "$GITHUB_WORKSPACE"
           python3 tools/docker-profiles/core_pair.py inventory --plan "$plan" --package-run "$run" \
@@ -380,7 +397,7 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: core-build-${{ matrix.arch }}-${{ github.run_id }}
+          name: core-build-${{ matrix.arch }}-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/core-build/
           if-no-files-found: error
           compression-level: 0
@@ -412,17 +429,17 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-package-run-${{ github.run_id }}
+          name: core-package-run-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/package-run
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-build-amd64-${{ github.run_id }}
+          name: core-build-amd64-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/builds/amd64
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: core-build-arm64-${{ github.run_id }}
+          name: core-build-arm64-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/builds/arm64
 
       - name: Join each product's children and record the pair
@@ -450,11 +467,12 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: upload
         with:
-          name: core-pair-${{ github.run_id }}-${{ github.run_attempt }}
+          name: core-pair-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/core-pair/
           if-no-files-found: error
           compression-level: 0
-          retention-days: 30
+          overwrite: true
+          retention-days: 90
 
       - name: Record the artifact
         env:

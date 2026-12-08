@@ -280,7 +280,9 @@ class CorePackageRunTests(unittest.TestCase):
         digest = core_package_run.write_manifest(output, dict(PINS), versions, resolved, studio, self.studio_profile())
         manifest = json.loads((output / "manifest.json").read_bytes())
         self.assertEqual(digest, plan_core_pair.file_digest(output / "manifest.json"))
-        self.assertEqual({key: value for key, value in manifest.items() if key != "files"}, PINS)
+        self.assertEqual({key: value for key, value in manifest.items() if key not in ("files", "online_locks")}, PINS)
+        self.assertEqual(manifest["online_locks"], {lock: plan_core_pair.file_digest(output / "online-locks" / lock)
+                                                    for lock in core_package_run.LOCKS})
         self.assertEqual(sorted(manifest["files"]), [
             "server/feed/dep.transitive.1.2.3.nupkg", "server/feed/elsa.root.4.0.0-test.1.nupkg",
             plan_core_pair.VERSIONS, f"studio/Elsa.Studio.ExpressionEditors.JavaScript.{STUDIO_VERSION}.nupkg",
@@ -309,6 +311,7 @@ class CorePackageRunTests(unittest.TestCase):
                 self.assertFails(message, core_package_run.write_manifest, output, {**PINS, **change}, versions,
                                  resolved, studio, profile)
                 self.assertFalse(output.exists())
+                self.assertEqual(list(self.directory.glob(".core-package-run-*")), [])
         (studio / "extra.1.0.0.nupkg").write_bytes(b"x")
         self.assertFails("Studio packages must be exactly", core_package_run.write_manifest, output, dict(PINS),
                          versions, resolved, studio, profile)

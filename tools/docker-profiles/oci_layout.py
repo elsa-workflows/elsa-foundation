@@ -118,7 +118,7 @@ def image_record(layout, descriptor):
         "config": manifest["config"]["digest"],
         "platform": platform,
         "layers": layers,
-        "labels": dict(sorted((config.get("config") or {}).get("Labels", {}).items())),
+        "labels": dict(sorted(((config.get("config") or {}).get("Labels") or {}).items())),
     }
     if config.get("variant"):
         record["variant"] = config["variant"]

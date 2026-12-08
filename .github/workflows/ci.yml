@@ -188,12 +188,6 @@ jobs:
       - name: Check the resilient Chromium installer
         run: python3 -m unittest discover -s tools/ci -p 'test_install_playwright_chromium.py'
 
-      # The artifact-only Core pair producer (#6619) runs only on a manual dispatch from main, so its tools and its
-      # no-secrets, no-push wiring are checked here.
-      - name: Check the Core pair producer tools
-        working-directory: tools/docker-profiles
-        run: python3 -m unittest test_oci_layout test_plan_core_pair test_core_package_run test_core_pair test_core_pair_workflow
-
       # Same files and rules as CatalogLinkGuardTests, without the build. It is the documentation-reading check a
       # documentation-only PR can still break (by moving or deleting a doc a catalog or module README links to).
       - name: Check catalog and module README links
