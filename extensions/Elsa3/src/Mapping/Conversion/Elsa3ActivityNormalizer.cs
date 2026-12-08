@@ -1089,7 +1089,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// <summary>R5: returns the value to store when it provably fits the narrower contract, else reports and returns null.</summary>
     private static JsonElement? CheckContract(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)
     {
-        if (rule.Contract == Elsa3ValueContract.ForEachCollection && (Elsa3TypedValues.TryGetLiteral(value, out _) || TryGetObjectExpression(value, out _)))
+        if (rule.Contract == Elsa3ValueContract.ForEachCollection && IsElsa3CollectionValue(value))
             return CheckForEachCollection(context, propertyName, value);
         if (rule.Contract == Elsa3ValueContract.HttpHeaderMap)
             return CheckHttpHeaderMap(context, propertyName, value);

@@ -7,9 +7,10 @@ using static Elsa3.Mapping.Tests.Elsa3BuiltInConversionTests;
 namespace Elsa3.Mapping.Tests;
 
 /// <summary>
-/// #6010: a literal ForEach <c>Items</c> converts to the items Elsa 3.6.3 iterated, or is refused where Elsa 3 faulted
-/// on every run or where Elsa 4 cannot hold an item. Each case's Elsa 3 outcome was replayed on Elsa 3.6.3 (elsa-core
-/// <c>7eac7de6</c>) with the same literal.
+/// #6010: a ForEach <c>Items</c> that Elsa 3 read as a value converts to the items Elsa 3.6.3 iterated, or is refused
+/// where Elsa 3 faulted on every run, could not load the workflow or read items that depend on its host's culture, or
+/// where Elsa 4 cannot hold an item. Each case's Elsa 3 outcome was replayed on Elsa 3.6.3 (elsa-core <c>7eac7de6</c>)
+/// with the same <c>Items</c>.
 /// </summary>
 public sealed class Elsa3ForEachCollectionTests
 {
@@ -43,6 +44,8 @@ public sealed class Elsa3ForEachCollectionTests
     [Theory]
     [InlineData("{\"$id\":\"1\",\"$values\":[\"acme-a\",\"acme-b\"]}", "[\"acme-a\",\"acme-b\"]")]
     [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$ref\":\"1\"}]", "[{\"$id\":\"1\",\"a\":1},{\"$id\":\"1\",\"a\":1}]")]
+    // Elsa 3 matched metadata names in their exact letter case: "$REF" is an ordinary property.
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$REF\":\"1\"}]", "[{\"$id\":\"1\",\"a\":1},{\"$REF\":\"1\"}]")]
     public async Task Reference_metadata_is_read_as_Elsa_3_read_it(string text, string expected)
     {
         var result = await ConvertAsync(Literal(text, "Object"));
@@ -82,6 +85,8 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("[\"acme-a\",]", "could not read it as a JSON array")]
     [InlineData("[\"acme-a\" /* note */]", "could not read it as a JSON array")]
     [InlineData("\u00a0[\"acme-a\"]", "could not read it as a JSON array")]
+    [InlineData("{\"$ID\":\"1\",\"$values\":[\"acme-a\"]}", "could not read it as a JSON array")]
+    [InlineData("{\"$id\":\"1\",\"$Values\":[\"acme-a\"]}", "could not read it as a JSON array")]
     [InlineData("", "is blank")]
     [InlineData("   ", "is blank")]
     public async Task A_literal_Elsa_3_faulted_on_is_refused_at_the_input(string text, string reason)
@@ -121,6 +126,8 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("true", "[\"T\",\"r\",\"u\",\"e\"]")]
     [InlineData("\"acme\"", "[\"a\",\"c\",\"m\",\"e\"]")]
     [InlineData("\"[\\\"acme-a\\\",\\\"acme-b\\\"]\"", "[\"acme-a\",\"acme-b\"]")]
+    [InlineData("[\"acme-a\",\"acme-b\"]", "[\"acme-a\",\"acme-b\"]")]
+    [InlineData("[{\"_type\":\"Acme.Order\",\"id\":1}]", "[{\"id\":1}]")]
     public async Task A_bare_value_is_read_as_its_text(string json, string expected)
     {
         using var bare = JsonDocument.Parse(json);
@@ -130,7 +137,7 @@ public sealed class Elsa3ForEachCollectionTests
         AssertCollection(result, expected);
     }
 
-    /// <summary>Elsa 3 turned an Object expression's value into text and read the text as a literal's; a whole number reads the same in every culture.</summary>
+    /// <summary>Elsa 3 turned an Object expression's value into text and read the text as a literal's; a number became a decimal, and one written with digits alone reads the same in every culture.</summary>
     [Theory]
     [InlineData("\"[\\\"acme-a\\\",\\\"acme-b\\\"]\"", "[\"acme-a\",\"acme-b\"]")]
     [InlineData("\"acme\"", "[\"a\",\"c\",\"m\",\"e\"]")]
@@ -138,9 +145,25 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("\"{\\\"$id\\\":\\\"1\\\",\\\"$values\\\":[\\\"acme-a\\\"]}\"", "[\"acme-a\"]")]
     [InlineData("42", "[\"4\",\"2\"]")]
     [InlineData("true", "[\"T\",\"r\",\"u\",\"e\"]")]
+    [InlineData("1e2", "[\"1\",\"0\",\"0\"]")]
+    [InlineData("12E1", "[\"1\",\"2\",\"0\"]")]
     public async Task An_Object_expression_is_read_as_its_text(string json, string expected)
     {
         var result = await ConvertAsync(Bound("Object", json));
+
+        AssertCollection(result, expected);
+    }
+
+    /// <summary>Elsa 3 evaluated its obsolete Json expression type as an Object expression, and read an expression type of null as Literal.</summary>
+    [Theory]
+    [InlineData("Json", "\"[\\\"acme-a\\\",\\\"acme-b\\\"]\"", "[\"acme-a\",\"acme-b\"]")]
+    [InlineData("Json", "\"acme\"", "[\"a\",\"c\",\"m\",\"e\"]")]
+    [InlineData("Json", "42", "[\"4\",\"2\"]")]
+    [InlineData(null, "\"[\\\"acme-a\\\",\\\"acme-b\\\"]\"", "[\"acme-a\",\"acme-b\"]")]
+    [InlineData(null, "\"ab\"", "[\"a\",\"b\"]")]
+    public async Task Other_value_expression_types_are_read_as_Elsa_3_read_them(string? syntax, string json, string expected)
+    {
+        var result = await ConvertAsync(Bound(syntax, json));
 
         AssertCollection(result, expected);
     }
@@ -149,9 +172,10 @@ public sealed class Elsa3ForEachCollectionTests
     [Theory]
     [InlineData("\"\"", "is blank")]
     [InlineData("\"{\\\"a\\\":1}\"", "could not read it as a JSON array")]
-    [InlineData("2.5", "other than a plain whole number")]
-    [InlineData("-1", "other than a plain whole number")]
-    [InlineData("1e2", "other than a plain whole number")]
+    [InlineData("2.5", "with a sign or a decimal separator")]
+    [InlineData("100.0", "with a sign or a decimal separator")]
+    [InlineData("-1", "with a sign or a decimal separator")]
+    [InlineData("1e40", "too large for a decimal")]
     public async Task An_Object_expression_without_known_items_is_refused(string json, string reason)
     {
         var result = await ConvertAsync(Bound("Object", json));
@@ -164,16 +188,47 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("literal", "in a letter case Elsa 3 did not recognise")]
     [InlineData("LITERAL", "in a letter case Elsa 3 did not recognise")]
     [InlineData("object", "in a letter case Elsa 3 did not recognise")]
-    [InlineData(null, "has no typeName")]
-    public async Task A_wrapper_Elsa_3_read_no_input_from_is_refused(string? syntax, string reason)
+    [InlineData("json", "in a letter case Elsa 3 did not recognise")]
+    public async Task An_expression_type_in_another_letter_case_is_refused(string syntax, string reason)
     {
-        var items = syntax is null
-            ? JsonSerializer.SerializeToElement(new { expression = new { type = "Literal", value = "[\"acme-a\"]" } })
-            : Bound(syntax, "\"[\\\"acme-a\\\"]\"");
+        var result = await ConvertAsync(Bound(syntax, "\"[\\\"acme-a\\\"]\""));
 
-        var result = await ConvertAsync(items);
+        AssertRefused(result, reason, WrapperGuidance);
+    }
 
-        AssertRefused(result, reason);
+    /// <summary>Elsa 3 read no input from a wrapper without these parts, and the loop faulted; it could not load a wrapper whose parts had the wrong JSON kind.</summary>
+    [Theory]
+    [InlineData("{\"expression\":{\"type\":\"Literal\",\"value\":\"[\\\"acme-a\\\"]\"}}", "has no typeName")]
+    [InlineData("{\"expression\":{\"type\":\"JavaScript\",\"value\":\"return [\\\"acme-a\\\"];\"}}", "has no typeName")]
+    [InlineData("{\"typeName\":\"Object\"}", "has no expression")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"value\":\"[\\\"acme-a\\\"]\"}}", "has no expression type")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":1,\"value\":\"[\\\"acme-a\\\"]\"}}", "which Elsa 3 could not load")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":\"Literal\"}", "which Elsa 3 could not load")]
+    public async Task A_wrapper_Elsa_3_read_no_input_from_is_refused(string json, string reason)
+    {
+        using var items = JsonDocument.Parse(json);
+
+        var result = await ConvertAsync(items.RootElement.Clone());
+
+        AssertRefused(result, reason, WrapperGuidance);
+    }
+
+    /// <summary>Elsa 3 read a literal or Object expression without a value as no list, and the loop faulted. A null value is the null rule's; a missing one is refused the same way.</summary>
+    [Theory]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":null}}")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\"}}")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Object\",\"value\":null}}")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Object\"}}")]
+    public async Task A_value_expression_without_a_value_is_refused_as_null(string json)
+    {
+        using var items = JsonDocument.Parse(json);
+
+        var result = await ConvertAsync(items.RootElement.Clone());
+
+        Assert.False(result.Succeeded);
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.NullUnconvertible);
+        Assert.EndsWith(".items", diagnostic.Path);
+        Assert.Contains("'items'", diagnostic.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Elsa 3 removed <c>_type</c> from a JSON value before it read it, and could not load an object with <c>_type</c> around a list.</summary>
@@ -190,9 +245,14 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("[{\"_type\":\"Acme.List\",\"values\":[1]}]")]
     public async Task A_JSON_value_Elsa_3_could_not_load_is_refused(string json)
     {
-        var result = await ConvertAsync(Bound("Literal", json));
+        var literal = await ConvertAsync(Bound("Literal", json));
+        using var bare = JsonDocument.Parse(json);
+        var bareResult = await ConvertAsync(bare.RootElement.Clone());
 
-        AssertRefused(result, "which Elsa 3 could not load");
+        AssertRefused(literal, "which Elsa 3 could not load");
+        // A bare JSON array is read the same way; a bare object is a typed wrapper, without a typeName here.
+        if (bare.RootElement.ValueKind == JsonValueKind.Array)
+            AssertRefused(bareResult, "which Elsa 3 could not load");
     }
 
     [Fact]
@@ -203,7 +263,7 @@ public sealed class Elsa3ForEachCollectionTests
         AssertRefused(result, "half of a character");
     }
 
-    private static JsonElement Bound(string syntax, string json)
+    private static JsonElement Bound(string? syntax, string json)
     {
         using var value = JsonDocument.Parse(json);
         return JsonSerializer.SerializeToElement(new { typeName = "Object", expression = new { type = syntax, value = value.RootElement } });
@@ -218,12 +278,15 @@ public sealed class Elsa3ForEachCollectionTests
         Assert.True(JsonElement.DeepEquals(expectedDocument.RootElement, collection), collection.GetRawText());
     }
 
-    private static void AssertRefused(Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> result, string reason)
+    private const string WrapperGuidance = "set Items again in the designer";
+
+    private static void AssertRefused(Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> result, string reason, string guidance = "JSON array")
     {
         Assert.False(result.Succeeded);
         var diagnostic = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
         Assert.EndsWith(".items", diagnostic.Path);
         Assert.Contains(reason, diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains(guidance, diagnostic.Guidance);
         Assert.Contains("JSON array", diagnostic.Guidance);
     }
 
