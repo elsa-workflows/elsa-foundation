@@ -79,6 +79,17 @@ class CorePairWorkflowTests(unittest.TestCase):
                       'if [[ "$EXCLUSIVE" != true ]]', "resolve-packages-run"):
             self.assertIn(guard, select)
         self.assertIn("--foundation-layouts", jobs["core"])
+        # One digest per .NET base for both architectures' Foundations and the Server builder.
+        self.assertEqual(self.producer.count("docker buildx imagetools inspect"), 1)
+        self.assertIn('docker buildx imagetools inspect "mcr.microsoft.com/dotnet/$image:10.0"', select)
+        for image, variable in (("sdk", "SDK_IMAGE"), ("aspnet", "ASPNET_IMAGE")):
+            self.assertIn(f'--build-context "mcr.microsoft.com/dotnet/{image}:10.0=docker-image://${variable}"',
+                          jobs["foundations"])
+            self.assertIn(f"{variable}: ${{{{ needs.source.outputs.{image}_image }}}}", jobs["foundations"])
+            self.assertIn(f"{variable}: ${{{{ needs.source.outputs.{image}_image }}}}", jobs["package-run"])
+        self.assertIn("uses a base image the Core pair producer does not pin", jobs["foundations"])
+        self.assertIn('--server-builder-sdk "$SDK_IMAGE"', jobs["package-run"])
+        self.assertIn('--foundation-runtime-base "$ASPNET_IMAGE"', jobs["package-run"])
         # Bake reads the Foundation layouts outside the plan directory only with this grant.
         self.assertIn('docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f bake.json',
                       jobs["core"])

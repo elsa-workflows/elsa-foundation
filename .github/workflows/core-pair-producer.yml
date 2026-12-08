@@ -51,6 +51,8 @@ jobs:
       packages_run_id: ${{ steps.select.outputs.packages_run_id }}
       package_versions: ${{ steps.versions.outputs.package_versions }}
       run_key: ${{ steps.select.outputs.run_key }}
+      sdk_image: ${{ steps.dotnet.outputs.sdk }}
+      aspnet_image: ${{ steps.dotnet.outputs.aspnet }}
       studio_version: ${{ steps.select.outputs.studio_version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -112,6 +114,16 @@ jobs:
             echo "studio_version=4.0.0-core.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Pin the .NET base images once for every native build
+        id: dotnet
+        run: |
+          set -euo pipefail
+          for image in sdk aspnet; do
+            digest=$(docker buildx imagetools inspect "mcr.microsoft.com/dotnet/$image:10.0" --format '{{json .Manifest}}' |
+              jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))')
+            echo "$image=mcr.microsoft.com/dotnet/$image@$digest" >> "$GITHUB_OUTPUT"
+          done
+
       - name: Download the Packages run's computation
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -144,6 +156,8 @@ jobs:
       COMMIT: ${{ needs.source.outputs.commit }}
       PACKAGE_VERSIONS: ${{ needs.source.outputs.package_versions }}
       STUDIO_VERSION: ${{ needs.source.outputs.studio_version }}
+      SDK_IMAGE: ${{ needs.source.outputs.sdk_image }}
+      ASPNET_IMAGE: ${{ needs.source.outputs.aspnet_image }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -180,8 +194,17 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/foundations"
           mkdir -p "$out"
+          # Both architectures build on the same .NET patch: the source job pinned these tags once.
+          for dockerfile in server/apps/Elsa.Foundation.Host/Dockerfile studio/src/apps/Elsa.Studio.Foundation.Host/Dockerfile; do
+            if grep -E '^FROM ' "$dockerfile" | grep -vE '^FROM mcr\.microsoft\.com/dotnet/(sdk|aspnet):10\.0 AS [a-z]+$'; then
+              echo "::error::$dockerfile uses a base image the Core pair producer does not pin."
+              exit 1
+            fi
+          done
           docker buildx create --name core-pair --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap
           common=(--builder core-pair --platform "linux/$ARCH" --provenance=false --sbom=false --progress plain
+            --build-context "mcr.microsoft.com/dotnet/sdk:10.0=docker-image://$SDK_IMAGE"
+            --build-context "mcr.microsoft.com/dotnet/aspnet:10.0=docker-image://$ASPNET_IMAGE"
             --label "org.opencontainers.image.revision=$COMMIT")
           docker buildx build "${common[@]}" --build-arg "ELSA_PACKAGE_VERSIONS=$PACKAGE_VERSIONS" \
             --metadata-file "$out/server-metadata.json" --output "type=oci,dest=$out/server.oci.tar" \
@@ -217,6 +240,8 @@ jobs:
       PACKAGE_VERSIONS: ${{ needs.source.outputs.package_versions }}
       RUN_KEY: ${{ needs.source.outputs.run_key }}
       STUDIO_VERSION: ${{ needs.source.outputs.studio_version }}
+      SDK_IMAGE: ${{ needs.source.outputs.sdk_image }}
+      ASPNET_IMAGE: ${{ needs.source.outputs.aspnet_image }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -252,13 +277,6 @@ jobs:
             echo "SERVER_FOUNDATION=$SERVER_FOUNDATION_REPOSITORY@$(jq -er .index "$layouts/server.json")"
             echo "STUDIO_FOUNDATION=$STUDIO_FOUNDATION_REPOSITORY@$(jq -er .index "$layouts/studio.json")"
           } >> "$GITHUB_ENV"
-
-      - name: Pin the .NET SDK image by digest
-        run: |
-          set -euo pipefail
-          digest=$(docker buildx imagetools inspect mcr.microsoft.com/dotnet/sdk:10.0 --format '{{json .Manifest}}' |
-            jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))')
-          echo "SDK_IMAGE=mcr.microsoft.com/dotnet/sdk@$digest" >> "$GITHUB_ENV"
 
       - name: Resolve the complete offline Server feed in the pinned profile builder
         run: |
@@ -314,6 +332,7 @@ jobs:
             --source-sha "$COMMIT" --package-run-id "$RUN_KEY" \
             --studio-version "$STUDIO_VERSION" --server-foundation "$SERVER_FOUNDATION" \
             --studio-foundation "$STUDIO_FOUNDATION" --server-builder-sdk "$SDK_IMAGE" \
+            --foundation-runtime-base "$ASPNET_IMAGE" \
             --server-versions-run-id "$PACKAGES_RUN_ID" --versions "$RUNNER_TEMP/versions/package-versions.props" \
             --resolved "$RUNNER_TEMP/resolved/server" --studio-packages "$RUNNER_TEMP/studio-packages" --output "$run")
           mv "$RUNNER_TEMP/layouts" "$run/foundations"
@@ -327,7 +346,8 @@ jobs:
             echo
             echo "- Server Foundation: \`$SERVER_FOUNDATION\`"
             echo "- Studio Foundation: \`$STUDIO_FOUNDATION\`"
-            echo "- Server builder SDK: \`$SDK_IMAGE\`"
+            echo "- .NET SDK (Foundation builds and Server builder): \`$SDK_IMAGE\`"
+            echo "- ASP.NET runtime (both Foundations): \`$ASPNET_IMAGE\`"
             echo "- Packages run for the versions: $PACKAGES_RUN_ID"
             echo "- Offline Server feed: $(jq '.packages | length' "$run/feed.json") packages"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -479,4 +499,5 @@ jobs:
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
           ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
-        run: printf '\nArtifact: %s\nArtifact SHA-256: %s\n' "$ARTIFACT_URL" "$ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          printf '\nArtifact: %s\nArtifact SHA-256: %s\n' "$ARTIFACT_URL" "$ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"

@@ -172,7 +172,7 @@ def write_manifest(output, pins, versions, resolved, studio_packages, studio_pro
         raise ValueError("Invalid package run ID")
     if not VERSION.fullmatch(pins["studio_version"]):
         raise ValueError(f"Use an exact Studio version: {pins['studio_version']}")
-    for key in ("server_foundation", "studio_foundation", "server_builder_sdk"):
+    for key in ("server_foundation", "studio_foundation", "server_builder_sdk", "foundation_runtime_base"):
         if not plan_core_pair.IMAGE.fullmatch(pins[key]):
             raise ValueError(f"{key} must be pinned by digest")
     expected = {f"{package_id}.{pins['studio_version']}.nupkg".casefold()
@@ -222,7 +222,7 @@ def main():
     command.add_argument("--output", type=Path, required=True)
     command = commands.add_parser("manifest")
     for option in ("source-sha", "package-run-id", "studio-version", "server-foundation", "studio-foundation",
-                   "server-builder-sdk", "server-versions-run-id"):
+                   "server-builder-sdk", "foundation-runtime-base", "server-versions-run-id"):
         command.add_argument(f"--{option}", required=True)
     command.add_argument("--versions", type=Path, required=True)
     command.add_argument("--resolved", type=Path, required=True, help="the resolve-feed output directory")
@@ -239,7 +239,7 @@ def main():
         else:
             pins = {key: getattr(args, key) for key in (
                 "source_sha", "package_run_id", "studio_version", "server_foundation", "studio_foundation",
-                "server_builder_sdk", "server_versions_run_id")}
+                "server_builder_sdk", "foundation_runtime_base", "server_versions_run_id")}
             print(write_manifest(args.output, pins, args.versions, args.resolved, args.studio_packages))
     except (OSError, ValueError, KeyError, TypeError, ET.ParseError, zipfile.BadZipFile,
             subprocess.CalledProcessError) as error:

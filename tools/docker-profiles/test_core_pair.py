@@ -53,6 +53,7 @@ class CorePairTests(unittest.TestCase):
             "server_foundation": self.foundations["server"]["reference"],
             "studio_foundation": self.foundations["studio"]["reference"],
             "server_builder_sdk": "mcr.microsoft.com/dotnet/sdk@sha256:" + "3" * 64,
+            "foundation_runtime_base": "mcr.microsoft.com/dotnet/aspnet@sha256:" + "4" * 64,
             "server_versions_run_id": "654",
             "online_locks": {lock: plan_core_pair.file_digest(self.run / "online-locks" / lock)
                              for lock in ("packages.lock.json", "nuplane.lock.json")},
@@ -144,8 +145,10 @@ class CorePairTests(unittest.TestCase):
         receipt = core_pair.pair(self.run, builds, output, self.manifest_sha256)
         self.assertEqual(json.loads((output / "core-pair.json").read_bytes()), receipt)
         self.assertEqual((receipt["source_sha"], receipt["package_run_id"], receipt["studio_version"],
-                          receipt["server_versions_run_id"], receipt["package_manifest_sha256"]),
-                         (SOURCE_SHA, RUN_ID, STUDIO_VERSION, "654", self.manifest_sha256))
+                          receipt["server_versions_run_id"], receipt["package_manifest_sha256"],
+                          receipt["server_builder_sdk"], receipt["foundation_runtime_base"]),
+                         (SOURCE_SHA, RUN_ID, STUDIO_VERSION, "654", self.manifest_sha256,
+                          self.pin["server_builder_sdk"], self.pin["foundation_runtime_base"]))
         self.assertEqual(receipt["inventories"], {"server": ["Elsa.Root 4.0.0-test.1", "Dep 1.0.0"],
                                                   "studio": [f"Elsa.Studio.Workflows {STUDIO_VERSION}"]})
         for product in REPOSITORIES:

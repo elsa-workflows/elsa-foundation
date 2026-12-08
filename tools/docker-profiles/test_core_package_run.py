@@ -24,6 +24,7 @@ PINS = {
     "server_foundation": "elsaworkflows/elsa-foundation-host@sha256:" + "1" * 64,
     "studio_foundation": "elsaworkflows/elsa-studio-foundation@sha256:" + "2" * 64,
     "server_builder_sdk": "mcr.microsoft.com/dotnet/sdk@sha256:" + "3" * 64,
+    "foundation_runtime_base": "mcr.microsoft.com/dotnet/aspnet@sha256:" + "4" * 64,
     "server_versions_run_id": "456",
 }
 
@@ -304,6 +305,8 @@ class CorePackageRunTests(unittest.TestCase):
             ({"studio_version": "4.0.0-*"}, "exact Studio version"),
             ({"studio_foundation": "elsaworkflows/elsa-studio-foundation:latest"}, "studio_foundation must be pinned"),
             ({"server_builder_sdk": "mcr.microsoft.com/dotnet/sdk:10.0"}, "server_builder_sdk must be pinned"),
+            ({"foundation_runtime_base": "mcr.microsoft.com/dotnet/aspnet:10.0"},
+             "foundation_runtime_base must be pinned"),
             ({"studio_version": "4.0.0-core.8"}, "Studio packages must be exactly"),
         ]
         for change, message in cases:

@@ -186,6 +186,7 @@ def join(run, builds, output, manifest_sha256):
         "studio_version": pin["studio_version"],
         "server_versions_run_id": pin.get("server_versions_run_id"),
         "server_builder_sdk": pin["server_builder_sdk"],
+        "foundation_runtime_base": pin["foundation_runtime_base"],
         "products": products,
         "inventories": {
             "server": [f"{entry['id']} {entry['version']}" for entry in server_lock["packages"]],
