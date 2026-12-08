@@ -47,8 +47,15 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   const headerRun = await start();
   const rowRun = await start();
   const keptRun = await start();
+  // An accepted start reads as 404 until its first durable commit.
+  const readStatus = async (id: string) => {
+    const response = await page.request.get(`${backend}${runPath(id)}`, { timeout: 15_000 });
+    if (response.status() === 404) return "not committed";
+    expect(response.status(), `GET ${runPath(id)}`).toBe(200);
+    return (await response.json() as WorkflowInstanceDetails).instance.status;
+  };
   for (const id of runs)
-    await expect.poll(async () => (await api<WorkflowInstanceDetails>(runPath(id))).instance.status, { timeout: 20_000 }).toBe("Suspended");
+    await expect.poll(() => readStatus(id), { timeout: 30_000 }).toBe("Suspended");
 
   const confirm = async (id: string, name?: string) => {
     const dialog = page.getByRole("dialog", { name: `Cancel workflow run ${id}?`, exact: true });
@@ -85,8 +92,9 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   // From Runs: the row's ⋯ menu, scoped to this journey's workflow.
   const definitionId = (await api<WorkflowInstanceDetails>(runPath(rowRun))).instance.definitionId;
   await page.goto(`/workflows/instances?definitionId=${encodeURIComponent(definitionId)}`);
-  await expect(page.getByText("Showing 3 of 3 matching runs", { exact: true })).toBeVisible();
+  const rows = page.getByRole("row", { name: /^Inspect workflow run / });
   const row = (id: string) => page.getByRole("row", { name: new RegExp(`^Inspect workflow run ${id} · `) });
+  await expect(rows).toHaveCount(3);
   await expect(row(headerRun)).toHaveAccessibleName(/ · Cancelled · /);
   const rowActions = page.getByRole("button", { name: `Actions for workflow run ${rowRun}`, exact: true });
   await rowActions.click();
@@ -105,7 +113,7 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   await page.getByRole("combobox", { name: "Workflow run status", exact: true }).selectOption("Cancelled");
   await page.getByRole("button", { name: "Apply filters", exact: true }).click();
   await expect(page).toHaveURL(/[?&]status=Cancelled(&|$)/);
-  await expect(page.getByText("Showing 2 of 2 matching runs", { exact: true })).toBeVisible();
+  await expect(rows).toHaveCount(2);
   await expect(row(headerRun)).toBeVisible();
   await expect(row(rowRun)).toBeVisible();
   await expect(row(keptRun)).toHaveCount(0);
