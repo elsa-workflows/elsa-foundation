@@ -89,6 +89,8 @@ for (const theme of ["light", "dark"]) {
     const previous = page.getByRole("group", { name: "Previous Test Run", exact: true });
     await expect(previous.getByRole("status")).toHaveText("The previous Test Run has expired. Start a new Test Run to test this draft.");
     await expect(previous.getByRole("button")).toHaveText(["Dismiss"]);
+    await expect(page.getByRole("tab", { name: "Runtime", exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.mouse.move(0, 0);
     await page.screenshot({ path: testInfo.outputPath(`expired-previous-test-run-${theme}.png`) });
     await previous.getByRole("button", { name: "Dismiss", exact: true }).click();
     await expect(previous).toHaveCount(0);
@@ -109,7 +111,9 @@ for (const theme of ["light", "dark"]) {
     await expect(node).toHaveAccessibleName(/Run state: Completed/);
     await page.getByRole("tab", { name: "Inspector", exact: true }).click();
     const runData = page.getByRole("tab", { name: "Run data", exact: true });
-    await expect(runData).toBeVisible();
+    // Leave Run data open when the deadline passes, as an author inspecting the run would.
+    await runData.click();
+    await expect(runData).toHaveAttribute("aria-selected", "true");
     await page.getByRole("tab", { name: "Runtime", exact: true }).click();
 
     await page.clock.fastForward("30:01");
@@ -120,9 +124,11 @@ for (const theme of ["light", "dark"]) {
     await expect(node).not.toHaveAccessibleName(/Run state:/);
     await expect(runtime.getByRole("group", { name: "Live updates", exact: true })).toHaveCount(0);
     await expect(runtime.getByRole("alert")).toHaveCount(0);
+    await expect(runtime.getByText("The Test Run expired. Run overlays are hidden.", { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`expired-attached-test-run-${theme}.png`) });
     await page.getByRole("tab", { name: "Inspector", exact: true }).click();
     await expect(runData).toHaveCount(0);
+    await expect(page.getByLabel("Inspector panel", { exact: true }).getByRole("tablist", { name: "Activity inspector sections", exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Runtime", exact: true }).click();
     // Its run data can no longer be read, so once detached it is not offered for attaching again.
     await runtime.getByRole("button", { name: "Return to editing", exact: true }).click();

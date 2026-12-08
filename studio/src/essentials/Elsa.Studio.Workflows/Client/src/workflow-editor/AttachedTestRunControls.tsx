@@ -12,7 +12,7 @@ export function AttachedTestRunControls({ canvas, expired = false }: {
 }) {
   return <div className="wf-attached-test-run" role="group" aria-label="Execution controls">
     {canvas.eligible ? <>
-      <StudioAlert>{canvas.snapshotView ? "Captured snapshot · read only. Your draft edits are preserved." : canvas.stale ? "The design changed. Run overlays are hidden." : canvas.attached ? "Execution on this canvas" : "Editing the current draft"}</StudioAlert>
+      <StudioAlert>{canvas.snapshotView ? "Captured snapshot · read only. Your draft edits are preserved." : canvas.stale ? "The design changed. Run overlays are hidden." : canvas.attached && expired ? "The Test Run expired. Run overlays are hidden." : canvas.attached ? "Execution on this canvas" : "Editing the current draft"}</StudioAlert>
       <div className="wf-attached-run-actions">
         {canvas.attached ? <>
           <button type="button" className="wf-run-tool" onClick={canvas.detach}><ArrowLeft size={14} aria-hidden="true" />Return to editing</button>
