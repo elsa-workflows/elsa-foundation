@@ -1,7 +1,14 @@
+/* Overlay and content are direct Dialog.Portal children so React 19 Activity can
+   hide them with display:none when a workspace tab is backgrounded. Each carries
+   its own stacking context (isolation + z-index) so page empty-states cannot paint
+   through. 1200 is the shared Studio modal layer used by .modules-dialog-backdrop
+   and .wf-property-editor-backdrop; content is 1201 so it paints above this overlay.
+   Sibling 1200 backdrops share that layer by DOM order. */
 .studio-dialog-overlay {
   position: fixed;
   inset: 0;
   z-index: 1200;
+  isolation: isolate;
   background: color-mix(in srgb, var(--studio-text) 14%, transparent);
   backdrop-filter: blur(2px);
 }
@@ -16,6 +23,7 @@
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 1201;
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;

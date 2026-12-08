@@ -31,6 +31,12 @@ async function selectByKey(list: Locator, key: string, label: RegExp) {
   await expect(next).toBeFocused();
 }
 
+// The owned Studio host has no Server management key, so both Server tabs show the not-connected state and its setup help.
+async function notConnected(section: Locator) {
+  await expect(section.getByRole("button", { name: "Administrator setup", exact: true })).toBeVisible();
+  return section.getByText(/^Server module management is not connected\. Ask your administrator/);
+}
+
 export async function settingsTabsJourney(page: Page, info: TestInfo, capture: (page: Page, info: TestInfo, name: string) => Promise<void>) {
   // The app scrolls inside its viewport. Keep keyboard-state screenshots and also expose
   // actual panel content for visual review without changing the focused control.
@@ -59,15 +65,17 @@ export async function settingsTabsJourney(page: Page, info: TestInfo, capture: (
       await expect(section.getByRole("button", { name: /^Refresh/ }).first()).toBeEnabled();
       await assertLinkedTabs(section);
       await capture(page, info, `${prefix}-${host}`);
-      if (prefix === "modules" && host === "server") await read("modules-unavailable-content", section.locator(".studio-alert").filter({ hasText: /module registry is unavailable/ }));
+      if (prefix === "modules" && host === "server") await read("modules-unavailable-content", await notConnected(section));
       if (prefix === "feeds" && host === "studio") {
         await checkFeedIconActions(page, section, name => capture(page, info, name));
         await read("feeds-operations-content", section.getByRole("heading", { name: "Operations", exact: true }));
         await read("feeds-retention-content", section.getByRole("heading", { name: "Retention", exact: true }));
         await read("feeds-ledger-content", section.getByRole("heading", { name: "Change ledger", exact: true }));
       }
-      if (prefix === "feeds" && host === "server") await read("feeds-unavailable-content", section.locator(".studio-alert").filter({ hasText: /module registry is unavailable/ }));
+      if (prefix === "feeds" && host === "server") await read("feeds-unavailable-content", await notConnected(section));
       if (prefix === "features") {
+        // Feature management opens on its Capabilities overview (#5338); the feature list is the All features view.
+        await section.getByRole("navigation", { name: "Feature views", exact: true }).getByRole("button", { name: "All features", exact: true }).click();
         const feature = section.locator(".feature-management-feature-button").first();
         await read(`features-${host}-list-content`, feature);
         await feature.click();
@@ -183,15 +191,16 @@ async function checkFeedIconActions(page: Page, section: Locator, capture: (name
   const edit = feeds.getByRole("button", { name: /^Edit / }).first();
   const deleteButton = feeds.getByRole("button", { name: /^Delete / }).first();
 
-  await edit.press("Enter");
-  const editor = page.getByRole("dialog", { name: "Edit feed" });
-  const close = editor.getByRole("button", { name: "Close edit feed", exact: true });
-  await expect(close).toHaveAttribute("title", "Close edit feed");
+  // Measure the page's icon actions first: the modal Edit feed dialog takes them out of the accessibility tree.
   for (const button of [refresh, edit, deleteButton]) {
     await expect(button).toHaveCSS("width", "28px");
     await expect(button).toHaveCSS("height", "28px");
     await expect(button.locator("svg")).toHaveCSS("width", "16px");
   }
+  await edit.press("Enter");
+  const editor = page.getByRole("dialog", { name: "Edit feed" });
+  const close = editor.getByRole("button", { name: "Close edit feed", exact: true });
+  await expect(close).toHaveAttribute("title", "Close edit feed");
   await expect(close).toHaveClass(/studio-dialog-close/);
   await expect(close.locator("svg")).toHaveCSS("width", "16px");
   await capture("feeds-edit-dialog");
@@ -207,4 +216,6 @@ async function checkFeedIconActions(page: Page, section: Locator, capture: (name
   await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(confirmation).toBeHidden();
   await expect(deleteButton).toBeVisible();
+  // Cancel returns focus to the Delete action that opened the confirmation.
+  await expect(deleteButton).toBeFocused();
 }

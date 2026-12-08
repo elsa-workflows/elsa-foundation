@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { studioBackendLink } from "./studioBackendLink";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -41,9 +42,9 @@ export async function bpmnNamedBlocksJourney(page: Page, info: TestInfo, capture
     const version = await api<{ id: string }>(`/design/workflows/drafts/${draftId}/promote`, "POST", { operationKey: crypto.randomUUID() });
     const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, "POST", {});
     const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { sourceReferenceId: publication.sourceReferenceId }); runs.push(started.workflowExecutionId);
-    let view: { instance: { status: string }; incidents: unknown[]; activities: { authoredActivityId: string; status: string }[] };
-    await expect.poll(async () => { view = await api(`/runtime/workflows/instances/${started.workflowExecutionId}`); return view.instance.status; }).toBe("Completed");
-    expect(view!.incidents).toEqual([]);
+    await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), started.workflowExecutionId)).toBe("Completed");
+    const view = await api<{ instance: { status: string }; incidents: unknown[]; activities: { authoredActivityId: string; status: string }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);
+    expect(view.incidents).toEqual([]);
     const executions = await api<{ items: { execution: { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; status: string } }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`);
     const observed = [];
     for (const { execution } of executions.items) {
@@ -64,7 +65,7 @@ export async function bpmnNamedBlocksJourney(page: Page, info: TestInfo, capture
       const evidence = await api<{ payload: { preview: string } }>(`${path}/value-evidence/${snapshot!.evidenceId}/payload`);
       expect(evidence.payload.preview).toBe(id); values.push({ id, evidence: snapshot!.evidenceId, value: evidence.payload.preview });
     }
-    return { version: version.id, run: started.workflowExecutionId, view: view!, observed, values };
+    return { version: version.id, run: started.workflowExecutionId, view, observed, values };
   }
   async function publishActivity(draft: GraphDraft, head: string | null) {
     const preflight = await api<{ isPublishable: boolean; minimumVersion: string; reviewToken: string; definitionHeadVersionId: string | null; diagnostics: unknown[] }>(`/design/activities/drafts/${draft.draftId}/publication-preflight`, "POST", { expectedDraftRevision: draft.revision, expectedDefinitionHeadVersionId: head });
