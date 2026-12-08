@@ -83,7 +83,7 @@ public sealed partial class EfStore
         LEFT JOIN eligible e ON e."Partition" = s."Partition"
         """;
 
-    private static FormattableString PostgresCohortCandidates(List<CohortFence> windows, int limit) => FormattableStringFactory.Create(
+    internal static FormattableString PostgresCohortCandidates(List<CohortFence> windows, int limit) => FormattableStringFactory.Create(
         $"""
         WITH fences AS MATERIALIZED (
             SELECT * FROM unnest({"{0}"}::integer[], {"{1}"}::bigint[], {"{2}"}::bigint[], {"{3}"}::bigint[],

@@ -272,7 +272,7 @@ public sealed partial class EfStore
     private static string ChildNoticeOccurrence(string reference, string id, bool sqlite) =>
         sqlite ? reference + SqliteChildNoticePath + id : ChildOccurrence(reference, id);
 
-    private static string RootChildNoticePredicate(string alias) =>
+    internal static string RootChildNoticePredicate(string alias) =>
         $"""(COALESCE({alias}."Start", '') LIKE '{RootChildNoticePrefix}%' OR COALESCE({alias}."Start", '') LIKE '{RootChildInputPrefix}%' OR COALESCE({alias}."Start", '') = '{RootChildCascadeWire}')""";
 
     internal static string RootChildTerminatePredicate(string input, string target) =>
