@@ -41,6 +41,19 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   const views = page.getByRole("tablist", { name: "Activity Definition authoring views" });
   const row = () => page.locator('.wf-sequence-step[data-id="set-sum"]');
   const target = () => page.getByRole("combobox", { name: "Output Name", exact: true });
+  // Author a real reusable input default, then deliberately omit this input in the caller.
+  await views.getByRole("tab", { name: /^Inputs/ }).click();
+  await page.getByRole("button", { name: "Edit input A", exact: true }).click();
+  const input = page.locator("section[data-contract-kind='input'][data-contract-reference-key='a']");
+  await input.getByRole("checkbox", { name: "A required", exact: true }).uncheck();
+  await input.getByRole("combobox", { name: "Default", exact: true }).selectOption("literal");
+  await input.getByRole("textbox", { name: "Value", exact: true }).fill("19.25");
+  await input.getByRole("button", { name: "Apply default", exact: true }).click();
+  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  await capture(page, info, "set-output-input-default");
+  const inputSaved = await api<{ contract: { inputs: unknown[] } }>(`/design/activities/drafts/${created.draft.draftId}`);
+  expect(inputSaved.contract.inputs).toContainEqual(expect.objectContaining({ referenceKey: "a", isRequired: false, default: expect.objectContaining({ syntax: "Literal", value: 19.25 }) }));
+  await views.getByRole("tab", { name: "Designer", exact: true }).click();
   await row().click();
   await expect(target()).toBeDisabled();
   await expect(page.getByText("Add an output in this editor's Outputs tab, then select it here.", { exact: true })).toBeVisible();
@@ -85,15 +98,18 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   await expect(expression).toHaveText("args.A + args.B");
   await expect(conversion).toBeVisible();
   await views.getByRole("tab", { name: /^Outputs/ }).click();
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill("RenamedSum");
-  await page.getByRole("textbox", { name: "Name", exact: true }).press("Tab");
+  const outputTechnicalName = page.locator("tr[data-contract-row-kind='output'] input[data-contract-field='name']");
+  await outputTechnicalName.fill("RenamedSum");
+  await expect(outputTechnicalName).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
   await views.getByRole("tab", { name: "Designer", exact: true }).click(); await row().click();
   await expect(target()).toHaveAttribute("aria-invalid", "true");
   await capture(page, info, "set-output-removed-target");
   await views.getByRole("tab", { name: /^Outputs/ }).click();
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Sum");
-  await page.getByRole("textbox", { name: "Name", exact: true }).press("Tab");
+  await outputTechnicalName.fill("Sum");
+  await expect(outputTechnicalName).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
   await views.getByRole("tab", { name: "Designer", exact: true }).click(); await row().click();
   await expect(target()).toHaveAttribute("aria-invalid", "false");
@@ -101,6 +117,9 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   if (viewport.width < 600) await page.getByRole("button", { name: "Expand inspector panel", exact: true }).press("Enter");
   await target().scrollIntoViewIfNeeded();
   await capture(page, info, "set-output-reopened");
+  // At phone width the inspector is an intentional full-workbench sheet. Use its Back to
+  // canvas action before selecting the authoring tabs, rather than clicking hidden controls.
+  if (viewport.width < 600) await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
   const valueSource = page.getByRole("region", { name: "Value source for Sum", exact: true });
   const revealOutputSource = async () => {
     if (!await valueSource.isVisible())
@@ -164,7 +183,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   const caller = await api<{ definition: { id: string }; draft: { id: string } }>("/design/workflows/definitions", "POST", {
     name: `Caller ${info.project.name} ${Date.now()}`,
     initialState: { variables: [{ referenceKey: "captured", name: "Captured", type, storageDriverType: "elsa.json", isNullable: false }], inputs: [], outputs: [{ referenceKey: "caller-sum", name: "CallerSum", type, isNullable: false }], rootActivity: root([
-      { nodeId: "call", activityVersionId: publication.outcome.definitionVersionId, inputs: [literal("a", 19.25), literal("b", 23.25)], outputs: [{ referenceKey: sumKey, value: { expressionType: "Variable", value: variable } }] },
+      { nodeId: "call", activityVersionId: publication.outcome.definitionVersionId, inputs: [literal("b", 23.25)], outputs: [{ referenceKey: sumKey, value: { expressionType: "Variable", value: variable } }] },
       { ...set, nodeId: "caller-output", inputs: [literal("name", "CallerSum"), { referenceKey: "value", value: { expressionType: "Variable", value: variable } }] }
     ]) }, layout: [], activityPresentation: []
   });
@@ -216,6 +235,13 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
     await info.attach("set-output-proof.json", { path, contentType: "application/json" });
   }
   await page.goto(studioBackendLink(page, `/workflows/instances/${started.workflowExecutionId}`));
+  // A phone opens the Timeline by default; deliberately select Diagram before keyboard
+  // activation of the exact callable activity and inspection of the workflow result.
+  if (viewport.width < 600) {
+    const diagram = page.getByRole("tablist", { name: "Run workspace views", exact: true }).getByRole("tab", { name: "Diagram", exact: true });
+    await diagram.click();
+    await expect(diagram).toHaveAttribute("aria-selected", "true");
+  }
   await expect(page.getByRole("region", { name: "Workflow run canvas", exact: true })).toBeVisible();
   await page.locator('.wf-sequence-step[data-id="call"], .react-flow__node[data-id="call"]').first().press("Enter");
   await page.getByRole("tab", { name: "Details", exact: true }).click();

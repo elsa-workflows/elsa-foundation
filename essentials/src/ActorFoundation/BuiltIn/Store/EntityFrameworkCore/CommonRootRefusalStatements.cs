@@ -68,8 +68,6 @@ internal sealed class PostgresRootRefusalStatements : CommonRootRefusalStatement
 
     private PostgresRootRefusalStatements() { }
 
-    internal override bool BindsMarker => true;
-
     internal override Message DecodeCreator(MessageEntity row, bool children) => PostgresRootAdmission.DecodeCreator(row, children);
 
     private protected override string Clock => EfStore.RootClockMilliseconds;
@@ -99,8 +97,6 @@ internal sealed class SqliteRootRefusalStatements : CommonRootRefusalStatements
     internal static readonly SqliteRootRefusalStatements Instance = new();
 
     private SqliteRootRefusalStatements() { }
-
-    internal override bool BindsMarker => false;
 
     internal override Message DecodeCreator(MessageEntity row, bool children) => EfStore.DecodeSqliteCreator(row, children);
 

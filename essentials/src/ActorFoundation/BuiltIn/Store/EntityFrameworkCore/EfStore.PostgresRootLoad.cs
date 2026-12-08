@@ -44,9 +44,13 @@ public sealed partial class EfStore
         return await LoadPinnedPostgresWorkerRootsAsync(db, scope, actors, token);
     }
 
-    private async Task<IReadOnlyList<InstanceRow>> LoadPinnedPostgresWorkerRootsAsync(KernelDb db, WorkerRoots scope,
+    internal async Task<IReadOnlyList<InstanceRow>> LoadPinnedPostgresWorkerRootsAsync(KernelDb db, WorkerRoots scope,
         string[] actors, CancellationToken token)
     {
+        // A SQLite store reads roots only through the SQLite root runtime.
+        RefuseSqliteShippedRuntime(db);
+        if (db.Database.IsSqlite() && !db.UsesSqliteRootRuntime)
+            throw new NotSupportedException("Root reads require the SQLite root runtime.");
         var rows = await RootWorkerStatements.For(db).LoadRootsAsync(db, scope.FixedPartition, actors, token);
         return MaterializeWorkerRoots(db, scope, rows, actors.Length);
     }
