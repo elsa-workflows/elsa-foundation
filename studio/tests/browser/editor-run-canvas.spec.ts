@@ -110,6 +110,10 @@ for (const theme of ["light", "dark"]) {
     await expect(runtime.locator(".studio-status-chip")).toHaveText("Expired");
     await expect(runtime).toContainText("This Test Run has expired. Start a new Test Run to test this draft.");
     await expect(runtime.getByRole("button", { name: "Open run", exact: true })).toHaveCount(0);
+    // Its run data is gone: the canvas drops the overlays, and nothing is left to follow or refresh.
+    await expect(page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ })).not.toHaveAccessibleName(/Run state:/);
+    await expect(runtime.getByRole("group", { name: "Live updates", exact: true })).toHaveCount(0);
+    await expect(runtime.getByRole("alert")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`expired-attached-test-run-${theme}.png`) });
     // Its run data can no longer be read, so once detached it is not offered for attaching again.
     await runtime.getByRole("button", { name: "Return to editing", exact: true }).click();
