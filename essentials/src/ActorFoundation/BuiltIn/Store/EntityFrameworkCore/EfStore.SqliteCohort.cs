@@ -18,7 +18,7 @@ public sealed partial class EfStore
     private const string SqliteCohortSource = "\"Messages\" INDEXED BY \"IX_FoundationRootInbox_CohortGroups\"";
     private const string SqliteCohortSpareSource = "\"Messages\" INDEXED BY \"IX_FoundationRootInbox_CohortSequence\"";
 
-    private static FormattableString SqliteCohortCandidates(List<CohortFence> windows, int limit) => FormattableStringFactory.Create(
+    internal static FormattableString SqliteCohortCandidates(List<CohortFence> windows, int limit) => FormattableStringFactory.Create(
         $"""
         WITH fences AS MATERIALIZED (
             SELECT f.value ->> 'Partition' AS "Partition", f.value ->> 'Epoch' AS "Epoch",

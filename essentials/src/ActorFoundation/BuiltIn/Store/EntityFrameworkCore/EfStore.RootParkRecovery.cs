@@ -14,7 +14,7 @@ public sealed partial class EfStore
     internal static string ParkInputPredicate(KernelDb db, string column) => db.UsesRootPrivateParkInputs
         ? $"{column} IN ({ParkInputScopes(db)})" : $"{column} = {InboxKey.FoundationOccurrenceScope}";
 
-    private static string PostgresKeptParkInput(KernelDb db, string row)
+    internal static string PostgresKeptParkInput(KernelDb db, string row)
     {
         var ordinary = ParkInputPredicate(db, $"""{row}."InboxScope" """.TrimEnd());
         return db.UsesRootChildren ? $"({ordinary} OR {KeptRootCreator(db, row)})" : ordinary;
@@ -23,7 +23,7 @@ public sealed partial class EfStore
     private static string WithParkInputScopes(KernelDb db, string sql) =>
         sql.Replace("/*park-input-scopes*/", ParkInputScopes(db), StringComparison.Ordinal);
 
-    private static FormattableString WithParkInputScopeParameters(KernelDb db, FormattableString query) =>
+    internal static FormattableString WithParkInputScopeParameters(KernelDb db, FormattableString query) =>
         FormattableStringFactory.Create(WithParkInputScopes(db, query.Format), query.GetArguments());
 
     // Protocol 22 resolves a qualified root's Park in one page with Recover (Resume). A released row carries the
@@ -116,7 +116,7 @@ public sealed partial class EfStore
 
     private sealed record CohortSample(long Epoch, long Through = -1, long ReadyThrough = 0, long Seen = 0,
         long Due = long.MinValue, long Seq = 0, long ScanSeq = 0, bool ScanFirst = false);
-    private sealed record CohortFence(int Partition, long Epoch, long Through, long ReadyThrough, long Seen, long Due, long Seq, long ScanSeq,
+    internal sealed record CohortFence(int Partition, long Epoch, long Through, long ReadyThrough, long Seen, long Due, long Seq, long ScanSeq,
         bool ScanFirst);
     private sealed record CohortCandidate(int Partition, long Through, long ReadyThrough, long? SeenGroup, long? DueGroup,
         long? Seq, bool More, int Spare, long? ScanTail, string? Actor, long? Revision, string? Tenant, string? Reference, string? Header);
@@ -163,9 +163,7 @@ public sealed partial class EfStore
             sampled.Add(fence.Partition, (fence.Epoch, sample));
         }
         if (windows.Count == 0) return ([], []);
-        var template = db.UsesSqliteRootRuntime
-            ? SqliteCohortCandidates(windows, limit / width)
-            : PostgresCohortCandidates(windows, limit / width);
+        var template = ParkCheckpointStatements.For(db).CohortCandidates(windows, limit / width);
         var sql = FormattableStringFactory.Create(WithParkInputScopes(db, template.Format), template.GetArguments());
         var candidates = await db.Database.SqlQuery<CohortCandidate>(sql).ToArrayAsync(token);
         foreach (var page in candidates.GroupBy(candidate => candidate.Partition))
@@ -209,28 +207,28 @@ public sealed partial class EfStore
 
     // The kept envelope digest: the fields a restore keeps, read the same way when polled and when bound. The envelope
     // digest leaves out KeepUntil, which a restore sets to the ordinary window from now.
-    private static string KeptDigestOf(KernelDb db, string keepUntil, string keptBy) => $"""
+    internal static string KeptDigestOf(KernelDb db, string keepUntil, string keptBy) => $"""
         encode(sha256(convert_to(ROW(k."Seq", k."Kind", k."Start", k."Payload", k."Due", k."ReplyTo", {keepUntil}, {keptBy}
             {(db.UsesRootPrivateParkInputs ? """, k."InboxScope", k."Sender", k."JobGeneration", encode(k."FoundationSelfContent", 'base64')""" : "")}
             )::text, 'UTF8')), 'hex')
         """;
-    private static string KeptDigest(KernelDb db) => KeptDigestOf(db, """k."KeepUntil" """, """k."FoundationKeptBy" """);
-    private static string KeptEnvelopeDigest(KernelDb db) => KeptDigestOf(db, "NULL::bigint", """k."FoundationKeptBy" """);
+    internal static string KeptDigest(KernelDb db) => KeptDigestOf(db, """k."KeepUntil" """, """k."FoundationKeptBy" """);
+    internal static string KeptEnvelopeDigest(KernelDb db) => KeptDigestOf(db, "NULL::bigint", """k."FoundationKeptBy" """);
 
     // Each row's stored size, measured as the inbox inspection measures it: metadata plus payload in the stored encoding.
     internal static string KeptBytes(KernelDb db) => $"""
         (CAST(octet_length(k."Id") AS bigint) + octet_length(k."Kind") + coalesce(octet_length(k."Start"), 0) + coalesce(octet_length(k."Payload"), 0)
-            {(db.UsesRootPrivateParkInputs && db.Database.IsNpgsql() ? """+ coalesce(octet_length(k."FoundationSelfContent"), 0)""" : "")})
+            {(db.UsesRootPrivateParkInputs ? ParkCheckpointStatements.For(db).SelfContentBytes : "")})
         """;
 
-    private sealed record KeptRow(string Id, long Scope, short KeptBy, string Digest, string Envelope, long Bytes);
+    internal sealed record KeptRow(string Id, long Scope, short KeptBy, string Digest, string Envelope, long Bytes);
 
-    private sealed record ParkMarkRow(long? At, long? Revision, bool Outstanding, bool Residue, string? Clearing, long? Cleared,
+    internal sealed record ParkMarkRow(long? At, long? Revision, bool Outstanding, bool Residue, string? Clearing, long? Cleared,
         string? Jobs, string? ParkJobResult, string? ParkLiveJob);
 
     // A pending row other than a direct input: the parked retirement branch and the Park facts share it, and the C# retirement
     // lock (EfStore.RootRetirement.cs) states the same condition with the direct scope as a parameter.
-    private const string PendingResidue = """NOT m."Done" AND (m."InboxScope" <> -4 OR m."KeepUntil" IS NULL OR m."EventMatch" IS NOT NULL)""";
+    internal const string PendingResidue = """NOT m."Done" AND (m."InboxScope" <> -4 OR m."KeepUntil" IS NULL OR m."EventMatch" IS NOT NULL)""";
 
     // A page clears or restores at most 170 rows and 4 MiB of stored rows, and always has room for its first row.
     private static int PageLength(IEnumerable<KeptRow> rows)
@@ -244,7 +242,7 @@ public sealed partial class EfStore
         return count;
     }
 
-    private static Task<List<KeptRow>> ReadKeptAsync(KernelDb db, string actor, int partition, bool lockRows, CancellationToken token,
+    internal static Task<List<KeptRow>> ReadKeptAsync(KernelDb db, string actor, int partition, bool lockRows, CancellationToken token,
         int limit = int.MaxValue) =>
         db.Database.SqlQueryRaw<KeptRow>($"""
             SELECT k."Id", k."InboxScope" AS "Scope", k."FoundationKeptBy" AS "KeptBy", {KeptDigest(db)} AS "Digest",
@@ -260,48 +258,8 @@ public sealed partial class EfStore
         WHERE /*park-input-scope*/ AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" IN (0, 1)
         """;
 
-    private sealed record PostgresRecoveryRow(bool Fits, string? Id, long? Scope, short? KeptBy, string? Digest, string? Envelope, long? Bytes);
-
-    // Quote at most one page plus its overflow row before opening any arrival body. Consumed inputs are cleared
-    // rather than released, so only their metadata is included in the recovery proof.
-    private static async Task<(bool Fits, List<KeptRow> Kept)> ReadPostgresRecoveryRowsAsync(
-        KernelDb db, string actor, int partition, bool lockRows, CancellationToken token)
-    {
-        var filter = $"""
-            k."Target" COLLATE "C" = {"{0}"} AND k."Partition" = {"{1}"}
-            AND k."EventMatch" IS NULL AND k."Done"
-            """;
-        var ordinary = ParkInputPredicate(db, """k."InboxScope" """.TrimEnd());
-        var arrived = $"""k."FoundationKeptBy" = {(short)ParkKeepReason.Arrived}""";
-        var rows = await db.Database.SqlQueryRaw<PostgresRecoveryRow>($"""
-            WITH arrivals AS MATERIALIZED (
-                SELECT {KeptBytes(db)} AS "Bytes"
-                FROM "Messages" k WHERE {filter} AND {ordinary} AND {arrived}
-                ORDER BY k."Seq", k."Id" COLLATE "C" LIMIT {InMemoryStore.ParkPageLimit + 1}
-            ), quote AS MATERIALIZED (
-                SELECT count(*) <= {InMemoryStore.ParkPageLimit}
-                    AND (count(*) <= 1 OR sum("Bytes") <= {ParkRecoveryCredit.LimitBytes}) AS "Fits"
-                FROM arrivals
-            ), kept AS MATERIALIZED (
-                SELECT k."Id", k."InboxScope" AS "Scope", k."Seq", k."FoundationKeptBy" AS "KeptBy",
-                    CASE WHEN {arrived} THEN {KeptDigest(db)}
-                        ELSE encode(sha256(convert_to(ROW(k."Seq", k."Kind", k."Due", k."KeepUntil")::text, 'UTF8')), 'hex') END AS "Digest",
-                    CASE WHEN {arrived} THEN {KeptEnvelopeDigest(db)} ELSE '' END AS "Envelope",
-                    CASE WHEN {arrived} THEN {KeptBytes(db)} ELSE 0 END AS "Bytes"
-                FROM "Messages" k WHERE (SELECT "Fits" FROM quote) AND {filter} AND {PostgresKeptParkInput(db, "k")}
-                    AND k."FoundationKeptBy" IN ({(short)ParkKeepReason.Consumed}, {(short)ParkKeepReason.Arrived})
-                {(lockRows ? "FOR UPDATE OF k" : "")}
-            )
-            SELECT quote."Fits", kept."Id", kept."Scope", kept."KeptBy", kept."Digest", kept."Envelope", kept."Bytes"
-            FROM quote LEFT JOIN kept ON true
-            ORDER BY kept."Seq", kept."Id" COLLATE "C"
-            """, actor, partition).ToListAsync(token);
-        return (rows[0].Fits, rows.Where(row => row.Id is not null).Select(row =>
-            new KeptRow(row.Id!, row.Scope!.Value, row.KeptBy!.Value, row.Digest!, row.Envelope!, row.Bytes!.Value)).ToList());
-    }
-
     // Each field is framed by its UTF-8 length, so no id can run into the next row.
-    private static string KeptSetDigest(IEnumerable<KeptRow> kept)
+    internal static string KeptSetDigest(IEnumerable<KeptRow> kept)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Span<byte> length = stackalloc byte[sizeof(int)];
@@ -315,11 +273,11 @@ public sealed partial class EfStore
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    private static bool KeepsQueuedRootCreator(KernelDb db, string actor, IEnumerable<KeptRow> kept) =>
+    internal static bool KeepsQueuedRootCreator(KernelDb db, string actor, IEnumerable<KeptRow> kept) =>
         db.UsesRootInlinePromotion && kept.Any(row =>
             row.Scope == 0 && row.KeptBy == (short)ParkKeepReason.Consumed && row.Id == "root:" + actor);
 
-    private static async Task<(bool Kept, Message? Input)> ReadInlineRetryAsync(KernelDb db, string actor, int partition, IReadOnlyList<KeptRow> kept,
+    internal static async Task<(bool Kept, Message? Input)> ReadInlineRetryAsync(KernelDb db, string actor, int partition, IReadOnlyList<KeptRow> kept,
         FoundationSelfIssuer? issuer, CancellationToken token)
     {
         if (!db.UsesRootInlinePromotion || issuer is null) return default;
@@ -327,7 +285,7 @@ public sealed partial class EfStore
         var retained = kept.SingleOrDefault(row => row.Id == key.Id && row.Scope == RootSelfScope);
         if (retained is null) return default;
         if (retained.KeptBy != (short)ParkKeepReason.Arrived) return (true, null);
-        var relation = db.UsesSqliteRootRuntime ? "\"Messages\"" : PostgresPrivateInboxView;
+        var relation = ParkCheckpointStatements.For(db).PrivateInbox;
         var row = await db.Messages.FromSqlRaw($$"""
             SELECT * FROM {{relation}} WHERE "Target" = {0} AND "Partition" = {1} AND "Id" = {2}
                 AND "InboxScope" = {3} AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" = {4}
@@ -353,23 +311,8 @@ public sealed partial class EfStore
                 messages.Add(item);
                 continue;
             }
-            var clearing = RereadsParkFacts(db) ? """ "FoundationParkClearing" AS "Clearing", "FoundationParkCleared" AS "Cleared" """
-                : """ NULL::text AS "Clearing", NULL::bigint AS "Cleared" """;
-            var jobPin = RecordsConsumedRootJob(db) ? """ "FoundationParkJobResult" """ : "NULL::text";
-            var livePin = RecordsConsumedRootJob(db) ? """ "FoundationParkLiveJob" """ : "NULL::text";
-            var park = db.UsesSqliteRootRuntime
-                ? await ReadSqliteParkMarkAsync(db, message.Target.Id, message.Target.Partition, token, endsAttachedChild)
-                : await db.Database.SqlQueryRaw<ParkMarkRow>($"""
-                SELECT "FoundationParkAt" AS "At", "FoundationParkRevision" AS "Revision",
-                    ("Jobs" IS NOT NULL OR "Children" IS NOT NULL) AND NOT ({"{2}"} AND "Parent" IS NOT NULL
-                        AND ("Jobs" IS NULL OR {jobPin} IS NOT NULL OR {livePin} IS NOT NULL))
-                        OR "CustomHandles" IS NOT NULL
-                        OR EXISTS (SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = "Instances"."Id") AS "Outstanding",
-                    EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = "Instances"."Id" AND m."Partition" = "Instances"."Partition"
-                        AND {PendingResidue}) AS "Residue",
-                    {clearing}, "Jobs", {jobPin} AS "ParkJobResult", {livePin} AS "ParkLiveJob" FROM "Instances"
-                WHERE "Id" = {"{0}"} AND "Partition" = {"{1}"} AND NOT "Retired"
-                """, message.Target.Id, message.Target.Partition, endsAttachedChild).SingleOrDefaultAsync(token);
+            var park = await ParkCheckpointStatements.For(db).ReadParkMarkAsync(db, message.Target.Id, message.Target.Partition,
+                endsAttachedChild, token);
             var command = message.Operator;
             if (childTerminate)
             {
@@ -384,23 +327,8 @@ public sealed partial class EfStore
             var recover = message.Kind == Kinds.Recover;
             var omitsPinnedJob = db.UsesSqliteRootRuntime && endsAttachedChild &&
                 park is { Outstanding: false, ParkJobResult: not null };
-            var quoteFits = true;
-            List<KeptRow> kept;
-            if (db.UsesSqliteRootRuntime)
-            {
-                kept = (recover
-                    ? await ReadSqliteRecoveryRowsAsync(db, message.Target.Id, message.Target.Partition, null, token)
-                    : await ReadSqliteKeptAsync(db, message.Target.Id, message.Target.Partition, !command.RootParkClear, token, omitsPinnedJob))
-                    .Select(row => row.Facts).ToList();
-            }
-            else if (recover)
-                (quoteFits, kept) = await ReadPostgresRecoveryRowsAsync(db, message.Target.Id, message.Target.Partition, false, token);
-            else
-            {
-                // While the clearing is open, its next control reads one page and its overflow row.
-                var limit = command.RootParkClear ? InMemoryStore.ParkPageLimit + 1 : int.MaxValue;
-                kept = await ReadKeptAsync(db, message.Target.Id, message.Target.Partition, false, token, limit);
-            }
+            var (quoteFits, kept) = await ParkCheckpointStatements.For(db).ReadKeptFactsAsync(db, message.Target.Id,
+                message.Target.Partition, recover, command.RootParkClear, omitsPinnedJob, token);
             var charged = recover ? kept.Where(row => row.KeptBy == (short)ParkKeepReason.Arrived).ToArray() : kept.ToArray();
             var page = PageLength(charged);
             var fits = quoteFits && page == charged.Length;
@@ -472,184 +400,19 @@ public sealed partial class EfStore
                 RootSelfIssuer, rearms ?? []));
     }
 
-    private sealed record LockedRecover(long? At, long? Revision, long Generation, string? Fault, byte[] StateDigest, byte[] HeaderDigest,
+    internal sealed record LockedRecover(long? At, long? Revision, long Generation, string? Fault, byte[] StateDigest, byte[] HeaderDigest,
         int StateVersion, long? NextJobGeneration, string? ParkJobResult, string? ParkLiveJob);
 
     // One fenced commit: the root becomes Running with its Park mark cleared, the arrivals return to the inbox as the
     // next generation's cohort, and the fault input stays settled. A refusal moves only the revision and settles the command.
-    private sealed record RootParkRecover(WorkerRoot Root, long Expected, Message Command, bool Recovered, InstanceStatus Prior,
+    internal sealed record RootParkRecover(WorkerRoot Root, long Expected, Message Command, bool Recovered, InstanceStatus Prior,
         bool WithheldInputs, FoundationSelfIssuer? SelfIssuer, IReadOnlyList<ParkTimerRecipe> Rearms)
         : QualifiedRootCheckpoint(checked(Expected + 1))
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             if (!db.UsesRootParkRecovery) return false;
-            if (db.UsesSqliteRootRuntime) return await BindSqliteRootRecoverAsync(db, this, token);
-            var facts = Command.Operator!.RootParkFacts!;
-            FormattableString query = $"""
-                SELECT i."FoundationParkAt" AS "At", i."FoundationParkRevision" AS "Revision", i."FoundationParkGeneration" AS "Generation",
-                    i."Fault", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
-                    sha256(convert_to(i."FoundationHeader", 'UTF8')) AS "HeaderDigest", i."StateVersion", i."NextJobGeneration",
-                    /*park-job-result*/ AS "ParkJobResult", /*park-live-job*/ AS "ParkLiveJob"
-                FROM "Instances" i JOIN "FoundationRootBirths" b
-                    ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                    AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
-                WHERE i."Id" = {Root.Actor} AND i."Partition" = {Root.Partition} AND NOT i."Retired"
-                    AND (NOT {Recovered} OR NOT i."Suspended") AND i."Status" = {(int)Prior} AND i."Revision" = {Expected}
-                    AND (NOT {Recovered} OR i."Jobs" IS NOT DISTINCT FROM {facts.RecoverableJobRegistry}::text /*clearing*/)
-                    AND i."FoundationTenant" = {Root.Tenant} AND i."FoundationReference" = {Root.Reference}
-                FOR UPDATE OF i
-                """;
-            var locked = await db.Database.SqlQuery<LockedRecover>(SelectParkJobPins(db, FormattableStringFactory.Create(
-                query.Format.Replace("/*clearing*/", db.UsesRootComposedParkRecovery ? """AND i."FoundationParkClearing" IS NULL""" : "",
-                    StringComparison.Ordinal), query.GetArguments()))).ToListAsync(token);
-            if (locked is not [var prior] || (prior.At is null) != (Prior == InstanceStatus.Running)) return false;
-            List<KeptRow> kept = [];
-            if (Recovered)
-            {
-                var read = await ReadPostgresRecoveryRowsAsync(db, Root.Actor, Root.Partition, true, token);
-                kept = read.Kept;
-                if (!read.Fits || facts.Mark != new FoundationParkMark(prior.Revision ?? 0, prior.At ?? 0) ||
-                    KeptSetDigest(kept) != facts.KeptDigest ||
-                    facts.KeepsQueuedCreator != KeepsQueuedRootCreator(db, Root.Actor, kept)) return false;
-                if ((facts.KeepsInlineRetry, facts.InlineRetry) !=
-                    await ReadInlineRetryAsync(db, Root.Actor, Root.Partition, kept, SelfIssuer, token)) return false;
-                if (await ReadRootParkTimersAsync(db, Root.Actor, Root.Partition, SelfIssuer, lockRows: true, token) != facts.RestorableTimers)
-                    return false;
-            }
-            var footprint = Recovered
-                ? await ReadRecoverableRootJobAsync(db, Root.Actor, Root.Partition, facts.RecoverableJobRegistry, prior.ParkJobResult,
-                    prior.ParkLiveJob, token)
-                : new RecoverableRootJob();
-            if (footprint is not { } job || Recovered && (job.KeepsRegistration != facts.KeepsRegisteredJob ||
-                kept.Count(row => row.KeptBy == (short)ParkKeepReason.Consumed) + (job.ConsumedId is null ? 0 : 1) != facts.Consumed)) return false;
-            if (!await BindRootTimerRearmsAsync(db, Root, JournalRevision, SelfIssuer, Rearms, facts.RestorableTimers, token))
-                return false;
-            var envelope = Command with { Operator = Command.Operator with { RootParkFacts = null } };
-            if (!await SettleRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), [Command.InboxKey], [envelope], SelfIssuer,
-                WithheldInputs || db.UsesRootComposedParkRecovery && facts.Clearing is not null, token,
-                parked: Prior == InstanceStatus.Faulted))
-                return false;
-
-            if (!await BindRecoverableRootJobAsync(db, Root.Actor, Root.Partition, job, token)) return false;
-
-            var generation = Recovered ? checked(prior.Generation + 1) : prior.Generation;
-            var update = ClearParkJobPins(db, $"""
-                UPDATE "Instances" SET "Revision" = {JournalRevision}, "FoundationWriteRevision" = {JournalRevision},
-                    "Status" = CASE WHEN {Recovered} THEN {(int)InstanceStatus.Running} ELSE "Status" END,
-                    "Fault" = CASE WHEN {Recovered} THEN NULL ELSE "Fault" END,
-                    "Jobs" = CASE WHEN {Recovered && !facts.KeepsRegisteredJob} THEN NULL ELSE "Jobs" END,
-                    "FoundationParkAt" = CASE WHEN {Recovered} THEN NULL ELSE "FoundationParkAt" END,
-                    "FoundationParkRevision" = CASE WHEN {Recovered} THEN NULL ELSE "FoundationParkRevision" END,
-                    "FoundationParkGeneration" = {generation} /*park-job-result*/
-                WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
-                """, Recovered);
-            if (await db.Database.ExecuteSqlInterpolatedAsync(update, token) != 1) return false;
-            await WriteRootListAsync(db, Root.Actor, null, token);
-
-            var arrived = kept.Where(row => row.KeptBy == (short)ParkKeepReason.Arrived).ToArray();
-            var cleared = kept.Where(row => row.KeptBy == (short)ParkKeepReason.Consumed).ToArray();
-            if (arrived.Length + cleared.Length != kept.Count) return false;
-            var window = Command.Operator.RootParkWindow!.Value;
-            if (Recovered && (!await RestoreAsync() ||
-                !await ClearPostgresParkRowsAsync(db, Root, cleared, window, token) ||
-                !await RequeueParkPublicationsAsync(db, Root, token))) return false;
-            // The worker forgets inputs it read before Recover so the released cohort gets the first poll.
-            // Pending calls and controls must become visible again even when they were read before the Park.
-            if (Recovered && db.UsesRootComposedParkRecovery)
-                await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters(db, $"""
-                    UPDATE "Messages" SET "Seen" = 0
-                    WHERE "Target" = {Root.Actor} AND "Partition" = {Root.Partition} AND "InboxScope" IN (/*park-input-scopes*/)
-                        AND "EventMatch" IS NULL AND NOT "Done" AND "Seen" <> 0
-                    """), token);
-            if (Recovered && !await VerifyClearedPostgresParkRowsAsync(db, Root, cleared, window, token)) return false;
-            long? at = Recovered ? null : prior.At, revision = Recovered ? null : prior.Revision;
-            var fault = Recovered ? null : prior.Fault;
-            var status = Recovered ? InstanceStatus.Running : Prior;
-            var registry = facts.KeepsRegisteredJob ? facts.RecoverableJobRegistry : null;
-            return await db.Database.SqlQuery<bool>(WithParkInputScopeParameters(db, $"""
-                SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition}
-                        AND "Revision" = {JournalRevision} AND "FoundationWriteRevision" = {JournalRevision} AND "Status" = {(int)status}
-                        AND "Fault" IS NOT DISTINCT FROM {fault}::text AND "FoundationParkAt" IS NOT DISTINCT FROM {at}::bigint
-                        AND "FoundationParkRevision" IS NOT DISTINCT FROM {revision}::bigint AND "FoundationParkGeneration" = {generation}
-                        AND (NOT {Recovered} OR "Jobs" IS NOT DISTINCT FROM {registry}::text)
-                        AND "NextJobGeneration" IS NOT DISTINCT FROM {prior.NextJobGeneration}::bigint
-                        AND "StateVersion" = {prior.StateVersion} AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
-                        AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest})
-                    AND NOT ({Recovered} AND EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {Root.Actor}
-                        AND "Partition" = {Root.Partition} AND "InboxScope" IN (/*park-input-scopes*/) AND "FoundationKeptBy" IS NOT NULL))
-                    AND EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {Root.Tenant} AND "Reference" = {Root.Reference}
-                        AND "Status" = {(int)status} AND "ParkAt" IS NOT DISTINCT FROM {at}::bigint
-                        AND "ParkFault" IS NOT DISTINCT FROM {fault}::text AND "ParkRevision" IS NOT DISTINCT FROM {revision}::bigint)
-                AS "Value"
-                """)).SingleAsync(token);
-
-            async Task<bool> RestoreAsync()
-            {
-                foreach (var scope in arrived.GroupBy(row => row.Scope))
-                {
-                    var ids = scope.Select(row => row.Id).ToArray();
-                    var isSelf = scope.Key == RootSelfScope;
-                    if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "Messages" SET "Done" = false, "FoundationKeptBy" = NULL, "Seen" = 0, "Trial" = 0, "Attempts" = 0,
-                            "FoundationReleasedBy" = {generation}, "KeepUntil" = CASE WHEN {isSelf} THEN NULL
-                                ELSE floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {window} END
-                        WHERE "Id" = ANY({ids}) AND "Target" = {Root.Actor} AND "Partition" = {Root.Partition}
-                            AND "InboxScope" = {scope.Key} AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived}
-                        """, token) != ids.Length) return false;
-
-                    var digests = await db.Database.SqlQueryRaw<string>($"""
-                        SELECT {KeptDigestOf(db, "NULL::bigint", $"{(short)ParkKeepReason.Arrived}::smallint")} AS "Value"
-                        FROM "Messages" k WHERE k."Id" = ANY({"{0}"}) AND k."Target" = {"{1}"} AND k."Partition" = {"{2}"}
-                            AND k."InboxScope" = {"{3}"} AND k."EventMatch" IS NULL AND NOT k."Done" AND k."FoundationKeptBy" IS NULL
-                            AND k."FoundationReleasedBy" = {"{4}"} AND k."Seen" = 0 AND k."Trial" = 0 AND k."Attempts" = 0
-                            AND k."KeepUntil" IS NOT DISTINCT FROM CASE WHEN {"{5}"} THEN NULL
-                                ELSE floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {"{6}"} END
-                        ORDER BY k."Seq", k."Id" COLLATE "C"
-                        """, ids, Root.Actor, Root.Partition, scope.Key, generation, isSelf, window).ToListAsync(token);
-                    if (!digests.SequenceEqual(scope.Select(row => row.Envelope))) return false;
-                }
-                return true;
-            }
+            return await ParkCheckpointStatements.For(db).BindRecoverAsync(db, this, token);
         }
-    }
-
-    private static async Task<bool> ClearPostgresParkRowsAsync(KernelDb db, WorkerRoot root, IReadOnlyList<KeptRow> rows,
-        long window, CancellationToken token)
-    {
-        foreach (var scope in rows.GroupBy(row => row.Scope))
-        {
-            var ids = scope.Select(row => row.Id).ToArray();
-            FormattableString update = scope.Key is 0 or RootSelfScope ? (FormattableString)$"""
-                DELETE FROM "Messages" WHERE "Id" = ANY({ids}) AND "Target" = {root.Actor} AND "Partition" = {root.Partition}
-                    AND "InboxScope" = {scope.Key} AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" IS NOT NULL
-                """ : $"""
-                UPDATE "Messages" SET "FoundationKeptBy" = NULL, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL,
-                    "KeepUntil" = floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {window}
-                WHERE "Id" = ANY({ids}) AND "Target" = {root.Actor} AND "Partition" = {root.Partition}
-                    AND "InboxScope" = {scope.Key} AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" IS NOT NULL
-                """;
-            if (await db.Database.ExecuteSqlInterpolatedAsync(update, token) != ids.Length)
-                return false;
-        }
-        return true;
-    }
-
-    private static async Task<bool> VerifyClearedPostgresParkRowsAsync(KernelDb db, WorkerRoot root, IReadOnlyList<KeptRow> rows,
-        long window, CancellationToken token)
-    {
-        foreach (var scope in rows.GroupBy(row => row.Scope))
-        {
-            var ids = scope.Select(row => row.Id).ToArray();
-            var expected = scope.Key is 0 or RootSelfScope ? 0 : ids.Length;
-            if (!await db.Database.SqlQuery<bool>($"""
-                SELECT count(*) FILTER (WHERE "FoundationKeptBy" IS NULL AND "Done" AND "Payload" IS NULL AND "Start" IS NULL
-                    AND "ReplyTo" IS NULL AND "KeepUntil" = floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {window}) = {expected}
-                    AND count(*) = {expected} AS "Value"
-                FROM "Messages" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {scope.Key}
-                    AND "EventMatch" IS NULL AND "Id" = ANY({ids})
-                """).SingleAsync(token)) return false;
-        }
-        return true;
     }
 }
