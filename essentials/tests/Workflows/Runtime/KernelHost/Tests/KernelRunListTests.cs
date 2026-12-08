@@ -357,6 +357,7 @@ public sealed class KernelRunListTests
         var links = Assert.Single(declared.Capabilities, capability => capability.Id == "elsa.api.runtime").Links;
         Assert.Contains(links, link => link.Rel == "workflow-instances-page");
         Assert.Contains(links, link => link.Rel == "activity-executions");
+        Assert.Contains(links, link => link.Rel == "member-paths-split-on-dot");
         Assert.DoesNotContain(links, link => link.Rel is "runtime-diagnostics" or "workflow-dispatches" or "workflow-instance-delete");
         Assert.Equal(lateExecute, links.Any(link => link.Rel == "workflow-execute"));
         Assert.Equal(publishingPermissions, links.Any(link => link.Rel == "workflow-executable-input-sources"));

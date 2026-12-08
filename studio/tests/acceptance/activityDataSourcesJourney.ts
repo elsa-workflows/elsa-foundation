@@ -1,26 +1,41 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, type Binding, type Capture, type Created } from "./activityDataJourneySupport";
 
-/** Literal keys and explicit scope remain identities, with server offers as the sole selection authority. */
+/**
+ * Explicit scope remains identity, with server offers as the sole selection authority. The stock kernel host splits member
+ * paths on '.', so the chooser refuses a dotted or empty member name while authoring, with the host's guidance (#6692).
+ */
 export async function activityDataSourcesJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const s = await activityDataSupport(page, info, registerCleanup);
   const variable = (referenceKey: string, sentinel: string) => ({ referenceKey, name: "Payload", type: { alias: "Object", collectionKind: "Single" },
-    storageDriverType: "elsa.json", default: { expressionType: "Object", value: JSON.stringify({ "a.b": { "": sentinel } }) } });
+    storageDriverType: "elsa.json", default: { expressionType: "Object", value: JSON.stringify({ customer: { id: sentinel } }) } });
   const input = { referenceKey: "request-payload", name: "payload", displayName: "Request payload", category: null,
     type: { alias: "Object", collectionKind: "Single" }, storageDriverType: null, isNullable: false, isRequired: false };
   const created = await s.seed("scoped and declared", s.root([s.line()], "sequence", [variable("inner-payload", "inner-id")]), [input], [variable("outer-payload", "outer-id")]);
-  const inner: Binding = { expressionType: "VariableMember", value: { referenceKey: "inner-payload", declaringScopeId: "root", memberPath: ["a.b", ""] } };
-  const outer: Binding = { expressionType: "VariableMember", value: { referenceKey: "outer-payload", declaringScopeId: "workflow", memberPath: ["a.b", ""] } };
-  const declared: Binding = { expressionType: "WorkflowRequestMember", value: { memberKey: "payload", memberPath: ["a.b", ""] } };
+  const inner: Binding = { expressionType: "VariableMember", value: { referenceKey: "inner-payload", declaringScopeId: "root", memberPath: ["customer", "id"] } };
+  const outer: Binding = { expressionType: "VariableMember", value: { referenceKey: "outer-payload", declaringScopeId: "workflow", memberPath: ["customer", "id"] } };
+  const declared: Binding = { expressionType: "WorkflowRequestMember", value: { memberKey: "payload", memberPath: ["customer", "id"] } };
+  const guidance = "This host can't name a member that contains a dot or is empty. Read the whole value and select the member in an expression.";
+  const openMember = () => s.chooser().getByRole("button", { name: "Open member", exact: true });
   async function literal(captures = false) {
-    await expect(s.memberName()).toBeEnabled(); await s.memberName().fill("a.b");
-    await expect(s.chooser()).toContainText("case-sensitive");
+    // Owner decision (https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004, point 2):
+    // the kernel host advertises that its member paths split on '.', so a dotted or empty name is refused here, before
+    // publish, with the host's own guidance. The kernel's publish refusal for such a member stays.
+    await expect(s.memberName()).toBeEnabled();
+    await expect(s.chooser()).toContainText("can't be named on this host");
+    await expect(s.chooser().getByRole("button", { name: "Open empty member", exact: true })).toHaveCount(0);
+    await expect(openMember()).toBeDisabled();
+    await s.memberName().fill("a.b");
+    await expect(s.memberName()).toHaveAttribute("aria-invalid", "true");
+    await expect(s.chooser().getByRole("status").filter({ hasText: guidance })).toBeVisible();
+    await expect(openMember()).toBeDisabled();
+    if (captures) await capture(page, info, "variable-literal-refused");
+    await s.memberName().press("Enter"); await expect(s.path().getByRole("button")).toHaveCount(1);
+    await s.memberName().fill("customer"); await expect(s.memberName()).not.toHaveAttribute("aria-invalid", "true");
+    await s.memberName().press("Enter"); await expect(s.path()).toContainText("customer");
+    await expect(s.memberName()).toBeEnabled(); await s.memberName().fill("id");
     if (captures) await capture(page, info, "variable-literal");
-    await s.memberName().press("Enter"); await expect(s.path()).toContainText('"a.b"');
-    await expect(s.chooser().getByRole("button", { name: "Open empty member", exact: true })).toBeEnabled();
-    if (captures) await capture(page, info, "variable-empty");
-    await s.chooser().getByRole("button", { name: "Open empty member", exact: true }).press("Enter");
-    await expect(s.path()).toContainText('""');
+    await openMember().press("Enter"); await expect(s.path().getByRole("button")).toHaveCount(3);
     await expect(s.chooser().getByRole("button", { name: "Use this value", exact: true })).toBeEnabled();
   }
   // Owner decision (https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004): until #6692
@@ -48,7 +63,7 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
   const before = await s.saved(created), writesBefore = s.writes();
   await variables().getByRole("option").filter({ hasText: "Sequence" }).press("Enter"); await literal(true);
   await s.chooser().getByRole("button", { name: "Back", exact: true }).click();
-  await expect(s.path()).not.toContainText('""');
+  await expect(s.path().getByRole("button")).toHaveCount(2);
   await s.path().getByRole("button", { name: "Whole value", exact: true }).click();
   // The old path can still expose an enabled input for one render before its replacement request starts.
   // Wait for the requested root breadcrumb/packet, then send Escape from the actual focused enabled input.
@@ -57,11 +72,11 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
   await expect(s.memberName()).toBeEnabled(); await s.memberName().focus(); await expect(s.memberName()).toBeFocused();
   await page.keyboard.press("Escape"); await expect(s.chooser()).toHaveCount(0);
   await expect(s.trigger()).toBeFocused(); expect(await s.saved(created)).toEqual(before); expect(s.writes()).toBe(writesBefore);
-  s.observations.push("literal dot/empty keys; Back/breadcrumb/Escape focus; no hidden mutation or save on navigation/cancel");
+  s.observations.push("dotted/empty member names refused while authoring with the kernel's guidance; Back/breadcrumb/Escape focus; no hidden mutation or save on navigation/cancel");
 
   await s.trigger().click(); await variables().getByRole("option").filter({ hasText: "Sequence" }).press("Enter"); await literal(); await chooseCurrent(created, inner);
   await s.history(created, null, inner); await s.codeApply(created);
-  await expect(s.reference()).toContainText("Sequence"); await expect(s.reference()).toContainText('"a.b"'); await expect(s.reference()).toContainText('""');
+  await expect(s.reference()).toContainText("Sequence"); await expect(s.reference()).toContainText("customer › id");
   await capture(page, info, "variable-reference"); await s.assertComposition("Variable member"); await refused("inner", "variable-refused");
   await s.replace().click(); await variables().getByRole("option").filter({ hasText: "Workflow" }).press("Enter"); await literal(); await chooseCurrent(created, outer);
   await s.open(created); await expect(s.reference()).toContainText("Workflow"); await capture(page, info, "outer-variable-reference");

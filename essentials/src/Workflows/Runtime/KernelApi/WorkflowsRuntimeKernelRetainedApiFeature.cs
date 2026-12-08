@@ -34,6 +34,12 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
 {
     public const string FeatureName = "WorkflowsRuntimeKernelRetainedApi";
 
+    /// <summary>
+    /// The runtime capability link that says this host's member paths split on '.': it cannot name a member that contains
+    /// a dot or is empty. Studio's data chooser refuses such a name while authoring, as publishing would.
+    /// </summary>
+    public const string MemberPathsSplitOnDotRelation = "member-paths-split-on-dot";
+
     // Keep historic endpoint ownership and capability contributor identities stable.
     internal const string RouteOwner = "WorkflowsRuntimeKernelApi";
 
@@ -59,6 +65,9 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             "workflow-activation-slots" or "workflow-activation-slot" or "workflow-instances" or "workflow-instances-page" or
             "workflow-instance" or "activity-execution").ToList();
         links.Add(new("activity-executions", "runtime/workflows/instances/{workflowExecutionId}/activity-executions", templated: true));
+        // Native member paths split on '.', so publishing refuses a member that contains a dot or is empty
+        // (NativeExecutableMapper.RequireSegment). Studio reads this link to refuse such a name while authoring (#6692).
+        links.Add(new(MemberPathsSplitOnDotRelation, "runtime/workflows/executables"));
         services.AddApiCapability(new ApiCapabilityDeclaration(RuntimeApiCapabilities.CapabilityId, 1, links, FeatureName));
         services.AddApiCapabilitySource<OptionalRuntimeRoutesCapability>();
     }

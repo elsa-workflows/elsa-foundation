@@ -3,10 +3,11 @@ import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { canonicalizeStateForWire } from "../activityInputWire";
 import { indexActivityPresentation, resolveActivityLabel } from "../activityPresentation";
 import type { ActivityDataInputFinding, ActivityDataProducerDescription, ActivityDataSelectionHost } from "../activityDataSelection";
-import { hasWorkflowActivityDataSelection, requestWorkflowActivityData, type ActivityDataContextResult, type ActivityDataSourceQuery, type ActivityDataTarget } from "../api/activityDataSelection";
+import { hasWorkflowActivityDataSelection, plainMemberNamesRelation, requestWorkflowActivityData, type ActivityDataContextResult, type ActivityDataSourceQuery, type ActivityDataTarget } from "../api/activityDataSelection";
 import { parseValidationErrorPath } from "../validationDiagnostics";
 import { getChildSlots } from "../workflowAdapter";
 import type { ActivityCatalogItem, ActivityNode, ValidationError, WorkflowDraft } from "../workflowTypes";
+import { capabilityIds, hasCapabilityLink } from "../api/capabilities";
 import { getDraftContentRevision, getDraftSignature } from "./editorHelpers";
 
 interface WorkflowActivityDataSelectionParams {
@@ -42,6 +43,7 @@ export function useWorkflowActivityDataSelection({
   revealActivity
 }: WorkflowActivityDataSelectionParams): ActivityDataSelectionHost | null {
   const [available, setAvailable] = useState(false);
+  const [plainMemberNames, setPlainMemberNames] = useState(false);
   const owner = useRef({ endpoint: context, token: Object.freeze({}) });
   if (owner.current.endpoint !== context) owner.current = { endpoint: context, token: Object.freeze({}) };
   const ownerContext = owner.current.token;
@@ -51,11 +53,17 @@ export function useWorkflowActivityDataSelection({
 
   useEffect(() => {
     setAvailable(false);
+    setPlainMemberNames(false);
     if (!enabled) return;
     let active = true;
     hasWorkflowActivityDataSelection(contextRef.current).then(
       supported => { if (active) setAvailable(supported); },
       () => { if (active) setAvailable(false); }
+    );
+    // A host whose runtime splits member paths on '.' says so; any other keeps literal member names (#6692).
+    hasCapabilityLink(contextRef.current, capabilityIds.runtime, plainMemberNamesRelation).then(
+      plain => { if (active) setPlainMemberNames(plain); },
+      () => { if (active) setPlainMemberNames(false); }
     );
     return () => { active = false; };
   }, [baseUrl, context, enabled]);
@@ -141,6 +149,7 @@ export function useWorkflowActivityDataSelection({
   return useMemo(() => on ? {
     expressionInsertion: true,
     ownerContext,
+    plainMemberNames,
     documentRevision,
     baseRevision,
     saving,
@@ -148,7 +157,7 @@ export function useWorkflowActivityDataSelection({
     describeActivity,
     revealActivity,
     findingsFor
-  } : null, [baseRevision, describeActivity, documentRevision, findingsFor, on, ownerContext, requestSources, revealActivity, saving]);
+  } : null, [baseRevision, describeActivity, documentRevision, findingsFor, on, ownerContext, plainMemberNames, requestSources, revealActivity, saving]);
 }
 
 function acknowledgedRevision(draft: WorkflowDraft | null, saved: WorkflowDraft | null) {

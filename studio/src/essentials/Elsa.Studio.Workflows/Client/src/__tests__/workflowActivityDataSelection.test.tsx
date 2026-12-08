@@ -89,7 +89,7 @@ function draft(customerId: unknown, overrides: Partial<WorkflowDraft> = {}): Wor
   };
 }
 
-function endpoint(advertised = true) {
+function endpoint(advertised = true, runtimeLinks: string[] = []) {
   const postJson = vi.fn(async (_path: string, body: { documentRevision: string }) => ({
     contractVersion: "1", state: "empty", code: "activity-data.metadata", resourceKind: "WorkflowDefinition", resourceId: "draft-1",
     baseRevision: "base-2", documentRevision: body.documentRevision, analysis: { contractRevision: "c", target: null, sources: [], findings: [] }
@@ -103,7 +103,9 @@ function endpoint(advertised = true) {
         return { capabilities: advertised ? [{
           id: "elsa.api.activity-data-selection", contractVersion: "1",
           links: [{ rel: "workflow-data-context", href: "design/workflows/activity-data/context" }]
-        }] : [] };
+        }, ...runtimeLinks.length ? [{
+          id: "elsa.api.runtime", contractVersion: "1", links: runtimeLinks.map(rel => ({ rel, href: "runtime/workflows/executables" }))
+        }] : []] : [] };
       }),
       postJson,
       putJson
@@ -138,6 +140,17 @@ describe("workflow Choose data host", () => {
     });
     expect(putJson).not.toHaveBeenCalled();
   });
+
+  it.each([[["member-paths-split-on-dot"], true], [["workflow-executables"], false], [[], false]])(
+    "says member names are plain only where the runtime advertises that its member paths split on '.' (%j)", async (links, plain) => {
+      const { context } = endpoint(true, links);
+      render(context, { draft: draft("C-1"), persistedDraft: draft("C-1", { authoringRevision: "base-1" }), enabled: true, validationErrors: [] });
+      await vi.waitFor(() => expect(current).not.toBeNull());
+      await vi.waitFor(() => expect(current!.plainMemberNames).toBe(plain));
+      // Give a late capability answer the chance to flip the flag; it must not.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(current!.plainMemberNames).toBe(plain);
+    });
 
   it("describes activities of the current document by their identity, with current labels", async () => {
     const { context } = endpoint();

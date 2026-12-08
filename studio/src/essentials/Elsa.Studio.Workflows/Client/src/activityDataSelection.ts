@@ -57,6 +57,11 @@ export interface ActivityDataInputFinding {
 export interface ActivityDataSelectionHost {
   /** Ephemeral owner/backend authorization context; never serialized into a draft or request. */
   ownerContext?: object;
+  /**
+   * True where the host's runtime splits member paths on '.', so it cannot name a member that contains a dot or is empty.
+   * The chooser then refuses such a name while authoring, with the host's guidance, instead of letting publish refuse it.
+   */
+  plainMemberNames?: boolean;
   /** Native workflow owner only; reusable-graph integration retains its separate delivery owner. */
   expressionInsertion?: boolean;
   /** Changes with every authored edit, so facts for an older document are never shown as current. */

@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { SkeletonRows, StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import { matchesMemberOffer, matchesParameterOffer, type ActivityDataParameterSource, type ActivityDataBinding, type ActivityDataContextResult, type ActivityDataSourceFacts, type ActivityDataTarget } from "./api/activityDataSelection";
 import type { ActivityDataSelectionHost } from "./activityDataSelection";
 import { activityDataBreadcrumbs, activityDataMemberBrowser, activityDataTypeLabel, appendActivityDataMember,
-  describeActivityDataMemberFinding, groupActivityDataSources } from "./activityDataPickerModel";
+  describeActivityDataMemberFinding, groupActivityDataSources, isPlainMemberName, plainMemberNameGuidance } from "./activityDataPickerModel";
 
 interface Selection {
   source?: ActivityDataBinding;
@@ -31,6 +31,7 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
   const [error, setError] = useState<string | null>(null);
   const [literal, setLiteral] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
+  const literalGuidanceId = useId();
   const latest = useRef({ host, target, current, onSelect, onRefusal, onRefresh });
   latest.current = { host, target, current, onSelect, onRefusal, onRefresh };
   const expressionRef = useRef(expression); expressionRef.current = expression;
@@ -38,7 +39,10 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
   // Owner decision (17 Nov): like the native chooser, expression insertion browses members only where the server
   // enables member reads. Otherwise every source inserts its whole value; the author can still write member access.
   const listedMemberReads = !expressionType || result.memberReadsEnabled === true;
-  const labels = { expressionType, describeActivity: host.describeActivity, describeScope: (scope: string) => host.describeActivity(scope)?.label ?? null };
+  // Only a binding's member path reaches the host's path split; expression insertion reads the whole value and selects the
+  // member in the expression, which is the host's own guidance, so it keeps every literal name.
+  const plainMemberNames = host.plainMemberNames === true && !expression?.type;
+  const labels = { expressionType, plainMemberNames, describeActivity: host.describeActivity, describeScope: (scope: string) => host.describeActivity(scope)?.label ?? null };
   const families = groupActivityDataSources(result, labels);
 
   const { documentRevision, baseRevision, requestSources, ownerContext } = host;
@@ -129,6 +133,9 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
   const memberNavigation = listedMemberReads && (!expressionType || !packet || packet.result.memberReadsEnabled === true);
   const model = packet ? activityDataMemberBrowser(memberNavigation ? packet.result : { ...packet.result, memberReadsEnabled: false },
     packet.source.id, packet.selection.path, labels) : null;
+  // A host that splits member paths on '.' cannot name a dotted member; an empty name just leaves the button off (#6692).
+  const literalRefused = plainMemberNames && literal.includes(".");
+  const literalPath = shown && (!plainMemberNames || isPlainMemberName(literal)) ? appendActivityDataMember(shown.path, literal) : null;
   const canonicalRoot = packet?.selection.path.length === 0 && packet.source.binding ? packet.source.binding : selection?.source;
   const canonicalParameter = packet?.source.parameterSource ?? selection?.parameterSource;
   const selectedId = packet?.source.id ?? selection?.sourceId;
@@ -160,23 +167,26 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
         {model.information ? <p className="wf-data-chooser-note" role={model.reason ? "status" : undefined}>{model.information}</p> : null}
         {model.members.length ? <div className="wf-data-chooser-list" role="listbox" aria-label="Members">
           {model.members.map(member => <StudioButton key={member.key} type="button" role="option" aria-selected={false} tabIndex={-1}
-            aria-disabled={!ready || undefined} className="wf-data-chooser-option" onKeyDown={activateOption} onClick={() => {
-              if (ready) changePath(member.memberPath, member.shape.kind === "scalar" || member.shape.kind === "collection");
+            aria-disabled={!ready || !!member.unavailableReason || undefined} className="wf-data-chooser-option" onKeyDown={activateOption} onClick={() => {
+              if (ready && !member.unavailableReason) changePath(member.memberPath, member.shape.kind === "scalar" || member.shape.kind === "collection");
             }}>
             <span className="wf-data-chooser-option-label">{member.serializedName === "" ? '"" (empty name)' : member.serializedName}</span>
             <span className="wf-data-chooser-option-type" title={activityDataTypeLabel(member.shape.type) ?? undefined}>{activityDataTypeLabel(member.shape.type)}</span>
-            {member.shape.kind === "scalar" || member.shape.kind === "collection" ? null : <ChevronRight size={12} aria-hidden="true" />}
+            {member.unavailableReason ? <small>{member.unavailableReason}</small>
+              : member.shape.kind === "scalar" || member.shape.kind === "collection" ? null : <ChevronRight size={12} aria-hidden="true" />}
           </StudioButton>)}
         </div> : null}
         {model.allowLiteral ? <div className="wf-data-member-literal">
           <StudioField label="Member name"><input aria-label="Member name" value={literal} disabled={!ready}
+            aria-invalid={literalRefused || undefined} aria-describedby={literalRefused ? literalGuidanceId : undefined}
             onChange={event => setLiteral(event.target.value)} onKeyDown={event => {
-              if (event.key === "Enter") { event.preventDefault(); const path = appendActivityDataMember(shown.path, literal); if (ready && path) changePath(path); }
+              if (event.key === "Enter") { event.preventDefault(); if (ready && literalPath) changePath(literalPath); }
             }} /></StudioField>
-          <StudioButton type="button" disabled={!ready || !appendActivityDataMember(shown.path, literal)}
-            onClick={() => { const path = appendActivityDataMember(shown.path, literal); if (path) changePath(path); }}>
-            {literal === "" ? "Open empty member" : "Open member"}
+          <StudioButton type="button" disabled={!ready || !literalPath}
+            onClick={() => { if (literalPath) changePath(literalPath); }}>
+            {literal === "" && !plainMemberNames ? "Open empty member" : "Open member"}
           </StudioButton>
+          {literalRefused ? <p id={literalGuidanceId} className="wf-data-chooser-note" role="status">{plainMemberNameGuidance}</p> : null}
         </div> : null}
       </> : null}
     </> : <>
