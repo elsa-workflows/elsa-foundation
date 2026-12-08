@@ -17,7 +17,9 @@ public sealed partial class EfStore
         int limit, CancellationToken cancellationToken)
     {
         await using var db = create();
-        if (!(!postgres && Engine is null && db.UsesSqliteRootRuntime) && (!postgres || Engine is not null || !db.Database.IsNpgsql()))
+        if (!postgres && Engine is null && db.UsesSqliteRootRuntime)
+            return await RootActorStatements.For(db).ReadInboxAsync(db, tenant, reference, afterSeq, afterOccurrence, limit, cancellationToken);
+        if (!postgres || Engine is not null || !db.Database.IsNpgsql())
             throw new NotSupportedException("Inbox inspection requires a PostgreSQL direct-input root profile.");
         return await RootActorStatements.For(db).ReadInboxAsync(db, tenant, reference, afterSeq, afterOccurrence, limit, cancellationToken);
     }
