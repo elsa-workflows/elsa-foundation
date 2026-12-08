@@ -138,9 +138,19 @@ describe("Runtime panel information hierarchy", () => {
       await vi.waitFor(() => expect(container.querySelector(".wf-runtime-card .studio-status-chip")?.textContent).toBe("Expired"));
       expect(buttons()).not.toContain("Open run");
       expect(buttons()).not.toContain("Review incidents");
-      expect(container.querySelector(".wf-runtime-outcome")?.textContent).toContain("expired");
+      expect(container.querySelector(".wf-runtime-outcome")?.textContent).toContain("Start a new Test Run");
+      expect(container.querySelector(".wf-runtime-incident-warning")?.textContent).toContain("recorded 1 incident.");
+      expect(container.querySelector(".wf-runtime-incident-warning")?.textContent).not.toContain("linked Run");
       expect(opened).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); }
+  });
+
+  it("treats a new deadline that has already passed as expired in the same render", () => {
+    flushSync(() => root.render(<WorkflowRuntimePanel testRun={{ ...receipt, expiresAt: "2099-01-01T00:00:00Z" }} observation={observation("Completed")} onOpenRun={() => {}} />));
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).toContain("Open run");
+    flushSync(() => root.render(<WorkflowRuntimePanel testRun={{ ...receipt, testRunId: "later", expiresAt: "2000-01-01T00:00:00Z" }} observation={observation("Completed")} onOpenRun={() => {}} />));
+    expect(container.querySelector(".wf-runtime-card .studio-status-chip")?.textContent).toBe("Expired");
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).not.toContain("Open run");
   });
 
   it("treats an expiry already in the past as expired on the first render", () => {

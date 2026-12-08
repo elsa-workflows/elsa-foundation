@@ -10,13 +10,13 @@ Use [folders, tags and saved views](organizing-workflows.md) to organize a large
 
 ## Run and inspect in the editor
 
-Use **Test Run** in a workflow definition to execute the captured draft in the connected environment. The run appears on the editor's canvas, where you can select an activity and inspect its recorded inputs, outputs, outcomes and incidents. Test Runs are temporary executions; their activities can still produce real side effects. **Runs** does not list Test Runs: open one with **Open run** in the editor's **Runtime** panel, for 30 minutes after it starts. After that Studio no longer finds it.
+Use **Test Run** in a workflow definition to execute the captured draft in the connected environment. The run appears on the editor's canvas, where you can select an activity and inspect its recorded inputs, outputs, outcomes and incidents. Test Runs are temporary executions; their activities can still produce real side effects. **Runs** does not list Test Runs: open one with **Open run** in the editor's **Runtime** panel, for 30 minutes after you start it. After that Studio no longer finds it.
 
 If an activity ran more than once, choose the exact occurrence in its execution browser. Keep that occurrence selected while following later updates, or pause following to inspect the last confirmed evidence. **Pause following** pauses observation; the workflow keeps running.
 
 The **Runtime** panel offers the supported waits and Stop control for the attached Test Run. Delivering an event targets the selected active wait. A Stop receipt remains pending until Runtime confirms the execution's terminal state. When the connection is unavailable, Studio labels retained evidence and disables commands that cannot be verified.
 
-Choose **Return to editing** to resume the separate draft. Later edits do not change the executed snapshot. **Inspect captured snapshot** opens that snapshot read only and retains your draft for your return. After a page reload, **Restore Test Run** rechecks the saved design, access and run expiry. If the design no longer matches, open the existing run instead. Once the Test Run has expired, the panel offers only **Dismiss**; start a new Test Run instead.
+Choose **Return to editing** to resume the separate draft. Later edits do not change the executed snapshot. **Inspect captured snapshot** opens that snapshot read only and retains your draft for your return. After a page reload, **Restore Test Run** rechecks the saved design, access and run expiry. If the design no longer matches, open the existing run instead. If that Test Run has expired, the **Previous Test Run** group offers only **Dismiss**; start a new Test Run instead.
 
 ## Follow an existing run
 

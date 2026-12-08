@@ -443,7 +443,7 @@ export function WorkflowInstances({ context, navigate }: {
 
   return (
     <>
-      <StudioPageHeader title="Runs" headingLevel={2} description="Inspect workflow runs, their progress, and run data. Test Runs started in the workflow editor appear only in that editor's Runtime panel." refresh={{
+      <StudioPageHeader title="Runs" headingLevel={2} description="Inspect published workflow runs, their progress, and run data. Test Runs are not listed here; open one from the editor that started it." refresh={{
         id: `workflow-runs:${context.baseUrl}`,
         label: "Refresh workflow runs",
         onRefresh: () => load(true),
@@ -744,8 +744,8 @@ function buildRunFilterChips(filters: RunHistoryFilters, definitionNames: Map<st
 }
 
 function countAdvancedRunFilters(filters: RunHistoryFilters) {
+  // Run Kind has no control under More filters; its chip shows and removes it.
   return Number(Boolean(filters.status) && filters.status !== "Running")
-    + Number(Boolean(filters.runKind))
     + Number(Boolean(filters.workflowExecutionId))
     + Number(Boolean(filters.artifactId))
     + Number(Boolean(filters.correlationId))

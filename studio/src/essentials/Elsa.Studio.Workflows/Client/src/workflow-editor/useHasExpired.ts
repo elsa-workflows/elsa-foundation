@@ -23,5 +23,6 @@ export function useHasExpired(expiresAt: string | null | undefined) {
     return () => clearTimeout(timer);
   }, [deadline]);
 
-  return Number.isFinite(deadline) && passed === deadline;
+  // Comparing during render also covers a new deadline that has already passed and a timer delayed by system sleep.
+  return Number.isFinite(deadline) && (passed === deadline || deadline <= Date.now());
 }

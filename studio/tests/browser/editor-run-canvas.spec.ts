@@ -95,6 +95,24 @@ for (const theme of ["light", "dark"]) {
     expect(await page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith("elsa.editor.test-run:")))).toBe(false);
   });
 
+  test(`marks an attached Test Run expired when its 30 minutes pass (${theme})`, async ({ page }, testInfo) => {
+    const started = new Date("2026-12-08T12:00:00Z");
+    await page.clock.install({ time: started });
+    const expiresAt = new Date(started.getTime() + 30 * 60_000).toISOString();
+    await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}&run-expires-at=${encodeURIComponent(expiresAt)}`);
+    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
+    const runtime = page.getByRole("region", { name: "Test run summary", exact: true });
+    await expect(runtime.locator(".studio-status-chip")).toHaveText("Completed");
+    await expect(runtime.getByRole("button", { name: "Open run", exact: true })).toBeVisible();
+
+    await page.clock.fastForward("30:01");
+    await expect(runtime.locator(".studio-status-chip")).toHaveText("Expired");
+    await expect(runtime).toContainText("This Test Run has expired. Start a new Test Run to test this draft.");
+    await expect(runtime.getByRole("button", { name: "Open run", exact: true })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`expired-attached-test-run-${theme}.png`) });
+  });
+
   test(`keeps the existing canvas and viewport when attaching and detaching a run (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 950 });
     await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}`);

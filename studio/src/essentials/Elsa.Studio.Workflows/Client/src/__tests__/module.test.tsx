@@ -3841,9 +3841,10 @@ describe("workflows module", () => {
 
     await waitForText(container, "wfexec-test");
     expect(container.textContent).toContain("Runs");
-    expect(container.textContent).toContain("Test Runs started in the workflow editor appear only in that editor's Runtime panel.");
+    expect(container.textContent).toContain("Test Runs are not listed here; open one from the editor that started it.");
     expect(container.textContent).toContain("Kind: Test Run");
     expect(selectByLabel(container, "Run Kind")).toBeNull();
+    expect(container.querySelector(".studio-advanced-section")?.textContent).not.toMatch(/\d+ set/);
     expect(container.querySelector('[title="2 activities · 1 incidents"]')).not.toBeNull();
     expect(container.querySelector("nav[aria-label='Workflow views']")).toBeNull();
     await click(buttonByLabel(container, "Remove Kind filter"));

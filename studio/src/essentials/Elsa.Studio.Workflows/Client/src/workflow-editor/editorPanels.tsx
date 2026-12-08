@@ -274,8 +274,8 @@ export function WorkflowRuntimePanel({ testRun, context, currentDraftSignature, 
             <div className="wf-runtime-incident-warning" role="status">
               <AlertCircle size={14} aria-hidden="true" />
               <span>{incidentCount != null && incidentCount > 0
-                ? `The test run was accepted and recorded ${incidentCount} incident${incidentCount === 1 ? "" : "s"}. Review the incident details on the linked Run.`
-                : "The test run was accepted with a runtime issue. Incident details may be unavailable in this response; review the linked Run."}</span>
+                ? `The test run was accepted and recorded ${incidentCount} incident${incidentCount === 1 ? "" : "s"}.${expired ? "" : " Review the incident details on the linked Run."}`
+                : `The test run was accepted with a runtime issue.${expired ? "" : " Incident details may be unavailable in this response; review the linked Run."}`}</span>
               {workflowExecutionId && !expired ? <StudioButton size="sm" disabled={!canOpenRun} onClick={() => onOpenRun(workflowExecutionId, "issues")}>Review incidents</StudioButton> : null}
             </div>
           ) : null}
@@ -332,7 +332,7 @@ function formatEvidenceCount(count: number, label: string) {
 
 function runtimeSummary(view: WorkflowTestRunView, expired: boolean, observation: TestRunObservation | undefined, prepared: boolean, runtimeIssue: boolean) {
   if (isRejectedTestRun(view)) return { status: "Rejected", description: "The server rejected this test run." };
-  if (expired) return { status: "Expired", description: "Test Run data has expired." };
+  if (expired) return { status: "Expired", description: "This Test Run has expired. Start a new Test Run to test this draft." };
   const execution = observation?.details?.instance;
   const terminal = ["Completed", "Faulted", "Cancelled"].includes(execution?.status ?? "");
   if (!terminal && (view.status === "StopRequested" || view.status === "Stopped" && execution))
