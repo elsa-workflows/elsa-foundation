@@ -99,7 +99,7 @@ internal sealed partial class Elsa3ActivityNormalizer
     }
 
     /// <summary>
-    /// Elsa 3.6.3's <c>AllowAlwaysStrategy</c>, or the name the JTest corpus and the migration fixtures carry,
+    /// Elsa 3.6.3's <c>AllowAlwaysStrategy</c>, or the name the migration export fixtures carry,
     /// <c>Elsa.Workflows.Activation.Strategies.AllowAlwaysStrategy</c>. No Elsa 3 type had that name, so Elsa 3 read it
     /// as no strategy (its <c>TypeJsonConverter</c> returns null for a type it cannot load) and allowed every start.
     /// </summary>

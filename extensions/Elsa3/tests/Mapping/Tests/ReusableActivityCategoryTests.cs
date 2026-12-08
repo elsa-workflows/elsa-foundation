@@ -21,10 +21,31 @@ public sealed class ReusableActivityCategoryTests
         Assert.Equal(expected, Assert.Single(mutation.Activities).Definition.Category);
     }
 
-    [Fact]
-    public async Task The_category_comes_from_the_first_version_like_the_display_name()
+    /// <summary>Elsa 3 listed the activity under its published version's category, else the newest version's.</summary>
+    [Theory]
+    [InlineData(true, false, "Acme orders")]
+    [InlineData(false, true, "Acme lookups")]
+    [InlineData(false, false, "Acme lookups")]
+    public async Task The_published_version_decides_the_category(bool firstPublished, bool secondPublished, string expected)
     {
-        var mutation = await ApplyAsync([Reusable("lookup-v1", 1, "Acme orders"), Reusable("lookup-v2", 2, "Acme lookups")], "lookup-v2");
+        var first = Reusable("lookup-v1", 1, "Acme orders");
+        var second = Reusable("lookup-v2", 2, "Acme lookups");
+        first.IsPublished = firstPublished;
+        second.IsPublished = secondPublished;
+
+        var mutation = await ApplyAsync([first, second], "lookup-v2");
+
+        Assert.Equal(expected, Assert.Single(mutation.Activities).Definition.Category);
+    }
+
+    /// <summary>A version that was not usable as an activity had no activity in Elsa 3, so its category does not count.</summary>
+    [Fact]
+    public async Task A_version_that_is_not_reusable_does_not_count()
+    {
+        var plain = ReusableActivityImportFixtures.Workflow("acme.lookup", "lookup-v1", 1, false, Elsa3FlowchartDiagnosticsTests.Write("looked-up"));
+        plain.IsPublished = true;
+
+        var mutation = await ApplyAsync([plain, Reusable("lookup-v2", 2, "Acme orders")], "lookup-v2");
 
         Assert.Equal("Acme orders", Assert.Single(mutation.Activities).Definition.Category);
     }

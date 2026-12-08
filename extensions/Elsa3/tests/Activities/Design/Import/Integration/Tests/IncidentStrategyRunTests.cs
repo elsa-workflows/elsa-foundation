@@ -20,23 +20,40 @@ public sealed class IncidentStrategyRunTests
     private const string Continue = "Elsa.Workflows.IncidentStrategies.ContinueWithIncidentsStrategy, Elsa.Workflows.Core";
 
     /// <summary>
-    /// <c>acme.import-orders</c> imports order lines side by side. Under ContinueWithIncidents, here on a host whose
-    /// default is Fault, a failing line raises an incident that stays open, and the run carries on: the workflow stays
-    /// Running where the theory below shows Fault ends it as Faulted.
+    /// <c>acme.import-orders</c> imports order lines side by side, and line 2 waits for its approval first. Under
+    /// ContinueWithIncidents, here on a host whose default is Fault, the failing line raises an incident that stays open
+    /// and the run carries on: once the incident is resolved, a separate workflow publishes the approval, and the run
+    /// resumes and imports line 2.
     /// </summary>
     [Fact]
     public async Task A_failing_line_raises_an_incident_and_the_run_continues()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var workflow = await ImportAndPublish(host, ImportOrders(Continue));
+        var orders = ImportOrders(Continue);
+        orders["root"]!["activities"]![1] = Activity("line-2", "Elsa.Sequence", ("activities", new JsonArray(
+            Activity("line-2-approval", "Elsa.Event", ("eventName", Literal(ApprovalEvent))),
+            Activity("line-2-import", "Elsa.WriteLine", ("text", Literal("Order line 2 imported."))))));
+        var approver = ImportOrders(null);
+        approver["id"] = "approve-line-2-v1"; approver["definitionId"] = "acme.approve-line-2"; approver["name"] = "acme.approve-line-2";
+        approver["description"] = "Test-owned workflow: approves order line 2.";
+        approver["root"] = Activity("approve", "Elsa.PublishEvent", ("eventName", Literal(ApprovalEvent)));
+        var (items, apply) = await Import(host, orders, approver);
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
+        var workflow = await host.PublishWorkflowAsync(VersionOf(items, "import-orders-v1"));
+        var approve = await host.PublishWorkflowAsync(VersionOf(items, "approve-line-2-v1"));
 
-        var run = await host.WaitForAsync(await host.ExecuteAsync(workflow), state => Resolved(state, "line-1") && Completed(state, "line-2"));
-
-        var incident = LineOneIncident(run);
+        var execution = await host.ExecuteAsync(workflow);
+        var waiting = await host.WaitForAsync(execution, state => Resolved(state, "line-1") && Suspended(state, "line-2-approval"));
+        var incident = LineOneIncident(waiting);
         Assert.Equal(IncidentStatus.Open, incident.Status);
         Assert.Equal(IncidentResolutionActionKinds.ContinueWithIncidents, incident.ResolutionOutcome!.ActionKind);
-        Assert.Equal(WorkflowExecutionStatus.Running, run.Workflow?.Status);
-        Assert.True(Completed(run, "line-2"), run.Describe());
+        Assert.Equal(WorkflowExecutionStatus.Running, waiting.Workflow?.Status);
+
+        Assert.Equal(WorkflowExecutionStatus.Completed, (await host.RunAsync(approve)).Workflow?.Status);
+        var run = await host.WaitForAsync(execution, state => Completed(state, "line-2-import"));
+
+        Assert.NotEqual(WorkflowExecutionStatus.Faulted, run.Workflow?.Status);
+        Assert.Equal(IncidentStatus.Open, LineOneIncident(run).Status);
     }
 
     /// <summary>
@@ -105,6 +122,14 @@ public sealed class IncidentStrategyRunTests
         Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
     }
 
+    private const string ApprovalEvent = "orders.line-2.approved";
+
+    private static string VersionOf(IReadOnlyList<JsonNode> items, string sourceVersionId) =>
+        Elsa3ImportHost.Required(items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == sourceVersionId), "workflowVersionId");
+
+    private static bool Suspended(RunState run, string nodeId) =>
+        run.Activities.Any(activity => activity.Execution.ExecutableNodeId == nodeId && activity.Status == ActivityExecutionStatus.Suspended);
+
     private static bool Resolved(RunState run, string nodeId) =>
         run.Incidents.Any(incident => incident.ExecutableNodeId == nodeId && incident.ResolutionOutcome is not null);
 
@@ -129,11 +154,11 @@ public sealed class IncidentStrategyRunTests
         return await host.PublishWorkflowAsync(Elsa3ImportHost.Required(Assert.Single(items), "workflowVersionId"));
     }
 
-    private static async Task<(IReadOnlyList<JsonNode> Items, ApplyResponse Apply)> Import(Elsa3ImportHost host, JsonObject source)
+    private static async Task<(IReadOnlyList<JsonNode> Items, ApplyResponse Apply)> Import(Elsa3ImportHost host, params JsonObject[] sources)
     {
-        var handle = await host.UploadCollectionJsonAsync(new JsonArray(source).ToJsonString());
+        var handle = await host.UploadCollectionJsonAsync(new JsonArray(sources.Select(JsonNode (source) => source).ToArray()).ToJsonString());
         var (plan, items) = await host.AnalyzeAsync(handle);
-        return (items, await host.ApplyAsync(handle, plan, "import-orders", "import-orders-v1"));
+        return (items, await host.ApplyAsync(handle, plan, "import-orders", sources.Select(source => (string)source["id"]!).ToArray()));
     }
 
     /// <summary>Two order lines side by side: line 1 faults, line 2 is imported.</summary>

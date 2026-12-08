@@ -180,6 +180,23 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     /// <summary>The category of an imported activity whose Elsa 3 workflow names none.</summary>
     internal const string DefaultCategory = "Elsa 3 reusable workflows";
 
+    /// <summary>
+    /// The imported activity's category (#6068). Elsa 3 listed a reusable workflow under its published version's
+    /// <c>activityCategory</c>, so the category comes from the published reusable version in the collection, or else
+    /// from the newest reusable one; a version that is not reusable had no activity. Without a category the activity
+    /// goes under <see cref="DefaultCategory"/>.
+    /// </summary>
+    private static string ActivityCategory(IEnumerable<Elsa3WorkflowDefinition> versions)
+    {
+        var shown = versions
+            .Where(version => version.Options?.UsableAsActivity == true)
+            .OrderByDescending(version => version.IsPublished)
+            .ThenByDescending(version => version.Version)
+            .ThenBy(version => version.Id, StringComparer.Ordinal)
+            .FirstOrDefault();
+        return string.IsNullOrWhiteSpace(shown?.Options?.ActivityCategory) ? DefaultCategory : shown.Options.ActivityCategory;
+    }
+
     private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
     /// <summary>Structure kinds that complete only with Done or Break, so a wrapping Sequence's Done is theirs.</summary>
@@ -213,6 +230,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
                 x => x.Key,
                 x => x.OrderBy(y => y.Version).ThenBy(y => y.Id, StringComparer.Ordinal).First(),
                 StringComparer.Ordinal);
+        var categoryByDefinition = collection.Definitions
+            .Where(x => selectedDefinitionIds.Contains(x.DefinitionId))
+            .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
+            .ToDictionary(x => x.Key, ActivityCategory, StringComparer.Ordinal);
         var activities = new List<ImportedReusableActivity>();
         var workflows = new List<ImportedWorkflow>();
         var failures = new List<Elsa3MigrationDiagnostic>();
@@ -264,7 +285,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             {
                 convertedById[item.SourceVersionId] = converted;
                 var lineage = canonicalByDefinition[source.DefinitionId];
-                activities.Add(BuildActivity(item, source, lineage, await WithInitialOutputsAsync(item, converted, cancellationToken)));
+                activities.Add(BuildActivity(item, source, lineage, categoryByDefinition[source.DefinitionId],
+                    await WithInitialOutputsAsync(item, converted, cancellationToken)));
             }
             else
             {
@@ -453,6 +475,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         ReusableActivityImportItem item,
         Elsa3WorkflowDefinition source,
         Elsa3WorkflowDefinition lineage,
+        string category,
         Elsa3ConvertedDefinition converted)
     {
         var definitionId = item.ActivityDefinitionId!;
@@ -460,8 +483,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         {
             Id = definitionId,
             ActivityTypeKey = item.ActivityTypeKey!,
-            // Elsa 3's activity category, taken like the display name from the definition's first version (#6068).
-            Category = string.IsNullOrWhiteSpace(lineage.Options?.ActivityCategory) ? DefaultCategory : lineage.Options.ActivityCategory,
+            Category = category,
             DisplayName = lineage.Name,
             Description = lineage.Description,
             CreatedAt = lineage.CreatedAt,

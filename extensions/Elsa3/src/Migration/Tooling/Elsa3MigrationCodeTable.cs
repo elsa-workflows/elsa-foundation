@@ -102,7 +102,8 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel] = Patch,
         [Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation] = Patch,
         [Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable] = Patch,
-        // Workflow options (#6068): the author picks a persistence mode, or republishes consumers to take a newer version.
+        // Workflow options (#6068): a refused option is changed in Elsa 3 and exported again; for the warnings the author
+        // picks a persistence mode, or republishes consumers to take a newer version.
         [Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried] = Patch,
         [Elsa3ActivityDiagnosticCodes.ConsumersPinned] = Patch,
         [Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported] = Patch,

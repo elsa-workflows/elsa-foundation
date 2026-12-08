@@ -33,6 +33,12 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>The activity, or this use of it, has no Elsa 4 counterpart.</summary>
     public const string NoCounterpart = "ELS3-ACTIVITY-NO-COUNTERPART";
 
+    /// <summary>
+    /// The workflow names an incident strategy other than an Elsa 3 built-in, or an activation strategy other than Always.
+    /// The converter cannot carry it over: the author changes the definition in Elsa 3 and exports again (#6068).
+    /// </summary>
+    public const string WorkflowOptionUnsupported = "ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED";
+
     /// <summary>The target type key has no valid-SemVer version in the catalog.</summary>
     public const string VersionUnavailable = "ELS3-ACTIVITY-VERSION-UNAVAILABLE";
 
@@ -298,10 +304,4 @@ public static class Elsa3ActivityDiagnosticCodes
     /// published workflow on the activity version it was published with (#6068).
     /// </summary>
     public const string ConsumersPinned = "ELS3-BEHAVIOUR-CONSUMERS-PINNED";
-
-    /// <summary>
-    /// The workflow names an incident strategy other than an Elsa 3 built-in, or an activation strategy other than Always.
-    /// The converter cannot carry it over: the author changes the definition in Elsa 3 and exports again (#6068).
-    /// </summary>
-    public const string WorkflowOptionUnsupported = "ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED";
 }
