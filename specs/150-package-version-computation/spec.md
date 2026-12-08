@@ -376,7 +376,11 @@ Use the normal next-patch computation with no label instead; no special reset or
   for the approved stable package inventory and its first-party dependency closure. Excluded and
   retired package IDs retain their records and must not become stable incidentally. The ordinary
   numeric patch and Line A rules remain in force, including first-publication and partial-publish
-  rules. Feed observations are validation, not inputs to version allocation.
+  rules. Feed observations are validation, not inputs to version allocation. ADR 0080 D4 suspends
+  Line A until GA; reconcile actual contract membership, graph/tooling and constitution §E5 with the
+  two-line rule at the cut, through the applicable ratification gate. No early policy change is
+  implied. The coordinated GA version must exceed every member's previous record; verify against
+  the actual inventory rather than assuming the historical member list is current.
 - **GA-002:** Provide a non-publishing candidate production mode with final stable package versions.
   It must not publish to public feeds or change publish-state. Qualify actual candidate packages,
   images and Studio distributions in controlled immutable storage; include stable dependency closure,
