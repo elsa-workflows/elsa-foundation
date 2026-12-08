@@ -63,6 +63,8 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `ScriptOutcomeRouting` | `ELS3-BEHAVIOUR-SCRIPT-OUTCOME-ROUTING` | RunJavaScript.PossibleOutcomes. Removed by spec 1208 (S-3), 2026-11: RunJavaScript no longer routes by return value |
 | `OutcomeUndeclared` | `ELS3-BEHAVIOUR-OUTCOME-UNDECLARED` | Complete in a reusable workflow names an outcome the definition's `Outcomes` does not declare; it is declared in the contract |
 | `OutcomeUnreached` | `ELS3-BEHAVIOUR-OUTCOME-UNREACHED` | a reusable workflow's declared outcome (other than `Done`) that no Complete reaches; dropped from the contract, so callers get no port for it |
+| `CommitStrategyNotCarried` | `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED` | the workflow's `options.commitStrategyName`: Elsa 4 has no commit strategies, and the run saves its state as the workflow's persistence mode decides; `Durable` saves after every activity (#6068) |
+| `ConsumersPinned` | `ELS3-BEHAVIOUR-CONSUMERS-PINNED` | a reusable workflow with `options.usableAsActivity` and `options.autoUpdateConsumingWorkflows`: Elsa 3 moved its consuming workflows to its newest version on publish, and Elsa 4 keeps a published workflow on the activity version it was published with (#6068) |
 
 `BoundaryOutcomeUnsupported` (`ELS3-ACTIVITY-BOUNDARY-OUTCOME-UNSUPPORTED`) was reserved while #2750 was open. It was
 never released, so it is removed rather than retired (plan D-10).
