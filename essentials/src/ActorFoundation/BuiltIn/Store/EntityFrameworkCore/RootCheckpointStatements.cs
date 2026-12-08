@@ -18,20 +18,6 @@ internal abstract class RootCheckpointStatements
         : db.Database.IsSqlite() ? SqliteRootCheckpointStatements.Instance
         : throw new NotSupportedException("Root checkpoints have no statements for this database engine.");
 
-    /// <summary>
-    /// The statements for a root read. A SQLite store reads roots only through the SQLite root runtime: the staged context keeps
-    /// its own refusal, and any other SQLite store is refused.
-    /// </summary>
-    internal static RootCheckpointStatements ForRootReads(KernelDb db)
-    {
-        if (db.Database.IsSqlite() && !db.UsesSqliteRootRuntime)
-        {
-            EfStore.RefuseSqliteShippedRuntime(db);
-            throw new NotSupportedException("Root reads require the SQLite root runtime.");
-        }
-        return For(db);
-    }
-
     /// <summary>Checks that the terminal output relations belong to the installed root schema, on engines that check it at run time.</summary>
     internal abstract Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token);
 

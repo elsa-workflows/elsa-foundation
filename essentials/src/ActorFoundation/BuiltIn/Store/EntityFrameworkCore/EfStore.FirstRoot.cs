@@ -205,9 +205,13 @@ public sealed partial class EfStore
         return await ReadFirstRootImageAsync(db, tenant, reference, cancellationToken);
     }
 
-    private static async Task<RootImage?> ReadFirstRootImageAsync(KernelDb db, string tenant, string reference,
+    internal static async Task<RootImage?> ReadFirstRootImageAsync(KernelDb db, string tenant, string reference,
         CancellationToken cancellationToken)
     {
+        // A SQLite store reads roots only through the SQLite root runtime.
+        RefuseSqliteShippedRuntime(db);
+        if (db.Database.IsSqlite() && !db.UsesSqliteRootRuntime)
+            throw new NotSupportedException("Root reads require the SQLite root runtime.");
         FormattableString query = $"""
             SELECT i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision", i."FoundationHeader" AS "Header",
                 i."History", i."Status", i."Suspended", i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationTerminalAt" AS "TerminalAt",
@@ -218,13 +222,13 @@ public sealed partial class EfStore
             WHERE /*root-tenant*/ = {tenant} AND /*root-reference*/ = {reference}
                 AND i."Partition" = b."Partition" AND NOT i."Retired"
             """;
-        query = RootCheckpointStatements.ForRootReads(db).BindFirstRootImage(query);
+        query = RootCheckpointStatements.For(db).BindFirstRootImage(query);
         var physical = await db.Database.SqlQuery<PhysicalRoot>(WithPhysicalRootColumns(db, query)).SingleOrDefaultAsync(cancellationToken);
         return physical is null ? null : DecodePhysicalRoot(db, physical);
     }
 
     private static FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
-        RootCheckpointStatements.ForRootReads(db).WithPhysicalRootColumns(db, query);
+        RootCheckpointStatements.For(db).WithPhysicalRootColumns(db, query);
 
     private static RootImage DecodePhysicalRoot(KernelDb db, PhysicalRoot physical)
     {

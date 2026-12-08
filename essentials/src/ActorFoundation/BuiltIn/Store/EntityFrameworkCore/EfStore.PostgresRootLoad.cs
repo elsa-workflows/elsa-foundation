@@ -44,9 +44,13 @@ public sealed partial class EfStore
         return await LoadPinnedPostgresWorkerRootsAsync(db, scope, actors, token);
     }
 
-    private async Task<IReadOnlyList<InstanceRow>> LoadPinnedPostgresWorkerRootsAsync(KernelDb db, WorkerRoots scope,
+    internal async Task<IReadOnlyList<InstanceRow>> LoadPinnedPostgresWorkerRootsAsync(KernelDb db, WorkerRoots scope,
         string[] actors, CancellationToken token)
     {
+        // A SQLite store reads roots only through the SQLite root runtime.
+        RefuseSqliteShippedRuntime(db);
+        if (db.Database.IsSqlite() && !db.UsesSqliteRootRuntime)
+            throw new NotSupportedException("Root reads require the SQLite root runtime.");
         // Pending and retired actors retain a birth but have no loadable checkpoint. An unknown birth is a malformed worker lookup.
         // Seek the checkpoint using the Instances primary-key collation, then require the exact ordinal birth address.
         var rows = await db.Database.SqlQuery<WorkerRootLoad>(WithPhysicalRootColumns(db, $"""
