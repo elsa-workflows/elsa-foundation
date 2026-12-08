@@ -9,15 +9,21 @@ export interface RunCancellationFeedback {
   text: string;
 }
 
+/**
+ * How a cancellation ended: Runtime reported the run Cancelled, refused or failed it, the user kept the run (or another
+ * cancellation was already open), or the endpoint changed first and the result was dropped.
+ */
+export type RunCancellationOutcome = "cancelled" | "failed" | "declined" | "stale";
+
 export interface RunCancellation {
   /** The host advertises Cancel for workflow runs. */
   supported: boolean;
-  /** The run whose cancellation is being confirmed or sent, if any. */
+  /** The run whose confirmed cancellation is being sent, if any. */
   pending: string | null;
   /** The outcome of the last cancellation on this endpoint. */
   feedback: RunCancellationFeedback | null;
-  /** Confirms, then cancels the run. Resolves true once Runtime reports it Cancelled. */
-  cancel(workflowExecutionId: string): Promise<boolean>;
+  /** Confirms, then cancels the run. */
+  cancel(workflowExecutionId: string): Promise<RunCancellationOutcome>;
   clearFeedback(): void;
 }
 
@@ -54,8 +60,9 @@ export function useRunCancellation(context: StudioEndpointContext): RunCancellat
     };
   }, [context]);
 
-  const cancel = useCallback(async (workflowExecutionId: string) => {
-    if (operation.current) return false;
+  const cancel = useCallback(async (workflowExecutionId: string): Promise<RunCancellationOutcome> => {
+    // The confirmation counts as the open operation, so a second Cancel cannot open another dialog behind it.
+    if (operation.current) return "declined";
     const operationContext = context;
     const id = ++sequence.current;
     const controller = new AbortController();
@@ -63,20 +70,22 @@ export function useRunCancellation(context: StudioEndpointContext): RunCancellat
     const isCurrent = () => sequence.current === id && currentContext.current === operationContext;
     const report = (tone: RunCancellationFeedback["tone"], text: string) =>
       setFeedback({ context: operationContext, value: { workflowExecutionId, tone, text } });
-    setPending({ context: operationContext, workflowExecutionId });
     try {
       const confirmed = await confirmRunCancellation(workflowExecutionId);
-      if (!confirmed || !isCurrent()) return false;
+      if (!isCurrent()) return "stale";
+      if (!confirmed) return "declined";
+      setPending({ context: operationContext, workflowExecutionId });
       setFeedback(null);
       try {
         await cancelWorkflowInstance(operationContext, workflowExecutionId, controller.signal);
       } catch (error) {
-        if (isCurrent()) report("error", `Workflow run ${workflowExecutionId} was not cancelled. ${error instanceof Error ? error.message : String(error)}`);
-        return false;
+        if (!isCurrent()) return "stale";
+        report("error", `Workflow run ${workflowExecutionId} was not cancelled. ${error instanceof Error ? error.message : String(error)}`);
+        return "failed";
       }
-      if (!isCurrent()) return false;
+      if (!isCurrent()) return "stale";
       report("info", `Workflow run ${workflowExecutionId} was cancelled.`);
-      return true;
+      return "cancelled";
     } finally {
       if (operation.current?.id === id) {
         operation.current = null;

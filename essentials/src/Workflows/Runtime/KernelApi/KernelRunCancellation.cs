@@ -59,20 +59,25 @@ internal sealed class KernelRunCancellation(KernelRunReader runs, KernelRuns fou
             return Results.NotFound();
 
         var binding = foundation.Tenant;
-        // Each pass reads the run first, so the last Terminate's outcome is read before the attempts run out.
+        // Each pass reads the run first, so the last Terminate's outcome is read before the attempts run out. The caller is
+        // authorized once, on the first read: a later read only reports what this request did, so a policy that denies
+        // managing an ended run cannot turn a cancellation that happened into a missing run.
         for (var attempt = 0; ; attempt++)
         {
-            if (await ReadAuthorizedAsync(workflowExecutionId, caller, token) is not { } view) return Results.NotFound();
+            if (await ReadAsync(workflowExecutionId, attempt == 0 ? caller : null, token) is not { } view) return Results.NotFound();
             switch (view.Header.Status)
             {
                 case ActorStatus.Cancelled:
                     return Results.Ok(new CancellationView(workflowExecutionId, Cancelled));
+                case not ActorStatus.Running when view.Park is not null:
+                    return Refused("This run is parked after a fault. Recover or delete it; only running or suspended runs can be cancelled.");
                 case not ActorStatus.Running:
                     return Refused("This run has already ended. Only running or suspended runs can be cancelled.");
             }
             if (attempt == Attempts)
                 return Refused("The run changed while it was being cancelled. Refresh the run to check its status, then try again.");
-            if (view.Selection is not { } selection) continue;
+            if (view.Selection is not { } selection)
+                return Refused("The run could not be cancelled yet. Refresh the run to check its status, then try again.");
 
             var actor = view.Header.Ref;
             var ingress = await operators.Open((scope, target, operation) =>
@@ -88,10 +93,12 @@ internal sealed class KernelRunCancellation(KernelRunReader runs, KernelRuns fou
         }
     }
 
-    private async Task<ActorView?> ReadAuthorizedAsync(string workflowExecutionId, KernelRunOperatorCaller caller, CancellationToken token)
+    /// <summary>Reads the production run; with a caller, only when that caller may manage it.</summary>
+    private async Task<ActorView?> ReadAsync(string workflowExecutionId, KernelRunOperatorCaller? caller, CancellationToken token)
     {
         // An isolated Test Run stops through its own scope, never through the production run routes.
         if (await runs.GetAsync(workflowExecutionId, token) is not { View: { } view, IsolatedReads: null } run) return null;
+        if (caller is null) return view;
         var permission = new PermissionEvaluationContext(caller.Principal, WorkflowRuntimePermissions.WorkflowRuntimeManage, caller.Tenant, run.State);
         return (await authorization.AuthorizeAsync(permission, token)).Succeeded ? view : null;
     }

@@ -3948,12 +3948,13 @@ describe("workflows module", () => {
   });
 
   it.each([
-    ["a running run the user can manage", "Running", true, true, true],
-    ["a suspended run the user can manage", "Suspended", true, true, true],
+    ["a running run", "Running", true, true, true],
+    ["a suspended run", "Suspended", true, true, true],
+    // Kernel run details never claim manage permission: the Cancel route authorizes the run itself.
+    ["a running run whose details claim no manage permission", "Running", false, true, true],
     ["a completed run", "Completed", true, true, false],
-    ["a running run the user cannot manage", "Running", false, true, false],
     ["a host without the Cancel route", "Running", true, false, false]
-  ])("offers Cancel run in the run header only for %s (#6212)", async (_case, status, canManage, advertised, offered) => {
+  ])("offers Cancel run in the run header for %s (#6212)", async (_case, status, canManage, advertised, offered) => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
       unobserve() {}
@@ -3999,7 +4000,7 @@ describe("workflows module", () => {
         return response({ workflowExecutionId: "wfexec-1", status: "Cancelled" });
       }
       if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
-        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage: true, canInspectValues: false } }));
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage: false, canInspectValues: false } }));
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
       if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
       if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
@@ -4020,6 +4021,51 @@ describe("workflows module", () => {
     }));
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/wfexec-1/cancel"))).toHaveLength(1);
     await vi.waitFor(() => expect(container.querySelector(".wf-detail-header__identity")?.textContent).toContain("Cancelled"));
+    expect(container.querySelector('button[aria-label="More run actions"]')).toBeNull();
+    // The menu went away with its focused trigger; focus stays in the header.
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Refresh execution"));
+    // A manual refresh clears the notice.
+    await click(container.querySelector('button[aria-label="Refresh execution"]'));
+    await vi.waitFor(() => expect([...container.querySelectorAll(".wf-detail-header [role='status']")].map(item => item.textContent))
+      .not.toContain("Workflow run wfexec-1 was cancelled."));
+    await unmount();
+  }, 15_000);
+
+  it("refreshes the run after a refused cancellation and shows why (#6212)", async () => {
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    let status = "Running";
+    let detailReads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://server.example/runtime/workflows/instances/wfexec-1/cancel") {
+        status = "Completed";
+        return response({ title: "The run was not cancelled", detail: "This run has already ended. Only running or suspended runs can be cancelled.", status: 409 }, 409);
+      }
+      if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1")) {
+        detailReads += 1;
+        return response(workflowInstanceDetails({ instance: workflowInstance({ status, completedAt: null }), permissions: { canManage: false, canInspectValues: false } }));
+      }
+      if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
+      if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
+      if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
+      return response(null, 404);
+    }));
+    const { container, unmount } = await renderRegisteredRoute("/workflows/instances/wfexec-1", undefined, false,
+      withRunCancellation(capabilityDocument()));
+    await vi.waitFor(() => expect(container.querySelector('button[aria-label="More run actions"]')).not.toBeNull());
+    const readsBefore = detailReads;
+
+    await click(container.querySelector('button[aria-label="More run actions"]'));
+    await click([...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Cancel run")!);
+
+    await vi.waitFor(() => expect(container.querySelector(".wf-detail-header [role='alert']")?.textContent)
+      .toContain("Workflow run wfexec-1 was not cancelled."));
+    await vi.waitFor(() => expect(container.querySelector(".wf-detail-header__identity")?.textContent).toContain("Completed"));
+    expect(detailReads).toBeGreaterThan(readsBefore);
     expect(container.querySelector('button[aria-label="More run actions"]')).toBeNull();
     await unmount();
   }, 15_000);

@@ -78,7 +78,7 @@ describe("Runs list Cancel (#6212)", () => {
     expect(await menuItems(container, "running-run")).toEqual(["Cancel run", "Delete"]);
   });
 
-  it("shows the server's reason when Runtime refuses, and keeps the run as it was", async () => {
+  it("shows the server's reason when Runtime refuses, and reloads the runs to show their status", async () => {
     const getJson = vi.fn(async (url: string) => url === "/capabilities" ? allCapabilities : runs(["running-run", "Running"]));
     const postJson = vi.fn(async () => {
       throw new StudioHttpError(409, "This run has already ended. Only running or suspended runs can be cancelled.");
@@ -93,7 +93,46 @@ describe("Runs list Cancel (#6212)", () => {
     const feedback = container.querySelector(".wf-run-cancellation-feedback")!;
     expect(feedback.getAttribute("role")).toBe("alert");
     expect(feedback.textContent).toBe("Workflow run running-run was not cancelled. This run has already ended. Only running or suspended runs can be cancelled.");
-    expect(getJson.mock.calls.filter(([url]) => url.includes("instances/page"))).toHaveLength(1);
+    await waitFor(() => expect(getJson.mock.calls.filter(([url]) => url.includes("instances/page"))).toHaveLength(2));
+  });
+
+  it("keeps focus on the page when the cancelled row has nothing left to offer", async () => {
+    let status = "Running";
+    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? cancellationCapabilities : runs(["running-run", status]));
+    const postJson = vi.fn(async () => {
+      status = "Cancelled";
+      return { workflowExecutionId: "running-run", status: "Cancelled" };
+    });
+    confirmRuns.mockResolvedValue(true);
+    const container = render(context(getJson, postJson));
+    await waitFor(() => expect(container.textContent).toContain("running-run"));
+    const trigger = container.querySelector<HTMLButtonElement>("button[aria-label='Actions for workflow run running-run']")!;
+    trigger.focus();
+
+    await selectMenuItem(container, "running-run", "Cancel run");
+
+    await waitFor(() => expect(container.querySelector("button[aria-label='Actions for workflow run running-run']")).toBeNull());
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("Refresh"));
+  });
+
+  it("holds Delete while a cancellation is being sent", async () => {
+    let finish!: () => void;
+    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? allCapabilities : runs(["running-run", "Running"], ["other-run", "Running"]));
+    const postJson = vi.fn(() => new Promise(resolve => { finish = () => resolve({ workflowExecutionId: "running-run", status: "Cancelled" }); }));
+    confirmRuns.mockResolvedValue(true);
+    const container = render(context(getJson, postJson));
+    await waitFor(() => expect(container.textContent).toContain("other-run"));
+
+    await selectMenuItem(container, "running-run", "Cancel run");
+    await waitFor(() => expect(postJson).toHaveBeenCalledTimes(1));
+
+    const menu = await openMenu(container, "other-run");
+    const items = [...menu.querySelectorAll<HTMLElement>("[role='menuitem']")];
+    expect(items.map(item => [item.textContent?.trim(), item.getAttribute("aria-disabled") === "true" || item.hasAttribute("disabled") || item.hasAttribute("data-disabled")]))
+      .toEqual([["Cancel run", true], ["Delete", true]]);
+    flushSync(() => menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    finish();
+    await waitFor(() => expect(container.querySelector(".wf-run-cancellation-feedback")?.textContent).toBe("Workflow run running-run was cancelled."));
   });
 
   it("offers no Cancel when the host does not advertise it", async () => {

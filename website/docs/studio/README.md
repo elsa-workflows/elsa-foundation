@@ -32,7 +32,7 @@ Captured values depend on the server's capture policy and your access. Missing, 
 
 A run that is **Running** or **Suspended** can be cancelled. In **Runs**, open the run's actions (⋯) and choose **Cancel run**; on the run's own page, the same action is under **More run actions** (⋯) in the header. Studio asks you to confirm. The run then stops and shows **Cancelled**, and activities that had not finished do not run. Cancelling cannot be undone. To list cancelled runs, filter **Runs** by **Status** › **Cancelled**.
 
-**Cancel run** appears only when the server offers it and you may manage the run. Runs that already completed, faulted or were cancelled do not offer it.
+**Cancel run** appears only when the server offers it. The server checks that you may manage the run; if you may not, or the run ended in the meantime, Studio shows why and refreshes the run's status. Runs that already completed, faulted or were cancelled do not offer it.
 
 ## Step through recorded activities
 

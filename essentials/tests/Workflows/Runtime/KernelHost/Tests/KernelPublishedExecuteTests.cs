@@ -790,6 +790,11 @@ public sealed partial class KernelPublishedExecuteTests
                 using var stale = await RecoveryAsync(HttpMethod.Post, selection: otherSelection ?? "stale");
                 Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
                 Assert.NotNull((await reads.GetAsync(bound, actor, token))?.Park);
+                // #6212: a parked run is not cancelled; it is recovered or deleted.
+                using var parkedCancel = await CancelAsync(actor.Id, manage: true);
+                Assert.Equal(HttpStatusCode.Conflict, parkedCancel.StatusCode);
+                Assert.Contains("parked", await parkedCancel.Content.ReadAsStringAsync(token), StringComparison.Ordinal);
+                Assert.NotNull((await reads.GetAsync(bound, actor, token))?.Park);
 
                 if (directory is not null && otherSelection is null)
                 {
@@ -906,9 +911,13 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal(HttpStatusCode.NotFound, aliased.StatusCode);
                 using var missing = await CancelAsync("missing-run", manage: true);
                 Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+                // The run's resource policy denies this caller, so the run is not disclosed.
+                using var denied = await CancelAsync(running, manage: true, subject: "deny-cancel");
+                Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
                 Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
 
-                using var cancelled = await CancelAsync(running, manage: true);
+                // This subject may manage a live run but not a Cancelled one: the policy is asked before the Terminate only.
+                using var cancelled = await CancelAsync(running, manage: true, subject: "deny-terminal-purge");
                 Assert.True(cancelled.StatusCode == HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync(token));
                 Assert.Equal("no-store", cancelled.Headers.CacheControl?.ToString());
                 Assert.Equal(new KernelRunCancellation.CancellationView(running, "Cancelled"),
@@ -916,6 +925,8 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal(Contract.ActorStatus.Cancelled, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
                 using var repeated = await CancelAsync(running, manage: true);
                 Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
+                using var deniedEnded = await CancelAsync(running, manage: true, subject: "deny-terminal-purge");
+                Assert.Equal(HttpStatusCode.NotFound, deniedEnded.StatusCode);
 
                 using var completedRun = await CancelAsync(ended, manage: true);
                 Assert.Equal(HttpStatusCode.Conflict, completedRun.StatusCode);
@@ -940,10 +951,11 @@ public sealed partial class KernelPublishedExecuteTests
                 return [.. page.RootElement.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("workflowExecutionId").GetString()!)];
             }
 
-            async Task<HttpResponseMessage> CancelAsync(string run, bool manage, string? tenant = null, string? tenantAlias = null)
+            async Task<HttpResponseMessage> CancelAsync(string run, bool manage, string? tenant = null, string? tenantAlias = null,
+                string subject = "accepted")
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/instances/{run}/cancel");
-                request.Headers.Add("X-Fixture-Subject", "accepted");
+                request.Headers.Add("X-Fixture-Subject", subject);
                 if (manage) request.Headers.Add("X-Fixture-Manage", "yes");
                 if (tenantAlias is not null) request.Headers.Add("X-Fixture-Tenant-Alias", tenantAlias);
                 if (tenant is not null) request.Headers.Add("X-Fixture-Tenant", tenant);
@@ -1911,7 +1923,8 @@ public sealed partial class KernelPublishedExecuteTests
         {
             var deny = (context.Resource, context.Principal.FindFirstValue(IdentityClaimTypes.UserId)) is
                 (WorkflowExecutionState { Status: WorkflowExecutionStatus.Cancelled }, "deny-terminal-purge") or
-                (WorkflowExecutionState { Status: WorkflowExecutionStatus.Faulted }, "deny-park-recover");
+                (WorkflowExecutionState { Status: WorkflowExecutionStatus.Faulted }, "deny-park-recover") or
+                (WorkflowExecutionState { Status: WorkflowExecutionStatus.Running or WorkflowExecutionStatus.Suspended }, "deny-cancel");
             return ValueTask.FromResult<PermissionEvaluationResult?>(deny ? PermissionEvaluationResult.Denied() : null);
         }
     }
