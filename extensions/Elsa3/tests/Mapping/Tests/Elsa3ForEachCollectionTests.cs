@@ -17,6 +17,8 @@ public sealed class Elsa3ForEachCollectionTests
 {
     private const string WrapperGuidance = "set Items again in the designer";
 
+    private const string DefinitionGuidance = "In the Elsa 3 definition's JSON, write Items as";
+
     [Theory]
     [InlineData("[\"acme-a\",\"acme-b\"]")]
     [InlineData("[1,true,null,{\"items\":[2]}]")]
@@ -120,6 +122,53 @@ public sealed class Elsa3ForEachCollectionTests
             AssertRefused(result, "holds itself");
         else
             AssertCollection(result, JsonSerializer.Serialize(items));
+    }
+
+    /// <summary>
+    /// Elsa 3 read a bare value, without the typed wrapper, once when it loaded the workflow: a failure there failed the
+    /// import. It kept the list that read gave and read it again, as JSON, each time the loop ran, so an item a <c>$ref</c>
+    /// had repeated repeated its <c>$id</c>, and that read faulted the loop. A property name's escape was gone by then. Each
+    /// row was replayed on Elsa 3.6.3.
+    /// </summary>
+    [Theory]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$ref\":\"1\"}]", "the second read failed")]
+    [InlineData("\"[{\\\"$id\\\":\\\"1\\\",\\\"a\\\":1},{\\\"$ref\\\":\\\"1\\\"}]\"", "the second read failed")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"\\u0024ref\":\"1\"}]", "the second read failed")]
+    [InlineData("[{\"$ref\":\"9\"}]", "when it loaded the workflow")]
+    [InlineData("[{\"\\u0024ref\":\"1\"}]", "when it loaded the workflow")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$id\":\"1\",\"b\":2}]", "when it loaded the workflow")]
+    [InlineData("\"[1,\"", "when it loaded the workflow")]
+    [InlineData("\"{\\\"$id\\\":\\\"1\\\",\\\"$values\\\":[{\\\"$ref\\\":\\\"1\\\"}]}\"", "which Elsa 3 could not load")]
+    public async Task A_bare_value_Elsa_3_could_not_read_twice_is_refused(string json, string reason)
+    {
+        var result = await ConvertAsync(Binding(json));
+
+        AssertRefused(result, reason, DefinitionGuidance);
+    }
+
+    [Theory]
+    [InlineData("\"[{\\\"$id\\\":\\\"1\\\",\\\"a\\\":1},{\\\"\\\\u0024ref\\\":\\\"1\\\"}]\"", "[{\"$id\":\"1\",\"a\":1},{\"$id\":\"1\",\"a\":1}]")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$id\":\"2\",\"$ref\":\"1\"}]", "[{\"$id\":\"1\",\"a\":1},{\"$id\":\"2\",\"$ref\":\"1\"}]")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$id\":\"2\",\"b\":2}]", "[{\"$id\":\"1\",\"a\":1},{\"$id\":\"2\",\"b\":2}]")]
+    [InlineData("\"[\\\"acme-a\\\",\\\"acme-b\\\"]\"", "[\"acme-a\",\"acme-b\"]")]
+    public async Task A_bare_value_converts_to_the_items_of_its_second_read(string json, string expected)
+    {
+        var result = await ConvertAsync(Binding(json));
+
+        AssertCollection(result, expected);
+    }
+
+    /// <summary>A list Elsa 3 read unchanged keeps its spelling: escapes, white space and number tokens.</summary>
+    [Theory]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":\"[ \\\"caf\\\\u00e9\\\" , 1.50 ]\"}}", "[ \"caf\\u00e9\" , 1.50 ]")]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[ \"caf\\u00e9\" , 1.50 ]}}", "[ \"caf\\u00e9\" , 1.50 ]")]
+    [InlineData("[ \"caf\\u00e9\" , 1.50 ]", "[ \"caf\\u00e9\" , 1.50 ]")]
+    public async Task A_list_Elsa_3_read_unchanged_keeps_its_spelling(string json, string expected)
+    {
+        var result = await ConvertAsync(Binding(json));
+
+        AssertCollection(result, expected);
+        Assert.Equal(expected, Collection(result).GetRawText());
     }
 
     /// <summary>
@@ -306,15 +355,16 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("{\"expression\":{\"type\":\"JavaScript\",\"value\":\"return [\\\"acme-a\\\"];\"}}", "has no typeName")]
     [InlineData("{\"typeName\":\"Object\"}", "has no expression")]
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"value\":\"[\\\"acme-a\\\"]\"}}", "has no expression type")]
-    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":1,\"value\":\"[\\\"acme-a\\\"]\"}}", "which Elsa 3 could not load")]
-    [InlineData("{\"typeName\":\"Object\",\"expression\":\"Literal\"}", "which Elsa 3 could not load")]
-    public async Task A_wrapper_Elsa_3_read_no_input_from_is_refused(string json, string reason)
+    // Elsa 3's designer could not open these, so the guidance points at the definition's JSON.
+    [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":1,\"value\":\"[\\\"acme-a\\\"]\"}}", "which Elsa 3 could not load", DefinitionGuidance)]
+    [InlineData("{\"typeName\":\"Object\",\"expression\":\"Literal\"}", "which Elsa 3 could not load", DefinitionGuidance)]
+    public async Task A_wrapper_Elsa_3_read_no_input_from_is_refused(string json, string reason, string guidance = WrapperGuidance)
     {
         using var items = JsonDocument.Parse(json);
 
         var result = await ConvertAsync(items.RootElement.Clone());
 
-        AssertRefused(result, reason, WrapperGuidance);
+        AssertRefused(result, reason, guidance);
     }
 
     /// <summary>Elsa 3 read a literal or Object expression without a value as no list, and the loop faulted. A null value is the null rule's; a missing one is refused the same way.</summary>
@@ -388,10 +438,13 @@ public sealed class Elsa3ForEachCollectionTests
     {
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Path.EndsWith(".items", StringComparison.Ordinal));
-        var collection = Assert.IsType<JsonElement>(Input(Node(result.Value!.State, "loop"), "Collection").Value.Value);
+        var collection = Collection(result);
         using var expectedDocument = JsonDocument.Parse(expected);
         Assert.True(JsonElement.DeepEquals(expectedDocument.RootElement, collection), collection.GetRawText());
     }
+
+    private static JsonElement Collection(Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> result) =>
+        Assert.IsType<JsonElement>(Input(Node(result.Value!.State, "loop"), "Collection").Value.Value);
 
     private static void AssertRefused(Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> result, string reason, string guidance = "JSON array")
     {

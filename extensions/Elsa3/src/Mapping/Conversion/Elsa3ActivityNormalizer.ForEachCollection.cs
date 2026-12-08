@@ -16,6 +16,9 @@ internal sealed partial class Elsa3ActivityNormalizer
     private const string ForEachWrapperGuidance =
         "In Elsa 3, set Items again in the designer, which writes its typeName and expression type, or write it as a JSON array of the items the loop runs over, such as [\"acme-a\", \"acme-b\"], and run the migration again.";
 
+    private const string ForEachDefinitionGuidance =
+        """In the Elsa 3 definition's JSON, write Items as {"typeName": "Object", "expression": {"type": "Literal", "value": "[\"acme-a\", \"acme-b\"]"}}, with the items the loop runs over, and run the migration again.""";
+
     private const string SplitCharacterMessage =
         "is text with a character outside the Basic Multilingual Plane, such as an emoji. Elsa 3 ran one pass for each character of text and split such a character into two halves, which Elsa 4 cannot hold";
 
@@ -64,7 +67,9 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// </list>
     /// The text is a string value as written, a JSON array or object value as its JSON (after Elsa 3 removed its
     /// <c>_type</c> metadata, <see cref="TryStripElsa3TypeMetadata"/>), and a bare value without the typed wrapper as
-    /// <c>JsonElement.ToString()</c> (<c>InputJsonConverter</c>). A literal number or true/false gave no list and faulted;
+    /// <c>JsonElement.ToString()</c> (<c>InputJsonConverter</c>). Elsa 3 read a bare value once when it loaded the
+    /// workflow, where a failure failed the import, and read the list that gave again, as JSON, each time the loop ran.
+    /// A literal number or true/false gave no list and faulted;
     /// an Object expression gave their text, a number as a decimal written in the host's culture. An expression type of
     /// JSON null was <c>Literal</c>. A wrapper without <c>typeName</c>, expression, expression type or value, or with an
     /// expression type in another letter case, was no input at all, and the loop faulted.
@@ -79,9 +84,12 @@ internal sealed partial class Elsa3ActivityNormalizer
         if (HoldsEscapedHalfCharacter(value))
             return Outside(EscapedHalfMessage);
         string text;
+        // A JSON value as written, whose spelling the converted literal keeps when Elsa 3 read it unchanged.
+        JsonElement? written = null;
         switch (value.ValueKind)
         {
             case JsonValueKind.Array:
+                written = value;
                 // A bare JSON array: Elsa 3 read its JSON as text, after removing its _type metadata.
                 if (TryStripElsa3TypeMetadata(value) is not { } bare)
                     return Outside(TypeWrapperMessage);
@@ -97,11 +105,11 @@ internal sealed partial class Elsa3ActivityNormalizer
                 if (!value.TryGetProperty("expression", out var expression))
                     return Outside($"has no expression, {NoInput}", ForEachWrapperGuidance);
                 if (expression.ValueKind != JsonValueKind.Object)
-                    return Outside("has an expression that is not a JSON object, which Elsa 3 could not load, so the workflow never ran", ForEachWrapperGuidance);
+                    return Outside("has an expression that is not a JSON object, which Elsa 3 could not load, so the workflow never ran", ForEachDefinitionGuidance);
                 if (!expression.TryGetProperty("type", out var type))
                     return Outside($"has no expression type, {NoInput}", ForEachWrapperGuidance);
                 if (type.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
-                    return Outside("names its expression type with a JSON value that is not text, which Elsa 3 could not load, so the workflow never ran", ForEachWrapperGuidance);
+                    return Outside("names its expression type with a JSON value that is not text, which Elsa 3 could not load, so the workflow never ran", ForEachDefinitionGuidance);
                 // Elsa 3 read an expression type of null as Literal.
                 var syntax = type.GetString() ?? Elsa3TypedValues.Literal;
                 if (syntax is not (Elsa3TypedValues.Literal or ForEachObjectSyntax or ForEachJsonSyntax))
@@ -115,6 +123,7 @@ internal sealed partial class Elsa3ActivityNormalizer
                         text = literal.GetString()!;
                         break;
                     case JsonValueKind.Array or JsonValueKind.Object:
+                        written = literal;
                         if (TryStripElsa3TypeMetadata(literal) is not { } stripped)
                             return Outside(TypeWrapperMessage);
                         text = stripped;
@@ -151,38 +160,64 @@ internal sealed partial class Elsa3ActivityNormalizer
 
         return Fitted(writer =>
         {
+            writer.WriteStartArray();
             foreach (var character in text)
                 writer.WriteStringValue(character.ToString());
+            writer.WriteEndArray();
         }) ?? Outside(SplitCharacterMessage);
 
         JsonElement? ReadJsonCollection(string json)
         {
+            // A bare value, without the typed wrapper: Elsa 3 read it when it loaded the workflow.
+            var bare = value.ValueKind != JsonValueKind.Object;
             switch (ReadElsa3Collection(json, out var items))
             {
+                case Elsa3CollectionText.Unreadable when bare:
+                    return Outside("starts as JSON, but Elsa 3 could not read it as a JSON array when it loaded the workflow, so the workflow never ran", ForEachDefinitionGuidance);
                 case Elsa3CollectionText.Unreadable:
                     // Elsa 3 wrapped any failure here in a TypeConversionException, which faulted the loop.
                     return Outside("starts as JSON, but Elsa 3 could not read it as a JSON array, so the loop faulted every time it ran");
+                case Elsa3CollectionText.HoldsItself when bare:
+                    return Outside("is a JSON list that holds itself through a $ref, which Elsa 3 could not load, so the workflow never ran", ForEachDefinitionGuidance);
                 case Elsa3CollectionText.HoldsItself:
                     return Outside("is a JSON list that holds itself through a $ref; Elsa 3 gave the list itself to a pass, which Elsa 4 cannot hold");
             }
 
+            if (items.Any(HoldsEscapedHalfCharacter))
+                return Outside("holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not run and Elsa 4 cannot hold");
+
+            // Elsa 3 kept the list a bare value gave when it loaded the workflow, and each run read that list again as a
+            // JSON array: an item a $ref repeated then repeated its $id, and the read failed.
+            if (bare && ReadElsa3Collection(AsJsonArray(items), out items) != Elsa3CollectionText.Read)
+                return Outside("is a bare value Elsa 3 read once when it loaded the workflow and again each time the loop ran; the second read failed on the list the first gave, so the loop faulted every time it ran", ForEachDefinitionGuidance);
+
+            // The list as written when Elsa 3 read it unchanged, so the literal keeps its spelling.
+            var original = written ?? ParsedText(json);
+            var unchanged = original.ValueKind == JsonValueKind.Array && original.GetArrayLength() == items.Count &&
+                            original.EnumerateArray().Zip(items).All(pair => JsonElement.DeepEquals(pair.First, pair.Second));
             return Fitted(writer =>
             {
+                if (unchanged)
+                {
+                    writer.WriteRawValue(original.GetRawText(), skipInputValidation: true);
+                    return;
+                }
+
+                writer.WriteStartArray();
                 foreach (var item in items)
-                    item.WriteTo(writer);
-            }) ?? Outside("holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not run and Elsa 4 cannot hold");
+                    writer.WriteRawValue(item.GetRawText(), skipInputValidation: true);
+                writer.WriteEndArray();
+            });
         }
 
         // The typed value bound to a literal holding the array, or null when an item cannot be written as JSON text.
-        JsonElement? Fitted(Action<Utf8JsonWriter> writeItems)
+        JsonElement? Fitted(Action<Utf8JsonWriter> writeArray)
         {
             using var stream = new MemoryStream();
             try
             {
                 using var writer = new Utf8JsonWriter(stream, new() { Encoder = JsonBaseline.Options.Encoder });
-                writer.WriteStartArray();
-                writeItems(writer);
-                writer.WriteEndArray();
+                writeArray(writer);
             }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
             {
@@ -220,6 +255,27 @@ internal sealed partial class Elsa3ActivityNormalizer
         {
             return true;
         }
+    }
+
+    // The JSON array Elsa 3 wrote for a list it had read: each item's names and text unescaped.
+    private static string AsJsonArray(List<JsonElement> items)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartArray();
+            foreach (var item in items)
+                item.WriteTo(writer);
+            writer.WriteEndArray();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static JsonElement ParsedText(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
     }
 
     private enum Elsa3CollectionText
