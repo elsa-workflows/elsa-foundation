@@ -331,6 +331,23 @@ produces for the same definition.
 - **FR-020**: For the same input and the same catalog content, conversion MUST produce byte-identical output and
   identical diagnostics.
 
+**Workflow options** *(added 2026-12-08, #6068)*
+
+- **FR-021**: A plain workflow's Elsa 3 `options` MUST each convert or be reported:
+  - `incidentStrategyType`: `FaultStrategy` becomes `Fault` and `ContinueWithIncidentsStrategy` becomes
+    `ContinueWithIncidents`, set as the workflow's incident strategy. A missing or blank value sets none, and the
+    workflow takes the default of the Elsa 4 host that publishes it. Any other type is refused with
+    `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
+  - `activationStrategyType`: Always, missing or blank converts, because Elsa 4 starts a run for every start request.
+    Any other strategy is refused with `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
+  - `commitStrategyName`: converts with the warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED`.
+
+  A reusable workflow converts to an activity, and its incident, activation and commit strategies are not read: Elsa 3
+  used the calling workflow's strategies when it ran one as an activity. Its `autoUpdateConsumingWorkflows` converts
+  with the warning `ELS3-BEHAVIOUR-CONSUMERS-PINNED`, and its `activityCategory` follows spec 246's
+  [diagnostic-codes.md](../246-publish-imported-reusables/contracts/diagnostic-codes.md#activity-category-6068).
+  `usableAsActivity` keeps its meaning: it decides whether the workflow imports as a reusable activity.
+
 ### Key Entities
 
 - **Activity map entry**: Elsa 3 type name → target (catalog type key, intrinsic version id, deferred, or no
