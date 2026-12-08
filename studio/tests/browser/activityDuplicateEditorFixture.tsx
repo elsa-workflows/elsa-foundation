@@ -361,6 +361,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
   let draft = persistFixture && new URLSearchParams(window.location.search).get("host") !== "activity" && sessionStorage.getItem(adaptiveStorageKey)
     ? JSON.parse(sessionStorage.getItem(adaptiveStorageKey)!) as WorkflowDraft : editorDraft();
   const runCanvas = new URLSearchParams(window.location.search).get("run-canvas");
+  const runExpiresAt = new URLSearchParams(window.location.search).get("run-expires-at");
   const hostPersistenceMode = new URLSearchParams(window.location.search).get("host-persistence-mode");
   const iterationFixture = new URLSearchParams(window.location.search).has("iteration-provenance");
   const motionFixture = new URLSearchParams(window.location.search).has("execution-motion");
@@ -424,7 +425,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
   const historyCoverage = { state: "captured", policyId: "browser-fixture", policyVersion: 1,
     supportedKinds: ["ActivityCompleted"], capturedFromStart: true, hasGaps: false,
     firstSequence: 1, lastSequence: historyEvents.length, settledSequence: historyEvents.length, purgedThroughSequence: 0 };
-  const runView = { testRunId: "editor-test", definitionId: draft.definitionId, definitionVersionId: "draft-1", artifactId: "editor-artifact", workflowExecutionId: "editor-execution", status: "Dispatched" };
+  const runView = { testRunId: "editor-test", definitionId: draft.definitionId, definitionVersionId: "draft-1", artifactId: "editor-artifact", workflowExecutionId: "editor-execution", status: "Dispatched", ...(runExpiresAt ? { expiresAt: runExpiresAt } : {}) };
   return {
     baseUrl: "browser-activity-duplicate-editor",
     http: {
