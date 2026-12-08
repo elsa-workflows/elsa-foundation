@@ -7,6 +7,7 @@ internal enum StructuredMigrationFinding
 {
     UnsupportedCheckpoint,
     VariableDeclarations,
+    ValuePolicy,
     LiveNode,
     LiveParent,
     AuthoredNode,
@@ -30,6 +31,10 @@ internal static class StructuredMigration
         // This slice compares the declaration set. Adding defaults to an existing scope belongs to the apply step.
         if (!SameEntries(source.Variables, target.Variables, SameJson))
             return StructuredMigrationFinding.VariableDeclarations;
+
+        // The policy decides what every host expression and script yields from here on, a live loop's condition included.
+        if (source.UndefinedAsNull != target.UndefinedAsNull)
+            return StructuredMigrationFinding.ValuePolicy;
 
         var live = new HashSet<string>(state.Results.Keys, StringComparer.Ordinal);
         if (state.TriggerNode is { } trigger) live.Add(trigger);

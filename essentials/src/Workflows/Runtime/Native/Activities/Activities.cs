@@ -132,7 +132,7 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
             if (Arguments is not (null or JsonObject))
                 return Fault("javascript.arguments.invalid", "RunJavaScript's arguments must be an object.");
             if (context.Scripts is not { } scripts) return Fault("javascript.unavailable", "The host composes no script engine for RunJavaScript.");
-            try { value = await scripts.EvaluateAsync(script, (JsonObject?)Arguments ?? [], context.CancellationToken); }
+            try { value = await scripts.EvaluateAsync(script, (JsonObject?)Arguments ?? [], context.UndefinedAsNull, context.CancellationToken); }
             // A cancelled turn is abandoned, whatever an engine throws for it (an engine's own cancellation need not be an OperationCanceledException).
             catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
             catch (Exception error)

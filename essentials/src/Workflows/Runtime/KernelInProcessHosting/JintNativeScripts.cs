@@ -13,9 +13,10 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 public sealed class JintNativeScripts(IJavaScriptScriptEvaluator evaluator) : INativeScripts
 {
     /// <inheritdoc />
-    public async ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, CancellationToken cancellationToken)
+    public async ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken)
     {
-        var result = await evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(script, JsonSerializer.SerializeToElement(arguments), cancellationToken));
+        var request = new JavaScriptScriptEvaluationRequest(script, JsonSerializer.SerializeToElement(arguments), cancellationToken) { UndefinedAsNull = undefinedAsNull };
+        var result = await evaluator.EvaluateAsync(request);
         return result.Value is { } value ? JsonNode.Parse(value.GetRawText()) : null;
     }
 }

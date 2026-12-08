@@ -105,6 +105,11 @@ internal static class StructuredMigrationChecks
             check(StructuredMigration.Validate(whileLoop, Wf.Workflow("while-different",
                 Wf.While("while", true, Wf.Event("other", "ready"))), state) == StructuredMigrationFinding.LiveNode,
                 "While cannot replace a live body");
+            // Spec 1232: the UndefinedAsNull policy decides what the loop's later expressions yield.
+            var otherPolicy = new Workflow("while-policy", Wf.While("while", true, Wait())) { UndefinedAsNull = true };
+            check(StructuredMigration.Validate(whileLoop, otherPolicy, state) == StructuredMigrationFinding.ValuePolicy &&
+                StructuredMigration.Validate(otherPolicy, new Workflow("while-policy-same", Wf.While("while", true, Wait())) { UndefinedAsNull = true }, state) is null,
+                "a version with another UndefinedAsNull policy is refused, and one with the same policy is not");
         }
     }
 

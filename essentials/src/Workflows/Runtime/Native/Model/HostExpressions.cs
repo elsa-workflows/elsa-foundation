@@ -6,7 +6,11 @@ namespace Kernel.Native;
 /// An expression for the host to evaluate, as a <see cref="HostExpressionBinding"/> carries it. The result type is the alias
 /// of the type the reading input expects, as the old core's portable evaluator receives it; no handler reads more of it.
 /// </summary>
-public sealed record HostExpression(string Language, string Text, string? ResultType, JsonObject? Options);
+public sealed record HostExpression(string Language, string Text, string? ResultType, JsonObject? Options)
+{
+    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which the host passes to its evaluator.</summary>
+    public bool UndefinedAsNull { get; init; }
+}
 
 /// <summary>
 /// The host's evaluator for <see cref="HostExpressionBinding"/>s (owner decision of 25 November). Bindings are evaluated
@@ -57,7 +61,8 @@ internal sealed partial class Burst
         try
         {
             _expressions ??= host.Open(cancellationToken);
-            return _expressions.Evaluate(new HostExpression(binding.Language, binding.Text, binding.ResultType, binding.Options), parameters, variables);
+            var expression = new HostExpression(binding.Language, binding.Text, binding.ResultType, binding.Options) { UndefinedAsNull = _wf.UndefinedAsNull };
+            return _expressions.Evaluate(expression, parameters, variables);
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {

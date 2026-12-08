@@ -52,7 +52,7 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                 ExpressionCapabilityProfiles.BindingReadonlyV1);
             var ambient = StringComparer.OrdinalIgnoreCase.Equals(expression.Language, "JavaScript") ? AmbientVariables.Referenced(expression.Text, variables) : null;
             var reader = ambient is null ? null : new AmbientVariableReader(ambient);
-            var pending = evaluator.EvaluateAsync(new ExpressionEvaluationRequest(definition, values, reader, cancellationToken));
+            var pending = evaluator.EvaluateAsync(new ExpressionEvaluationRequest(definition, values, reader, cancellationToken) { UndefinedAsNull = expression.UndefinedAsNull });
             if (!pending.IsCompleted)
             {
                 // Observe the abandoned evaluation so that its failure is not left unobserved.

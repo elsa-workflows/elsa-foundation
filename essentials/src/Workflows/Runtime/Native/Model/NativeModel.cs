@@ -586,6 +586,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
         {
             Scripts = options.Scripts,
+            UndefinedAsNull = _wf.UndefinedAsNull,
             Decisions = options.Decisions,
             ExactDecisionSource = options.Decisions is not null && _wf.Nodes[frame.Node].Type == typeof(EvaluateDecision)
                 ? turn.ExactDecisionSource : null,

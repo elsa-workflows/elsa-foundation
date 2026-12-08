@@ -14,14 +14,14 @@ public sealed class NativeHostAdapterTests
     [Fact]
     public async Task A_program_sees_its_arguments_and_returns_its_value()
     {
-        var value = await Scripts.EvaluateAsync("return args.a + args.b;", new JsonObject { ["a"] = 2, ["b"] = 3 }, CancellationToken.None);
+        var value = await Scripts.EvaluateAsync("return args.a + args.b;", new JsonObject { ["a"] = 2, ["b"] = 3 }, false, CancellationToken.None);
         Assert.Equal("5", value?.ToJsonString());
     }
 
     [Fact]
     public async Task A_program_without_a_value_returns_null()
     {
-        Assert.Null(await Scripts.EvaluateAsync("const x = 1;", new JsonObject(), CancellationToken.None));
+        Assert.Null(await Scripts.EvaluateAsync("const x = 1;", new JsonObject(), false, CancellationToken.None));
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public sealed class NativeHostAdapterTests
     {
         // Spec 1228: a script's args are its own copy; a change is not a write and never reaches the caller's document.
         var arguments = new JsonObject { ["a"] = 0 };
-        var value = await Scripts.EvaluateAsync("args.a = 1; return args.a;", arguments, CancellationToken.None);
+        var value = await Scripts.EvaluateAsync("args.a = 1; return args.a;", arguments, false, CancellationToken.None);
         Assert.Equal("1", value?.ToJsonString());
         Assert.Equal(0, arguments["a"]!.GetValue<int>());
     }
@@ -37,9 +37,19 @@ public sealed class NativeHostAdapterTests
     [Fact]
     public async Task An_object_value_keeps_its_fields()
     {
-        var value = await Scripts.EvaluateAsync("return { status: 'approve', count: 2 };", new JsonObject(), CancellationToken.None);
+        var value = await Scripts.EvaluateAsync("return { status: 'approve', count: 2 };", new JsonObject(), false, CancellationToken.None);
         Assert.Equal("approve", value?["status"]?.GetValue<string>());
         Assert.Equal("2", value?["count"]?.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData(false, """{"kept":1}""")]
+    [InlineData(true, """{"kept":1,"missing":null}""")]
+    public async Task An_undefined_member_follows_the_UndefinedAsNull_policy(bool undefinedAsNull, string expected)
+    {
+        // Spec 1232: without the policy an undefined member is dropped; with it the member is kept as null.
+        var value = await Scripts.EvaluateAsync("return { kept: 1, missing: undefined };", new JsonObject(), undefinedAsNull, CancellationToken.None);
+        Assert.Equal(expected, value?.ToJsonString());
     }
 
     [Fact]

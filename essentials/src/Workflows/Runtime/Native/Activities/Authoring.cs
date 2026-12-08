@@ -202,6 +202,9 @@ public class ActivityContext
     /// <summary>The host's script engine, for <see cref="RunJavaScript"/>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
 
+    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <see cref="RunJavaScript"/> passes to <see cref="Scripts"/>.</summary>
+    public bool UndefinedAsNull { get; internal init; }
+
     internal INativeDecisions? Decisions { get; init; }
     internal NativeDecisionSource? ExactDecisionSource { get; init; }
 
@@ -305,11 +308,13 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
 /// returns the program's value as JSON. The host bounds its time, statements and recursion, as the old core's evaluator
 /// does, and it reads no workflow state, so a run inside the turn is safe to repeat. While the token is cancelled, any
 /// exception it throws abandons the turn (an engine's own cancellation exception included); otherwise an exception
-/// faults the activity. A number in the value keeps its JSON text, which names an outcome.
+/// faults the activity. A number in the value keeps its JSON text, which names an outcome. With
+/// <c>undefinedAsNull</c>, the workflow's policy (<see cref="Workflow.UndefinedAsNull"/>), an <c>undefined</c> member of
+/// the value is null; without it the member is dropped.
 /// </summary>
 public interface INativeScripts
 {
-    ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, CancellationToken cancellationToken);
+    ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken);
 }
 
 /// <summary>

@@ -610,12 +610,12 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
     {
-        public async ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments,
+        public async ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
             CancellationToken cancellationToken)
         {
             await using var scope = scopes.CreateAsyncScope();
             var evaluator = scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>();
-            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, cancellationToken);
+            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, undefinedAsNull, cancellationToken);
         }
     }
 }

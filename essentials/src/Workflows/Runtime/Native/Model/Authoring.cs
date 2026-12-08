@@ -211,6 +211,13 @@ public sealed class Workflow
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ExecutableSelection { get; init; }
 
+    /// <summary>
+    /// Whether an <c>undefined</c> a JavaScript host expression or RunJavaScript program produces reads as null: the
+    /// published executable's UndefinedAsNull policy (spec 1232). Off, an undefined expression result fails the
+    /// evaluation and an undefined member is dropped.
+    /// </summary>
+    public bool UndefinedAsNull { get; init; }
+
     public Node Root { get; }
     public IReadOnlyDictionary<string, JsonNode?> Variables { get; }
     public Dictionary<string, Node> Nodes { get; } = new(StringComparer.Ordinal);

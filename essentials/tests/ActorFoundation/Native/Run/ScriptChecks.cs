@@ -15,11 +15,12 @@ internal static class ScriptChecks
     {
         public int Calls;
 
-        public ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, CancellationToken cancellationToken)
+        public ValueTask<JsonNode?> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken)
         {
             Calls++;
             return script switch
             {
+                "policy" => new(JsonValue.Create(undefinedAsNull ? "null" : "dropped")),
                 "sum" => new(JsonValue.Create(arguments["a"]!.GetValue<int>() + arguments["b"]!.GetValue<int>())),
                 "pick" => new(arguments["choice"]?.DeepClone()),
                 "touch" => Touch(arguments),
@@ -71,6 +72,13 @@ internal static class ScriptChecks
                 Set("out", "output", Expr("'' + args.a")), Hold()),
             ("args", null), ("output", null));
 
+        // The workflow's UndefinedAsNull policy (spec 1232) reaches the engine with each program.
+        foreach (var policy in new[] { false, true })
+        {
+            var root = Sequence("root", RunJavaScript("js", "policy").Capture("output", "Value"), Hold());
+            yield return new Workflow($"script-policy-{policy}", root, new Dictionary<string, JsonNode?> { ["output"] = null }) { UndefinedAsNull = policy };
+        }
+
         yield return Workflow("script-throws", RunJavaScript("js", "throw"));
         // The engine's own timeout, with the turn's token not cancelled, faults the activity.
         yield return Workflow("script-timeout", RunJavaScript("js", "timeout"));
@@ -115,6 +123,8 @@ internal static class ScriptChecks
                 $"{mode}: Inline's result is its expression; RunJavaScript's Value is the program's; a blank script returns null and runs nothing ('{Output(values)}', {engine.Calls} call)");
             var routes = Output(await Run(owner, "script-routes"));
             check(routes == "approve unmatched 7", $"{mode}: with possible outcomes the program routes by its value, a number by its text, else Unmatched ('{routes}')");
+            var policies = (Output(await Run(owner, "script-policy-False")), Output(await Run(owner, "script-policy-True")));
+            check(policies == ("dropped", "null"), $"{mode}: RunJavaScript passes the workflow's UndefinedAsNull policy to the engine ({policies})");
             var frozen = Output(await Run(owner, "script-frozen"));
             check(frozen == "1", $"{mode}: a program that changes its arguments changes nothing of the workflow's ('{frozen}')");
 

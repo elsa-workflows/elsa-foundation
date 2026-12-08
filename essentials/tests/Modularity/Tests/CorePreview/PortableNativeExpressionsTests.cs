@@ -71,6 +71,28 @@ public sealed class PortableNativeExpressionsTests
     }
 
     [Fact]
+    public async Task An_undefined_result_follows_the_UndefinedAsNull_policy()
+    {
+        // Spec 1232: an undefined binding result fails with VF-UNDEF-001 unless the workflow records UndefinedAsNull.
+        await using var session = Open(out _);
+        var parameters = new Dictionary<string, JsonNode?> { ["order"] = new JsonObject() };
+        var undefined = new HostExpression("JavaScript", "args.order?.missing", "Object", null);
+        var failure = Assert.ThrowsAny<Exception>(() => session.Evaluate(undefined, parameters, None));
+        Assert.Contains("VF-UNDEF-001", failure.ToString());
+        Assert.Null(session.Evaluate(undefined with { UndefinedAsNull = true }, parameters, None));
+    }
+
+    [Theory]
+    [InlineData(false, """{"kept":1}""")]
+    [InlineData(true, """{"kept":1,"missing":null}""")]
+    public async Task An_undefined_member_follows_the_UndefinedAsNull_policy(bool undefinedAsNull, string expected)
+    {
+        await using var session = Open(out _);
+        var member = new HostExpression("JavaScript", "({ kept: 1, missing: undefined })", "Object", null) { UndefinedAsNull = undefinedAsNull };
+        Assert.Equal(expected, session.Evaluate(member, None, None)?.ToJsonString());
+    }
+
+    [Fact]
     public async Task An_unknown_language_or_a_throwing_expression_throws()
     {
         await using var session = Open(out _);

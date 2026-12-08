@@ -193,6 +193,11 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
     strips the clock, randomness and I/O.
   - Liquid renders through the registered handler, which completes synchronously with the built-in filters and fixes
     the clock and time zone.
+- **Undefined results (spec 1232).** The mapped workflow carries the executable's `UndefinedAsNull` policy. The model
+  passes it with each host expression and each RunJavaScript program, and the host sets it on the evaluation request.
+  Without the policy an undefined JavaScript binding result fails with `VF-UNDEF-001` and an undefined member of a
+  value is dropped. With it both read as null. A migration between two versions whose policies differ is refused
+  (`ValuePolicy`), because the policy decides what every later expression yields.
 - **Failure.** Without an evaluator, or when the evaluation throws, the activation faults with `expression.failed`,
   naming the node and input.
 
@@ -224,6 +229,8 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 - Secrets and Connections in bindings (refused, as above), and the old core's other binding conversions.
 - Container-scoped variables, beyond what the mapper slice settles.
+- The `DefaultOnNull` policy and the null contract of writes (spec 1232, `VF-ACT-004` and `VF-NULL-001`): the kernel
+  host checks neither on an activity input, a Set or an output capture.
 - Studio's run views on the projections, which is the rest of K10.
 - Several kernel nodes: each rebuilds its registry from the publication journal on start. Telling the other nodes of
   a new activation is a follow-up for the cluster profile.
