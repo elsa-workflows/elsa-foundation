@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using static Kernel.EntityFramework.RootAdmissionWire;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
@@ -45,7 +46,8 @@ internal sealed partial class PostgresRootAdmission
         {
             try { return await PublishRequestOnceAsync(request, key, payload, window, token); }
             catch (RootEventAdmission.HeldPublicEventExpired) { return HeldRootAdmission.Expired; }
-            catch (Exception error) when (retry < 2 && IsRetryableConflict(error))
+            catch (PostgresException error) when (retry < 2 &&
+                error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
             {
                 // The database rolled back the whole attempt. Keep the caller's original deadline and operation id.
                 await Task.Delay(TimeSpan.FromMilliseconds(10 * (retry + 1)), token);

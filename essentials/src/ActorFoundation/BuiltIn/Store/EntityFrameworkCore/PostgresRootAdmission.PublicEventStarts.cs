@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -57,7 +58,8 @@ internal sealed partial class PostgresRootAdmission
         for (var retry = 0; ; retry++)
         {
             try { return await PublishPublicEventOnceAsync(tenant, key, id, payload, options?.KeepFor ?? TimeSpan.Zero, token); }
-            catch (Exception error) when (retry < 2 && IsRetryableConflict(error))
+            catch (PostgresException error) when (retry < 2 &&
+                error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(10 * (retry + 1)), token);
             }
