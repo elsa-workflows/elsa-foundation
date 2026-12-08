@@ -1,8 +1,6 @@
 using System.Data;
-using System.Runtime.CompilerServices;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using static Kernel.EntityFramework.RootAdmissionWire;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
@@ -11,13 +9,7 @@ namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresRootAdmission
 {
-    private const string PreparedStartRelations = """
-        ('"FoundationPreparedRootStarts"'), ('"FoundationRootIssuer"'), ('"Partitions"'),
-        ('"FoundationRootBirths"'), ('"Instances"'), ('"Journal"'), ('"Messages"')
-        """;
-
-    private sealed record PreparedStartCatalog(bool SourceReady, long? Table);
-    private sealed record PreparedStartSource(uint Marker, uint Namespace, long Table);
+    internal sealed record PreparedStartSource(uint Marker, uint Namespace, long Table);
     private sealed record PreparedStartPlan(PreparedRootStart Stage, PreparedStartSource Source, PendingRootStart Offer,
         Message Creator, string Header, string? Payload);
 
@@ -49,24 +41,24 @@ internal sealed partial class PostgresRootAdmission
 
         await using var db = create();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        var (pin, source) = await PinPreparedStartSourceAsync(db, loadIssuer: false, token);
+        var (pin, source) = await RootAdmissionStatements.For(db).PinPreparedStartsAsync(db, loadIssuer: false, token);
         if (source != plan.Source) throw new StoreFormatException("The root preparation's physical source changed before admission.");
         var stage = plan.Stage;
         Func<FormattableString, FormattableString>? bindEvent = null;
         if (eventTarget is not null)
         {
-            await LockEventStartTablesAsync(db, token);
-            bindEvent = sql => BindEventStarts(db, sql, pin);
+            await RootAdmissionStatements.For(db).LockEventStartSourcesAsync(db, token);
+            bindEvent = sql => RootAdmissionStatements.For(db).BindEventStartSource(db, sql, pin);
             if (await RootEventStarts.CheckTargetAsync(db, tenant, eventTarget, spec, bindEvent, lockRow: true, token) is { } settled)
             {
-                await PreparedStartStatements.For(db).ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, deadline: null));
+                await PreparedStartStatements.For(db).ConsumeAsync(db, stage, token, query => RootAdmissionStatements.For(db).BindPreparedStartSource(query, pin, source, deadline: null));
                 await transaction.CommitAsync(token);
                 return new(settled, true);
             }
         }
         if (!protectedStart)
         {
-            await PreparedStartStatements.For(db).ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, deadline: null));
+            await PreparedStartStatements.For(db).ConsumeAsync(db, stage, token, query => RootAdmissionStatements.For(db).BindPreparedStartSource(query, pin, source, deadline: null));
             var winner = eventTarget is null ? await RootAdmissionStatements.For(db).ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: true, token) : null;
             var open = await RootAdmissionStatements.For(db).IsBeforeDeadlineAsync(db, stage.Deadline, token);
             await transaction.CommitAsync(token);
@@ -76,7 +68,7 @@ internal sealed partial class PostgresRootAdmission
         }
 
         if (!await RootAdmissionStatements.For(db).IsBeforeDeadlineAsync(db, stage.Deadline, token)) return null;
-        if (!await PreparedStartStatements.For(db).ConsumeAsync(db, stage, token, query => BindPreparedStart(query, pin, source.Table, stage.Deadline)))
+        if (!await PreparedStartStatements.For(db).ConsumeAsync(db, stage, token, query => RootAdmissionStatements.For(db).BindPreparedStartSource(query, pin, source, stage.Deadline)))
         {
             var winner = eventTarget is null ? await RootAdmissionStatements.For(db).ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: true, token) : null;
             return winner is null ? null : new(winner, true);
@@ -108,12 +100,12 @@ internal sealed partial class PostgresRootAdmission
             await using var preparation = create();
             RequirePressureProfile(preparation);
             await using var transaction = await preparation.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-            var (pin, source) = await PinPreparedStartSourceAsync(preparation, loadIssuer: true, token);
-            if (eventTarget is not null) await LockEventStartTablesAsync(preparation, token);
+            var (pin, source) = await RootAdmissionStatements.For(preparation).PinPreparedStartsAsync(preparation, loadIssuer: true, token);
+            if (eventTarget is not null) await RootAdmissionStatements.For(preparation).LockEventStartSourcesAsync(preparation, token);
             async Task<string?> ReadExistingAsync() => eventTarget is null
                 ? await RootAdmissionStatements.For(preparation).ReadStartReceiptAsync(preparation, pin, tenant, digest, liveOnly: true, token)
                 : await RootEventStarts.CheckTargetAsync(preparation, tenant, eventTarget, spec,
-                    sql => BindEventStarts(preparation, sql, pin), lockRow: false, token);
+                    sql => RootAdmissionStatements.For(preparation).BindEventStartSource(preparation, sql, pin), lockRow: false, token);
             if (reply is not null && !await RootAdmissionStatements.For(preparation).IsBeforeDeadlineAsync(preparation, reply.Deadline, token)) return (null, null);
             var existing = await ReadExistingAsync();
             if (existing is not null) return (new(existing, true), null);
@@ -145,34 +137,10 @@ internal sealed partial class PostgresRootAdmission
             var deadline = reply?.Deadline ?? RootPreparedStarts.OneWayDeadline(await RootAdmissionStatements.For(preparation).ReadClockAsync(preparation, token));
             var stage = new PreparedRootStart(tenant, reference, actor.Id, actor.Partition, digest, fingerprint, deadline);
             var offer = RootPreparedStarts.Offer(stage, spec, issuer.Key);
-            if (!await PreparedStartStatements.For(preparation).RecordAsync(preparation, stage, StartLabels.Executable(spec), token, query => BindPreparedStart(query, pin, source.Table, stage.Deadline)))
+            if (!await PreparedStartStatements.For(preparation).RecordAsync(preparation, stage, StartLabels.Executable(spec), token, query => RootAdmissionStatements.For(preparation).BindPreparedStartSource(query, pin, source, stage.Deadline)))
                 return (null, null);
             await transaction.CommitAsync(token);
             return (null, new(stage, source, offer, creator, header, payload));
-        }
-    }
-
-    private static async Task<(PinnedRootSource Pin, PreparedStartSource Source)> PinPreparedStartSourceAsync(KernelDb db,
-        bool loadIssuer, CancellationToken token)
-    {
-        if (!db.UsesRootReplyProtocol || !db.UsesRootPreparedStarts)
-            throw new NotSupportedException("Held root protection requires an installed prepared-start profile.");
-        var pin = await PinRootNamespaceAsync(db, loadIssuer, token)
-            ?? throw new StoreFormatException("Held root protection requires a pinned PostgreSQL root store.");
-        try
-        {
-            await db.Database.ExecuteSqlRawAsync("""LOCK TABLE ONLY "FoundationPreparedRootStarts" IN ACCESS SHARE MODE""", token);
-            var catalog = await db.Database.SqlQuery<PreparedStartCatalog>(WithAdmissionSource($"""
-                WITH source AS MATERIALIZED (/*prepared-start-source*/)
-                SELECT source."SourceReady", pg_catalog.to_regclass('"FoundationPreparedRootStarts"')::oid::bigint AS "Table" FROM source
-                """, pin, RootPreparedStarts.Source, 7, PreparedStartRelations)).SingleAsync(token);
-            if (!catalog.SourceReady || catalog.Table is not { } table)
-                throw new StoreFormatException("The PostgreSQL held root preparation table changed its physical source.");
-            return (pin, new(pin.Marker, pin.Namespace, table));
-        }
-        catch (PostgresException error) when (IsUnavailableSelectedSchema(error))
-        {
-            throw new StoreFormatException("The PostgreSQL held root preparation table is unreadable.", error);
         }
     }
 
@@ -182,38 +150,5 @@ internal sealed partial class PostgresRootAdmission
         var (pin, source) = await PinPreparedStartSourceAsync(db, loadIssuer: true, token);
         var issuer = pin.Issuer ?? throw new StoreFormatException(RootIssuerMissing);
         return (issuer.Key, query => BindPreparedStart(query, pin, source.Table, deadline: null));
-    }
-
-    internal static async Task<(byte[] Key, (uint Marker, uint Namespace, long Table) Physical,
-        Func<FormattableString, FormattableString> BindSource)> PinInlineRootPreparationAsync(KernelDb db, CancellationToken token)
-    {
-        var (pin, source) = await PinPreparedStartSourceAsync(db, loadIssuer: true, token);
-        var issuer = pin.Issuer ?? throw new StoreFormatException(RootIssuerMissing);
-        FormattableString Bind(FormattableString query) => BindPreparedStart(query, pin, source.Table, deadline: null, includesReceipts: true);
-        var keys = await db.Database.SqlQuery<byte[]>(Bind($"""
-            WITH source AS MATERIALIZED (/*prepared-start-source*/)
-            SELECT issuer."Key" AS "Value" FROM ONLY "FoundationRootIssuer" issuer, source
-            WHERE issuer."Singleton" AND source."SourceReady" FOR SHARE OF issuer
-            """)).ToListAsync(token);
-        if (keys is not [var key] || !key.AsSpan().SequenceEqual(issuer.Key))
-            throw new StoreFormatException("The PostgreSQL inline issuer no longer matches its pinned source.");
-        return (key, (source.Marker, source.Namespace, source.Table), Bind);
-    }
-
-    private static FormattableString BindPreparedStart(FormattableString query, PinnedRootSource pin, long table, long? deadline,
-        bool includesReceipts = false)
-    {
-        const string physical = "/*prepared-physical-source*/";
-        var guard = $$"""
-            SELECT source."SourceReady"
-                AND pg_catalog.to_regclass('"FoundationPreparedRootStarts"')::oid::bigint = {{{query.ArgumentCount}}}
-                AND ({{{query.ArgumentCount + 1}}}::bigint IS NULL OR
-                    floor(extract(epoch from clock_timestamp()) * 1000)::bigint < {{{query.ArgumentCount + 1}}}) AS "SourceReady"
-            FROM ({{physical}}) source
-            """;
-        var bound = FormattableStringFactory.Create(query.Format.Replace(RootPreparedStarts.Source, guard, StringComparison.Ordinal),
-            [.. query.GetArguments(), table, deadline!]);
-        return WithAdmissionSource(bound, pin, physical, includesReceipts ? 8 : 7,
-            includesReceipts ? PreparedStartRelations + """, ('"FoundationRootReceipts"')""" : PreparedStartRelations);
     }
 }
