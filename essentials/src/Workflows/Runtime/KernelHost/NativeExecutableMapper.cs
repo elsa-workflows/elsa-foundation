@@ -707,6 +707,9 @@ public static class NativeExecutableMapper
                             throw NativeMappingRefusedException.Binding(id, key, $"This value does not run on this host: {unmodelled.Reason}. {unmodelled.Action}");
                         break;
                     default:
+                        // An input the design activity declares and the document leaves unset reaches here as an absent
+                        // binding. It carries no value, so there is nothing for this host to refuse.
+                        if (mapped is null) break;
                         throw NativeMappingRefusedException.Binding(id, key, $"{node.Type.Name} has no such input on this host. Clear the input.");
                 }
             }

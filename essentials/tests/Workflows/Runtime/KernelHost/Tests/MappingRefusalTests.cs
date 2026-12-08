@@ -1,4 +1,5 @@
 using Elsa.Expressions.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -326,6 +327,31 @@ public sealed class MappingRefusalTests
 
         AssertBinding(refused, "exit", "computedOutcome");
     }
+
+    // The designer's Complete declares the outcome list and the computed outcome (specs 1208 and 1248), and publishing
+    // writes an absent binding for each one a document leaves unset. An absent binding carries nothing to refuse.
+    [Fact]
+    public void A_complete_that_leaves_its_other_outcome_inputs_unset_maps()
+    {
+        var descriptor = new
+        {
+            definitionId = "pick-def", definitionVersionId = "pick-v1", version = "1", templateHash = "sha256:pick", entryNodeId = "exit",
+            inputs = Array.Empty<object>(), variables = Array.Empty<object>(), outputs = Array.Empty<object>(), outputMappings = Array.Empty<object>(),
+            requiredInputReferenceKeys = Array.Empty<string>(), requiredOutputReferenceKeys = Array.Empty<string>(),
+            outcomeMappings = Array.Empty<object>(),
+            completeOutcomes = new[] { new { referenceKey = "done", boundaryOutcomeName = "Done" } },
+        };
+        ExecutableNode Graph(params RuntimeInputBinding[] exitInputs) =>
+            Node("pick", "Acme.Pick", [], slots: [Slot("activity-graph", Node("exit", Types.Complete, exitInputs))], descriptorType: "elsa.graph-activity", descriptor: descriptor);
+
+        NativeExecutableMapper.Map(Executable(Sequence("root", Graph(Literal("outcome", "done", "String"), Unset("outcomes"), Unset("computedOutcome")))));
+
+        // A value on the same input is still refused.
+        AssertBinding(Refused(Sequence("root", Graph(Literal("outcomes", new[] { "done" }, "List<String>")))), "exit", "outcomes");
+    }
+
+    private static RuntimeInputBinding Unset(string input) =>
+        new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Absent(new ValueTypeDescriptor("Object"), Durable));
 
     private static ExecutableNode NestedForEach(RuntimeInputBinding read) =>
         Node("outer", Types.ForEach, [Literal("Collection", new[] { 1, 2 })], Structure("elsa.foreach.structure", new { body = "inner" }),
