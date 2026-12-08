@@ -27,9 +27,9 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// <summary>The guidance of a commit strategy.</summary>
     internal const string CommitStrategyGuidance =
         "Elsa 3 also saved this workflow's state at the points its commit strategy named. Elsa 4 has no commit " +
-        "strategies: it saves a run's state when the run suspends, faults or completes, and its persistence mode sets " +
-        "the other points. The Durable mode saves after every activity, as Elsa 3's ActivityExecuted strategy did. To " +
-        "keep that, set the converted workflow's persistence mode to Durable; otherwise the Elsa 4 host's default mode applies.";
+        "strategies: the workflow's persistence mode decides when a run's state is saved. The Durable mode saves after " +
+        "every activity, as Elsa 3's ActivityExecuted strategy did. To keep that, set the converted workflow's " +
+        "persistence mode to Durable; otherwise the Elsa 4 host's default mode applies.";
 
     /// <summary>The guidance of a reusable workflow whose consuming workflows Elsa 3 updated on publish.</summary>
     internal const string ConsumersPinnedGuidance =
@@ -111,8 +111,8 @@ internal sealed partial class Elsa3ActivityNormalizer
     }
 
     /// <summary>
-    /// The workflow converts: Elsa 4 saves at least at suspension, fault and completion, and the persistence mode sets the
-    /// rest. A commit strategy is a host registration that names more points, so the warning leaves the mode to the author.
+    /// The workflow converts, and its persistence mode decides when a run's state is saved. A commit strategy is a host
+    /// registration that names more points, so the warning leaves the mode to the author.
     /// </summary>
     private static void CheckCommitStrategy(Elsa3ConversionPlan plan, Elsa3WorkflowOptions options)
     {

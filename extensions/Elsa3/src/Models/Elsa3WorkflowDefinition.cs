@@ -55,7 +55,9 @@ public sealed class Elsa3WorkflowArgumentDefinition
 }
 
 /// <summary>
-/// Every member of Elsa 3.6.3's <c>WorkflowOptions</c>. The converter carries each one over, or reports it (#6068).
+/// Every member of Elsa 3.6.3's <c>WorkflowOptions</c>. The converter carries each one over, or reports it (#6068); a
+/// reusable workflow imports as an activity, where the calling workflow's incident, activation and commit strategies
+/// apply, so its own are not read.
 /// </summary>
 public sealed class Elsa3WorkflowOptions
 {

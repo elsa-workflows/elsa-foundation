@@ -1,3 +1,4 @@
+using Elsa3.Activities.Design.Import.Services;
 using Elsa3.Mapping.Tests.Support;
 using Elsa3.Models;
 using Xunit;
@@ -113,6 +114,31 @@ public sealed class Elsa3WorkflowOptionsTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.DoesNotContain(result.Diagnostics, d => d.Path?.StartsWith("$.options.", StringComparison.Ordinal) == true);
         Assert.Null(result.Value!.State.StrategyOptions?.IncidentStrategy);
+    }
+
+    /// <summary>Each option is part of the import plan's identity, so changing one in Elsa 3 asks for a new review.</summary>
+    [Theory]
+    [InlineData("incident")]
+    [InlineData("activation")]
+    [InlineData("category")]
+    [InlineData("commit")]
+    public async Task Each_option_is_part_of_the_import_plan(string option)
+    {
+        var before = ReusableActivityImportFixtures.Workflow("acme.lookup", "lookup-v1", 1, true, Elsa3FlowchartDiagnosticsTests.Write("looked-up"));
+        var after = ReusableActivityImportFixtures.Workflow("acme.lookup", "lookup-v1", 1, true, Elsa3FlowchartDiagnosticsTests.Write("looked-up"));
+        switch (option)
+        {
+            case "incident": after.Options.IncidentStrategyType = "Elsa.Workflows.IncidentStrategies.FaultStrategy, Elsa.Workflows.Core"; break;
+            case "activation": after.Options.ActivationStrategyType = "Elsa.Workflows.ActivationValidators.AllowAlwaysStrategy, Elsa.Workflows.Core"; break;
+            case "category": after.Options.ActivityCategory = "Acme orders"; break;
+            case "commit": after.Options.CommitStrategyName = "ActivityExecuted"; break;
+        }
+        var analyzer = new ReusableActivityCollectionAnalyzer();
+
+        var first = await analyzer.AnalyzeAsync(ReusableActivityImportFixtures.Collection([before]));
+        var second = await analyzer.AnalyzeAsync(ReusableActivityImportFixtures.Collection([after]));
+
+        Assert.NotEqual(first.PlanId, second.PlanId);
     }
 
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Action<Elsa3WorkflowOptions> configure, bool isReusable = false)

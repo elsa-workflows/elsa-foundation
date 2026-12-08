@@ -181,20 +181,20 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     internal const string DefaultCategory = "Elsa 3 reusable workflows";
 
     /// <summary>
-    /// The imported activity's category (#6068). Elsa 3 listed a reusable workflow under its published version's
-    /// <c>activityCategory</c>, so the category comes from the published reusable version in the collection, or else
-    /// from the newest reusable one; a version that is not reusable had no activity. Without a category the activity
-    /// goes under <see cref="DefaultCategory"/>.
+    /// The imported activity's category (#6068): the <c>activityCategory</c> of the definition's oldest reusable version,
+    /// or <see cref="DefaultCategory"/> when it sets none. A version that is not reusable had no activity in Elsa 3. The
+    /// category is part of the activity definition's identity, like its display name, so it comes from a version a later
+    /// export still holds: a newer version's category would change it, and the next import would collide with the
+    /// stored definition.
     /// </summary>
     private static string ActivityCategory(IEnumerable<Elsa3WorkflowDefinition> versions)
     {
-        var shown = versions
+        var oldest = versions
             .Where(version => version.Options?.UsableAsActivity == true)
-            .OrderByDescending(version => version.IsPublished)
-            .ThenByDescending(version => version.Version)
+            .OrderBy(version => version.Version)
             .ThenBy(version => version.Id, StringComparer.Ordinal)
             .FirstOrDefault();
-        return string.IsNullOrWhiteSpace(shown?.Options?.ActivityCategory) ? DefaultCategory : shown.Options.ActivityCategory;
+        return string.IsNullOrWhiteSpace(oldest?.Options?.ActivityCategory) ? DefaultCategory : oldest.Options.ActivityCategory;
     }
 
     private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";

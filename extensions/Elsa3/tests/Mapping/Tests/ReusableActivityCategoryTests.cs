@@ -21,21 +21,25 @@ public sealed class ReusableActivityCategoryTests
         Assert.Equal(expected, Assert.Single(mutation.Activities).Definition.Category);
     }
 
-    /// <summary>Elsa 3 listed the activity under its published version's category, else the newest version's.</summary>
+    /// <summary>
+    /// The oldest reusable version decides, whichever is published, so a later export with a newer version keeps the
+    /// category and the stored activity definition matches the next import.
+    /// </summary>
     [Theory]
-    [InlineData(true, false, "Acme orders")]
-    [InlineData(false, true, "Acme lookups")]
-    [InlineData(false, false, "Acme lookups")]
-    public async Task The_published_version_decides_the_category(bool firstPublished, bool secondPublished, string expected)
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task The_oldest_reusable_version_decides_the_category(bool firstPublished, bool secondPublished)
     {
         var first = Reusable("lookup-v1", 1, "Acme orders");
         var second = Reusable("lookup-v2", 2, "Acme lookups");
         first.IsPublished = firstPublished;
         second.IsPublished = secondPublished;
 
-        var mutation = await ApplyAsync([first, second], "lookup-v2");
+        var alone = await ApplyAsync([Reusable("lookup-v1", 1, "Acme orders")], "lookup-v1");
+        var later = await ApplyAsync([first, second], "lookup-v2");
 
-        Assert.Equal(expected, Assert.Single(mutation.Activities).Definition.Category);
+        Assert.Equal("Acme orders", Assert.Single(alone.Activities).Definition.Category);
+        Assert.Equal("Acme orders", Assert.Single(later.Activities).Definition.Category);
     }
 
     /// <summary>A version that was not usable as an activity had no activity in Elsa 3, so its category does not count.</summary>

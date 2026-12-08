@@ -18,7 +18,7 @@ Any other strategy type on a workflow is refused with `ELS3-ACTIVITY-WORKFLOW-OP
 built-in that comes closest, or clear the option, and export again. To keep the custom handling, write it as an Elsa 4
 incident strategy afterwards and select it on the converted workflow. An activation strategy other than Always is
 refused the same way. A reusable workflow imports as an activity, where the calling workflow's strategies apply, as
-they did in Elsa 3, so its own incident and activation strategies are not read.
+they did in Elsa 3, so its own incident, activation and commit strategies are not read.
 
 **The host default.** A workflow that omits the option takes the default of the Elsa 4 host that publishes it, and keeps
 it: the strategy is fixed when the workflow is published. In Elsa 3 it took the host's
