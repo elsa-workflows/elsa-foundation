@@ -114,8 +114,9 @@ public static class ReusableActivityImportCommitRules
                 activity is null ? null : $"/design/activities/versions/{Uri.EscapeDataString(activity.Version.Id)}")
             {
                 ActivityDraftId = mutation.PublishImportedActivities.HasValue ? activity?.Version.DraftId : null,
-                Name = mutation.PublishImportedActivities.HasValue ? activity?.Definition.DisplayName ?? workflow.Definition.Name : null,
-                WorkflowDraftSourceVersionId = current?.GetValueOrDefault(workflow.Definition.Id)
+                Name = mutation.PublishImportedActivities.HasValue ? activity?.Definition.DisplayName ?? workflow?.Definition.Name : null,
+                // A reusable has no workflow of its own, so no workflow draft stands for it.
+                WorkflowDraftSourceVersionId = workflow is null ? null : current?.GetValueOrDefault(workflow.Definition.Id)
             };
         }).ToArray();
         return new(
