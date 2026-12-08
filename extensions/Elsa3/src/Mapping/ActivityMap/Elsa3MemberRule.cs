@@ -208,6 +208,9 @@ public enum Elsa3ValueContract
     /// </summary>
     DispatchInputs,
 
-    /// <summary>A sequential ForEach collection. Elsa 3 converts literal JSON text to a collection before iterating.</summary>
+    /// <summary>
+    /// A sequential ForEach collection. A literal converts to the JSON array of the items Elsa 3 iterated: JSON text as
+    /// read, other text as its characters; a literal on which Elsa 3 faulted is refused (#6010).
+    /// </summary>
     ForEachCollection
 }

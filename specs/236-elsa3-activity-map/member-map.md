@@ -55,7 +55,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | For.OuterBoundInclusive | input | `EndInclusive`, default false | R1 rename + R2 (emit `true` when unset) | 3 (true, "True", "False") |
 | For.Body | port | slot `For.Body` | R1 | 3 |
 | For.CurrentValue | output | — (scoped `index`) | R4; references to it in the body lower to `index` (spec FR-004) | 3 captured → lowered |
-| ForEach.Items | input | `Collection` | R1 rename | 1 |
+| ForEach.Items | input | `Collection` | R1 rename; a literal → R5 (#6010; was R1 for every binding, amended 2026-12-08): it converts to the JSON array of the items Elsa 3.6.3 iterated (`ObjectConverter` into `ICollection<object>`). Text that starts, after white space, with `[` or `{` is read as JSON with reference metadata (a `$id`/`$values` object is a list, a `$ref` item is the item it names); any other text gives its characters, one pass each, each a one-character string; a JSON array or object literal is read as its text. Refused, `VALUE-OUTSIDE-CONTRACT`, where Elsa 3 faulted on every run (blank text, a number or true/false, text it could not read as a JSON array) or where Elsa 4 cannot hold an item (half of a character outside the Basic Multilingual Plane, a list that holds itself) | 1 |
 | ForEach.Body | port | slot `ForEach.Body` | R1 | 1 |
 | ForEach.CurrentValue | output | — (scoped `currentItem`, `currentIndex`) | R4; references lower to `currentItem` / `currentIndex` | 1 captured → lowered |
 | ParallelForEach | activity | — | R6 | 1 |
