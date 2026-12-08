@@ -666,7 +666,7 @@ public sealed partial class GraphActivityProviderTests
     }
 
     [Fact]
-    public async Task An_object_variable_initial_value_starts_as_structured_json_only_under_the_object_syntax()
+    public async Task A_json_valued_variable_initial_value_starts_as_structured_json_only_under_the_object_syntax()
     {
         // #3190: Studio saves an Object or JSON default as JSON text under the Object syntax; Literal text stays text,
         // and so does Object-syntax text on a type that does not hold JSON (left behind when the type changed).
