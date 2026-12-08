@@ -7,6 +7,34 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github/workflows"
 PINNED_ACTION = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}\Z")
+TOOLS = ROOT / "tools/docker-profiles"
+TOOL = re.compile(r"((?:tools/docker-profiles|studio/docker/profiles/essentials)/\w+\.py)")
+SERVER_SMOKE = "tools/docker-profiles/smoke.py"
+STUDIO_SMOKE = "studio/docker/profiles/essentials/smoke.py"
+
+
+def local_imports(path):
+    """PATH and the tools/docker-profiles modules it imports, directly or through another of them."""
+    found, pending = set(), [path]
+    while pending:
+        current = pending.pop()
+        if current in found:
+            continue
+        found.add(current)
+        text = (ROOT / current).read_text(encoding="utf-8")
+        for name in re.findall(r"^(?:from|import) (\w+)", text, re.MULTILINE):
+            if (TOOLS / f"{name}.py").is_file():
+                pending.append(f"tools/docker-profiles/{name}.py")
+    return found
+
+
+def steps(job):
+    """Map each step name in JOB to its lines."""
+    found = {}
+    for step in re.split(r"\n      - ", job)[1:]:
+        name = re.match(r"(?:name: (.+)|uses: (\S+))", step)
+        found[name.group(1) or name.group(2)] = step
+    return found
 
 
 def blocks(text, header, indent):
@@ -96,13 +124,50 @@ class CorePairWorkflowTests(unittest.TestCase):
 
     def test_producer_tools_come_from_the_same_files_as_the_workflow(self):
         jobs = blocks(self.producer, "jobs", 2)
-        checked = set(re.findall(r"(tools/docker-profiles/\w+\.py)", jobs["source"]))
-        invoked = set(re.findall(r"(?:python3 |/src/)(tools/docker-profiles/\w+\.py)", self.producer))
-        self.assertEqual(invoked, {f"tools/docker-profiles/{name}.py"
-                                   for name in ("oci_layout", "core_package_run", "plan_core_pair", "core_pair")})
-        self.assertLessEqual(invoked, checked)
+        checked = set(TOOL.findall(jobs["source"]))
+        invoked = set(re.findall(rf"(?:python3 |/src/){TOOL.pattern}", self.producer))
+        self.assertEqual(invoked, {SERVER_SMOKE, STUDIO_SMOKE} | {
+            f"tools/docker-profiles/{name}.py" for name in ("oci_layout", "core_package_run", "plan_core_pair", "core_pair")})
+        imported = set().union(*(local_imports(path) for path in invoked))
+        self.assertIn("tools/docker-profiles/profile_acceptance.py", imported)
+        self.assertEqual(imported, checked)
         self.assertIn(".github/workflows/core-pair-producer.yml", jobs["source"])
         self.assertIn('contents/$path?ref=$REQUESTED_COMMIT', jobs["source"])
+
+    def test_core_job_smokes_both_loaded_images_offline_before_upload(self):
+        core = blocks(self.producer, "jobs", 2)["core"]
+        names = list(steps(core))
+        smoke = names.index("Smoke both Core images offline")
+        self.assertEqual(names[smoke - 1], "Plan and build both Core images offline")
+        self.assertTrue(names[smoke + 1].startswith("actions/upload-artifact@"))
+        step = steps(core)["Smoke both Core images offline"]
+        code = self.code(step)
+        # The archives load into the runner's own daemon; nothing is pulled, tagged for a registry or pushed.
+        # The classic store needs the Docker manifest.json; the loadable copy lives outside the uploaded build.
+        self.assertIn('oci_layout.py loadable --tag "core-$product:smoke" \\\n'
+                      '              "$build/$product.oci.tar" "$RUNNER_TEMP/core-load/$product.tar"', code)
+        self.assertIn('docker load -i "$RUNNER_TEMP/core-load/$product.tar"', code)
+        self.assertNotIn('docker load -i "$build/', code)
+        # The smokes test the inventoried image, found by the digests inventory.json records.
+        self.assertIn(".images[$product] | .manifest, .config' \"$build/inventory.json\"", code)
+        for forbidden in ("docker pull", "docker tag", "docker push", "--network host", "secrets."):
+            self.assertNotIn(forbidden, code, forbidden)
+        self.assertIn(f'python3 {SERVER_SMOKE} "${{images[server]}}" --variant core', code)
+        self.assertIn('> "$build/smoke/server.json"', code)
+        self.assertIn(f'python3 {STUDIO_SMOKE} "${{images[studio]}}" --profile core', code)
+        # The Studio smoke compares the image with the build context plan_core_pair.py prepared for it.
+        self.assertIn('--context "$RUNNER_TEMP/plan/studio"', code)
+        self.assertIn('cp "$logs/studio/smoke.json" "$build/smoke/studio.json"', code)
+        self.assertIn('build="$RUNNER_TEMP/core-build"', code)
+        self.assertIn('--output "$RUNNER_TEMP/core-build"', steps(core)["Plan and build both Core images offline"])
+        self.assertIn('plan="$RUNNER_TEMP/plan"', steps(core)["Plan and build both Core images offline"])
+        diagnostics = steps(core)["Retain the build and smoke logs after a failure"]
+        self.assertIn("if: failure()", diagnostics)
+        self.assertIn("${{ runner.temp }}/core-smoke/", diagnostics)
+        self.assertIn("${{ runner.temp }}/core-build/smoke/", diagnostics)
+        # pair checks the smoke results and copies them into the checksummed core-pair artifact.
+        pair = self.code(blocks(self.producer, "jobs", 2)["pair"])
+        self.assertLess(pair.index("core_pair.py pair"), pair.index("> SHA256SUMS"))
 
     def test_each_attempt_keeps_its_own_artifacts(self):
         names = re.findall(r"name: (core-[a-z0-9-]+-\$\{\{ [^}]+ \}\}(?:-\$\{\{ [^}]+ \}\})?)", self.producer)
