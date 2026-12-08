@@ -234,17 +234,14 @@ public sealed partial class EfStore
         var tenants = requested.Select(r => r.Tenant).ToArray();
         await using var db = create();
         await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
-        var bindings = await db.Database.SqlQuery<WorkerRoot>($"""
-            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
-            WHERE ("Tenant", "Reference") IN (SELECT * FROM unnest({tenants}::text[], {references}::text[])) AND "Creation" = 1
-            """).ToListAsync(cancellationToken);
+        var bindings = await RootWorkerStatements.For(db).BindRootsAsync(db, tenants, references, cancellationToken);
         if (bindings.Count != requested.Count || !requested.ToHashSet().SetEquals(bindings.Select(r => (r.Tenant, r.Reference))) ||
             bindings.Any(r => r.Partition != bindings[0].Partition || new InstanceRef(r.Actor).Partition != r.Partition))
             throw new InvalidOperationException("The supplied roots must resolve exactly in their tenant and share one partition.");
         return InstallWorkerScope(new(bindings[0].Partition, bindings));
     }
 
-    private sealed record WorkerRootLoad(string Tenant, string Reference, string Actor, int Partition, string Fingerprint,
+    internal sealed record WorkerRootLoad(string Tenant, string Reference, string Actor, int Partition, string Fingerprint,
         string? Id, long Creation, string? State, byte[]? Wire, int? StateVersion, long? Revision, string? Header,
         History? History, InstanceStatus? Status, bool? Suspended, long? TerminalRevision, long? TerminalAt, long AsOf,
         string? Jobs, long? NextJobGeneration, string? Fault, long? ParkAt, string? Parent, string? Children);
@@ -1063,7 +1060,7 @@ public sealed partial class EfStore
         var db = pinnedScope ?? owned!;
         await using var pinned = owned is null ? null : await BeginPinnedRootOperationAsync(owned, cancellationToken);
         var ids = turn.Done.Concat(inputKeys).Select(key => key.Scope > 0 ? StoredJobId(key) : key.Id).ToArray();
-        var messages = postgres && RootSelfIssuer is not null ? db.Messages.FromSqlRaw("""SELECT * FROM "FoundationRootMessages" """) : db.Messages;
+        var messages = RootSelfIssuer is not null ? RootWorkerStatements.For(db).TurnInputs(db) : db.Messages;
         var records = await messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
             (m.InboxScope == InboxKey.FoundationOccurrenceScope || m.InboxScope == RootSelfScope || RootJobsEnabled && !RootTimedJobPreviewEnabled && m.InboxScope == RootJobScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
         var inputs = records.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer, RootJobsEnabled)).ToArray();

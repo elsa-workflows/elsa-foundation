@@ -227,7 +227,7 @@ public sealed partial class EfStore
         return physical is null ? null : DecodePhysicalRoot(db, physical);
     }
 
-    private static FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
+    internal static FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
         RootCheckpointStatements.For(db).WithPhysicalRootColumns(db, query);
 
     private static RootImage DecodePhysicalRoot(KernelDb db, PhysicalRoot physical)

@@ -33,4 +33,23 @@ internal abstract class RootLiveJobStatements
 
     /// <summary>Releases the actor's protected timed envelopes <paramref name="ids"/>.</summary>
     internal abstract Task ReleaseAsync(KernelDb db, string actor, string[] ids, CancellationToken token);
+
+    /// <summary>The database clock in milliseconds, read when a timed job pair is issued.</summary>
+    internal abstract Task<long> ReadIssuanceClockAsync(KernelDb db, CancellationToken token);
+
+    /// <summary>The id of the actor's kept, consumed job result <paramref name="id"/> of <paramref name="generation"/>, if it is there.</summary>
+    internal abstract Task<string?> ReadConsumedAsync(KernelDb db, string id, string actor, int partition, long generation,
+        CancellationToken token);
+
+    /// <summary>Deletes the actor's kept, consumed job result <paramref name="consumedId"/>. Returns how many rows it deleted.</summary>
+    internal abstract Task<int> ClearConsumedAsync(KernelDb db, string consumedId, string actor, int partition, CancellationToken token);
+
+    /// <summary>Sets the consumed job result pin <paramref name="consumedId"/> at the update's <c>/*park-job-result*/</c> marker.</summary>
+    internal abstract FormattableString WithParkJobResult(FormattableString update, string consumedId);
+
+    /// <summary>Sets the live job pin <paramref name="proof"/> at the update's <c>/*park-live-job*/</c> marker.</summary>
+    internal abstract FormattableString WithLiveParkJob(FormattableString update, string proof);
+
+    /// <summary>Clears both Park job pins at the update's <c>/*park-job-result*/</c> marker.</summary>
+    internal abstract FormattableString ClearParkJobPins(FormattableString update);
 }

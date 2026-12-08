@@ -295,7 +295,7 @@ internal static class ProfileCapabilityChecks
             LoadRefusal(plainSqlite) is NotSupportedException { Message: "Root reads require the SQLite root runtime." },
             "a SQLite store without the root runtime is refused a root read");
         Check(ReadRefusal(sqlServer) is NotSupportedException { Message: "Root checkpoints have no statements for this database engine." } &&
-            LoadRefusal(sqlServer) is NotSupportedException { Message: "Root checkpoints have no statements for this database engine." },
+            LoadRefusal(sqlServer) is NotSupportedException { Message: "The root worker has no statements for this database engine." },
             "another engine is refused a root read");
         using var sequencedPostgres = KernelDb.ForPostgresRootSequencedJournalQualification(options);
         using var sequencedSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
