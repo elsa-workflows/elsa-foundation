@@ -12,6 +12,9 @@ The configuration fields are `method`, `path` and `sourceAccess` (`Authenticated
 
 Routes are relative to `HttpEndpointOptions.BasePath` (default `/workflows/http`), under the active shell mount. The request uses the actual protected reservation generation. An activated resource retains its exclusive route across pause, and embedded publication uses the same physical namespace. Normalized source identity and source authorization are separate from the saved invocation grant. Optional `Idempotency-Key` preserves one accepted source identity; missing keys create a fresh occurrence.
 
+Set `KernelActivitiesHttp.PublicBaseUrl` (or override `HttpEndpointOptions.PublicBaseUrl`) to the externally callable workflow HTTP mount when callers reach the shell through a gateway or a different public address. Include the external path prefix, for example `https://workflows.example.invalid/hooks`. Studio displays and copies that advertised address; its explicit Try it action uses the selected backend connection and ordinary HTTP admission. If unset, Studio labels the connected backend address and explains that an external address may differ.
+
+
 ## Cross-domain contributions
 
 - `HttpTriggerTypeSource` contributes metadata to Runtime's `StandaloneTriggerTypesInitializing` through `IStandaloneTriggerTypeSource`.

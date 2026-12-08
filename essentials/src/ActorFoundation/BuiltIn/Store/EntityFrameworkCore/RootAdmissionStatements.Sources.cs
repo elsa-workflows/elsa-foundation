@@ -19,7 +19,4 @@ internal abstract partial class RootAdmissionStatements
 
     /// <summary>Binds a caller-key admission statement to the pinned <paramref name="pin"/>.</summary>
     internal abstract FormattableString BindKeyedSource(FormattableString sql, RootSource pin);
-
-    /// <summary>Whether <paramref name="error"/> rolled back a whole attempt that may be retried as it was: a deadlock or a serialization failure.</summary>
-    internal abstract bool IsRetryableConflict(Exception error);
 }
