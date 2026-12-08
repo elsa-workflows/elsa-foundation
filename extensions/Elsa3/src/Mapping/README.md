@@ -79,6 +79,24 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 
 ## Behaviour worth knowing
 
+- **Workflow options** (#6068). Each option of an Elsa 3.6.3 workflow converts or is reported:
+  - `incidentStrategyType`: `FaultStrategy` becomes `Fault` and `ContinueWithIncidentsStrategy` becomes
+    `ContinueWithIncidents`, fixed on the workflow. Any other type is `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`. A
+    workflow without one takes the default of the Elsa 4 host that publishes it, as it took the Elsa 3 host's; the
+    [readiness page](../../../../docs/reference/elsa3-migration-readiness.md#incident-handling) says how to match it.
+  - `activationStrategyType`: Always, or none, converts, because Elsa 4 starts a run for every start request. Singleton,
+    Correlated singleton, Correlation and custom strategies are `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
+  - `commitStrategyName`: converts with warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED`. Elsa 4 saves a run's state
+    at the points its persistence mode sets; `Durable` saves after every activity, as Elsa 3's `ActivityExecuted` did.
+  - `activityCategory`: the imported activity's category, from the definition's oldest version like its display name.
+    Both are part of the activity definition's identity, so a newer version's category does not change it; a version
+    with another category gets the info `ELS3-REUSABLE-CATEGORY-FROM-OLDEST-VERSION`. Without one the category is
+    `Elsa 3 reusable workflows`.
+  - `autoUpdateConsumingWorkflows` on a reusable workflow: converts with warning `ELS3-BEHAVIOUR-CONSUMERS-PINNED`. Elsa 4
+    keeps a published workflow on the activity version it was published with.
+  - `usableAsActivity` decides whether the workflow imports as a reusable activity (spec 246). A reusable workflow
+    imports as an activity only, and its incident, activation and commit strategies are not read: Elsa 3 ignored them
+    when the workflow ran as an activity, and the calling workflow's strategies apply in Elsa 4 too.
 - **Variable expressions** (#3201). An Elsa 3 `Variable` expression reads the variable's declared id, using the
   nearest enclosing container's scope or workflow scope. Its embedded name and storage-driver metadata do not
   select another variable. Missing, ambiguous, malformed and out-of-scope references are refused during import;
@@ -240,9 +258,11 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 
   A null output is captured by nothing, and a null member of an activity resolved by name gets no binding. An input
   holding a literal null follows that table except for the named declared-default corrections below. So does a typed
-  literal with no value at all (`"expression": { "type": "Literal" }`), which Elsa 3 read as null; without a `typeName`
-  Elsa 3 read no input, and the value-less literal converts as it does with no memory reference. The `<activity id>:input-…` memory reference Elsa 3's
-  editor left on such an input is the input's own slot and is dropped (#6320). Nothing above
+  literal with no value at all (`"expression": { "type": "Literal" }`), which Elsa 3 read as null. Any `typeName` makes it
+  typed, whatever its JSON kind (`null` or a number too), because Elsa 3's `InputJsonConverter` checked only that one was
+  there; without a `typeName` Elsa 3 read no input, and the value-less literal converts as it does with no memory reference. The `<activity id>:input-…` memory reference Elsa 3's
+  editor left on such an input is the input's own slot and is dropped (#6320). Such a literal with an escaped half of a
+  character outside the Basic Multilingual Plane stays as written, because Elsa 3 could not load it. Nothing above
   reports a warning, except one case (#3293). On an
   alias or a verbatim catalog key, Elsa 3 ran a null with its own activity's default, which the conversion cannot see.
   Where the Elsa 4 input declares a default, the member converts with `ELS3-BEHAVIOUR-NULL-TAKES-ELSA4-DEFAULT`, which
