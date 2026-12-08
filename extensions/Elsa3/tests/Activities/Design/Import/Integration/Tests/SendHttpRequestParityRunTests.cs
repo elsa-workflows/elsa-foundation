@@ -184,6 +184,45 @@ public sealed class SendHttpRequestParityRunTests
         Assert.False(run.Workflow?.Status == WorkflowExecutionStatus.Completed && run.Incidents.Count == 0 && run.Activities.All(a => a.Fault is null), run.Describe());
     }
 
+    // Decided 2026-12-07: ParsedContent into a String variable is the body as text. A JSON answer gives its text, as in
+    // Elsa 3; an empty answer gives the empty text where Elsa 3 gave null, which the warning states.
+    [Theory]
+    [InlineData("/order", "return getVariable('AcmeBody');", "{\"orderId\":42}")]
+    [InlineData("/plain", "return getVariable('AcmeBody') === '' ? 'empty text' : 'other';", "empty text")]
+    public async Task ParsedContent_captured_into_a_String_variable_is_the_body_as_text(string path, string reader, string expected)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var fetch = Call(receiver.Url + path, id: "fetch");
+        fetch["parsedContent"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "AcmeBody" } };
+        var echo = Call(receiver.Url + "/echo", "POST", id: "echo");
+        echo["contentType"] = Literal("text/plain");
+        echo["content"] = Script("String", reader);
+        var definition = Definition(Sequence(fetch, echo));
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "AcmeBody", ["name"] = "AcmeBody", ["typeName"] = "String" });
+
+        Completed(await host.RunAsync(await ImportPublish(host, definition)));
+
+        Assert.Equal(expected, receiver.Requests.Single(request => request.Path == "/echo").Body);
+    }
+
+    // Case (c) of the warning: a charset the host does not know fails the activity, where Elsa 3 read the bytes as UTF-8.
+    [Fact]
+    public async Task ParsedContent_in_a_charset_the_host_does_not_know_fails_the_activity_as_the_warning_says()
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var fetch = Call(receiver.Url + "/unknown-charset", id: "fetch");
+        fetch["parsedContent"] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = "AcmeBody" } };
+        var definition = Definition(Sequence(fetch));
+        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "AcmeBody", ["name"] = "AcmeBody", ["typeName"] = "String" });
+
+        var run = await host.RunAsync(await ImportPublish(host, definition));
+
+        // The request itself faults, not something around it.
+        Assert.Contains("fetch=Faulted", run.Describe(), StringComparison.Ordinal);
+    }
+
     // #6418: Elsa 3's Result was the live response object, never persisted; a capture nothing uses is dropped.
     [Fact]
     public async Task A_Result_capture_nothing_uses_publishes_and_the_request_runs()
@@ -285,6 +324,11 @@ public sealed class SendHttpRequestParityRunTests
                 var headers = context.Request.Headers.ToDictionary(header => header.Key, header => header.Value.ToString(), StringComparer.OrdinalIgnoreCase);
                 receiver!.Requests.Enqueue(new(context.Request.Path.Value ?? "", context.Request.Method, context.Request.ContentType, await body.ReadToEndAsync(), headers));
                 context.Response.StatusCode = 200;
+                if (context.Request.Path == "/unknown-charset")
+                {
+                    context.Response.ContentType = "text/plain; charset=acme-charset";
+                    await context.Response.Body.WriteAsync("acme"u8.ToArray());
+                }
                 if (context.Request.Path == "/order" || context.Request.Path == "/order-as-text")
                 {
                     context.Response.ContentType = context.Request.Path == "/order" ? "application/json" : "text/plain";

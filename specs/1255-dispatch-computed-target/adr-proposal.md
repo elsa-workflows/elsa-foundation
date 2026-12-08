@@ -1,7 +1,8 @@
 # ADR change proposal for spec 1255
 
-**Status**: proposed. The amendment text below is in ADR 0043 and ADR 0040 in the pull request that carries this
-file, and the architect approves it on that pull request (decided 2026-12-07). The pull request is not merged before.
+**Status**: accepted (2026-12-08). The architect approved the amendments on the pull request that carried this file
+([approval](https://github.com/elsa-workflows/elsa-foundation/pull/6637#issuecomment-7512343155)). The text below is the proposal as
+it was made; the ADRs hold the accepted text.
 
 **Needed by**: [spec 1255](spec.md) FR-007, which is built on it.
 

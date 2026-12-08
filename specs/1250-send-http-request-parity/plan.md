@@ -98,8 +98,9 @@ declared type is not read; the literal content type picks Elsa 3's writer by exa
 - `ParsedContent` rule: `ParsedContentCapture("ParsedContent", "ResponseBody")` (the `SemanticsChanged` kind with an Elsa 4
   key). The member pass looks the capturing memory id up among the workflow variables: untyped (`Object`, `Any`,
   `JsonElement`, `JsonNode`, `ExpandoObject`) → re-key to `ResponseBody`, tag the typed value with
-  `"elsa4Conversion": "Json"` and raise new warning `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON`; `String` and any other
-  type → refuse `MemberSemanticsChanged` with the FR-015/FR-016 guidance. A capture into anything
+  `"elsa4Conversion": "Json"` and raise new warning `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON`; `String` → re-key to
+  `ResponseBody` with no conversion and raise warning `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT` (FR-015, changed
+  2026-12-07); any other type → refuse `MemberSemanticsChanged` with the FR-016 guidance. A capture into anything
   that is not a workflow variable (container variable, memory slot) is refused with `MemberSemanticsChanged` too.
   Lowering keeps the tag, because `CreateArgument` keeps the typed value's other properties.
 - `Elsa3ActivityToState.TryGetArgument`: when the typed value carries `elsa4Conversion`, set

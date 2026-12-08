@@ -200,6 +200,13 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string HttpParsedContentJson = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON";
 
     /// <summary>
+    /// SendHttpRequest.ParsedContent captured into a String variable as ResponseBody, the body as text: Elsa 3 stored
+    /// null for an empty body and a file for a content type that is not JSON, XML, text/plain or text/html, and read
+    /// the bytes as UTF-8 whatever charset the answer named.
+    /// </summary>
+    public const string HttpParsedContentText = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT";
+
+    /// <summary>
     /// SendHttpRequest Content computed by JavaScript with a text or XML content type: a string is sent as is; any other
     /// value faults the step at run time, where Elsa 3 sent its .NET text or XML (spec 1250 FR-011a).
     /// </summary>
