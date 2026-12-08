@@ -342,7 +342,7 @@ internal sealed class PostgresStartTargetStatements : CommonStartTargetStatement
             WHERE source."SourceReady" AND r."Tenant" = {tenant} AND r."Slot" = {slot}
             """, bind)).ToArrayAsync(token);
         var all = keys.Concat(published).Distinct(StringComparer.Ordinal).ToArray();
-        if (all.Length != 0) await RootEventAdmission.LockPostgresKeysAsync(db, all, token);
+        if (all.Length != 0) await RootAdmissionStatements.For(db).LockKeysAsync(db, all, token);
     }
 
     internal override Task<bool> IsSourceReadyAsync(KernelDb db, Func<FormattableString, FormattableString>? bind,

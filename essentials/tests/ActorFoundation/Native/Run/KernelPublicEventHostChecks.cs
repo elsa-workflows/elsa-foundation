@@ -146,7 +146,7 @@ internal static partial class KernelAuthoredEventChecks
             async Task<Contract.Reply> RequestAsync(string key, string id, string item, object? callerAmbient = null)
             {
                 await using var db = open();
-                var now = provider == "postgres" ? await RootEventAdmission.ReadPostgresClockAsync(db, token)
+                var now = provider == "postgres" ? await RootAdmissionStatements.For(db).ReadClockAsync(db, token)
                     : await SqliteRootAdmission.ReadClockAsync(db, token);
                 return await ingress.RequestAsync(scope, new Contract.Target.Event(key), id, Contract.Kinds.Event, item, null,
                     new(callerAmbient, now + 6000), token);

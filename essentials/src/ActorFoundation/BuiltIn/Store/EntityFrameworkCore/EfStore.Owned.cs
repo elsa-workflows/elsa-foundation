@@ -110,7 +110,7 @@ public sealed partial class EfStore
         {
             var keys = waits.Keys.Select(wait => wait.Key);
             if (publications is { Count: > 0 }) keys = keys.Concat(publications.Select(publication => publication.Event.Key));
-            await RootEventAdmission.LockPostgresKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
+            await RootAdmissionStatements.For(db).LockKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
         }
         IReadOnlyList<SubscriptionRow> newKeeping = keeping.Length == 0 ? [] :
             await RootPublicEventLiveWaits.NewAsync(db, keeping, bindEventSource, cancellationToken);

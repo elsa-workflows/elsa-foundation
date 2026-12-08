@@ -94,6 +94,23 @@ internal abstract class CommonLiveEventStatements : LiveEventStatements
         else query = FormattableStringFactory.Create(format, query.GetArguments());
         return db.Database.SqlQuery<LiveMatch>(bind(query)).ToListAsync(token);
     }
+
+    internal override Task<SavedWaitReceipt?> ReadWaitReceiptAsync(KernelDb db, string tenant, string operation,
+        Func<FormattableString, FormattableString> bindSource, CancellationToken token) =>
+        db.Database.SqlQuery<SavedWaitReceipt>(bindSource($"""
+            WITH source AS MATERIALIZED (/*event-source*/)
+            SELECT receipt."Request", receipt."Cohort", receipt."Count"
+            FROM "FoundationPreparedWaitReceipts" receipt CROSS JOIN source
+            WHERE source."SourceReady" AND receipt."Tenant" = {tenant} AND receipt."Operation" = {operation}
+            """)).SingleOrDefaultAsync(token);
+
+    internal override Task<int> InsertWaitReceiptAsync(KernelDb db, string tenant, string operation, string request, string cohort,
+        int count, Func<FormattableString, FormattableString> bindSource, CancellationToken token) =>
+        db.Database.ExecuteSqlInterpolatedAsync(bindSource($"""
+            WITH source AS MATERIALIZED (/*event-source*/)
+            INSERT INTO "FoundationPreparedWaitReceipts" ("Tenant", "Operation", "Request", "Cohort", "Count")
+            SELECT {tenant}, {operation}, {request}, {cohort}, {count} FROM source WHERE "SourceReady"
+            """), token);
 }
 
 /// <summary>
@@ -109,7 +126,7 @@ internal sealed class PostgresLiveEventStatements : CommonLiveEventStatements
     private protected override string ShareWaits => "FOR SHARE OF i, s";
 
     internal override Task<long> ReadPublishClockAsync(KernelDb db, long now, CancellationToken token) =>
-        RootEventAdmission.ReadPostgresClockAsync(db, token);
+        RootAdmissionStatements.For(db).ReadClockAsync(db, token);
 
     internal override async Task EnqueueAsync(KernelDb db, List<MessageEntity> messages, long until,
         Func<FormattableString, FormattableString> bindSource, string source, CancellationToken token)

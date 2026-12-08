@@ -103,9 +103,9 @@ internal sealed partial class PostgresRootAdmission
                 """, token);
             await RequirePreparedWaitAuthorityAsync(db, token);
             var operationLock = scope.Tenant + "\u001fprepared-waits:" + operation;
-            await RootEventAdmission.LockPostgresKeysAsync(db,
+            await RootAdmissionStatements.For(db).LockKeysAsync(db,
                 [operationLock, .. selected.Select(delivery => scope.Tenant + "_" + delivery.Key)], token);
-            var now = await RootEventAdmission.ReadPostgresClockAsync(db, token);
+            var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
             var receipt = await RootEventAdmission.DeliverPreparedWaitsAsync(db, scope.Tenant, operation, sourceDigest,
                 selected, allowNew, now, deduplicationWindow, attempt, Bind, token);
             await transaction.CommitAsync(token);

@@ -62,7 +62,7 @@ public sealed partial class EfStore
             if (Target is not null && _ticket is { } ticket && ticket.Target.Id != Target) throw PublicationShape();
             // The key lock precedes the fence, as in authored checkpoint and subscription commits.
             if (_bind is not null && _ticket is { } page && Target is not null)
-                await RootEventAdmission.LockPostgresKeysAsync(db, [page.QualifiedKey], token);
+                await RootAdmissionStatements.For(db).LockKeysAsync(db, [page.QualifiedKey], token);
         }
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
@@ -140,7 +140,7 @@ public sealed partial class EfStore
             async Task RequireWindowAsync()
             {
                 var now = _bind is null ? await SqliteRootAdmission.ReadClockAsync(db, token) :
-                    await RootEventAdmission.ReadPostgresClockAsync(db, token);
+                    await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
                 if (now >= Deadline!.Value) throw new StoreException(Failure.Definite, "The public Event publication page deadline elapsed.");
             }
         }

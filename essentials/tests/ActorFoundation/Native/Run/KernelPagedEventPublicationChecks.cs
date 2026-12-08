@@ -312,7 +312,7 @@ internal static partial class KernelAuthoredEventChecks
             if (!db.Database.IsNpgsql()) return null;
             var marker = await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
             var bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
-            await RootEventAdmission.LockPostgresKeysAsync(db, [qualified], token);
+            await RootAdmissionStatements.For(db).LockKeysAsync(db, [qualified], token);
             return bind;
         }
 
@@ -346,7 +346,7 @@ internal static partial class KernelAuthoredEventChecks
         {
             var marker = await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
             bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
-            await RootEventAdmission.LockPostgresKeysAsync(db, [key], token);
+            await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
         }
         await RootPublicEventPublications.InsertAsync(db, tenant, key, material.Id, ticket.Occurrence, ticket.Incarnation, ticket.Occurrence,
             material.Payload, now, receiveThrough: null, until, sql => RootPublicEventStarts.Bind(sql, bind), token);
