@@ -10,11 +10,16 @@ import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/sr
 const fixtureQuery = new URLSearchParams(window.location.search);
 const scenario = fixtureQuery.get("scenario") ?? "default";
 const mode = fixtureQuery.get("mode") === "dark" ? "dark" : "light";
+const themeId = fixtureQuery.get("theme") === "porcelain" ? "builtin:porcelain" : fixtureQuery.get("theme") === "graphite" ? "builtin:graphite" : "classic";
 const requestedExpiry = Number(fixtureQuery.get("expiresAt"));
 const expiringSecret = Number.isFinite(requestedExpiry) && requestedExpiry > 0
   ? new Date(requestedExpiry).toISOString()
   : null;
-writeAppearancePreferences({ themeId: "classic", mode });
+writeAppearancePreferences({
+  themeId,
+  mode,
+  ...(themeId.startsWith("builtin:") ? { workspaceStyle: "minimal" as const } : {})
+});
 
 const extraSettings = scenario === "tall-error"
   ? Array.from({ length: 12 }, (_, index) => ({

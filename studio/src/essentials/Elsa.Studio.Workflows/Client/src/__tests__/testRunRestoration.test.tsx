@@ -106,9 +106,25 @@ it("avoids reading an already expired receipt and permits dismissing it", async 
   render({ testRun: { view: { ...view, expiresAt: "2000-01-01T00:00:00Z" }, snapshot: draft, draftSignature: getDraftSignature(draft), endpointContext: context } });
   await settled(() => expect(sessionStorage.length).toBe(1));
   flushSync(() => root.unmount()); root = createRoot(container); render({ testRun: null });
+  expect(current.expired).toBe(true);
   await current.restore(); await settled(() => expect(current.message).toContain("expired"));
   expect(api.read).not.toHaveBeenCalled();
   flushSync(() => current.dismiss()); expect(current.receipt).toBeNull(); expect(sessionStorage.length).toBe(0);
+});
+
+it("marks a stored receipt expired when its deadline passes while the editor stays open", async () => {
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  render({ testRun: { view: { ...view, expiresAt }, snapshot: draft, draftSignature: getDraftSignature(draft), endpointContext: context } });
+  await settled(() => expect(sessionStorage.length).toBe(1));
+  flushSync(() => root.unmount()); root = createRoot(container);
+  vi.useFakeTimers({ now: Date.now(), toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    render({ testRun: null });
+    expect(current.receipt?.expiresAt).toBe(expiresAt); expect(current.expired).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    // No forced render: the hook's own timer must flip the value.
+    await vi.waitFor(() => expect(current.expired).toBe(true));
+  } finally { vi.useRealTimers(); }
 });
 
 it("leaves observation functional when optional storage is unavailable", async () => {

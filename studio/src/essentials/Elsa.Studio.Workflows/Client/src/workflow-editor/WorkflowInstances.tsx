@@ -443,7 +443,7 @@ export function WorkflowInstances({ context, navigate }: {
 
   return (
     <>
-      <StudioPageHeader title="Runs" headingLevel={2} description="Inspect workflow runs, their progress, and run data." refresh={{
+      <StudioPageHeader title="Runs" headingLevel={2} description="Inspect published workflow runs, their progress, and run data. Test Runs are not listed here; open one from the editor that started it." refresh={{
         id: `workflow-runs:${context.baseUrl}`,
         label: "Refresh workflow runs",
         onRefresh: () => load(true),
@@ -500,15 +500,6 @@ export function WorkflowInstances({ context, navigate }: {
                     <option value="Completed">Completed</option>
                     <option value="Faulted">Faulted</option>
                     <option value="Cancelled">Cancelled</option>
-                  </select>
-                </StudioField>
-                <StudioField className="wf-run-filter-field" label="Kind">
-                  <select aria-label="Run Kind" value={draftFilters.runKind} onChange={event => setDraftFilters(current => ({ ...current, runKind: event.target.value }))}>
-                    <option value="">All kinds</option>
-                    <option value="TestRun">Test Run</option>
-                    <option value="PublishedRun">Published Run</option>
-                    <option value="BackgroundWeaverRun">Background Weaver Run</option>
-                    <option value="Unknown">Unknown / legacy</option>
                   </select>
                 </StudioField>
                 <StudioField className="wf-run-filter-field" label="Incident health">
@@ -753,8 +744,8 @@ function buildRunFilterChips(filters: RunHistoryFilters, definitionNames: Map<st
 }
 
 function countAdvancedRunFilters(filters: RunHistoryFilters) {
+  // Run Kind has no control under More filters; its chip shows and removes it.
   return Number(Boolean(filters.status) && filters.status !== "Running")
-    + Number(Boolean(filters.runKind))
     + Number(Boolean(filters.workflowExecutionId))
     + Number(Boolean(filters.artifactId))
     + Number(Boolean(filters.correlationId))
