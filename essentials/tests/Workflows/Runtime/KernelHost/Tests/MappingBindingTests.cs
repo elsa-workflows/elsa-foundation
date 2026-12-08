@@ -107,6 +107,48 @@ public sealed class MappingBindingTests
     }
 
     [Fact]
+    public void A_marked_expression_carries_its_candidates_and_an_unmarked_one_carries_none()
+    {
+        // Spec 1222 FR-008, FR-013: publication reports what a computed read could reach; each candidate maps to the
+        // Native variable that serves it, under the name the script asks for.
+        var fallback = new VariableReadFallback([
+            new("order", WorkflowScope, "v-order"),
+            new("n", WorkflowScope, "v-n"),
+            new("order", WorkflowScope, "v-n")]);
+        var workflow = MapReads(
+            Expression("text", "JavaScript", "variables[args.key]", "String", fallback: fallback),
+            Expression("text", "JavaScript", "'plain'", "String"),
+            Expression("text", "Liquid", "{{ variables[key] }}", "String", fallback: new VariableReadFallback([])));
+
+        var marked = Assert.IsType<Native.HostExpressionBinding>(Read(workflow, 0));
+        Assert.Equal(new Native.HostVariableRead[] { new("order", "order"), new("n", "n") }, marked.VariableReads);
+        Assert.Null(Assert.IsType<Native.HostExpressionBinding>(Read(workflow, 1)).VariableReads);
+        Assert.Empty(Assert.IsType<Native.HostExpressionBinding>(Read(workflow, 2)).VariableReads!);
+    }
+
+    [Fact]
+    public void A_candidate_this_host_does_not_map_keeps_its_refusal_and_does_not_refuse_the_workflow()
+    {
+        // A read of a variable this host does not map is refused when mapped. A computed read may never reach such a
+        // candidate, so mapping keeps why instead, and the step faults only when a script reads it (FR-017's rule for a
+        // value a script may not have).
+        var fallback = new VariableReadFallback([
+            new("order", WorkflowScope, "v-order"),
+            new("local", "root", "v-local"),
+            new("ghost", WorkflowScope, "v-ghost")]);
+        var workflow = NativeExecutableMapper.Map(Executable(
+            Sequence("root", WriteLine("w0", Expression("text", "JavaScript", "variables[args.key]", "String", fallback: fallback))),
+            Variable("v-order", "order")));
+
+        var reads = Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["w0"].Inputs["Text"]).VariableReads!;
+        Assert.Equal(new Native.HostVariableRead("order", "order"), reads[0]);
+        Assert.Equal(["local", "ghost"], reads.Skip(1).Select(read => read.Name));
+        Assert.All(reads.Skip(1), read => Assert.Null(read.Variable));
+        Assert.Contains("declared on container 'root'", reads[1].Refusal, StringComparison.Ordinal);
+        Assert.Contains("'v-ghost' is not a workflow variable", reads[2].Refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_dispatch_names_the_definition_as_given()
     {
         var workflow = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,

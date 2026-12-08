@@ -46,11 +46,28 @@ public enum InstanceField { Id, CorrelationId }
 /// <summary>
 /// An expression the host evaluates (owner decision of 25 November: JavaScript and Liquid, through the host's portable
 /// evaluator): its language, text, result type and options, and its parameters, each a binding resolved where the node
-/// runs. The host sees the parameters and the variables visible there by name.
+/// runs. A variable the text names is a parameter; <see cref="VariableReads"/> lists the ones it may read by a name
+/// it computes.
 /// </summary>
-public sealed record HostExpressionBinding(string Language, string Text, IReadOnlyList<HostParameter> Parameters, string? ResultType = null, JsonObject? Options = null) : Binding;
+public sealed record HostExpressionBinding(string Language, string Text, IReadOnlyList<HostParameter> Parameters, string? ResultType = null, JsonObject? Options = null) : Binding
+{
+    /// <summary>
+    /// The variables the expression may read by a name its text does not spell out (<c>variables[key]</c>, or
+    /// <c>variables</c> used as a value), nearest scope first, each name once; publication reports them (spec 1222
+    /// FR-009). Null when the expression has no such read: the host then serves none, and the expression reads its
+    /// parameters only.
+    /// </summary>
+    public IReadOnlyList<HostVariableRead>? VariableReads { get; init; }
+}
 
 public sealed record HostParameter(string Name, Binding Value);
+
+/// <summary>
+/// One variable a host expression may read by a computed name: the name the script asks for, and either the variable
+/// that serves it, resolved by name where the node runs, or why this host refuses the read. A refused variable faults
+/// the node only when the script reads it.
+/// </summary>
+public sealed record HostVariableRead(string Name, string? Variable, string? Refusal = null);
 public sealed record ResultBinding(string Node, string? Path) : Binding;
 public sealed record ExpressionBinding(string Text) : Binding;
 

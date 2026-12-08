@@ -294,8 +294,8 @@ public sealed class SwitchMatchAnyRunTests
     /// FR-002, FR-008: JavaScript conditions are read with truthiness, and the mode and conditions go through the script
     /// conversion (here Elsa 3 variable accessors), so under MatchFirst a truthy earlier case holds back a later one.
     /// </summary>
-    [Theory(Skip = "#6664: a Switch whose mode and conditions read variables (getMode(), getFlag()) faults with expression.failed on the kernel host where Completed is expected.")]
-    [InlineData("MatchAny", "a,c", "a,c")]
+    [Theory]
+    [InlineData("MatchAny", "a,c", "a,c", Skip = "#6664: a Switch in MatchAny mode runs only the first matching case on the kernel host (case 'a' runs, case 'c' does not).")]
     [InlineData("MatchFirst", "a", "a")]
     public async Task An_expression_mode_reads_variables_and_truthy_conditions(string mode, string labels, string effects)
     {

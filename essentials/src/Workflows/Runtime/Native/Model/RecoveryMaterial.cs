@@ -41,14 +41,23 @@ internal static class NativeRecoveryMaterial
     internal static JsonObject? DescribeBinding(Binding? b) => b switch
     {
         null => null,
-        HostExpressionBinding h => new JsonObject
+        HostExpressionBinding h => DescribeHost(h),
+        _ => new JsonObject { ["Kind"] = b.GetType().FullName, ["Value"] = JsonSerializer.SerializeToNode(b, b.GetType()) },
+    };
+
+    private static JsonObject DescribeHost(HostExpressionBinding h)
+    {
+        var material = new JsonObject
         {
             ["Kind"] = h.GetType().FullName,
             ["Language"] = h.Language, ["Text"] = h.Text, ["ResultType"] = h.ResultType, ["Options"] = h.Options?.DeepClone(),
             ["Parameters"] = new JsonArray(h.Parameters.Select(p => (JsonNode?)new JsonObject { ["Name"] = p.Name, ["Value"] = DescribeBinding(p.Value) }).ToArray()),
-        },
-        _ => new JsonObject { ["Kind"] = b.GetType().FullName, ["Value"] = JsonSerializer.SerializeToNode(b, b.GetType()) },
-    };
+        };
+        // What the expression may read by a computed name decides what it yields; one without such reads describes as before.
+        if (h.VariableReads is { } reads)
+            material["VariableReads"] = new JsonArray(reads.Select(r => (JsonNode?)new JsonObject { ["Name"] = r.Name, ["Variable"] = r.Variable, ["Refusal"] = r.Refusal }).ToArray());
+        return material;
+    }
 
     private static JsonObject DescribeNode(Node n)
     {

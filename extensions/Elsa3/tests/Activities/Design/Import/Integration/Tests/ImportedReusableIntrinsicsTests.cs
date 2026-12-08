@@ -35,7 +35,7 @@ public sealed class ImportedReusableIntrinsicsTests
         Assert.DoesNotContain("set-draft", run.ExecutedNodeIds);
     }
 
-    [Fact(Skip = "#6664: the caller faults with expression.failed after the reusable 'call' completes on the kernel host (maybe-tag-caller-root=Faulted).")]
+    [Fact]
     public async Task An_output_no_Set_Output_wrote_reads_as_null_in_the_caller()
     {
         // FR-010, Elsa 3 parity: maybe-tag sets its output Tag only when Flag is true. Called with false, the body's initial
@@ -52,7 +52,7 @@ public sealed class ImportedReusableIntrinsicsTests
         Assert.DoesNotContain("on-value", run.ExecutedNodeIds);
     }
 
-    [Fact(Skip = "#6664: the caller faults with expression.failed after the reusable 'call' completes on the kernel host (maybe-tag-set-caller-root=Faulted).")]
+    [Fact]
     public async Task A_body_Set_Output_replaces_the_initial_null()
     {
         // FR-010: called with Flag true, the body's own Set Output runs after the initial null and the caller reads its value.

@@ -811,7 +811,10 @@ public static class NativeExecutableMapper
             }
             var options = ToNode(expression.Options) as JsonObject;
             // The result type is required: the host's evaluator normalizes the result by the type the reading input expects.
-            return new Native.HostExpressionBinding(expression.Language, expression.Expression, parameters, binding.TargetType.Alias, options is { Count: > 0 } ? options : null);
+            return new Native.HostExpressionBinding(expression.Language, expression.Expression, parameters, binding.TargetType.Alias, options is { Count: > 0 } ? options : null)
+            {
+                VariableReads = VariableReads(expression.VariableReadFallback, scope),
+            };
         }
 
         /// <summary>
@@ -833,8 +836,13 @@ public static class NativeExecutableMapper
         }
 
         /// <summary>A variable's Native name. Only workflow variables, and inside a GraphActivity's body its own, are mapped.</summary>
-        private string VariableName(string key, string declaringScope, string node, string input, Scope scope)
+        private string VariableName(string key, string declaringScope, string node, string input, Scope scope) =>
+            ResolveVariable(key, declaringScope, scope, out var refusal) ?? throw NativeMappingRefusedException.Binding(node, input, refusal!);
+
+        /// <summary>A variable's Native name where a node in <paramref name="scope"/> reads it, or null and why this host does not map the read.</summary>
+        private string? ResolveVariable(string key, string declaringScope, Scope scope, out string? refusal)
         {
+            refusal = null;
             // A loop body reads its loop's item or index as a variable the loop declares, and Native's loops declare them under
             // the same names. Native resolves a name innermost first, so the read maps only when its loop is the nearest
             // enclosing one that declares the name.
@@ -845,28 +853,48 @@ public static class NativeExecutableMapper
                 var nearest = scope.Loops.FirstOrDefault(enclosing =>
                     IterationVariables.TryGetValue(enclosing.Type, out var names) && names.Contains(key, StringComparer.Ordinal));
                 if (nearest.Node == declaringScope) return key;
-                if (!scope.Loops.Any(enclosing => enclosing.Node == declaringScope))
-                    throw NativeMappingRefusedException.Binding(node, input,
-                        $"Variable '{key}' of loop '{declaringScope}' is read outside that loop's body. Read it inside the loop.");
-                throw NativeMappingRefusedException.Binding(node, input,
-                    $"Variable '{key}' of loop '{declaringScope}' is read inside loop '{nearest.Node}', which declares '{key}' too, and this host reads the inner one. Copy the outer {key} into a variable before the inner loop, and read that variable.");
+                refusal = !scope.Loops.Any(enclosing => enclosing.Node == declaringScope)
+                    ? $"Variable '{key}' of loop '{declaringScope}' is read outside that loop's body. Read it inside the loop."
+                    : $"Variable '{key}' of loop '{declaringScope}' is read inside loop '{nearest.Node}', which declares '{key}' too, and this host reads the inner one. Copy the outer {key} into a variable before the inner loop, and read that variable.";
+                return null;
             }
             if (scope.Graph is { } graph)
             {
                 if ((declaringScope == WorkflowScopeId || declaringScope == LegacyGraphScopeId) && graph.Variables.TryGetValue(key, out var local)) return local;
-                throw NativeMappingRefusedException.Binding(node, input,
-                    $"Variable '{VariableLabel(key, declaringScope)}' is not a variable of the reusable activity '{graph.Node}', whose body sees only its own. Read one of its inputs or variables.");
+                refusal = $"Variable '{VariableLabel(key, declaringScope)}' is not a variable of the reusable activity '{graph.Node}', whose body sees only its own. Read one of its inputs or variables.";
+                return null;
             }
             // Container-scoped variables (a Sequence's or a Flowchart's own) are refused until their Native form is settled
             // (definitions-on-the-kernel.md, "Outside this path").
             if (declaringScope != WorkflowScopeId)
-                throw NativeMappingRefusedException.Binding(node, input,
-                    $"Variable '{VariableLabel(key, declaringScope)}' is declared on container '{declaringScope}', and this host maps workflow variables only. Declare the variable on the workflow.");
-            if (!_variables.TryGetValue(key, out var declaration))
-                throw NativeMappingRefusedException.Binding(node, input, $"Variable '{key}' is not a workflow variable. Declare it on the workflow, or read another variable.");
-            if (declaration.Policy.Lifecycle == DurableValueLifecycle.None)
-                throw NativeMappingRefusedException.Binding(node, input, $"Variable '{declaration.Name}' is transient, which this host does not keep. Make the variable persistent.");
-            return declaration.Name;
+                refusal = $"Variable '{VariableLabel(key, declaringScope)}' is declared on container '{declaringScope}', and this host maps workflow variables only. Declare the variable on the workflow.";
+            else if (!_variables.TryGetValue(key, out var declaration))
+                refusal = $"Variable '{key}' is not a workflow variable. Declare it on the workflow, or read another variable.";
+            else if (declaration.Policy.Lifecycle == DurableValueLifecycle.None)
+                refusal = $"Variable '{declaration.Name}' is transient, which this host does not keep. Make the variable persistent.";
+            else
+                return declaration.Name;
+            return null;
+        }
+
+        /// <summary>
+        /// What an expression may read by a computed name (spec 1222 FR-008): each candidate publication reported, with the
+        /// Native variable that serves it. A candidate this host does not map (a transient variable, FR-017, or a
+        /// container's own) keeps its refusal instead, and faults the node only if the script reads it: a workflow whose
+        /// script never reads it runs. Null for an expression without the marker, which pays nothing for the lookup (FR-013).
+        /// </summary>
+        private IReadOnlyList<Native.HostVariableRead>? VariableReads(VariableReadFallback? fallback, Scope scope)
+        {
+            if (fallback is null) return null;
+            var reads = new List<Native.HostVariableRead>();
+            foreach (var candidate in fallback.Candidates)
+            {
+                // Candidates come nearest scope first, so the first of a name is the one a script reads.
+                if (reads.Any(read => StringComparer.Ordinal.Equals(read.Name, candidate.Name))) continue;
+                var variable = ResolveVariable(candidate.VariableKey, candidate.DeclaringScopeNodeId, scope, out var refusal);
+                reads.Add(new(candidate.Name, variable, refusal));
+            }
+            return reads;
         }
 
         /// <summary>A variable's name from its declaration, where the mapper knows it, else its reference key.</summary>

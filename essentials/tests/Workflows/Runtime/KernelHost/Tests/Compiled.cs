@@ -128,10 +128,10 @@ internal static class Compiled
 
     public static RuntimeInputBinding Expression(string input, string language, string text, string alias,
         IReadOnlyDictionary<string, ExpressionParameterBinding>? parameters = null, IReadOnlyDictionary<string, ValueConversionPlan>? plans = null,
-        object? options = null) =>
+        object? options = null, VariableReadFallback? fallback = null) =>
         new(input, new ValueTypeDescriptor(alias), Durable, RuntimeInputBindingSource.Expression,
             expression: new RuntimeExpressionBinding(language, text, parameters: parameters, parameterConversionPlans: plans,
-                options: options is null ? null : JsonSerializer.SerializeToElement(options)));
+                options: options is null ? null : JsonSerializer.SerializeToElement(options), variableReadFallback: fallback));
 
     public static RuntimeInputBinding Secret(string input, string name) =>
         new(input, new ValueTypeDescriptor("String"), Durable, RuntimeInputBindingSource.SecretRead, secret: new RuntimeSecretReference(name));

@@ -10,6 +10,9 @@ public sealed record HostExpression(string Language, string Text, string? Result
 {
     /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which the host passes to its evaluator.</summary>
     public bool UndefinedAsNull { get; init; }
+
+    /// <summary>The binding's <see cref="HostExpressionBinding.VariableReads"/>: what the expression may read by a computed name, or null.</summary>
+    public IReadOnlyList<HostVariableRead>? VariableReads { get; init; }
 }
 
 /// <summary>
@@ -26,9 +29,9 @@ public interface INativeExpressionSession : IAsyncDisposable
 {
     /// <summary>
     /// The expression's value. The parameters are resolved, and the variables are those visible where the node runs, by
-    /// name, valid for the call; each is copied only when read, so a host reads only those its expression references (as the old core passes
-    /// JavaScript only the ambient variables its source names). Any exception faults the activation that reads it with
-    /// <c>expression.failed</c>.
+    /// name, valid for the call; each is copied only when read. A host reads them only for the expression's
+    /// <see cref="HostExpression.VariableReads"/>: a variable the text names arrives as a parameter. Any exception faults
+    /// the activation that reads it with <c>expression.failed</c>.
     /// </summary>
     JsonNode? Evaluate(HostExpression expression, IReadOnlyDictionary<string, JsonNode?> parameters, IReadOnlyDictionary<string, JsonNode?> variables);
 }
@@ -61,7 +64,7 @@ internal sealed partial class Burst
         try
         {
             _expressions ??= host.Open(cancellationToken);
-            var expression = new HostExpression(binding.Language, binding.Text, binding.ResultType, binding.Options) { UndefinedAsNull = _wf.UndefinedAsNull };
+            var expression = new HostExpression(binding.Language, binding.Text, binding.ResultType, binding.Options) { UndefinedAsNull = _wf.UndefinedAsNull, VariableReads = binding.VariableReads };
             return _expressions.Evaluate(expression, parameters, variables);
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
