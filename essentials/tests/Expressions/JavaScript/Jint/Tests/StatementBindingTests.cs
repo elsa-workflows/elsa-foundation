@@ -61,8 +61,10 @@ public sealed class StatementBindingTests
             ["order"] = JsonSerializer.SerializeToElement(new { total = 42 })
         };
 
-        await Assert.ThrowsAsync<JavaScriptException>(() =>
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() =>
             EvaluateAsync("args.order.total = 0; return args.order.total;", values));
+
+        Assert.IsType<JavaScriptException>(exception.InnerException);
 
         Assert.Equal(42, values["order"].GetProperty("total").GetInt32());
     }
@@ -70,7 +72,7 @@ public sealed class StatementBindingTests
     [Fact]
     public async Task Statement_body_runs_in_strict_mode()
     {
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() =>
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() =>
             EvaluateAsync("implicitBindingGlobal = 1; return implicitBindingGlobal;"));
 
         Assert.Contains("implicitBindingGlobal", exception.Message, StringComparison.Ordinal);
@@ -89,7 +91,9 @@ public sealed class StatementBindingTests
     [InlineData("/* A comment is not a value. */")]
     public async Task Comment_only_binding_is_rejected_before_execution(string source)
     {
-        await Assert.ThrowsAnyAsync<ParseErrorException>(() => EvaluateAsync(source));
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateAsync(source));
+
+        Assert.IsAssignableFrom<ParseErrorException>(exception.InnerException);
     }
 
     [Theory]
@@ -113,7 +117,7 @@ public sealed class StatementBindingTests
     [Fact]
     public async Task Statement_body_respects_the_statement_limit()
     {
-        await Assert.ThrowsAsync<StatementsCountOverflowException>(() =>
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() =>
             EvaluateAsync(
                 "while (true) { }",
                 configureFeature: feature =>
@@ -122,6 +126,8 @@ public sealed class StatementBindingTests
                     feature.MaxStatements = 1_000;
                     feature.MaxRecursionDepth = null;
                 }));
+
+        Assert.IsType<StatementsCountOverflowException>(exception.InnerException);
     }
 
     [Fact]
@@ -151,7 +157,7 @@ public sealed class StatementBindingTests
         var statement = PreparedJavaScript.Binding("cancelEvaluation(); while (true) { }");
 
         Assert.False(cancellation.IsCancellationRequested);
-        Assert.Throws<ExecutionCanceledException>(() => engine.Evaluate(statement));
+        Assert.Throws<ExecutionCanceledException>(() => engine.Evaluate(statement.Script));
         Assert.True(cancellation.IsCancellationRequested);
     }
 
@@ -193,8 +199,10 @@ public sealed class StatementBindingTests
             ExpressionCapabilityProfiles.BindingPureV1);
 
         Assert.False(cancellation.IsCancellationRequested);
-        await Assert.ThrowsAsync<ExecutionCanceledException>(() =>
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(() =>
             evaluator.EvaluateAsync(new ExpressionEvaluationRequest(definition, values, cancellation.Token)).AsTask());
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.IsType<ExecutionCanceledException>(exception.InnerException);
         Assert.True(cancellation.IsCancellationRequested);
     }
 
@@ -212,7 +220,7 @@ public sealed class StatementBindingTests
     {
         // The mutable counter is confined to this fresh evaluation engine. If runtime failure triggered a second
         // evaluation attempt in the same engine, the error would report attempt 2.
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => EvaluateAsync(
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateAsync(
             "(globalThis.__bindingExecutionCount = (globalThis.__bindingExecutionCount || 0) + 1, (() => { throw new Error('attempt ' + globalThis.__bindingExecutionCount); })())")
         );
 

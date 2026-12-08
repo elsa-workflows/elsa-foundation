@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Expressions.JavaScript.Core.Exceptions;
 
 namespace Elsa.Expressions.JavaScript.Core.Contracts;
 
@@ -8,6 +9,11 @@ namespace Elsa.Expressions.JavaScript.Core.Contracts;
 /// </summary>
 public interface IJavaScriptScriptEvaluator
 {
+    /// <summary>Runs the program in <paramref name="request"/> and returns its return value as JSON, or null for none.</summary>
+    /// <exception cref="JavaScriptEvaluationException">
+    /// The program failed to parse, threw, or exceeded a sandbox limit. Positions refer to the program as written.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The request's cancellation token was cancelled.</exception>
     ValueTask<JsonElement?> EvaluateAsync(JavaScriptScriptEvaluationRequest request);
 }
 

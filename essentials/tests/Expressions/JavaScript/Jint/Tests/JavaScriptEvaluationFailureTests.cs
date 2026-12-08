@@ -1,0 +1,141 @@
+using System.Text.Json;
+using Acornima;
+using Elsa.Expressions.Core.Models;
+using Elsa.Expressions.JavaScript.Core.Contracts;
+using Elsa.Expressions.JavaScript.Core.Exceptions;
+using Elsa.Expressions.JavaScript.Jint.Services;
+using Elsa.Primitives.Models;
+using Jint;
+using Jint.Runtime;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Elsa.Expressions.JavaScript.Jint.Tests;
+
+/// <summary>
+/// Both evaluators report a failure as <see cref="JavaScriptEvaluationException"/> with its position in the source the
+/// author wrote, not in the text the evaluator wraps around it (#6642).
+/// </summary>
+public sealed class JavaScriptEvaluationFailureTests
+{
+    [Theory]
+    [InlineData("const value = ;", 1, 15, "Unexpected token ';'")]
+    [InlineData("const x = 1;\nconst value = ;", 2, 15, "Unexpected token ';'")]
+    [InlineData("const x = 1;\r\nconst value = ;", 2, 15, "Unexpected token ';'")]
+    // An incomplete or over-closed program fails on the wrapper's closing "})()", past the author's text. The error
+    // still names what the author wrote.
+    [InlineData("return 1 +", 1, 11, "Unexpected end of input")]
+    [InlineData("const x = 1;\nconst y = {", 2, 12, "Unexpected end of input")]
+    [InlineData("return 1; }", 1, 11, "Unexpected token '}'")]
+    public async Task Script_syntax_error_reports_its_position_in_the_source(string source, int line, int column, string description)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateScript(scope, source).AsTask());
+
+        Assert.Equal((line, column), (exception.Line, exception.Column));
+        Assert.Equal($"JavaScript syntax error at line {line}, column {column}: {description}", exception.Message);
+        // The engine's own error for the program as the evaluator prepared it stays the inner exception.
+        Assert.IsAssignableFrom<ParseErrorException>(Assert.IsType<ScriptPreparationException>(exception.InnerException).InnerException);
+    }
+
+    [Theory]
+    [InlineData("throw new Error('failure');", 1, 7)]
+    [InlineData("const x = 1;\nthrow new Error('failure');", 2, 7)]
+    // Jint places a property read on null at the property name.
+    [InlineData("const x = 1;\r\n  null.value;", 2, 8)]
+    public async Task Script_runtime_error_reports_its_position_in_the_source(string source, int line, int column)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+        // The same program run unwrapped, where the engine's positions are already the author's.
+        var unwrapped = Assert.Throws<JavaScriptException>(() => new Engine().Evaluate(Engine.PrepareScript(source, strict: true,
+            options: new ScriptPreparationOptions { ParsingOptions = new() { AllowReturnOutsideFunction = true } })));
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateScript(scope, source).AsTask());
+
+        Assert.Equal((line, column), (exception.Line, exception.Column));
+        Assert.Equal((unwrapped.Location.Start.Line, unwrapped.Location.Start.Column + 1), (exception.Line, exception.Column));
+        Assert.Equal($"JavaScript error at line {line}, column {column}: {unwrapped.Message}", exception.Message);
+        Assert.IsType<JavaScriptException>(exception.InnerException);
+    }
+
+    [Theory]
+    // An expression binding is parsed inside "(\n...\n)", one line below where the author wrote it.
+    [InlineData("1 +\n  nope.value", 2, 3, "JavaScript error")]
+    [InlineData("const a = 1;\nreturn nope.value;", 2, 8, "JavaScript error")]
+    [InlineData("const = 1;", 1, 7, "JavaScript syntax error")]
+    public async Task Binding_failure_reports_its_position_in_the_source(string source, int line, int column, string kind)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateBinding(scope, source).AsTask());
+
+        Assert.Equal((line, column), (exception.Line, exception.Column));
+        Assert.StartsWith($"{kind} at line {line}, column {column}: ", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Limit_failure_has_no_position()
+    {
+        using var provider = JintTestHost.Build(feature =>
+        {
+            feature.ExecutionTimeout = null;
+            feature.MaxStatements = 1_000;
+            feature.MaxRecursionDepth = null;
+        });
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateScript(scope, "while (true) { }").AsTask());
+
+        Assert.Null(exception.Line);
+        Assert.Null(exception.Column);
+        Assert.StartsWith("JavaScript evaluation stopped: ", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Script_frame_maps_only_positions_inside_the_source()
+    {
+        var frame = new SourceFrame(LinesBefore: 0, ColumnsBefore: 23);
+
+        Assert.Null(frame.Locate("abc", line: 1, column: 22));
+        Assert.Equal((1, 1), frame.Locate("abc", line: 1, column: 23));
+        Assert.Equal((2, 1), frame.Locate("abc\ndef", line: 2, column: 0));
+        Assert.Null(frame.Locate("abc", line: 2, column: 0));
+    }
+
+    [Fact]
+    public void Expression_frame_skips_the_line_before_the_source()
+    {
+        var frame = new SourceFrame(LinesBefore: 1, ColumnsBefore: 0);
+
+        Assert.Null(frame.Locate("a", line: 1, column: 0));
+        Assert.Equal((1, 1), frame.Locate("a", line: 2, column: 0));
+        Assert.Equal((2, 5), frame.Locate("a\nbcdef", line: 3, column: 4));
+        Assert.Null(frame.Locate("a\nb", line: 4, column: 0));
+    }
+
+    [Fact]
+    public void Frame_counts_every_JavaScript_line_terminator()
+    {
+        const string source = "a\r\nb\rc\u2028d\u2029e\nf";
+
+        Assert.Equal((6, 1), SourceFrame.None.Locate(source, line: 6, column: 0));
+        Assert.Null(SourceFrame.None.Locate(source, line: 7, column: 0));
+    }
+
+    private static ValueTask<JsonElement?> EvaluateScript(IServiceScope scope, string source) =>
+        scope.ScriptEvaluator().EvaluateAsync(new JavaScriptScriptEvaluationRequest(
+            source, JsonSerializer.SerializeToElement(new { }), default));
+
+    private static ValueTask<JsonElement> EvaluateBinding(IServiceScope scope, string source)
+    {
+        var definition = new ExpressionDefinition("JavaScript", source, new TypeReference("Any"),
+            new Dictionary<string, ExpressionParameterBinding>(), JsonSerializer.SerializeToElement(new { }),
+            ExpressionCapabilityProfiles.BindingPureV1);
+        return scope.ServiceProvider.GetRequiredService<IPortableJavaScriptEvaluator>().EvaluateAsync(
+            new ExpressionEvaluationRequest(definition, new Dictionary<string, JsonElement>(), null, default));
+    }
+}

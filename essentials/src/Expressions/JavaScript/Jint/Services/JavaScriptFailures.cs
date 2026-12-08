@@ -1,0 +1,56 @@
+using Acornima;
+using Elsa.Expressions.JavaScript.Core.Exceptions;
+using Jint;
+using Jint.Runtime;
+
+namespace Elsa.Expressions.JavaScript.Jint.Services;
+
+/// <summary>
+/// Turns the engine's failures into <see cref="JavaScriptEvaluationException"/>, with positions in the author's source,
+/// so no Jint or Acornima type crosses the evaluator contracts. A cancelled evaluation becomes an
+/// <see cref="OperationCanceledException"/>.
+/// </summary>
+internal static class JavaScriptFailures
+{
+    /// <summary>
+    /// The exception to throw for <paramref name="failure"/> raised while <paramref name="code"/> ran, or null when it is
+    /// not the engine's to translate.
+    /// </summary>
+    public static Exception? Translate(Exception failure, PreparedJavaScript.Code code, CancellationToken cancellationToken) => failure switch
+    {
+        ExecutionCanceledException => new OperationCanceledException(failure.Message, failure, cancellationToken),
+        JavaScriptException error => Runtime(error, code),
+        // The statement, recursion and memory limits are Jint's own exceptions; its time limit raises TimeoutException.
+        JintException or TimeoutException => new JavaScriptEvaluationException($"JavaScript evaluation stopped: {failure.Message}", null, null, failure),
+        _ => null
+    };
+
+    /// <summary>The runtime position of <paramref name="error"/> in the author's source, if it has one there.</summary>
+    public static (int Line, int Column)? Position(JavaScriptException error, PreparedJavaScript.Code code) =>
+        error.Location.Start.Line > 0 ? code.Frame.Locate(code.Source, error.Location.Start.Line, error.Location.Start.Column) : null;
+
+    /// <summary>
+    /// A syntax error for <paramref name="source"/>, positioned by the parser error in <paramref name="parsed"/> (the
+    /// error itself or the inner exception of Jint's preparation error). <paramref name="original"/> is the inner
+    /// exception when the position came from a second parse.
+    /// </summary>
+    public static JavaScriptEvaluationException Syntax(Exception parsed, string source, SourceFrame frame, Exception? original = null)
+    {
+        var failure = original ?? parsed;
+        if ((parsed as ParseErrorException ?? parsed.InnerException as ParseErrorException) is not { } parse)
+            return new($"JavaScript syntax error: {parsed.Message}", null, null, failure);
+
+        var position = parse.LineNumber > 0 ? frame.Locate(source, parse.LineNumber, parse.Column) : null;
+        return new(Message("JavaScript syntax error", position, parse.Description), position?.Line, position?.Column, failure);
+    }
+
+    private static JavaScriptEvaluationException Runtime(JavaScriptException error, PreparedJavaScript.Code code)
+    {
+        var position = Position(error, code);
+        return new(Message("JavaScript error", position, error.Message), position?.Line, position?.Column, error);
+    }
+
+    private static string Message(string kind, (int Line, int Column)? position, string detail) => position is { } at
+        ? $"{kind} at line {at.Line}, column {at.Column}: {detail}"
+        : $"{kind}: {detail}";
+}
