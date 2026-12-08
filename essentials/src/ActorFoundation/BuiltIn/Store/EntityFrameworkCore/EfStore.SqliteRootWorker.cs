@@ -82,15 +82,6 @@ public sealed partial class EfStore
         FormattableStringFactory.Create(
             sql.Format.Replace("/*supported-operator*/", SqliteSupportedOperator("", db.UsesRootParkRecovery), StringComparison.Ordinal), sql.GetArguments());
 
-    private static Task<List<WorkerRoot>> ResolveSqliteWorkerRootsAsync(KernelDb db, int? partition, string[] actors,
-        string[] references, CancellationToken token) =>
-        db.Database.SqlQuery<WorkerRoot>($"""
-            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
-            WHERE ({partition} IS NULL OR "Partition" = {partition}) AND "Creation" = 1
-                AND ("Actor" IN (SELECT value FROM json_each({Json.Write(actors)}))
-                    OR "Reference" IN (SELECT value FROM json_each({Json.Write(references)})))
-            """).ToListAsync(token);
-
     private async Task<IReadOnlyList<InstanceRow>> LoadSqliteWorkerRootsAsync(KernelDb db, WorkerRoots scope,
         IReadOnlyCollection<string> ids, CancellationToken token)
     {
@@ -338,30 +329,7 @@ public sealed partial class EfStore
     private static bool IsSqliteInternalChildInput(Message input) =>
         input.FoundationRootChildNotice || input.FoundationRootChildInput || input.Kind == Kinds.Cascade;
 
-    private static Task<List<long>> ReadSqliteTerminalRevisionAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
-        db.Database.SqlQuery<long>($"""
-            SELECT i."Revision" AS "Value" FROM "Instances" i JOIN "FoundationRootBirths" b
-                ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
-            WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
-                AND b."Creation" = 1 AND i."Partition" = {root.Partition} AND NOT i."Retired"
-                AND (i."Status" = {(int)InstanceStatus.Finished} OR
-                    (({db.RootStateFamily.EndsFaulted} AND i."Status" = {(int)InstanceStatus.Faulted} OR
-                        {db.RootStateFamily.EndsCancelled} AND i."Status" = {(int)InstanceStatus.Cancelled})
-                        AND instr(i."State", {db.RootStateFamily.Prefix}) = 1 AND i."FoundationParkAt" IS NULL))
-                AND i."FoundationTerminalAt" IS NOT NULL
-                AND i."FoundationTerminalRevision" = i."Revision"
-            """).ToListAsync(token);
-
     internal static FormattableString UseSqliteRootClock(FormattableString sql) =>
         FormattableStringFactory.Create(
             sql.Format.Replace("/*sqlite-root-clock*/", SqliteCommitDialect.MillisecondClock, StringComparison.Ordinal), sql.GetArguments());
-
-    private static Task<int> MarkSqliteRootAsync(KernelDb db, WorkerRoot root, long epoch, bool trial, long scope, string[] ids,
-        CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Seen" = {epoch}, "Trial" = CASE WHEN {trial} THEN {epoch} ELSE "Trial" END
-            WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {scope}
-                AND "Id" IN (SELECT value FROM json_each({Json.Write(ids)})) AND "EventMatch" IS NULL AND NOT "Done"
-            """, token);
 }

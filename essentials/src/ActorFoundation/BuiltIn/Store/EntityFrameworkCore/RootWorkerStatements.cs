@@ -1,0 +1,141 @@
+using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore;
+using static Kernel.EntityFramework.EfStore;
+
+namespace Kernel.EntityFramework;
+
+/// <summary>
+/// The database operations of the root worker for one engine (#6350 step 3): resolving the roots a batch names, marking the
+/// inputs a turn has seen, and reading an ended root's terminal revision. A member owns one operation's statements,
+/// parameters and result reading. The engines share no statement text here.
+/// </summary>
+internal abstract class RootWorkerStatements
+{
+    internal static RootWorkerStatements For(KernelDb db) =>
+        db.Database.IsNpgsql() ? PostgresRootWorkerStatements.Instance
+        : db.Database.IsSqlite() ? SqliteRootWorkerStatements.Instance
+        : throw new NotSupportedException("The root worker has no statements for this database engine.");
+
+    /// <summary>
+    /// The first births of the roots with actor ids <paramref name="actors"/> or references <paramref name="references"/>, in
+    /// <paramref name="partition"/> when it is set.
+    /// </summary>
+    internal abstract Task<List<WorkerRoot>> ReadRootsAsync(KernelDb db, int? partition, string[] actors, string[] references,
+        CancellationToken token);
+
+    /// <summary>
+    /// Marks the root's pending inputs <paramref name="ids"/> in <paramref name="scope"/> seen at <paramref name="epoch"/>, and
+    /// with <paramref name="trial"/> as tried. A pinned PostgreSQL <paramref name="source"/> anchors the write to that physical
+    /// inbox. Returns how many it marked.
+    /// </summary>
+    internal abstract Task<int> MarkAsync(KernelDb db, WorkerRoot root, long epoch, bool trial, long scope, string[] ids,
+        PostgresRootAdmission.PinnedMarkSource? source, CancellationToken token);
+
+    /// <summary>
+    /// The terminal revision of the exact unretired root when it has ended under its state family, held until the transaction
+    /// ends where the engine locks rows.
+    /// </summary>
+    internal abstract Task<List<long>> ReadTerminalAsync(KernelDb db, WorkerRoot root, CancellationToken token);
+}
+
+/// <summary>The PostgreSQL root worker statements: array parameters, the pinned inbox anchor and a share lock.</summary>
+internal sealed class PostgresRootWorkerStatements : RootWorkerStatements
+{
+    internal static readonly PostgresRootWorkerStatements Instance = new();
+
+    private PostgresRootWorkerStatements() { }
+
+    internal override Task<List<WorkerRoot>> ReadRootsAsync(KernelDb db, int? partition, string[] actors, string[] references,
+        CancellationToken token) =>
+        db.Database.SqlQuery<WorkerRoot>($"""
+            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
+            WHERE ({partition}::integer IS NULL OR "Partition" = {partition}) AND "Creation" = 1 AND ("Actor" = ANY({actors}) OR "Reference" = ANY({references}))
+            """).ToListAsync(token);
+
+    internal override Task<int> MarkAsync(KernelDb db, WorkerRoot root, long epoch, bool trial, long scope, string[] ids,
+        PostgresRootAdmission.PinnedMarkSource? source, CancellationToken token)
+    {
+        FormattableString mark = $"""
+            UPDATE "Messages" SET "Seen" = {epoch}, "Trial" = CASE WHEN {trial} THEN {epoch} ELSE "Trial" END
+            WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {scope}
+                AND "Id" = ANY({ids}) AND "EventMatch" IS NULL AND NOT "Done"
+            """;
+        if (source is { } pinned)
+        {
+            // A name can resolve to a replacement schema even with the original relations locked.
+            // The actual writes must use the inbox anchored to the pinned physical source.
+            var guarded = mark.Format + "\n" + """
+                AND tableoid::bigint = {7} AND EXISTS (
+                    SELECT 1 FROM "KernelStoreVersions" v JOIN pg_catalog.pg_class c ON c.oid = v.tableoid
+                    WHERE v."Id" = {8} AND c.oid::bigint = {9} AND c.relnamespace::bigint = {10}
+                        AND c.oid = pg_catalog.to_regclass('"KernelStoreVersions"')
+                )
+                """;
+            mark = FormattableStringFactory.Create(guarded,
+                [.. mark.GetArguments(), (long)pinned.Messages, StoreVersionEntity.MarkerId, (long)pinned.Marker, (long)pinned.Namespace]);
+        }
+        return db.Database.ExecuteSqlInterpolatedAsync(mark, token);
+    }
+
+    // The terminal revision of the exact unretired root, share-locked until the transaction ends: Finished, or a status
+    // that its state family ends under the family's prefix. S5b-3b: in a parked-operator set a protected Delete ends a
+    // parked root Faulted under a terminal mark, so a Faulted root with its terminal mark has ended there too.
+    internal override Task<List<long>> ReadTerminalAsync(KernelDb db, WorkerRoot root, CancellationToken token)
+    {
+        var family = db.RootStateFamily;
+        var endsFaulted = family.EndsFaulted || db.UsesRootParkedOperators && db.UsesRootRetirement;
+        return db.Database.SqlQuery<long>($"""
+            SELECT i."FoundationTerminalRevision" AS "Value" FROM "Instances" i
+            JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
+                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+            WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
+                AND b."Creation" = 1 AND i."Partition" = {root.Partition} AND NOT i."Retired"
+                AND (i."Status" = {(int)InstanceStatus.Finished} OR
+                    ({family.EndsCancelled} AND i."Status" = {(int)InstanceStatus.Cancelled}
+                        AND starts_with(i."State", {family.Prefix})) OR
+                    ({endsFaulted} AND i."Status" = {(int)InstanceStatus.Faulted}
+                        AND starts_with(i."State", {family.Prefix})))
+                AND i."FoundationTerminalAt" IS NOT NULL AND i."FoundationTerminalRevision" = i."Revision" FOR SHARE OF i
+            """).ToListAsync(token);
+    }
+}
+
+/// <summary>The SQLite root worker statements: JSON list parameters and the shipped terminal read without a lock.</summary>
+internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
+{
+    internal static readonly SqliteRootWorkerStatements Instance = new();
+
+    private SqliteRootWorkerStatements() { }
+
+    internal override Task<List<WorkerRoot>> ReadRootsAsync(KernelDb db, int? partition, string[] actors, string[] references,
+        CancellationToken token) =>
+        db.Database.SqlQuery<WorkerRoot>($"""
+            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
+            WHERE ({partition} IS NULL OR "Partition" = {partition}) AND "Creation" = 1
+                AND ("Actor" IN (SELECT value FROM json_each({Json.Write(actors)}))
+                    OR "Reference" IN (SELECT value FROM json_each({Json.Write(references)})))
+            """).ToListAsync(token);
+
+    internal override Task<int> MarkAsync(KernelDb db, WorkerRoot root, long epoch, bool trial, long scope, string[] ids,
+        PostgresRootAdmission.PinnedMarkSource? source, CancellationToken token) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "Messages" SET "Seen" = {epoch}, "Trial" = CASE WHEN {trial} THEN {epoch} ELSE "Trial" END
+            WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {scope}
+                AND "Id" IN (SELECT value FROM json_each({Json.Write(ids)})) AND "EventMatch" IS NULL AND NOT "Done"
+            """, token);
+
+    internal override Task<List<long>> ReadTerminalAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
+        db.Database.SqlQuery<long>($"""
+            SELECT i."Revision" AS "Value" FROM "Instances" i JOIN "FoundationRootBirths" b
+                ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
+                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+            WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
+                AND b."Creation" = 1 AND i."Partition" = {root.Partition} AND NOT i."Retired"
+                AND (i."Status" = {(int)InstanceStatus.Finished} OR
+                    (({db.RootStateFamily.EndsFaulted} AND i."Status" = {(int)InstanceStatus.Faulted} OR
+                        {db.RootStateFamily.EndsCancelled} AND i."Status" = {(int)InstanceStatus.Cancelled})
+                        AND instr(i."State", {db.RootStateFamily.Prefix}) = 1 AND i."FoundationParkAt" IS NULL))
+                AND i."FoundationTerminalAt" IS NOT NULL
+                AND i."FoundationTerminalRevision" = i."Revision"
+            """).ToListAsync(token);
+}
