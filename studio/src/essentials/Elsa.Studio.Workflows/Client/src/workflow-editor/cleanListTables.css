@@ -39,6 +39,8 @@
 
 .wf-grid.wf-instance-grid .wf-run-identity-content { min-width: 0; }
 .wf-grid.wf-instance-grid .wf-run-inspect { max-width: 100%; }
+/* A long sub-status (for example "Faulted · workflow.fault") stays in the Status column; the cell title holds the full text. */
+.wf-grid.wf-instance-grid .wf-run-status-cell .studio-status-chip { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 14px; }
 .wf-grid.wf-instance-grid .wf-run-health-indicator { border: 0; background: transparent; padding: 0; font-weight: 500; white-space: nowrap; }
 .wf-grid.wf-instance-grid .wf-run-health-indicator[data-health="none"] { color: var(--studio-text-muted); }
 .wf-grid.wf-instance-grid .wf-run-health-indicator[data-health="blocking"] { color: var(--studio-danger-fg); }

@@ -85,6 +85,26 @@ test("Run Kind labels fit on one line with aligned columns and local narrow-scre
   }
 });
 
+test("a host that does not count activities or incidents shows them as unknown, and a sub-status stays in its column", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/golden-runs.html?counts=unreported&health=unsupported");
+  const row = runRow(page, "run-14-quarterly-reconciliation-2026-10-20-long-execution-reference");
+  const cells = row.getByRole("cell");
+  await expect(cells.nth(4)).toContainText("Faulted");
+  await expect(cells.nth(5)).toHaveText("UnknownCurrent health unavailable");
+  await expect(cells.nth(6)).toHaveText("—Activity and incident counts not reported by this host");
+  await expect(page.locator(".wf-instance-grid")).not.toContainText(/\b0 activities|Healthy/);
+  const overlap = await cells.nth(4).evaluate(cell => {
+    const chip = cell.firstElementChild!.getBoundingClientRect();
+    return { chipRight: chip.right, cellRight: cell.getBoundingClientRect().right, healthLeft: cell.nextElementSibling!.getBoundingClientRect().left };
+  });
+  expect(overlap.chipRight, "the status chip stays inside its cell").toBeLessThanOrEqual(overlap.cellRight + 0.5);
+  expect(overlap.chipRight, "the status chip does not reach the Health column").toBeLessThan(overlap.healthLeft);
+  await expect(cells.nth(4)).toHaveAttribute("title", "Faulted · workflow.fault");
+  await row.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("runs-uncounted-kernel-host.png") });
+});
+
 test("workflow choice, advanced drafts, applied chips, selection and exact copy stay separate", async ({ page }) => {
   await openRuns(page);
   await page.getByLabel("Workflow run page size").selectOption("50");

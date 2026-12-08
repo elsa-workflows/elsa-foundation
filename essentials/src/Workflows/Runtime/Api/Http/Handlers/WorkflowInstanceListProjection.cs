@@ -86,10 +86,11 @@ internal sealed class WorkflowInstanceListProjection(
         for (var index = 0; index < items.Length; index++)
         {
             var state = page.Items[index];
-            var activityCount = activities is null ? 0 : await activities.CountAsync(state.WorkflowExecutionId, cancellationToken);
-            var health = await CountHealthAsync(state.WorkflowExecutionId, cancellationToken);
+            // A host without activity or incident stores does not count them, so its rows carry no counts rather than 0.
+            long? activityCount = activities is null ? null : await activities.CountAsync(state.WorkflowExecutionId, cancellationToken);
+            IncidentHealthCounts? health = incidents is null ? null : await incidents.CountHealthAsync(state.WorkflowExecutionId, cancellationToken);
             var canInspectSensitiveValues = await authorization.CanInspectSensitiveValuesAsync(state, cancellationToken);
-            items[index] = WorkflowInstanceSummaryView.From(state, activityCount, health.Total, canInspectSensitiveValues, health);
+            items[index] = WorkflowInstanceSummaryView.From(state, activityCount, health?.Total, canInspectSensitiveValues, health);
         }
 
         return new(
