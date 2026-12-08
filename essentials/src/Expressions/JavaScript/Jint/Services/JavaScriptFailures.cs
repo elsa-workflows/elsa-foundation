@@ -20,8 +20,11 @@ internal static class JavaScriptFailures
     {
         ExecutionCanceledException => new OperationCanceledException(failure.Message, failure, cancellationToken),
         JavaScriptException error => Runtime(error, code),
-        // The statement, recursion and memory limits are Jint's own exceptions; its time limit raises TimeoutException.
-        JintException or TimeoutException => new JavaScriptEvaluationException($"JavaScript evaluation stopped: {failure.Message}", null, null, failure),
+        // The statement, recursion and memory limits are Jint's own exceptions; its time limit raises TimeoutException,
+        // and code the program builds with eval or new Function, nested deeper than the stack, stops the parser with
+        // InsufficientExecutionStackException.
+        JintException or TimeoutException or InsufficientExecutionStackException =>
+            new JavaScriptEvaluationException($"JavaScript evaluation stopped: {failure.Message}", null, null, failure),
         _ => null
     };
 

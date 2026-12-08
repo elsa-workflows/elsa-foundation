@@ -61,7 +61,8 @@ internal sealed class JintPortableJavaScriptEvaluator(IOptions<FeatureOptions> f
                 $"[{string.Join(", ", reached)}], which is unavailable in the deterministic binding sandbox " +
                 $"(profile '{ExpressionCapabilityProfiles.BindingPureV1}'). Time, randomness, locale, and " +
                 "environment data must be supplied as workflow inputs or variables instead of read from ambient " +
-                $"JavaScript globals. Original evaluator error: {exception.Message}",
+                $"JavaScript globals. Original evaluator error{(position is { } at ? $" at line {at.Line}, column {at.Column}" : "")}: " +
+                exception.Message,
                 position?.Line,
                 position?.Column,
                 exception);

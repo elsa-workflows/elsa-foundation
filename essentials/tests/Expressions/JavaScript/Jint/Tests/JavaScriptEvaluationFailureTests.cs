@@ -116,6 +116,34 @@ public sealed class JavaScriptEvaluationFailureTests
         Assert.IsType<InsufficientExecutionStackException>(exception.GetBaseException());
     }
 
+    [Theory]
+    [InlineData(true, "return eval('('.repeat(100000) + '1' + ')'.repeat(100000));")]
+    [InlineData(false, "new Function('return ' + '('.repeat(100000) + '1' + ')'.repeat(100000))()")]
+    public async Task Code_built_at_runtime_nested_deeper_than_the_stack_stops_the_evaluation(bool script, string source)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(Evaluate(scope, source, script));
+
+        Assert.Null(exception.Line);
+        Assert.StartsWith("JavaScript evaluation stopped: ", exception.Message, StringComparison.Ordinal);
+        Assert.IsType<InsufficientExecutionStackException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task Capability_error_reports_its_position_in_the_message()
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+
+        var exception = await Assert.ThrowsAsync<JavaScriptBindingEvaluationException>(() =>
+            EvaluateBinding(scope, "const x = 1;\nreturn new Date();").AsTask());
+
+        Assert.Equal((2, 8), (exception.Line, exception.Column));
+        Assert.Contains("Original evaluator error at line 2, column 8: ", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Error_inside_code_built_with_eval_has_no_position()
     {
