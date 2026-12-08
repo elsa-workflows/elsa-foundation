@@ -108,13 +108,31 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
 
 /// <summary>
 /// The PostgreSQL root self-send statements: the shared text over the private inbox view with the wall clock and row locks, and
-/// id lists as arrays.
+/// id lists as arrays. The issuer key is read in the pinned root namespace, which installs the private inbox where the store
+/// format allows it.
 /// </summary>
 internal sealed class PostgresRootSelfStatements : CommonRootSelfStatements
 {
     internal static readonly PostgresRootSelfStatements Instance = new();
 
     private PostgresRootSelfStatements() { }
+
+    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, Func<KernelDb> create, CancellationToken token)
+    {
+        SelfInstallation install;
+        await using (var pinned = await BeginPinnedRootOperationAsync(db, token))
+        {
+            if (pinned is null) await RequireStoreVersionsAsync(db, token);
+            install = await ReadPostgresRootSelfInstallationAsync(db, token);
+        }
+        if (!install.Installed)
+        {
+            if (db.RequiredFormat == StoreFormat.RootShipped || db.UsesRootAuthoredEvents || db.UsesRootDirectTestRuns)
+                throw new StoreFormatException("The shipped store requires its installed private inbox view and insert trigger.");
+            await new PostgresRootAdmission(create, TimeSpan.Zero).InstallAsync(token);
+        }
+        return install.Key;
+    }
 
     private protected override string Clock => RootClockMilliseconds;
     internal override string PrivateInbox => PostgresPrivateInboxView;
@@ -183,6 +201,12 @@ internal sealed class SqliteRootSelfStatements : CommonRootSelfStatements
     internal static readonly SqliteRootSelfStatements Instance = new();
 
     private SqliteRootSelfStatements() { }
+
+    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, Func<KernelDb> create, CancellationToken token)
+    {
+        await RequireSqliteOperationalFormatAsync(db, token);
+        return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
+    }
 
     private protected override string Clock => SqliteCommitDialect.MillisecondClock;
     internal override string PrivateInbox => "\"Messages\"";

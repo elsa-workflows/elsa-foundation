@@ -4,8 +4,8 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The database operations of a root's live timed job across Recover and Park for one engine (#6350 step 3): reading the
-/// envelopes of one job generation, and adding and releasing their protected membership. A member owns one operation's
-/// statements, parameters and result reading.
+/// envelopes of one job generation, adding and releasing their protected membership, and reading the root issuer key that job
+/// handles derive from. A member owns one operation's statements, parameters and result reading.
 /// </summary>
 internal abstract class RootLiveJobStatements
 {
@@ -33,6 +33,9 @@ internal abstract class RootLiveJobStatements
 
     /// <summary>Releases the actor's protected timed envelopes <paramref name="ids"/>.</summary>
     internal abstract Task ReleaseAsync(KernelDb db, string actor, string[] ids, CancellationToken token);
+
+    /// <summary>Reads the root issuer key that job handles derive from, after the engine's store format check.</summary>
+    internal abstract Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token);
 
     /// <summary>The database clock in milliseconds, read when a timed job pair is issued.</summary>
     internal abstract Task<long> ReadIssuanceClockAsync(KernelDb db, CancellationToken token);

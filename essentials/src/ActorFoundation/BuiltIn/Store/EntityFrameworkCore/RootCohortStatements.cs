@@ -5,9 +5,10 @@ using static Kernel.EntityFramework.EfStore;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The database operations of root cohort groups for one engine (#6350 step 3): the cohort sample query of Park recovery. A
-/// member owns one operation's statements, parameters and result reading. The engines share the cohort group fragments in
-/// <see cref="EfStore"/>; each engine supplies its fence rows, clock, row sources and row ranges.
+/// The database operations of root cohort groups for one engine (#6350 step 3): the cohort sample query of Park recovery and
+/// the poll's authored decision arguments. A member owns one operation's statements, parameters and result reading. The engines
+/// share the cohort group fragments in <see cref="EfStore"/>; each engine supplies its fence rows, clock, row sources, row
+/// ranges and decision arguments.
 /// </summary>
 internal abstract class RootCohortStatements
 {
@@ -21,11 +22,14 @@ internal abstract class RootCohortStatements
     /// at most <paramref name="limit"/> candidates a partition, with the cursor for the next sample.
     /// </summary>
     internal abstract FormattableString Candidates(List<CohortFence> windows, int limit);
+
+    /// <summary>The poll arguments <paramref name="args"/> followed by the authored cohort decisions in the engine's form.</summary>
+    internal abstract object[] WithDecisions(object[] args, string[] actors, long[] revisions);
 }
 
 /// <summary>
-/// The PostgreSQL root cohort statements: fences from <c>unnest</c> arrays, the statement clock, and lateral row ranges over
-/// <c>"Messages"</c>.
+/// The PostgreSQL root cohort statements: fences from <c>unnest</c> arrays, the statement clock, lateral row ranges over
+/// <c>"Messages"</c>, and decisions as actor and revision arrays.
 /// </summary>
 internal sealed class PostgresRootCohortStatements : RootCohortStatements
 {
@@ -55,9 +59,11 @@ internal sealed class PostgresRootCohortStatements : RootCohortStatements
         windows.Select(fence => fence.Through).ToArray(), windows.Select(fence => fence.ReadyThrough).ToArray(),
         windows.Select(fence => fence.Seen).ToArray(), windows.Select(fence => fence.Due).ToArray(), windows.Select(fence => fence.Seq).ToArray(),
         windows.Select(fence => fence.ScanSeq).ToArray(), windows.Select(fence => fence.ScanFirst).ToArray(), limit);
+
+    internal override object[] WithDecisions(object[] args, string[] actors, long[] revisions) => [.. args, actors, revisions];
 }
 
-/// <summary>The SQLite root cohort statements: the SQLite root runtime's cohort query.</summary>
+/// <summary>The SQLite root cohort statements: the SQLite root runtime's cohort query, and decisions as one JSON list.</summary>
 internal sealed class SqliteRootCohortStatements : RootCohortStatements
 {
     internal static readonly SqliteRootCohortStatements Instance = new();
@@ -65,4 +71,7 @@ internal sealed class SqliteRootCohortStatements : RootCohortStatements
     private SqliteRootCohortStatements() { }
 
     internal override FormattableString Candidates(List<CohortFence> windows, int limit) => SqliteCohortCandidates(windows, limit);
+
+    internal override object[] WithDecisions(object[] args, string[] actors, long[] revisions) =>
+        [.. args, SqliteCohortDecisions(actors, revisions)];
 }

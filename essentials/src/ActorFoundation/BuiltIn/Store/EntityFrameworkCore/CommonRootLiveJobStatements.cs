@@ -91,6 +91,12 @@ internal sealed class PostgresRootLiveJobStatements : CommonRootLiveJobStatement
 
     private protected override string LockRows => "FOR UPDATE";
 
+    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
+    {
+        await RequireStoreVersionsAsync(db, token);
+        return await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
+    }
+
     internal override Task<long> ReadIssuanceClockAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<long>($"""SELECT {RootClockMilliseconds} AS "Value" """).SingleAsync(token);
 
@@ -108,6 +114,12 @@ internal sealed class SqliteRootLiveJobStatements : CommonRootLiveJobStatements
     private SqliteRootLiveJobStatements() { }
 
     private protected override string LockRows => "";
+
+    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
+    {
+        await RequireSqliteOperationalFormatAsync(db, token);
+        return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
+    }
 
     // Timed job issuance is a PostgreSQL qualification profile (StoreFormat.RootTimedJobIssuance); no SQLite profile carries it.
     internal override Task<long> ReadIssuanceClockAsync(KernelDb db, CancellationToken token) =>

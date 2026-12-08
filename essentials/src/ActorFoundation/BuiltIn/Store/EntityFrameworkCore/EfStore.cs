@@ -1149,7 +1149,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 if (SamplesAuthoredCohortWithholding(db))
                 {
                     var (actors, revisions) = await ReadWithheldCohortsAsync(db, [new(partition, epoch, 0)], limit, cancellationToken);
-                    args = db.UsesSqliteRootRuntime ? [.. args, SqliteCohortDecisions(actors, revisions)] : [.. args, actors, revisions];
+                    args = RootCohortStatements.For(db).WithDecisions(args, actors, revisions);
                 }
                 await UseGenericPollPlanAsync(db, cancellationToken);
                 var page = await db.Database.SqlQueryRaw<GeneratedPollRow>(sql, args).ToListAsync(cancellationToken);
