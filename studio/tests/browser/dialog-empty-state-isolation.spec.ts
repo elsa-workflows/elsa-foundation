@@ -44,7 +44,7 @@ async function openEmptyCreate(page: Page, fixture: typeof fixtures[number], que
 function isolationAtField(field: HTMLElement) {
   const dialog = field.closest<HTMLElement>('[role="dialog"]');
   const empty = document.querySelector<HTMLElement>(".studio-collection-empty");
-  const layer = document.querySelector<HTMLElement>(".studio-dialog-layer");
+  const overlay = document.querySelector<HTMLElement>(".studio-dialog-overlay");
   const rect = field.getBoundingClientRect();
   const hit = document.elementFromPoint(rect.left + Math.min(8, rect.width / 2), rect.top + Math.min(8, rect.height / 2));
   const enter = dialog?.getAnimations().find((animation): animation is CSSAnimation =>
@@ -52,8 +52,9 @@ function isolationAtField(field: HTMLElement) {
   const from = enter?.effect instanceof KeyframeEffect ? enter.effect.getKeyframes()[0] : undefined;
   return {
     dialogOpacity: dialog ? Number(getComputedStyle(dialog).opacity) : 0,
-    layer: Boolean(layer),
-    layerIsolation: layer ? getComputedStyle(layer).isolation : "",
+    overlay: Boolean(overlay),
+    overlayIsolation: overlay ? getComputedStyle(overlay).isolation : "",
+    dialogIsolation: dialog ? getComputedStyle(dialog).isolation : "",
     emptyPointerEvents: empty ? getComputedStyle(empty).pointerEvents : "",
     hitDialog: Boolean(hit?.closest('[role="dialog"]')),
     hitEmpty: Boolean(hit?.closest(".studio-collection-empty")),
@@ -84,11 +85,12 @@ for (const fixture of fixtures) {
           await page.screenshot({ path: `${shotDir}/${shotName}`, animations: "disabled" });
         }
 
-        await expect(page.locator(".studio-dialog-layer")).toHaveCount(1);
+        await expect(page.locator(".studio-dialog-overlay")).toHaveCount(1);
         await expect(empty).toHaveCSS("pointer-events", "none");
         const isolation = await field.evaluate(isolationAtField);
-        expect(isolation.layer, JSON.stringify(isolation)).toBe(true);
-        expect(isolation.layerIsolation).toBe("isolate");
+        expect(isolation.overlay, JSON.stringify(isolation)).toBe(true);
+        expect(isolation.overlayIsolation).toBe("isolate");
+        expect(isolation.dialogIsolation).toBe("isolate");
         expect(isolation.dialogOpacity).toBe(1);
         expect(isolation.enterOpacityFrom === "" || isolation.enterOpacityFrom === "1").toBe(true);
         expect(isolation.emptyPointerEvents).toBe("none");

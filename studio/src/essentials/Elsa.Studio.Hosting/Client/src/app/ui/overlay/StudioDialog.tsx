@@ -66,36 +66,34 @@ export function StudioDialog({
   return (
     <Dialog.Root open={open} onOpenChange={next => { if (!next && !dismissDisabled) onClose(); }}>
       <Dialog.Portal>
-        <div className="studio-dialog-layer">
-          <Dialog.Overlay className="studio-dialog-overlay" />
-          <Dialog.Content
-            asChild
-            {...(id ? { id } : {})}
-            className={className ? `studio-dialog ${className}` : "studio-dialog"}
-            role={role}
-            aria-modal="true"
-            data-has-close={!hideCloseButton || undefined}
-            {...(!hasDescription ? { "aria-describedby": undefined } : {})}
-            onEscapeKeyDown={event => { if (dismissDisabled) event.preventDefault(); else onEscapeKeyDown?.(event); }}
-            onPointerDownOutside={event => { if (dismissDisabled || !dismissOnOutsideClick) event.preventDefault(); }}
-            onOpenAutoFocus={event => {
-              opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-              const initial = initialFocusRef?.current;
-              if (initial && !initial.matches(":disabled")) {
-                initial.focus();
-                if (document.activeElement === initial) event.preventDefault();
-              }
-            }}
-            onCloseAutoFocus={onCloseAutoFocus ?? (event => {
-              event.preventDefault();
-              const target = opener.current;
-              opener.current = null;
-              if (document.activeElement === document.body && target?.isConnected) target.focus();
-            })}
-          >
-            {onSubmit ? <form noValidate={noValidate} onSubmit={onSubmit}>{content}</form> : <div>{content}</div>}
-          </Dialog.Content>
-        </div>
+        <Dialog.Overlay className="studio-dialog-overlay" />
+        <Dialog.Content
+          asChild
+          {...(id ? { id } : {})}
+          className={className ? `studio-dialog ${className}` : "studio-dialog"}
+          role={role}
+          aria-modal="true"
+          data-has-close={!hideCloseButton || undefined}
+          {...(!hasDescription ? { "aria-describedby": undefined } : {})}
+          onEscapeKeyDown={event => { if (dismissDisabled) event.preventDefault(); else onEscapeKeyDown?.(event); }}
+          onPointerDownOutside={event => { if (dismissDisabled || !dismissOnOutsideClick) event.preventDefault(); }}
+          onOpenAutoFocus={event => {
+            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            const initial = initialFocusRef?.current;
+            if (initial && !initial.matches(":disabled")) {
+              initial.focus();
+              if (document.activeElement === initial) event.preventDefault();
+            }
+          }}
+          onCloseAutoFocus={onCloseAutoFocus ?? (event => {
+            event.preventDefault();
+            const target = opener.current;
+            opener.current = null;
+            if (document.activeElement === document.body && target?.isConnected) target.focus();
+          })}
+        >
+          {onSubmit ? <form noValidate={noValidate} onSubmit={onSubmit}>{content}</form> : <div>{content}</div>}
+        </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   );
