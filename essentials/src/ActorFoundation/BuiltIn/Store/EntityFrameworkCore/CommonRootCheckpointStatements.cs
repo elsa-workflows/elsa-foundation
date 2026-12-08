@@ -98,6 +98,11 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
         var (key, physical, bind) = await PostgresRootAdmissionStatements.PinInlineRootPreparationAsync(db, token);
         return new(key, physical, bind);
     }
+    internal override Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
+        Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken token, bool includePrivateInputs,
+        bool parked, long? retentionMarker) =>
+        EfStore.SettlePostgresRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, issue, suspended, token,
+            includePrivateInputs, parked, retentionMarker);
 }
 
 /// <summary>
@@ -133,4 +138,12 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
         await EfStore.RequireSqliteOperationalFormatAsync(db, token);
         return new(await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token), null, null);
     }
+
+    internal override Task<bool> BindSharedInlineAsync(KernelDb db, EfStore.InlineRootCheckpoint[] cohort, CancellationToken token) =>
+        throw new StoreFormatException("The first-turn checkpoint requires a shared PostgreSQL transaction.");
+    internal override Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
+        Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken token, bool includePrivateInputs,
+        bool parked, long? retentionMarker) =>
+        EfStore.SettleSqliteRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, suspended, token, parked,
+            includePrivateInputs ? issue : null);
 }

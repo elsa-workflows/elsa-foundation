@@ -52,57 +52,29 @@ public sealed partial class EfStore
     // Both a model turn and a terminal no-turn disposition settle the same due FIFO prefix.
     internal static async Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
         Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken cancellationToken,
-        bool includePrivateInputs = true, bool parked = false, long? retentionMarker = null)
-    {
-        if (db.UsesSqliteRootRuntime)
-            return await SettleSqliteRootInputsAsync(db, reference, actor, expected,
-                expectedEnvelopes, suspended, cancellationToken, parked, includePrivateInputs ? issue : null);
+        bool includePrivateInputs = true, bool parked = false, long? retentionMarker = null) =>
+        await RootCheckpointStatements.For(db).SettleRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, issue, suspended,
+            cancellationToken, includePrivateInputs, parked, retentionMarker);
 
+    // The PostgreSQL settlement. Its statements are PostgresRootCheckpointStatements members.
+    internal static async Task<bool> SettlePostgresRootInputsAsync(KernelDb db, string reference, CreationAddress actor,
+        IReadOnlyList<InboxKey> expected, Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended,
+        CancellationToken cancellationToken, bool includePrivateInputs, bool parked, long? retentionMarker)
+    {
         var home = new InstanceRef(actor.Id).Partition;
-        var source = issue is null ? "\"Messages\"" : PostgresPrivateInboxView;
-        var includePrivate = includePrivateInputs || db.UsesRootPrivateParkInputs && parked && !suspended;
-        var cascadeOnly = db.UsesRootChildren && expected.Any(key => key.Id.StartsWith(ChildCascadePrefix(reference), StringComparison.Ordinal))
-            ? "AND " + RootChildCascadeRow : "";
-        var operatorOnly = !suspended ? "" : db.UsesRootChildren && !parked ? $"""
-            AND (m."Id" LIKE 'operator/%' OR EXISTS (SELECT 1 FROM "Instances" i
-                WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" AND {RootChildTerminatePredicate("m", "i")}))
-            """ : """AND "Id" LIKE 'operator/%'""";
-        var parkArrivals = parked && db.UsesRootComposedParkRecovery ? """AND ("ReplyTo" IS NULL OR "Id" LIKE 'operator/%')""" : "";
-        var childPark = parked && db.UsesRootChildren ? $"""
-            AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
-                AND {RootChildParkInputs("m", "i")})
-            """ : "";
-        // The settled prefix follows the poll's order, which puts a pending released cohort first.
-        var cohort = db.UsesRootParkRecovery && !(db.UsesRootComposedParkRecovery && (parked || suspended))
-            ? $"""AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {RootReleasedCohortFilter(db)})""" : "";
-        var rows = await db.Messages.FromSqlRaw($$"""
-            SELECT * FROM {{source}} m WHERE "Target" = {0} AND "Partition" = {1}
-                AND ("InboxScope" = {2} OR {5} AND "InboxScope" = {3}) AND "EventMatch" IS NULL
-                AND NOT "Done" AND "Due" <= {{RootClockMilliseconds}} {{operatorOnly}} {{parkArrivals}} {{childPark}} {{cohort}} {{cascadeOnly}}
-            ORDER BY "Seq" LIMIT {4} FOR UPDATE OF m
-            """, actor.Id, home, InboxKey.FoundationOccurrenceScope, RootSelfScope, expected.Count, includePrivate).AsNoTracking().ToListAsync(cancellationToken);
+        var rows = await PostgresRootCheckpointStatements.LockSettledInputsAsync(db, reference, actor, home, expected, issue, suspended,
+            includePrivateInputs, parked, cancellationToken);
         if (!MatchesSettledInputs(db, rows, reference, actor, expected, expectedEnvelopes, issue, out var messages)) return false;
 
         var consumed = expected.Where(k => k.Scope == -1).Select(k => k.Id).ToArray();
-        if (consumed.Length > 0 && await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "InboxScope" = {RootSelfScope} AND "Id" = ANY({consumed})
-                 AND "Target" = {actor.Id} AND "Partition" = {home} AND NOT "Done" AND "EventMatch" IS NULL AND "KeepUntil" IS NULL
-            """, cancellationToken) != consumed.Length) return false;
+        if (consumed.Length > 0 && await PostgresRootCheckpointStatements.DeleteSettledSelfRowsAsync(db, consumed, actor, home,
+            cancellationToken) != consumed.Length) return false;
         var notices = messages.Where(message => message.FoundationRootChildNotice || message.FoundationRootChildInput || message.Kind == Kinds.Cascade).Select(message => message.InboxKey.Id).ToArray();
-        if (notices.Length > 0 && await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" = ANY({notices})
-                AND "Target" = {actor.Id} AND "Partition" = {home} AND NOT "Done" AND "EventMatch" IS NULL AND "KeepUntil" IS NULL
-            """, cancellationToken) != notices.Length) return false;
+        if (notices.Length > 0 && await PostgresRootCheckpointStatements.DeleteSettledNoticesAsync(db, notices, actor, home,
+            cancellationToken) != notices.Length) return false;
         var ids = expected.Where(k => k.Scope == InboxKey.FoundationOccurrenceScope && !notices.Contains(k.Id)).Select(k => k.Id).ToArray();
         if (ids.Length == 0) return true;
-        var settled = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Done" = true, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
-            WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" = ANY({ids}) AND "EventMatch" IS NULL
-                AND NOT "Done" AND "Target" = {actor.Id} AND "Partition" = {home} AND "KeepUntil" IS NOT NULL
-                AND ({retentionMarker}::bigint IS NULL OR EXISTS (SELECT 1 FROM pg_catalog.pg_class marker
-                    JOIN pg_catalog.pg_class source ON source.oid = "Messages".tableoid AND source.relnamespace = marker.relnamespace
-                    WHERE marker.oid::bigint = {retentionMarker} AND marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')))
-            """, cancellationToken);
+        var settled = await PostgresRootCheckpointStatements.SettleOccurrencesAsync(db, ids, actor, home, retentionMarker, cancellationToken);
         return settled == ids.Length;
     }
 
