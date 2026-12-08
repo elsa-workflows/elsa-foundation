@@ -5,7 +5,7 @@ using Elsa.Foundation.Identity.ExternalAuthentication.Connections;
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
 using Elsa.Foundation.Identity.ExternalAuthentication.Admission;
 using Elsa.Foundation.Identity.ExternalAuthentication.Flows;
-using Elsa.Workflows.Runtime.Core.Extensions;
+using Elsa.Persistence.Core.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
