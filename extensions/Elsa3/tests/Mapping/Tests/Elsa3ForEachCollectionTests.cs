@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Elsa3.Mapping.Tests.Support;
 using Elsa3.Models;
 using Xunit;
@@ -14,6 +15,8 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3ForEachCollectionTests
 {
+    private const string WrapperGuidance = "set Items again in the designer";
+
     [Theory]
     [InlineData("[\"acme-a\",\"acme-b\"]")]
     [InlineData("[1,true,null,{\"items\":[2]}]")]
@@ -51,6 +54,79 @@ public sealed class Elsa3ForEachCollectionTests
         var result = await ConvertAsync(Literal(text, "Object"));
 
         AssertCollection(result, expected);
+    }
+
+    /// <summary>
+    /// Elsa 3 read JSON text with System.Text.Json 10 and <c>ReferenceHandler.Preserve</c>; the conversion reads its reference
+    /// metadata by the same rules. Each shape was replayed on Elsa 3.6.3, and System.Text.Json is the oracle here.
+    /// </summary>
+    [Theory]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"b\":{\"$ref\":\"1\"}}]")]
+    [InlineData("[{\"b\":{\"$ref\":\"9\"}}]")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$id\":\"1\",\"b\":2}]")]
+    [InlineData("[{\"$ref\":\"1\"},{\"$id\":\"1\",\"a\":1}]")]
+    [InlineData("[{\"a\":1,\"$id\":\"1\"}]")]
+    [InlineData("[{\"$foo\":1}]")]
+    [InlineData("[{\"$values\":[1]}]")]
+    [InlineData("[{\"$id\":\"1\",\"$values\":[1]}]")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$ref\":\"1\",\"b\":2}]")]
+    [InlineData("[{\"$id\":\"1\",\"a\":{\"$id\":\"2\",\"b\":1}},{\"$ref\":\"2\"}]")]
+    [InlineData("{\"$values\":[1],\"$id\":\"1\"}")]
+    [InlineData("{\"$id\":\"1\",\"$values\":[1],\"x\":1}")]
+    [InlineData("[{\"$ref\":1}]")]
+    [InlineData("{\"$id\":\"1\",\"$values\":[{\"$id\":\"2\",\"a\":1},{\"$ref\":\"2\"}]}")]
+    [InlineData("[{\"$id\":\"1\"}]")]
+    [InlineData("[[{\"$id\":\"1\"}],{\"$ref\":\"1\"}]")]
+    [InlineData("[{\"x\":[{\"$id\":\"1\",\"a\":1}]},{\"$ref\":\"1\"}]")]
+    [InlineData("{\"$ref\":\"1\"}")]
+    [InlineData("{\"$id\":1,\"$values\":[1]}")]
+    [InlineData("{\"$id\":\"1\",\"$values\":1}")]
+    [InlineData("[{\"\\u0024ref\":\"1\"}]")]
+    [InlineData("[{\"$ref\":null}]")]
+    [InlineData("[{\"$id\":\"\",\"a\":1},{\"$ref\":\"\"}]")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"a\":1,\"$ref\":\"1\"}]")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$id\":\"2\",\"$ref\":\"1\"}]")]
+    [InlineData("{\"$id\":\"1\",\"$values\":[\"acme-a\",\"acme-b\"]}")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$ref\":\"1\"}]")]
+    [InlineData("{\"$id\":\"1\",\"$values\":[{\"$ref\":\"1\"}]}")]
+    [InlineData("{\"$ID\":\"1\",\"$values\":[\"acme-a\"]}")]
+    [InlineData("{\"$id\":\"1\",\"$Values\":[\"acme-a\"]}")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$REF\":\"1\"}]")]
+    [InlineData("{\"$values\":[\"acme-a\"]}")]
+    [InlineData("[{\"$ref\":\"9\"}]")]
+    [InlineData("[{\"$id\":1}]")]
+    public async Task Reference_metadata_is_read_as_System_Text_Json_read_it_for_Elsa_3(string text)
+    {
+        var result = await ConvertAsync(Literal(text, "Object"));
+
+        ICollection<object?>? items;
+        try
+        {
+            items = JsonSerializer.Deserialize<ICollection<object?>>(text, new JsonSerializerOptions { ReferenceHandler = ReferenceHandler.Preserve });
+        }
+        catch (JsonException)
+        {
+            items = null;
+        }
+
+        if (items is null)
+            AssertRefused(result, "could not read it as a JSON array");
+        else if (items.Any(item => item is not (null or JsonElement)))
+            AssertRefused(result, "holds itself");
+        else
+            AssertCollection(result, JsonSerializer.Serialize(items));
+    }
+
+    [Fact]
+    public async Task An_object_that_repeats_a_property_name_is_refused()
+    {
+        var text = await ConvertAsync(Literal("[{\"a\":1,\"a\":2}]", "Object"));
+        using var raw = JsonDocument.Parse("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":[{\"a\":1,\"a\":2}]}}");
+        var value = await ConvertAsync(raw.RootElement.Clone());
+
+        AssertRefused(text, "repeats a property name");
+        // Elsa 3 removed _type metadata from a JSON value first, which threw on the repeated name: the import failed.
+        AssertRefused(value, "which Elsa 3 could not load");
     }
 
     /// <summary>Elsa 3 read a literal <c>Items</c> as <c>ICollection&lt;object&gt;</c>, whatever type the value declared.</summary>
@@ -278,16 +354,13 @@ public sealed class Elsa3ForEachCollectionTests
         Assert.True(JsonElement.DeepEquals(expectedDocument.RootElement, collection), collection.GetRawText());
     }
 
-    private const string WrapperGuidance = "set Items again in the designer";
-
     private static void AssertRefused(Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> result, string reason, string guidance = "JSON array")
     {
         Assert.False(result.Succeeded);
         var diagnostic = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
         Assert.EndsWith(".items", diagnostic.Path);
         Assert.Contains(reason, diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains(guidance, diagnostic.Guidance);
-        Assert.Contains("JSON array", diagnostic.Guidance);
+        Assert.Contains(guidance, diagnostic.Guidance, StringComparison.Ordinal);
     }
 
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(JsonElement items)

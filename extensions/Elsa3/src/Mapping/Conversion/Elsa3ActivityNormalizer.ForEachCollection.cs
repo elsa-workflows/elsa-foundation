@@ -1,7 +1,7 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using Elsa.Serialization.Core;
 using Elsa3.Mapping.ActivityMap.Rewrites;
 using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
@@ -11,32 +11,21 @@ namespace Elsa3.Mapping.Conversion;
 internal sealed partial class Elsa3ActivityNormalizer
 {
     private const string ForEachCollectionGuidance =
-        "In Elsa 3, write Items as a JSON array of the values the passes get, such as [\"acme-a\", \"acme-b\"], or use an expression that returns a list, and run the migration again.";
+        "In Elsa 3, write Items as a JSON array of the items the loop runs over, such as [\"acme-a\", \"acme-b\"], or use a JavaScript expression that returns a list, and run the migration again.";
 
     private const string ForEachWrapperGuidance =
-        "In Elsa 3, set Items again in the designer, which writes its typeName and expression type, or write it as a JSON array of the values the passes get, such as [\"acme-a\", \"acme-b\"], and run the migration again.";
+        "In Elsa 3, set Items again in the designer, which writes its typeName and expression type, or write it as a JSON array of the items the loop runs over, such as [\"acme-a\", \"acme-b\"], and run the migration again.";
 
-    private const string SplitCharacter =
+    private const string SplitCharacterMessage =
         "is text with a character outside the Basic Multilingual Plane, such as an emoji. Elsa 3 ran one pass for each character of text and split such a character into two halves, which Elsa 4 cannot hold";
 
-    private const string TypeWrapperJson =
+    private const string TypeWrapperMessage =
         "holds JSON with a '_type' object around an 'items' or 'values' list, or with a repeated property name, which Elsa 3 could not load, so the workflow never ran";
 
     private const string ForEachObjectSyntax = "Object";
 
     /// <summary>Elsa 3's obsolete name for the Object expression type, which it evaluated the same way.</summary>
     private const string ForEachJsonSyntax = "Json";
-
-    /// <summary>
-    /// The options Elsa 3.6.3's <c>ObjectConverter</c> read JSON text with, as far as they change an item read as
-    /// <c>object</c>: reference metadata is honoured, so <c>{"$id": "1", "$values": [...]}</c> is a list and an item
-    /// <c>{"$ref": "1"}</c> is the item it names. Elsa 3's naming policy and enum converter do not touch such an item, and
-    /// it matched metadata names in their exact letter case, as the baseline does.
-    /// </summary>
-    private static readonly JsonSerializerOptions Elsa3CollectionTextOptions = new(JsonBaseline.Options)
-    {
-        ReferenceHandler = ReferenceHandler.Preserve
-    };
 
     /// <summary>
     /// Whether Elsa 3 read a ForEach <c>Items</c> binding as a value, or as no input at all: a bare value, a wrapper
@@ -62,8 +51,8 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// the value into text and converted the text to <c>ICollection&lt;object&gt;</c> with <c>ObjectConverter.ConvertTo</c>;
     /// the loop ran one pass for each item of the result:
     /// <list type="bullet">
-    /// <item>text whose first character after white space is <c>[</c> or <c>{</c> was read as JSON (see
-    /// <see cref="Elsa3CollectionTextOptions"/>); text it could not read that way faulted the loop;</item>
+    /// <item>text whose first character after white space is <c>[</c> or <c>{</c> was read as JSON, with its reference
+    /// metadata (see <see cref="ReadElsa3Collection"/>); text it could not read that way faulted the loop;</item>
     /// <item>blank text gave no list, and the loop faulted;</item>
     /// <item>any other text gave its characters, one pass each, each pass reading a one-character string.</item>
     /// </list>
@@ -87,7 +76,7 @@ internal sealed partial class Elsa3ActivityNormalizer
             case JsonValueKind.Array:
                 // A bare JSON array: Elsa 3 read its JSON as text, after removing its _type metadata.
                 if (TryStripElsa3TypeMetadata(value) is not { } bare)
-                    return Outside(TypeWrapperJson);
+                    return Outside(TypeWrapperMessage);
                 text = bare;
                 break;
             case not JsonValueKind.Object:
@@ -119,7 +108,7 @@ internal sealed partial class Elsa3ActivityNormalizer
                         break;
                     case JsonValueKind.Array or JsonValueKind.Object:
                         if (TryStripElsa3TypeMetadata(literal) is not { } stripped)
-                            return Outside(TypeWrapperJson);
+                            return Outside(TypeWrapperMessage);
                         text = stripped;
                         break;
                     case JsonValueKind.True or JsonValueKind.False when isObjectSyntax:
@@ -130,7 +119,7 @@ internal sealed partial class Elsa3ActivityNormalizer
                         // Elsa 3 read the number as a decimal and wrote it in its host's culture (DecimalConverter). A
                         // decimal written with digits alone, such as 100 for 1e2, reads the same in every culture.
                         if (!literal.TryGetDecimal(out var number))
-                            return Outside("is an Object expression holding a number too large for a decimal, which Elsa 3 could not read, so the loop faulted every time it ran");
+                            return Outside("is an Object expression holding a number too large for a decimal, which Elsa 3 could not load, so the workflow never ran");
                         var digits = number.ToString(CultureInfo.InvariantCulture);
                         if (!digits.All(char.IsAsciiDigit))
                             return Outside("is an Object expression holding a number Elsa 3 wrote with a sign or a decimal separator. Elsa 3 ran one pass for each character of the number as its host's culture wrote it, which the workflow does not record");
@@ -150,41 +139,32 @@ internal sealed partial class Elsa3ActivityNormalizer
         if (string.IsNullOrWhiteSpace(text))
             return Outside("is blank; Elsa 3 read it as no list, so the loop faulted every time it ran");
         if (text.Any(char.IsSurrogate))
-            return Outside(SplitCharacter);
+            return Outside(SplitCharacterMessage);
 
         return Fitted(writer =>
         {
             foreach (var character in text)
                 writer.WriteStringValue(character.ToString());
-        }) ?? Outside(SplitCharacter);
+        }) ?? Outside(SplitCharacterMessage);
 
         JsonElement? ReadJsonCollection(string json)
         {
-            ICollection<object?>? items;
-            try
+            switch (ReadElsa3Collection(json, out var items))
             {
-                items = JsonSerializer.Deserialize<ICollection<object?>>(json, Elsa3CollectionTextOptions);
-            }
-            catch (Exception exception) when (exception is JsonException or NotSupportedException)
-            {
-                // Elsa 3 wrapped any failure here in a TypeConversionException, which faulted the loop.
-                items = null;
+                case Elsa3CollectionText.Unreadable:
+                    // Elsa 3 wrapped any failure here in a TypeConversionException, which faulted the loop.
+                    return Outside("starts as JSON, but Elsa 3 could not read it as a JSON array, so the loop faulted every time it ran");
+                case Elsa3CollectionText.HoldsItself:
+                    return Outside("is a JSON list that holds itself through a $ref; Elsa 3 gave the list itself to a pass, which Elsa 4 cannot hold");
             }
 
-            if (items is null)
-                return Outside("starts as JSON, but Elsa 3 could not read it as a JSON array, so the loop faulted every time it ran");
-            if (items.Any(item => item is not (null or JsonElement)))
-                return Outside("is a JSON list that holds itself through a $ref; Elsa 3 gave the list itself to a pass, which Elsa 4 cannot hold");
+            if (items.Any(HasRepeatedName))
+                return Outside("holds an object that repeats a property name, which the converted workflow cannot carry");
 
             return Fitted(writer =>
             {
                 foreach (var item in items)
-                {
-                    if (item is JsonElement element)
-                        element.WriteTo(writer);
-                    else
-                        writer.WriteNullValue();
-                }
+                    item.WriteTo(writer);
             }) ?? Outside("holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not run and Elsa 4 cannot hold");
         }
 
@@ -217,6 +197,128 @@ internal sealed partial class Elsa3ActivityNormalizer
             return null;
         }
     }
+
+    private enum Elsa3CollectionText
+    {
+        Read,
+        Unreadable,
+        HoldsItself
+    }
+
+    /// <summary>
+    /// The items Elsa 3.6.3 read from JSON text into <c>ICollection&lt;object&gt;</c>, with <c>ReferenceHandler.Preserve</c>
+    /// as its <c>ObjectConverter</c> set it, reproduced from System.Text.Json 10, the runtime Elsa 3.6.3 ran on
+    /// (<c>JsonSerializer.Read.HandleMetadata.cs</c>, <c>TryHandleReferenceFromJsonElement</c>):
+    /// <list type="bullet">
+    /// <item>a JSON array is the list; a JSON object is a list only as <c>{"$id": "…", "$values": [...]}</c>, whose id
+    /// names the list itself;</item>
+    /// <item>each object item is read property by property, matching names as written, before escapes are read: a
+    /// <c>$id</c> with a text value names the item and ends the read; a <c>$ref</c> as the first property, with a text
+    /// value naming an earlier item, makes the item that one and must stand alone;</item>
+    /// <item>any other property, and any nested value, is plain data.</item>
+    /// </list>
+    /// Text that breaks these rules threw, as did a repeated id, and Elsa 3 faulted the loop: <c>Unreadable</c>. A
+    /// <c>$ref</c> to the list gave the list to a pass: <c>HoldsItself</c>. Each rule was replayed on Elsa 3.6.3.
+    /// </summary>
+    private static Elsa3CollectionText ReadElsa3Collection(string json, out List<JsonElement> items)
+    {
+        items = [];
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(json);
+        }
+        catch (JsonException)
+        {
+            return Elsa3CollectionText.Unreadable;
+        }
+
+        using (document)
+        {
+            var root = document.RootElement;
+            // An id names an earlier item; null names the list itself.
+            var named = new Dictionary<string, JsonElement?>(StringComparer.Ordinal);
+            JsonElement list;
+            if (root.ValueKind == JsonValueKind.Array)
+                list = root;
+            else if (root.ValueKind == JsonValueKind.Object && root.EnumerateObject().ToArray() is [var id, var values] &&
+                     id.NameEquals("$id") && id.Value.ValueKind == JsonValueKind.String &&
+                     values.NameEquals("$values") && values.Value.ValueKind == JsonValueKind.Array)
+            {
+                named[id.Value.GetString()!] = null;
+                list = values.Value;
+            }
+            else
+                return Elsa3CollectionText.Unreadable;
+
+            var holdsItself = false;
+            foreach (var element in list.EnumerateArray())
+            {
+                var item = element.Clone();
+                if (item.ValueKind == JsonValueKind.Object)
+                {
+                    var position = 0;
+                    var isReference = false;
+                    JsonElement? target = null;
+                    foreach (var (name, value) in PropertiesAsWritten(item))
+                    {
+                        position++;
+                        if (isReference)
+                            return Elsa3CollectionText.Unreadable;
+                        if (name == "$id")
+                        {
+                            if (value.ValueKind != JsonValueKind.String || !named.TryAdd(value.GetString()!, item))
+                                return Elsa3CollectionText.Unreadable;
+                            break;
+                        }
+
+                        if (name == "$ref")
+                        {
+                            if (position > 1 || value.ValueKind != JsonValueKind.String || !named.TryGetValue(value.GetString()!, out target))
+                                return Elsa3CollectionText.Unreadable;
+                            isReference = true;
+                        }
+                    }
+
+                    if (isReference)
+                    {
+                        if (target is { } earlier)
+                            item = earlier;
+                        else
+                            holdsItself = true;
+                    }
+                }
+
+                items.Add(item);
+            }
+
+            return holdsItself ? Elsa3CollectionText.HoldsItself : Elsa3CollectionText.Read;
+        }
+    }
+
+    /// <summary>An object's properties with their names as written: null for a name written with an escape, which System.Text.Json did not match as metadata.</summary>
+    private static List<(string? Name, JsonElement Value)> PropertiesAsWritten(JsonElement item)
+    {
+        var names = new List<string?>();
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(item.GetRawText()));
+        reader.Read();
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            names.Add(reader.ValueIsEscaped ? null : reader.GetString());
+            reader.Read();
+            reader.Skip();
+        }
+
+        return names.Zip(item.EnumerateObject(), (name, property) => (name, property.Value)).ToList();
+    }
+
+    private static bool HasRepeatedName(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Object => value.EnumerateObject().GroupBy(property => property.Name, StringComparer.Ordinal).Any(group => group.Count() > 1) ||
+                                value.EnumerateObject().Any(property => HasRepeatedName(property.Value)),
+        JsonValueKind.Array => value.EnumerateArray().Any(HasRepeatedName),
+        _ => false
+    };
 
     /// <summary>
     /// The JSON Elsa 3.6.3 read for a JSON array or object value: <c>ActivityConstructorContext.StripTypeMetadata</c> ran over
