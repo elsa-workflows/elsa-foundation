@@ -140,7 +140,8 @@ is refused as unknown.
 **Structures.** Each structure payload maps onto the Native shape:
 - Sequence's child order;
 - If's Then and Else;
-- Switch's cases, whose `conditionInputKey` bindings become `SwitchCase` conditions;
+- Switch's cases, whose `conditionInputKey` bindings become `SwitchCase` conditions. Native's Switch takes the first
+  matching case only, so a Switch in `MatchAny` mode is refused (#6726);
 - the loops' bodies;
 - Parallel's branches;
 - Flowchart's connections, start node and policy kinds as gateways;
