@@ -521,12 +521,13 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     {
         if (!Enum.TryParse<CollectionKind>(output.CollectionKind, out var collectionKind) || !Enum.IsDefined(collectionKind))
             return false;
-        var isAny = output.TypeAlias == "Elsa.Any";
+        // Elsa.Any and Object are older names that read as Any (spec 1228 FR-018).
+        var isAny = TypeAliasConvention.ReadAlias(output.TypeAlias) == TypeAliasConvention.AnyAlias;
         if (isAny && collectionKind == CollectionKind.Single)
             return true;
 
         const string name = "value";
-        var type = new TypeReference(isAny ? "Object" : output.TypeAlias, collectionKind);
+        var type = new TypeReference(isAny ? TypeAliasConvention.AnyAlias : output.TypeAlias, collectionKind);
         var contract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
             [new WorkflowDeclaredInput(name, type, isRequired: true)]);
         return validator.Validate(contract, [KeyValuePair.Create(name, JsonSerializer.SerializeToElement(value))]).IsValid;
