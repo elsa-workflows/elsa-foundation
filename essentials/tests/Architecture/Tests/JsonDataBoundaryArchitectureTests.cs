@@ -14,7 +14,7 @@ public sealed class JsonDataBoundaryArchitectureTests
     public void Every_shipping_generated_context_is_loaded_and_every_declared_wire_root_can_be_described()
     {
         var contexts = JsonBoundaryContractGraph.Contexts(RuntimeLibraries.Assemblies);
-        var sourcePaths = ModuleRoots.Resolve(RepoPaths.RepoRoot, [.. ModuleRoots.Production, "Studio/src", "extensions/*/studio"])
+        var sourcePaths = ModuleRoots.Resolve(RepoPaths.RepoRoot, [.. ModuleRoots.Production, "studio/src", "extensions/*/studio"])
             .SelectMany(root => Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
             .Where(path => !RepoPaths.IsBuildOutput(path) && ModuleRoots.IsNotTestFile(path)).Distinct().ToArray();
         var declared = JsonBoundaryContractGraph.DeclaredContexts(sourcePaths.Select(File.ReadAllText));

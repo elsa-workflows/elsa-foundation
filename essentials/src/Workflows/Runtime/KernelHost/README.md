@@ -52,20 +52,17 @@ the Native model's definitions.
     not a correctness bound. Past either the workflow faults with `native.burst.limit`, saying what it ran and what to
     change. The 1,000-item ForEach cap stands. A PostgreSQL host reads whether its store format takes self-sends from
     `PostgresPreviewHosting.TakesSelfSends`.
-- `KernelHttpEdge` is the framework-free half of a host's HTTP edge. `Route` matches a request's method and path,
-  relative to the edge's base path, against the start routes of what serves now; a wait route or no route is not served,
-  and an edge reads no body for it. `Start` then makes the start of the route's workflow, with the request (and its route
-  values) as the trigger. `Match` does both. `Answer` maps a held start's
-  reply to the HTTP answer: the designed response, 204, 404, 500, 503 or 504.
+- `KernelHttpEdge` matches a request's method and edge-relative path against the published routes before reading its body.
+  `Start` makes a workflow start with the request and its decoded route values as the trigger. With `HttpWaits` enabled,
+  `Wait` makes an event request on the resolved key of the published template. A mid-flow HTTP Endpoint declares a literal
+  path and binds the template parameters in `RouteValues`. Its `RouteData` output contains the decoded values. `Answer`
+  maps the held reply to the authored HTTP response or the corresponding status. A request with no waiter returns 404.
 - `KernelServing.ServeHostWorkflowAsync` serves a workflow the host defines itself beside the publications, its routes
   checked against the serving set (the Workbench's opt-in HTTP probe is one).
-- On a kernel shell the feature also unmounts the old core's HTTP endpoint middleware (`HttpEndpointMiddleware`): it is
-  re-registered with options of its own, a new instance at its defaults with an empty base path, so it passes every
-  request on and the host's kernel edge serves `/workflows/http`. The old core's standalone HTTP triggers still serve
-  under that base path, in the shell's pipeline ahead of the edge: a request whose method and template a standalone
-  trigger and a kernel route both match goes to the trigger. The HTTP activities' test runs (`/workflows/test-runs`), standalone HTTP triggers and
-  options stay as they are; a shell with the test-run middleware and no endpoint middleware of the expected name is
-  refused. Studio's HTTP test run therefore still runs on the old core (slice 8).
+- `KernelActivitiesHttp` hosts the standalone HTTP trigger and isolated TestRun middleware. Standalone requests are
+  matched in the shell pipeline before the kernel edge serves authored routes. Both use the shell's HTTP options.
+- `InstalledActivities` runs the .NET activities a host or module installs, and refuses at publish the ones it does not run
+  yet; the rules are in [definitions on the kernel](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules).
 - `UnavailableScheduleActors` is for a host that runs no schedule actor. Such a host also says `Schedules: false`, so a
   Timer or Cron never reaches it. Setting a schedule throws the reason; stopping one and unregistering a run do nothing,
   so unpublishing never fails on them.

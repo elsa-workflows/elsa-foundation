@@ -902,6 +902,99 @@ public sealed partial class GraphActivityProviderTests
     }
 
     [Fact]
+    public async Task A_json_valued_variable_initial_value_starts_as_structured_json_only_under_the_object_syntax()
+    {
+        // #3190: Studio saves an Object or JSON default as JSON text under the Object syntax; Literal text stays text,
+        // and so does Object-syntax text on a type that does not hold JSON (left behind when the type changed).
+        var manifest = CreateManifest(VariablesManifest("""
+            [{
+              "referenceKey": "payload",
+              "name": "Payload",
+              "type": { "alias": "Object", "collectionKind": "Single" },
+              "storageDriverKey": "elsa.json",
+              "initialValue": { "syntax": "Object", "value": "{\"a\":1,\"items\":[\"x\",{\"b\":true}]}" }
+            }, {
+              "referenceKey": "label",
+              "name": "Label",
+              "type": { "alias": "Object", "collectionKind": "Single" },
+              "storageDriverKey": "elsa.json",
+              "initialValue": { "syntax": "Literal", "value": "{\"a\":1}" }
+            }, {
+              "referenceKey": "document",
+              "name": "Document",
+              "type": { "alias": "System.Text.Json.JsonElement", "collectionKind": "Single" },
+              "storageDriverKey": "elsa.json",
+              "initialValue": { "syntax": "Object", "value": "[1,{\"b\":\"c\"}]" }
+            }, {
+              "referenceKey": "note",
+              "name": "Note",
+              "type": { "alias": "String", "collectionKind": "Single" },
+              "storageDriverKey": "elsa.json",
+              "initialValue": { "syntax": "Object", "value": "{\"a\":1}" }
+            }]
+            """));
+
+        var compilation = await _provider.CompileAsync(new ActivityTemplateCompilationRequest(
+            "definition-1", "activity-type-1", "draft-1", 7, "2.0.0", CreateContract(), manifest,
+            [CreateDependency("graph-root", "activity-ver-root", "root-origin")], "provider-fingerprint"));
+
+        Assert.Empty(compilation.Diagnostics);
+        var variables = compilation.ExecutableRoot!.Descriptor.Payload.GetProperty("variables");
+        var payload = variables[0].GetProperty("initialValue");
+        Assert.Equal("Object", payload.GetProperty("syntax").GetString());
+        Assert.Equal(JsonValueKind.Object, payload.GetProperty("value").ValueKind);
+        Assert.Equal(1, payload.GetProperty("value").GetProperty("a").GetInt32());
+        Assert.True(payload.GetProperty("value").GetProperty("items")[1].GetProperty("b").GetBoolean());
+        var label = variables[1].GetProperty("initialValue");
+        Assert.Equal(JsonValueKind.String, label.GetProperty("value").ValueKind);
+        Assert.Equal("{\"a\":1}", label.GetProperty("value").GetString());
+        var document = variables[2].GetProperty("initialValue").GetProperty("value");
+        Assert.Equal(JsonValueKind.Array, document.ValueKind);
+        Assert.Equal("c", document[1].GetProperty("b").GetString());
+        var note = variables[3].GetProperty("initialValue").GetProperty("value");
+        Assert.Equal(JsonValueKind.String, note.ValueKind);
+        Assert.Equal("{\"a\":1}", note.GetString());
+    }
+
+    [Fact]
+    public async Task An_object_variable_initial_value_that_is_not_json_is_rejected_at_its_initial_value()
+    {
+        var manifest = CreateManifest(VariablesManifest("""
+            [{
+              "referenceKey": "payload",
+              "name": "Payload",
+              "type": { "alias": "Object", "collectionKind": "Single" },
+              "storageDriverKey": "elsa.json",
+              "initialValue": { "syntax": "Object", "value": "{\"a\":" }
+            }]
+            """));
+
+        var diagnostics = await _provider.ValidateAsync(manifest, CreateContract());
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("activity.graph.variable.initial-value-invalid", diagnostic.Code);
+        Assert.Equal("/variables/0/initialValue", diagnostic.Location!.JsonPointer);
+        Assert.Equal("payload", diagnostic.Location.ReferenceKey);
+    }
+
+    private static string VariablesManifest(string variables) => $$"""
+        {
+          "variables": {{variables}},
+          "rootActivity": {
+            "structure": null,
+            "outputs": [],
+            "nodeId": "graph-root",
+            "inputs": [],
+            "activityVersionId": "activity-ver-root"
+          },
+          "outputMappings": [{
+            "source": { "value": 42, "syntax": "Literal" },
+            "outputReferenceKey": "total"
+          }]
+        }
+        """;
+
+    [Fact]
     public async Task Draft_validation_recognises_Complete_nodes_through_the_catalog()
     {
         var catalog = new TypeKeyActivityCatalog().Add("activity-ver-complete", GraphActivityProvider.CompleteActivityTypeKey);
@@ -1521,7 +1614,10 @@ public sealed partial class GraphActivityProviderTests
         public IReadOnlyCollection<ActivityContractTypeCapability> Types { get; } =
         [
             Capability("Decimal"),
-            Capability("Int64")
+            Capability("Int64"),
+            Capability("Object"),
+            Capability("String"),
+            Capability("System.Text.Json.JsonElement")
         ];
 
         private static ActivityContractTypeCapability Capability(string alias) => new(

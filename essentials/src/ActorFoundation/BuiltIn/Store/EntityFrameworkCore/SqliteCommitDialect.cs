@@ -1,21 +1,44 @@
+using Microsoft.EntityFrameworkCore;
 namespace Kernel.EntityFramework;
 
 /// <summary>
 /// SQLite (Microsoft.Data.Sqlite): no wire, one writer. One command of many statements is one call into the engine per
 /// statement, but one command, where EF sent one command per row. RETURNING as on PostgreSQL. The store assigns seq
-/// inside the insert, max + 1 per row, so a multi-row insert of messages gets increasing seqs in send order.
+/// inside the insert, max + ord per row, so the sent messages get increasing seqs in send order.
 /// </summary>
-internal sealed class SqliteCommitDialect() : ReturningDialect("CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)", "1", "0")
+internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDialect.MillisecondClock, "1", "0")
 {
-    /// <summary>Row i of a message insert takes max(Seq) + i: SQLite evaluates the uncorrelated subquery once per statement.</summary>
-    public override string? Seq(int ordinal) => FormattableString.Invariant($"""(SELECT COALESCE(MAX("Seq"), 0) FROM "Messages") + {ordinal}""");
+    internal const string MillisecondClock = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
+
+    /// <summary>Row ord of a message insert takes max(Seq) + ord: SQLite evaluates the uncorrelated subquery once per statement.</summary>
+    public override string? Seq(string ordinal) => $"""(SELECT COALESCE(MAX("Seq"), 0) FROM "Messages") + {ordinal}""";
+
+    /// <summary>json_each: each element a row; bytes from hexadecimal.</summary>
+    protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
+        "SELECT json_extract(j.value, '$[0]') AS \"ord\"" + string.Concat(columns.Select((column, i) =>
+            $", {(Bytes(column) ? $"unhex(json_extract(j.value, '$[{i + 1}]'))" : $"json_extract(j.value, '$[{i + 1}]')")} AS \"v{column.Name}\""))
+        + $" FROM json_each({json}) AS j";
+
+    /// <summary>One writer: the fence rows need no lock statement.</summary>
+    protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) { }
+
+    /// <summary>SQLite names VALUES columns column1, column2, ...: the SELECT names them.</summary>
+    protected override string ValuesSelect(IReadOnlyList<string> rows, IReadOnlyList<SetColumn> columns) =>
+        $"SELECT column1 AS \"ord\"{string.Concat(columns.Select((column, i) => $", column{i + 2} AS \"v{column.Name}\""))} FROM (VALUES {string.Join(", ", rows.Select(row => "(" + row + ")"))}) WHERE column1 IS NOT NULL";
+
+    /// <summary>
+    /// No DELETE ... FROM on SQLite: the rows go by rowid, so the join drives from the set and seeks each row by its key.
+    /// Instances has no rowid in the shipped schema (WITHOUT ROWID, EfStore.SqliteShippedDefinitions.cs) and goes by its key, Id.
+    /// </summary>
+    public override string DeleteJoin(string table, string source, string on)
+    {
+        var row = table == "Instances" ? "\"Id\"" : "rowid";
+        return $"""DELETE FROM "{table}" WHERE {row} IN (SELECT t.{row} FROM {source} JOIN "{table}" AS t ON {on})""";
+    }
 
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
     {
         if (window is not null) throw new NotSupportedException("Commit windows are PostgreSQL's.");
-        if (rows.Count == 1) { base.Fence(c, rows, window, unfenced, ignoreCount); return; }
-        // k rows: one writer, so no lock order to keep; UPDATE ... FROM a derived table (SQLite 3.33).
-        var f = string.Join(" UNION ALL ", rows.Select(r => FormattableString.Invariant($"SELECT {r.Id} AS id, {r.Epoch} AS epoch, {r.Position} AS pos, {r.NewPosition} AS np")));
-        c.Statement(FormattableString.Invariant($"""UPDATE "Partitions" SET "Position" = f.np FROM ({f}) AS f WHERE "Partitions"."Id" = f.id AND ({(unfenced ? "1 = 1" : "\"Partitions\".\"Epoch\" = f.epoch AND \"Partitions\".\"Position\" = f.pos")}) RETURNING {Now} AS "Value" """), Expect.Fence, rows.Count);
+        base.Fence(c, rows, window, unfenced, ignoreCount);
     }
 }

@@ -265,7 +265,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             }
             else
             {
-                workflows.Add(BuildWorkflow(item, source, canonicalByDefinition[source.DefinitionId], converted.State));
+                workflows.Add(BuildWorkflow(item, source, canonicalByDefinition[source.DefinitionId], converted.State, converted.Layout));
             }
         }
 
@@ -473,7 +473,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             BuildGraphManifest(converted),
             item.Dependencies.Select(dependency => dependency.TargetActivityDefinitionVersionId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
             source.CreatedAt,
-            item.ConverterRevision);
+            item.ConverterRevision)
+        {
+            Layout = converted.Layout
+        };
         // No head: the definition has none until the publish phase publishes its first version (spec 246 FR-004).
         var authoring = new ActivityDefinitionAuthoringState
         {
@@ -491,7 +494,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         ReusableActivityImportItem item,
         Elsa3WorkflowDefinition source,
         Elsa3WorkflowDefinition lineage,
-        WorkflowDefinitionState state)
+        WorkflowDefinitionState state,
+        IReadOnlyList<Elsa3ConvertedNodePosition> layout)
     {
         var definitionId = item.WorkflowDefinitionId!;
         var definition = new WorkflowDefinition
@@ -509,7 +513,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             CreatedAt = source.CreatedAt,
             LastModifiedAt = source.CreatedAt
         };
-        return new(item.SourceDefinitionId, item.SourceVersionId, definition, version);
+        return new(item.SourceDefinitionId, item.SourceVersionId, definition, version)
+        {
+            Layout = layout.Select(position => new DesignMetadataRecord(position.NodeId, position.X, position.Y)).ToArray()
+        };
     }
 
     /// <summary>

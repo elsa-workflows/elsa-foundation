@@ -56,6 +56,7 @@ public sealed record ReusableActivityImportItem(
     IReadOnlyList<Elsa3MigrationDiagnostic> Diagnostics,
     int ConverterRevision = 0)
 {
+    public string? SourceName { get; init; }
     public bool CanApply => Diagnostics.All(x => !x.IsError);
 }
 
@@ -90,7 +91,10 @@ public sealed record ReusableActivityImportApplyRequest(
     ReusableActivityImportAccessScope? AccessScope = null,
     string? IdempotencyKey = null,
     string? TenantId = null,
-    string? OperationKey = null);
+    string? OperationKey = null)
+{
+    public bool? PublishImportedActivities { get; init; }
+}
 
 /// <param name="Warnings">Conversion warnings of the applied items (runtime differences); the receipt stores them too.</param>
 /// <param name="Publications">The publish phase's states of the reusable versions, also when there is no receipt.</param>
@@ -125,7 +129,10 @@ public sealed record ReusableActivityImportMutation(
     IReadOnlyList<ImportedWorkflow> Workflows,
     ReusableActivityImportAccessScope? AccessScope = null,
     string? IdempotencyKey = null,
-    IReadOnlyList<Elsa3MigrationDiagnostic>? Warnings = null);
+    IReadOnlyList<Elsa3MigrationDiagnostic>? Warnings = null)
+{
+    public bool? PublishImportedActivities { get; init; }
+}
 
 /// <summary>
 /// One reusable Elsa 3 workflow version mapped to a graph activity, its only import (no workflow is built for it; running
@@ -163,6 +170,9 @@ public sealed record ImportedReusableActivityVersion(
     /// <summary>The import's tenant, stamped by the importer before the commit.</summary>
     public string? TenantId { get; set; }
 
+    /// <summary>Source-authored positions for retained graph nodes; separate from the published graph manifest.</summary>
+    public IReadOnlyList<Elsa3ConvertedNodePosition> Layout { get; init; } = [];
+
     /// <summary>The draft the publish phase publishes this version from; deterministic, so a resumed apply finds it.</summary>
     public string DraftId => ReusableActivityImportIdentity.ActivityDraft(SourceVersionId, ConverterRevision);
 }
@@ -171,7 +181,10 @@ public sealed record ImportedWorkflow(
     string SourceDefinitionId,
     string SourceVersionId,
     WorkflowDefinition Definition,
-    WorkflowDefinitionVersion Version);
+    WorkflowDefinitionVersion Version)
+{
+    public IReadOnlyList<DesignMetadataRecord> Layout { get; init; } = [];
+}
 
 public sealed record ReusableActivityImportCommitResult(
     bool NoOp,
@@ -237,6 +250,9 @@ public sealed record ReusableActivityImportReceipt(
     DateTimeOffset CompletedAt,
     IReadOnlyList<ReusableActivityImportSourceReceipt> Sources)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PublishImportedActivities { get; init; }
+
     /// <summary>
     /// The conversion warnings of the apply that produced this receipt (runtime differences, spec 236 R-7). Stored with
     /// the receipt, so a replay and a status read return the same warnings (spec 246 D-3).
@@ -276,7 +292,17 @@ public sealed record ReusableActivityImportSourceReceipt(
     ReusableActivityImportResourceDisposition? ActivityDefinitionDisposition,
     ReusableActivityImportResourceDisposition? ActivityVersionDisposition,
     string? ActivityDefinitionNavigationIdentity,
-    string? ActivityVersionNavigationIdentity);
+    string? ActivityVersionNavigationIdentity)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActivityDraftId { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowDraftSourceVersionId { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+}
 
 public enum ReusableActivityImportResourceDisposition
 {
@@ -306,8 +332,20 @@ public sealed class ReusableActivityImportIdempotencyConflictException(string id
     public string IdempotencyKey { get; } = idempotencyKey;
 }
 
-public sealed class ReusableActivityImportCollisionException(string message, Exception? innerException = null)
+public sealed class ReusableActivityDraftImportUnavailableException(string message) : NotSupportedException(message);
+
+public class ReusableActivityImportCollisionException(string message, Exception? innerException = null)
     : InvalidOperationException(message, innerException);
+
+public sealed class ReusableActivityWorkflowDraftConflictException(
+    string workflowDefinitionId,
+    string workflowDraftId,
+    string message)
+    : ReusableActivityImportCollisionException(message)
+{
+    public string WorkflowDefinitionId { get; } = workflowDefinitionId;
+    public string WorkflowDraftId { get; } = workflowDraftId;
+}
 
 public sealed class ReusableActivityImportPersistenceException(string operation, string identity, Exception innerException)
     : InvalidOperationException($"Elsa 3 import persistence operation '{operation}' failed for '{identity}'.", innerException)

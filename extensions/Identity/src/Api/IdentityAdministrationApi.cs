@@ -6,6 +6,8 @@ using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.Core.Ownership;
 using Elsa.Foundation.Identity.Core.Security;
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -203,9 +205,9 @@ public static partial class ExternalAuthenticationApi
             if (providerWrite is null) { await ManagementFailure(context, "link-administration-unavailable", 503); return; }
         }
         await using var commit = context.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
-        commit.ServiceProvider.GetRequiredService<Elsa.Workflows.Runtime.Core.Contracts.IPersistenceAccessContextBinder>().Bind(providerWrite is null
-            ? Elsa.Workflows.Runtime.Core.Models.PersistenceAccessContext.Scoped(new(Tenant(context)))
-            : Elsa.Workflows.Runtime.Core.Models.PersistenceAccessContext.PrivilegedGlobal(new("external-identity-administration")));
+        commit.ServiceProvider.GetRequiredService<Elsa.Persistence.Core.Contracts.IPersistenceAccessContextBinder>().Bind(providerWrite is null
+            ? Elsa.Persistence.Core.Models.PersistenceAccessContext.Scoped(new(Tenant(context)))
+            : Elsa.Persistence.Core.Models.PersistenceAccessContext.PrivilegedGlobal(new("external-identity-administration")));
         var administration = commit.ServiceProvider.GetService<IExternalIdentityAdministrationStore>();
         if (administration?.SupportsIdentityRevisionGuards != true || providerWrite is not null && !administration.SupportsProviderRevisionGuards)
         { await ManagementFailure(context, "link-administration-unavailable", 503); return; }
@@ -270,9 +272,9 @@ public static partial class ExternalAuthenticationApi
             if (providerWrite is null) { await ManagementFailure(context, "link-administration-unavailable", 503); return; }
         }
         await using var commit = context.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
-        commit.ServiceProvider.GetRequiredService<Elsa.Workflows.Runtime.Core.Contracts.IPersistenceAccessContextBinder>().Bind(providerWrite is null
-            ? Elsa.Workflows.Runtime.Core.Models.PersistenceAccessContext.Scoped(new(Tenant(context)))
-            : Elsa.Workflows.Runtime.Core.Models.PersistenceAccessContext.PrivilegedGlobal(new("external-identity-administration")));
+        commit.ServiceProvider.GetRequiredService<Elsa.Persistence.Core.Contracts.IPersistenceAccessContextBinder>().Bind(providerWrite is null
+            ? Elsa.Persistence.Core.Models.PersistenceAccessContext.Scoped(new(Tenant(context)))
+            : Elsa.Persistence.Core.Models.PersistenceAccessContext.PrivilegedGlobal(new("external-identity-administration")));
         var administration = commit.ServiceProvider.GetService<IExternalIdentityAdministrationStore>();
         if (administration?.SupportsIdentityRevisionGuards != true || providerWrite is not null && !administration.SupportsProviderRevisionGuards)
         { await ManagementFailure(context, "link-administration-unavailable", 503); return; }

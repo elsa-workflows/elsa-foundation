@@ -199,7 +199,7 @@ internal static class ProjectPaths
 {
     public static string RepositoryRoot { get; } = FindRepositoryRoot();
 
-    public static string ProjectFolder { get; } = Path.Combine(RepositoryRoot, "apps", "Elsa.Migration.Host");
+    public static string ProjectFolder { get; } = Path.Combine(RepositoryRoot, "server", "apps", "Elsa.Migration.Host");
 
     private static string FindRepositoryRoot()
     {

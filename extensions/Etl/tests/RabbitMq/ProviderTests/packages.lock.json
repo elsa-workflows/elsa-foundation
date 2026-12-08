@@ -253,10 +253,7 @@
         }
       },
       "elsa.etl.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Serialization.Core": "[4.0.0-dev, )"
-        }
+        "type": "Project"
       },
       "elsa.etl.rabbitmq": {
         "type": "Project",
@@ -289,8 +286,13 @@
       "elsa.expressions.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Primitives": "[4.0.0-dev, )",
-          "Elsa.Serialization.Core": "[4.0.0-dev, )"
+          "Elsa.Primitives": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.persistence.core": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
       "elsa.pipelines.core": {
@@ -320,6 +322,7 @@
         "dependencies": {
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
+          "Elsa.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )",

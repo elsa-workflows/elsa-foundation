@@ -70,9 +70,6 @@ public sealed class Elsa3ActivityToState
         }
 
         return mapped.GetValueOrDefault(root);
-        // NOTE: Elsa-3 per-activity designer position/size in source.Metadata.Designer is not carried into
-        // ActivityNode; display metadata lives on the WorkflowDefinitionVersionLayout sibling, and no issue tracks
-        // populating it from the import.
     }
 
     /// <summary>

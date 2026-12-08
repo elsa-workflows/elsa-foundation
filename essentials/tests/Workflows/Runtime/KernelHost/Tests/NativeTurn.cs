@@ -28,10 +28,15 @@ internal sealed class NativeTurn : Models.ITurn
         StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options), workflow, input);
 
     /// <summary>A start of <paramref name="workflow"/> on <paramref name="model"/>, whose registry holds it.</summary>
-    public static async Task<NativeTurn> StartAsync(NativeExecutionModel model, Workflow workflow, JsonObject? input = null)
+    public static async Task<NativeTurn> StartAsync(NativeExecutionModel model, Workflow workflow, JsonObject? input = null,
+        string mode = Modes.Balanced, string? triggerNode = null, JsonNode? trigger = null)
     {
-        var start = NativeExecutionModel.Start(workflow, Modes.Balanced, input);
-        var instance = new Models.InstanceInfo(new Contract.ActorRef("instance-1"), "tenant", NativeExecutionModel.ModelKey, start.Workflow, null);
+        var start = NativeExecutionModel.Start(workflow.Id, mode, input, triggerNode, trigger, workflow.Definition)
+            with { ExecutableSelection = workflow.ExecutableSelection };
+        var instance = new Models.InstanceInfo(new Contract.ActorRef("instance-1"), "tenant", NativeExecutionModel.ModelKey, start.Workflow, null)
+        {
+            ExecutableSelection = start.ExecutableSelection
+        };
         var turn = new NativeTurn(instance, [new Contract.Message("start-1", Contract.Kinds.Start, start.Input)], model.CreateState(start));
         await model.TurnAsync(turn, CancellationToken.None);
         return turn;
@@ -52,6 +57,7 @@ internal sealed class NativeTurn : Models.ITurn
     public Dictionary<string, string?> Labels { get; } = new(StringComparer.Ordinal);
     public List<(Models.WorkflowStart Start, bool Detached)> Children { get; } = [];
     public List<(Contract.ActorRef Target, Contract.Message Message)> Sent { get; } = [];
+    public List<JsonElement> Recorded { get; } = [];
     public NativeState Native => (NativeState)State;
 
     public Models.InstanceInfo Instance { get; }
@@ -82,7 +88,7 @@ internal sealed class NativeTurn : Models.ITurn
     public void Subscribe(string key, string wait, bool keep = false) { }
     public void Unsubscribe(string key, string wait) { }
     public string Publish(string key, string? payload, TimeSpan keepFor) => $"event-{++_sent}";
-    public void Record(object entry) { }
+    public void Record(object entry) => Recorded.Add(JsonSerializer.SerializeToElement(entry));
     public void Rebind(string workflow) { }
     public void SetLabel(string name, string? value) => Labels[name] = value;
 

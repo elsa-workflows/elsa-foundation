@@ -5079,7 +5079,7 @@
       "classification": "physical_file_witness",
       "reason": "Package asset ETag hashes served file bytes for HTTP cache/range semantics; arbitrary asset bytes, not logical JSON identity.",
       "sources": [
-        "Studio/src/essentials/Elsa.Studio.Hosting.Nuplane/PackageAssetEndpoints.cs"
+        "studio/src/essentials/Elsa.Studio.Hosting.Nuplane/PackageAssetEndpoints.cs"
       ],
       "goldenEvidence": [],
       "sites": [
@@ -5098,13 +5098,13 @@
       "classification": "json_routed",
       "reason": "Lowercase HMAC-SHA256 of canonical feature configuration JSON with the existing process RevisionKey. Save preflight and Snapshot revision share this exact helper; fixed ascending/descending 32-byte-key goldens pin it, while FeatureAdministrationTests exercises the real process-key callers.",
       "sources": [
-        "Studio/src/essentials/Elsa.Studio.Hosting.Nuplane/ShellFeatureStore.cs"
+        "studio/src/essentials/Elsa.Studio.Hosting.Nuplane/ShellFeatureStore.cs"
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
         "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
         "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py",
-        "Studio/tests/Elsa.Studio.Tests/Administration/FeatureAdministrationTests.cs"
+        "studio/tests/Elsa.Studio.Tests/Administration/FeatureAdministrationTests.cs"
       ],
       "sites": [
         {
@@ -5122,7 +5122,7 @@
       "classification": "non_json",
       "reason": "Studio bridge session cache key hashes bearer-token text; authentication secret lookup, not JSON content.",
       "sources": [
-        "Studio/src/essentials/Elsa.Studio.Hosting/StudioBridgeAuth.cs"
+        "studio/src/essentials/Elsa.Studio.Hosting/StudioBridgeAuth.cs"
       ],
       "goldenEvidence": [],
       "sites": [
@@ -5311,7 +5311,7 @@
       "classification": "physical_file_witness",
       "reason": "Workbench startup artifact context hashes actual installed file bytes against explicit artifact manifest before use; includes generated files, not JSON value semantics.",
       "sources": [
-        "apps/Elsa.Workbench/WorkbenchStartupArtifactContext.cs"
+        "server/apps/Elsa.Workbench/WorkbenchStartupArtifactContext.cs"
       ],
       "goldenEvidence": [],
       "sites": [

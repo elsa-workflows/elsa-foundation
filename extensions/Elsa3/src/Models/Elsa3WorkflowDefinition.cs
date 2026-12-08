@@ -126,7 +126,7 @@ public sealed class Elsa3ActivityMetadata
 
 public sealed class Elsa3DesignerMetadata
 {
-    public Elsa3Position Position { get; set; } = new();
+    public Elsa3Position? Position { get; set; }
     public Elsa3Size Size { get; set; } = new();
 }
 

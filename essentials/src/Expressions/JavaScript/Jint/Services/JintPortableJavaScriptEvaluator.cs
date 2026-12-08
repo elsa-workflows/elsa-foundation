@@ -43,7 +43,7 @@ internal sealed class JintPortableJavaScriptEvaluator(
         return ValueTask.FromResult(JintEvaluationThreads.Run(() => Evaluate(request, prepared), featureOptions.Value));
     }
 
-    private JsonElement Evaluate(ExpressionEvaluationRequest request, Prepared<Acornima.Ast.Script> prepared)
+    private JsonElement Evaluate(ExpressionEvaluationRequest request, PreparedJavaScript.Code code)
     {
         var definition = request.Definition;
         var engine = IsolatedJintEngine.Create(featureOptions.Value, request.CancellationToken, timeProvider);
@@ -55,7 +55,15 @@ internal sealed class JintPortableJavaScriptEvaluator(
 
         EvaluationLimits.Start(engine);
         // Issue #5687: a Promise result yields the value it settled with, as in Elsa 3.
-        var result = JavaScriptPromiseResults.Settle(engine, engine.Evaluate(prepared));
+        JsValue result;
+        try
+        {
+            result = JavaScriptPromiseResults.Settle(engine, engine.Evaluate(code.Script));
+        }
+        catch (Exception failure) when (JavaScriptFailures.TranslateEngineFailure(failure, code, serializing: false, request.CancellationToken) is { } translated)
+        {
+            throw translated;
+        }
         // Writing the result and checking the variables runs the script's own toJSON and getters: a phase of its own.
         EvaluationLimits.Start(engine);
 
@@ -72,7 +80,17 @@ internal sealed class JintPortableJavaScriptEvaluator(
 
         foreach (var warning in functions.Warnings)
             request.Warnings?.Report(warning);
-        var written = JavaScriptValueWrites.Apply(values.Write(result, "result"), "result", precisionPolicy);
+        ScriptValueWrite write;
+        try
+        {
+            write = values.Write(result, "result");
+        }
+        // A toJSON or getter in the result runs while it is written, so its failures are the expression's too.
+        catch (Exception failure) when (JavaScriptFailures.TranslateEngineFailure(failure, code, serializing: true, request.CancellationToken) is { } translated)
+        {
+            throw translated;
+        }
+        var written = JavaScriptValueWrites.Apply(write, "result", precisionPolicy);
         if (written.Value is null)
         {
             if (!request.UndefinedAsNull)

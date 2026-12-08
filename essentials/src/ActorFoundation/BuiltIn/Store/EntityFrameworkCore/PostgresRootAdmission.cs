@@ -1,30 +1,33 @@
 using System.Security.Cryptography;
 using System.Text;
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
-using Npgsql;
+using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
 namespace Kernel.EntityFramework;
 
 /// <summary>Store operations for externally generated root starts in the single-host PostgreSQL preview.
 /// The calling host supplies the tenant from its bound ingress scope. Schema installation is explicit.</summary>
-internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeSpan deduplicationWindow, bool lockOrdinaryWrites = false)
+internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeSpan deduplicationWindow, bool lockOrdinaryWrites = false,
+    RootAdmissionPressure? pressure = null, string? scheduleActorType = null)
 {
-    internal sealed record Receipt(string Reference, bool Duplicate);
-    private sealed record Issuer(byte[] Key, int Partitions);
-    private sealed record StartWrite(bool Claimed, bool Enqueued);
-    private sealed record StoredRoot(string Id, StartSpec Spec, bool EscapedInput, bool ExplicitZeroDue = false);
-    private const string CreatorPrefix = "!kernel-root/1:";
+    internal RootAdmissionPressure? Pressure => pressure;
+
+    internal bool UsesDatabaseFactory(Func<KernelDb> factory) => create == factory;
+
+    internal sealed record Receipt(string Reference, bool Duplicate)
+    {
+        // The actor whose creator message this admission committed. Its owner has not heard of that row.
+        internal InstanceRef? EnqueuedActor { get; init; }
+    }
+    internal sealed record PinnedRootSource(uint Marker, uint Namespace, RootIssuer? Issuer, long? PreparedTable = null) : RootSource(Issuer)
+    {
+        internal override bool SameStore(RootSource other) =>
+            other is PinnedRootSource pin && pin.Marker == Marker && pin.Namespace == Namespace;
+    }
     // Bound the formatting and payload cost of a duplicate that loses the batched receipt claim.
     private const int BatchedStartInputCodeUnits = 8 * 1024;
-    private const string ClaimReceiptSql = """
-        INSERT INTO "FoundationRootReceipts" AS r ("Tenant","Operation","Reference","Until")
-        SELECT {0}, {1}, {2}, floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {3}
-        WHERE NOT {4}
-        ON CONFLICT ("Tenant","Operation") DO UPDATE SET "Reference" = EXCLUDED."Reference",
-            "Until" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {3}
-        WHERE r."Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-        """;
 
     internal static bool IsIssuedReferenceShape(string? reference) =>
         FoundationRootCreator.IsGeneratedReference(reference);
@@ -43,71 +46,37 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     }
 
     internal static Task<FoundationReadCursor> OpenJournalCursorAsync(KernelDb db, CancellationToken cancellationToken) =>
-        OpenCursorAsync(db, RootReadIssuerSource, ReadIssuerMissing, cancellationToken);
+        OpenCursorAsync(db, readSource: true, cancellationToken);
 
     // Ingress opens on the strict admission source. Only reads may open while the source is renamed.
     internal static Task RequireIngressIssuerAsync(KernelDb db, CancellationToken cancellationToken) =>
-        OpenCursorAsync(db, RootIssuerSource, RootIssuerMissing, cancellationToken);
+        OpenCursorAsync(db, readSource: false, cancellationToken);
 
-    private static async Task<FoundationReadCursor> OpenCursorAsync(KernelDb db, string source, string missing,
-        CancellationToken cancellationToken)
+    private static async Task<FoundationReadCursor> OpenCursorAsync(KernelDb db, bool readSource, CancellationToken cancellationToken)
     {
         await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
         try
         {
-            return await ReadCursorAsync(db, source, missing, cancellationToken);
+            return await ReadCursorAsync(db, readSource, cancellationToken);
         }
-        catch (PostgresException error) when (IsUnavailableSelectedSchema(error))
+        catch (Exception error) when (RootAdmissionStatements.For(db).IsUnavailableSource(error))
         {
             throw new StoreFormatException("The root read issuer schema is unreadable.", error);
         }
     }
 
-    private const string RootIssuerSource = """
-        FROM "FoundationRootIssuer" issuer
-        JOIN pg_catalog.pg_class i ON i.oid = issuer.tableoid AND i.relkind = 'r'
-        JOIN pg_catalog.pg_class source ON source.oid = pg_catalog.to_regclass('"Instances"')
-            AND source.relnamespace = i.relnamespace AND source.relkind = 'r'
-        JOIN pg_catalog.pg_class marker ON marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')
-            AND marker.relnamespace = i.relnamespace AND marker.relkind = 'r'
-        """;
-
-    // Reads pin the issuer to the schema of the marker and the actor list, which every generated-root install
-    // creates. Journal and inbox tails do not read the list, so a store installed before it existed is refused here
-    // until the installer runs again. A checkpoint relation that resolves must share that schema, but a
-    // renamed source is allowed: projections such as workflow history keep serving without it. A schema earlier
-    // on the search path that holds all three relations is treated as the store; that is out of scope here.
-    private const string RootReadIssuerSource = """
-        FROM "FoundationRootIssuer" issuer
-        JOIN pg_catalog.pg_class i ON i.oid = issuer.tableoid AND i.relkind = 'r'
-        JOIN pg_catalog.pg_class marker ON marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')
-            AND marker.relnamespace = i.relnamespace AND marker.relkind = 'r'
-        JOIN pg_catalog.pg_class list ON list.oid = pg_catalog.to_regclass('"FoundationActorList"')
-            AND list.relnamespace = i.relnamespace AND list.relkind = 'r'
-        WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class source
-            WHERE source.oid = pg_catalog.to_regclass('"Instances"')
-                AND (source.relnamespace <> i.relnamespace OR source.relkind <> 'r'))
-        """;
-
     // Operator selections write, so they keep the strict admission source.
     private static Task<FoundationReadCursor> ReadSelectionCursorAsync(KernelDb db, CancellationToken cancellationToken) =>
-        ReadCursorAsync(db, RootIssuerSource, RootIssuerMissing, cancellationToken);
+        ReadCursorAsync(db, readSource: false, cancellationToken);
 
-    private static async Task<FoundationReadCursor> ReadCursorAsync(KernelDb db, string source, string missing,
-        CancellationToken cancellationToken) =>
-        new(HMACSHA256.HashData(await ReadIssuerKeyAsync(db, source, missing, cancellationToken), "elsa-preview/journal-cursor/1"u8));
+    private static async Task<FoundationReadCursor> ReadCursorAsync(KernelDb db, bool readSource, CancellationToken cancellationToken) =>
+        new(HMACSHA256.HashData(await RootAdmissionStatements.For(db).ReadIssuerKeyAsync(db, readSource, cancellationToken),
+            "elsa-preview/journal-cursor/1"u8));
 
-    private const string RootIssuerMissing = "The root issuer is missing from the checkpoint's store schema.";
-    private const string ReadIssuerMissing = "The root read issuer must share one schema with the store marker and actor list, " +
-        "and an \"Instances\" relation that resolves must be a table in it.";
+    internal const string RootIssuerMissing = "The root issuer is missing from the checkpoint's store schema.";
 
     internal static Task<byte[]> ReadRootIssuerKeyAsync(KernelDb db, CancellationToken cancellationToken) =>
-        ReadIssuerKeyAsync(db, RootIssuerSource, RootIssuerMissing, cancellationToken);
-
-    private static async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, string source, string missing, CancellationToken cancellationToken) =>
-        await db.Database.SqlQueryRaw<byte[]>("""SELECT issuer."Key" AS "Value" """ + source)
-            .SingleOrDefaultAsync(cancellationToken)
-        ?? throw new StoreFormatException(missing);
+        RootAdmissionStatements.For(db).ReadIssuerKeyAsync(db, readSource: false, cancellationToken);
 
     internal async Task InstallAsync(CancellationToken cancellationToken = default)
     {
@@ -119,11 +88,31 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     {
         if (!db.Database.IsNpgsql()) throw new InvalidOperationException("Root admission requires PostgreSQL.");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await EfStore.LockCompatibleStoreFormatAsync(db, cancellationToken, exclusiveFormat || db.UsesRootTerminalSelection);
+        var exclusive = exclusiveFormat || db.UsesRootTerminalSelection;
+        await EfStore.LockCompatibleStoreFormatAsync(db, cancellationToken, exclusive);
+        await InstallUnderFormatFenceAsync(db, cancellationToken);
+        // The install may have changed definitions that running nodes proved. They read the new generation in their
+        // next operation.
+        if (exclusive) await StoreFormatLock.IncrementGenerationAsync(db, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task InstallUnderFormatFenceAsync(KernelDb db, CancellationToken cancellationToken,
+        bool existingAuthoritiesOnly = false)
+    {
         await EfStore.RequirePreviewInstallSchemaAsync(db, cancellationToken);
         // A second Embedded process can open the same preview database while the first is installing.
-        await db.Database.ExecuteSqlRawAsync("""
-            SELECT pg_advisory_xact_lock(48602345, 1);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(48602345, 1)", cancellationToken);
+        var createKeyedAuthority = db.UsesRootKeyedStarts && await RootKeyedAdmission.MayCreatePostgresAuthorityAsync(db, cancellationToken);
+        var createPublicEventAuthority = db.UsesRootPublicEventStarts &&
+            await RootEventStarts.MayCreatePostgresPublicAuthorityAsync(db, cancellationToken);
+        var createRetainedResponseAuthority = db.UsesRetainedRootResponse &&
+            await EfStore.MayCreatePostgresRetainedResponseAuthorityAsync(db, cancellationToken);
+        var createPreparedWaitAuthority = db.UsesPreparedWaitDelivery &&
+            await MayCreatePreparedWaitAuthorityAsync(db, cancellationToken);
+        if (existingAuthoritiesOnly && (createKeyedAuthority || createPublicEventAuthority || createRetainedResponseAuthority || createPreparedWaitAuthority))
+            throw new StoreFormatException("The shipped PostgreSQL root authority is incomplete.");
+        const string definitions = """
             CREATE TABLE IF NOT EXISTS "FoundationRootIssuer" (
                 "Singleton" boolean PRIMARY KEY CHECK ("Singleton"), "Key" bytea NOT NULL,
                 "Partitions" integer NOT NULL CHECK ("Partitions" > 0));
@@ -131,7 +120,9 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
                 "Reference" text COLLATE "C" PRIMARY KEY, "Tenant" text COLLATE "C" NOT NULL,
                 "Actor" text COLLATE "C" NOT NULL, "Partition" integer NOT NULL REFERENCES "Partitions" ("Id"),
                 "Creation" bigint NOT NULL, "Creator" text NOT NULL, CHECK (length("Tenant") BETWEEN 1 AND 64 AND "Tenant" !~ '[^a-z0-9-]'),
-                "Fingerprint" text NOT NULL, UNIQUE ("Actor", "Creation"));
+                "Fingerprint" text NOT NULL, "Executable" text COLLATE "C", UNIQUE ("Actor", "Creation"));
+            CREATE INDEX IF NOT EXISTS "IX_FoundationRootBirths_Executable" ON "FoundationRootBirths" ("Tenant", "Executable")
+                WHERE "Executable" IS NOT NULL;
             CREATE TABLE IF NOT EXISTS "FoundationRootReceipts" (
                 "Tenant" text COLLATE "C" NOT NULL, "Operation" text COLLATE "C" NOT NULL,
                 "Reference" text COLLATE "C" NOT NULL REFERENCES "FoundationRootBirths" ("Reference") DEFERRABLE INITIALLY DEFERRED,
@@ -140,13 +131,28 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_Pending"
                 ON "Messages" ("Partition", "Target" COLLATE "C", "Seq", "Id" COLLATE "C")
                 WHERE "InboxScope" = -4 AND "EventMatch" IS NULL AND NOT "Done";
-            """, cancellationToken);
+            """;
+        await db.Database.ExecuteSqlRawAsync(db.UsesRootInlinePromotion
+            ? RootInlineBirthRevision.Columns(definitions, sqlite: false) : definitions, cancellationToken);
+        if (db.UsesRootInlinePromotion) await RootInlineBirthRevision.InstallPostgresAsync(db, cancellationToken);
+        if (db.UsesRootKeyedStarts) await RootKeyedAdmission.InstallPostgresAsync(db, createKeyedAuthority, cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO "FoundationRootIssuer" SELECT true, {RandomNumberGenerator.GetBytes(32)}, count(*)::integer FROM "Partitions"
             ON CONFLICT DO NOTHING
             """, cancellationToken);
         await EfStore.InstallFirstRootCheckpointsAsync(db, cancellationToken);
+        if (db.UsesRootScheduleInventory) await RootScheduleInventory.InstallPostgresAsync(db, cancellationToken);
+        if (db.UsesRootScheduleControls) await RootScheduleControls.InstallPostgresAsync(db, cancellationToken);
+        if (db.UsesRootScheduleLineage) await RootScheduleLineage.InstallPostgresAsync(db, cancellationToken);
+        if (db.UsesRootPreparedStarts) await RootPreparedStarts.InstallPostgresAsync(db, cancellationToken);
+        if (db.UsesRetainedRootResponse)
+            await EfStore.InstallRetainedRootResponsesAsync(db, createRetainedResponseAuthority, cancellationToken);
+        if (db.UsesPreparedWaitDelivery)
+            await InstallPreparedWaitAuthorityAsync(db, createPreparedWaitAuthority, cancellationToken);
+        if (db.UsesRootEventStarts)
+            await RootEventStarts.InstallPostgresAsync(db, createPublicEventAuthority, cancellationToken);
+        if (db.UsesRootChildren) await EfStore.InstallRootChildCascadeAsync(db, cancellationToken);
         if (db.UsesRootStableBody)
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "Instances" ADD COLUMN IF NOT EXISTS "FoundationStateWire" bytea
@@ -169,6 +175,8 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             await EfStore.InstallRootValuesAsync(db, cancellationToken);
         // The actor list and its one projector follow the profile's capabilities, terminal marks included.
         await EfStore.InstallRootActorListAsync(db, cancellationToken);
+        if (db.UsesRootRetentionPolicy)
+            await EfStore.InstallRootRetentionPolicyAsync(db, cancellationToken);
         if (db.UsesRootParkInspection)
             await EfStore.InstallRootParkReadModelAsync(db, cancellationToken);
         if (db.UsesRootSelfProtocol)
@@ -178,20 +186,35 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             await InstallOperatorReceiptsAsync(db, cancellationToken);
         await EfStore.RequireRootDefinitionsAsync(db, cancellationToken);
         await ReadInstalledPartitionCountAsync(db, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+    }
+
+    internal static async Task VerifyInstalledShippedRootAsync(KernelDb db, CancellationToken token)
+    {
+        if (await RootKeyedAdmission.MayCreatePostgresAuthorityAsync(db, token) ||
+            await RootEventStarts.MayCreatePostgresPublicAuthorityAsync(db, token) ||
+            await EfStore.MayCreatePostgresRetainedResponseAuthorityAsync(db, token) ||
+            await MayCreatePreparedWaitAuthorityAsync(db, token))
+            throw new StoreFormatException("The shipped PostgreSQL root authority is incomplete.");
+
+        await RequireIngressIssuerAsync(db, token);
+        await ReadInstalledPartitionCountAsync(db, token);
+        await RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
+        await RootScheduleControls.RequirePostgresDefinitionsAsync(db, token);
+        await RootScheduleLineage.RequirePostgresDefinitionsAsync(db, token);
+        await EfStore.VerifyInstalledRootSelfAsync(db, token);
+
+        var references = new PostgresDefinitionReferences();
+        await references.CreateAsync(db, token);
+        await RootKeyedAdmission.VerifyPostgresDefinitionsAsync(db, token, references);
+        await RootEventStarts.VerifyPostgresDefinitionsAsync(db, token, references);
+        await EfStore.VerifyPostgresRetainedRootResponsesAsync(db, token, references);
+        await VerifyPreparedWaitDefinitionsAsync(db, token);
+        await EfStore.RequireRootDefinitionsAsync(db, token);
     }
 
     internal static async Task<int> ReadInstalledPartitionCountAsync(KernelDb db, CancellationToken cancellationToken)
     {
-        var sql = $"""
-            SELECT issuer."Partitions" AS "Value" {RootIssuerSource}
-            JOIN pg_catalog.pg_class placement ON placement.oid = pg_catalog.to_regclass('"Partitions"')
-                AND placement.relnamespace = i.relnamespace AND placement.relkind = 'r'
-            CROSS JOIN "Partitions" p
-            GROUP BY issuer."Partitions"
-            HAVING issuer."Partitions" = count(p."Id") AND min(p."Id") = 0 AND max(p."Id") = issuer."Partitions" - 1
-            """;
-        var count = await db.Database.SqlQueryRaw<int>(sql).SingleOrDefaultAsync(cancellationToken);
+        var count = await RootAdmissionStatements.For(db).ReadInstalledPartitionsAsync(db, cancellationToken);
         if (count == 0) throw new StoreFormatException("The root issuer and installed virtual partitions must match the checkpoint schema.");
         return count;
     }
@@ -207,184 +230,100 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     /// to nothing. Null when the request's deadline has passed by database time: nothing is admitted.
     /// </summary>
     internal Task<Receipt?> AdmitRootRequestAsync(string tenant, string operation, StartSpec spec, string node, Request request,
-        bool early, CancellationToken cancellationToken, TimeSpan? keepFor = null)
+        bool early, CancellationToken cancellationToken, TimeSpan? keepFor = null, ProtectRootStartAsync? protectRootStart = null)
     {
-        if (request.Tenant != tenant || request.Done || string.IsNullOrWhiteSpace(node) || node.Length > 256 ||
-            node.Contains('|') || node.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(node))
+        if (request.Tenant != tenant || request.Done || !IsValidReplyNode(node))
             throw new ArgumentException("A held root start needs an open request of its tenant and an issued reply node.", nameof(request));
-        return AdmitCoreAsync(tenant, operation, spec, null, keepFor, new(request.ReplyAddress(node, early), request.Deadline), cancellationToken);
+        var reply = new DirectReply(request.ReplyAddress(node, early), request.Deadline);
+        return protectRootStart is null
+            ? AdmitCoreAsync(tenant, operation, spec, null, keepFor, reply, cancellationToken)
+            : AdmitProtectedRootAsync(tenant, operation, spec, keepFor, reply, protectRootStart, cancellationToken, cancellationToken);
     }
 
     private async Task<Receipt?> AdmitCoreAsync(string tenant, string operation, StartSpec spec, long? due,
         TimeSpan? keepFor, DirectReply? reply, CancellationToken cancellationToken)
     {
-        if (!FoundationMetadataLimits.IsOutsideMessageId(operation) || spec is { Parent: not null } or { Creation: not null } ||
-            spec.ParentCreation != 0 || !FoundationMetadataLimits.FitsName(spec.Model))
-            throw new ArgumentException("Invalid root creator metadata.");
-        FoundationMetadataLimits.RequireContent(spec.Definition, nameof(spec), FoundationMetadataLimits.TypeDataBytes);
-        FoundationMetadataLimits.RequireContent(spec.Input, nameof(spec), FoundationMetadataLimits.StartContentBytes);
-        var window = keepFor is { } requested && requested < deduplicationWindow ? requested : deduplicationWindow;
-        ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
+        RequireCreator(operation, spec);
+        var window = ReceiptWindow(deduplicationWindow, keepFor);
 
         var digest = FoundationRootCreator.OperationDigest(operation);
         var name = tenant + "_" + Guid.NewGuid().ToString("N");
+        using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
         await using var db = create();
+        RequirePressureProfile(db);
+        var statements = RootAdmissionStatements.For(db);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
-        if (db.RequiresPinnedRootNamespace)
-            await PinRootNamespaceAsync(db, cancellationToken);
+        var pin = db.RequiresPinnedRootNamespace
+            ? await statements.PinAsync(db, loadIssuer: reply is null, cancellationToken) : null;
         if (reply is not null)
         {
             if (!db.UsesRootReplyProtocol) throw new NotSupportedException("This profile does not hold requests.");
             await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
-            if (!await db.Database.SqlQuery<bool>($"""
-                SELECT ({reply.Deadline} > floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
-                """).SingleAsync(cancellationToken))
+            if (!await statements.IsBeforeDeadlineAsync(db, reply.Deadline, cancellationToken))
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return null;
             }
         }
-        var issuer = await ReadIssuerAsync(db, cancellationToken);
-        var actor = InstanceRef.In(InstanceRef.Spread(name, issuer.Partitions), name);
+        var issuer = pin?.Issuer ?? await statements.ReadIssuerAsync(db, guarded: lockOrdinaryWrites, cancellationToken);
+        var preferred = InstanceRef.Spread(name, issuer.Partitions);
+        var actor = InstanceRef.In(attempt?.Place(preferred, issuer.Partitions) ?? preferred, name);
+        try { attempt?.Require(actor.Partition); }
+        catch (RootAdmissionRefused)
+        {
+            // Preserve the one-round-trip claim/write on the accepted small-start path. A refused attempt
+            // only reads the already installed receipt and has made no change to the store.
+            var existing = await statements.ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: true, cancellationToken);
+            if (existing is null) throw;
+            return new(existing, true);
+        }
         var reference = FoundationRootCreator.ReferenceFor(issuer.Key, tenant, new(actor.Id, 1));
         var windowMs = (long)window.TotalMilliseconds;
         var claimFirst = spec.Input is { Length: > BatchedStartInputCodeUnits };
-        if (claimFirst && await db.Database.ExecuteSqlRawAsync(ClaimReceiptSql,
-                new object[] { tenant, digest, reference, windowMs, false }, cancellationToken) == 0)
+        if (claimFirst && !await statements.ClaimStartReceiptAsync(db, pin, tenant, digest, reference, windowMs, cancellationToken))
             return await Replay();
 
         var creator = FoundationRootCreator.Create(actor, operation, digest, spec, due, reply?.Address);
         var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
-        // Raw PostgreSQL text avoids JSON expansion for large quoted or international inputs. Only a
-        // value that PostgreSQL text cannot represent travels in the reversible JSON envelope.
-        var escaped = spec.Input is { } input && (input.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(input));
-        var payload = escaped ? null : spec.Input;
-        var storedSpec = escaped ? creator.Start! : creator.Start! with { Input = null };
-        var header = CreatorPrefix + DurableKeyJson.Write(new StoredRoot(creator.Id, storedSpec, escaped, due == 0));
-        const int contentLimit = 16 * 1024 * 1024 - 24 * 1024;
-        var fits = Encoding.UTF8.GetByteCount(header) + (payload is null ? 0 : Encoding.UTF8.GetByteCount(payload)) +
-            (reply is null ? 0 : Encoding.UTF8.GetByteCount(reply.Address)) <= contentLimit;
+        var (header, payload) = EncodeCreator(creator);
+        var fits = FitsEnvelope(header, payload, reply?.Address);
 
-        // A live receipt wins even when the replay's encoded envelope is too large. When no receipt
-        // wins, this transaction rolls back the claim if its creator cannot be stored.
-        var command = """
-            WITH receipt AS (
-            """ + ClaimReceiptSql + """
-
-                RETURNING "Reference"
-            ), accepted AS (
-                SELECT "Reference" FROM receipt
-                UNION ALL SELECT {2} WHERE {4}
-            ), birth AS (
-                INSERT INTO "FoundationRootBirths" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
-                SELECT {0}, accepted."Reference", {5}, {6}, 1, {7}, {8}
-                FROM accepted WHERE {9}
-                RETURNING "Actor", "Partition", "Creator"
-            ), creator AS (
-                INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Payload","Start","Done","Seen","Attempts","Trial","JobGeneration","ReplyTo")
-                SELECT birth."Creator", 0, birth."Actor", birth."Partition", {10}, {11}, {12}, {13}, false, 0, 0, 0, 0, {14}
-                FROM birth
-                RETURNING "Id"
-            )
-            SELECT EXISTS (SELECT 1 FROM accepted) AS "Claimed", EXISTS (SELECT 1 FROM creator) AS "Enqueued"
-            """;
-        var write = (await db.Database.SqlQueryRaw<StartWrite>(command, tenant, digest, reference, windowMs, claimFirst,
-            actor.Id, actor.Partition, creator.InboxKey.Id, fingerprint, fits, creator.Kind, creator.Due ?? 0,
-            (fits ? payload : null)!, fits ? header : "", (reply?.Address)!).ToListAsync(cancellationToken)).Single();
+        var write = await statements.WriteStartAsync(db, pin, new(tenant, digest, reference, windowMs, claimFirst,
+            creator, fingerprint, fits, header, payload, reply?.Address), cancellationToken);
         if (!write.Claimed) return await Replay();
-        if (!fits) throw new MetadataLimitExceeded(nameof(spec), contentLimit);
+        if (!fits) throw new MetadataLimitExceeded(nameof(spec), EfStore.RootContentBytes);
         if (!write.Enqueued)
             throw new InvalidOperationException("A generated root start must commit its creator with the receipt.");
         await transaction.CommitAsync(cancellationToken);
+        attempt?.Committed();
         return new(reference, false);
 
         async Task<Receipt> Replay()
         {
-            var existing = await db.Database.SqlQuery<string>($"""
-                SELECT "Reference" AS "Value" FROM "FoundationRootReceipts" WHERE "Tenant" = {tenant} AND "Operation" = {digest}
-                """).SingleAsync(cancellationToken);
+            var existing = await statements.ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: false, cancellationToken)
+                ?? throw new InvalidOperationException("The conflicting root receipt no longer exists.");
             await transaction.CommitAsync(cancellationToken);
             return new(existing, true);
         }
     }
 
-    private async Task<Issuer> ReadIssuerAsync(KernelDb db, CancellationToken token)
+    private void RequirePressureProfile(KernelDb db)
     {
-        if (!lockOrdinaryWrites)
-            return await db.Database.SqlQueryRaw<Issuer>("""SELECT "Key", "Partitions" FROM "FoundationRootIssuer" """).SingleAsync(token);
-
-        var issuer = await ReadGuardedAdmissionAsync(db, new("""SELECT issuer."Key", issuer."Partitions" """ + RootIssuerSource),
-            static reader => new Issuer(reader.GetFieldValue<byte[]>(0), reader.GetInt32(1)), token);
-        return issuer ?? throw new StoreFormatException("The root issuer is missing from the checkpoint's store schema.");
-    }
-
-    private static async Task<TRow?> ReadGuardedAdmissionAsync<TRow>(KernelDb db, NpgsqlBatchCommand lookup,
-        Func<NpgsqlDataReader, TRow> read, CancellationToken token) where TRow : class
-    {
-        var current = db.Database.CurrentTransaction!;
-        try
-        {
-            // Lock the shared marker first. A fresh statement then samples both markers, including a revision row
-            // inserted by the transaction that held the lock. Batch the statements to keep one round trip.
-            var separateLock = db.RequiredFormat == StoreFormat.RootShipped;
-            var marker = new NpgsqlBatchCommand(StoreDefinitionsRevision.AddPostgresStampSql("""
-                SELECT v."StoreSchema", v."MessageProtocol", v."JournalCodec", /*definitions-stamp*/
-                FROM "KernelStoreVersions" v WHERE v."Id" = $1
-                """ + (separateLock ? "" : " FOR SHARE OF v"), lockDefinitions: separateLock));
-            marker.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
-            var transaction = (NpgsqlTransaction)current.GetDbTransaction();
-            await using var batch = new NpgsqlBatch(transaction.Connection, transaction);
-            if (separateLock)
-            {
-                var gate = new NpgsqlBatchCommand("""SELECT 1 FROM "KernelStoreVersions" WHERE "Id" = $1 FOR SHARE""");
-                gate.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
-                batch.BatchCommands.Add(gate);
-            }
-            batch.BatchCommands.Add(marker);
-            batch.BatchCommands.Add(lookup);
-            if (db.Database.GetCommandTimeout() is { } timeout)
-                batch.Timeout = timeout;
-            await using var reader = await batch.ExecuteReaderAsync(token);
-            if (separateLock && (!await reader.ReadAsync(token) || !await reader.NextResultAsync(token)))
-                throw new StoreFormatException("The kernel store version marker is missing.");
-            if (!await reader.ReadAsync(token))
-                throw new StoreFormatException("The kernel store version marker is missing.");
-            EfStore.RequireSnapshotFormat(db, reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3));
-            if (!await reader.NextResultAsync(token))
-                throw new InvalidOperationException("The guarded root lookup did not return a result.");
-            return await reader.ReadAsync(token) ? read(reader) : null;
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
-        {
-            throw new StoreFormatException("The generated-root admission schema is unreadable.", error);
-        }
-        catch (PostgresException error) when (
-            error.SqlState == PostgresErrorCodes.FeatureNotSupported ||
-            error.SqlState.StartsWith("42", StringComparison.Ordinal) && error.SqlState != PostgresErrorCodes.InsufficientPrivilege)
-        {
-            // A shape error can surface while the batch is being read or drained, even on a cached plan.
-            await current.RollbackAsync(token);
-            await EfStore.RequireStoreVersionsAsync(db, token);
-            throw;
-        }
+        if (pressure is not null && !db.UsesRootDueBacklog)
+            throw new StoreFormatException("Admission pressure requires the due-backlog store profile.");
     }
 
     internal async Task<CreationAddress?> ResolveAsync(string tenant, string reference, CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        return await db.Database.SqlQuery<CreationAddress>($"""
-            SELECT "Actor" AS "Id", "Creation" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Creation" = 1
-            """).SingleOrDefaultAsync(cancellationToken);
+        return await RootAdmissionStatements.For(db).ReadFirstCreationAsync(db, tenant, reference, cancellationToken);
     }
 
     internal async Task<int> SweepReceiptsAsync(CancellationToken cancellationToken = default)
     {
         await using var db = create();
         await using var pinned = db.UsesRootParkOpening ? await EfStore.BeginPinnedRootOperationAsync(db, cancellationToken) : null;
-        var removed = await db.Database.ExecuteSqlRawAsync("""
-            DELETE FROM "FoundationRootReceipts" WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-            """, cancellationToken);
+        var removed = await RootAdmissionStatements.For(db).SweepReceiptsAsync(db, cancellationToken);
         if (pinned is not null) await pinned.CommitAsync(cancellationToken);
         return removed;
     }
@@ -395,24 +334,36 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     {
         await using var db = create();
         await using var pinned = await EfStore.BeginPinnedRootOperationAsync(db, cancellationToken);
-        var row = await db.Messages.FromSqlInterpolated($"""
-            SELECT m.* FROM "Messages" m JOIN "FoundationRootBirths" b
-            ON b."Creator" = m."Id" AND m."InboxScope" = 0 AND b."Actor" = m."Target"
-            WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND NOT m."Done"
-            """).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-        return row is null ? null : DecodeCreator(row);
+        return await ReadPendingCreatorAsync(db, tenant, reference, cancellationToken);
     }
 
-    internal static Message DecodeCreator(MessageEntity row)
+    internal static async Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference,
+        CancellationToken cancellationToken)
     {
-        if (row.JobGeneration != 0 || !IsStoredCreator(row.Start) || row.Kind != Kinds.Start || row.Id != "root:" + row.Target || row.Sender is not null)
+        var row = await RootAdmissionStatements.For(db).ReadPendingCreatorAsync(db, tenant, reference, cancellationToken);
+        return row is null ? null : DecodeCreator(row, db.UsesRootChildren);
+    }
+
+    internal static Message DecodeCreator(MessageEntity row, bool children = false)
+    {
+        if (row.JobGeneration != 0 || !IsStoredCreator(row.Start) || row.Kind != Kinds.Start || row.Id != "root:" + row.Target || !children && row.Sender is not null)
             throw new StoreException(Failure.Definite, "Invalid PostgreSQL generated root creator.");
         var stored = DurableKeyJson.Read<StoredRoot>(row.Start![CreatorPrefix.Length..]);
         var digest = FoundationRootCreator.OperationDigest(stored.Id);
-        if (stored.Spec is not { Creation: { Generation: 1, Previous: 0 } creation, Parent: null } || creation.Intent != digest ||
+        var child = row.Sender is not null;
+        var validIdentity = child
+            ? new InstanceRef(row.Target).ChildAddress && CreationProtocol.IsPhysicalAddress(row.Target) && stored.Spec.Creation?.Intent ==
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row.Target))) &&
+                (stored.Spec.Parent == row.Sender && stored.Spec.ParentCreation == 1 || stored.Spec.Parent is null && stored.Spec.ParentCreation == 0) &&
+                row.ReplyTo is null && row.Due == 0 && !stored.ExplicitZeroDue
+            : stored.Spec.Parent is null && stored.Spec.ParentCreation == 0 && stored.Spec.Creation?.Intent == digest;
+        if (stored.Spec is not { Creation: { Generation: 1, Previous: 0 } } || !validIdentity ||
             (stored.EscapedInput ? row.Payload is not null : stored.Spec.Input is not null))
             throw new StoreException(Failure.Definite, "Invalid PostgreSQL generated root creation or input.");
         var spec = stored.Spec with { Input = stored.EscapedInput ? stored.Spec.Input : row.Payload };
-        return FoundationRootCreator.Create(new(row.Target), stored.Id, digest, spec, row.Due != 0 || stored.ExplicitZeroDue ? row.Due : null, row.ReplyTo);
+        return child
+            ? new Message(stored.Id, new(row.Target), Kinds.Start, spec.Input, row.Sender, spec, TargetCreation: 1, SenderCreation: 1)
+                { BindFoundationChild = true, StorageId = row.Id }
+            : FoundationRootCreator.Create(new(row.Target), stored.Id, digest, spec, row.Due != 0 || stored.ExplicitZeroDue ? row.Due : null, row.ReplyTo);
     }
 }

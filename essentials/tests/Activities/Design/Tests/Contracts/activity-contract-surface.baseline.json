@@ -77,101 +77,6 @@
       }
     },
     {
-      "alias": "Elsa.Activities.Bpmn.Activities.RunBpmn",
-      "activityTypeKey": "Elsa.Activities.Bpmn.Activities.RunBpmn",
-      "version": "1.0.0",
-      "category": "BPMN",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Model",
-          "name": "Model",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Done"
-        ],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows",
-      "activityTypeKey": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows",
-      "version": "1.0.0",
-      "category": "Runtime",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "Items",
-          "name": "Items",
-          "type": "Any",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": false,
-        "ports": [],
-        "dynamic": null
-      },
-      "structure": {
-        "kind": "elsa.bulk-dispatch-workflows.structure",
-        "schemaVersion": "1.0.0",
-        "mode": "generic",
-        "supportsScopedVariables": false,
-        "slots": [
-          {
-            "cardinality": "single",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Child completed",
-            "labelProperty": null,
-            "name": "BulkDispatchWorkflows.ChildCompleted",
-            "property": "childCompleted",
-            "slotNameTemplate": null
-          },
-          {
-            "cardinality": "single",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Child faulted",
-            "labelProperty": null,
-            "name": "BulkDispatchWorkflows.ChildFaulted",
-            "property": "childFaulted",
-            "slotNameTemplate": null
-          },
-          {
-            "cardinality": "single",
-            "childProperty": null,
-            "collectionProperty": null,
-            "displayName": "Dispatch",
-            "labelProperty": null,
-            "name": "BulkDispatchWorkflows.Dispatch",
-            "property": "dispatch",
-            "slotNameTemplate": null
-          }
-        ]
-      }
-    },
-    {
       "alias": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow",
       "activityTypeKey": "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow",
       "version": "1.0.0",
@@ -255,21 +160,12 @@
           "sourceRepresentation": null
         },
         {
-          "key": "Output",
-          "name": "Output",
-          "type": "System.Text.Json.JsonElement?",
+          "key": "Result",
+          "name": "Result",
+          "type": "Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowResult",
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
-          "sourceRepresentation": null
-        },
-        {
-          "key": "Status",
-          "name": "Status",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": true,
-          "isNullable": false,
           "sourceRepresentation": null
         }
       ],
@@ -457,7 +353,7 @@
         {
           "key": "Collection",
           "name": "Collection",
-          "type": "Any",
+          "type": "Object",
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
@@ -512,36 +408,12 @@
       "executionType": "Action",
       "inputs": [
         {
-          "key": "computedOutcome",
-          "name": "ComputedOutcome",
-          "type": "Any",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
           "key": "outcome",
           "name": "Outcome",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "outcomes",
-          "name": "Outcomes",
-          "type": "String",
-          "collectionKind": "List",
-          "isRequired": false,
-          "isNullable": true,
+          "isRequired": true,
+          "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
           "defaultSyntax": null,
@@ -576,34 +448,10 @@
     {
       "alias": "Elsa.Activities.Http.Activities.HttpEndpoint",
       "activityTypeKey": "Elsa.Activities.Http.Activities.HttpEndpoint",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "Http",
       "executionType": "Action",
       "inputs": [
-        {
-          "key": "AllowedFileExtensions",
-          "name": "AllowedFileExtensions",
-          "type": "String",
-          "collectionKind": "List",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "AllowedMimeTypes",
-          "name": "AllowedMimeTypes",
-          "type": "String",
-          "collectionKind": "List",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
         {
           "key": "Authorize",
           "name": "Authorize",
@@ -617,36 +465,12 @@
           "uiSpecifications": null
         },
         {
-          "key": "BlockedFileExtensions",
-          "name": "BlockedFileExtensions",
-          "type": "String",
-          "collectionKind": "List",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
           "key": "CanStartWorkflow",
           "name": "CanStartWorkflow",
           "type": "Boolean",
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": false,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "FileSizeLimit",
-          "name": "FileSizeLimit",
-          "type": "Int64?",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
           "uiHint": null,
           "defaultValue": null,
           "defaultSyntax": null,
@@ -724,6 +548,18 @@
           }
         },
         {
+          "key": "RouteValues",
+          "name": "RouteValues",
+          "type": "String",
+          "collectionKind": "Dictionary",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
           "key": "SupportedMethods",
           "name": "SupportedMethods",
           "type": "String",
@@ -760,24 +596,6 @@
         }
       ],
       "outputs": [
-        {
-          "key": "File",
-          "name": "File",
-          "type": "File",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "sourceRepresentation": null
-        },
-        {
-          "key": "Files",
-          "name": "Files",
-          "type": "File",
-          "collectionKind": "List",
-          "isRequired": true,
-          "isNullable": false,
-          "sourceRepresentation": null
-        },
         {
           "key": "ParsedContent",
           "name": "ParsedContent",
@@ -885,7 +703,7 @@
           "type": "String",
           "collectionKind": "Single",
           "isRequired": false,
-          "isNullable": true,
+          "isNullable": false,
           "uiHint": null,
           "defaultValue": "GET",
           "defaultSyntax": "Literal",
@@ -917,7 +735,7 @@
         {
           "key": "RequestHeaders",
           "name": "RequestHeaders",
-          "type": "Dictionary<String, String[]>",
+          "type": "String",
           "collectionKind": "Dictionary",
           "isRequired": false,
           "isNullable": true,
@@ -964,7 +782,7 @@
         {
           "key": "ResponseHeaders",
           "name": "ResponseHeaders",
-          "type": "Dictionary<String, String[]>",
+          "type": "System.String[]",
           "collectionKind": "Dictionary",
           "isRequired": true,
           "isNullable": true,
@@ -989,7 +807,6 @@
         ],
         "dynamic": {
           "kind": "valuePerItem",
-          "selectsOnEveryCompletion": true,
           "source": "ExpectedStatusCodes",
           "unmatched": "Unmatched status code"
         }
@@ -1030,7 +847,7 @@
         {
           "key": "Headers",
           "name": "Headers",
-          "type": "Dictionary<String, String[]>",
+          "type": "System.String[]",
           "collectionKind": "Dictionary",
           "isRequired": false,
           "isNullable": true,
@@ -1074,7 +891,7 @@
         {
           "key": "Headers",
           "name": "Headers",
-          "type": "Dictionary<String, String[]>",
+          "type": "System.String[]",
           "collectionKind": "Dictionary",
           "isRequired": true,
           "isNullable": false,
@@ -1217,7 +1034,7 @@
           "name": "Actions",
           "type": "String",
           "collectionKind": "List",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": "user-task-actions",
           "defaultValue": "[\"Approve\",\"Reject\"]",
@@ -1304,7 +1121,7 @@
           "isRequired": false,
           "isNullable": false,
           "uiHint": null,
-          "defaultValue": {},
+          "defaultValue": "{}",
           "defaultSyntax": "Object",
           "uiSpecifications": null
         },
@@ -1313,7 +1130,7 @@
           "name": "Title",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": "User task",
@@ -1355,7 +1172,6 @@
         "ports": [],
         "dynamic": {
           "kind": "valuePerItem",
-          "selectsOnEveryCompletion": true,
           "source": "Actions",
           "unmatched": "Unmatched"
         }
@@ -1519,112 +1335,7 @@
         {
           "key": "Expression",
           "name": "Expression",
-          "type": "Any",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        }
-      ],
-      "outputs": [],
-      "outcomes": {
-        "declared": true,
-        "ports": [
-          "Done"
-        ],
-        "dynamic": null
-      },
-      "structure": null
-    },
-    {
-      "alias": "Elsa.Activities.Primitives.Activities.Log",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.Log",
-      "version": "1.0.0",
-      "category": "Primitives",
-      "executionType": "Action",
-      "inputs": [
-        {
-          "key": "arguments",
-          "name": "Arguments",
-          "type": "System.Text.Json.JsonElement?",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "attributes",
-          "name": "Attributes",
-          "type": "System.Text.Json.JsonElement",
-          "collectionKind": "Dictionary",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": null,
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "category",
-          "name": "Category",
-          "type": "String",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": true,
-          "uiHint": null,
-          "defaultValue": "Process",
-          "defaultSyntax": null,
-          "uiSpecifications": null
-        },
-        {
-          "key": "level",
-          "name": "Level",
-          "type": "Microsoft.Extensions.Logging.LogLevel",
-          "collectionKind": "Single",
-          "isRequired": false,
-          "isNullable": false,
-          "uiHint": "dropdown",
-          "defaultValue": "Information",
-          "defaultSyntax": null,
-          "uiSpecifications": {
-            "options": [
-              {
-                "label": "Trace",
-                "value": "Trace"
-              },
-              {
-                "label": "Debug",
-                "value": "Debug"
-              },
-              {
-                "label": "Information",
-                "value": "Information"
-              },
-              {
-                "label": "Warning",
-                "value": "Warning"
-              },
-              {
-                "label": "Error",
-                "value": "Error"
-              },
-              {
-                "label": "Critical",
-                "value": "Critical"
-              }
-            ]
-          }
-        },
-        {
-          "key": "message",
-          "name": "Message",
-          "type": "String",
+          "type": "Object",
           "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
@@ -1748,7 +1459,7 @@
           "type": "String",
           "collectionKind": "Single",
           "isRequired": true,
-          "isNullable": true,
+          "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
           "defaultSyntax": null,
@@ -1914,7 +1625,7 @@
           "isRequired": false,
           "isNullable": false,
           "uiHint": null,
-          "defaultValue": {},
+          "defaultValue": "{}",
           "defaultSyntax": null,
           "uiSpecifications": null
         },
@@ -1959,8 +1670,8 @@
         "ports": [],
         "dynamic": {
           "kind": "valuePerItem",
-          "selectsOnEveryCompletion": false,
-          "source": "possibleOutcomes"
+          "source": "possibleOutcomes",
+          "unmatched": "Unmatched"
         }
       },
       "structure": null

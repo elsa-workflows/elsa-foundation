@@ -126,7 +126,7 @@ internal sealed class ShippingHashAssemblies : IDisposable
     }
 
     internal static IReadOnlyList<Project> Discover(string repoRoot, string configuration) =>
-        ModuleRoots.Resolve(repoRoot, [.. ModuleRoots.Production, "Studio/src", "extensions/*/studio"])
+        ModuleRoots.Resolve(repoRoot, [.. ModuleRoots.Production, "studio/src", "extensions/*/studio"])
             .SelectMany(root => Directory.EnumerateFiles(root, "*.csproj", SearchOption.AllDirectories))
             .Where(path => !RepoPaths.IsBuildOutput(repoRoot, path) && ModuleRoots.IsNotTestFile(repoRoot, path))
             .Distinct(StringComparer.Ordinal)
@@ -136,7 +136,7 @@ internal sealed class ShippingHashAssemblies : IDisposable
     internal static bool IsStudioProject(string repoRoot, string project)
     {
         var parts = Relative(repoRoot, project).Split('/');
-        return parts.Length > 2 && parts[0] == "Studio" && parts[1] == "src" ||
+        return parts.Length > 2 && parts[0] == "studio" && parts[1] == "src" ||
             parts.Length > 3 && parts[0] == "extensions" && parts[2] == "studio";
     }
 

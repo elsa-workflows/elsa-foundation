@@ -21,7 +21,7 @@ public sealed class JsonHostEntrypointTests
         try
         {
             var hook = Output("essentials/tests/Architecture/Fixtures/JsonHostOptionsProbe", "JsonHostOptionsProbe");
-            var assembly = name == "JsonHostOptionsProbe" ? hook : Output("apps/" + name, name);
+            var assembly = name == "JsonHostOptionsProbe" ? hook : Output("server/apps/" + name, name);
             await File.WriteAllTextAsync(Path.Combine(directory, "shells.json"), """{"CShells":{"Shells":{"default":{"Name":"default","Features":{}}}}}""");
             var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
             {

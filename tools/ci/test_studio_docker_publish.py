@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
+from textwrap import dedent
 import re
+import runpy
+from shutil import copyfile
+import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -15,6 +21,10 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 import studio_docker_publish as publish
+from studio_profile_candidate import saved_configs
+from studio_profile_release import runtime_children
+import verify_studio_nuget_packages as nuget
+from verify_studio_nuget_packages import _asset_contract
 
 
 REPOSITORY = "elsa-workflows/elsa-foundation"
@@ -477,7 +487,7 @@ class StudioDockerPublishTests(unittest.TestCase):
             text = output.read_text()
             self.assertIn("flavor=essentials\n", text)
             self.assertIn(f"image={IMAGE}\n", text)
-            self.assertIn("dockerfile=Studio/src/apps/Elsa.Studio.Essentials.Host/Dockerfile\n", text)
+            self.assertIn("dockerfile=studio/docker/profiles/essentials/Dockerfile\n", text)
         for flavor in ("", "web", "Essentials"):
             with self.subTest(flavor=flavor), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "github-output"
@@ -490,9 +500,9 @@ class StudioDockerPublishTests(unittest.TestCase):
     def test_flavor_table_follows_the_owner_image_decision(self) -> None:
         self.assertEqual(
             {
-                "essentials": ("elsaworkflows/elsa-studio", "Studio/src/apps/Elsa.Studio.Essentials.Host/Dockerfile"),
-                "workbench": ("elsaworkflows/elsa-studio-workbench", "Studio/src/apps/Elsa.Studio.Workbench.Host/Dockerfile"),
-                "foundation": ("elsaworkflows/elsa-studio-foundation", "Studio/src/apps/Elsa.Studio.Foundation.Host/Dockerfile"),
+                "essentials": ("elsaworkflows/elsa-studio", "studio/docker/profiles/essentials/Dockerfile"),
+                "workbench": ("elsaworkflows/elsa-studio-workbench", "studio/src/apps/Elsa.Studio.Workbench.Host/Dockerfile"),
+                "foundation": ("elsaworkflows/elsa-studio-foundation", "studio/src/apps/Elsa.Studio.Foundation.Host/Dockerfile"),
             },
             {flavor: (values["image"], values["dockerfile"]) for flavor, values in publish.STUDIO_FLAVORS.items()},
         )
@@ -504,15 +514,41 @@ class StudioDockerPublishTests(unittest.TestCase):
                     self.assertTrue(values[key])
                     self.assertNotRegex(values[key], r"[,\r\n]")
 
-    def test_each_flavor_dockerfile_exists_and_starts_its_own_app(self) -> None:
-        for flavor, values in publish.STUDIO_FLAVORS.items():
+    def test_standalone_flavor_dockerfiles_start_their_own_apps(self) -> None:
+        for flavor in ("foundation", "workbench"):
             with self.subTest(flavor=flavor):
-                dockerfile = REPO_ROOT / values["dockerfile"]
-                self.assertTrue(dockerfile.is_file(), f"{values['dockerfile']} is missing.")
+                dockerfile = REPO_ROOT / publish.STUDIO_FLAVORS[flavor]["dockerfile"]
+                self.assertTrue(dockerfile.is_file(), f"{dockerfile} is missing.")
                 app = dockerfile.parent.name
                 text = dockerfile.read_text()
                 self.assertIn(f'ENTRYPOINT ["dotnet", "{app}.dll"]', text)
-                self.assertIn(f"dotnet publish Studio/src/apps/{app}/{app}.csproj", text)
+                self.assertIn(f"dotnet publish studio/src/apps/{app}/{app}.csproj", text)
+
+    def test_essentials_flavor_links_the_standalone_foundation_build(self) -> None:
+        dockerfile = REPO_ROOT / publish.STUDIO_FLAVORS["essentials"]["dockerfile"]
+        foundation = publish.STUDIO_FLAVORS["foundation"]["dockerfile"]
+        self.assertIn("FROM ${FOUNDATION_IMAGE}", dockerfile.read_text())
+        bake = dockerfile.with_name("release.hcl").read_text()
+        self.assertIn('variable "STUDIO_ROOT" { default = "studio" }', bake)
+        self.assertIn('dockerfile = "${STUDIO_ROOT}/' + foundation.removeprefix("studio/") + '"', bake)
+        self.assertIn('studio-foundation = "target:studio-foundation"', bake)
+
+    def test_staging_index_requires_exact_runtime_children(self) -> None:
+        amd64 = {"platform": {"os": "linux", "architecture": "amd64"}, "digest": "sha256:" + "a" * 64}
+        arm64 = {"platform": {"os": "linux", "architecture": "arm64"}, "digest": "sha256:" + "b" * 64}
+        attestation = {
+            "platform": {"os": "unknown", "architecture": "unknown"},
+            "annotations": {"vnd.docker.reference.type": "attestation-manifest",
+                            "vnd.docker.reference.digest": arm64["digest"]},
+        }
+        self.assertEqual({"linux/amd64": amd64["digest"], "linux/arm64": arm64["digest"]},
+                         runtime_children({"schemaVersion": 2, "manifests": [amd64, attestation, arm64]}))
+        for manifests in ([amd64], [amd64, arm64, arm64], [amd64, {**arm64, "digest": amd64["digest"]}],
+                          [amd64, arm64, {**attestation, "annotations": {
+                              **attestation["annotations"], "vnd.docker.reference.digest": "sha256:" + "c" * 64,
+                          }}]):
+            with self.subTest(manifests=manifests), self.assertRaises(ValueError):
+                runtime_children({"schemaVersion": 2, "manifests": manifests})
 
     def test_the_docker_workflow_builds_every_flavor_and_nothing_else(self) -> None:
         workflow = (REPO_ROOT / ".github/workflows/studio-docker.yml").read_text()
@@ -520,7 +556,160 @@ class StudioDockerPublishTests(unittest.TestCase):
         self.assertIsNotNone(match, "studio-docker.yml has no flavor matrix.")
         self.assertEqual(sorted(publish.STUDIO_FLAVORS), sorted(item.strip() for item in match.group(1).split(",")))
         # The image and Dockerfile come only from resolve-flavor, never from a literal in the workflow.
+        self.assertNotIn("studio/src/apps/", workflow)
         self.assertNotIn("Studio/src/apps/", workflow)
+        self.assertLess(workflow.index("Qualify the exact Studio Essentials image"),
+                        workflow.index("Apply ordinary Essentials tags"))
+        self.assertLess(workflow.index("Apply ordinary Essentials tags"),
+                        workflow.index("Promote the verified main digest to latest"))
+
+    def test_profile_qualification_receives_only_the_bake_index_digest(self) -> None:
+        workflow = (REPO_ROOT / ".github/workflows/studio-docker.yml").read_text()
+        start = workflow.index("      - name: Qualify the exact Studio Essentials image")
+        end = workflow.index("      - name: Retain Studio Essentials image qualification evidence", start)
+        header, script = workflow[start:end].split("        run: |\n")
+        expression = "${{ toJSON(steps.profile_build.outputs.metadata) }}"
+        self.assertNotIn("steps.profile_build.outputs.metadata", header)
+        self.assertEqual(1, script.count(expression))
+        self.assertIn("if: matrix.flavor == 'essentials'", header)
+
+        digest = "sha256:" + "a" * 64
+        # The result must work beyond Linux's per-string environment limit, and
+        # metadata that resembles a shell command or delimiter must stay data.
+        large_metadata = json.dumps({
+            "profile": {"containerimage.digest": digest},
+            "provenance": ("x" * 135_312) + "\nBAKE_METADATA\n$(echo unexpected)\n",
+        }, indent=2)
+        cases = [
+            ("local", "false", "", []),
+            ("large metadata", "true", large_metadata, ["--index", digest]),
+            ("missing output", "true", "", None),
+            ("invalid JSON", "true", "{", None),
+            ("missing digest", "true", '{"profile":{}}', None),
+            ("invalid digest", "true", '{"profile":{"containerimage.digest":"sha256:invalid"}}', None),
+            ("digest with trailing newline", "true",
+             json.dumps({"profile": {"containerimage.digest": digest + "\n"}}), None),
+        ]
+        for case, publish, metadata, index_arguments in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                env = dict(os.environ, PUBLISH_IMAGE=publish,
+                           STUDIO_IMAGE_VALIDATORS="/validators", STUDIO_PROFILE_ROOT="/output",
+                           STUDIO_PROFILE_PACKAGES="/packages", STUDIO_PROFILE_TAG="studio:test",
+                           SOURCE_SHA=SHA, STUDIO_VERSION="4.0.0-preview.1")
+                probe = Path(directory) / "qualify.sh"
+                rendered = dedent(script).replace(expression, json.dumps(metadata))
+                probe.write_text('python3() { printf "%s\\n" "$@"; }\n' + rendered)
+                result = subprocess.run(["bash", str(probe)], env=env, capture_output=True, text=True)
+                if index_arguments is None:
+                    self.assertEqual(1, result.returncode)
+                    self.assertEqual("", result.stdout)
+                    self.assertIn("Studio Essentials Bake metadata is missing or has an invalid profile index digest.",
+                                  result.stderr)
+                else:
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual([
+                        "/validators/studio_profile_release.py", "qualify",
+                        "--profile", "/validators/profile", "--output", "/output",
+                        "--packages", "/packages", "--image", "studio:test",
+                        "--source", SHA, "--version", "4.0.0-preview.1",
+                        *index_arguments,
+                    ], result.stdout.splitlines())
+
+    def test_manual_archive_payload_verification_follows_frontend_build(self) -> None:
+        workflow = (REPO_ROOT / ".github/workflows/studio-docker.yml").read_text()
+        trusted = workflow.index("Preserve trusted image validators")
+        checkout = workflow.index("Checkout the verified source commit")
+        frontend = workflow.index("Build frontend assets")
+        payload = workflow.index("Verify the selected Studio package payload")
+        first_docker_build = workflow.index("Build and optionally publish versioned image tags")
+        self.assertIn("tools/ci/verify-studio-assets.py", workflow[trusted:checkout])
+        self.assertIn('verify_packages(Path.cwd(), artifact, manifest["version"], verify_payload=False, historical_source=True)',
+                      workflow[:frontend])
+        self.assertLess(frontend, payload)
+        self.assertLess(payload, first_docker_build)
+        self.assertIn('$STUDIO_IMAGE_VALIDATORS/verify_studio_nuget_packages.py', workflow[payload:first_docker_build])
+        self.assertIn('--historical-source', workflow[payload:first_docker_build])
+
+    def test_backend_support_paths_follow_the_selected_checkout(self) -> None:
+        support = "essentials/src/Preferences/Core/Elsa.Studio.Preferences.Core.csproj"
+        cases = (
+            ("studio", support),
+            ("studio", "server/" + support),
+            ("Studio", support.replace("/Preferences/", "/Studio/Preferences/")),
+        )
+        for studio_root, expected in cases:
+            with self.subTest(studio_root=studio_root, support=expected), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / expected).parent.mkdir(parents=True)
+                self.assertEqual(expected, nuget._source_project_path(support, root / studio_root))
+
+    def test_manual_archive_verification_accepts_only_the_listed_retired_non_packable_project(self) -> None:
+        inventory = json.loads(nuget.IDENTITY_FILE.read_text())
+        projects = {item["project"] for item in inventory["non_packable_projects"]}
+        projects.update(item["project"] for item in inventory["packable_projects"])
+        paths = projects | {
+            inventory["layout_manifest"], "studio/Directory.Build.props", f'studio/{inventory["package_icon"]}',
+        }
+        extension_props = {str(Path(*Path(path).parts[:3], "Directory.Build.props"))
+                           for path in projects if path.startswith("extensions/")}
+        for studio_root in ("studio", "Studio"):
+            with self.subTest(studio_root=studio_root), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for path in paths | extension_props:
+                    checkout_path = f"{studio_root}/{path.removeprefix('studio/')}" if path.startswith("studio/") else path
+                    target = root / checkout_path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if path in extension_props:
+                        target.write_text((REPO_ROOT / path).read_text().replace("studio/Directory.Build.props",
+                                                                                f"{studio_root}/Directory.Build.props"))
+                    else:
+                        copyfile(REPO_ROOT / path, target)
+                package_dir = root / "packages"
+                package_dir.mkdir()
+                version = "4.0.0-preview.1"
+                ids = sorted(item["id"] for item in inventory["packable_projects"])
+                for package_id in ids:
+                    nuget._write_test_package(package_dir / f"{package_id}.nupkg", package_id, version, inventory["package_icon"])
+                self.assertEqual(ids, nuget.verify_packages(root, package_dir, version, verify_payload=False))
+
+                retired = root / studio_root / "src/apps/Elsa.Studio.Essentials.Host/Elsa.Studio.Essentials.Host.csproj"
+                retired.parent.mkdir(parents=True)
+                retired.write_text("<Project><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>")
+                with self.assertRaisesRegex(ValueError, "inventory mismatch"):
+                    nuget.verify_packages(root, package_dir, version, verify_payload=False)
+                self.assertEqual(ids, nuget.verify_packages(root, package_dir, version, verify_payload=False,
+                                                            historical_source=True))
+
+                unknown = retired.with_name("Elsa.Studio.Unknown.Host.csproj")
+                copyfile(retired, unknown)
+                with self.assertRaisesRegex(ValueError, "inventory mismatch"):
+                    nuget.verify_packages(root, package_dir, version, verify_payload=False, historical_source=True)
+                unknown.unlink()
+                retired.write_text("<Project><PropertyGroup><IsPackable>true</IsPackable></PropertyGroup></Project>")
+                with self.assertRaisesRegex(ValueError, "must explicitly set IsPackable=false"):
+                    nuget.verify_packages(root, package_dir, version, verify_payload=False, historical_source=True)
+
+    def test_trusted_archive_verifier_accepts_both_studio_source_roots(self) -> None:
+        expected = runpy.run_path(str(REPO_ROOT / "tools/ci/verify-studio-assets.py"))["EXPECTED_ASSETS"]
+        projects = json.loads((REPO_ROOT / "tools/ci/studio-package-identities.json").read_text())["packable_projects"]
+        for studio_root in ("studio", "Studio"):
+            with self.subTest(studio_root=studio_root), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+
+                def checkout_path(path: str) -> str:
+                    return f"{studio_root}/{path.removeprefix('studio/')}" if path.startswith("studio/") else path
+
+                for path in expected:
+                    asset = root / checkout_path(path)
+                    asset.parent.mkdir(parents=True, exist_ok=True)
+                    asset.write_text('{"version":1,"styles":[]}' if path.endswith("/entry-styles.json") else "fixture")
+                inventory = {"packable_projects": [
+                    dict(project, project=checkout_path(project["project"])) for project in projects
+                ]}
+                assets = _asset_contract(root, inventory)
+                entry = assets["Elsa.Studio.Hosting"]["staticwebassets/studio/index.html"]
+                self.assertEqual(studio_root, entry.relative_to(root).parts[0])
+                self.assertIn("staticwebassets/studio/modules/workflows/entry-styles.json", assets["Elsa.Studio.Workflows"])
 
     def test_invalid_source_cli_fails_without_writing_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -541,6 +730,40 @@ class StudioDockerPublishTests(unittest.TestCase):
                 os.environ, {"SOURCE_SHA": source_sha, "MAIN_SHA": main_sha}, clear=True
             ), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(expected, publish.main(["is-current"]))
+
+
+class StudioCandidateArchiveTests(unittest.TestCase):
+    def test_saved_manifest_must_match_the_verified_config(self) -> None:
+        def digest(data):
+            return "sha256:" + hashlib.sha256(data).hexdigest()
+
+        config = json.dumps({"os": "linux", "architecture": "arm64", "rootfs": {"diff_ids": []}}).encode()
+        config_id = digest(config)
+        manifest = json.dumps({"config": {"digest": config_id}}).encode()
+        manifest_id = digest(manifest)
+        manifest_path = manifest_id.replace(":", "/", 1)
+        image = "studio:qualification"
+        files = {
+            "manifest.json": json.dumps([{"RepoTags": [image], "Config": "config.json"}]).encode(),
+            "config.json": config,
+            "index.json": json.dumps({"manifests": [{"digest": manifest_id}]}).encode(),
+            f"blobs/{manifest_path}": manifest,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "images.tar.gz"
+            for valid in (True, False):
+                with self.subTest(valid=valid):
+                    with tarfile.open(path, "w:gz") as archive:
+                        for name, contents in files.items():
+                            data = contents + b" " if not valid and name.endswith(manifest_path) else contents
+                            info = tarfile.TarInfo(name)
+                            info.size = len(data)
+                            archive.addfile(info, io.BytesIO(data))
+                    if valid:
+                        self.assertEqual({config_id, manifest_id}, saved_configs(path, {"profile": image}, "arm64")[image]["identities"])
+                    else:
+                        with self.assertRaisesRegex(ValueError, "Saved manifest digest mismatch"):
+                            saved_configs(path, {"profile": image}, "arm64")
 
 
 if __name__ == "__main__":

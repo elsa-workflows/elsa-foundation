@@ -1,6 +1,6 @@
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Extensions;
+using Elsa.Persistence.Core.Extensions;
 using Elsa3.Activities.Design.Import.Composition;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Stores;
@@ -75,6 +75,9 @@ public static class Elsa3ImportEntityFrameworkCoreRegistration
             addContext(services, configured);
 
             services.AddScoped<IReusableActivityImportOperationStore, EfReusableActivityImportOperationStore>();
+            services.AddScoped<Func<(Elsa.Primitives.Contracts.IIdentityGenerator, Elsa.Locking.Core.IDistributedLockProvider)>>(
+                provider => () => (provider.GetRequiredService<Elsa.Primitives.Contracts.IIdentityGenerator>(),
+                    provider.GetRequiredService<Elsa.Locking.Core.IDistributedLockProvider>()));
             services.AddScoped<IReusableActivityImportCommand, EfReusableActivityImportCommand>();
             Elsa3ImportPersistenceBackend.Register(services, new Elsa3ImportPersistenceBackend(
                 Elsa3ImportPersistenceBackend.EntityFramework,

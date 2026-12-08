@@ -4,16 +4,17 @@ namespace Kernel.Native;
 
 // ---- primitives ------------------------------------------------------------------------------------------------------
 
+[EffectFree]
 public sealed class WriteLine : Activity
 {
-    /// <summary>Where the lines go. Null in measurements, so that the console is not what is measured.</summary>
+    /// <summary>The fallback writer for standalone and prototype models without configured console output.</summary>
     public static TextWriter? Out { get; set; }
 
     [Input] public string? Text { get; set; }
 
     protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
-        Out?.WriteLine(Text);
+        (context.ConsoleOutput ?? Out)?.WriteLine(Text);
         return new(Complete());
     }
 }
@@ -33,7 +34,8 @@ public sealed class WriteLines : Activity
         if (Lines is not JsonArray lines || lines.Any(line => line is not (null or JsonValue)))
             return new(Fault("writelines.lines.invalid", "WriteLines takes a list of strings, numbers or Booleans."));
         var text = lines.Select(line => line is null ? "" : line.GetValueKind() == System.Text.Json.JsonValueKind.String ? line.GetValue<string>() : line.ToJsonString()).ToList();
-        foreach (var line in text) WriteLine.Out?.WriteLine(line);
+        var output = context.ConsoleOutput ?? WriteLine.Out;
+        foreach (var line in text) output?.WriteLine(line);
         return new(Complete());
     }
 }
@@ -131,7 +133,7 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>
                 return Fault("javascript.arguments.invalid", "RunJavaScript's arguments must be an object.");
             if (context.Scripts is not { } scripts) return Fault("javascript.unavailable", "The host composes no script engine for RunJavaScript.");
             try { value = await scripts.EvaluateAsync(script, (JsonObject?)Arguments ?? [], context.CancellationToken); }
-            // A cancelled turn is abandoned, whatever an engine throws for it (Jint's own cancellation is no OperationCanceledException).
+            // A cancelled turn is abandoned, whatever an engine throws for it (an engine's own cancellation need not be an OperationCanceledException).
             catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
             catch (Exception error)
             {
@@ -263,6 +265,7 @@ public sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
 public sealed record DelayState(long Milliseconds);
 
 /// <summary>Elsa 4 wrote a durable timer through a scheduler. Here the trigger becomes a message to self with a due time.</summary>
+[TimerWait]
 public sealed class Delay : StatefulActivity<Unit, DelayState, JsonNode?>
 {
     [Input] public long Milliseconds { get; set; }

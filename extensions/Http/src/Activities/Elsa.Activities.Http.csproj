@@ -2,7 +2,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Activities.Http.Tests" />
-    <InternalsVisibleTo Include="Elsa.Activities.Http.IntegrationTests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -11,6 +10,7 @@
          type names as the framework's and break that exchange at load time. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="ValenceWorks.MinimalEndpoints" />
     <PackageReference Include="CShells.AspNetCore.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Extensions.Options" />
@@ -20,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\essentials\src\Foundation\Identity\Core\Elsa.Foundation.Identity.Core.csproj" />
     <ProjectReference Include="..\..\..\..\essentials\src\Api\Capabilities\Elsa.Api.Capabilities\Elsa.Api.Capabilities.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Api\AspNetCore\Elsa.Api.AspNetCore.csproj" />
     <ProjectReference Include="..\..\..\..\essentials\src\Activities\Runtime\Core\Elsa.Activities.Runtime.Core.csproj" />
     <ProjectReference Include="..\Core\Elsa.Http.Core.csproj" />
     <ProjectReference Include="..\..\..\..\essentials\src\Primitives\Primitives\Elsa.Primitives.csproj" />

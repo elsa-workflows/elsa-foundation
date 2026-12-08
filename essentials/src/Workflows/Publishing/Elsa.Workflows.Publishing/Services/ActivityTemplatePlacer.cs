@@ -12,6 +12,7 @@ using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Background;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -71,7 +72,8 @@ public sealed class ActivityTemplatePlacer(
     RuntimeInputBindingCompiler inputBindingCompiler,
     RuntimeOutputCaptureCompiler outputCaptureCompiler,
     IWellKnownTypeRegistry? typeRegistry = null,
-    Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? scriptVariableReadResolver = null)
+    Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? scriptVariableReadResolver = null,
+    IGlobalClrActivityMaterialReader? globalClrMaterials = null)
 {
     private readonly IJavaScriptScriptOutcomeAnalyzer? _scriptOutcomeAnalyzer;
     public ActivityTemplatePlacer(IActivityDefinitionVersionPublicationStore publications, IExecutableActivityTemplateReader templates,
@@ -79,14 +81,28 @@ public sealed class ActivityTemplatePlacer(
         IActivityStructureService activityStructureService, RuntimeInputBindingCompiler inputBindingCompiler,
         RuntimeOutputCaptureCompiler outputCaptureCompiler, IWellKnownTypeRegistry? typeRegistry,
         Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? scriptVariableReadResolver,
-        IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer)
+        IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer,
+        IGlobalClrActivityMaterialReader? globalClrMaterials = null)
         : this(publications, templates, sourceReferences, placementHasher, activityStructureService,
-            inputBindingCompiler, outputCaptureCompiler, typeRegistry, scriptVariableReadResolver)
+            inputBindingCompiler, outputCaptureCompiler, typeRegistry, scriptVariableReadResolver, globalClrMaterials)
     { _scriptOutcomeAnalyzer = scriptOutcomeAnalyzer; }
+
+    public ActivityTemplatePlacer(
+        IActivityDefinitionVersionPublicationStore publications,
+        IExecutableActivityTemplateReader templates,
+        IWorkflowExecutableSourceReferenceReader sourceReferences,
+        IActivityPlacementHasher placementHasher,
+        IActivityStructureService activityStructureService,
+        RuntimeInputBindingCompiler inputBindingCompiler,
+        RuntimeOutputCaptureCompiler outputCaptureCompiler)
+        : this(publications, templates, sourceReferences, placementHasher, activityStructureService,
+            inputBindingCompiler, outputCaptureCompiler, typeRegistry: null)
+    {
+    }
 
     internal ActivityTemplatePlacer WithInputBindingCompiler(RuntimeInputBindingCompiler compiler) =>
         new(publications, templates, sourceReferences, placementHasher, activityStructureService, compiler,
-            outputCaptureCompiler, typeRegistry, scriptVariableReadResolver, _scriptOutcomeAnalyzer);
+            outputCaptureCompiler, typeRegistry, scriptVariableReadResolver, _scriptOutcomeAnalyzer, globalClrMaterials);
 
     private static readonly JsonSerializerOptions OccurrenceSerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
@@ -374,10 +390,18 @@ public sealed class ActivityTemplatePlacer(
                 var dependency = frame.Dependencies[frame.NextDependencyIndex++];
                 var publication = await publications.FindAsync(dependency.DefinitionVersionId, cancellationToken)
                                   ?? throw new InvalidOperationException($"Exact activity dependency version '{dependency.DefinitionVersionId}' was not found during placement.");
-                var template = await templates.FindAsync(dependency.TemplateId, cancellationToken)
-                               ?? throw new InvalidOperationException($"Exact activity dependency template '{dependency.TemplateId}' was not found during placement.");
-                var sourceReference = await sourceReferences.FindAsync(publication.SourceReferenceId, cancellationToken)
-                                      ?? throw new InvalidOperationException($"Exact activity dependency Source Reference '{publication.SourceReferenceId}' was not found during placement.");
+                var template = await templates.FindAsync(dependency.TemplateId, cancellationToken);
+                var sourceReference = await sourceReferences.FindAsync(publication.SourceReferenceId, cancellationToken);
+                if ((template is null || sourceReference is null) && globalClrMaterials is not null &&
+                    await globalClrMaterials.FindAsync(publication, cancellationToken) is { } global)
+                {
+                    template ??= global.Template;
+                    sourceReference ??= global.Reference;
+                }
+                if (template is null)
+                    throw new InvalidOperationException($"Exact activity dependency template '{dependency.TemplateId}' was not found during placement.");
+                if (sourceReference is null)
+                    throw new InvalidOperationException($"Exact activity dependency Source Reference '{publication.SourceReferenceId}' was not found during placement.");
                 // This exact child was already closed into the immutable selected parent template. Retirement
                 // blocks new direct catalog selection but does not invalidate that retained closure; revocation
                 // remains the stronger placement-time policy fact.

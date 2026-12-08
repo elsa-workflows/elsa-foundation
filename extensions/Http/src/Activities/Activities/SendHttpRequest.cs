@@ -19,7 +19,7 @@ namespace Elsa.Activities.Http.Activities;
 /// <see cref="HttpClient"/> is supplied through constructor-injected infrastructure from
 /// <see cref="IHttpClientFactory"/> under the well-known <see cref="HttpActivityConstants.HttpClientName"/>
 /// client, so connection pooling, redirect policy and timeouts are configured once by
-/// <c>ActivitiesHttpFeature</c> rather than per activity.
+/// <c>KernelActivitiesHttpFeature</c> rather than per activity.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -56,6 +56,7 @@ namespace Elsa.Activities.Http.Activities;
 // "Unmatched status code" (derived from the input via ActivityValueOutcomes) and drops Done: every response then selects
 // a code or the unmatched status code (the Done rule, spec 1208 FR-012a). Done is the no-codes success branch.
 [Activity(Icon = "Send")]
+[ActivityPalette(Description = "Sends an outbound HTTP request and captures the response.")]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(HttpActivityOutcomes.Failed)]
 [ActivityOutcome(HttpActivityOutcomes.Timeout)]

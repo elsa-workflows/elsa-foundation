@@ -228,6 +228,8 @@ Full detail in the persistence catalog: [`Elsa.Workflows.Design.Persistence.Enti
 
 Summary: `IUpdateDraftCommand`, `ICreateDraftCommand`, `ICloneDraftFromVersionCommand`, `IDiscardDraftCommand`, `IPromoteDraftToVersionCommand`, `IAddWorkflowDefinitionCommand` — each backed by an EF Core default; `services.Replace(...)` to swap individual commands while keeping the rest (the canonical *swap-commands-keep-queries* example per Joey's framing). A replacement `IPromoteDraftToVersionCommand` keeps its content precondition: it takes the `WorkflowDraftStateHash` of the draft the Drafts/Promote route admitted and refuses with `WorkflowDraftChangedException` (409) when the draft it promotes no longer has that content (spec 188, research R7).
 
+A replacement `IAddWorkflowDefinitionCommand` returns the definition's committed creation timestamps in `WorkflowDefinitionCreated` at the store's precision, and returns those same timestamps when replaying the operation. The create endpoint uses this result, not a read of the definition's later state.
+
 ### `IDraftStateDiffEngine` *(Contract — `Elsa.Workflows.Design.Persistence.Core`)*
 - **Signature:** `IReadOnlyList<IEvent> Evaluate(string draftId, WorkflowDefinitionState stored, IReadOnlyCollection<DesignMetadataRecord> storedLayout, WorkflowDefinitionState desired, IReadOnlyCollection<DesignMetadataRecord> desiredLayout)`
 - **Default impl:** `DraftStateDiffEngine`. Override to change emission / matching.

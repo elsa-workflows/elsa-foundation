@@ -229,7 +229,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
         bool Kept(InboxKey id) => Messages.GetValueOrDefault(id) is { } row && kept.Contains(row.Message.Target.Partition);
         var turns = batch.Turns.Where(t => batch.PartitionOf(t) is var p && kept.Contains(p)).ToList();
         return CommitBatch.Owned(current, batch.Lease, batch.HandOver, turns, [.. batch.Seen.Where(Kept)], [.. batch.Trial.Where(Kept)])
-            with { Window = batch.Window, ClearJobTrials = [.. batch.ClearJobTrials.Where(Kept)] };
+            with { Window = batch.Window, ClearJobTrials = [.. batch.ClearJobTrials.Where(Kept)], HandOverDue = batch.HandOverDue };
     }
 
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
@@ -515,7 +515,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                         RevertFoundationRetryMarks(stored);
                     if (expiry is not null)
                     {
-                        var seen = batch.HandOver ? epochs.GetValueOrDefault(expiry.Target.Partition) : 0;
+                        var seen = batch.HandsOver(expiry) ? epochs.GetValueOrDefault(expiry.Target.Partition) : 0;
                         Messages[expiry.InboxKey] = StoreMessage(expiry, ++_seq, seen);
                         (armedExpiries ??= []).Add(new(expiry, _seq, seen, 0, 0));
                     }
@@ -571,7 +571,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     // Messages the owner hands over in memory to its own partition are written as seen already.
                     if (childBindings?.GetValueOrDefault(message.InboxKey) is { } binding) InsertReference(binding);
                     var written = StoreMessage(StampAuthoredPublication(message, now), ++_seq,
-                        batch.HandOver && epochs.TryGetValue(message.Target.Partition, out var mine) ? mine : 0);
+                        batch.HandsOver(message) && epochs.TryGetValue(message.Target.Partition, out var mine) ? mine : 0);
                     written.Held = turn.FoundationHeldPromotions?.Contains(message.InboxKey) == true;
                     Messages[message.InboxKey] = written;
                     seqs.Add(_seq);
@@ -740,9 +740,10 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
         }
     }
 
-    int IDueBacklogStore.PublishedDueBacklog(int partition)
+    ValueTask<int> IDueBacklogStore.ReadPublishedDueBacklogAsync(int partition, CancellationToken cancellationToken)
     {
-        lock (_gate) return Partitions[partition].DueBacklog;
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate) return ValueTask.FromResult(Partitions[partition].DueBacklog);
     }
 
     ValueTask<int> IDueBacklogStore.CountDueBacklogAsync(int partition, int cap, CancellationToken cancellationToken)

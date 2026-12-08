@@ -14,8 +14,8 @@ public sealed class NativeActivityUnsupportedException(string node, string activ
 
 /// <summary>
 /// The release 1 activity list (owner decision of 24 November, card 3 B): each designer activity the kernel runs, by its
-/// catalog type key (the old core's CLR type name), to the Native type that runs it, and the nine it leaves out. A kernel
-/// host hides those nine in Studio's toolbox with an availability set (<see cref="KernelUnsupportedSet"/>), configured in
+/// catalog type key (the old core's CLR type name), to the Native type that runs it, and the recognized classic-only types. A kernel
+/// host hides those classic-only types in Studio's toolbox with an availability set (<see cref="KernelUnsupportedSet"/>), configured in
 /// code from this list so that it is kept once:
 /// <code>
 /// services.Configure&lt;ActivityAvailabilityOptions&gt;(options =&gt;
@@ -54,6 +54,8 @@ public static class NativeActivityCatalog
         ["Elsa.Activities.Primitives.Activities.Fault"] = typeof(Fault),
         ["Elsa.Activities.Primitives.Activities.Inline"] = typeof(Inline),
         ["Elsa.Activities.Scripting.Activities.RunJavaScript"] = typeof(RunJavaScript),
+        [EvaluateDecision.ActivityType] = typeof(EvaluateDecision),
+        ["Elsa.Activities.Primitives.Activities.CreateUserTask"] = typeof(CreateUserTask),
         ["Elsa.Activities.Primitives.Activities.Event"] = typeof(Event),
         ["Elsa.Activities.Primitives.Activities.PublishEvent"] = typeof(PublishEvent),
         ["Elsa.Activities.Scheduling.Activities.Delay"] = typeof(Delay),
@@ -75,10 +77,10 @@ public static class NativeActivityCatalog
         ["Elsa.HttpEndpoint"] = "Elsa.Activities.Http.Activities.HttpEndpoint",
         ["Elsa.DispatchWorkflow"] = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow",
         ["Elsa.RunJavaScript"] = "Elsa.Activities.Scripting.Activities.RunJavaScript",
-        ["Elsa.CreateUserTask"] = "Elsa.Activities.Primitives.Activities.CreateUserTask",
+        [CreateUserTask.ActivityType] = "Elsa.Activities.Primitives.Activities.CreateUserTask",
     };
 
-    /// <summary>The nine the kernel leaves out of release 1: compensation, BPMN, user tasks, console input and Log (spec 1254: the kernel has no logging contract).</summary>
+    /// <summary>Recognized classic-only Designer activity keys. Log is one of them (spec 1254: the kernel has no logging contract).</summary>
     public static IReadOnlyList<string> Unsupported { get; } =
     [
         "Elsa.Activities.Compensation.Activities.CompensationScope",
@@ -87,9 +89,11 @@ public static class NativeActivityCatalog
         "Elsa.Activities.Bpmn.Activities.BpmnProcess",
         "Elsa.Activities.Bpmn.Activities.BpmnDecision",
         "Elsa.Activities.Bpmn.Activities.RunBpmn",
-        "Elsa.Activities.Primitives.Activities.CreateUserTask",
         "Elsa.Activities.Primitives.Activities.ReadLine",
         "Elsa.Activities.Primitives.Activities.Log",
+        "Elsa.Agent.Review.Activities.HumanReview",
+        "Elsa.Etl.Workflows.Runtime.Activities.RunEtl",
+        "Elsa.Rules.Workflows.Runtime.Activities.RunRules",
     ];
 
     /// <summary>The designer activities the kernel runs, by catalog type key, to their Native types.</summary>
@@ -106,6 +110,14 @@ public static class NativeActivityCatalog
 
     /// <summary>The engine intrinsics the palette offers, by their intrinsic keys, to the Native types that run them.</summary>
     public static IReadOnlyDictionary<string, Type> Intrinsics => IntrinsicTypes;
+
+    /// <summary>
+    /// Whether a key names one of Elsa's own activities or intrinsics, run or hidden. Any other key a host may install as a
+    /// .NET activity of its own (<see cref="HostedActivity"/>).
+    /// </summary>
+    internal static bool IsBuiltIn(string activityType) =>
+        Runs.ContainsKey(activityType) || Declared.ContainsKey(activityType) || IntrinsicTypes.ContainsKey(activityType) ||
+        Unsupported.Contains(activityType, StringComparer.Ordinal);
 
     /// <summary>The Native type that runs a designer activity or intrinsic, by its catalog, declared or intrinsic key; a hidden or unknown one is refused, naming the node.</summary>
     public static Type Resolve(string activityType, string node)

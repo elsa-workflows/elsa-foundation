@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Run the Core Preview acceptance journeys against owned hosts: a Workbench whose default shell serves its
-publications on the kernel (Elsa:CorePreview:Publications, the shipped PostgreSQL format in a throwaway container), Studio, and
-a local HTTP stub for the workflows' outbound requests. Every process, container and store is owned and removed."""
+"""Run the Actor workflow acceptance journeys against an owned backend, Studio and an HTTP stub.
+The backend is stock source-built Workbench or a separately staged Nuplane Foundation host. All stores are disposable."""
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, nullcontext
 import hashlib
 import http.server
 import importlib.util
@@ -16,12 +15,14 @@ import re
 import secrets
 import signal
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+STORE_VERSIONS = ROOT / 'essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.Versions.cs'
 
 # Share the acceptance runner's process ownership, readiness, clean-environment and copy guards.
 _spec = importlib.util.spec_from_file_location('current_acceptance_runner', ROOT / 'tools/ux-acceptance/run.py')
@@ -33,34 +34,121 @@ command, host, clean_environment, free_port, prepare_host, source_state = (
 SUITE = 'core-preview'
 # The kernel journeys run once, on the desktop: they qualify the kernel path, not the appearance matrix.
 PROJECT = 'desktop-light'
+PARK_RECOVERY_JOURNEY = 'Studio recovers the selected parked workflow'
+TEST_RUN_INSPECTOR_JOURNEY = 'Studio follows an isolated Test Run in the editor'
 CAPTURES = {
     'core preview stack is ready': ['reference'],
+    'Studio opens the committed kernel activity timeline': ['activity-timeline', 'activity-selection', 'history-paused',
+                                                           'history-catch-up', 'history-committed'],
+    'kernel HTTP response opens the committed run': ['kernel-http-result', 'kernel-http-run', 'kernel-http-refusal'],
+    PARK_RECOVERY_JOURNEY: ['parked-run', 'park-evidence', 'park-evidence-narrow', 'park-recovery-stale', 'park-recovered', 'park-run-completed'],
+    TEST_RUN_INSPECTOR_JOURNEY: ['test-run-started', 'test-run-completed', 'test-run-opened'],
 }
 EVIDENCE = {
     'core preview stack is ready': ['core-preview-smoke.json'],
+    'Studio opens the committed kernel activity timeline': ['activity-timeline.json'],
+    'kernel HTTP response opens the committed run': ['kernel-http.json'],
+    PARK_RECOVERY_JOURNEY: ['park-recovery.json'],
+    TEST_RUN_INSPECTOR_JOURNEY: ['test-run-inspector.json'],
 }
-JOURNEYS = set(CAPTURES)
-# The tenant the Workbench's kernel edge starts workflows in, and its reads list from.
-# The seeded administrator's tenant: the kernel's runs are visible to Studio only in the tenant the host binds.
+JOURNEYS = set(CAPTURES) - {PARK_RECOVERY_JOURNEY, TEST_RUN_INSPECTOR_JOURNEY}
+# The kernel's execution tenant matches the administrator and Studio's scoped reads.
 TENANT = 'default'
 POSTGRES_IMAGE = os.environ.get('UX_CORE_PREVIEW_POSTGRES_IMAGE', 'postgres:17')
 DATABASE = 'ux_core_preview'
-# The Workbench logs one of these once the default shell's publications are served on the kernel, before its node runs.
-SERVING_LINE = 'serves the publications of shell default on the kernel'
-SERVING_FAILURES = ('could not serve the publications of shell', 'does not compose the WorkflowsRuntimeKernel feature')
+FOUNDATION_HOST = 'Elsa.Foundation.Host.dll'
+KERNEL_HOSTING_FEATURE = 'CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting'
+# The format and definitions markers are independent of the PostgreSQL format-lock rows.
+MARKER_QUERY = ('SELECT "Id", "StoreSchema", "MessageProtocol", "JournalCodec" '
+                'FROM "KernelStoreVersions" WHERE "Id" IN (1, 2) ORDER BY "Id"')
+KERNEL_PACKAGES = (
+    'Elsa.ActorFoundation.Contracts', 'Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore',
+    'Elsa.Workflows.Runtime.KernelApi', 'Elsa.Workflows.Runtime.KernelHost', 'Elsa.Workflows.Runtime.KernelHosting',
+)
 
 
 def inventory(journeys=None):
     selected = JOURNEYS if journeys is None else set(journeys)
-    if not selected or not selected <= JOURNEYS:
+    if not selected or not selected <= CAPTURES.keys():
         raise ValueError('Unknown or empty Core Preview journey inventory')
     return {(PROJECT, title) for title in selected}
 
 
-def kernel_environment(connection):
-    """The Core Preview's switches and its own database, for this composition's Workbench only."""
-    return {'Elsa__CorePreview__Enabled': 'true', 'Elsa__CorePreview__Publications': 'true',
-            'Elsa__CorePreview__Tenant': TENANT, 'ConnectionStrings__KernelCorePreview': connection}
+def kernel_environment(runtime_path, connection=None, *, sqlite_path=None):
+    """Use the stock Actor hosting feature with separate, owned Actor and platform stores."""
+    kernel_settings = dict(SqlitePath=str(sqlite_path) if sqlite_path is not None else '',
+                           PostgresConnectionString=connection or '',
+                           Provider='SQLite' if sqlite_path is not None else 'PostgreSQL', Tenant=TENANT)
+    return dict({f'{KERNEL_HOSTING_FEATURE}__{key}': value for key, value in kernel_settings.items()},
+                ConnectionStrings__Elsa=f'Data Source={runtime_path}')
+
+
+def installed_packages(backend, provider, log):
+    provider_package = 'Elsa.ActorFoundation.BuiltIn.' + ('Sqlite' if provider == 'sqlite' else 'PostgreSql')
+    hashes = {}
+    log_text = log.read_text(errors='replace')
+    for package in (*KERNEL_PACKAGES, provider_package):
+        installed = list((backend / '.nuplane/packages').glob(f'*/{package}/*/lib/net10.0/*.dll'))
+        if len(installed) != 1 or f'Loaded package {package}@{installed[0].parents[2].name} ' not in log_text:
+            raise ValueError(f'The Foundation host did not install and load exactly one {package} assembly')
+        hashes[package] = hashlib.sha256(installed[0].read_bytes()).hexdigest()
+    return hashes
+
+
+def shipped_markers(provider):
+    # Derive the expected release from the same source as the host. Refuse an unrecognized declaration.
+    source = STORE_VERSIONS.read_text(encoding='utf-8')
+
+    def number(pattern):
+        match = re.search(pattern, source)
+        if not match:
+            raise ValueError('Cannot derive shipped markers from EfStore.Versions.cs')
+        return int(match.group(1))
+
+    def constant(name):
+        visited = set()
+        while name not in visited:
+            visited.add(name)
+            values = re.findall(rf'^[ \t]*(?:(?:private|internal|public|protected)[ \t]+)?'
+                                rf'const int {name}\s*=\s*([^;]+);', source, re.MULTILINE)
+            if len(values) != 1:
+                break
+            value = values[0].strip()
+            if re.fullmatch(r'[0-9]+', value):
+                return int(value)
+            if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', value):
+                break
+            name = value
+        raise ValueError(f'Cannot derive shipped markers from EfStore.Versions.cs at {name}')
+
+    protocol = number(r'\bStoreFormat RootShipped\s*=>\s*Current with\s*\{\s*MessageProtocol\s*=\s*(\d+)\s*\}\s*;')
+    shipped = re.search(
+        r'when\s+db\.RequiredFormat\s*==\s*StoreFormat\.RootShipped'
+        r'(?:\s*\|\|\s*db\.RequiredFormat\s*==\s*StoreFormat\.\w+)*'
+        r'\s*=>\s*sqlite\s*\?\s*(\w+)\s*:\s*(\w+)\s*,', source)
+    if not shipped:
+        raise ValueError('Cannot derive shipped markers from the RootShipped provider definition')
+    provider_constant, revision = {'sqlite': ('Sqlite', shipped.group(1)),
+                                   'postgres': ('PostgreSql', shipped.group(2))}[provider]
+    return [(1, constant('StoreSchemaVersion'), protocol, constant('JournalCodecVersion')),
+            (2, constant(provider_constant), constant(revision), 0)]
+
+
+def sqlite_markers(path):
+    # The owned writer has exited. Read a checkpointed WAL file without creating shared-memory sidecars.
+    with closing(sqlite3.connect(path.as_uri() + '?mode=ro&immutable=1', uri=True)) as store:
+        return store.execute(MARKER_QUERY).fetchall()
+
+
+def postgres_markers(database):
+    rows = subprocess.check_output(['docker', 'exec', database['container'], 'psql', '-XAt', '-U', 'postgres',
+                                    '-d', database['database'], '-v', 'ON_ERROR_STOP=1', '-c', MARKER_QUERY], text=True)
+    return [tuple(int(value) for value in row.split('|')) for row in rows.splitlines()]
+
+
+def require_markers(provider_name, markers, expected):
+    if markers != expected:
+        raise ValueError(f'Expected {provider_name} shipped markers {expected}, got {markers}')
 
 
 LABEL = 'elsa.ux-acceptance=core-preview'
@@ -142,23 +230,6 @@ def container_gone(container, *, attempts=60):
     return False
 
 
-def wait_for_kernel_serving(log, process, *, timeout=180):
-    """The serving line of the default shell, or the failure the Workbench logged instead of it."""
-    deadline = time.monotonic() + timeout
-    while True:
-        text = log.read_text(errors='replace') if log.exists() else ''
-        for line in text.splitlines():
-            if SERVING_LINE in line:
-                return line.strip()
-            if any(failure in line for failure in SERVING_FAILURES):
-                raise RuntimeError(f'The Workbench did not serve its publications on the kernel: {line.strip()}')
-        if process.poll() is not None:
-            raise RuntimeError(f'The Workbench exited before it served its publications on the kernel; see {log}')
-        if time.monotonic() > deadline:
-            raise TimeoutError(f'The Workbench did not report serving its publications on the kernel; see {log}')
-        time.sleep(.25)
-
-
 class Stub:
     """A local HTTP stub for the workflows' outbound requests: it answers every request with JSON naming what it got,
     and records each one (method, path, body) for the journeys' receipts."""
@@ -207,10 +278,18 @@ class Stub:
             return list(self.requests)
 
 
-def overlay(backend, studio_url):
-    """Local origin routing only, in the owned private copy: the kernel's switches come from the environment."""
+def overlay(backend, studio_url, history_authority=False):
+    """Local origin routing and qualification grants in the owned copy."""
     settings = json.loads((backend / 'appsettings.json').read_text(encoding='utf-8-sig'))
-    settings['Cors']['AllowedOrigins'] = [studio_url]
+    settings.setdefault('Cors', {})['AllowedOrigins'] = [studio_url]
+    if history_authority:
+        retained = ['api-capabilities:read', 'workflows/activity-executions:inspect']
+        grants = [*retained, 'workflows/runtime:read']
+        settings['Qualification'] = {
+            'Principals': [{'subject': 'core-history-reader', 'tenant': TENANT, 'username': 'core-history-reader',
+                            'password': 'Password123!', 'exactDirectPermissions': grants}],
+            'GrantProfiles': {'history-reader': grants, 'history-no-route': retained},
+        }
     (backend / 'appsettings.json').write_text(json.dumps(settings))
     shells = json.loads((backend / 'shells.json').read_text(encoding='utf-8-sig'))
     shells['CShells']['Shells']['default']['Features']['FoundationIdentityAspNetCoreIdentity']['AllowedReturnUrlOrigins'] = [studio_url]
@@ -252,49 +331,74 @@ def verdict(report, artifacts, journeys=None):
     return len(rows)
 
 
-def run(output, journey=None):
+def run(output, journey=None, provider='postgres', history_authority=False, *, installed_foundation_host=None):
+    if journey == PARK_RECOVERY_JOURNEY and not installed_foundation_host:
+        raise ValueError('Park recovery requires an installed Foundation stage with the qualification evaluator.')
     output.mkdir(parents=True, exist_ok=False)
     sha, dirty = source_state(ROOT)
     selected = [journey] if journey else None
-    report = {'sourceSha': sha, 'headSha': os.environ.get('UX_PR_HEAD_SHA', sha), 'dirty': bool(dirty), 'kind': 'composed-source',
+    provider_name = 'SQLite' if provider == 'sqlite' else 'PostgreSQL'
+    report = {'sourceSha': sha, 'headSha': os.environ.get('UX_PR_HEAD_SHA', sha), 'dirty': bool(dirty),
+              'kind': 'installed-foundation-backend' if installed_foundation_host else 'composed-source',
               'suite': SUITE, 'project': PROJECT, 'journeys': sorted(title for _, title in inventory(selected)),
               'sharedHostHelperSha256': hashlib.sha256((ROOT / 'tools/ux-acceptance/run.py').read_bytes()).hexdigest(),
               'startedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'status': 'failed', 'stage': 'build',
-              'composition': {'corePreview': {'publications': True, 'tenant': TENANT, 'format': 'the shipped PostgreSQL format'}},
+              'composition': {'actorFoundation': {'tenant': TENANT, 'format': f'the shipped {provider_name} format',
+                                                 'historyAuthorityControl': history_authority}},
               'visualApproval': 'requires independent review', 'ownedPids': {}}
     processes = {}
     try:
         if dirty:
             raise ValueError('Commit source changes before acceptance; a dirty run cannot certify a revision')
-        backend_project = ROOT / 'apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj'
-        studio_project = ROOT / 'Studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj'
+        backend_project = ROOT / 'server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj'
+        studio_project = ROOT / 'studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj'
         build = ['-p:RestoreLockedMode=true', '-v:q', '-nologo', '-m:1', '-p:BuildInParallel=false', '/nr:false']
-        command(['dotnet', 'build', str(backend_project), *build], output / 'backend-build.log')
-        command(['pnpm', 'build'], output / 'frontend-build.log', cwd=ROOT / 'Studio')
+        if installed_foundation_host:
+            binary = installed_foundation_host / FOUNDATION_HOST
+            report['foundationHostSha256'] = hashlib.sha256(binary.read_bytes()).hexdigest()
+        else:
+            qualification = f'-p:ElsaDashboardQualification={str(history_authority).lower()}'
+            command(['dotnet', 'build', str(backend_project), *build, qualification], output / 'backend-build.log')
+        command(['pnpm', 'build'], output / 'frontend-build.log', cwd=ROOT / 'studio')
         command(['dotnet', 'build', str(studio_project), *build], output / 'studio-build.log')
         with tempfile.TemporaryDirectory(prefix='elsa-ux-core-preview-') as temporary:
             data = Path(temporary)
             report['ownedRoot'] = str(data)
-            backend, studio = data / 'workbench', data / 'studio'
-            prepare_host(backend_project, backend)
+            backend, studio = data / 'backend', data / 'studio'
+            if installed_foundation_host:
+                _base.copy_host(installed_foundation_host, backend, installed_foundation_host)
+            else:
+                prepare_host(backend_project, backend)
             prepare_host(studio_project, studio)
             backend_url, studio_url = f'http://localhost:{free_port()}', f'http://localhost:{free_port()}'
-            overlay(backend, studio_url)
+            overlay(backend, studio_url, history_authority)
             (data / 'home').mkdir()
             env = dict(clean_environment(), DOTNET_PROCESSOR_COUNT='2', HOME=str(data / 'home'), DOTNET_CLI_HOME=str(data / 'home'),
                        **{'Logging__LogLevel__Microsoft.Hosting.Lifetime': 'Information'})
-            report['stage'] = 'postgres'
-            report['staleContainers'] = sweep_stale_containers()
-            with postgres(output / 'postgres.log') as database, Stub() as stub:
-                # The database is empty: the Workbench installs the shipped format itself before its node starts.
-                report['postgres'] = {key: database[key] for key in ('container', 'image', 'database')}
+            report['stage'] = provider
+            expected_markers = shipped_markers(provider)
+            sqlite_path = data / 'kernel.sqlite' if provider == 'sqlite' else None
+            if sqlite_path is None:
+                report['staleContainers'] = sweep_stale_containers()
+                store = postgres(output / 'postgres.log')
+            else:
+                store = nullcontext()
+                report['sqlite'] = {'database': sqlite_path.name, 'expectedMarkers': expected_markers}
+            with store as database, Stub() as stub:
+                connection = None
+                if sqlite_path is None:
+                    report['postgres'] = {key: database[key] for key in ('container', 'image', 'database')}
+                    report['postgres']['expectedMarkers'] = expected_markers
+                    connection = database['connection']
+                kernel = kernel_environment(data / 'runtime.sqlite', connection, sqlite_path=sqlite_path)
                 report.update(stage='host-start', backendUrl=backend_url, studioUrl=studio_url, stubUrl=stub.url)
                 backend_log = output / 'backend.log'
-                with host(backend, 'Elsa.Workbench.Host.dll', backend_url, '/health/ready', backend_log,
-                          dict(env, **kernel_environment(database['connection']))) as backend_process:
+                backend_dll = FOUNDATION_HOST if installed_foundation_host else 'Elsa.Workbench.Host.dll'
+                readiness = '/__qualification/ready' if history_authority else '/health/ready'
+                with host(backend, backend_dll, backend_url, readiness, backend_log,
+                          dict(env, **kernel)) as backend_process:
                     processes['backend'] = backend_process
                     report['ownedPids']['backend'] = backend_process.pid
-                    report['kernelServing'] = wait_for_kernel_serving(backend_log, backend_process)
                     with host(studio, 'Elsa.Studio.Workbench.Host.dll', studio_url, '/studio-runtime.js', output / 'studio.log',
                               dict(env, Studio__BackendBaseUrl=backend_url)) as studio_process:
                         processes['studio'] = studio_process
@@ -302,20 +406,41 @@ def run(output, journey=None):
                         report['stage'] = 'journeys'
                         browser_env = dict(os.environ, UX_ACCEPTANCE_OWNED='1', UX_ACCEPTANCE_SUITE=SUITE, ELSA_STUDIO_URL=studio_url,
                                            ELSA_WORKBENCH_URL=backend_url, UX_BACKEND_URL=backend_url, UX_HTTP_STUB_URL=stub.url,
-                                           UX_CORE_PREVIEW_TENANT=TENANT, UX_ACCEPTANCE_OUT=str(output), UX_SOURCE_SHA=sha)
+                                           UX_CORE_PREVIEW_TENANT=TENANT, UX_ACCEPTANCE_OUT=str(output), UX_SOURCE_SHA=sha,
+                                           UX_CORE_PREVIEW_HISTORY_AUTHORITY=str(int(history_authority)),
+                                           UX_CORE_PREVIEW_PARK_RECOVERY=str(int(journey == PARK_RECOVERY_JOURNEY)),
+                                           UX_CORE_PREVIEW_TEST_RUN_INSPECTOR=str(int(journey == TEST_RUN_INSPECTOR_JOURNEY)))
                         browser_command = ['pnpm', 'exec', 'playwright', 'test', '--config', 'tests/acceptance/playwright.config.ts']
                         if journey:
                             browser_command.extend(['--grep', r'(?:^|\s)' + re.escape(journey) + '$'])
-                        command(browser_command, output / 'journeys.log', cwd=ROOT / 'Studio', env=browser_env)
+                        command(browser_command, output / 'journeys.log', cwd=ROOT / 'studio', env=browser_env)
                 report['stubRequests'] = stub.recorded()
-            report['postgres']['containerRemoved'] = container_gone(report['postgres']['container'])
+                if installed_foundation_host:
+                    if processes['backend'].returncode != 0:
+                        raise ValueError('The installed Foundation host did not stop cleanly')
+                    report['installedPackages'] = installed_packages(backend, provider, backend_log)
+                if selected is None or 'kernel HTTP response opens the committed run' in selected:
+                    calls = [item for item in report['stubRequests'] if item['path'] == '/core-preview/k10-order']
+                    if calls != [{'method': 'POST', 'path': '/core-preview/k10-order', 'body': 'kernel-outbound'}] * 2:
+                        raise ValueError(f'Expected the two kernel workflow requests at the stub, got {calls!r}')
+                if sqlite_path is None:
+                    report['postgres']['markers'] = postgres_markers(database)
+            if sqlite_path is None:
+                report['postgres']['containerRemoved'] = container_gone(report['postgres']['container'])
+                if not report['postgres']['containerRemoved']:
+                    raise ValueError('The owned PostgreSQL container outlived the run')
+            else:
+                if processes['backend'].returncode != 0:
+                    raise ValueError('The SQLite backend did not stop cleanly before checking the markers')
+                report['sqlite']['markers'] = sqlite_markers(sqlite_path)
+            require_markers(provider_name, report[provider]['markers'], expected_markers)
             report['executed'] = verdict(json.loads((output / 'playwright.json').read_text()), output, selected)
         report['hostExitCodes'] = {key: process.returncode for key, process in processes.items()}
         report['ownedRootRemoved'] = not data.exists()
+        if not report['ownedRootRemoved']:
+            raise ValueError('The owned host and store directory outlived the run')
         if (sha, dirty) != source_state(ROOT):
             raise ValueError('Source changed during acceptance; rerun the exact committed revision')
-        if not report['postgres']['containerRemoved']:
-            raise ValueError('The owned PostgreSQL container outlived the run')
         report.update(status='passed', stage='complete')
     except Exception as error:
         report['error'] = str(error)
@@ -330,10 +455,14 @@ def run(output, journey=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True, help='New evidence directory outside disposable stores')
-    parser.add_argument('--journey', choices=sorted(JOURNEYS), help='Run one journey; the report certifies only that journey')
+    parser.add_argument('--provider', choices=['postgres', 'sqlite'], default='postgres', help='Owned kernel store (default: postgres)')
+    backend_shape = parser.add_mutually_exclusive_group()
+    backend_shape.add_argument('--history-authority', action='store_true', help='Enable private IAM grant changes on the source-built Workbench')
+    parser.add_argument('--journey', choices=sorted(CAPTURES), help='Run one journey; the report certifies only that journey')
+    backend_shape.add_argument('--installed-foundation-host', type=Path, help='Staged Foundation host output with Nuplane feed and shell configuration')
     args = parser.parse_args()
 
     def terminate(_signum, _frame):
-        raise InterruptedError('Acceptance interrupted; owned hosts and the container will be stopped')
+        raise InterruptedError('Acceptance interrupted; owned resources will be stopped')
     signal.signal(signal.SIGTERM, terminate)
-    run(args.output.resolve(), args.journey)
+    run(args.output.resolve(), args.journey, args.provider, args.history_authority, installed_foundation_host=args.installed_foundation_host)

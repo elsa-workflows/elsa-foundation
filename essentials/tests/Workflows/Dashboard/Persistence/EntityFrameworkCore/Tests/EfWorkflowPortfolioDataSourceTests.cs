@@ -7,8 +7,9 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.DependencyInjection;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Extensions;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Extensions;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
@@ -177,7 +178,7 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
     public void Registration_refuses_mixed_runtime_backend()
     {
         var services = new ServiceCollection();
-        services.AddWorkflowRuntime();
+        WorkflowPublicationDefaults.Add(services);
         services.AddPersistenceCore(Tenant);
         services.AddWorkflowsDesignEntityFrameworkCore(new() { ConnectionString = "Data Source=:memory:" });
 
@@ -188,7 +189,6 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
     public void Registration_refuses_replaced_design_context_without_mutating_services()
     {
         var services = new ServiceCollection();
-        services.AddWorkflowRuntime();
         services.AddPersistenceCore(Tenant);
         services.AddSingleton<IPayloadSerializer>(PayloadSerializer);
         services.AddWorkflowsDesignEntityFrameworkCore(new() { ConnectionString = "Data Source=:memory:" });
@@ -206,7 +206,7 @@ public sealed class EfWorkflowPortfolioDataSourceTests : IAsyncLifetime
     public void Registration_replaces_the_default_source_when_both_ef_lanes_own_their_contexts()
     {
         var services = new ServiceCollection();
-        services.AddWorkflowRuntime();
+        services.AddScoped<IWorkflowPortfolioDataSource, UnavailableWorkflowPortfolioDataSource>();
         services.AddPersistenceCore(Tenant);
         services.AddSingleton<IPayloadSerializer>(PayloadSerializer);
         services.AddWorkflowsDesignEntityFrameworkCore(new() { ConnectionString = "Data Source=:memory:" });

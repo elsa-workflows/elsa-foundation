@@ -2,6 +2,7 @@
 using System.Text;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelHost;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Elsa3.Activities.Design.Import.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -128,8 +129,8 @@ public sealed class Elsa3JsonReconciliationTests(FolderImportFixture fixture) : 
         Assert.NotNull(publication);
         var record = Assert.Single(records);
         Assert.Equal(publication.Value.Workflow.VersionId, record.WorkflowDefinitionVersionId);
-        var v1 = await Host.ReadAsync(services => WorkflowVersionIdAsync(services, "script-done", "1.0.0"));
-        var v2 = await Host.ReadAsync(services => WorkflowVersionIdAsync(services, "script-done", "2.0.0"));
+        var v1 = await Host.ReadAsync(services => WorkflowVersionIdAsync(services, "script-done", "1.1.0"));
+        var v2 = await Host.ReadAsync(services => WorkflowVersionIdAsync(services, "script-done", "2.1.0"));
         Assert.NotNull(v1);
         Assert.Equal(v2, record.WorkflowDefinitionVersionId);
     }
@@ -141,12 +142,12 @@ public sealed class Elsa3JsonReconciliationTests(FolderImportFixture fixture) : 
     [InlineData("outer-v1")]
     public async Task Each_reusable_is_a_published_graph_activity_at_its_elsa3_version(string sourceVersionId)
     {
-        var versionId = ReusableActivityImportIdentity.Create("activity-version", sourceVersionId);
+        var versionId = ReusableActivityImportIdentity.ActivityVersion(sourceVersionId, 1);
 
         var version = await Host.ReadAsync(services => services.GetRequiredService<IActivityDefinitionLookup>().FindVersion(versionId));
 
         Assert.NotNull(version);
-        Assert.Equal($"{sourceVersionId[^1]}.0.0", version.Version);
+        Assert.Equal($"{sourceVersionId[^1]}.1.0", version.Version);
     }
 
     [Fact]
@@ -192,16 +193,10 @@ public sealed class Elsa3JsonReconciliationTests(FolderImportFixture fixture) : 
     [Fact]
     public async Task Imported_http_endpoint_answers()
     {
-        using var response = await Host.Client.PostAsync("workflows/http/elsa3/hello", new StringContent("{}", Encoding.UTF8, "application/json"));
+        using var response = await PostAsync("workflows/http/elsa3/hello");
 
-        var body = await response.Content.ReadAsStringAsync();
-        if (response.StatusCode != HttpStatusCode.OK)
-        {
-            var started = System.Text.Json.Nodes.JsonNode.Parse(body)?["started"]?.AsArray().FirstOrDefault()?.GetValue<string>();
-            var run = started is null ? null : await Host.WaitForSettledAsync(started);
-            Assert.Fail($"{(int)response.StatusCode}: {body}\n{run?.Describe()}");
-        }
-        Assert.Equal("Hello from Elsa 3", body);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Hello from Elsa 3", await response.Content.ReadAsStringAsync());
     }
 
     /// <summary>#3202: Elsa 3 saves an empty response header map; it publishes, and the response is what Elsa 3 sent.</summary>
@@ -229,12 +224,15 @@ public sealed class Elsa3JsonReconciliationTests(FolderImportFixture fixture) : 
     private async Task<HttpResponseMessage> PostAsync(string path)
     {
         var response = await Host.Client.PostAsync(path, new StringContent("{}", Encoding.UTF8, "application/json"));
-        if ((int)response.StatusCode < 400)
+        if (response.IsSuccessStatusCode)
             return response;
-        var body = await response.Content.ReadAsStringAsync();
-        var started = System.Text.Json.Nodes.JsonNode.Parse(body)?["started"]?.AsArray().FirstOrDefault()?.GetValue<string>();
-        var run = started is null ? null : await Host.WaitForSettledAsync(started);
-        Assert.Fail($"{(int)response.StatusCode}: {body}\n{run?.Describe()}");
-        return response;
+        using (response)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            var run = response.Headers.TryGetValues(KernelHttpEdge.WorkflowInstanceIdHeader, out var actors)
+                ? await Host.WaitForSettledAsync(Assert.Single(actors))
+                : null;
+            throw new Xunit.Sdk.XunitException($"{(int)response.StatusCode}: {body}\n{run?.Describe()}");
+        }
     }
 }

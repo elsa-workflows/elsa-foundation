@@ -17,7 +17,7 @@
     addition list are read from the project folders, never from the build output.
   -->
   <ItemGroup>
-    <AssemblyMetadata Include="Elsa3Migration.HostProjectFolder" Value="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../../../../apps/Elsa.Migration.Host'))" />
+    <AssemblyMetadata Include="Elsa3Migration.HostProjectFolder" Value="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../../../../server/apps/Elsa.Migration.Host'))" />
     <AssemblyMetadata Include="Elsa3Migration.CliProjectFolder" Value="$(MSBuildProjectDirectory)" />
   </ItemGroup>
 
@@ -29,7 +29,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Tooling\Elsa3.Migration.Tooling.csproj" />
     <!-- The host's composition: its feature projects come into deps.json for WithHostAssemblies() (spec 1237 R-5). -->
-    <ProjectReference Include="..\..\..\..\..\apps\Elsa.Migration.Host\Elsa.Migration.Host.csproj" />
+    <ProjectReference Include="..\..\..\..\..\server\apps\Elsa.Migration.Host\Elsa.Migration.Host.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -21,7 +21,7 @@ using WorkflowActorType = Kernel.WorkflowActor.WorkflowActor;
 
 namespace Elsa.Workbench.Qualification;
 
-internal static class WorkbenchPostgresPreview
+internal static partial class WorkbenchPostgresPreview
 {
     private const int JobTicketScope = -6;
     private const int TimedJobScope = -7;
@@ -29,7 +29,7 @@ internal static class WorkbenchPostgresPreview
     private sealed record Receipt(string Actor, string Bookmark, string Frame, string StateHash, string JournalHash, long Epoch, int Process);
     private sealed record Checkpoint(long Revision, string State, long Epoch, string? Owner)
     {
-        // The stable body of a profile that keeps it apart (the shipped format 25): the state itself, in its own column.
+        // The stable body of a profile that keeps it apart (the shipped format): the state itself, in its own column.
         public byte[]? Wire { get; init; }
     }
     private sealed record ActiveJob(long Epoch, string Owner, string State, string Registry,
@@ -553,6 +553,54 @@ internal static class WorkbenchPostgresPreview
     }
 
     // With publications on, the default shell composes the kernel's coordinator, which serves its active slots before the node runs.
+    private static async Task RequireActivityTimelineAsync(HttpClient session, string route, string run, CancellationToken token)
+    {
+        using var timeline = await session.GetAsync($"{route}/activity-executions?limit=20", token);
+        if (!timeline.IsSuccessStatusCode) throw new InvalidOperationException($"The activity timeline returned {(int)timeline.StatusCode}: {await timeline.Content.ReadAsStringAsync(token)}");
+        using var firstPage = JsonDocument.Parse(await timeline.Content.ReadAsStringAsync(token));
+        var activities = firstPage.RootElement.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("execution")).ToArray();
+        var ids = activities.Select(activity => activity.GetProperty("activityExecutionId").GetString()!).ToHashSet(StringComparer.Ordinal);
+        var child = activities.FirstOrDefault(activity => activity.GetProperty("provenance")
+            .TryGetProperty("parentActivityExecutionId", out var parent) && parent.GetString() is { } id && ids.Contains(id));
+        Require(activities.Length == ids.Count && activities.Length > 1 && child.ValueKind != JsonValueKind.Undefined &&
+                firstPage.RootElement.GetProperty("totalCount").GetInt64() == activities.Length &&
+                activities.Select(activity => activity.GetProperty("executionSequence").GetInt64()).SequenceEqual(
+                    Enumerable.Range(1, activities.Length).Select(sequence => (long)sequence)) &&
+                activities.All(activity => activity.GetProperty("workflowExecutionId").GetString() == run &&
+                    activity.GetProperty("status").GetString() == "Completed" &&
+                    activity.GetProperty("scheduledAt").GetDateTimeOffset() <= activity.GetProperty("startedAt").GetDateTimeOffset() &&
+                    activity.GetProperty("startedAt").GetDateTimeOffset() <= activity.GetProperty("completedAt").GetDateTimeOffset()),
+            "the standard activity timeline shows the committed order, nesting and turn times for the exact kernel run");
+
+        var childId = child.GetProperty("activityExecutionId").GetString()!;
+        var encodedChild = Uri.EscapeDataString(childId);
+        using var browse = await session.GetAsync($"{route}/activity-executions?limit=1&anchorActivityExecutionId={encodedChild}", token);
+        var browseBody = await browse.Content.ReadAsStringAsync(token);
+        if (!browse.IsSuccessStatusCode) throw new InvalidOperationException($"Activity browse returned {(int)browse.StatusCode}: {browseBody}");
+        using var page = JsonDocument.Parse(browseBody);
+        Require(page.RootElement.GetProperty("totalCount").GetInt64() == activities.Length &&
+                page.RootElement.GetProperty("items").EnumerateArray().Single().GetProperty("execution")
+                    .GetProperty("activityExecutionId").GetString() == childId,
+            "standard activity browsing anchors on the exact activity execution");
+        var previousCursor = page.RootElement.GetProperty("previousCursor").GetString()!;
+        using var prior = await session.GetAsync($"{route}/activity-executions?limit=1&cursor={Uri.EscapeDataString(previousCursor)}", token);
+        if (!prior.IsSuccessStatusCode) throw new InvalidOperationException($"Activity continuation returned {(int)prior.StatusCode}: {await prior.Content.ReadAsStringAsync(token)}");
+        using var priorPage = JsonDocument.Parse(await prior.Content.ReadAsStringAsync(token));
+        Require(priorPage.RootElement.GetProperty("totalCount").GetInt64() == activities.Length &&
+                priorPage.RootElement.GetProperty("items").EnumerateArray().Single().GetProperty("execution")
+                    .GetProperty("activityExecutionId").GetString() == child.GetProperty("provenance").GetProperty("parentActivityExecutionId").GetString(),
+            "the standard activity continuation returns the prior execution in the committed timeline");
+
+        using var inspection = await session.GetAsync($"{route}/activity-executions/{encodedChild}", token);
+        var inspectionBody = await inspection.Content.ReadAsStringAsync(token);
+        if (!inspection.IsSuccessStatusCode) throw new InvalidOperationException($"Activity inspection returned {(int)inspection.StatusCode}: {inspectionBody}");
+        using var point = JsonDocument.Parse(inspectionBody);
+        Require(point.RootElement.GetProperty("workflowExecutionId").GetString() == run &&
+                point.RootElement.GetProperty("activityExecutionId").GetString() == childId &&
+                point.RootElement.GetProperty("completedAt").GetString() == child.GetProperty("completedAt").GetString(),
+            "standard activity inspection matches the committed activity in the timeline");
+    }
+
     private static async Task RequireKernelServingAsync(WorkbenchProcess workbench, Func<Task<IReadOnlyList<string>>> probeRuns, CancellationToken token)
     {
         Require(workbench.KernelComposed is { } composed && composed.Contains("into shell default", StringComparison.Ordinal),
@@ -567,7 +615,8 @@ internal static class WorkbenchPostgresPreview
         // The kernel's HTTP edge takes /workflows/http/**, and the old core keeps /workflows/test-runs.
         var address = (await workbench.ListeningAsync(token)).TrimEnd('/');
         using var client = new HttpClient();
-        var before = (await probeRuns()).Count;
+        var beforeRuns = await probeRuns();
+        var before = beforeRuns.Count;
         using (var probe = await client.PostAsync($"{address}/workflows/http/core-preview/probe",
                    new StringContent("""{"name":"Ada"}""", System.Text.Encoding.UTF8, "application/json"), token))
             Require(probe.StatusCode == System.Net.HttpStatusCode.OK && await probe.Content.ReadAsStringAsync(token) == "Ada",
@@ -595,6 +644,20 @@ internal static class WorkbenchPostgresPreview
                     items.All(item => item.GetProperty("status").GetString() == "Completed" &&
                         item.GetProperty("definitionId").GetString() == "core-preview-http-probe" && item.GetProperty("createdAt").ValueKind == JsonValueKind.String),
                 $"Studio's Runs list on the kernel shell lists the probe's kernel runs, Completed, with their start ({ids.Length} of {expected.Count})");
+            var run = expected.Single(id => !beforeRuns.Contains(id, StringComparer.Ordinal));
+            using var summary = await session.GetAsync($"{address}/runtime/workflows/instances/{Uri.EscapeDataString(run)}", token);
+            Require(summary.IsSuccessStatusCode, $"the runtime API opens the exact kernel run ({(int)summary.StatusCode})");
+            using var details = JsonDocument.Parse(await summary.Content.ReadAsStringAsync(token));
+            var instance = details.RootElement.GetProperty("instance");
+            Require(instance.GetProperty("workflowExecutionId").GetString() == run &&
+                    instance.GetProperty("status").GetString() == "Completed" &&
+                    instance.GetProperty("definitionId").GetString() == "core-preview-http-probe" &&
+                    instance.GetProperty("startedAt").ValueKind == JsonValueKind.String &&
+                    instance.GetProperty("completedAt").ValueKind == JsonValueKind.String,
+                "the standard run details endpoint shows the completed Native run and its committed times");
+            await RequireActivityTimelineAsync(session, $"{address}/runtime/workflows/instances/{Uri.EscapeDataString(run)}", run, token);
+            using var missing = await session.GetAsync($"{address}/runtime/workflows/instances/{Guid.NewGuid():N}", token);
+            Require(missing.StatusCode == System.Net.HttpStatusCode.NotFound, "the standard run details endpoint returns 404 for a missing kernel run");
         }
         using (var unknown = await client.PostAsync($"{address}/workflows/http/no-such-route", new StringContent(""), token))
             Require(unknown.StatusCode == System.Net.HttpStatusCode.NotFound &&
@@ -628,10 +691,11 @@ internal static class WorkbenchPostgresPreview
         using (var unrouted = await client.PostAsync($"{address}/workflows/http/no-such-route",
                    new StringContent(oversized, System.Text.Encoding.UTF8, "text/plain"), token))
             Require(unrouted.StatusCode == System.Net.HttpStatusCode.NotFound, "an unrouted request is not found whatever its body");
-        Require(workbench.WaitProbeRefusal is { } refusal &&
-                refusal.Contains("An HTTP Endpoint that waits for a request doesn't run on this host yet", StringComparison.Ordinal) &&
-                refusal.Contains("node 'decision'", StringComparison.Ordinal),
-            "the edge's host refuses a workflow with an HTTP Endpoint that waits, with the reason and what to change");
+        using (var start = await client.PostAsync($"{address}/workflows/http/core-preview/wait", null, token))
+            Require(start.StatusCode == System.Net.HttpStatusCode.Accepted, "the HTTP wait probe commits a live wait before answering the start");
+        using (var resumed = await client.PostAsync($"{address}/workflows/http/core-preview/decision", null, token))
+            Require(resumed.IsSuccessStatusCode && await resumed.Content.ReadAsStringAsync(token) == "decided",
+                "the edge resumes the committed wait and returns the workflow response");
     }
 
     private static async Task CheckEntryBeforeListeningAsync()
@@ -650,7 +714,6 @@ internal static class WorkbenchPostgresPreview
         internal readonly TaskCompletionSource<string> Listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource<string> KernelServing = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal volatile string? KernelComposed;
-        internal volatile string? WaitProbeRefusal;
 
         internal async Task ReadAsync(TextReader reader)
         {
@@ -661,8 +724,6 @@ internal static class WorkbenchPostgresPreview
                     Entry.TrySetResult(new(actor, key));
                 if (line.Contains("composed the WorkflowsRuntimeKernel feature into shell", StringComparison.Ordinal))
                     KernelComposed = line;
-                if (line.Contains("refuses its HTTP wait probe", StringComparison.Ordinal))
-                    WaitProbeRefusal = line;
                 // The serving outcome: served, or one of the two ways it fails, which the check names instead of timing out.
                 if (line.Contains("serves the publications of shell", StringComparison.Ordinal) ||
                     line.Contains("could not serve the publications of shell", StringComparison.Ordinal) ||
@@ -676,7 +737,7 @@ internal static class WorkbenchPostgresPreview
         }
     }
 
-    private sealed class WorkbenchProcess(Process process, DirectoryInfo workspace, Task<string> log) : IDisposable
+    private sealed class WorkbenchProcess(Process process, DirectoryInfo workspace, Task<string> log, bool ownsWorkspace) : IDisposable
     {
         private readonly WorkbenchOutput output = new();
         private Task? stdout;
@@ -685,17 +746,78 @@ internal static class WorkbenchPostgresPreview
         internal Task<JobEntry> WaitForJobEntryAsync(CancellationToken token) =>
             WaitForOutputAsync(output.Entry.Task, "entering the timed job", token);
         internal string? KernelComposed => output.KernelComposed;
-        internal string? WaitProbeRefusal => output.WaitProbeRefusal;
         internal Task<string> WaitForKernelServingAsync(CancellationToken token) =>
             WaitForOutputAsync(output.KernelServing.Task, "serving its publications on the kernel", token);
 
-        internal static WorkbenchProcess Start(string executable, string connection, bool enabled, string? profile, string? releaseFile)
+        internal static WorkbenchProcess StartStock(string executable, DirectoryInfo workspace, string? sqlitePath)
+        {
+            const string features = "CShells__Shells__default__Features__";
+            const string kernel = features + "WorkflowsRuntimeKernelHosting__";
+            var settings = new Dictionary<string, string>();
+            if (sqlitePath is not null)
+            {
+                settings[kernel + "SqlitePath"] = sqlitePath;
+            }
+            else
+            {
+                var actor = StockPostgresDatabase("KERNEL_WORKBENCH_ACTOR_POSTGRES");
+                var runtime = StockPostgresDatabase("KERNEL_WORKBENCH_RUNTIME_POSTGRES");
+                Require((actor.Host, actor.Port, actor.Database) != (runtime.Host, runtime.Port, runtime.Database),
+                    "the stock Workbench witness requires distinct disposable Actor and workflow-control databases");
+                settings[kernel + "Provider"] = "PostgreSql";
+                settings[kernel + "PostgresConnectionString"] = actor.ConnectionString;
+                foreach (var feature in new[]
+                {
+                    "ActivitiesDesignEntityFrameworkCore", "WorkflowsDesignEntityFrameworkCore", "WorkflowsPublishingEntityFrameworkCore",
+                    "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence", "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence"
+                })
+                {
+                    settings[features + feature + "__Provider"] = "PostgreSql";
+                    settings[features + feature + "__ConnectionString"] = runtime.ConnectionString;
+                }
+            }
+
+            return Start(executable, "", enabled: false, profile: null, releaseFile: null, retainedWorkspace: workspace, stockSettings: settings);
+        }
+
+        internal static async Task CheckStockPostgresStoresAsync(string publishedActor, string testActor, CancellationToken token)
+        {
+            var actorDatabase = StockPostgresDatabase("KERNEL_WORKBENCH_ACTOR_POSTGRES");
+            var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(actorDatabase.ConnectionString).Options;
+            var published = EmbeddedTenant.Bind("default");
+            var test = EmbeddedTenant.Isolate(published, "workflow-test-run");
+            var store = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActorType.ActorType,
+                protectsStarts: true, publisherScope: published), postgres: true);
+            var reads = await store.OpenPreviewRootReadsAsync(cancellationToken: token);
+            Require(await reads.GetAsync(published, new(publishedActor), token) is { Header.Status: Contract.ActorStatus.Finished } &&
+                    await reads.GetAsync(test, new(testActor), token) is { Header.Status: Contract.ActorStatus.Finished },
+                "the configured PostgreSQL Actor database contains both exact completed hosted workflow executions.");
+
+            await using var runtime = new NpgsqlConnection(StockPostgresDatabase("KERNEL_WORKBENCH_RUNTIME_POSTGRES").ConnectionString);
+            await runtime.OpenAsync(token);
+            await using var migrations = new NpgsqlCommand("""SELECT EXISTS (SELECT 1 FROM "__EFMigrationsHistory_ElsaRuntime")""", runtime);
+            Require(await migrations.ExecuteScalarAsync(token) is true,
+                "the independently configured PostgreSQL Runtime database has the applied Runtime EF migrations.");
+        }
+
+        private static NpgsqlConnectionStringBuilder StockPostgresDatabase(string key)
+        {
+            var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(key) ?? "");
+            if (string.IsNullOrWhiteSpace(connection.Host) || string.IsNullOrWhiteSpace(connection.Database))
+                throw new InvalidOperationException($"{key} must name a disposable PostgreSQL database.");
+            return connection;
+        }
+
+        internal static WorkbenchProcess Start(string executable, string connection, bool enabled, string? profile, string? releaseFile,
+            string? sqlitePath = null, DirectoryInfo? retainedWorkspace = null, bool terminalOutputQualification = false, bool terminalOutputsWithTimers = false,
+            bool diagnosticHistoryDisabled = false, string? playbackQualification = null, IReadOnlyDictionary<string, string>? stockSettings = null)
         {
             var binary = Path.GetFullPath(executable);
-            var workspace = Directory.CreateTempSubdirectory("elsa-workbench-core-preview-");
+            var workspace = retainedWorkspace ?? Directory.CreateTempSubdirectory("elsa-workbench-core-preview-");
             var source = Path.GetDirectoryName(binary)!;
-            foreach (var file in new[] { "appsettings.json", "appsettings.Development.json", "shells.json", "shells.Development.json" })
-                if (File.Exists(Path.Combine(source, file)))
+            foreach (var file in new[] { "appsettings.json", "appsettings.Development.json", "shells.json", "shells.Development.json",
+                         "shells.CorePreview.json" })
+                if (File.Exists(Path.Combine(source, file)) && !File.Exists(Path.Combine(workspace.FullName, file)))
                     File.Copy(Path.Combine(source, file), Path.Combine(workspace.FullName, file));
             workspace.CreateSubdirectory("packages");
             var start = new ProcessStartInfo(binary)
@@ -717,23 +839,42 @@ internal static class WorkbenchPostgresPreview
             start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
             start.Environment["Nuplane__Setup__StateFilePath"] = Path.Combine(workspace.FullName, ".nuplane", "store-state.json");
             start.Environment["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information";
-            if (enabled)
-                start.Environment["Elsa__CorePreview__Enabled"] = "true";
-            if (profile == "jobs")
-                start.Environment["Elsa__CorePreview__NativeJobs"] = "true";
-            if (profile == "publications")
+            if (stockSettings is null)
             {
-                start.Environment["Elsa__CorePreview__Publications"] = "true";
-                start.Environment["Elsa__CorePreview__HttpProbe"] = "true";
-                start.Environment["Elsa__CorePreview__Tenant"] = "default";
+                if (enabled)
+                    start.Environment["Elsa__CorePreview__Enabled"] = "true";
+                if (profile == "jobs")
+                    start.Environment["Elsa__CorePreview__NativeJobs"] = "true";
+                if (profile == "publications")
+                {
+                    start.Environment["Elsa__CorePreview__Publications"] = "true";
+                    start.Environment["Elsa__CorePreview__HttpProbe"] = "true";
+                    start.Environment["Elsa__CorePreview__Tenant"] = "default";
+                }
+                if (terminalOutputQualification)
+                    start.Environment["Elsa__CorePreview__TerminalOutputQualification"] = terminalOutputsWithTimers ? "s6" : "true";
+                if (playbackQualification is not null)
+                    start.Environment["Elsa__CorePreview__PlaybackQualification"] = playbackQualification;
+                if (terminalOutputQualification || diagnosticHistoryDisabled)
+                    start.Environment["CShells__Shells__default__Features__WorkflowsRuntimeHistory__Enabled"] = "false";
+                if (profile is "timed" or "timeout" or "takeover" or "takeover-complete")
+                    start.Environment["Elsa__CorePreview__TimedNativeJobs"] = "true";
+                if (releaseFile is not null)
+                    start.Environment["Elsa__CorePreview__TimedJobReleaseFile"] = releaseFile;
+                if (sqlitePath is null) start.Environment["ConnectionStrings__KernelCorePreview"] = connection;
+                else
+                {
+                    start.Environment["Elsa__CorePreview__Provider"] = "SQLite";
+                    start.Environment["Elsa__CorePreview__SqlitePath"] = sqlitePath;
+                }
             }
-            if (profile is "timed" or "timeout" or "takeover" or "takeover-complete")
-                start.Environment["Elsa__CorePreview__TimedNativeJobs"] = "true";
-            if (releaseFile is not null)
-                start.Environment["Elsa__CorePreview__TimedJobReleaseFile"] = releaseFile;
-            start.Environment["ConnectionStrings__KernelCorePreview"] = connection;
+            else
+            {
+                foreach (var (key, value) in stockSettings)
+                    start.Environment[key] = value;
+            }
             var process = Process.Start(start) ?? throw new InvalidOperationException("Workbench did not start.");
-            return new WorkbenchProcess(process, workspace, process.StandardError.ReadToEndAsync());
+            return new WorkbenchProcess(process, workspace, process.StandardError.ReadToEndAsync(), retainedWorkspace is null);
         }
 
         internal Task<string> ListeningAsync(CancellationToken token) => WaitForOutputAsync(output.Listening.Task, "listening", token);
@@ -796,7 +937,7 @@ internal static class WorkbenchPostgresPreview
                 process.WaitForExit();
             }
             process.Dispose();
-            workspace.Delete(recursive: true);
+            if (ownsWorkspace) workspace.Delete(recursive: true);
         }
     }
 
@@ -847,7 +988,7 @@ internal static class WorkbenchPostgresPreview
     {
         "timed" or "timeout" or "takeover" or "takeover-complete" => PostgresPreviewHosting.CreateTimedNativeJobContext(options),
         "jobs" => PostgresPreviewHosting.CreateNativeJobContext(options),
-        // The release profile: publications run on the shipped format 25.
+        // The release profile: publications run on the shipped format.
         "publications" => PostgresPreviewHosting.CreateShippedContext(options),
         _ => new(options)
     };
@@ -863,7 +1004,7 @@ internal static class WorkbenchPostgresPreview
 
     private static NativeState Native(Checkpoint checkpoint, string? profile)
     {
-        // The profile's root state family: the timed-job family on 18, the composed one on the shipped format 25.
+        // The profile's root state family: the timed-job family on 18, the composed one on the shipped format.
         var prefix = OpenProfile(new DbContextOptionsBuilder<KernelDb>().UseNpgsql("Host=state-family.invalid").Options, profile).RootStateFamily.Prefix;
         Require(checkpoint.State.StartsWith(prefix, StringComparison.Ordinal), "the state uses the expected preview framing");
         return JsonSerializer.Deserialize<NativeState>(checkpoint.State[prefix.Length..])!;

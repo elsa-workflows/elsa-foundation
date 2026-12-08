@@ -9,6 +9,28 @@ namespace Kernel.Native;
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class InputAttribute : Attribute;
 
+/// <summary>
+/// The activity has no effect outside the workflow's own state other than console output, never waits, and completes in
+/// the burst that starts it, once its children have completed. A workflow made only of such activities with literal
+/// inputs ends in its first burst with nothing sent, and running that burst twice is harmless. A host may therefore run
+/// it before the run is recorded. Do not mark an activity that sends, publishes, calls out, schedules, loops or waits.
+/// This is narrower than <c>SideEffectProfile.ReplaySafe</c> on a designed activity, which also covers loops and
+/// branching and says nothing about waiting or about ending in one burst.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class EffectFreeAttribute : Attribute;
+
+/// <summary>
+/// The activity waits on a timer of the workflow itself and does nothing else: it suspends on a
+/// <c>TimerTrigger</c>, which becomes a message to the workflow with a due time, and completes when that message
+/// arrives. A first burst that reaches it ends there, and the timer is a row of the commit that records the burst. A
+/// host may therefore run such a burst before the run is recorded, as for <see cref="EffectFreeAttribute"/>, when it
+/// commits the burst with its timer before it answers. Do not mark an activity that waits on anything else (an event,
+/// a job, a child, a schedule that fires again) or that does more than wait.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class TimerWaitAttribute : Attribute;
+
 /// <summary>Elsa 4's background placement: the leaf runs as a background job (the kernel's <c>StartJob</c>), not inside the turn.</summary>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class BackgroundAttribute : Attribute
@@ -87,7 +109,10 @@ public abstract record Trigger;
 public sealed record EventTrigger(string Name) : Trigger;                                 // a subscription
 public sealed record TimerTrigger(long Milliseconds) : Trigger;                           // a message to self with a due time
 public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger;  // a child start and its child-finished
-public sealed record HttpTrigger(string Method, string Path, bool Resolved = false) : Trigger;                   // a subscription on the route
+public sealed record HttpTrigger(string Method, string Path, bool Resolved = false) : Trigger
+{
+    internal string? CanonicalTemplate { get; init; }
+}
 
 /// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
 public abstract record Effect;
@@ -146,8 +171,10 @@ public class ActivityContext
         => (Instance, FrameId, NodeId, Attempt, CancellationToken, OperationKey, RecoverySource, IterationPath, EffectKey) =
             (instance, frame, node, attempt, cancellationToken, operationKey ?? frame, recoverySource, iterationPath, effectKey);
 
+    internal string? JobTenant { get; init; }
     internal string OperationKey { get; }
     internal string? RecoverySource { get; }
+    internal TextWriter? ConsoleOutput { get; init; }
     public ActorRef Instance { get; }
     public string FrameId { get; }
     public string NodeId { get; }
@@ -174,6 +201,103 @@ public class ActivityContext
 
     /// <summary>The host's script engine, for <see cref="RunJavaScript"/>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
+
+    internal INativeDecisions? Decisions { get; init; }
+    internal NativeDecisionSource? ExactDecisionSource { get; init; }
+
+    /// <summary>The host's runner for <see cref="HostedActivity"/>: the .NET activities a host or module installs.</summary>
+    internal INativeHostedActivities? Hosted { get; init; }
+}
+
+/// <summary>
+/// The host's runner for the .NET activities a host or module installs. The model evaluates a hosted node's inputs and
+/// hands them over by the activity's own input keys; the host creates the activity, runs it once and answers with its
+/// transition: Complete with the result as JSON and the outcome, Fault, or Cancel. A hosted activity does not wait. An
+/// exception faults the activity, unless the token is cancelled, which abandons the turn.
+/// </summary>
+public interface INativeHostedActivities
+{
+    ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// One run of a hosted activity: the host's key for it, its inputs by key, and where it runs. <see cref="Node"/> with
+/// <see cref="IterationPath"/> names this occurrence of the node however a replay numbers its frames, and
+/// <see cref="EffectKey"/> is the same whenever this activation runs again, so the activity can hand it to a partner to
+/// drop a repeat.
+/// </summary>
+public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
+    string IterationPath = "");
+
+/// <summary>A .NET activity a host or module installs, as a node names it.</summary>
+/// <param name="Activity">The host's key for the activity.</param>
+/// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
+internal sealed record HostedActivityRef(string Activity, bool External = true)
+{
+    /// <summary>The outcomes the node's pinned contract declares; a completion on any other faults. Empty to allow any.</summary>
+    public IReadOnlyList<string> Outcomes { get; init; } = [];
+
+    /// <summary>Whether the pinned contract requires a result; a completion without one faults.</summary>
+    public bool ResultRequired { get; init; }
+
+    /// <summary>The paths in the result of the projections the pinned contract requires ("" for the whole result); a completion without a value at one faults.</summary>
+    public IReadOnlyList<string> RequiredPaths { get; init; } = [];
+
+    public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
+        ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
+        RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal);
+
+    public override int GetHashCode() => HashCode.Combine(Activity, External, ResultRequired, Outcomes.Count);
+}
+
+/// <summary>
+/// Runs a .NET activity the host installs (a node's <c>Hosted</c>) through <see cref="INativeHostedActivities"/>. Its
+/// inputs are the node's, by key, whatever they are named; its result is the JSON the host answers.
+/// </summary>
+internal sealed class HostedActivity : ActivityBase, ILeaf
+{
+    internal HostedActivityRef Ref { get; init; } = new("");
+    internal JsonObject Inputs { get; init; } = [];
+
+    async ValueTask<Transition> ILeaf.ExecuteAsync(ActivityContext context)
+    {
+        var activity = Ref.Activity;
+        if (context.Hosted is not { } host)
+            return Fault("hosted.unavailable", $"This host runs no installed .NET activities, so '{activity}' cannot run.");
+        Transition transition;
+        try
+        {
+            transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
+                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath), context.CancellationToken);
+        }
+        // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
+        catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception error)
+        {
+            var cause = error is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : error;
+            var message = cause.GetType().FullName + ": " + cause.Message;
+            return Fault("exception", message[..Math.Min(message.Length, 2048)]);
+        }
+        // A host answers Complete, Fault or Cancel and sends nothing: anything else would wait without a trigger or run an
+        // effect the mapper never checked.
+        if (transition.Effects is { Count: > 0 })
+            return Fault("hosted.transition-invalid", $"The host answered '{activity}' with effects, which an installed activity cannot send.");
+        if (transition.Kind == TransitionKind.Suspend)
+            return Fault("hosted.suspend-unsupported", $"'{activity}' did not finish when it ran, and this host does not run installed activities that wait yet.");
+        if (transition.Kind is TransitionKind.Fault or TransitionKind.Cancel && transition.Fault is null)
+            return Fault("hosted.transition-invalid", $"The host answered '{activity}' with a {transition.Kind} that names no fault.");
+        if (transition.Kind != TransitionKind.Complete) return transition;
+        if (Ref.Outcomes.Count > 0 && !Ref.Outcomes.Contains(transition.Outcome, StringComparer.Ordinal))
+            return Fault("hosted.outcome-undeclared",
+                $"'{activity}' finished on outcome '{transition.Outcome}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
+        if (Ref.ResultRequired && transition.Result is null)
+            return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
+        if (Ref.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)
+            return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing}'.");
+        return transition;
+    }
+
+    private static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
 }
 
 /// <summary>
@@ -214,6 +338,15 @@ public sealed class NativeHttpOptions
 
     /// <summary>The credential headers for a Connection name, resolved when the job runs.</summary>
     public Func<string, CancellationToken, ValueTask<IReadOnlyDictionary<string, string>>>? Connection { get; init; }
+
+    /// <summary>Applies a bound Connection to the outgoing request in the current job's admitted tenant.</summary>
+    public Func<HttpRequestMessage, string, string?, string, CancellationToken, ValueTask<INativeHttpConnectionMask?>>? ApplyConnection { get; init; }
+}
+
+/// <summary>Masks credential material from the resulting durable activity data for one HTTP attempt.</summary>
+public interface INativeHttpConnectionMask : IDisposable
+{
+    string Mask(string value);
 }
 
 public sealed class StartContext<TTrigger> : ActivityContext

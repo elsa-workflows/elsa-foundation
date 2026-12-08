@@ -7,10 +7,44 @@ using Kernel.Model.Contracts;
 namespace Kernel.WorkflowActor;
 
 /// <summary>What a workflow actor's header says about its run (<see cref="WorkflowActor.DescribeRun"/>).</summary>
-public sealed record WorkflowRunHeader(string Workflow, string Definition, bool Suspended, string? SubStatus, DateTimeOffset? StartedAt);
+public sealed record WorkflowRunHeader(string Workflow, string Definition, bool Suspended, string? SubStatus, DateTimeOffset? StartedAt)
+{
+    /// <summary>The execution model of the committed run.</summary>
+    public string? Model { get; init; }
+
+    /// <summary>The journal history retained for the committed run.</summary>
+    public History History { get; init; } = History.Full;
+
+    /// <summary>Whether the actor was started in Ephemeral mode.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Ephemeral { get; init; }
+
+    /// <summary>The exact publication selection and any caller attribution retained by a published start.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public WorkflowPublishedStart? PublishedStart { get; init; }
+
+    /// <summary>The exact authoring selection and Runtime authority of a scoped Test Run.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public WorkflowTestStart? TestStart { get; init; }
+}
+
+/// <summary>Publication selection retained independently of the executable material selected to run.</summary>
+public sealed record WorkflowPublishedStart(string SourceReferenceId, string SourceKind, string SourceId, string? SourceVersion,
+    string DefinitionVersionId, string ArtifactVersion, string ActivationId, string SlotId, string SlotName, long SlotRevision,
+    string SourceDigest, string? SubjectId);
+
+/// <summary>Test scope and authoring source retained independently of the executable material selected to run.</summary>
+public sealed record WorkflowTestStart(string ScopeId, DateTimeOffset ExpiresAt, string? Tenant, string Partition,
+    string SourceReferenceId, string SourceKind, string SourceId, string? SourceVersion, string DefinitionVersionId,
+    string ArtifactVersion, string SourceDigest, string? SubjectId)
+{
+    /// <summary>The isolated root proved by the child's provider-owned attached birth.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootActor { get; init; }
+}
 
 /// <summary>Runs workflow models through the public actor contract.</summary>
-public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) : IActorType
+public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) : IActorType, IActorTerminalDeletionGuard
 {
     public const string ActorType = "workflow";
 
@@ -18,10 +52,22 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
 
     public string Type => ActorType;
 
-    public static StartSpec Start(WorkflowStart start) =>
+    public static StartSpec Start(WorkflowStart start) => Start(start, null);
+
+    internal static StartSpec Start(WorkflowStart start, WorkflowPublishedStart? publishedStart, WorkflowTestStart? testStart = null,
+        string? retainedResponseKey = null) =>
         new(ActorType, JsonSerializer.Serialize(new WorkflowHeader(start.Model, start.Workflow, null,
-            Ephemeral: start.Ephemeral, History: start.History, Definition: start.Definition == start.Workflow ? null : start.Definition)),
+            Ephemeral: start.Ephemeral, History: start.History, Definition: start.Definition == start.Workflow ? null : start.Definition,
+            ExecutableSelection: start.ExecutableSelection, PublishedStart: publishedStart, TestStart: testStart,
+            RetainedResponseKey: retainedResponseKey)),
             start.Input, start.Ephemeral, start.History);
+
+    internal static (string Model, string Workflow, string Definition, string? ExecutableSelection,
+        WorkflowPublishedStart? PublishedStart, WorkflowTestStart? TestStart)? DescribeStart(string type, string typeData)
+    {
+        if (type != ActorType || JsonSerializer.Deserialize<WorkflowHeader>(typeData) is not { } header) return null;
+        return (header.Model, header.Workflow, header.Definition ?? header.Workflow, header.ExecutableSelection, header.PublishedStart, header.TestStart);
+    }
 
     public bool Withholds(ActorHeader header)
     {
@@ -34,6 +80,12 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
     {
         var header = turn.Header;
         var workflow = ReadHeader(header);
+        if (header.Status == ActorStatus.Running && workflow.TestStart is { } test &&
+            DateTimeOffset.FromUnixTimeMilliseconds(turn.Now) >= test.ExpiresAt)
+        {
+            turn.End(ActorStatus.Cancelled);
+            return;
+        }
         if (workflow.Model == MigrationPlanModel.ModelKey && turn.StartSettings is { } settings &&
             settings is not { History: History.Full, Ephemeral: false })
         {
@@ -56,9 +108,13 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
                 var state = ReadState(terminatingModel, workflow, saved, turn.Inbox);
                 metadata.TerminateMetadata(state);
                 turn.State = JsonSerializer.Serialize(state, terminatingModel.StateType);
-                WriteHeader(turn, workflow, workflow with { Version = terminatingModel.StateVersion });
+                WriteHeader(turn, workflow, workflow with { Version = terminatingModel.CheckpointVersion(state) });
             }
-            if (header.Status == ActorStatus.Running) turn.End(ActorStatus.Cancelled);
+            if (header.Status == ActorStatus.Running)
+            {
+                RetainResponse(turn, workflow.RetainedResponseKey, null);
+                turn.End(ActorStatus.Cancelled);
+            }
             return;
         }
 
@@ -88,10 +144,13 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
 
         turn.State = JsonSerializer.Serialize(modelTurn.State, model.StateType);
         // The turn that creates the state is the run's start: its time is kept in the header, which reads list runs by.
-        WriteHeader(turn, workflow, modelTurn.Workflow with { Version = model.StateVersion, StartedAt = modelTurn.Workflow.StartedAt ?? turn.Now },
+        WriteHeader(turn, workflow, modelTurn.Workflow with { Version = model.CheckpointVersion(modelTurn.State), StartedAt = modelTurn.Workflow.StartedAt ?? turn.Now },
             modelLabels: modelTurn.LabelsChanged ? modelTurn.Labels : null);
         if (header.Status == ActorStatus.Running && modelTurn.Status != ActorStatus.Running)
+        {
+            RetainResponse(turn, workflow.RetainedResponseKey, null);
             turn.End(modelTurn.Status, modelTurn.Output);
+        }
     }
 
     public ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken)
@@ -116,7 +175,7 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         if (!_models.TryGetValue(workflow.Model, out var model) || workflow.Version > model.StateVersion) return 0;
         var restored = ReadState(model, workflow, state, []);
         var growth = model.TerminalGrowth(Instance(header, workflow), restored);
-        if (workflow.Version == model.StateVersion || growth < 0 || model is not IModelMetadata) return growth;
+        if (workflow.Version == model.CheckpointVersion(restored) || growth < 0 || model is not IModelMetadata) return growth;
 
         // The foundation counts the stored bytes. A readable older state may expand when termination writes it back.
         var encoded = JsonSerializer.SerializeToUtf8Bytes(restored, model.StateType);
@@ -129,6 +188,20 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         var workflow = ReadHeader(header);
         return !_models.TryGetValue(workflow.Model, out var model) || workflow.Version > model.StateVersion ||
             model is IModelMetadata metadata && metadata.ProtectsDeletion(ReadState(model, workflow, state, []), header.EndedAt, now);
+    }
+
+    bool IActorTerminalDeletionGuard.HasExternalDeletionGuard =>
+        _models.Values.Any(model => model is IModelTerminalDeletionGuard { HasExternalDeletionGuard: true });
+
+    ValueTask<bool> IActorTerminalDeletionGuard.ProtectsTerminalDeletionAsync(ActorHeader header, string state, long now,
+        CancellationToken cancellationToken)
+    {
+        var workflow = ReadHeader(header);
+        if (!_models.TryGetValue(workflow.Model, out var model) || workflow.Version > model.StateVersion)
+            return ValueTask.FromResult(true);
+        if (model is IModelTerminalDeletionGuard { HasExternalDeletionGuard: true } guard)
+            return guard.ProtectsTerminalDeletionAsync(header, ReadState(model, workflow, state, []), now, cancellationToken);
+        return ValueTask.FromResult(ProtectsDeletion(header, state, now));
     }
 
     private IExecutionModel GetModel(string model) => _models.TryGetValue(model, out var found) ? found :
@@ -166,7 +239,10 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         {
             var start = inbox.FirstOrDefault(message => message.Kind == Kinds.Start) ??
                 throw new InvalidOperationException("A workflow without state needs its start message.");
-            return model.CreateState(new WorkflowStart(workflow.Model, workflow.Workflow, start.Payload, workflow.Ephemeral, workflow.History, workflow.Definition));
+            return model.CreateState(new WorkflowStart(workflow.Model, workflow.Workflow, start.Payload, workflow.Ephemeral, workflow.History, workflow.Definition)
+            {
+                ExecutableSelection = workflow.ExecutableSelection
+            });
         }
         if (workflow.Version is not { } version || version > model.StateVersion)
             throw new InvalidOperationException("This model cannot read the stored state version.");
@@ -175,21 +251,46 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
     }
 
     /// <summary>
-    /// The header labels the actor writes itself: the definition id, which reads select instances by (the workflow the model
-    /// runs, an artifact on a publishing host, is in the type data), and the migration plan an
+    /// The header labels the actor writes itself: the definition id, which reads select instances by, the executable it runs
+    /// (the workflow, an artifact on a publishing host, also in the type data), and the migration plan an
     /// instance answered, which must outlive a full type data. Any other label is a model's (<see cref="ITurn.SetLabel"/>).
     /// The state version is in the type data only.
     /// </summary>
-    private static bool ActorLabel(string name) => name is "definition" or AnsweredPlanLabel;
+    private static bool ActorLabel(string name) => name is DefinitionLabel or ExecutableLabel or AnsweredPlanLabel;
 
-    /// <summary>The most labels a model holds: the foundation's header holds four, and the actor's own are at most two.</summary>
+    internal const string DefinitionLabel = "definition";
+
+    /// <summary>The executable label, which the Foundation also records with a root's birth.</summary>
+    internal const string ExecutableLabel = "executable";
+
+    /// <summary>The most labels a model holds: the foundation's header holds five, and the actor's own are at most three.</summary>
+    /// <remarks>The actor's own three are the definition, the executable and an answered migration plan.</remarks>
     internal const int MaxModelLabels = 2;
+
+    /// <summary>
+    /// A published root start, with the labels its header carries from birth: the definition and the executable. The
+    /// Foundation records the executable with the birth, so a store can tell whether a publication still has runs.
+    /// </summary>
+    internal static StartSpec StartPublished(WorkflowStart start, WorkflowPublishedStart publishedStart) =>
+        Start(start, publishedStart) with { Labels = PublishedLabels(start) };
+
+    /// <summary>The birth labels of a published root start: its definition and its executable.</summary>
+    internal static IReadOnlyDictionary<string, string> PublishedLabels(WorkflowStart start) =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DefinitionLabel] = start.Definition ?? start.Workflow,
+            [ExecutableLabel] = start.Workflow
+        };
 
     private static void WriteHeader(IActorTurn turn, WorkflowHeader previous, WorkflowHeader next, string? answeredPlan = null,
         IReadOnlyDictionary<string, string>? modelLabels = null)
     {
         if (previous == next && answeredPlan is null && modelLabels is null) return;
-        var labels = new Dictionary<string, string>(StringComparer.Ordinal) { ["definition"] = next.Definition ?? next.Workflow };
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DefinitionLabel] = next.Definition ?? next.Workflow,
+            [ExecutableLabel] = next.Workflow
+        };
         answeredPlan ??= turn.Header.Labels.GetValueOrDefault(AnsweredPlanLabel);
         if (answeredPlan is not null) labels.Add(AnsweredPlanLabel, answeredPlan);
         // A model's labels are kept across the actor's own header writes.
@@ -197,8 +298,26 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         turn.SetHeader(previous == next ? turn.Header.TypeData : JsonSerializer.Serialize(next), labels);
     }
 
-    private static InstanceInfo Instance(ActorHeader header, WorkflowHeader workflow) =>
-        new(header.Ref, header.Tenant, workflow.Model, workflow.Workflow, header.Parent);
+    private static InstanceInfo Instance(ActorHeader header, WorkflowHeader workflow)
+    {
+        var tenant = workflow.TestStart?.Tenant ?? header.Tenant;
+        var subject = workflow.TestStart is { } test ? test.SubjectId : workflow.PublishedStart?.SubjectId;
+        return new(header.Ref, header.Tenant, workflow.Model, workflow.Workflow, header.Parent)
+        {
+            Definition = workflow.Definition,
+            ExecutableSelection = workflow.ExecutableSelection,
+            TestScopeId = workflow.TestStart?.ScopeId,
+            Subject = string.IsNullOrEmpty(subject) ? null : new(tenant, subject)
+        };
+    }
+
+    private static void RetainResponse(IActorTurn turn, string? key, object? value)
+    {
+        if (key is null) return;
+        if (turn is not IRetainedRootResponseTurn retained)
+            throw new NotSupportedException("This workflow start requires the qualified retained response provider.");
+        retained.RetainFirstResponse(key, SerializeValue(value));
+    }
 
     private static string? SerializeValue(object? value) => value is null ? null : JsonSerializer.Serialize(value, value.GetType());
 
@@ -210,7 +329,15 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
     private sealed record WorkflowHeader(string Model, string Workflow, int? Version, bool Suspended = false,
         string? SubStatus = null, bool Ephemeral = false, History History = History.Full,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Definition = null,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? StartedAt = null);
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? StartedAt = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? ExecutableSelection = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        WorkflowPublishedStart? PublishedStart = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        WorkflowTestStart? TestStart = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? RetainedResponseKey = null);
 
     /// <summary>
     /// What a workflow actor's header says about its run, for reads that list runs: the workflow it runs (an artifact on a
@@ -225,7 +352,8 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         try { workflow = JsonSerializer.Deserialize<WorkflowHeader>(header.TypeData); }
         catch (JsonException) { return null; }
         return workflow is null ? null : new(workflow.Workflow, workflow.Definition ?? workflow.Workflow,
-            workflow.Suspended, workflow.SubStatus, workflow.StartedAt is { } started ? DateTimeOffset.FromUnixTimeMilliseconds(started) : null);
+            workflow.Suspended, workflow.SubStatus, workflow.StartedAt is { } started ? DateTimeOffset.FromUnixTimeMilliseconds(started) : null)
+            { Model = workflow.Model, History = workflow.History, Ephemeral = workflow.Ephemeral, PublishedStart = workflow.PublishedStart, TestStart = workflow.TestStart };
     }
 
     private sealed record WorkflowJobArguments(string Model, string? Arguments);
@@ -233,6 +361,7 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
     private sealed class WorkflowJob(IJob original, string? arguments) : IJob
     {
         public ActorRef Actor => original.Actor;
+        public string? Tenant => original.Tenant;
         public string Key => original.Key;
         public string? Arguments => arguments;
         public string AttemptId => original.AttemptId;
@@ -252,11 +381,21 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         public object State { get; set; } = state;
         public object? Ambient => turn.Ambient;
 
-        public void Emit(string channel, object? item) => turn.Emit(channel, item);
+        public void Emit(string channel, object? item)
+        {
+            if (channel == "response" && item is not null)
+                RetainResponse(turn, Workflow.RetainedResponseKey, item);
+            turn.Emit(channel, item);
+        }
         public void Reply(Message message, string channel, object? item) => turn.Reply(message, channel, item);
         public string Send(ActorRef target, string kind, object? payload, long? dueAt) => turn.Send(target, kind, SerializeValue(payload), dueAt);
         public void Recall(string id) => turn.Recall(id);
-        public ActorRef Start(WorkflowStart spec, Placement placement, bool detached) => turn.Start(WorkflowActor.Start(spec), placement, detached);
+        public ActorRef Start(WorkflowStart spec, Placement placement, bool detached)
+        {
+            if (Workflow.TestStart is not { } test) return turn.Start(WorkflowActor.Start(spec), placement, detached);
+            if (detached) throw new InvalidOperationException("A Test Run may start only attached child workflows.");
+            return turn.Start(WorkflowActor.Start(spec, null, test with { RootActor = test.RootActor ?? Instance.Ref.Id }), placement);
+        }
         public void StartJob(string key, object? arguments, TimeSpan? timeout) => turn.StartJob(key, JobArguments(Instance.Model, SerializeValue(arguments)), timeout);
         public void CancelJob(string key) => turn.CancelJob(key);
         public void Hold(Message message) => turn.Hold(message);
