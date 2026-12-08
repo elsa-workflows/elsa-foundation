@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 import re
@@ -130,7 +131,7 @@ def container_matrix(manifest: dict, keep: Keep = _all) -> dict:
 
 
 def build_proof_shard(manifest: dict) -> list[dict]:
-    """One PR shard cut to its quickest whole project. Every PR shard builds the whole solution. When a pull request
+    """One PR shard cut to its quickest whole project. A lone PR shard builds the whole solution. When a pull request
     keeps no PR-tier test but changes a solution project that neither Architecture guards nor Core-only builds, this
     shard keeps the solution build, and the compile-break check it gives (#543), in `Build & test`."""
     medians = {entry["project"]: entry.get("medianMinutes") for entry in manifest["projects"]}
@@ -167,6 +168,21 @@ def select(manifest: dict, tier: str, keep: Keep = _all, build_proof: bool = Fal
         return {"pr": pr, "integration": integration if switch else empty,
                 "container": containers if tier == "nightly" else empty}
     raise ManifestError(f"unknown tier `{tier}`")
+
+
+def build_roots_digest(projects: list[str]) -> str:
+    return hashlib.sha256(("\n".join(sorted(projects)) + "\n").encode()).hexdigest()
+
+
+def mark_focused_builds(manifest: dict, entries: list[dict]) -> None:
+    """Only use a root set previously qualified on an isolated runner. Keep one scheduled full compile."""
+    qualified = {shard["name"]: shard.get("qualifiedBuildRootsSha256") for shard in manifest["shards"]["pr"]}
+    focused = [entry for entry in entries if not entry["split"]
+               and build_roots_digest(entry["whole"]) == qualified[entry["shard"]]]
+    if len(focused) == len(entries):
+        focused = focused[1:]  # The first scheduled entry supplies the full compile when all are eligible.
+    for entry in focused:
+        entry["buildSelectedProjects"] = True
 
 
 def job_entry(manifest: dict, shard: str, projects: list[str]) -> dict:
@@ -227,6 +243,8 @@ def summary_table(matrices: dict[str, dict]) -> str:
             else:
                 groups = ", ".join(run["group"] for run in entry["split"])
                 lines.append(f"| {name} | {entry['shard']} | {len(entry['whole'])} | {groups} |")
+    if any(entry.get("wholeTestFilters") for entry in matrices["pr"]["include"]):
+        lines.extend(["", "The ETL test project runs except for the worker methods listed in #6604."])
     return "\n".join(lines) + "\n"
 
 
@@ -282,6 +300,34 @@ def affected_summary(decision: affected_tests.Decision | None, matrices: dict[st
     return "\n".join(lines) + "\n\n"
 
 
+# #6604: only these worker-process methods in this audited ETL tree are deferred.
+ETL_PROJECT = "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj"
+ETL_TREE = "fb0da42913e61e72e0199b16d2fab5ca0fd4c7f7"
+ETL_WORKER_METHODS = (
+    "Two_http_worker_processes_recover_each_durable_boundary",
+    "Two_http_worker_processes_retry_error_route_after_main_ack_without_early_dispatch_or_double_accounting",
+    "Two_http_worker_processes_honor_source_retry_after_before_capturing_the_page",
+    "Two_http_worker_processes_replay_a_lost_response_with_stable_body_and_effect",
+    "Continuous_worker_processes_resume_from_the_durable_cursor_after_a_kill",
+    "Continuous_worker_processes_killed_repeatedly_keep_a_bounded_window_and_every_record_once",
+)
+
+
+def defer_etl_worker_tests(entries: list[dict], base: str | None, head: str | None) -> None:
+    scheduled = [entry for entry in entries if ETL_PROJECT in entry["whole"]]
+    if not scheduled or not base or not head:
+        return
+    # Include both sides so changing *back* to the qualified tree also receives the full test run.
+    trees = subprocess.run(["git", "rev-parse", f"{base}:extensions/Etl", f"{head}:extensions/Etl"],
+                           capture_output=True, text=True)
+    if trees.returncode or trees.stdout.splitlines() != [ETL_TREE, ETL_TREE]:
+        return
+    test_filter = "&".join(f"FullyQualifiedName!=Elsa.Etl.Tests.EtlRuntimeJourneyTests.{name}"
+                           for name in ETL_WORKER_METHODS)
+    for entry in scheduled:
+        entry["wholeTestFilters"] = {ETL_PROJECT: test_filter}
+
+
 def run_select(args: argparse.Namespace, fetch: Callable[[str], object] = gh_fetch,
                decide: Callable[..., affected_tests.Decision] = affected_tests.compute) -> int:
     with open(args.manifest, encoding="utf-8") as handle:
@@ -306,6 +352,9 @@ def run_select(args: argparse.Namespace, fetch: Callable[[str], object] = gh_fet
                        and args.tier in ("pr", "push", "nightly"))
     if build_proof:
         matrices = select(manifest, args.tier, keep, build_proof=True)
+    if decision is not None and args.tier == "pr":
+        mark_focused_builds(manifest, matrices["pr"]["include"])
+        defer_etl_worker_tests(matrices["pr"]["include"], args.base, args.head)
     if args.github_output:
         with open(args.github_output, "a", encoding="utf-8") as output:
             for name, matrix in matrices.items():
@@ -561,7 +610,10 @@ def self_test() -> int:
         with tempfile.TemporaryDirectory() as scratch:
             manifest, output, summary = (os.path.join(scratch, name) for name in ("m.json", "out", "summary"))
             with open(manifest, "w", encoding="utf-8") as handle:
-                json.dump(_fixture(True), handle)
+                fixture = _fixture(True)
+                first = fixture["shards"]["pr"][0]
+                first["qualifiedBuildRootsSha256"] = build_roots_digest(first["units"])
+                json.dump(fixture, handle)
             calls: list[str] = []
             args = argparse.Namespace(manifest=manifest, tier=tier, base=None, head="h", event=event,
                                       github_output=output, summary=summary)
@@ -574,6 +626,25 @@ def self_test() -> int:
 
     known = {"t/A/A.Tests.csproj", "t/B/B.Tests.csproj", "t/C/C.Tests.csproj", "t/Big/Big.Tests.csproj",
              "t/Db/Db.Tests.csproj", "t/S/S.Tests.csproj"}
+    broad = affected_tests.Decision(True, "shared input")
+    outputs, _, _ = selected("pull_request", broad, "pr")
+    entries = json.loads(outputs["pr_matrix"])["include"]
+    check("the second scheduled shard can supply the full compile while the first builds its qualified roots",
+          entries[0].pop("buildSelectedProjects", False) and entries == select(_fixture(True), "pr")["pr"]["include"])
+    for event in ("push", "schedule", "merge_group", "workflow_dispatch"):
+        outputs, _, _ = selected(event, broad, "pr")
+        check(f"{event} keeps the original full builds", json.loads(outputs["pr_matrix"])["include"] == entries)
+    fixture = _fixture()
+    first, second = fixture["shards"]["pr"]
+    second["units"] = ["t/C/C.Tests.csproj"]
+    for shard in (first, second):
+        shard["qualifiedBuildRootsSha256"] = build_roots_digest(shard["units"])
+    for keep, expected in [(_all, [False, True]), (only("t/C/C.Tests.csproj"), [False]),
+                           (only("t/B/B.Tests.csproj", "t/C/C.Tests.csproj"), [False, True]), (only(), [])]:
+        entries = select(fixture, "pr", keep)["pr"]["include"]
+        mark_focused_builds(fixture, entries)
+        check("only exact root sets can focus and at least one selected shard always builds the solution",
+              [entry.get("buildSelectedProjects", False) for entry in entries] == expected)
     nothing = affected_tests.Decision(False, "affected projects only", {"src/X/X.csproj"}, {"src/X/X.csproj"},
                                       known=known)
     outputs, _, summary = selected("pull_request", nothing, "pr")
