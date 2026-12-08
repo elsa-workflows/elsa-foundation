@@ -53,9 +53,8 @@ public sealed class S13IntegrationHashGoldenTests
             var state = new ActivityExecutionState(new("activity", "workflow", "node", "authored", "test.activity", "1"),
                 ActivityExecutionStatus.Completed, null, 1, DateTimeOffset.UnixEpoch, null, null, null, null, null, null,
                 ActivitySchedulingProvenance.Empty, null, [], [], 0, 0, metadata);
-            var type = typeof(WorkflowExecutableHasher).Assembly.GetType("Elsa.Workflows.Runtime.Services.Alterations.WorkflowAlterationCapturedConcurrencyValidator", throwOnError: true)!;
-            var capture = type.GetMethod("CaptureActivities")!.CreateDelegate<Func<IReadOnlyCollection<ActivityExecutionState>, IReadOnlyDictionary<string, string>>>();
-            Pin(vector.GetProperty("revision").GetProperty("sha256").GetString(), capture([state])["activity"]);
+            // The vector's "revision" pin belonged to the old core's alteration concurrency capture, which main removed with
+            // that core. The checkpoint commit fingerprint is the consumer that remains.
             var commit = new RuntimeCheckpointCommit("commit", new("checkpoint", "test", "workflow", DateTimeOffset.UnixEpoch, [], new Dictionary<string, string>()),
                 new(null, null, [new("activity", RuntimeStateChangeOperation.Upsert, state, new Dictionary<string, string>())], [], [], [], []), [], new Dictionary<string, string>());
             Pin(vector.GetProperty("sha256").GetString(), RuntimeCheckpointCommitFingerprint.Compute(commit));
