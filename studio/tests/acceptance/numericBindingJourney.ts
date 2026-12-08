@@ -36,12 +36,19 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   };
   const caller = await s.seed("numeric binding", s.root([
     { nodeId: "producer", activityVersionId: sum.outcome.definitionVersionId, inputs: [literal("a", 10), literal("b", 9.25)], outputs: [] },
-    s.line(), callerOutput
-  ]), [], [], [{ referenceKey: "caller-sum", name: "CallerSum", type, isNullable: false }]);
+    // Observe Text returns the text it received, and its Set Output hands that to Observed: the kernel host keeps no
+    // activity input values (#5647).
+    await s.observer(), s.observed(), callerOutput
+  ]), [], [], [{ referenceKey: "caller-sum", name: "CallerSum", type, isNullable: false }, s.observedOutput]);
 
   await s.open(caller);
   await s.trigger().press("Enter");
   await s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /(?:^| › )Sum$/ }) }).press("Enter");
+  // The composed host enables member reads, and a published activity's result has no described shape: the chooser opens
+  // its detail view with member-name entry, and the whole value is chosen there.
+  await expect(s.memberName()).toBeVisible();
+  await s.chooser().getByRole("button", { name: "Use whole value", exact: true }).press("Enter");
+  await expect(s.chooser()).toHaveCount(0);
   await expect.poll(() => s.stored(caller)).toEqual(binding);
   const reference = page.locator(".wf-data-reference");
   const automatic = reference.getByText(/Double\s*→\s*String\s*·\s*automatic/i);
@@ -84,7 +91,7 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   await expect.poll(storedMode).toBe("auto");
   await s.open(caller);
   await expect(automatic).toBeVisible();
-  await expect(validation).toContainText("No validation errors");
+  await expect(validation).toContainText("No validation issues found");
   await capture(page, info, "recovered-conversion");
   const { instance, consumerInput, publication, run } = await s.publishRun(caller, "19.25");
   const completed = await s.api<{ outputs: { CallerSum: { value: { kind: string; value: unknown } } } }>(instance);
@@ -92,6 +99,6 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   expect(consumerInput).toMatchObject({ kind: "string", preview: "19.25" });
   await attachActivityDataJson(info, "numeric-binding-proof.json", {
     definitionId: caller.definition.id, activityVersionId: sum.outcome.definitionVersionId, binding, rejection: failure,
-    publication, run, writeLineText: consumerInput, callerSum: completed.outputs.CallerSum
+    publication, run, observedText: consumerInput, callerSum: completed.outputs.CallerSum
   });
 }

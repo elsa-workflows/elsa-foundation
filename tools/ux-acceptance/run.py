@@ -66,7 +66,7 @@ CAPTURES = {
     'Object variable default starts as structured data': ['reference', 'object-default-invalid', 'object-default-json', 'object-default-reopened', 'object-input-default', 'object-default-run'],
     'choose data for activity outputs': ['reference', 'choose-data-entry', 'chooser-open', 'output-reference', 'not-selectable', 'replace-chooser', 'chooser-320', 'capability-control', 'capability-reference'],
     'choose nested activity data': ['reference', 'customer-sources', 'customer-members', 'customer-reference', 'customer-code-reopened', 'customer-flowchart', 'customer-sequence-run-list', 'customer-sequence-run', 'customer-flowchart-run-list', 'customer-flowchart-run', 'customer-held', 'customer-loading', 'customer-retry', 'customer-320'],
-    'choose declared and scoped activity data': ['reference', 'source-groups', 'variable-literal', 'variable-empty', 'variable-reference', 'outer-variable-reference', 'declared-reference', 'unsupported-request', 'request-repaired', 'no-request-proposal', 'source-320'],
+    'choose declared and scoped activity data': ['reference', 'source-groups', 'variable-literal', 'variable-empty', 'variable-reference', 'variable-refused', 'outer-variable-reference', 'outer-variable-refused', 'declared-reference', 'declared-refused', 'unsupported-request', 'request-repaired', 'no-request-proposal', 'source-320'],
     'repair scoped JavaScript references': ['reference', 'sum-binding-mode', 'sum-fix', 'sum-picker', 'write-line-fix', 'calculator-direct-repair', 'write-line-picker', 'write-line-result-warning', 'write-line-result-fixed', 'calculator-completed'],
     'insert JavaScript activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-run-list', 'expression-run', 'expression-320'],
     'insert Liquid activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-run-list', 'expression-run', 'expression-320'],
@@ -620,8 +620,12 @@ def activity_data_verdict(title, attachments, composition):
         expected += [{'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['a.b', '']}}] * 2
         if [item['binding'] for item in selections] != expected:
             raise ValueError('Scoped/declared canonical binding inventory incomplete')
-        if len(runs) != 3 or {item.get('committed') for item in runs} != {'inner-id', 'outer-id', 'declared-ui-id'}:
-            raise ValueError('Distinct scoped/declared committed runtime evidence incomplete')
+        # Owner decision (#6692 comment 7528305004): the kernel host refuses these at publish until #6692 and #6684 are
+        # settled, so the journey records each refusal the author reads instead of a run.
+        refusals = proof.get('refusals', [])
+        if runs or [item.get('label') for item in refusals] != ['inner', 'outer', 'declared'] or \
+                any('was retained' not in item.get('explanation', '') or 'does not map yet' not in item.get('explanation', '') for item in refusals):
+            raise ValueError('Scoped/declared publish refusal evidence incomplete')
     else:
         whole_runs = [json.loads(Path(path).read_text()) for name, path in files.items() if name and name.startswith('whole-output-runtime-')]
         if len(whole_runs) != 2 or any(item.get('committed') != '00:00:01' for item in whole_runs):

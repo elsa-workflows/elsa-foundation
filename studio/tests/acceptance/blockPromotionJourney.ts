@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } | null };
@@ -49,7 +50,8 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     runIds.push(started.workflowExecutionId);
     let instance: { instance: { status: string }; incidents?: unknown[] } | undefined;
     try {
-      await expect.poll(async () => (instance = await api<{ instance: { status: string }; incidents?: unknown[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}`)).instance.status, { timeout: 30_000 }).toBe("Completed");
+      await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), started.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
+      instance = await api<{ instance: { status: string }; incidents?: unknown[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);
     } finally { proof[`run-${started.workflowExecutionId}`] = instance; }
     const executions = await api<{ items: { execution: { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; activityType: string; status: string } }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`);
     // Placed template nodes carry template-relative authored ids; the layout's boundary origin names the workflow call
