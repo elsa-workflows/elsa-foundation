@@ -115,7 +115,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertEqual(text, {"value": '"marker-" + (6 * 7)', "expressionType": "JavaScript"})
         self.assertEqual(output, "marker-42")
         self.assertNotIn(output, text["value"])
-        for variant in (None, smoke.LEAN, smoke.CURATED, "elsa3-import"):
+        for variant in (None, smoke.CURATED, "elsa3-import"):
             with self.subTest(variant=variant):
                 self.assertEqual(smoke.write_line_text(variant, "marker"),
                                  ({"value": "marker", "expressionType": "Literal"}, "marker"))
@@ -140,6 +140,30 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertEqual(args.expect_trigger, [])
         self.assertNotIn("Secrets__EncryptionKey", environment)
         self.assertNotIn("ModuleManagement", environment)
+
+    def test_variants_are_the_canonical_profile_names(self):
+        """--variant offers essentials, elsa3-import and core, and refuses the retired essentials-curated name."""
+        self.assertEqual(smoke.CURATED, "essentials")
+        self.assertFalse(hasattr(smoke, "LEAN"))
+        self.assertEqual(smoke.ESSENTIALS_PRESETS, ROOT / "docker/profiles/essentials/presets")
+        self.assertEqual(sorted(path.name for path in smoke.ESSENTIALS_PRESETS.iterdir()), ["postgresql.env", "sqlite.env"])
+        self.assertEqual(smoke.ACTOR_PROFILES, {"essentials", "elsa3-import", "core"})
+        image = json.dumps({"Id": "sha256:image", "Config": {"Labels": {}}})
+        for variant in ("essentials", "elsa3-import", "core"):
+            with self.subTest(variant=variant), \
+                    mock.patch.object(smoke, "docker", return_value=image), \
+                    mock.patch.object(smoke, "verify_profile") as verify, \
+                    mock.patch.object(sys, "argv", ["smoke.py", "image", "--variant", variant]):
+                smoke.main()
+                self.assertEqual(verify.call_args.args[0].variant, variant)
+        for variant in ("essentials-curated", "lean"):
+            with self.subTest(variant=variant), \
+                    mock.patch.object(sys, "argv", ["smoke.py", "image", "--variant", variant]), \
+                    contextlib.redirect_stderr(io.StringIO()) as error, \
+                    self.assertRaises(SystemExit) as raised:
+                smoke.main()
+            self.assertEqual(raised.exception.code, 2)
+            self.assertIn("invalid choice", error.getvalue())
 
 
 class CoreStudioSmokeTests(unittest.TestCase):
