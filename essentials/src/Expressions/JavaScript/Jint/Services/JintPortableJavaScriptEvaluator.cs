@@ -49,7 +49,7 @@ internal sealed class JintPortableJavaScriptEvaluator(IOptions<FeatureOptions> f
         {
             result = engine.Evaluate(code.Script);
         }
-        catch (Exception failure) when (Diagnose(failure, definition.Source, code, request.CancellationToken) is { } translated)
+        catch (Exception failure) when (Diagnose(failure, definition.Source, code, serializing: false, request.CancellationToken) is { } translated)
         {
             throw translated;
         }
@@ -63,7 +63,7 @@ internal sealed class JintPortableJavaScriptEvaluator(IOptions<FeatureOptions> f
         {
             serialized = JintResultMaterializer.Serialize(engine, result);
         }
-        catch (Exception failure) when (Diagnose(failure, definition.Source, code, request.CancellationToken) is { } translated)
+        catch (Exception failure) when (Diagnose(failure, definition.Source, code, serializing: true, request.CancellationToken) is { } translated)
         {
             throw translated;
         }
@@ -77,12 +77,13 @@ internal sealed class JintPortableJavaScriptEvaluator(IOptions<FeatureOptions> f
     /// capability the deterministic sandbox deliberately withholds, the failure names it; the original error is the inner
     /// exception, and the failure is not swallowed. Any other failure is translated as for every evaluation.
     /// </summary>
-    private static Exception? Diagnose(Exception failure, string source, PreparedJavaScript.Code code, CancellationToken cancellationToken)
+    private static Exception? Diagnose(
+        Exception failure, string source, PreparedJavaScript.Code code, bool serializing, CancellationToken cancellationToken)
     {
         if (failure is not JavaScriptException exception || ReferencedStrippedCapabilities(source) is not { Length: > 0 } reached)
-            return JavaScriptFailures.Translate(failure, code, cancellationToken);
+            return JavaScriptFailures.Translate(failure, code, serializing, cancellationToken);
 
-        var position = JavaScriptFailures.Position(exception, code);
+        var position = JavaScriptFailures.Position(exception, code, serializing);
         return new JavaScriptBindingEvaluationException(
             $"JavaScript binding expression '{source}' referenced ambient capability " +
             $"[{string.Join(", ", reached)}], which is unavailable in the deterministic binding sandbox " +

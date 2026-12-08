@@ -155,7 +155,7 @@ public sealed class JavaScriptEvaluationFailureTests
         var exception = await Assert.ThrowsAsync<JavaScriptBindingEvaluationException>(() => EvaluateBinding(scope, source).AsTask());
 
         Assert.Contains($"ambient capability [{capability}]", exception.Message, StringComparison.Ordinal);
-        Assert.Equal(1, exception.Line);
+        Assert.Null(exception.Line);
     }
 
     [Fact]
@@ -174,17 +174,21 @@ public sealed class JavaScriptEvaluationFailureTests
     }
 
     [Theory]
-    [InlineData(true, "return { toJSON() { throw new Error('nope'); } };", 1, 27)]
-    [InlineData(false, "({ toJSON() { throw new Error('nope'); } })", 1, 21)]
-    public async Task Error_while_serializing_the_result_keeps_its_position(bool script, string source, int line, int column)
+    [InlineData(true, "return { toJSON() { throw new Error('nope'); } };", "nope")]
+    [InlineData(false, "({ toJSON() { throw new Error('nope'); } })", "nope")]
+    // Jint stamps the serializer's own error with the last node the program ran: here the getter, which has returned.
+    [InlineData(true, "const o = {\n  get total() { return 2; },\n};\no.self = o;\nreturn o;", "Cyclic reference detected.")]
+    [InlineData(false, "({ get g() { return 1; }, b: 10n })", "Do not know how to serialize a BigInt")]
+    public async Task Error_while_serializing_the_result_has_no_position(bool script, string source, string detail)
     {
         using var provider = JintTestHost.Build();
         using var scope = provider.CreateScope();
 
         var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(Evaluate(scope, source, script));
 
-        Assert.Equal((line, column), (exception.Line, exception.Column));
-        Assert.Equal($"JavaScript error at line {line}, column {column}: nope", exception.Message);
+        Assert.Null(exception.Line);
+        Assert.Null(exception.Column);
+        Assert.Equal($"JavaScript error: {detail}", exception.Message);
         Assert.IsType<JavaScriptException>(exception.InnerException);
     }
 

@@ -24,13 +24,15 @@ internal sealed class JintJavaScriptScriptEvaluator(IOptions<FeatureOptions> fea
 
         var code = PreparedJavaScript.Script(request.Source);
         JsValue? serialized;
+        var serializing = false;
         try
         {
             // Everything the engine runs, the program's toJSON included, stays inside; the result limits are checked after.
             var result = engine.Evaluate(code.Script);
+            serializing = true;
             serialized = result.IsUndefined() ? null : JintResultMaterializer.Serialize(engine, result);
         }
-        catch (Exception failure) when (JavaScriptFailures.Translate(failure, code, request.CancellationToken) is { } translated)
+        catch (Exception failure) when (JavaScriptFailures.Translate(failure, code, serializing, request.CancellationToken) is { } translated)
         {
             throw translated;
         }
