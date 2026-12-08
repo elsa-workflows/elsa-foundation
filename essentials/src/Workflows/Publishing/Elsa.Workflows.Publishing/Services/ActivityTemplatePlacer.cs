@@ -87,19 +87,6 @@ public sealed class ActivityTemplatePlacer(
             inputBindingCompiler, outputCaptureCompiler, typeRegistry, scriptVariableReadResolver, globalClrMaterials)
     { _scriptOutcomeAnalyzer = scriptOutcomeAnalyzer; }
 
-    public ActivityTemplatePlacer(
-        IActivityDefinitionVersionPublicationStore publications,
-        IExecutableActivityTemplateReader templates,
-        IWorkflowExecutableSourceReferenceReader sourceReferences,
-        IActivityPlacementHasher placementHasher,
-        IActivityStructureService activityStructureService,
-        RuntimeInputBindingCompiler inputBindingCompiler,
-        RuntimeOutputCaptureCompiler outputCaptureCompiler)
-        : this(publications, templates, sourceReferences, placementHasher, activityStructureService,
-            inputBindingCompiler, outputCaptureCompiler, typeRegistry: null)
-    {
-    }
-
     internal ActivityTemplatePlacer WithInputBindingCompiler(RuntimeInputBindingCompiler compiler) =>
         new(publications, templates, sourceReferences, placementHasher, activityStructureService, compiler,
             outputCaptureCompiler, typeRegistry, scriptVariableReadResolver, _scriptOutcomeAnalyzer, globalClrMaterials);

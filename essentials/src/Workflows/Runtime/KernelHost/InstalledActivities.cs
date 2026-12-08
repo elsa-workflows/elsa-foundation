@@ -99,7 +99,12 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
                 cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null);
             return await activity.ExecuteAsync(context) switch
             {
-                IActivityCompletionTransition done => new Native.Transition(Native.TransitionKind.Complete, Result(done), done.Outcome),
+                // The kernel routes one outcome per completion. A selection of several, or of none (spec 1208), has no
+                // kernel form yet, so it faults here instead of quietly taking one branch.
+                IActivityCompletionTransition { Selection: var selection } done => selection.ResolveNames() is [var outcome]
+                    ? new Native.Transition(Native.TransitionKind.Complete, Result(done), outcome)
+                    : Fault("hosted.selection-unsupported",
+                        $"{type.Name} finished with {(selection.IsEmpty ? "no outcome" : "outcomes " + string.Join(", ", selection.ResolveNames()))}, and this host routes exactly one outcome per completion."),
                 IActivityFaultTransition { Fault: var fault } => Fault(fault.Code, fault.Message),
                 IActivityCancellationTransition { Reason: var reason } => new Native.Transition(Native.TransitionKind.Cancel, Outcome: "Cancelled",
                     Fault: new Native.ActivityFault("cancelled", reason)),

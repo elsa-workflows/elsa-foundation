@@ -191,14 +191,14 @@
           "ValenceWorks.MinimalEndpoints": "[1.0.0, )"
         }
       },
-      "elsa.modularity.core": {
-        "type": "Project"
-      },
       "elsa.events.core": {
         "type": "Project",
         "dependencies": {
           "Elsa.Pipelines.Core": "[4.0.0-dev, )"
         }
+      },
+      "elsa.modularity.core": {
+        "type": "Project"
       },
       "elsa.persistence.schema": {
         "type": "Project"

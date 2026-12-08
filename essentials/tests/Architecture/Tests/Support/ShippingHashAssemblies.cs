@@ -47,7 +47,7 @@ internal sealed class ShippingHashAssemblies : IDisposable
         if (errors.Count != 0) return new(projects, [], errors, static (_, _) => null);
         bool Studio(Project project) => IsStudioProject(repoRoot, project.Path);
         var backend = projects.Where(project => !Studio(project)).ToArray();
-        var studio = projects.Where(Studio).OrderByDescending(project => Path.GetFileName(project.AssemblyPath) == "Elsa.Studio.Web.dll").ToArray();
+        var studio = projects.Where(Studio).OrderByDescending(project => Path.GetFileName(project.AssemblyPath) == "Elsa.Studio.Workbench.Host.dll").ToArray();
         var resolvers = backend
             .Select(project => new AssemblyDependencyResolver(project.AssemblyPath)).ToArray();
         Assembly? Resolve(AssemblyLoadContext context, AssemblyName name)
