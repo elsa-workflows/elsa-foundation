@@ -1,5 +1,4 @@
 using Kernel.Foundation.Contracts;
-using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
@@ -15,26 +14,9 @@ public sealed partial class EfStore
 
     internal sealed record RetentionAdmissionTarget(string? Header, InstanceStatus Status);
 
-    internal static async Task<RetentionAdmissionPolicy> ReadRetentionAdmissionPolicyAsync(KernelDb db, string tenant,
-        long? marker, long? now, CancellationToken token)
-    {
-        if (db.Database.IsSqlite())
-        {
-            var key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-            var row = await ReadSqliteRetentionPolicyRowAsync(db, tenant, token);
-            return new(DecodeRetentionPolicy(tenant, row?.ActorType ?? "", row, key), row?.ActorType, now!.Value);
-        }
-
-        await LockPostgresRetentionPolicyAsync(db, marker, token);
-        var stored = await ReadPostgresRetentionPolicyAsync(db, marker!.Value, tenant, token, "ShareLock");
-        return new(DecodePostgresRetentionPolicy(tenant, stored.ActorType ?? "", stored), stored.ActorType, stored.AsOf);
-    }
-
-    private static Task<int> LockPostgresRetentionPolicyAsync(KernelDb db, long? marker, CancellationToken token)
-    {
-        if (marker is null) throw new StoreFormatException("Retention requires the pinned physical store.");
-        return db.Database.ExecuteSqlRawAsync("""LOCK TABLE "FoundationRetentionPolicies" IN SHARE MODE""", token);
-    }
+    internal static Task<RetentionAdmissionPolicy> ReadRetentionAdmissionPolicyAsync(KernelDb db, string tenant,
+        long? marker, long? now, CancellationToken token) =>
+        RetentionStatements.For(db).ReadAdmissionPolicyAsync(db, tenant, marker, now, token);
 
     private static bool Elapsed(RetentionMillis windows, InstanceStatus status, long endedAt, long asOf)
     {
@@ -56,11 +38,7 @@ public sealed partial class EfStore
             return (batch, root, null);
 
         // Lock policy before the fence or any projection write. Activation locks in the same order.
-        // SQLite already reserves the writer for the enclosing commit.
-        var sqlite = db.UsesSqliteRootRuntime;
-        if (!sqlite) await LockPostgresRetentionPolicyAsync(db, marker, token);
-        var sqliteKey = sqlite ? await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token) : null;
-        var now = sqlite ? await ReadSqliteRetentionClockAsync(db, token) : 0L;
+        var readPolicy = await RetentionStatements.For(db).OpenBatchAsync(db, marker, token);
         var policies = new Dictionary<(string Tenant, string Model), (RetentionMillis Windows, long AsOf)>();
         var commands = new List<QualifiedRootCheckpoint>(checkpoints.Commands.Count);
         var refused = new HashSet<string>(StringComparer.Ordinal);
@@ -77,17 +55,7 @@ public sealed partial class EfStore
             var identity = (tenant, current.Model);
             if (!policies.TryGetValue(identity, out var policy))
             {
-                var type = EncodeRetentionActorType(current.Model);
-                if (sqlite)
-                {
-                    var saved = await ReadSqliteRetentionPolicyAsync(db, tenant, type, sqliteKey!, token);
-                    policy = (RetentionMillis.From(saved.Windows), now);
-                }
-                else
-                {
-                    var row = await ReadPostgresRetentionPolicyAsync(db, marker!.Value, tenant, token, "ShareLock");
-                    policy = (RetentionMillis.From(DecodePostgresRetentionPolicy(tenant, type, row).Windows), row.AsOf);
-                }
+                policy = await readPolicy(tenant, EncodeRetentionActorType(current.Model));
                 policies.Add(identity, policy);
             }
             var eligible = retirement.Park is null && current.TerminalAt is { } endedAt &&
