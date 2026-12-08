@@ -96,7 +96,11 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
             var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
             var context = new ActivityExecutionContext(call.Instance, invocation,
                 $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
-                cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null);
+                cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null)
+            {
+                // Spec 1232: an activity that evaluates a script itself passes the workflow's policy on.
+                UndefinedAsNull = call.UndefinedAsNull,
+            };
             return await activity.ExecuteAsync(context) switch
             {
                 // The kernel routes one outcome per completion. A selection of several, or of none (spec 1208), has no

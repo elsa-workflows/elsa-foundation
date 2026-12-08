@@ -230,7 +230,11 @@ public interface INativeHostedActivities
 /// drop a repeat.
 /// </summary>
 public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
-    string IterationPath = "");
+    string IterationPath = "")
+{
+    /// <summary>The workflow's <see cref="ActivityContext.UndefinedAsNull"/>, for an activity that evaluates a script itself.</summary>
+    public bool UndefinedAsNull { get; init; }
+}
 
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
@@ -271,7 +275,7 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
         try
         {
             transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
-                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath), context.CancellationToken);
+                context.NodeId, context.Attempt, context.EffectKey, context.IterationPath) { UndefinedAsNull = context.UndefinedAsNull }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
         catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }

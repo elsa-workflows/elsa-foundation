@@ -214,7 +214,8 @@ public sealed class Workflow
     /// <summary>
     /// Whether an <c>undefined</c> a JavaScript host expression or RunJavaScript program produces reads as null: the
     /// published executable's UndefinedAsNull policy (spec 1232). Off, an undefined expression result fails the
-    /// evaluation and an undefined member is dropped.
+    /// evaluation and an undefined member of a value is dropped. A RunJavaScript program whose own value is undefined
+    /// returns null either way.
     /// </summary>
     public bool UndefinedAsNull { get; init; }
 

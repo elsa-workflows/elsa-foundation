@@ -197,7 +197,9 @@ workflow's variables. Container-scoped variables are refused until the mapper sl
   passes it with each host expression and each RunJavaScript program, and the host sets it on the evaluation request.
   Without the policy an undefined JavaScript binding result fails with `VF-UNDEF-001` and an undefined member of a
   value is dropped. With it both read as null. A migration between two versions whose policies differ is refused
-  (`ValuePolicy`), because the policy decides what every later expression yields.
+  (`ValuePolicy`): a live node keeps its bindings across a migration, and the policy would change what those
+  unchanged JavaScript bindings yield. The refusal is wider than it must be, since a workflow whose live nodes hold no
+  JavaScript could move safely.
 - **Failure.** Without an evaluator, or when the evaluation throws, the activation faults with `expression.failed`,
   naming the node and input.
 
@@ -231,6 +233,8 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 - Container-scoped variables, beyond what the mapper slice settles.
 - The `DefaultOnNull` policy and the null contract of writes (spec 1232, `VF-ACT-004` and `VF-NULL-001`): the kernel
   host checks neither on an activity input, a Set or an output capture.
+- The `VF-UNDEF-001` fault for a consumed RunJavaScript result that is undefined (spec 1232): the kernel's RunJavaScript
+  returns null for a program whose own value is undefined, under either policy.
 - Studio's run views on the projections, which is the rest of K10.
 - Several kernel nodes: each rebuilds its registry from the publication journal on start. Telling the other nodes of
   a new activation is a follow-up for the cluster profile.

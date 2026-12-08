@@ -32,7 +32,9 @@ internal static class StructuredMigration
         if (!SameEntries(source.Variables, target.Variables, SameJson))
             return StructuredMigrationFinding.VariableDeclarations;
 
-        // The policy decides what every host expression and script yields from here on, a live loop's condition included.
+        // A live node keeps its bindings, and the policy would change what its unchanged JavaScript bindings and programs
+        // yield, a live loop's condition included. The check does not look for JavaScript on the live nodes, so it also
+        // refuses a workflow that has none.
         if (source.UndefinedAsNull != target.UndefinedAsNull)
             return StructuredMigrationFinding.ValuePolicy;
 

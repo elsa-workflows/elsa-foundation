@@ -49,11 +49,7 @@ public sealed class MappingBindingTests
     public void The_executables_UndefinedAsNull_policy_maps_onto_the_workflow(bool undefinedAsNull)
     {
         // Spec 1232: the kernel's expression and script requests read the policy from the workflow.
-        var model = Executable(Sequence("root", WriteLine("w", Literal("text", "plain", "String"))));
-        var executable = new Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable(model.Identity, model.RootActivity, model.ResumeTargets,
-            model.CreatedAt, model.CompatibilityMetadata, model.InputContract, model.Dependencies, model.RuntimeRequirements,
-            model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode, model.WorkflowVariables,
-            new Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies(UndefinedAsNull: undefinedAsNull));
+        var executable = WithUndefinedAsNull(Executable(Sequence("root", WriteLine("w", Literal("text", "plain", "String")))), undefinedAsNull);
 
         Assert.Equal(undefinedAsNull, NativeExecutableMapper.Map(executable).UndefinedAsNull);
     }
