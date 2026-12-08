@@ -322,7 +322,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       producerId: copiedProducer.nodeId, consumerId: copiedConsumer.nodeId });
     await codeReopen(created, copiedGroup.nodeId, "group");
     await s.canvas(); await node(copiedGroup.nodeId).locator("..").getByRole("button", { name: /^Open Activities/ }).click();
-    await s.select(copiedConsumer.nodeId); await expect(s.reference()).toContainText("customer"); await expect(s.reference()).toContainText("id");
+    await s.select(copiedConsumer.nodeId); await expect(s.reference()).toContainText("Payload (Workflow) › customer › id");
     await capture(page, info, "scope-copied-reference");
     // The case condition lives in the Slots tab; the Inputs tab only points there.
     const sections = page.getByLabel("Activity inspector sections", { exact: true });

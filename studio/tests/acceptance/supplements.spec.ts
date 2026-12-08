@@ -103,7 +103,7 @@ async function activateSettingsSection(page: Page, label: "Appearance" | "Activi
       await page.keyboard.press("Escape");
     }
     await keyboardTo(page, select);
-    // Appearance is the first section; type-ahead on the section's first word reaches any other.
+    // Appearance is the first section; the other sections used here are reached by type-ahead on their first word.
     if (label === "Appearance") await select.press("Home");
     else await select.pressSequentially(label.split(" ")[0]);
     await select.press("Enter");

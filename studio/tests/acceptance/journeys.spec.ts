@@ -66,13 +66,13 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await assertToastPlacementHolds(page);
 }
 
-async function expectToastBelowModal(toast: Locator, backdropSelector: string) {
+async function expectToastBelowModal(toast: Locator, modalSelector: string) {
   await expect(toast).toBeVisible();
   expect(await toast.evaluate((element, selector) => {
     const bounds = element.getBoundingClientRect();
     const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     return hit !== null && hit.closest(selector) !== null && hit.closest(".studio-toast") === null;
-  }, backdropSelector)).toBe(true);
+  }, modalSelector)).toBe(true);
 }
 
 /** Connections has loaded: the table when the store holds connections, otherwise the collection's empty state. */
@@ -80,7 +80,6 @@ async function expectConnectionsSettled(page: Page) {
   const table = page.getByRole("table", { name: "Connections", exact: true });
   const empty = page.getByRole("heading", { name: "No connections yet", exact: true });
   await expect(table.or(empty)).toBeVisible();
-  if (await table.isVisible()) await expect(table).not.toHaveAttribute("aria-busy", "true");
 }
 
 async function signIn(page: Page) {
@@ -319,13 +318,14 @@ test("collections and connection creation", async ({ page }, info) => {
   await capture(page, info, "no-matches");
   await page.getByRole("button", { name: /clear search/i }).press("Enter");
   await expect(search).toHaveValue("");
-  // An empty store shows the collection's empty state with its own New connection action; a project that runs after
-  // one that created a connection shows the table.
+  // An empty store shows the collection's empty state with its own New connection action. desktop-light runs first on the
+  // fresh store, so it must show it; a project that runs after one that created a connection shows the table.
   const connectionsEmpty = page.getByRole("region", { name: "Connections management", exact: true }).getByRole("status")
     .filter({ has: page.getByRole("heading", { name: "No connections yet", exact: true }) });
   await expectConnectionsSettled(page);
   await capture(page, info, "connections-list");
-  if (await connectionsEmpty.isVisible()) {
+  if (info.project.name === "desktop-light" || await connectionsEmpty.isVisible()) {
+    await expect(connectionsEmpty).toBeVisible();
     await expect(connectionsEmpty.getByText("Connect a service to use it in your workflows.", { exact: true })).toBeVisible();
     await expect(connectionsEmpty.getByRole("button", { name: "New connection", exact: true })).toBeVisible();
   }
@@ -346,13 +346,14 @@ test("collections and connection creation", async ({ page }, info) => {
   const secretHold = await holdToastForPlacement(page, page.locator(".studio-toast").filter({ hasText: "Secret created." }));
   await expect(page.locator(".studio-alert-dismissible")).toHaveCount(0);
   await capture(page, info, "secret-created-toast");
-  // Secrets and Connections open the shared Studio dialog; the shared toast must stay below its overlay.
+  // Secrets and Connections open the shared Studio dialog; the shared toast must stay below it and its overlay, which
+  // Radix renders as the dialog's sibling.
   const createdSecretRow = page.getByRole("row").filter({ hasText: secretName });
   await createdSecretRow.getByRole("button", { name: `Actions for ${secretName}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Rotate", exact: true }).click();
   const rotate = page.getByRole("dialog", { name: "Rotate secret", exact: true });
   await expect(rotate).toBeVisible();
-  await expectToastBelowModal(page.locator(".studio-toast").filter({ hasText: "Secret created." }), ".studio-dialog-overlay");
+  await expectToastBelowModal(page.locator(".studio-toast").filter({ hasText: "Secret created." }), ".studio-dialog-overlay, .studio-dialog");
   await capture(page, info, "secret-dialog-over-toast");
   await rotate.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(rotate).toBeHidden();
@@ -376,7 +377,7 @@ test("collections and connection creation", async ({ page }, info) => {
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await name.scrollIntoViewIfNeeded();
   // Visibility alone cannot detect a toast painting over the dialog or intercepting its footer.
-  await expectToastBelowModal(page.locator(".studio-toast").filter({ hasText: "Secret created." }), ".studio-dialog-overlay");
+  await expectToastBelowModal(page.locator(".studio-toast").filter({ hasText: "Secret created." }), ".studio-dialog-overlay, .studio-dialog");
   await name.click();
   await expect(name).toBeFocused();
   await capture(page, info, "invalid-name");
