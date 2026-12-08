@@ -304,13 +304,13 @@ function WorkflowInputDefaultCell({ input, editor, onChange }: {
 }) {
   const enabledFromInput = Object.prototype.hasOwnProperty.call(input, "defaultValue") && input.defaultValue !== undefined;
   const [enabled, setEnabled] = useState(enabledFromInput);
-  const [draft, setDraft] = useState(() => readWorkflowInputDefault(input.defaultValue));
+  const [draft, setDraft] = useState(() => readWorkflowInputDefault(input.defaultValue, editor));
   const unsupportedSyntax = Boolean(input.defaultSyntax && input.defaultSyntax !== "Literal");
   const [error, setError] = useState(() => defaultInputError(input, editor, enabledFromInput));
 
   useEffect(() => {
     setEnabled(enabledFromInput);
-    setDraft(readWorkflowInputDefault(input.defaultValue));
+    setDraft(readWorkflowInputDefault(input.defaultValue, editor));
     setError(defaultInputError(input, editor, enabledFromInput));
   }, [enabledFromInput, editor, input]);
 
@@ -411,7 +411,7 @@ function initialWorkflowInputDefault(input: WorkflowInput, editor: string): stri
 function defaultInputError(input: WorkflowInput, editor: string, enabled: boolean): string | undefined {
   if (!enabled) return undefined;
   if (input.defaultSyntax && input.defaultSyntax !== "Literal") return "Literal defaults only.";
-  return parseWorkflowInputDefault(input, readWorkflowInputDefault(input.defaultValue), editor).error;
+  return parseWorkflowInputDefault(input, readWorkflowInputDefault(input.defaultValue, editor), editor).error;
 }
 
 export function WorkflowPropertySection({ title, headingLevel = 3, description, addLabel, addDisabled, emptyLabel, headers, isEmpty, keepMountedChildren, onAdd, children, afterTable }: {

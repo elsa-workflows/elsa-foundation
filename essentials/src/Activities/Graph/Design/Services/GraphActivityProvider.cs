@@ -612,6 +612,9 @@ public sealed class GraphActivityProvider(
                          variable.ReferenceKey,
                          variable.InitialValue?.Value.ValueKind == JsonValueKind.Null))
                 diagnostics.Add(diagnostic);
+            if (!TryStructureObjectInitialValue(variable.InitialValue, out _))
+                diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
+                    "An Object initial value must be valid JSON.", subject, $"/variables/{index}/initialValue", variable.ReferenceKey));
         }
 
         ValidateBoundaryInputReads(graph, contract, subject, diagnostics);
@@ -1471,6 +1474,26 @@ public sealed class GraphActivityProvider(
         return canonical.RootElement.Clone();
     }
 
+    // An Object initial value is JSON (#3190). Studio saves it as JSON text under the Object syntax; the graph runtimes pass
+    // an Object value through as it is, so the text becomes the structured value here, as publication does for workflow variables.
+    private static bool TryStructureObjectInitialValue(ActivityInputDefault? source, out ActivityInputDefault? structured)
+    {
+        structured = source;
+        if (source is null || source.Value.ValueKind != JsonValueKind.String ||
+            !StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Object"))
+            return true;
+        try
+        {
+            using var document = JsonDocument.Parse(source.Value.GetString()!);
+            structured = source with { Value = document.RootElement.Clone() };
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private JsonElement BuildBoundaryPayload(
         ActivityGraphManifest graph,
         DesignActivityContract contract,
@@ -1513,7 +1536,9 @@ public sealed class GraphActivityProvider(
                     outputBindings = ReadCanonicalArray(node.Element, "outputs")
                 };
             }).ToArray(),
-            variables = graph.Variables,
+            variables = graph.Variables.Select(variable => TryStructureObjectInitialValue(variable.InitialValue, out var initialValue)
+                ? variable with { InitialValue = initialValue }
+                : variable).ToArray(),
             outputMappings = graph.OutputMappings,
             inputs = contract.Inputs
                 .OrderBy(x => x.ReferenceKey, StringComparer.Ordinal)

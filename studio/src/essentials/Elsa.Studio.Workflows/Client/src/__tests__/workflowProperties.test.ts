@@ -153,6 +153,16 @@ describe("variable shape construction", () => {
     expect(readWorkflowInputDefault(null)).toBe("null");
   });
 
+  it("round-trips every stored JSON default through the JSON editor (#3190)", () => {
+    const objectInput = { ...createInput({ name: "Order", alias: "Object" }), isNullable: true };
+    for (const stored of ["text", "", "{\"a\":1}", 42, true, null, { a: [1, "x"] }, ["x"]]) {
+      const draft = readWorkflowInputDefault(stored, "json");
+      expect(parseWorkflowInputDefault(objectInput, draft, "json")).toEqual({ value: stored });
+    }
+    expect(readWorkflowInputDefault("text", "json")).toBe('"text"');
+    expect(readWorkflowInputDefault("text", "text")).toBe("text");
+  });
+
   it("stores a storage driver as a bare alias string", () => {
     expect(createVariable({ name: "V", storageDriver: "Elsa.Memory.MemoryStorageDriver" }).storageDriverType).toBe(
       "Elsa.Memory.MemoryStorageDriver"

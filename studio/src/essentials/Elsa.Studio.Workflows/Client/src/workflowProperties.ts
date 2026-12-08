@@ -170,9 +170,10 @@ export function readVariableDefault(value: ArgumentValue | null | undefined): st
   return typeof value.value === "object" ? JSON.stringify(value.value) : String(value.value);
 }
 
-export function readWorkflowInputDefault(value: unknown): string {
+// The JSON editor shows a stored string as JSON text ("\"text\""), so parsing the draft gives the same string back.
+export function readWorkflowInputDefault(value: unknown, editor?: string): string {
   if (value === null) return "null";
-  if (typeof value === "object") return JSON.stringify(value) ?? "";
+  if (typeof value === "object" || (editor === "json" && typeof value === "string")) return JSON.stringify(value) ?? "";
   return value === undefined ? "" : String(value);
 }
 

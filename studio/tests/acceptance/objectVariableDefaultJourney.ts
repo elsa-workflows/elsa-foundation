@@ -4,10 +4,14 @@ import { studioBackendLink } from "./studioBackendLink";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Binding = { expressionType: string; value: unknown };
-type Draft = { state: { variables: { referenceKey: string; default?: Binding | null }[] } };
+type Draft = { state: {
+  variables: { referenceKey: string; default?: Binding | null }[];
+  inputs: { referenceKey: string; defaultValue?: unknown; defaultSyntax?: string | null }[];
+} };
 
 // #3190: an Object variable's default is JSON. Setup seeds the workflow over REST; the default is authored in Studio's
 // Variables editor, survives reopening, is published through Studio, and the run hands the variable to a workflow output.
+// An Object workflow input default uses the same JSON editor and reaches the run as an object as well.
 export async function objectVariableDefaultJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL;
   expect(base, "Owned Workbench URL").toBeTruthy();
@@ -25,46 +29,70 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   expect(sequenceVersion, sequenceKey).toBeTruthy();
 
   const objectType = { alias: "Object", collectionKind: "Single" };
-  const variable = { referenceKey: "payload", name: "Payload", type: objectType, storageDriverType: "elsa.json", default: null };
-  const observed = {
-    nodeId: "observed", activityVersionId: "elsa.intrinsic.set-output@1", outputs: [],
+  const jsonType = { alias: "System.Text.Json.JsonElement", collectionKind: "Single" };
+  const referenceJson = '{"kind":"reference"}';
+  const variables = [
+    { referenceKey: "payload", name: "Payload", type: objectType, storageDriverType: "elsa.json", default: null },
+    // The JSON type already had the JSON editor; its row is the reference an Object row now matches.
+    { referenceKey: "reference", name: "Reference", type: jsonType, storageDriverType: "elsa.json", default: { expressionType: "Object", value: referenceJson } }
+  ];
+  const setOutput = (nodeId: string, name: string, value: Binding) => ({
+    nodeId, activityVersionId: "elsa.intrinsic.set-output@1", outputs: [],
     intrinsic: { kind: "SetOutput", valueType: objectType },
-    inputs: [
-      { referenceKey: "name", value: { expressionType: "Literal", value: "Payload" } },
-      { referenceKey: "value", value: { expressionType: "Variable", value: { referenceKey: "payload", declaringScopeId: "workflow" } } }
-    ]
-  };
+    inputs: [{ referenceKey: "name", value: { expressionType: "Literal", value: name } }, { referenceKey: "value", value }]
+  });
+  const observed = setOutput("observed", "Payload", { expressionType: "Variable", value: { referenceKey: "payload", declaringScopeId: "workflow" } });
+  // A workflow's inputs are its request members, keyed by name; with no request value the input's default applies.
+  const observedOrder = setOutput("observed-order", "Order", { expressionType: "WorkflowRequest", value: { memberKey: "Order", path: null } });
   const state = {
     rootActivity: { nodeId: "root", activityVersionId: sequenceVersion, inputs: [], outputs: [],
-      structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [observed], variables: [] } } },
-    inputs: [], variables: [variable],
-    outputs: [{ referenceKey: "payload-output", name: "Payload", type: objectType, isNullable: true }]
+      structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [observed, observedOrder], variables: [] } } },
+    inputs: [{ referenceKey: "order", name: "Order", displayName: "Order", type: objectType, isRequired: false, isNullable: true }],
+    variables,
+    outputs: [
+      { referenceKey: "payload-output", name: "Payload", type: objectType, isNullable: true },
+      { referenceKey: "order-output", name: "Order", type: objectType, isNullable: true }
+    ]
   };
   const created = await api<{ definition: { id: string }; draftId: string }>("/design/workflows/definitions/submit", "POST", {
     name: `Object variable default ${info.project.name} ${Date.now()}`, state
   });
   registerCleanup(async () => { await api(`/design/workflows/definitions/${created.definition.id}`, "DELETE"); });
-  const savedDefault = async () => (await api<Draft>(`/design/workflows/drafts/${created.draftId}`)).state.variables
-    .find(item => item.referenceKey === "payload")?.default ?? null;
+  const savedDraft = async () => (await api<Draft>(`/design/workflows/drafts/${created.draftId}`)).state;
+  const savedDefault = async () => (await savedDraft()).variables.find(item => item.referenceKey === "payload")?.default ?? null;
+  const savedInputDefault = async () => {
+    const input = (await savedDraft()).inputs.find(item => item.referenceKey === "order");
+    return { defaultValue: input?.defaultValue, defaultSyntax: input?.defaultSyntax };
+  };
 
   const views = page.getByRole("tablist", { name: "Editor view tabs", exact: true });
-  const field = page.getByRole("textbox", { name: "Variable default value", exact: true });
+  const payloadRow = page.locator('tr[data-variable-index="0"]');
+  const referenceRow = page.locator('tr[data-variable-index="1"]');
+  const field = payloadRow.getByRole("textbox", { name: "Variable default value", exact: true });
+  const referenceField = referenceRow.getByRole("textbox", { name: "Variable default value", exact: true });
   async function openVariables() {
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     await expect(page.locator('.wf-sequence-step[data-id="observed"]').first()).toBeAttached();
     await views.getByRole("tab", { name: "Variables", exact: true }).click();
-    await expect(page.getByRole("combobox", { name: "Variable type", exact: true })).toHaveValue("Object");
+    await expect(payloadRow.getByRole("combobox", { name: "Variable type", exact: true })).toHaveValue("Object");
+    await expect(referenceRow.getByRole("combobox", { name: "Variable type", exact: true })).toHaveValue(jsonType.alias);
     await expect(field).toBeVisible();
   }
 
   await openVariables();
-  // The JSON editor is a multi-line text area; the text box Object used to get was a single-line input.
+  // The JSON editor is a multi-line text area, the same one the JSON row has; Object used to get a single-line input.
   expect(await field.evaluate(element => element.tagName)).toBe("TEXTAREA");
-  await field.focus();
+  expect(await referenceField.evaluate(element => element.tagName)).toBe("TEXTAREA");
+  await expect(referenceField).toHaveValue(referenceJson);
+  // Keyboard order runs from the row's collection kind straight into its default.
+  await payloadRow.getByRole("combobox", { name: "Variable collection kind", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(field).toBeFocused();
   await field.fill('{"customer":{"id":42');
-  const invalid = page.getByRole("alert").filter({ hasText: "Enter a valid JSON value." });
+  const invalid = payloadRow.getByRole("alert").filter({ hasText: "Enter a valid JSON value." });
   await expect(invalid).toBeVisible();
   await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toHaveAccessibleDescription(/Enter a valid JSON value\./);
   await capture(page, info, "object-default-invalid");
 
   const json = '{\n  "customer": { "id": 42, "name": "Ada" },\n  "tags": ["new", "priority"]\n}';
@@ -82,6 +110,20 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   await expect(field).toHaveValue(json);
   await expect(invalid).toHaveCount(0);
   await capture(page, info, "object-default-reopened");
+
+  await views.getByRole("tab", { name: "Inputs", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Default for Order", exact: true }).check();
+  const inputField = page.getByRole("textbox", { name: "Input default value", exact: true });
+  expect(await inputField.evaluate(element => element.tagName)).toBe("TEXTAREA");
+  await expect(inputField).toHaveValue("{}");
+  const orderJson = '{ "id": "A-17", "lines": [{ "sku": "X", "qty": 2 }] }';
+  const expectedOrder = { id: "A-17", lines: [{ sku: "X", qty: 2 }] };
+  await inputField.fill(orderJson);
+  await expect(inputField).not.toHaveAttribute("aria-invalid", "true");
+  // A workflow input default is stored as the parsed value.
+  await expect.poll(savedInputDefault, { timeout: 30_000 }).toEqual({ defaultValue: expectedOrder, defaultSyntax: "Literal" });
+  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await capture(page, info, "object-input-default");
 
   await views.getByRole("tab", { name: "Designer", exact: true }).click();
   await page.getByRole("button", { name: "Review & publish", exact: true }).click();
@@ -113,6 +155,10 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   // The variable started as the object itself, not as the JSON text.
   expect(typeof output.value).toBe("object");
   expect(output.value).toEqual(expected);
+  const orderOutput = completed.outputs.Order;
+  expect(orderOutput, "The finished run's Order output").toBeTruthy();
+  expect(orderOutput.isRedacted).toBe(false);
+  expect(orderOutput.value).toEqual(expectedOrder);
 
   const id = run.workflowExecutionId;
   await page.goto(studioBackendLink(page, `/workflows/instances?workflowExecutionId=${encodeURIComponent(id)}`));
@@ -136,7 +182,8 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   const outputs = page.getByRole("region", { name: "Workflow outputs", exact: true });
   const payload = outputs.getByRole("listitem").filter({ has: page.getByText("Payload", { exact: true }) });
   await expect(payload).toHaveCount(1);
-  // A structured value is pretty-printed behind a disclosure; text would have been shown verbatim on one line.
+  // Studio shows a structured value as JSON.stringify(value, null, 2) and a string as its own text, so the reformatted
+  // text (the authored one kept "customer" on one line) shows the run held the object.
   const disclosure = payload.locator("details");
   await expect(disclosure).toHaveCount(1);
   await disclosure.locator("summary").click();
@@ -151,7 +198,8 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   const proof = info.outputPath("object-variable-default-proof.json");
   writeFileSync(proof, JSON.stringify({
     sourceSha: process.env.UX_SOURCE_SHA, project: info.project.name, definitionId: created.definition.id,
-    savedDefault: await savedDefault(), publication, workflowExecutionId: id, payloadOutput: output
+    savedDefault: await savedDefault(), savedInputDefault: await savedInputDefault(), publication, workflowExecutionId: id,
+    payloadOutput: output, orderOutput
   }, null, 2));
   await info.attach("object-variable-default-proof.json", { path: proof, contentType: "application/json" });
 }
