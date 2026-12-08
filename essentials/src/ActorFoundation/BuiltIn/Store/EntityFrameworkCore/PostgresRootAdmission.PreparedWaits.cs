@@ -1,6 +1,7 @@
 using System.Data;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
@@ -55,7 +56,8 @@ internal sealed partial class PostgresRootAdmission
         for (var retry = 0; ; retry++)
         {
             try { return await DeliverAsync(); }
-            catch (Exception error) when (retry < 2 && IsRetryableConflict(error))
+            catch (PostgresException error) when (retry < 2 &&
+                error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(10 * (retry + 1)), token);
             }

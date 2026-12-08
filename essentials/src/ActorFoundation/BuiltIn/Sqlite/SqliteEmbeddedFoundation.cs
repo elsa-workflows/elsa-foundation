@@ -339,8 +339,8 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
             (executable, token) => HasLiveExecutableAsync(scope, executable, token));
     }
 
-    /// <summary>Whether a non-retired root of the scope, or a birth not yet turned, carries the executable label; null when
-    /// the file was busy or the read timed out.</summary>
+    /// <summary>Whether a non-retired root of the scope, or a birth not yet turned, carries the executable label.
+    /// A busy file, a timeout, or a legacy root with an unknown label yields null when the answer is uncertain.</summary>
     internal async Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable,
         CancellationToken cancellationToken = default)
     {

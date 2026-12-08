@@ -4,7 +4,7 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Primitives.Extensions;
 using Elsa.Tasks.Core;
 using Elsa.Http.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Http.Contracts;
 using Elsa.Workflows.Runtime.Http.Options;

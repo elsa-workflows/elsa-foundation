@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using static Kernel.EntityFramework.PostgresRootAdmission;
 
 namespace Kernel.EntityFramework;
@@ -81,7 +80,4 @@ internal sealed partial class PostgresRootAdmissionStatements
     internal override FormattableString BindEventSource(FormattableString sql, RootSource? pin) => WithEventSource(sql, Pin(pin));
 
     internal override FormattableString BindKeyedSource(FormattableString sql, RootSource pin) => WithKeyedSource(sql, Pin(pin));
-
-    internal override bool IsRetryableConflict(Exception error) => error is PostgresException postgres &&
-        postgres.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure;
 }

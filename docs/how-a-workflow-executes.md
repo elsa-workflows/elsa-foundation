@@ -114,9 +114,9 @@ cover both providers.
 
 | Part | Source |
 | --- | --- |
-| Shell selection, provider and ownership wiring | [`WorkflowsRuntimeKernelHostingFeature`](../essentials/src/Workflows/Runtime/KernelHosting/WorkflowsRuntimeKernelHostingFeature.cs) |
+| Shell selection, provider and ownership wiring | [In-process Actor hosting](../essentials/src/Workflows/Runtime/KernelInProcessHosting/WorkflowsRuntimeKernelInProcessHostingFeature.cs), [web composition](../essentials/src/Workflows/Runtime/KernelHosting/WorkflowsRuntimeKernelHostingFeature.cs) |
 | Runtime routes | [`WorkflowsRuntimeKernelRetainedApiFeature`](../essentials/src/Workflows/Runtime/KernelApi/WorkflowsRuntimeKernelRetainedApiFeature.cs) |
-| Published start and exact source selection | [`KernelPublishedRunDispatcher`](../essentials/src/Workflows/Runtime/KernelHosting/KernelPublishedRunDispatcher.cs) |
+| Published start and exact source selection | [`KernelPublishedRunDispatcher`](../essentials/src/Workflows/Runtime/KernelInProcessHosting/KernelPublishedRunDispatcher.cs) |
 | Elsa workflow turn | [Workflow actor](../essentials/src/Workflows/Runtime/WorkflowActor/README.md) and [Native model](../essentials/src/Workflows/Runtime/Native/Model/README.md) |
 | Ownership and durable commits | [Built-in Actor Foundation packages](../essentials/src/ActorFoundation/README.md) |
 | Retained History | [`KernelRuntimeHistoryPageReader`](../essentials/src/Workflows/Runtime/KernelApi/KernelRuntimeHistoryPageReader.cs) |

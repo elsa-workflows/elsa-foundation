@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Elsa.Http.Core;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Http;
 using Elsa.Workflows.Runtime.Services.Triggers;

@@ -7,7 +7,7 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The workflow history page read for one engine (#6350 step 3). Each member reads the page and the clock in one snapshot
-/// and owns its engine's profile, format, version and source checks, as the caller ran them before.
+/// and owns its engine's profile, format, version and source checks.
 /// </summary>
 internal abstract class WorkflowHistoryStatements
 {

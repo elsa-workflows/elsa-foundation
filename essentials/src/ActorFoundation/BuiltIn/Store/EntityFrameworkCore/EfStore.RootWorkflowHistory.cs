@@ -161,8 +161,10 @@ public sealed partial class EfStore
         if (Engine is not null) throw new NotSupportedException("Qualified workflow history requires the local store.");
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
         await using var db = create();
-        if (!postgres && !db.UsesSqliteRootRuntime)
-            throw new NotSupportedException("Qualified workflow history requires PostgreSQL or a shipped SQLite root store.");
+        if (!postgres && db.UsesSqliteRootRuntime)
+            return await WorkflowHistoryStatements.For(db).ReadPageAsync(db, tenant, type, definition, status, from, to, afterTime,
+                afterRef, limit, token);
+        if (!postgres) throw new NotSupportedException("Qualified workflow history requires PostgreSQL or a shipped SQLite root store.");
         return await WorkflowHistoryStatements.For(db).ReadPageAsync(db, tenant, type, definition, status, from, to, afterTime, afterRef,
             limit, token);
     }
