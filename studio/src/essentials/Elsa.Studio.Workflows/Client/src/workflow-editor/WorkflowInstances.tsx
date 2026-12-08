@@ -27,7 +27,7 @@ import { browseActivityExecutions, supportsActivityExecutionBrowsing, type Activ
 import type { PreparedAttachedExecution } from "./prepareAttachedExecution";
 import { runtimeValueContextId } from "./RuntimeValueEvidence";
 import { createCursorHistory, getPreviousCursor, moveCursorHistoryNext, moveCursorHistoryPrevious, reconcileCursorHistory } from "./cursorHistory";
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ReactFlow, Background, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
 import { Activity as ActivityIcon, AlertCircle, AlertTriangle, Boxes, ChevronLeft, ChevronRight, Info, ListTree, Loader2, Maximize2, Minimize2, PanelLeftClose, Play, RefreshCw, SlidersHorizontal, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
 import type { StudioActivityInputDescriptor, StudioWeaverRegistry, StudioBackendSession, StudioEndpointContext, StudioExpressionEditorContribution, StudioWorkflowRunRelatedLinkContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
@@ -182,7 +182,6 @@ export function WorkflowInstances({ context, navigate }: {
   const [deletionPhase, setDeletionPhase] = useState<"idle" | "confirming" | "deleting">("idle");
   const deletingRuns = deletionPhase !== "idle";
   const deletionTrigger = useRef<{ context: StudioEndpointContext; element: HTMLElement | null } | null>(null);
-  const focusAfterCancel = useRef(false);
   const refreshButton = useRef<HTMLButtonElement>(null);
   const [deleteFeedback, setDeleteFeedback] = useState<{ message: string; failures: Array<{ id: string; message: string }> } | null>(null);
   const requestSequence = useRef(0);
@@ -217,14 +216,6 @@ export function WorkflowInstances({ context, navigate }: {
     const element = trigger.element?.isConnected && trigger.element.tagName === "BUTTON" ? trigger.element : refreshButton.current;
     element?.focus();
   }, [context, deletingRuns]);
-
-  // The reloaded row shows Cancelled; when its menu had nothing else to offer, the focused trigger is gone: keep focus on the page.
-  useEffect(() => {
-    if (!focusAfterCancel.current) return;
-    focusAfterCancel.current = false;
-    const active = document.activeElement;
-    if (!active || active === document.body) refreshButton.current?.focus();
-  }, [page]);
 
   useEffect(() => {
     if (selectAllRef.current) selectAllRef.current.indeterminate = someVisibleSelected;
@@ -462,7 +453,6 @@ export function WorkflowInstances({ context, navigate }: {
     if (outcome !== "cancelled" && outcome !== "failed") return;
     // Either way the row's status may have changed, so show it.
     setDeleteFeedback(null);
-    focusAfterCancel.current = true;
     await latestLoad.current(true);
   };
 
@@ -672,7 +662,9 @@ export function WorkflowInstances({ context, navigate }: {
               <span role="cell"><StudioTimestamp value={instance.startedAt ?? instance.createdAt} fallback="—" /></span>
               <span role="cell">{formatDuration(instance.startedAt ?? instance.createdAt, instance.completedAt ?? instance.updatedAt)}</span>
               {showRunActions ? <span role="cell" className="wf-run-row-actions wf-row-actions">
-                {canDeleteRuns || (canCancelRuns && isCancellableWorkflowStatus(instance.status)) ? <OverflowMenu ariaLabel={`Actions for workflow run ${instance.workflowExecutionId}`} items={[
+                {canDeleteRuns || (canCancelRuns && isCancellableWorkflowStatus(instance.status)) ? <><KeepFocusWhenRemoved
+                  owns={element => element.getAttribute("aria-label") === `Actions for workflow run ${instance.workflowExecutionId}`}
+                  fallback={() => refreshButton.current} /><OverflowMenu ariaLabel={`Actions for workflow run ${instance.workflowExecutionId}`} items={[
                   ...(canCancelRuns && isCancellableWorkflowStatus(instance.status) ? [{
                     id: "cancel", label: cancellation.pending === instance.workflowExecutionId ? "Cancelling…" : "Cancel run", destructive: true,
                     disabled: deletingRuns || cancellation.pending !== null,
@@ -682,7 +674,7 @@ export function WorkflowInstances({ context, navigate }: {
                     id: "delete", label: "Delete", destructive: true, disabled: deletingRuns || cancellation.pending !== null,
                     onSelect: () => { void deleteRuns([instance.workflowExecutionId]); }
                   }] : [])
-                ]} /> : null}
+                ]} /></> : null}
               </span> : null}
             </div>
             );
@@ -1171,7 +1163,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   const cancellation = useRunCancellation(context);
   const currentRunId = useRef(workflowExecutionId);
   currentRunId.current = workflowExecutionId;
-  const focusAfterCancel = useRef<string | null>(null);
   const runHeader = useRef<HTMLDivElement>(null);
   const operator = useOperatorActions({
     context,
@@ -2176,19 +2167,8 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     if (!cancellableRun || cancellation.pending) return;
     const outcome = await cancellation.cancel(cancellableRun);
     // Show the run's current status either way, unless the page has moved on to another run.
-    if ((outcome === "cancelled" || outcome === "failed") && currentRunId.current === cancellableRun) {
-      focusAfterCancel.current = cancellableRun;
-      refreshWorkspace();
-    }
+    if ((outcome === "cancelled" || outcome === "failed") && currentRunId.current === cancellableRun) refreshWorkspace();
   };
-  // When Cancel was the menu's only item, the refreshed run removes the menu with its focused trigger: keep focus in the header.
-  useEffect(() => {
-    const cancelled = focusAfterCancel.current;
-    if (!cancelled || cancellableRun === cancelled) return;
-    focusAfterCancel.current = null;
-    const active = document.activeElement;
-    if (!active || active === document.body) runHeader.current?.querySelector<HTMLButtonElement>('button[aria-label="Refresh execution"]')?.focus();
-  }, [cancellableRun]);
 
   const runViewTabs: StudioTabItem[] = [
     { id: "timeline", label: "Timeline", icon: <ListTree size={15} />, panelIndex: null },
@@ -2321,7 +2301,9 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
           <StudioButton size="sm" aria-label="Refresh execution" title="Refresh execution" onClick={() => { cancellation.clearFeedback(); refreshWorkspace(); }}><RefreshCw size={14} aria-hidden="true" /> <span className="wf-detail-header__optional-label">Refresh</span></StudioButton>
           {currentData && selectedDefinitionCanBeReviewed && selectedDefinitionId ? <StudioButton size="sm"
             onClick={() => openDefinitionDesigner(selectedDefinitionId)}><WorkflowIcon size={14} aria-hidden="true" /> Open definition</StudioButton> : null}
-          {currentData && (instanceAction || cancellableRun) ? <OverflowMenu ariaLabel="More run actions" items={[
+          {currentData && (instanceAction || cancellableRun) ? <><KeepFocusWhenRemoved
+            owns={element => element.getAttribute("aria-label") === "More run actions" && runHeader.current?.contains(element) === true}
+            fallback={() => runHeader.current?.querySelector<HTMLButtonElement>('button[aria-label="Refresh execution"]') ?? null} /><OverflowMenu ariaLabel="More run actions" items={[
             ...(instanceAction ? [{
               id: "explain-run", label: <><Sparkles size={13} aria-hidden="true" /> Explain</>,
               onSelect: () => dispatchAiAction(ai, instanceAction, {
@@ -2336,7 +2318,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
               disabled: cancellation.pending !== null,
               onSelect: () => { void cancelRun(); }
             }] : [])
-          ]} /> : null}
+          ]} /></> : null}
         </div>
         {operator.status}
         {cancellation.feedback?.workflowExecutionId === workflowExecutionId
@@ -4096,7 +4078,28 @@ function formatIncidentForClipboard(incident: IncidentStateSummary) {
   return lines.join("\n");
 }
 
-/** The exact run the detail view may cancel: loaded, not ended, and manageable by the current user. */
+/**
+ * Render just before a menu, under the same condition. When the menu goes away while its trigger has focus (its run was
+ * cancelled, ended or was refreshed), focus moves to the fallback instead of falling to the page body.
+ */
+function KeepFocusWhenRemoved({ owns, fallback }: { owns(element: Element): boolean; fallback(): HTMLElement | null }) {
+  const latest = useRef({ owns, fallback });
+  latest.current = { owns, fallback };
+  // A layout cleanup runs before React removes the sibling menu after it, while its trigger still holds focus.
+  useLayoutEffect(() => () => {
+    const active = document.activeElement;
+    if (!active || !latest.current.owns(active)) return;
+    const { fallback: target } = latest.current;
+    queueMicrotask(() => {
+      const current = document.activeElement;
+      const element = target();
+      if ((!current || current === document.body) && element?.isConnected) element.focus();
+    });
+  }, []);
+  return null;
+}
+
+/** The exact run the detail view may offer to cancel: loaded and not ended. The server checks the caller may manage it. */
 function currentDataForCancellation(data: { details: WorkflowInstanceDetails } | null | undefined, available: boolean) {
   const details = data?.details;
   return available && details && isCancellableWorkflowStatus(details.instance.status)
