@@ -158,14 +158,18 @@ internal sealed partial class Elsa3ActivityNormalizer
                     return Outside("is a JSON list that holds itself through a $ref; Elsa 3 gave the list itself to a pass, which Elsa 4 cannot hold");
             }
 
-            if (items.Any(HasRepeatedName))
-                return Outside("holds an object that repeats a property name, which the converted workflow cannot carry");
-
-            return Fitted(writer =>
+            var collection = Fitted(writer =>
             {
                 foreach (var item in items)
                     item.WriteTo(writer);
-            }) ?? Outside("holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not run and Elsa 4 cannot hold");
+            });
+            if (collection is null)
+                return Outside("holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not run and Elsa 4 cannot hold");
+
+            // Every property name now reads as text, so a repeated one can be found.
+            return items.Any(HasRepeatedName)
+                ? Outside("holds an object that repeats a property name, which the converted workflow cannot carry")
+                : collection;
         }
 
         // The typed value bound to a literal holding the array, or null when an item cannot be written as JSON text.
@@ -235,65 +239,77 @@ internal sealed partial class Elsa3ActivityNormalizer
 
         using (document)
         {
-            var root = document.RootElement;
-            // An id names an earlier item; null names the list itself.
-            var named = new Dictionary<string, JsonElement?>(StringComparer.Ordinal);
-            JsonElement list;
-            if (root.ValueKind == JsonValueKind.Array)
-                list = root;
-            else if (root.ValueKind == JsonValueKind.Object && root.EnumerateObject().ToArray() is [var id, var values] &&
-                     id.NameEquals("$id") && id.Value.ValueKind == JsonValueKind.String &&
-                     values.NameEquals("$values") && values.Value.ValueKind == JsonValueKind.Array)
+            try
             {
-                named[id.Value.GetString()!] = null;
-                list = values.Value;
+                return ReadElsa3Collection(document.RootElement, items);
             }
-            else
-                return Elsa3CollectionText.Unreadable;
-
-            var holdsItself = false;
-            foreach (var element in list.EnumerateArray())
+            catch (InvalidOperationException)
             {
-                var item = element.Clone();
-                if (item.ValueKind == JsonValueKind.Object)
-                {
-                    var position = 0;
-                    var isReference = false;
-                    JsonElement? target = null;
-                    foreach (var (name, value) in PropertiesAsWritten(item))
-                    {
-                        position++;
-                        if (isReference)
-                            return Elsa3CollectionText.Unreadable;
-                        if (name == "$id")
-                        {
-                            if (value.ValueKind != JsonValueKind.String || !named.TryAdd(value.GetString()!, item))
-                                return Elsa3CollectionText.Unreadable;
-                            break;
-                        }
+                // An escaped half of a character in a list's metadata name or in an id: System.Text.Json threw reading it.
+                return Elsa3CollectionText.Unreadable;
+            }
+        }
+    }
 
-                        if (name == "$ref")
-                        {
-                            if (position > 1 || value.ValueKind != JsonValueKind.String || !named.TryGetValue(value.GetString()!, out target))
-                                return Elsa3CollectionText.Unreadable;
-                            isReference = true;
-                        }
+    private static Elsa3CollectionText ReadElsa3Collection(JsonElement root, List<JsonElement> items)
+    {
+        // An id names an earlier item; null names the list itself.
+        var named = new Dictionary<string, JsonElement?>(StringComparer.Ordinal);
+        JsonElement list;
+        if (root.ValueKind == JsonValueKind.Array)
+            list = root;
+        else if (root.ValueKind == JsonValueKind.Object && root.EnumerateObject().ToArray() is [var id, var values] &&
+                 id.NameEquals("$id") && id.Value.ValueKind == JsonValueKind.String &&
+                 values.NameEquals("$values") && values.Value.ValueKind == JsonValueKind.Array)
+        {
+            named[id.Value.GetString()!] = null;
+            list = values.Value;
+        }
+        else
+            return Elsa3CollectionText.Unreadable;
+
+        var holdsItself = false;
+        foreach (var element in list.EnumerateArray())
+        {
+            var item = element.Clone();
+            if (item.ValueKind == JsonValueKind.Object)
+            {
+                var position = 0;
+                var isReference = false;
+                JsonElement? target = null;
+                foreach (var (name, value) in PropertiesAsWritten(item))
+                {
+                    position++;
+                    if (isReference)
+                        return Elsa3CollectionText.Unreadable;
+                    if (name == "$id")
+                    {
+                        if (value.ValueKind != JsonValueKind.String || !named.TryAdd(value.GetString()!, item))
+                            return Elsa3CollectionText.Unreadable;
+                        break;
                     }
 
-                    if (isReference)
+                    if (name == "$ref")
                     {
-                        if (target is { } earlier)
-                            item = earlier;
-                        else
-                            holdsItself = true;
+                        if (position > 1 || value.ValueKind != JsonValueKind.String || !named.TryGetValue(value.GetString()!, out target))
+                            return Elsa3CollectionText.Unreadable;
+                        isReference = true;
                     }
                 }
 
-                items.Add(item);
+                if (isReference)
+                {
+                    if (target is { } earlier)
+                        item = earlier;
+                    else
+                        holdsItself = true;
+                }
             }
 
-            return holdsItself ? Elsa3CollectionText.HoldsItself : Elsa3CollectionText.Read;
+            items.Add(item);
         }
+
+        return holdsItself ? Elsa3CollectionText.HoldsItself : Elsa3CollectionText.Read;
     }
 
     /// <summary>An object's properties with their names as written: null for a name written with an escape, which System.Text.Json did not match as metadata.</summary>

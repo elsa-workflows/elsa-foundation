@@ -95,6 +95,11 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("{\"$values\":[\"acme-a\"]}")]
     [InlineData("[{\"$ref\":\"9\"}]")]
     [InlineData("[{\"$id\":1}]")]
+    // An escaped half of a character in a metadata value or a list's metadata name: System.Text.Json threw reading it.
+    [InlineData("[{\"$id\":\"\\uD800\"}]")]
+    [InlineData("[{\"$id\":\"1\",\"a\":1},{\"$ref\":\"\\uD800\"}]")]
+    [InlineData("{\"$id\":\"\\uD800\",\"$values\":[1]}")]
+    [InlineData("{\"\\uD800\":\"1\",\"$values\":[1]}")]
     public async Task Reference_metadata_is_read_as_System_Text_Json_read_it_for_Elsa_3(string text)
     {
         var result = await ConvertAsync(Literal(text, "Object"));
@@ -104,7 +109,7 @@ public sealed class Elsa3ForEachCollectionTests
         {
             items = JsonSerializer.Deserialize<ICollection<object?>>(text, new JsonSerializerOptions { ReferenceHandler = ReferenceHandler.Preserve });
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             items = null;
         }
@@ -331,10 +336,14 @@ public sealed class Elsa3ForEachCollectionTests
             AssertRefused(bareResult, "which Elsa 3 could not load");
     }
 
-    [Fact]
-    public async Task An_escaped_half_character_is_refused()
+    [Theory]
+    [InlineData("[\"\\uD800\"]")]
+    [InlineData("[{\"\\uD800\":1}]")]
+    [InlineData("[{\"a\":{\"\\uDC00\":1}}]")]
+    [InlineData("{\"$id\":\"1\",\"$values\":[{\"$id\":\"2\",\"\\uD800\":1}]}")]
+    public async Task An_escaped_half_character_is_refused(string text)
     {
-        var result = await ConvertAsync(Literal("[\"\\uD800\"]", "Object"));
+        var result = await ConvertAsync(Literal(text, "Object"));
 
         AssertRefused(result, "half of a character");
     }
