@@ -9,11 +9,12 @@ name: Core pair producer
 #                 manifest: the versions, the complete offline Server feed that the real profile assembler resolves
 #                 in the digest-pinned builder, and the Studio Core packages packed from the same commit
 #   core          builds Core Server and Core Studio natively from that manifest with plan_core_pair.py. Package
-#                 restores and Dockerfile steps run with networking off, and both Foundations come from the local
-#                 OCI layouts
+#                 restores and the Core image stages run with networking off, and both Foundations come from the
+#                 local OCI layouts. Only the profile builder stage installs python3 from the network
 #   pair          joins each product's two children into one OCI index and records the pair in core-pair.json
 #
-# The outputs are Actions artifacts only. No job logs in to a registry, reads a secret or pushes an image.
+# The outputs are Actions artifacts only. No job logs in to a registry or pushes an image. The only credential is
+# the read-only GITHUB_TOKEN.
 
 on:
   workflow_call:

@@ -31,10 +31,13 @@ def read_json(path):
 
 
 def package_run(directory, manifest_sha256=None):
+    """The package-run manifest and its SHA-256, checked against MANIFEST_SHA256 unless that is None."""
     manifest = directory / "manifest.json"
-    if manifest_sha256 and plan_core_pair.file_digest(manifest) != manifest_sha256:
+    digest = plan_core_pair.file_digest(manifest)
+    if manifest_sha256 is not None and (not plan_core_pair.SHA256.fullmatch(manifest_sha256)
+                                        or digest != manifest_sha256):
         raise ValueError("Package-run manifest does not match the pinned SHA-256")
-    return read_json(manifest), plan_core_pair.file_digest(manifest)
+    return read_json(manifest), digest
 
 
 def expected_labels(pin, manifest_sha256, product):
@@ -46,6 +49,24 @@ def expected_labels(pin, manifest_sha256, product):
     }
 
 
+def foundation_children(run, pin):
+    """Each product's pinned Foundation children, read and hashed from RUN/foundations."""
+    return {product: oci_layout.verify(run / "foundations" / product, pin[key].rsplit("@", 1)[1])
+            for product, key in PRODUCTS.items()}
+
+
+def check_image(record, product, platform, pin, manifest_sha256, foundations):
+    """Check one native image against the package run. Labels come from build arguments; layers show the base."""
+    if record["platform"] != platform:
+        raise ValueError(f"{product} image is {record['platform']}, expected {platform}")
+    for label, value in expected_labels(pin, manifest_sha256, product).items():
+        if record["labels"].get(label) != value:
+            raise ValueError(f"{product} image label {label} is {record['labels'].get(label)!r}, expected {value!r}")
+    base = foundations[product][platform]["layers"]
+    if record["layers"][:len(base)] != base:
+        raise ValueError(f"{product} image does not start with the layers of its pinned Foundation")
+
+
 def inventory(plan, run, platform, output):
     """Evidence for one native build. RUN/foundations holds the package run's Foundation layouts."""
     if output.exists():
@@ -54,20 +75,13 @@ def inventory(plan, run, platform, output):
     provenance = read_json(plan / "provenance.json")
     if (provenance["platform"], provenance["package_manifest_sha256"]) != (platform, manifest_sha256):
         raise ValueError("The build plan belongs to another platform or package run")
+    foundations = foundation_children(run, pin)
     images = {}
-    for product, key in PRODUCTS.items():
+    for product in PRODUCTS:
         record = oci_layout.describe(plan / f"{product}.oci.tar")
-        if record["platform"] != platform:
-            raise ValueError(f"{product} image is {record['platform']}, expected {platform}")
-        for label, value in expected_labels(pin, manifest_sha256, product).items():
-            if record["labels"].get(label) != value:
-                raise ValueError(f"{product} image label {label} is {record['labels'].get(label)!r}, expected {value!r}")
-        # The labels come from the build arguments. The layers show which Foundation the image was built on.
-        foundation = oci_layout.verify(run / "foundations" / product, pin[key].rsplit("@", 1)[1])[platform]
-        if provenance.get("foundation_children", {}).get(product) != foundation["manifest"]:
+        check_image(record, product, platform, pin, manifest_sha256, foundations)
+        if provenance.get("foundation_children", {}).get(product) != foundations[product][platform]["manifest"]:
             raise ValueError(f"The {product} plan did not read its Foundation from the package run")
-        if record["layers"][:len(foundation["layers"])] != foundation["layers"]:
-            raise ValueError(f"{product} image does not start with the layers of its pinned Foundation")
         images[product] = record
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".core-build-", dir=output.parent) as temporary:
@@ -105,7 +119,7 @@ def same_bytes(paths, description):
         raise ValueError(f"{description} differs between {', '.join(str(path) for path in paths)}")
 
 
-def pair(run, builds, output, manifest_sha256=None):
+def pair(run, builds, output, manifest_sha256):
     """Join the native children and record the pair. OUTPUT appears only when every check passed."""
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
@@ -120,7 +134,7 @@ def pair(run, builds, output, manifest_sha256=None):
 def join(run, builds, output, manifest_sha256):
     if output.exists():
         raise ValueError(f"Output directory already exists: {output}")
-    pin, manifest_sha256 = package_run(run, manifest_sha256)
+    pin, manifest_sha256 = package_run(run, manifest_sha256 or "")
     inventories = [read_json(build / "inventory.json") for build in builds]
     platforms = sorted(entry["platform"] for entry in inventories)
     if platforms != sorted(oci_layout.PLATFORMS):
@@ -135,6 +149,7 @@ def join(run, builds, output, manifest_sha256):
         same_bytes([build / "server-locks" / lock for build in builds] + [run / "online-locks" / lock],
                    f"Server {lock}")
     same_bytes([build / "studio-nuplane.lock.json" for build in builds], "Studio nuplane.lock.json")
+    foundations = foundation_children(run, pin)
     output.mkdir(parents=True)
     products = {}
     for product in PRODUCTS:
@@ -145,6 +160,8 @@ def join(run, builds, output, manifest_sha256):
             child = joined["children"][entry["platform"]]
             if child["manifest"] != entry["images"][product]["manifest"]:
                 raise ValueError(f"The joined {product} child for {entry['platform']} is not the inventoried image")
+            # inventory.json travels with the archive, so check the joined child itself again.
+            check_image(child, product, entry["platform"], pin, manifest_sha256, foundations)
         archive_sha256 = oci_layout.archive(layout, output / f"core-{product}.oci.tar")
         shutil.rmtree(layout)
         products[product] = {

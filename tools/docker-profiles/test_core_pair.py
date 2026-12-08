@@ -174,36 +174,55 @@ class CorePairTests(unittest.TestCase):
             with self.subTest(lock=lock):
                 builds = self.builds()
                 write(builds[1] / "server-locks" / lock, {"changed": True})
-                self.assertFails(f"Server {lock} differs", core_pair.pair, self.run, builds, self.directory / "a")
+                self.assertFails(f"Server {lock} differs", core_pair.pair, self.run, builds, self.directory / "a", self.manifest_sha256)
                 self.assertFalse((self.directory / "a").exists())
                 # The online lock the manifest pins cannot be swapped to match changed builds.
                 write(self.run / "online-locks" / lock, {"changed": True})
                 write(builds[0] / "server-locks" / lock, {"changed": True})
                 self.assertFails(f"online {lock} differs from the one the package-run manifest pins",
-                                 core_pair.pair, self.run, builds, self.directory / "a")
+                                 core_pair.pair, self.run, builds, self.directory / "a", self.manifest_sha256)
                 write(self.run / "online-locks" / lock, contents)
         builds = self.builds()
         write(builds[1] / "studio-nuplane.lock.json", {"packages": []})
-        self.assertFails("Studio nuplane.lock.json differs", core_pair.pair, self.run, builds, self.directory / "b")
+        self.assertFails("Studio nuplane.lock.json differs", core_pair.pair, self.run, builds, self.directory / "b", self.manifest_sha256)
 
     def test_pair_requires_one_build_per_platform_from_this_run(self):
         builds = self.builds()
         self.assertFails("one build per platform", core_pair.pair, self.run, [builds[0], builds[0]],
-                         self.directory / "a")
-        self.assertFails("does not match the pinned SHA-256", core_pair.pair, self.run, builds, self.directory / "b",
-                         "0" * 64)
+                         self.directory / "a", self.manifest_sha256)
+        for pin in ("0" * 64, "", None):
+            self.assertFails("does not match the pinned SHA-256", core_pair.pair, self.run, builds,
+                             self.directory / "b", pin)
         inventory = json.loads((builds[1] / "inventory.json").read_bytes())
         write(builds[1] / "inventory.json", {**inventory, "package_run_id": "999.1"})
         self.assertFails("linux/arm64 build belongs to another package run", core_pair.pair, self.run, builds,
-                         self.directory / "c")
+                         self.directory / "c", self.manifest_sha256)
 
     def test_pair_refuses_an_archive_swapped_after_inventory(self):
         builds = self.builds()
         image_archive(builds[0] / "studio.oci.tar", "linux/amd64", payload=b"another image",
                       labels=self.labels("studio"), base_payloads=[foundation_payload("studio", "linux/amd64")])
-        self.assertFails("is not the inventoried image", core_pair.pair, self.run, builds, self.directory / "a")
+        self.assertFails("is not the inventoried image", core_pair.pair, self.run, builds, self.directory / "a", self.manifest_sha256)
         self.assertFalse((self.directory / "a").exists())
         self.assertEqual(list(self.directory.glob(".core-pair-*")), [])
+
+    def test_pair_rechecks_an_archive_swapped_with_its_inventory(self):
+        """inventory.json travels in the same artifact as the archive, so pair checks the joined child itself."""
+        foundation = foundation_payload("studio", "linux/arm64")
+        cases = [({"labels": None, "base_payloads": [foundation]}, "studio image label"),
+                 ({"labels": self.labels("studio"), "base_payloads": [b"another base"]},
+                  "studio image does not start with the layers of its pinned Foundation")]
+        for number, (change, message) in enumerate(cases):
+            with self.subTest(message=message):
+                builds = self.builds()
+                archive = builds[1] / "studio.oci.tar"
+                image_archive(archive, "linux/arm64", payload=b"swapped", **change)
+                inventory = json.loads((builds[1] / "inventory.json").read_bytes())
+                inventory["images"]["studio"] = oci_layout.describe(archive)
+                write(builds[1] / "inventory.json", inventory)
+                output = self.directory / f"swapped-{number}"
+                self.assertFails(message, core_pair.pair, self.run, builds, output, self.manifest_sha256)
+                self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":
