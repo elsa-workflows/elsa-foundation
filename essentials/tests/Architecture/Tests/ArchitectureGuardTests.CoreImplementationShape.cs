@@ -45,6 +45,15 @@ public sealed partial class ArchitectureGuardTests
             "Elsa.Attention.Core.AttentionContributorRegistration",
             "Elsa.Attention.Core.AttentionContributorRegistry"
         ],
+        ["Elsa.Persistence.Core"] =
+        [
+            // AddPersistenceCore is also called by Identity, Design, Activities.Design and Elsa3 import, none of which
+            // reference Elsa.Workflows.Runtime, so its default scope bridges live beside the scope primitives (#4136).
+            "Elsa.Persistence.Core.Extensions.PersistenceCoreServiceCollectionExtensions+DefaultPersistenceAccessContextAccessor",
+            "Elsa.Persistence.Core.Services.PersistenceOperationScopeFactory",
+            "Elsa.Persistence.Core.Services.PersistenceScopeRunner",
+            "Elsa.Persistence.Core.Services.SinglePersistenceScopeSource"
+        ],
         ["Elsa.Pipelines.Core"] =
         [
             "Elsa.Pipelines.Core.PipelineBuilder`1"
@@ -88,12 +97,6 @@ public sealed partial class ArchitectureGuardTests
         ],
         ["Elsa.Workflows.Runtime.Core"] =
         [
-            // AddPersistenceCore is also called by Identity, Design, Activities.Design and Elsa3 import, none of which
-            // reference Elsa.Workflows.Runtime, so its default scope bridges cannot move without a new shared home.
-            "Elsa.Workflows.Runtime.Core.Extensions.PersistenceCoreServiceCollectionExtensions+DefaultPersistenceAccessContextAccessor",
-            "Elsa.Workflows.Runtime.Core.Services.PersistenceOperationScopeFactory",
-            "Elsa.Workflows.Runtime.Core.Services.PersistenceScopeRunner",
-            "Elsa.Workflows.Runtime.Core.Services.SinglePersistenceScopeSource",
             // Empty slot-placement markers; the pipeline contract, including its slots, stays in Core.
             "Elsa.Workflows.Runtime.Core.Middleware.RuntimeActivityInputEvaluationMiddleware",
             "Elsa.Workflows.Runtime.Core.Middleware.RuntimeActivityLoadStateMiddleware",

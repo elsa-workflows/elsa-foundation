@@ -47,10 +47,10 @@ internal abstract class RootWorkerStatements
     internal abstract Task<List<WorkerRootLoad>> LoadRootsAsync(KernelDb db, int? partition, string[] actors, CancellationToken token);
 
     /// <summary>
-    /// The messages a worker turn reads its inputs from: the private root inbox when <paramref name="selfIssued"/> and the engine
-    /// has one, otherwise the inbox table.
+    /// The messages a self-issuing worker turn reads its inputs from: the private root inbox where the engine has one, otherwise
+    /// the inbox table.
     /// </summary>
-    internal abstract IQueryable<MessageEntity> TurnInputs(KernelDb db, bool selfIssued);
+    internal abstract IQueryable<MessageEntity> TurnInputs(KernelDb db);
 }
 
 /// <summary>The PostgreSQL root worker statements: array parameters, the pinned inbox anchor and a share lock.</summary>
@@ -141,8 +141,8 @@ internal sealed class PostgresRootWorkerStatements : RootWorkerStatements
             ORDER BY request.ordinal
             """)).ToListAsync(token);
 
-    internal override IQueryable<MessageEntity> TurnInputs(KernelDb db, bool selfIssued) =>
-        selfIssued ? db.Messages.FromSqlRaw("""SELECT * FROM "FoundationRootMessages" """) : db.Messages;
+    internal override IQueryable<MessageEntity> TurnInputs(KernelDb db) =>
+        db.Messages.FromSqlRaw("""SELECT * FROM "FoundationRootMessages" """);
 }
 
 /// <summary>The SQLite root worker statements: JSON list parameters and the shipped terminal read without a lock.</summary>
@@ -187,12 +187,12 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
     // BindWorkerRootsAsync refuses every store but PostgreSQL before it reads.
     internal override Task<List<WorkerRoot>> BindRootsAsync(KernelDb db, string[] tenants, string[] references,
         CancellationToken token) =>
-        throw new InvalidOperationException("Bind a new PostgreSQL client to generated roots in one partition.");
+        throw new NotSupportedException("The worker root bind requires PostgreSQL.");
 
     // The SQLite runtime loads its worker roots through LoadSqliteWorkerRootsAsync.
     internal override Task<List<WorkerRootLoad>> LoadRootsAsync(KernelDb db, int? partition, string[] actors,
         CancellationToken token) =>
         throw new NotSupportedException("The pinned worker root load requires PostgreSQL.");
 
-    internal override IQueryable<MessageEntity> TurnInputs(KernelDb db, bool selfIssued) => db.Messages;
+    internal override IQueryable<MessageEntity> TurnInputs(KernelDb db) => db.Messages;
 }

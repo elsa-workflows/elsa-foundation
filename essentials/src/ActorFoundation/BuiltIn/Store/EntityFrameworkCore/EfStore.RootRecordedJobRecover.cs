@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
@@ -20,7 +22,10 @@ public sealed partial class EfStore
             : update;
 
     private static FormattableString SelectParkJobPins(KernelDb db, FormattableString query) =>
-        RootLiveJobStatements.For(db).SelectParkJobPins(query, RecordsConsumedRootJob(db));
+        FormattableStringFactory.Create(query.Format.Replace("/*park-job-result*/",
+                RecordsConsumedRootJob(db) ? """i."FoundationParkJobResult" """ : "CAST(NULL AS text)", StringComparison.Ordinal)
+            .Replace("/*park-live-job*/", RecordsConsumedRootJob(db) ? """i."FoundationParkLiveJob" """ : "CAST(NULL AS text)",
+                StringComparison.Ordinal), query.GetArguments());
 
     private static async Task<string?> ReadConsumedRootJobAsync(KernelDb db, string actor, int partition, string? registry,
         CancellationToken token)

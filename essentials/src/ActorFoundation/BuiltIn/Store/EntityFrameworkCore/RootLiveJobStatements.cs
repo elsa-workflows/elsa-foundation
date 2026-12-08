@@ -10,8 +10,8 @@ namespace Kernel.EntityFramework;
 internal abstract class RootLiveJobStatements
 {
     internal static RootLiveJobStatements For(KernelDb db) =>
-        db.Database.IsNpgsql() ? PostgresRootLiveJobStatements.Instance
-        : db.Database.IsSqlite() ? SqliteRootLiveJobStatements.Instance
+        db.Database.IsNpgsql() ? PostgresLiveJobStatements.Instance
+        : db.Database.IsSqlite() ? SqliteLiveJobStatements.Instance
         : throw new NotSupportedException("Root live jobs have no statements for this database engine.");
 
     /// <summary>
@@ -52,10 +52,4 @@ internal abstract class RootLiveJobStatements
 
     /// <summary>Clears both Park job pins at the update's <c>/*park-job-result*/</c> marker.</summary>
     internal abstract FormattableString ClearParkJobPins(FormattableString update);
-
-    /// <summary>
-    /// Selects both Park job pins at the query's markers: the stored columns when <paramref name="recorded"/>, otherwise null
-    /// text.
-    /// </summary>
-    internal abstract FormattableString SelectParkJobPins(FormattableString query, bool recorded);
 }

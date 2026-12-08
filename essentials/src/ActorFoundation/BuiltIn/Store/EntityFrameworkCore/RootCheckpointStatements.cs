@@ -18,20 +18,6 @@ internal abstract class RootCheckpointStatements
         : db.Database.IsSqlite() ? SqliteRootCheckpointStatements.Instance
         : throw new NotSupportedException("Root checkpoints have no statements for this database engine.");
 
-    /// <summary>
-    /// The statements for a root read. A SQLite store reads roots only through the SQLite root runtime: the staged context keeps
-    /// its own refusal, and any other SQLite store is refused.
-    /// </summary>
-    internal static RootCheckpointStatements ForRootReads(KernelDb db)
-    {
-        if (db.Database.IsSqlite() && !db.UsesSqliteRootRuntime)
-        {
-            EfStore.RefuseSqliteShippedRuntime(db);
-            throw new NotSupportedException("Root reads require the SQLite root runtime.");
-        }
-        return For(db);
-    }
-
     /// <summary>Checks that the terminal output relations belong to the installed root schema, on engines that check it at run time.</summary>
     internal abstract Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token);
 
@@ -87,9 +73,6 @@ internal abstract class RootCheckpointStatements
     /// and writes the Instances row. False rolls the turn back.
     /// </summary>
     internal abstract Task<bool> BindRootTurnAsync(KernelDb db, EfStore.RootTurnCheckpoint turn, CancellationToken token);
-
-    /// <summary>Whether first turns of inline starts can bind in one shared commit with their admission (the atomic inline path).</summary>
-    internal abstract bool CommitsInlineStartsAtomically { get; }
 
     /// <summary>
     /// Pins the source inline promotion admits through: the root issuer key and, where the engine pins it, the physical

@@ -25,12 +25,16 @@ public static class PublishingApiCapabilities
 
     private static readonly ApiCapabilityLink[] ActivityTestRunLinks =
     [
-        new("activity-draft-test-run-dispatch", "publishing/activity-drafts/{draftId}/test-runs", templated: true),
         new("activity-version-test-run-dispatch", "publishing/activity-versions/{versionId}/test-runs", templated: true),
         new("activity-draft-test-run-status", "publishing/activity-test-runs/{testRunId}", templated: true),
-        new("activity-draft-test-run-idempotency-status", "publishing/activity-drafts/{draftId}/test-runs/idempotency/{idempotencyKey}", templated: true),
         new("activity-version-test-run-idempotency-status", "publishing/activity-versions/{versionId}/test-runs/idempotency/{idempotencyKey}", templated: true),
         new("activity-draft-test-run-cancel", "publishing/activity-test-runs/{testRunId}/cancel", templated: true)
+    ];
+
+    private static readonly ApiCapabilityLink[] ActivityDraftTestRunLinks =
+    [
+        new("activity-draft-test-run-dispatch", "publishing/activity-drafts/{draftId}/test-runs", templated: true),
+        new("activity-draft-test-run-idempotency-status", "publishing/activity-drafts/{draftId}/test-runs/idempotency/{idempotencyKey}", templated: true)
     ];
 
     internal static ApiCapabilityDeclaration BaseDeclaration { get; } = new(
@@ -55,19 +59,20 @@ public static class PublishingApiCapabilities
 
     public static ApiCapabilityDeclaration StaticDeclaration { get; } = new(
         CapabilityId, BaseDeclaration.ContractMajorVersion,
-        [.. BaseDeclaration.Links, .. WorkflowTestRunLinks, .. WorkflowTestRunWaitLinks, .. ActivityTestRunLinks], SourceFeatureId);
+        [.. BaseDeclaration.Links, .. WorkflowTestRunLinks, .. WorkflowTestRunWaitLinks, .. ActivityDraftTestRunLinks, .. ActivityTestRunLinks], SourceFeatureId);
 
     internal static IReadOnlyCollection<ApiCapabilityLink> TestRunLinks(PublishingTestRunRoutes routes) =>
     [
         .. (routes.Workflow ? WorkflowTestRunLinks : []),
         .. (routes.Waits ? WorkflowTestRunWaitLinks : []),
+        .. (routes.ActivityDraft ? ActivityDraftTestRunLinks : []),
         .. (routes.Activity ? ActivityTestRunLinks : [])
     ];
 }
 
-internal sealed record PublishingTestRunRoutes(bool Workflow, bool Waits, bool Activity)
+internal sealed record PublishingTestRunRoutes(bool Workflow, bool Waits, bool ActivityDraft, bool Activity)
 {
-    internal static readonly PublishingTestRunRoutes All = new(true, true, true);
+    internal static readonly PublishingTestRunRoutes All = new(true, true, true, true);
 }
 
 internal sealed class PublishingTestRunCapabilitySource(PublishingTestRunRoutes? routes = null) : IApiCapabilitySource

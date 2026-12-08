@@ -15,11 +15,27 @@ namespace Kernel.Native.Run;
 // S1 (#4229): every generated-root profile is one KernelDb with a capability set. No database is opened.
 internal static class ProfileCapabilityChecks
 {
+    // Each root read refuses an unsupported store before it sends any SQL, so neither call opens a database.
     private static Exception? ReadRefusal(KernelDb db)
     {
         try
         {
-            RootCheckpointStatements.ForRootReads(db);
+            EfStore.ReadFirstRootImageAsync(db, "tenant", "reference", CancellationToken.None).GetAwaiter().GetResult();
+            return null;
+        }
+        catch (Exception error)
+        {
+            return error;
+        }
+    }
+
+    private static Exception? LoadRefusal(KernelDb db)
+    {
+        try
+        {
+            new EfStore(() => db, postgres: false)
+                .LoadPinnedPostgresWorkerRootsAsync(db, new EfStore.WorkerRoots(null, []), ["actor"], CancellationToken.None)
+                .GetAwaiter().GetResult();
             return null;
         }
         catch (Exception error)
@@ -269,14 +285,17 @@ internal static class ProfileCapabilityChecks
         using var readSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions());
         using var plainSqlite = new KernelDb(sqliteOptions);
         using var sqlServer = new KernelDb(new DbContextOptionsBuilder<KernelDb>().UseSqlServer("Server=profile-capabilities.invalid").Options);
-        Check(RootCheckpointStatements.ForRootReads(sharedPostgres) is PostgresRootCheckpointStatements &&
-            readSqlite.UsesSqliteRootRuntime && RootCheckpointStatements.ForRootReads(readSqlite) is SqliteRootCheckpointStatements,
+        Check(RootCheckpointStatements.For(sharedPostgres) is PostgresRootCheckpointStatements &&
+            readSqlite.UsesSqliteRootRuntime && RootCheckpointStatements.For(readSqlite) is SqliteRootCheckpointStatements,
             "root reads take the PostgreSQL and SQLite root runtime statements");
         Check(sharedSqlite.UsesSqliteShippedInstall && !sharedSqlite.UsesSqliteRootRuntime &&
             ReadRefusal(sharedSqlite) is NotSupportedException { Message: "The staged SQLite context is available for install verification and ingress only." } &&
-            ReadRefusal(plainSqlite) is NotSupportedException { Message: "Root reads require the SQLite root runtime." },
+            LoadRefusal(sharedSqlite) is NotSupportedException { Message: "The staged SQLite context is available for install verification and ingress only." } &&
+            ReadRefusal(plainSqlite) is NotSupportedException { Message: "Root reads require the SQLite root runtime." } &&
+            LoadRefusal(plainSqlite) is NotSupportedException { Message: "Root reads require the SQLite root runtime." },
             "a SQLite store without the root runtime is refused a root read");
-        Check(ReadRefusal(sqlServer) is NotSupportedException { Message: "Root checkpoints have no statements for this database engine." },
+        Check(ReadRefusal(sqlServer) is NotSupportedException { Message: "Root checkpoints have no statements for this database engine." } &&
+            LoadRefusal(sqlServer) is NotSupportedException { Message: "The root worker has no statements for this database engine." },
             "another engine is refused a root read");
         using var sequencedPostgres = KernelDb.ForPostgresRootSequencedJournalQualification(options);
         using var sequencedSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
