@@ -746,7 +746,12 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         }
         if (key) contractEditorHandle.current?.revealMember("output", key);
         await waitForAuthoringView();
-        const target = key ? [...(contractEditorRef.current?.querySelectorAll<HTMLElement>(".ad-output-value-source") ?? [])].find(element => element.dataset.outputReferenceKey === key) : contractEditorRef.current;
+        // A revealed output renders its value source after the lazily loaded value editor arrives, so wait for it.
+        const target = key
+          ? await waitForSettingTarget(() => [...(contractEditorRef.current?.querySelectorAll<HTMLElement>(".ad-output-value-source") ?? [])].find(element => element.dataset.outputReferenceKey === key) ?? null,
+            () => request === diagnosticFocusRequestRef.current)
+          : contractEditorRef.current;
+        if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
         if (target) { target.tabIndex = -1; target.focus(); target.scrollIntoView?.({ block: "center" }); result = { kind: "focused", announcement: key ? "Focused the output value source." : "Focused Outputs. Select an output to review its value source; this diagnostic does not identify a single output." }; }
         else result = unsupportedDiagnosticFocus();
       } else {
