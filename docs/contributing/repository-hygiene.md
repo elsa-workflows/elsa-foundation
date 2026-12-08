@@ -106,17 +106,17 @@ this section on conflict.
 
 Several agent sessions run against this repository at once, in separate worktrees. Two sessions that pick the same unit will not see each other in git: a branch does not exist anywhere shared until it is pushed, so a clean check at session start proves nothing about what another session began a minute later.
 
-1. Before claiming, read the issue's comments and the open PRs that reference it. If someone already has an open PR for the issue, stop.
-2. Comment exactly `claim: <worker> starting`, where the worker is `codex`, `claude`, `cursor` or your app slug, for example `claim: claude starting` when posting as `elsa-workflows-claude[bot]`. Only when you post through the owner's account does your role tag come first, for example `[Claude] claim: claude starting`.
-3. Re-read the comments. The earliest claim that hasn't been abandoned wins. If it isn't yours, comment `claim-abandoned` and leave the issue alone.
-4. If you won, assign yourself and remove `ready-for-agent`. Assignment plus the missing label is the claim.
+1. Before claiming, follow the canonical eligibility rules: read the complete issue comment history and existing PRs; skip assigned, held, already claimed or covered work.
+2. Post the exact canonical claim event as your authorized App, using the attribution envelope after activation; retain its returned comment ID and URL.
+3. Replay valid claims and explicit exact-reference releases. The earliest active valid claim wins (creation time, then numeric comment ID). If yours did not win, release only your own claim with `claim-abandoned: <your-claim-url>` and stop.
+4. If you won, remove `ready-for-agent`, verify your exact winning claim, no human assignment and no competing PR; do not assign a bot or the owner. Use existing scoped handoff/outage exceptions only when authorized.
 5. Branch `agent/<worker>/<issue>-<slug>` off the issue's target branch.
 
 See [Issue tracker](../agents/issue-tracker.md) for the commands.
 
 Re-check for competing work before committing, not only at session start. That check is the backstop that catches a session which started after you did. When a unit is split into slices, prefer giving one session the whole stack, or naming an owner per slice in the issue, over relying on claims alone.
 
-To give up, comment `blocked: <reason>`, add `blocked` (or `needs:decision` when a decision is missing), and unassign yourself. Leave the branch and any draft PR for the next worker.
+To give up, follow canonical blocked/release steps: identify the reason, add `blocked` or `needs:decision`, remove readiness and release only your specific claim by URL. Remove only your own existing user assignment, if any. Leave the branch and any draft PR for the next worker. A blocked comment alone never releases a claim.
 
 [org-agents-work]: https://github.com/elsa-workflows/.github/blob/main/AGENTS.md#work
 [org-agents-claim]: https://github.com/elsa-workflows/.github/blob/main/AGENTS.md#claim

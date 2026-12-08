@@ -47,6 +47,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             timeProvider: provider.GetRequiredService<TimeProvider>(),
             executables: provider.GetRequiredService<IWorkflowExecutableInspection>()));
         services.AddDataProtection();
+        services.TryAddScoped<IPublishedActivityTestRunReader, KernelPublishedActivityTestRunReader>();
     }
 
     public void PostConfigureServices(IServiceCollection services)

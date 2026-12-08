@@ -1,3 +1,5 @@
+using Elsa.Persistence.Core.Models;
+
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Finite source read/closure budgets. They grant no scope, source authority, import or execution permission.</summary>
