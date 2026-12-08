@@ -2,6 +2,8 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkflowRuntimePanel } from "../workflow-editor/editorPanels";
+import { AttachedTestRunControls } from "../workflow-editor/AttachedTestRunControls";
+import type { EditorRunCanvas } from "../workflow-editor/useEditorRunCanvas";
 import type { WorkflowInstanceSummary, WorkflowTestRunView } from "../workflowTypes";
 import type { TestRunObservation } from "../workflow-editor/useTestRunObservation";
 
@@ -123,5 +125,51 @@ describe("Runtime panel information hierarchy", () => {
     flushSync(() => root.render(<WorkflowRuntimePanel testRun={{ ...receipt, status: "Expired" }} onOpenRun={() => {}} />));
     expect(container.querySelector(".wf-runtime-card .studio-status-chip")?.textContent).toBe("Expired");
     expect(container.querySelector(".wf-runtime-outcome")?.textContent).toContain("expired");
+  });
+
+  it("stops offering the run page and incident review once the Test Run's expiry passes", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-08T12:00:00Z") });
+    try {
+      const buttons = () => [...container.querySelectorAll("button")].map(button => button.textContent);
+      const opened = vi.fn();
+      flushSync(() => root.render(<WorkflowRuntimePanel testRun={{ ...receipt, expiresAt: "2026-12-08T12:30:00Z" }}
+        observation={observation("Faulted", {}, { incidentCount: 1 })} onOpenRun={opened} />));
+      expect(buttons()).toEqual(expect.arrayContaining(["Open run", "Review incidents"]));
+
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      await vi.waitFor(() => expect(container.querySelector(".wf-runtime-card .studio-status-chip")?.textContent).toBe("Expired"));
+      expect(buttons()).not.toContain("Open run");
+      expect(buttons()).not.toContain("Review incidents");
+      expect(container.querySelector(".wf-runtime-outcome")?.textContent).toContain("Start a new Test Run");
+      expect(container.querySelector(".wf-runtime-incident-warning")?.textContent).toContain("recorded 1 incident.");
+      expect(container.querySelector(".wf-runtime-incident-warning")?.textContent).not.toContain("linked Run");
+      expect(opened).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("treats a new deadline that has already passed as expired in the same render", () => {
+    flushSync(() => root.render(<WorkflowRuntimePanel testRun={{ ...receipt, expiresAt: "2099-01-01T00:00:00Z" }} observation={observation("Completed")} onOpenRun={() => {}} />));
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).toContain("Open run");
+    flushSync(() => root.render(<WorkflowRuntimePanel testRun={{ ...receipt, testRunId: "later", expiresAt: "2000-01-01T00:00:00Z" }} observation={observation("Completed")} onOpenRun={() => {}} />));
+    expect(container.querySelector(".wf-runtime-card .studio-status-chip")?.textContent).toBe("Expired");
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).not.toContain("Open run");
+  });
+
+  it("treats an expiry already in the past as expired on the first render", () => {
+    flushSync(() => root.render(<WorkflowRuntimePanel testRun={{ view: { ...receipt, expiresAt: "2000-01-01T00:00:00Z" }, draftSignature: "draft" }}
+      observation={observation("Completed")} onOpenRun={() => {}} />));
+    expect(container.querySelector(".wf-runtime-card .studio-status-chip")?.textContent).toBe("Expired");
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).not.toContain("Open run");
+  });
+
+  it("does not offer to show an expired Test Run's execution on the canvas", () => {
+    const attach = vi.fn();
+    const canvas = { eligible: true, attached: false, stale: false, snapshotView: false, loading: false, details: null,
+      repeated: false, error: "", attach } as unknown as EditorRunCanvas;
+    flushSync(() => root.render(<AttachedTestRunControls canvas={canvas} />));
+    expect([...container.querySelectorAll("button")].map(button => button.textContent)).toContain("Show execution");
+    flushSync(() => root.render(<AttachedTestRunControls canvas={{ ...canvas, stale: true }} expired />));
+    expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(attach).not.toHaveBeenCalled();
   });
 });

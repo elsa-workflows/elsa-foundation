@@ -4,6 +4,7 @@ import { getWorkflowTestRun } from "../api/publishing";
 import type { WorkflowDraft } from "../workflowTypes";
 import { getDraftSignature, isRejectedTestRun } from "./editorHelpers";
 import type { WorkflowTestRunState } from "./editorTypes";
+import { useHasExpired } from "./useHasExpired";
 
 interface Receipt {
   testRunId: string;
@@ -98,6 +99,8 @@ export function useTestRunRestoration({ context, definitionId, draft, testRun, o
   }, [authority, context, definitionId, key, signature, view?.testRunId, view?.definitionVersionId, view?.artifactId, view?.workflowExecutionId, view?.expiresAt]);
 
   const receipt = !testRun && candidate.key === key ? candidate.receipt : null;
+  // An expired Test Run can no longer be restored or read, so its run page would not be found.
+  const expired = useHasExpired(receipt?.expiresAt);
   const dismiss = () => {
     generation.current++; request.current = false; removeReceipt(key);
     setCandidate({ key, receipt: null }); setState({ key, pending: false, message: "" });
@@ -133,5 +136,5 @@ export function useTestRunRestoration({ context, definitionId, draft, testRun, o
       }
     }
   };
-  return { receipt, restore, dismiss, pending: state.key === key && state.pending, message: state.key === key ? state.message : "" };
+  return { receipt, expired, restore, dismiss, pending: state.key === key && state.pending, message: state.key === key ? state.message : "" };
 }
