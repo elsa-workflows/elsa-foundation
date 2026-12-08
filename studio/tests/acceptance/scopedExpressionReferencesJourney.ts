@@ -39,6 +39,9 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   const expression = source.getByRole("textbox", { name: "JavaScript expression" });
   await page.goto(route);
   await outputs.click();
+  // The output's value source sits in its details, behind Show output details.
+  const details = page.getByRole("button", { name: "Show output details for Sum", exact: true });
+  if (await details.getAttribute("aria-expanded") !== "true") await details.click();
   await expect.poll(savedValue).toBe(legacy);
   const switchKeys = source.getByRole("button", { name: "Replace with stable-key expression", exact: true });
   await switchKeys.scrollIntoViewIfNeeded();
@@ -97,6 +100,8 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await expect.poll(savedSource).toBe(stable);
 
   await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
+  // An input is renamed in its editor, opened from the inputs table.
+  await page.getByRole("button", { name: "Edit input Numbers", exact: true }).click();
   const inputName = page.getByRole("textbox", { name: "Name", exact: true });
   await inputName.fill("Values");
   await inputName.press("Enter");
@@ -104,6 +109,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
 
   await page.reload();
   await outputs.click();
+  if (await details.getAttribute("aria-expanded") !== "true") await details.click();
   await expect(source.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true })).toContainText(stable);
   const preflight = await s.api<{ isPublishable: boolean; minimumVersion: string; reviewToken: string; definitionHeadVersionId: string | null }>(
     `${draft}/publication-preflight`, "POST", { expectedDraftRevision: (await read()).revision, expectedDefinitionHeadVersionId: null });
@@ -113,7 +119,9 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
     version: preflight.minimumVersion, reviewToken: preflight.reviewToken, idempotencyKey: crypto.randomUUID()
   });
 
-  const line = s.line();
+  // The kernel host keeps no activity input values (#5647): the consumer is Observe Text, and a Set Output after it hands
+  // what it received to the workflow output Observed, which the run reads back.
+  const line = await s.observer();
   const wrongText = "`Sum: ${args.Variable1}`";
   const rightText = "`Sum: ${variables.Variable1}`";
   line.inputs = [{ referenceKey: "text", value: { expressionType: "JavaScript", value: wrongText } }];
@@ -121,7 +129,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
     nodeId: "producer", activityVersionId: publication.outcome.definitionVersionId,
     inputs: [{ referenceKey: "numbers", value: { expressionType: "Literal", value: [1, 3, 4, 2] } }],
     outputs: [{ referenceKey: "sum", value: { expressionType: "Variable", value: { referenceKey: "variable-1", declaringScopeId: "workflow" } } }]
-  }, line]), [], [{ referenceKey: "variable-1", name: "Variable1", type: double, storageDriverType: "elsa.json" }]);
+  }, line, s.observed()]), [], [{ referenceKey: "variable-1", name: "Variable1", type: double, storageDriverType: "elsa.json" }], [s.observedOutput]);
   await s.open(caller);
   const fixText = page.getByRole("button", { name: "Use variables.Variable1" });
   await expect(fixText).toBeVisible();
