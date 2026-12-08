@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -145,13 +146,38 @@ internal abstract class CommonRootChildStatements : RootChildStatements
 /// <summary>
 /// The PostgreSQL owned root child statements: the shared text with JSON casts, a row lock on the cascade, inherited tables
 /// excluded from the proof, and child starts and inputs from <c>jsonb_to_recordset</c> rows. The inbox sequence is the column's
-/// default.
+/// default. The issuer key is read in the pinned root namespace, the ended registry close locks the root's row, and the birth
+/// proof reads a pinned physical source.
 /// </summary>
-internal sealed class PostgresRootChildStatements : CommonRootChildStatements
+internal sealed partial class PostgresRootChildStatements : CommonRootChildStatements
 {
     internal static readonly PostgresRootChildStatements Instance = new();
 
     private PostgresRootChildStatements() { }
+
+    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
+    {
+        await using var pinned = await EfStore.BeginPinnedRootOperationAsync(db, token);
+        if (pinned is null) await EfStore.RequireStoreVersionsAsync(db, token);
+        return await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
+    }
+
+    internal override Task<InstanceEntity?> ReadEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, CancellationToken token) =>
+        db.Instances.FromSqlInterpolated($"""
+            SELECT i.* FROM "Instances" i
+            WHERE i."Id" = {root.Actor} AND i."Partition" = {root.Partition}
+                AND i."FoundationTenant" = {root.Tenant} AND i."FoundationReference" = {root.Reference}
+                AND NOT i."Retired" AND i."FoundationTerminalRevision" = i."Revision" FOR UPDATE
+            """).AsNoTracking().SingleOrDefaultAsync(token);
+
+    internal override Task<int> WriteEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, InstanceEntity actor,
+        List<CreationAddress> registry, CancellationToken token) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "Instances" SET "Children" = {ChildRegistry.Write(registry)}
+            WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {actor.Revision}
+                AND "FoundationTenant" = {root.Tenant} AND "FoundationReference" = {root.Reference}
+                AND "Children" IS NOT DISTINCT FROM {actor.Children} AND NOT "Retired" AND "FoundationTerminalRevision" = "Revision"
+            """, token);
 
     private protected override string SeqColumn => "";
     private protected override string NextSeq => "";
@@ -198,13 +224,32 @@ internal sealed class PostgresRootChildStatements : CommonRootChildStatements
 
 /// <summary>
 /// The SQLite owned root child statements: the shared text with the next inbox sequence written explicitly, and child starts
-/// and inputs from <c>json_each</c> rows. The write transaction holds the cascade, and the proof reads plain tables.
+/// and inputs from <c>json_each</c> rows. The write transaction holds the cascade, and the proof reads plain tables in one
+/// root read snapshot. The SQLite root runtime closes an ended registry with its own input settlement.
 /// </summary>
 internal sealed class SqliteRootChildStatements : CommonRootChildStatements
 {
     internal static readonly SqliteRootChildStatements Instance = new();
 
     private SqliteRootChildStatements() { }
+
+    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
+    {
+        await EfStore.RequireSqliteOperationalFormatAsync(db, token);
+        return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
+    }
+
+    internal override Task<InstanceEntity?> ReadEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, CancellationToken token) =>
+        throw new NotSupportedException("The locked ended child registry read requires PostgreSQL.");
+
+    internal override Task<int> WriteEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, InstanceEntity actor,
+        List<CreationAddress> registry, CancellationToken token) =>
+        throw new NotSupportedException("The locked ended child registry write requires PostgreSQL.");
+
+    internal override Task<FoundationChildBirthProof> WithBirthProofSourceAsync(KernelDb db,
+        Func<byte[], Func<FormattableString, FormattableString>?, Task<FoundationChildBirthProof>> confirm, CancellationToken token) =>
+        EfStore.ReadSqliteRootSnapshotAsync(db, async _ => await confirm(
+            await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token), null), token);
 
     private protected override string SeqColumn => """, "Seq" """;
     private protected override string NextSeq => """, (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages")""";
