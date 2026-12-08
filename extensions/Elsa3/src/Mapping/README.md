@@ -258,9 +258,11 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 
   A null output is captured by nothing, and a null member of an activity resolved by name gets no binding. An input
   holding a literal null follows that table except for the named declared-default corrections below. So does a typed
-  literal with no value at all (`"expression": { "type": "Literal" }`), which Elsa 3 read as null; without a `typeName`
-  Elsa 3 read no input, and the value-less literal converts as it does with no memory reference. The `<activity id>:input-…` memory reference Elsa 3's
-  editor left on such an input is the input's own slot and is dropped (#6320). Nothing above
+  literal with no value at all (`"expression": { "type": "Literal" }`), which Elsa 3 read as null. Any `typeName` makes it
+  typed, whatever its JSON kind (`null` or a number too), because Elsa 3's `InputJsonConverter` checked only that one was
+  there; without a `typeName` Elsa 3 read no input, and the value-less literal converts as it does with no memory reference. The `<activity id>:input-…` memory reference Elsa 3's
+  editor left on such an input is the input's own slot and is dropped (#6320). Such a literal with an escaped half of a
+  character outside the Basic Multilingual Plane stays as written, because Elsa 3 could not load it. Nothing above
   reports a warning, except one case (#3293). On an
   alias or a verbatim catalog key, Elsa 3 ran a null with its own activity's default, which the conversion cannot see.
   Where the Elsa 4 input declares a default, the member converts with `ELS3-BEHAVIOUR-NULL-TAKES-ELSA4-DEFAULT`, which

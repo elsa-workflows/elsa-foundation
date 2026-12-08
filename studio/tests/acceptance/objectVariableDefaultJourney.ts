@@ -29,7 +29,8 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   expect(sequenceVersion, sequenceKey).toBeTruthy();
 
   const objectType = { alias: "Object", collectionKind: "Single" };
-  const jsonType = { alias: "System.Text.Json.JsonElement", collectionKind: "Single" };
+  // Object is an older name the server reads as Any, the JSON type (spec 1228 FR-017, FR-018).
+  const jsonType = { alias: "Any", collectionKind: "Single" };
   const referenceJson = '{"kind":"reference"}';
   const variables = [
     { referenceKey: "payload", name: "Payload", type: objectType, storageDriverType: "elsa.json", default: null },
@@ -81,7 +82,7 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     await expect(page.locator('.wf-sequence-step[data-id="observed"]').first()).toBeAttached();
     await views.getByRole("tab", { name: "Variables", exact: true }).click();
-    await expect(payloadRow.getByRole("combobox", { name: "Variable type", exact: true })).toHaveValue("Object");
+    await expect(payloadRow.getByRole("combobox", { name: "Variable type", exact: true })).toHaveValue(jsonType.alias);
     await expect(referenceRow.getByRole("combobox", { name: "Variable type", exact: true })).toHaveValue(jsonType.alias);
     await expect(field).toBeVisible();
   }

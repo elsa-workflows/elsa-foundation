@@ -1141,7 +1141,7 @@ public sealed partial class KernelPublishedExecuteTests
                     {
                         Path = "/held/entry", Method = "POST", Body = (string?)null,
                         Headers = new Dictionary<string, string[]>(), Query = new Dictionary<string, string[]>(), RouteData = new Dictionary<string, string>()
-                    }));
+                    }, Elsa.Serialization.Core.JsonBaseline.Options)); // The wire form the HTTP Test Run middleware writes (spec 1207).
 
                 async Task RequireNoRecordAsync(WorkflowTestScope test, WorkflowExecutableSourceReference source)
                 {

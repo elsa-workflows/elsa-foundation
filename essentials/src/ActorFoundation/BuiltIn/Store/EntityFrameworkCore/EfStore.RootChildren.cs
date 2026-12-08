@@ -26,18 +26,7 @@ public sealed partial class EfStore
                 throw new NotSupportedException("Child birth protection requires a profile with owned child births and retirement.");
             return;
         }
-        byte[] key;
-        if (db.UsesSqliteRootRuntime)
-        {
-            await RequireSqliteOperationalFormatAsync(db, token);
-            key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-        }
-        else
-        {
-            await using var pinned = await BeginPinnedRootOperationAsync(db, token);
-            if (pinned is null) await RequireStoreVersionsAsync(db, token);
-            key = await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
-        }
+        var key = await RootChildStatements.For(db).ReadIssuerKeyAsync(db, token);
         if (ProtectChildBirths is not null) _rootChildIssuanceKey = key;
         _takesAttachedTestRuns = db.UsesRootAttachedTestRuns;
         _rootChildReference = (tenant, address) => FoundationRootCreator.ReferenceFor(key, tenant, address);
@@ -235,12 +224,8 @@ public sealed partial class EfStore
     {
         var ids = keys.Where(key => IsChildOccurrence(root, key)).Select(key => key.Id).ToArray();
         if (ids.Length == 0) return true;
-        var actor = await db.Instances.FromSqlInterpolated($"""
-            SELECT i.* FROM "Instances" i
-            WHERE i."Id" = {root.Actor} AND i."Partition" = {root.Partition}
-                AND i."FoundationTenant" = {root.Tenant} AND i."FoundationReference" = {root.Reference}
-                AND NOT i."Retired" AND i."FoundationTerminalRevision" = i."Revision" FOR UPDATE
-            """).AsNoTracking().SingleOrDefaultAsync(token);
+        var statements = RootChildStatements.For(db);
+        var actor = await statements.ReadEndedRegistryAsync(db, root, token);
         if (actor is null) return false;
         if (actor.Children is null) return true;
         var pending = await db.Messages.AsNoTracking().Where(row => row.Target == root.Actor && row.Partition == root.Partition &&
@@ -255,12 +240,7 @@ public sealed partial class EfStore
             if (envelope.Read<FoundationChildNotice>().Final)
                 registry.Remove(new(envelope.Sender!, envelope.SenderCreation));
         }
-        return registry.Count == prior || await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Children" = {ChildRegistry.Write(registry)}
-            WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {actor.Revision}
-                AND "FoundationTenant" = {root.Tenant} AND "FoundationReference" = {root.Reference}
-                AND "Children" IS NOT DISTINCT FROM {actor.Children} AND NOT "Retired" AND "FoundationTerminalRevision" = "Revision"
-            """, token) == 1;
+        return registry.Count == prior || await statements.WriteEndedRegistryAsync(db, root, actor, registry, token) == 1;
     }
 
     private static bool IsChildOccurrence(WorkerRoot root, InboxKey key) => key.Scope == InboxKey.FoundationOccurrenceScope &&

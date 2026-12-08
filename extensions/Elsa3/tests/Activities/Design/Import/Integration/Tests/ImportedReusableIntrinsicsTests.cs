@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
+using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Models;
 using Xunit;
 
@@ -13,7 +14,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class ImportedReusableIntrinsicsTests
 {
-    [Fact(Skip = "#6664: publishing the caller returns 404 because the activity version it calls (elsa3-activity-version-e993664c...) does not exist after the apply.")]
+    [Fact(Skip = "#6737: the kernel host does not publish a reusable activity whose body sets its own variable, correlates or sets the name. The receipt reports the activity version Refused with activity.runtime.consumer-schema-unsupported (\"Required Runtime consumer 'intrinsic' schema '1' is unavailable.\").")]
     public async Task Enrich_sets_its_variable_and_output_and_the_caller_reads_the_output()
     {
         // US3 AS1, SC-001 (spec 236 SC-006): the body sets its own variable Draft, Set Output 'result' writes the declared
@@ -22,6 +23,7 @@ public sealed class ImportedReusableIntrinsicsTests
         await using var host = await Elsa3ImportHost.StartAsync();
         var (apply, items) = await host.ImportAsync("enrich", "reusable-enrich", "caller-enrich");
         Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
+        AssertPublished(apply.Body);
         var caller = await host.PublishWorkflowAsync(WorkflowVersionId(items, "enrich-caller-v1"));
 
         var run = await host.RunAsync(caller);
@@ -82,7 +84,7 @@ public sealed class ImportedReusableIntrinsicsTests
         await host.PublishWorkflowAsync(Elsa3ImportHost.Required(root, "workflowVersionId"));
     }
 
-    [Fact(Skip = "#6664: publishing the root returns 404 because the activity version it calls (elsa3-activity-version-1b9e4375...) does not exist after the apply.")]
+    [Fact(Skip = "#6737: the kernel host does not publish a reusable activity whose body sets its own variable, correlates or sets the name. The receipt reports the activity version Refused with activity.runtime.consumer-schema-unsupported (\"Required Runtime consumer 'intrinsic' schema '1' is unavailable.\").")]
     public async Task The_S15_storage_drivers_definitions_publish()
     {
         // US3 AS5, SC-002: the S-15 JTest sub (Set Variable of its own variables, Set Output) and its root, which starts
@@ -93,6 +95,7 @@ public sealed class ImportedReusableIntrinsicsTests
             "jtest-storage-drivers-variables-sub-workflow", "jtest-storage-drivers-variables-root-workflow");
 
         Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
+        AssertPublished(apply.Body);
         var root = items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "cbe0a66965aa026c");
         await host.PublishWorkflowAsync(Elsa3ImportHost.Required(root, "workflowVersionId"));
     }
@@ -104,6 +107,11 @@ public sealed class ImportedReusableIntrinsicsTests
     [Fact]
     public Task A_reusable_setting_an_undeclared_output_is_refused() =>
         AssertRefusedAsync("reusable-sets-undeclared-output", Elsa3ActivityDiagnosticCodes.ReusableUndeclaredOutput);
+
+    // The receipt says why a reusable did not publish. Publishing its caller would only report the version missing.
+    private static void AssertPublished(JsonNode receipt) =>
+        Assert.All(PublicationEntry.Of(receipt), entry =>
+            Assert.True(entry.Status == ReusableActivityPublicationStatus.Published, $"Not published: {entry.Json.ToJsonString()}"));
 
     private static string WorkflowVersionId(IReadOnlyList<JsonNode> items, string sourceVersionId) =>
         Elsa3ImportHost.Required(items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == sourceVersionId), "workflowVersionId");

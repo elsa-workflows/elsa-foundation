@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 /// <summary>
 /// Host-evaluated expressions on the kernel host (owner decision of 25 November): each one runs on the shell's
-/// <see cref="IPortableExpressionEvaluator"/>, which applies the binding-pure profile and normalizes the result by its type,
+/// <see cref="IPortableExpressionEvaluator"/>, which applies the binding-readonly-v1 profile (spec 1223) and normalizes the result by its type,
 /// in one service scope a turn opens the first time it evaluates one. The resolved parameters become the definition's
 /// literal parameters; JavaScript also sees the visible variables its source names, as the old core passes them. An
 /// evaluation that does not complete synchronously faults, since a turn evaluates bindings synchronously. A shell that is
@@ -70,9 +70,9 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
 }
 
 /// <summary>
-/// The visible variables a JavaScript source reads through <c>variables.X</c>, <c>variables['X']</c>,
-/// <c>getVariable('X')</c> or <c>getX()</c>, as the old core selects them, so an unrelated variable is never copied or
-/// checked against the engine's input limits. A computed access selects every visible variable.
+/// The visible variables a JavaScript source reads through <c>variables.X</c>, <c>variables['X']</c>
+/// or <c>getVariable('X')</c>, so an unrelated variable is never copied or checked against the engine's input limits. A
+/// computed access selects every visible variable. There is no generated <c>getX()</c> accessor (ADR 0089 decision 6).
 /// </summary>
 internal static class AmbientVariables
 {
@@ -92,15 +92,12 @@ internal static class AmbientVariables
         var escaped = Regex.Escape(name);
         return Regex.IsMatch(source, $@"variables\s*\.\s*{escaped}(?![\w$])", RegexOptions.CultureInvariant) ||
                Regex.IsMatch(source, $@"variables\s*\[\s*(['""]){escaped}\1", RegexOptions.CultureInvariant) ||
-               Regex.IsMatch(source, $@"getVariable\s*\(\s*(['""]){escaped}\1", RegexOptions.CultureInvariant) ||
-               Regex.IsMatch(source, $@"(?<![\w$.])get{Regex.Escape(ToPascalCase(name))}(?![\w$])", RegexOptions.CultureInvariant);
+               Regex.IsMatch(source, $@"getVariable\s*\(\s*(['""]){escaped}\1", RegexOptions.CultureInvariant);
     }
 
     private static bool HasComputedAccess(string source) =>
         Regex.IsMatch(source, @"variables\s*\[\s*[^'""\]\s]", RegexOptions.CultureInvariant) ||
         Regex.IsMatch(source, @"getVariable\s*\(\s*[^'"")\s]", RegexOptions.CultureInvariant);
-
-    private static string ToPascalCase(string name) => name.Length == 0 ? name : $"{char.ToUpperInvariant(name[0])}{name[1..]}";
 }
 
 /// <summary>
