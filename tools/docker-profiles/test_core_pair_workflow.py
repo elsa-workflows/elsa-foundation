@@ -145,8 +145,8 @@ class CorePairWorkflowTests(unittest.TestCase):
         # The archives load into the runner's own daemon; nothing is pulled, tagged for a registry or pushed.
         # The classic store needs the Docker manifest.json; the loadable copy lives outside the uploaded build.
         self.assertIn('oci_layout.py loadable --tag "core-$product:smoke" \\\n'
-                      '              "$build/$product.oci.tar" "$logs/load/$product.tar"', code)
-        self.assertIn('docker load -i "$logs/load/$product.tar"', code)
+                      '              "$build/$product.oci.tar" "$RUNNER_TEMP/core-load/$product.tar"', code)
+        self.assertIn('docker load -i "$RUNNER_TEMP/core-load/$product.tar"', code)
         self.assertNotIn('docker load -i "$build/', code)
         # The smokes test the inventoried image, found by the digests inventory.json records.
         self.assertIn(".images[$product] | .manifest, .config' \"$build/inventory.json\"", code)
