@@ -86,7 +86,7 @@ class CoreServerSmokeTests(unittest.TestCase):
             with self.subTest(trigger=kind):
                 self.assertRefused(f"lists concrete trigger activities: ['{type_key}']",
                                    addable=self.addable | {type_key})
-                # Lean Essentials lists the definitions unavailable; Core installs none.
+                # A host with trigger packages can list the definitions unavailable; Core installs none.
                 self.assertRefused(f"lists concrete trigger activities: ['{type_key}']",
                                    all_types={**self.all, type_key: False})
 
