@@ -47,7 +47,8 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   const headerRun = await start();
   const rowRun = await start();
   const keptRun = await start();
-  // An accepted start reads as 404 until its first durable commit.
+  // An accepted start reads as 404 until its first durable commit. A run waiting on its timer reads as Running;
+  // Suspended is reserved for a run an operator suspended.
   const readStatus = async (id: string) => {
     const response = await page.request.get(`${backend}${runPath(id)}`, { timeout: 15_000 });
     if (response.status() === 404) return "not committed";
@@ -55,7 +56,7 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
     return (await response.json() as WorkflowInstanceDetails).instance.status;
   };
   for (const id of runs)
-    await expect.poll(() => readStatus(id), { timeout: 30_000 }).toBe("Suspended");
+    await expect.poll(() => readStatus(id), { timeout: 30_000 }).toBe("Running");
 
   const confirm = async (id: string, name?: string) => {
     const dialog = page.getByRole("dialog", { name: `Cancel workflow run ${id}?`, exact: true });
@@ -69,7 +70,7 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   // From the open run: the header's ⋯ menu.
   await page.goto(`/workflows/instances/${encodeURIComponent(headerRun)}`);
   const header = page.getByRole("group", { name: "Run workspace actions", exact: true });
-  await expect(header.locator(".wf-detail-header__identity")).toContainText("Suspended");
+  await expect(header.locator(".wf-detail-header__identity")).toContainText("Running");
   const more = header.getByRole("button", { name: "More run actions", exact: true });
   await more.click();
   const headerMenu = page.getByRole("menu", { name: "More run actions", exact: true });
@@ -106,7 +107,7 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   await confirm(rowRun);
   await expect(page.getByRole("status").filter({ hasText: `Workflow run ${rowRun} was cancelled.` })).toBeVisible();
   await expect(row(rowRun)).toHaveAccessibleName(/ · Cancelled · /);
-  await expect(row(keptRun)).toHaveAccessibleName(/ · Suspended · /);
+  await expect(row(keptRun)).toHaveAccessibleName(/ · Running · /);
 
   // Status › Cancelled lists exactly the two cancelled runs.
   await page.getByRole("button", { name: /^More filters/ }).click();
@@ -121,7 +122,7 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
 
   const settled = Object.fromEntries(await Promise.all(runs.map(async id =>
     [id, (await api<WorkflowInstanceDetails>(runPath(id))).instance.status] as const)));
-  expect(settled).toEqual({ [headerRun]: "Cancelled", [rowRun]: "Cancelled", [keptRun]: "Suspended" });
+  expect(settled).toEqual({ [headerRun]: "Cancelled", [rowRun]: "Cancelled", [keptRun]: "Running" });
   const oraclePath = info.outputPath("run-cancellation.json");
   writeFileSync(oraclePath, JSON.stringify({ sourceSha: process.env.UX_SOURCE_SHA, definitionId, published,
     cancelledFromHeader: headerRun, cancelledFromRow: rowRun, keptWaiting: keptRun, settled }, null, 2));
