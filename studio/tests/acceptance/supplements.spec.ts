@@ -103,9 +103,9 @@ async function activateSettingsSection(page: Page, label: "Appearance" | "Activi
       await page.keyboard.press("Escape");
     }
     await keyboardTo(page, select);
-    // Appearance is the first section; the other sections used here are reached by type-ahead on their first word.
-    if (label === "Appearance") await select.press("Home");
-    else await select.pressSequentially(label.split(" ")[0]);
+    // Sections are reached by type-ahead on their first word. Home and the arrow keys change a closed native select
+    // on Linux but open it on macOS, so they would make the journey depend on the platform.
+    await select.pressSequentially(label.split(" ")[0]);
     await select.press("Enter");
     await expect(select.locator("option:checked")).toHaveText(label);
   } else {
