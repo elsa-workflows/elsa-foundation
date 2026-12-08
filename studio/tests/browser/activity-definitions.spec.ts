@@ -217,7 +217,7 @@ for (const theme of ["light", "dark"]) {
       const centerContent = canvas.locator(".ad-graph-center-content");
       const centerView = canvas.locator(".ad-graph-authoring-view-host");
       const designerPanel = centerContent.getByRole("tabpanel", { name: "Designer" });
-      const paletteSearch = page.getByRole("searchbox", { name: "Search activity palette" });
+      const paletteSearch = page.getByRole("searchbox", { name: "Search activity palette", includeHidden: true });
       const palette = page.locator(".wf-palette");
       const inspector = page.locator(".wf-inspector");
       await expect(palette).toHaveCount(1);
@@ -264,16 +264,15 @@ for (const theme of ["light", "dark"]) {
       await inputsPanel.getByRole("textbox", { name: "Input name" }).fill("Greeting");
       await inputsPanel.getByRole("button", { name: "Add input", exact: true }).last().click();
       const greetingRow = inputsPanel.locator("tr[data-contract-row-kind='input'][data-contract-reference-key='greeting']");
-      const greetingName = greetingRow.locator("input[data-contract-field='name']");
+      const greetingDetails = inputsPanel.locator(".ad-contract-workbench-member[data-contract-kind='input'][data-contract-index='0']");
+      const greetingName = greetingDetails.locator("input[data-contract-field='name']");
       await expect(greetingName).toHaveValue("Greeting");
       await greetingName.fill("Greeting input");
       await greetingName.press("Enter");
       await expect(greetingName).toHaveValue("Greeting input");
-      await expect(greetingRow.getByRole("checkbox", { name: "Greeting input required" })).toBeVisible();
-      await expect(greetingRow.getByRole("combobox", { name: "Storage provider" })).toBeVisible();
+      await expect(greetingDetails.getByRole("checkbox", { name: "Greeting input required" })).toBeVisible();
       const greetingToggle = greetingRow.locator(".ad-contract-details-toggle");
       if (await greetingToggle.getAttribute("aria-expanded") !== "true") await greetingToggle.click();
-      const greetingDetails = inputsPanel.locator(".ad-contract-workbench-member[data-contract-kind='input'][data-contract-index='0']");
       await expect(greetingDetails).toBeVisible();
       const greetingDetailRow = greetingDetails.locator("xpath=ancestor::tr[contains(@class, 'ad-contract-detail-row')]");
       await expect(centerView).toHaveCSS("overflow-y", "auto");
@@ -298,12 +297,9 @@ for (const theme of ["light", "dark"]) {
       await inputsPanel.evaluate(element => element.querySelector("[data-test-scroll-probe]")?.remove());
       await centerView.evaluate(element => { element.scrollTop = 0; });
       await expect(palette).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      if (width > 600) {
-        await expect(paletteSearch).toHaveValue("Sequence");
-        await expect(paletteSearch).toBeEnabled();
-        await expect(page.locator(".wf-palette-category-toggle").first()).toBeEnabled();
-        await expect(page.locator(".wf-palette-activity").first()).toBeDisabled();
-      }
+      await expect(palette).toBeHidden();
+      await expect(inspector).toBeHidden();
+      if (width > 600) await expect(paletteSearch).toHaveValue("Sequence");
       await expect(inspector).toHaveAttribute("data-view-switch-sentinel", "mounted");
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await page.screenshot({ path: testInfo.outputPath(`graph-inputs-${theme}-${width}.png`) });
@@ -543,39 +539,80 @@ test("Activity editor starts a draft only on the first change and keeps that cha
   await expect(page).toHaveURL(/draft=activity-draft-browser-follow-up/);
   await page.reload();
   await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
-  await expect(page.getByRole("row", { name: /Customer note/ })).toBeVisible();
+  const input = page.getByRole("row", { name: /Customer note/ });
+  await expect(input).toBeVisible();
+  await input.getByRole("button", { name: "Edit input Customer note", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Customer note");
   expect(state.draftCreationRequests).toHaveLength(1);
   await page.screenshot({ path: testInfo.outputPath("first-change-persisted.png") });
 });
 
-test("Activity Definition Test Run runs the exact published version without creating a draft", async ({ page }) => {
-  const state = await mockActivityDefinitionAuthoring(page);
-  await createBrowserActivity(page);
-  state.draft.status = "published";
-  state.draftsById.set(state.draft.draftId, state.draft);
-  state.headVersionId = "published-version-newer";
-  state.recommendedVersionId = "published-version-newer";
-  state.testRunStatuses = ["Completed"];
-  state.publishedVersions.push(
-    { versionId: "published-version-exact", version: "1.2.3", draft: structuredClone(state.draft) },
-    { versionId: "published-version-newer", version: "3.4.5", draft: structuredClone(state.draft) }
-  );
-  await mockEditorEntry(page, state);
-  await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version-exact");
+for (const includePublishedResult of [true, false]) {
+  const testName = includePublishedResult
+    ? "runs the exact published version without creating a draft"
+    : "reports a completed published receipt without a result as unavailable";
 
-  const runButton = page.getByRole("button", { name: "Test Run", exact: true });
-  await expect(runButton).toBeEnabled();
-  expect(state.draftCreationRequests).toHaveLength(0);
-  await runButton.click();
-  const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
-  await expect(dialog.getByText("Runs published version 1.2.3 without publishing.")).toBeVisible();
-  await dialog.getByRole("button", { name: "Run test" }).click();
-  await expect(dialog.getByText("Outputs", { exact: true })).toBeVisible();
-  expect(state.testRunSourceVersionId).toBe("published-version-exact");
-  expect(state.draftCreationRequests).toHaveLength(0);
-  expect(state.testRunWrites).toBe(1);
-});
+  test(`Activity Definition Test Run ${testName}`, async ({ page }, testInfo) => {
+    const state = await mockActivityDefinitionAuthoring(page);
+    await createBrowserActivity(page);
+    state.draft.status = "published";
+    state.draft.contract.outputs.push({
+      referenceKey: "greeting",
+      name: "Greeting",
+      type: { alias: "String", collectionKind: "Single" },
+      storageDriverKey: "elsa.json",
+      isNullable: false
+    });
+    state.draft.contract.outcomes.push({ referenceKey: "greeted", name: "Greeted", isEmitted: true, description: null });
+    state.draftsById.set(state.draft.draftId, state.draft);
+    state.headVersionId = "published-version-newer";
+    state.recommendedVersionId = "published-version-newer";
+    state.testRunStatuses = ["Completed"];
+    state.testRunIncludePublishedResult = includePublishedResult;
+    state.publishedVersions.push(
+      { versionId: "published-version-exact", version: "1.2.3", draft: structuredClone(state.draft) },
+      { versionId: "published-version-newer", version: "3.4.5", draft: structuredClone(state.draft) }
+    );
+    await mockEditorEntry(page, state);
+    await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version-exact");
+
+    const runButton = page.getByRole("button", { name: "Test Run", exact: true });
+    await expect(runButton).toBeEnabled();
+    expect(state.draftCreationRequests).toHaveLength(0);
+    await runButton.click();
+    const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
+    await expect(dialog.getByText("Runs published version 1.2.3. It does not use or change any draft.")).toBeVisible();
+    const startResponse = page.waitForResponse(response => response.request().method() === "POST"
+      && new URL(response.url()).pathname === "/publishing/activity-versions/published-version-exact/test-runs");
+    await dialog.getByRole("button", { name: "Run test", exact: true }).click();
+    const start = await (await startResponse).json();
+    await expect(dialog.getByText("Completed", { exact: true })).toBeVisible();
+    const result = dialog.getByRole("status", { name: "Result status" });
+    const outcome = dialog.getByLabel("Outcome", { exact: true });
+    const outputs = dialog.getByRole("list", { name: "Outputs", exact: true });
+    if (includePublishedResult) {
+      expect(start.resultStatus).toBe("Pending");
+      await expect(result).toContainText("Available");
+      await expect(outcome).toContainText("Greeted");
+      await expect(dialog.getByRole("heading", { name: "Committed outputs" })).toBeVisible();
+      await expect(outputs.getByRole("listitem")).toHaveCount(1);
+      await expect(outputs.getByRole("listitem")).toContainText("Greeting");
+      await expect(outputs.getByRole("listitem")).toContainText("Hello from the committed result!");
+    } else {
+      expect(start).not.toHaveProperty("resultStatus");
+      await expect(result).toContainText("Unavailable");
+      await expect(dialog.getByText("The committed result could not be read.")).toBeVisible();
+      await expect(outcome).toHaveCount(0);
+      await expect(outputs).toHaveCount(0);
+    }
+    await expect(dialog.getByText("Hello, Ada!", { exact: true })).toHaveCount(0);
+    expect(state.testRunSourceVersionId).toBe("published-version-exact");
+    expect(state.draftCreationRequests).toHaveLength(0);
+    expect(state.testRunWrites).toBe(1);
+    expect(state.testRunStatusReads).toBeGreaterThan(0);
+    await dialog.screenshot({ path: testInfo.outputPath(includePublishedResult ? "published-result-available.png" : "published-result-unavailable.png") });
+  });
+}
 
 for (const missingRelation of ["activity-version-test-run-dispatch", "activity-version-test-run-idempotency-status"] as const) {
   test(`Activity Definition Test Run explains missing ${missingRelation} before asking for inputs`, async ({ page }) => {
@@ -1550,7 +1587,7 @@ test("Activity Definition Test Run opens as a modal and shows compact results wi
     };
   });
   expect(modalLayout.position).toBe("fixed");
-  expect(modalLayout.backdropFilter).toBe("brightness(0.55)");
+  expect(modalLayout.backdropFilter).toBe("blur(2px)");
   expect(modalLayout.backdropTop).toBe(0);
   expect(modalLayout.backdropHeight).toBe(modalLayout.viewportHeight);
   expect(modalLayout.dialogTop).toBeGreaterThanOrEqual(0);
@@ -1987,7 +2024,7 @@ for (const theme of ["light", "dark"]) {
       expect(a.height).toBe(b.height);
       if (width > 760) expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
       await page.screenshot({ path: info.outputPath("presentation.png"), fullPage: true });
-      await general.click();
+      await member.getByRole("tab", { name: "Advanced", exact: true }).click();
       const key = member.getByRole("textbox", { name: "Stable reference key", exact: true });
       await key.fill("writing-topic");
       const apply = member.getByRole("button", { name: "Apply key", exact: true });
@@ -3402,6 +3439,7 @@ async function mockActivityDefinitionAuthoring(page: Page) {
     testRunMode: "normal" as "normal" | "ambiguous" | "dispatch-rejected" | "preparation-rejected",
     testRunStatuses: [] as string[],
     testRunExpired: false,
+    testRunIncludePublishedResult: true,
     testRunInspectionMode: "normal" as "normal" | "empty" | "unavailable",
     testRunOutputCount: 1,
     testRunOrdinal: 0,
@@ -3733,7 +3771,8 @@ async function mockActivityDefinitionAuthoring(page: Page) {
     state.lastTestRunRequest = body;
     state.testRunIdempotencyKeys.push(body.idempotencyKey);
     const status = state.testRunMode === "preparation-rejected" ? "ValidationRejected" : state.testRunMode === "dispatch-rejected" ? "DispatchRejected" : "DispatchAccepted";
-    state.latestTestRun = browserActivityTestRun(state.testRunOrdinal, status, state.testRunExpired, 0, versionId);
+    state.latestTestRun = browserActivityTestRun(
+      state.testRunOrdinal, status, state.testRunExpired, 0, versionId, state.testRunIncludePublishedResult);
     if (state.testRunMode === "ambiguous") {
       state.testRunMode = "normal";
       return route.abort("connectionreset");
@@ -3772,7 +3811,8 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       "Cancelled",
       state.testRunExpired,
       state.latestTestRun?.draftRevision ?? state.draft.revision,
-      state.latestTestRun?.sourceVersionId);
+      state.latestTestRun?.sourceVersionId,
+      state.testRunIncludePublishedResult);
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(state.latestTestRun) });
   });
   await page.route(/\/publishing\/activity-test-runs\/[^/]+$/, async route => {
@@ -3784,7 +3824,8 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       status,
       state.testRunExpired,
       state.latestTestRun?.draftRevision ?? state.draft.revision,
-      state.latestTestRun?.sourceVersionId);
+      state.latestTestRun?.sourceVersionId,
+      state.testRunIncludePublishedResult);
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(state.latestTestRun) });
   });
   await page.route(/\/runtime\/workflows\/instances\/[^/]+\/activity-executions\?.*$/, async route => {
@@ -4716,7 +4757,8 @@ function browserActivityTestRun(
   status: string,
   expired = false,
   draftRevision = 1,
-  sourceVersionId: string | null = null
+  sourceVersionId: string | null = null,
+  includePublishedResult = true
 ) {
   const hasExecution = ["Running", "Suspended", "Completed", "Faulted", "Cancelled"].includes(status);
   const terminal = ["Completed", "Faulted", "Cancelled", "DispatchRejected", "ValidationRejected"].includes(status);
@@ -4725,6 +4767,7 @@ function browserActivityTestRun(
     draftId: sourceVersionId ? "" : "activity-draft-browser",
     draftRevision,
     sourceVersionId,
+    ...(sourceVersionId && includePublishedResult ? browserPublishedActivityResult(status, expired, terminal) : {}),
     artifactId: status === "ValidationRejected" ? null : `wrapper-artifact-${"a".repeat(48)}-${ordinal}`,
     sourceReferenceId: status === "ValidationRejected" ? null : `source-reference-${"b".repeat(48)}-${ordinal}`,
     workflowExecutionId: `workflow-execution-${"c".repeat(48)}`,
@@ -4763,6 +4806,18 @@ function browserActivityTestRun(
     requestedAt: "2026-07-19T12:00:00Z",
     updatedAt: "2026-07-19T12:00:01Z"
   };
+}
+
+function browserPublishedActivityResult(status: string, expired: boolean, terminal: boolean) {
+  if (status === "Completed") {
+    if (expired) return { resultStatus: "Expired" };
+    return {
+      resultStatus: "Available",
+      outputs: { greeting: "Hello from the committed result!" },
+      outcome: "Greeted"
+    };
+  }
+  return { resultStatus: terminal ? "Failed" : "Pending" };
 }
 
 function initialGraphPayload() { return { rootActivity: { nodeId: "root", activityVersionId: "", inputs: [], outputs: [], structure: null }, variables: [], outputMappings: [] }; }

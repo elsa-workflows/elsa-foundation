@@ -1,3 +1,5 @@
+using Elsa.Persistence.Core.Models;
+
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Immutable saved-cohort origin of a queued ordinary start. It carries no expiring delivery claim and grants no independent authority.</summary>

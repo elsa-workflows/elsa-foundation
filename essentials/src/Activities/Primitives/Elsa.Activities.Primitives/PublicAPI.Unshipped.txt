@@ -1,7 +1,7 @@
 #nullable enable
 Elsa.Activities.Primitives.Activation.ClrActivityActivator
 Elsa.Activities.Primitives.Activation.ClrActivityActivator.ActivateAsync(Elsa.Activities.Runtime.Contracts.ActivityActivationStrategyRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Runtime.Contracts.ActivityActivationLease!>
-Elsa.Activities.Primitives.Activation.ClrActivityActivator.ClrActivityActivator(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopeFactory, Elsa.Serialization.Core.IWellKnownTypeRegistry! typeRegistry, Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, Elsa.Workflows.Runtime.Core.Contracts.IPersistenceAccessContextAccessor! persistenceAccessContextAccessor) -> void
+Elsa.Activities.Primitives.Activation.ClrActivityActivator.ClrActivityActivator(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopeFactory, Elsa.Serialization.Core.IWellKnownTypeRegistry! typeRegistry, Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! persistenceAccessContextAccessor) -> void
 Elsa.Activities.Primitives.Activation.ClrActivityActivator.ConsumerKey.get -> string!
 Elsa.Activities.Primitives.Activation.ClrActivityActivator.RequiresInputHydration.get -> bool
 Elsa.Activities.Primitives.Activation.ClrActivityActivator.SupportedSchemaVersions.get -> System.Collections.Generic.IReadOnlyCollection<string!>!

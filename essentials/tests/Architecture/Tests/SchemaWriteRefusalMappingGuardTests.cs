@@ -153,7 +153,7 @@ public sealed class SchemaWriteRefusalMappingGuardTests
                 try
                 {
                     var feature = (IShellFeature)Activator.CreateInstance(type)!;
-                    if (feature is WorkflowsRuntimeKernelHostingFeature kernel)
+                    if (feature is WorkflowsRuntimeKernelInProcessHostingFeature kernel)
                     {
                         kernelDirectory = Directory.CreateTempSubdirectory(nameof(SchemaWriteRefusalMappingGuardTests));
                         kernel.SqlitePath = Path.Combine(kernelDirectory.FullName, "kernel.db");
