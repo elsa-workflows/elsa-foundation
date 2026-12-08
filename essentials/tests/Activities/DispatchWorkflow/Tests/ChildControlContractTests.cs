@@ -230,7 +230,7 @@ public sealed partial class ChildControlContractTests
             "enclosing-parent", "branch-a", control);
         var json = JsonSerializer.Serialize(original, Elsa.Serialization.Core.JsonBaseline.Options);
         var restored = JsonSerializer.Deserialize<RuntimeChildControlCommandPayload>(json, Elsa.Serialization.Core.JsonBaseline.Options)!;
-        Assert.Equal(json, JsonSerializer.Serialize(restored));
+        Assert.Equal(json, JsonSerializer.Serialize(restored, Elsa.Serialization.Core.JsonBaseline.Options));
         Assert.Equal(control.SourceOutboxItemId, restored.Control.SourceOutboxItemId);
         Assert.Equal("enclosing-parent", restored.ParentActivityExecutionId);
         Assert.Equal("branch-a", restored.BranchId);

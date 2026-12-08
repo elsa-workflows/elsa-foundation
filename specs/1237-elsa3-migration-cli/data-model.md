@@ -18,6 +18,7 @@ This page explains the entities and their rules.
 | `definitions` | One entry per converted or refused definition version, ordered by definition id, then version. |
 | `notConverted` | Versions skipped by selection (FR-012), ordered by definition id, then version. |
 | `missingTargets` | Dispatched or executed workflow targets absent from the export. |
+| `computedTargets` | Steps that start a workflow chosen by an expression (spec 1255 FR-020): definition id, node id and a fixed note. Left out when there are none. |
 | `runFindings` | Refusals of the shared import that name no single definition, such as a plan error with no item or a refusal of the whole selection at apply. Each is a `mustFix` finding at stage `import`; its text is the code table's fixed text or, for a converter-owned code, its redacted message. Each affected definition also carries `ELS3-MIGRATION-RUN-REFUSED`. |
 | `inputFindings` | Findings with no definition identity: a file that is not valid JSON, or valid JSON with no Elsa 3 definition. A duplicate input is a definition result, with an `error` finding and its own bucket. |
 | `run` | The settings and composition section (FR-018 item 4). |

@@ -109,7 +109,7 @@ internal static class Elsa3MigrationRun
                 ExportedTo = exported.ExportedTo.GetValueOrDefault(definition.SourceVersionId)
             })
             .ToArray();
-        var converted = selection.Selected.Where(item => !collected.ConversionRefused.Contains(item.Definition.Id)).Select(item => item.Definition);
+        var converted = selection.Selected.Where(item => !collected.ConversionRefused.Contains(item.Definition.Id)).Select(item => item.Definition).ToArray();
         var facts = composition.Facts;
 
         return ReportBuilder.Build(new ReportInput(
@@ -124,7 +124,10 @@ internal static class Elsa3MigrationRun
             export.InputFindings,
             facts.Features,
             facts.SettingKeys,
-            facts.PersistenceOverridden));
+            facts.PersistenceOverridden)
+        {
+            ComputedTargets = MissingTargetDetector.ComputedTargets(converted)
+        });
     }
 
     /// <summary>The run's findings per selected definition version, its run-level findings and what can be exported.</summary>

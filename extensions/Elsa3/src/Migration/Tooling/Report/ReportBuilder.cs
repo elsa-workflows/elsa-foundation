@@ -89,7 +89,16 @@ internal static class ReportBuilder
             new ReportRun(
                 input.Features.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
                 input.SettingKeys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
-                input.PersistenceOverridden));
+                input.PersistenceOverridden))
+        {
+            ComputedTargets = input.ComputedTargets.Count == 0
+                ? null
+                : input.ComputedTargets
+                    .Distinct()
+                    .OrderBy(target => target.DefinitionId, StringComparer.Ordinal)
+                    .ThenBy(target => target.NodeId, StringComparer.Ordinal)
+                    .ToArray()
+        };
     }
 
     /// <summary>A definition goes smoothly when every finding it carries is routine (FR-015).</summary>

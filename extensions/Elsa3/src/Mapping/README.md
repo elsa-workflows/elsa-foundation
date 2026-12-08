@@ -97,6 +97,11 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 - **Dispatch Workflow and Execute Workflow** (spec 1245). Both become an Elsa 4 Dispatch Workflow, whose outputs are
   `ChildWorkflowExecutionId`, `Status` (the selected outcome's name) and `Output` (the completed child's named outputs;
   `{}` after a faulted, cancelled or failed child; absent on `Dispatched`).
+  - **A `WorkflowDefinitionId` given by an expression** (spec 1255): it converts as the Elsa 4 target expression, with
+    warning `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED`. Elsa 4 chooses the workflow when the step runs, as Elsa 3 did,
+    and starts the version published at that moment. The conversion cannot check the workflow or the inputs passed to
+    it, so a literal `Input` map is carried as written. An empty expression is `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`.
+    The migration report lists the step under `computedTargets`.
   - **Dispatch Workflow `Result`** (FR-006): an awaited Elsa 3 dispatch's `Result` was the child's output dictionary, so a
     capture becomes an `Output` capture into the same variable, whatever `WaitForCompletion` is. Not awaited, Elsa 3
     never set it; Elsa 4 leaves `Output` absent there, so the variable keeps its value.
@@ -405,7 +410,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 - **BulkDispatchWorkflows** (spec 1242). It becomes the Elsa 4 structural activity `BulkDispatchWorkflows` with the
   same `Items` and branches. The conversion generates its `Dispatch` slot child, a `DispatchWorkflow` with id
   `{elsa3NodeId}.dispatch`, from the Elsa 3 dispatch members:
-  - `WorkflowDefinitionId` must be a literal (it is pinned at publish); `StartNewTrace` and `ChannelName` must be unset,
+  - `WorkflowDefinitionId` is a literal (pinned at publish) or an expression (see the point on an expression below); `StartNewTrace` and `ChannelName` must be unset,
     false or empty (`ELS3-ACTIVITY-REMOVED-INPUT-BOUND`); `CancelChildOnParentCancellation` is `false`.
   - `WaitForCompletion` goes to the Dispatch node: missing is `true` (Elsa 3's default), null or a valueless literal is
     `false`, a literal is read in any letter case, an expression is carried and now evaluated once per item.
@@ -416,11 +421,19 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     declares (matched in any letter case, passed in the declared spelling), or any other item under the item key when
     the target declares it. The item wins a clash. `ParentInstanceId` is not passed. The target's declared inputs come
     from the same import or from a workflow already published in Elsa 4 (read by the reusable-activity materializer
-    from the newest live published executable, when the host registers the runtime's executable and source-reference
+    from the newest live published executable of the import's tenant or of no tenant, when the host registers the runtime's executable and source-reference
     stores; a Design-only host knows same-import targets only); a target in neither is
     `ELS3-ACTIVITY-BULK-DISPATCH-TARGET-UNKNOWN`. A target declaring two inputs that differ only in letter case is
     `ELS3-LITERAL-KEY-AMBIGUOUS`. A literal `Items`, an expression or blank `DefaultItemInputKey` and an
     expression `Input` are `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`.
+  - **A `WorkflowDefinitionId` given by an expression** (spec 1255 FR-021) is carried to the Dispatch node, with
+    warnings `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED` and `ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED`. The
+    conversion cannot read the inputs the chosen workflow declares, so `Inputs` is the literal `Input` map's entries,
+    unchecked, and then every member of a map item under its own name, or any other item under the item key. What
+    differs from Elsa 3: a member the chosen workflow does not declare, or spells in another letter case, faults that
+    item's dispatch; an item that is not a map faults it when the workflow does not declare the item key; and the
+    expression is evaluated for each item. To make the conversion exact, make `Items` give objects that carry exactly
+    the declared inputs: `return getAcmeOrders().map(order => ({ OrderId: order.orderId }));`.
   - With a literal-false wait `Completed` is never emitted, and it is dropped with
     `ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED`, as is `Canceled` (never emitted), also where `Done` reaches the same
     target. Otherwise `Completed` is dropped silently where `Done` already reaches its target (not a WaitAll join). Any other route, and any

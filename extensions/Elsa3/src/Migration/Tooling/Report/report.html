@@ -86,6 +86,10 @@
 
   add(app, el("h2", "Missing workflow targets (take into account)"));
   table(app, ["Target definition", "Referenced by"], report.missingTargets.map(function (t) { return [t.definitionId, t.referencedBy.join(", ")]; }));
+  if (report.computedTargets) {
+    add(app, el("h3", "Workflows chosen at run time"));
+    table(app, ["Definition", "Step", "Note"], report.computedTargets.map(function (t) { return [t.definitionId, code(t.nodeId), t.note]; }));
+  }
 
   add(app, el("h2", "Run findings"));
   table(app, findingHeaders, findingRows(report.runFindings));

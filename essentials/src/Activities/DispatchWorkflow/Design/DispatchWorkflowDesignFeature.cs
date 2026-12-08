@@ -15,7 +15,7 @@ namespace Elsa.Activities.DispatchWorkflow.Design;
 [ShellFeature(
     name: "ActivitiesDispatchWorkflowDesign",
     DisplayName = "Activities Dispatch Workflow (Design)",
-    Description = "Provides live Published workflow options and exact publication pins for DispatchWorkflow, and the BulkDispatchWorkflows slots and Dispatch slot check.",
+    Description = "Provides live Published workflow options and exact publication pins for DispatchWorkflow, the warning for a target given by an expression, and the BulkDispatchWorkflows slots and Dispatch slot check.",
     DependsOn = new object[] { "WorkflowsDesignApi", "WorkflowsPublishing" })]
 public class DispatchWorkflowDesignFeature : IShellFeature
 {
@@ -25,5 +25,6 @@ public class DispatchWorkflowDesignFeature : IShellFeature
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, DispatchPinSource>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IActivityStructureHandler, BulkDispatchWorkflowsStructureHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IDraftValidator, BulkDispatchSlotValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IDraftValidator, DispatchComputedTargetValidator>());
     }
 }

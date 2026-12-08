@@ -41,6 +41,18 @@ internal static class MissingTargetDetector
         return missing.Select(entry => new ReportMissingTarget(entry.Key, [.. entry.Value])).ToArray();
     }
 
+    /// <summary>
+    /// The steps of converted definitions whose workflow to start is chosen by an expression (spec 1255 FR-020). The
+    /// export cannot show which workflow such a step starts, so it cannot be listed as missing; the step is named instead.
+    /// </summary>
+    public static IReadOnlyList<ReportComputedTarget> ComputedTargets(IEnumerable<Elsa3WorkflowDefinition> converted) =>
+        (from definition in converted
+         from activity in Enumerate(definition.Root)
+         where activity.Type is not null && DispatchTypes.Contains(activity.Type) && IsExpression(activity.AdditionalProperties, "workflowDefinitionId")
+         let nodeId = !string.IsNullOrWhiteSpace(activity.NodeId) ? activity.NodeId : activity.Id
+         where !string.IsNullOrWhiteSpace(nodeId)
+         select new ReportComputedTarget(definition.DefinitionId, nodeId)).ToArray();
+
     /// <summary>Every activity of <paramref name="definition"/> that starts a workflow by a literal definition id: its node id and that id.</summary>
     public static IEnumerable<(string NodeId, string Target)> LiteralTargets(Elsa3WorkflowDefinition definition) =>
         from activity in Enumerate(definition.Root)
@@ -60,6 +72,16 @@ internal static class MissingTargetDetector
     // Every activity, including those a container's properties embed (a ForEach body, Switch cases, #6309).
     private static IEnumerable<Elsa3Activity> Enumerate(Elsa3Activity? root) =>
         Elsa3ActivityTree.Enumerate(root, Elsa.Serialization.Core.JsonBaseline.Options).Select(entry => entry.Activity);
+
+    // An input whose expression is in a language, with a script that is not blank. Its text is never read out.
+    private static bool IsExpression(IDictionary<string, JsonElement>? properties, string name) =>
+        properties is not null && properties.TryGetValue(name, out var value) &&
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty("expression", out var expression) && expression.ValueKind == JsonValueKind.Object &&
+        expression.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
+        !string.Equals(type.GetString(), "Literal", StringComparison.OrdinalIgnoreCase) &&
+        expression.TryGetProperty("value", out var script) &&
+        (script.ValueKind != JsonValueKind.String || !string.IsNullOrWhiteSpace(script.GetString())) &&
+        script.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined);
 
     /// <summary>
     /// A literal definition id only: a plain string, or an input whose expression is a <c>Literal</c>. An id computed by

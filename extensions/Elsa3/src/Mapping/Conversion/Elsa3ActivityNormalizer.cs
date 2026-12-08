@@ -1065,19 +1065,20 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "and a reader changes from 'JSON.parse(getAcmeBody()).orderId' to 'getAcmeBody().orderId'. Do not do that for an endpoint that can answer with an empty body or with a body that is not JSON: such an answer then fails the capture.";
 
     /// <summary>
-    /// A workflow to start that an expression chooses. A known set of ids keeps its behaviour as one activity per id
-    /// behind a Switch; a target that can be any workflow has no Elsa 4 form, and the guidance says so.
+    /// A workflow to start that an expression chooses (spec 1255 FR-019). It converts as it is. The texts repeat what
+    /// Elsa 4 tells the author of such a step, for the engineer who migrates it, and never quote the expression.
     /// </summary>
-    private const string ComputedTargetGuidance =
-        "What to do depends on which ids the expression can give. " +
-        "(1) A known set of ids (a setting that names one of a few workflows, for example): in Elsa 3, put a Switch in front of this activity with one case per id, each case testing the same expression against that id, " +
-        "and give each case its own copy of this activity with that id as a literal and the same inputs and captures. Connect every copy to what followed this activity, and run the migration again. " +
-        "Before: Execute Workflow with workflowDefinitionId 'return getAcmeSettings().handlerId;', where the setting is 'acme-handle-order' or 'acme-handle-return'. " +
-        "After: a Switch with the cases 'getAcmeSettings().handlerId == \"acme-handle-order\"' and 'getAcmeSettings().handlerId == \"acme-handle-return\"'; the first leads to an Execute Workflow with the literal id 'acme-handle-order', the second to one with 'acme-handle-return'. " +
-        "Check three things: every id the expression can give has a case; the default case does what must happen for any other id (Elsa 3 faulted the activity when the id named no workflow); and every workflow named is in the export. " +
-        "(2) Always the same id: replace the expression with that id as a literal. " +
-        "(3) Any workflow at all (an id taken from a request or from data, with no fixed list): Elsa 4 does not support starting a workflow it cannot name at publication, and no change in the Elsa 3 workflow converts this. " +
-        "List the workflows that can be started and use (1), or report this as a capability you need.";
+    internal const string ComputedTargetMessage =
+        "chooses the workflow to start with an expression. Elsa 4 chooses the workflow when the step runs, as Elsa 3 did, and starts the version that is published at that moment; " +
+        "a literal id keeps the version that was published when this workflow was published. " +
+        "The expression can start any workflow published in the tenant, as in Elsa 3, so a value taken from a request or from data lets the caller choose the workflow. " +
+        "The conversion could not check the workflow or the inputs passed to it, because it cannot know which workflow the expression gives";
+
+    internal const string ComputedTargetGuidance =
+        "Check two things for every workflow the expression can name. (1) It is published in the Elsa 4 host under the same definition id. " +
+        "(2) It declares every input this step passes, spelled exactly as declared: Elsa 3 ignored a name the workflow did not declare and matched names in any letter case; Elsa 4 faults the step. " +
+        "Example: an expression that reads a setting which is 'acme-handle-order' or 'acme-handle-return' needs both workflows published in Elsa 4, and both must declare the inputs passed. " +
+        "A value that names no published workflow faults the step, as in Elsa 3. Elsa 4 shows the same warning ('DispatchWorkflow/ComputedTarget') on the converted step.";
 
     private static bool IsEmptyContainer(JsonElement activity) =>
         activity.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
@@ -1124,11 +1125,20 @@ internal sealed partial class Elsa3ActivityNormalizer(
         switch (rule.Contract)
         {
             case Elsa3ValueContract.LiteralOnly:
+                return isLiteral
+                    ? value
+                    : Outside("must be a literal: Elsa 4 fixes it when the workflow is published", "Replace the expression with a literal value.");
+            case Elsa3ValueContract.DispatchTarget:
                 if (isLiteral)
                     return value;
-                return StringComparer.OrdinalIgnoreCase.Equals(rule.Elsa3Name, "WorkflowDefinitionId")
-                    ? Outside("is computed. Elsa 3 looked the workflow up each time the activity ran, so an expression could choose it. Elsa 4 fixes the workflow to start when this workflow is published, so the id must be a literal", ComputedTargetGuidance)
-                    : Outside("must be a literal: Elsa 4 fixes it when the workflow is published", "Replace the expression with a literal value.");
+                // A blank script gives null in Elsa 3, which names no workflow: the activity faulted every time it ran.
+                if (IsBlankExpression(value))
+                    return Outside("has an empty expression, which names no workflow", "Give the definition id of the workflow to start, as a literal or with an expression.");
+                // Bound, but to no script: only a memory reference captures it.
+                if (!Elsa3TypedValues.IsExpression(value))
+                    return Outside("is neither a literal id nor an expression that gives one", "Give the definition id of the workflow to start, as a literal or with an expression.");
+                context.Warning(DispatchTargetComputed, $"Input '{propertyName}' {ComputedTargetMessage}.", ComputedTargetGuidance, propertyName);
+                return value;
             case Elsa3ValueContract.StringOnly:
                 if (isLiteral || string.Equals(alias, "String", StringComparison.OrdinalIgnoreCase))
                     return value;

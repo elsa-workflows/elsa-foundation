@@ -241,7 +241,9 @@ public sealed class BpmnDocumentExporter(IActivityDefinitionLookup? catalog = nu
             {
                 // The bound DispatchWorkflow is what says which Elsa workflow this call runs; BPMN has no standard
                 // attribute for that, so it also rides the vendor namespace for a lossless round trip.
-                var workflowDefinitionId = ReadLiteralString(child, "WorkflowDefinitionId");
+                // A target given by an expression (spec 1255 FR-015) names no workflow the document can carry: its text is
+                // a script, not an id, so nothing is written for it.
+                var workflowDefinitionId = IsLiteral(child, "WorkflowDefinitionId") ? ReadLiteralString(child, "WorkflowDefinitionId") : null;
                 bindings.Add(new LibInterchange.BpmnWorkBinding.CallProcess(
                     processId, element.ElementId, child.NodeId, LibInterchange.BpmnBindingSlot.Primary,
                     workflowDefinitionId, ReadLiteralBool(child, "WaitForCompletion") ?? true));
@@ -416,6 +418,15 @@ public sealed class BpmnDocumentExporter(IActivityDefinitionLookup? catalog = nu
 
     private static double ReadNumber(JsonElement element, string property, double fallback = 0) =>
         element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : fallback;
+
+    /// <summary>
+    /// True when the input is unbound or holds a literal (Object compiles to a literal too); false when an expression
+    /// gives its value.
+    /// </summary>
+    private static bool IsLiteral(ActivityNode node, string referenceKey) =>
+        node.Inputs.FirstOrDefault(input => StringComparer.Ordinal.Equals(input.ReferenceKey, referenceKey))?.Value.ExpressionType is not { } type ||
+        string.IsNullOrWhiteSpace(type) || StringComparer.OrdinalIgnoreCase.Equals(type, "Literal") ||
+        StringComparer.OrdinalIgnoreCase.Equals(type, "Object");
 
     /// <summary>Reads a synthesized child's JSON literal string input.</summary>
     private static string? ReadLiteralString(ActivityNode node, string referenceKey) =>

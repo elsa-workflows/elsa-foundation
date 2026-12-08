@@ -358,6 +358,9 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default,
             Elsa3ActivityDiagnosticCodes.DispatchInputNames,
             Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
+            // Spec 1255: the dispatch target contract and the bulk dispatch rewrite raise these for a computed target.
+            Elsa3ActivityDiagnosticCodes.DispatchTargetComputed,
+            Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed,
             // Spec 1242: the bulk dispatch rewrite raises the item-input warning, and lowering the outer-write warning.
             Elsa3ActivityDiagnosticCodes.BulkDispatchItemInputs,
             Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite,

@@ -207,8 +207,8 @@
                 "workflowDefinitionId": {
                     "typeName": "String",
                     "expression": {
-                        "type": "Literal",
-                        "value": "23004d23f02c0e7f"
+                        "type": "JavaScript",
+                        "value": "return getHttpRequestBody().workflowDefinitionId;"
                     }
                 },
                 "correlationId": {

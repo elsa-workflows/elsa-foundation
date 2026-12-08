@@ -6,6 +6,33 @@ This module owns the Foundation-native `DispatchWorkflow` activity and its child
 
 #677 makes that pin deterministic and retained. Publication validates the child artifact's versioned workflow-input contract and records an exact child artifact ID/hash dependency bound to the dispatch node. Runtime validates realized dynamic inputs before checkpoint staging, materializes supported literal defaults, and starts the retained child through immutable parent-artifact/node authority even after the child's source is replaced or unpublished. Typed runtime context such as tenant and authority never comes from the workflow input bag.
 
+### A target given by an expression (spec 1255)
+
+A node whose compiled metadata carries `Elsa.DispatchWorkflow.ComputedTarget` has no pin. When the step runs, the
+activity trims the value of `WorkflowDefinitionId` and resolves it with `DispatchTargetResolver`, the check publication
+applies to a literal: exactly one live Published executable of that definition, in the parent execution's tenant or
+published without a tenant, carrying the current input contract. The executable found is recorded in the dispatch
+record the step commits, so retries, replay and delivery use that executable and never resolve again.
+
+Example: the expression gives `acme-handle-order`. Version 3 is published when the step runs, so version 3 starts,
+also when the parent was published while version 2 was live.
+
+- **Not eligible.** The step faults with code `dispatch.target-not-eligible` before a dispatch record, start intent or
+  child exists. The message gives the reason (`no-id`, `not-published`, `ambiguous`, `republish-needed`), the id cut to
+  200 characters, and what to do. `not-published` reads the same for an unknown id, an unpublished workflow and one
+  published only in another tenant. A null, or a value that is not text, is refused before the step runs by the value
+  model's rule for a required input (`VF-ACT-004` for null).
+- **Replaced before the child starts.** A computed target has no dependency edge. Its dispatch record carries
+  `runtime.dispatch.targetResolvedAtRunTime`, and `ChildStartExecutor`, when it reads that durable record, starts the
+  child with the start authority `CommittedDispatch` (without a dispatch store the start is an ordinary one and needs
+  a live publication): the start dispatcher accepts it only from the `Pending` or `Started` record that names this
+  child, this executable and this start context (a start delivered again after the child ran is answered from that
+  child). So when the chosen version is replaced or unpublished between the
+  step's commit and the delivery of the child start, the child still starts on the chosen version, and no other
+  version is started. The record also keeps that executable from collection until the dispatch ends (ADR 0040).
+- **Secrets.** `WorkflowDefinitionId` refuses a secret binding with reason `PersistedByActivity`: the id is written to
+  the dispatch record and to fault messages.
+
 Cross-workflow dispatch increments durable `DispatchNestingDepth` exactly once. Root starts and legacy payloads begin at zero; the default maximum child depth is 32 and hosts can configure a positive alternative through `DispatchWorkflowRuntimeFeature.MaxNestingDepth`. Delivery and replay preserve the staged depth and recheck the configured limit before materialization.
 
 The in-memory provider proves asynchronous semantics and replay convergence within one process. It is not process-crash durable. The EF Core runtime module persists executable dependency metadata, closure-wide artifact lease fencing, dispatch lifecycle state, and post-commit delivery evidence.
@@ -49,7 +76,7 @@ The [Timeline history contributor and selected child source handlers](EXTENSION_
 
 Spec 1242 (`specs/1242-bulk-dispatch-workflows/`) adds `BulkDispatchWorkflows` (runtime type `Elsa.BulkDispatchWorkflows`): start one child workflow per item, optionally wait for all of them, and run a branch per child that ends.
 
-- **Shape.** One input, `Items`, and three single slots. `Dispatch` holds one authored `DispatchWorkflow`, which says everything about the child: the target (pinned at publish like any dispatch), `Inputs` and `CorrelationId` (which read `variables.currentItem` and `variables.currentIndex`), `WaitForCompletion` and `CancelChildOnParentCancellation`. `ChildCompleted` and `ChildFaulted` are optional. Publish refuses an empty `Dispatch` slot, or one that holds anything else, with `BulkDispatch/DispatchSlot`.
+- **Shape.** One input, `Items`, and three single slots. `Dispatch` holds one authored `DispatchWorkflow`, which says everything about the child: the target (pinned at publish like any dispatch, or resolved for each item when it is an expression), `Inputs` and `CorrelationId` (which read `variables.currentItem` and `variables.currentIndex`), `WaitForCompletion` and `CancelChildOnParentCancellation`. `ChildCompleted` and `ChildFaulted` are optional. Publish refuses an empty `Dispatch` slot, or one that holds anything else, with `BulkDispatch/DispatchSlot`.
 - **Passes.** For each item the activity runs the `Dispatch` node once, under its own iteration id and with an iteration scope holding `currentItem` and `currentIndex`. Each run is an ordinary `DispatchWorkflow` execution, so dispatch identity, pinning, resume, cancellation, audit and recovery are unchanged. `Completed` runs `ChildCompleted` for that item; `Faulted`, `Cancelled` and `DispatchFailed` run `ChildFaulted`; `Dispatched` (the node did not wait) ends the pass. The activity completes with `Done` when every pass has ended, and at once for null or empty `Items`. A value that is not a collection faults it, as `ForEach` does.
 - **Window and cap.** At most 16 passes are open at once; the next item's pass starts as one ends, in item order. A fire-and-forget pass ends straight away, so the window refills at once. More than 1,000 items fault the activity with `BulkDispatchCapExceeded` before anything is dispatched. Neither number is an author input (tuning: #5980; the cap is shared with the parallel ForEach in #5875). For more items, batch them: a sequential `ForEach` over batches, with one bulk dispatch per batch.
 - **Faults.** The activity handles no child fault itself, so the workflow's incident strategy decides, for the `Dispatch` execution and for anything in a slot. Under the default Fault strategy the workflow faults. `ChildFaulted` is for children that ended badly, not for a fault of the `Dispatch` node itself (an undeclared child input, the nesting depth, an expression error).
