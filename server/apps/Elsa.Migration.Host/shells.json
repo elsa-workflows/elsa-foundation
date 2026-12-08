@@ -155,8 +155,7 @@
             "Provider": "SQLite"
           },
           "WorkflowsRuntimeKernelHosting": {
-            "Provider": "SQLite",
-            "SqlitePath": "data/elsa-kernel.db"
+            "Provider": "SQLite"
           }
         },
         "Configuration": {

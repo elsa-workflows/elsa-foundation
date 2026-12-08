@@ -17,7 +17,7 @@
             "activities": [
               {
                 "nodeId": "hello-endpoint",
-                "activityVersionId": "actver_f3Gb9cYEKGnvbNMN66qIRVo4hkRJe4Uc0BSf1ik7Bsk",
+                "activityVersionId": "actver_84PsznRRqyT0CmB1mEs_rqTnvxK24__Qi4eI-O34IR0",
                 "inputs": [
                   { "referenceKey": "Path", "value": { "value": "hello", "expressionType": "Literal" } },
                   { "referenceKey": "SupportedMethods", "value": { "value": [ "GET" ], "expressionType": "Literal" } },

@@ -34,6 +34,7 @@ public static class MigrationHost
 
     private const string WorkflowsFolderKey = "CShells:Shells:default:Features:JsonWorkflowReconciliation:Options:FolderPath";
     private const string ActivitiesFileKey = "CShells:Shells:default:Features:JsonActivityReconciliation:Options:FilePath";
+    private const string KernelStoreKey = "CShells:Shells:default:Features:WorkflowsRuntimeKernelHosting:SqlitePath";
 
     /// <summary>Creates the host's builder: its configuration layers, then its root services. Builds nothing and creates no folder.</summary>
     public static WebApplicationBuilder CreateBuilder(string[] args)
@@ -93,6 +94,7 @@ public static class MigrationHost
     public static void AddHostServices(IHostApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        UseKernelStoreBesideData(builder.Configuration);
         var configuration = builder.Configuration;
         var services = builder.Services;
 
@@ -180,6 +182,21 @@ public static class MigrationHost
             Directory.CreateDirectory(folder);
     }
 
+    /// <summary>
+    /// The kernel keeps its runs in a SQLite file of its own. Unless a setting names that file, it sits beside the one
+    /// <c>ConnectionStrings:Elsa</c> names, so one data folder holds everything the host stores.
+    /// </summary>
+    private static void UseKernelStoreBesideData(IConfigurationManager configuration)
+    {
+        if (!string.IsNullOrWhiteSpace(configuration[KernelStoreKey]) || SqliteDataFile(configuration) is not { } dataFile)
+            return;
+
+        configuration.AddInMemoryCollection(
+        [
+            new(KernelStoreKey, Path.Combine(Path.GetDirectoryName(dataFile)!, "elsa-kernel.db"))
+        ]);
+    }
+
     private static string? SqliteDataFile(IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("Elsa");
@@ -204,10 +221,11 @@ public static class MigrationHost
     {
         var configuration = app.Configuration;
         app.Logger.LogInformation(
-            "Elsa 3 migration host. Workflows folder: {WorkflowsFolder}. Activities file: {ActivitiesFile}. Data: {DataFile}.",
+            "Elsa 3 migration host. Workflows folder: {WorkflowsFolder}. Activities file: {ActivitiesFile}. Data: {DataFile}. Runs: {KernelStore}.",
             FullPathOrUnset(configuration[WorkflowsFolderKey]),
             FullPathOrUnset(configuration[ActivitiesFileKey]),
-            SqliteDataFile(configuration) ?? "(not a SQLite file)");
+            SqliteDataFile(configuration) ?? "(not a SQLite file)",
+            FullPathOrUnset(configuration[KernelStoreKey]));
     }
 
     private static string FullPathOrUnset(string? path) => string.IsNullOrWhiteSpace(path) ? "(not set)" : Path.GetFullPath(path);

@@ -1,7 +1,10 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Migration.Host.Tests.Support;
@@ -62,7 +65,7 @@ internal sealed class InProcessRun : IAsyncDisposable
             // The file-system lock folder of this run, so runs never share one.
             [$"{Features}:FileSystemDistributedLocking:LocksFolderPath"] = Path.Combine(folder.Root, "locks"),
             // A loaded build machine commits each Durable step slowly; the sync HTTP response must not time out first.
-            [$"{Features}:ActivitiesHttp:SyncRequestTimeout"] = "00:03:00"
+            [$"{Features}:KernelActivitiesHttp:SyncRequestTimeout"] = "00:03:00"
         };
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
             all[key] = value;
@@ -76,6 +79,7 @@ internal sealed class InProcessRun : IAsyncDisposable
         {
             var builder = MigrationHost.CreateBuilder([.. args]);
             builder.WebHost.UseTestServer();
+            builder.Services.AddSingleton<IStartupFilter, SentRequestTarget>();
             builder.Logging.AddProvider(logs);
             app = MigrationHost.Build(builder);
             await app.StartAsync();
@@ -163,6 +167,25 @@ internal sealed class InProcessRun : IAsyncDisposable
 }
 
 /// <summary>A temporary migrated folder and the root it, the data folder and the lock folder live in.</summary>
+/// <summary>
+/// Gives each request the target a real server records. The test server leaves <c>RawTarget</c> empty, and the kernel's HTTP
+/// edge matches a workflow route on the path as the client sent it.
+/// </summary>
+internal sealed class SentRequestTarget : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.Use((context, following) =>
+        {
+            var sent = context.Features.GetRequiredFeature<IHttpRequestFeature>();
+            if (string.IsNullOrEmpty(sent.RawTarget))
+                sent.RawTarget = context.Request.PathBase.ToUriComponent() + context.Request.Path.ToUriComponent() + context.Request.QueryString.ToUriComponent();
+            return following(context);
+        });
+        next(app);
+    };
+}
+
 internal sealed record MigratedFolder(string Root, string WorkflowsFolder, string ActivitiesFile);
 
 /// <summary>Keeps every log line of a run, so a test can assert that the log names a feature, folder or file.</summary>
