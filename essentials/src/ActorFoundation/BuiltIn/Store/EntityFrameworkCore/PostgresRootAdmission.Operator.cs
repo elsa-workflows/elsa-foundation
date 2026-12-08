@@ -409,18 +409,6 @@ internal sealed partial class PostgresRootAdmission
         ReplyTo.Parse(address) is { Node.Length: > 0, Request.Length: > 0, Deadline: > 0, BeforeCommit: false } route &&
         (expectedDeadline is null || route.Deadline == expectedDeadline);
 
-    internal bool IsRetryableConflict(Exception error)
-    {
-        using var db = create();
-        return RootAdmissionStatements.For(db).IsRetryableConflict(error);
-    }
-
-    internal bool IsProviderFailure(Exception error)
-    {
-        using var db = create();
-        return RootAdmissionStatements.For(db).IsProviderFailure(error);
-    }
-
     internal async Task<InstanceStatus?> ReadOperatorTimeoutStatusAsync(string tenant, string reference, CancellationToken token)
     {
         await using var db = create();

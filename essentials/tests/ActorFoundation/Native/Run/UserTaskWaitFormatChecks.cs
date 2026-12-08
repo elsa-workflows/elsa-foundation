@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
@@ -26,11 +27,14 @@ internal static class UserTaskWaitFormatChecks
             && RootProfiles.MissingPrerequisites(capabilities) == RootCapabilities.None, "The task wait profile must preserve the shipped capability closure.");
 
         if (provider == "sqlite")
+        {
             await SqliteAsync(token);
+            await ReleasedSqliteUpgradeChecks.RunAsync(token);
+        }
         else
             await PostgresAsync(token);
 
-        Console.WriteLine($"{provider}: mismatched owners were refused and the stopped shipped store advanced with its physical definitions unchanged.");
+        Console.WriteLine($"{provider}: mismatched owners were refused and the stopped shipped store advanced.");
         return 0;
     }
 
@@ -39,11 +43,11 @@ internal static class UserTaskWaitFormatChecks
         var folder = Directory.CreateTempSubdirectory("actor-user-task-format");
         try
         {
-            foreach (var selected in new StoreFormat?[] { Previous, null })
+            foreach (var (selected, released) in new (StoreFormat?, bool)[] { (Previous, false), (Previous, true), (null, false) })
             {
                 var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 {
-                    DataSource = Path.Combine(folder.FullName, selected is null ? "shipped.db" : "previous.db"),
+                    DataSource = Path.Combine(folder.FullName, released ? "released.db" : selected is null ? "shipped.db" : "previous.db"),
                     ForeignKeys = true,
                     Pooling = false
                 }.ToString()).Options;
@@ -58,7 +62,7 @@ internal static class UserTaskWaitFormatChecks
                 await EfStore.RequireSqliteRootAdmissionAsync(current, definitions, token);
                 await VerifyMarkersAsync(current, other, token);
                 if (selected == Previous)
-                    await UpgradeSqliteAsync(options, definitions, token);
+                    await UpgradeSqliteAsync(options, definitions, released, token);
             }
         }
         finally
@@ -68,7 +72,7 @@ internal static class UserTaskWaitFormatChecks
     }
 
     private static async Task UpgradeSqliteAsync(DbContextOptions<KernelDb> options, SqliteAdmissionDefinitions definitions,
-        CancellationToken token)
+        bool released, CancellationToken token)
     {
         KernelDb Open(bool candidate) => KernelDb.ForSqliteRootRuntime(options, definitions, candidate ? null : Previous, EventHost);
         var previous = new EfStore(() => Open(candidate: false), postgres: false);
@@ -122,6 +126,7 @@ internal static class UserTaskWaitFormatChecks
         });
         await using (var wrongMarker = Open(candidate: true))
             await RefusesOtherFormatAsync(() => EfStore.RequireSqliteRootAdmissionAsync(wrongMarker, definitions, token));
+        if (released) await ReleasedSqliteUpgradeChecks.RestoreReleasedCatalogAsync(initial, token);
         Require(await candidate.UpgradeShippedFormatAsync(token), "A stopped shipped SQLite file must advance exactly once.");
         Require(!await candidate.UpgradeShippedFormatAsync(token), "A resumed SQLite upgrade must be idempotent.");
         var wrongOwner = new SqliteEmbeddedFoundation(path, "incorrect-actor-owner", "other-actor-type");
@@ -133,6 +138,25 @@ internal static class UserTaskWaitFormatChecks
         var after = await next.ReadFirstRootAsync(scope.Tenant, id, token);
         Require(after is not null && after.State == before!.State && after.Revision == before.Revision && after.StateVersion == before.StateVersion,
             "Advancing the marker must preserve the old ordinary workflow checkpoint and its revision.");
+        if (!released) return;
+
+        // Restart through the normal owner entry point with the one-time upgrade switch removed.
+        var restarted = new SqliteEmbeddedFoundation(path, "reopened-format", actorType);
+        await restarted.InstallShippedAsync(token);
+        await using var resumedOwner = restarted.CreateHostedService(actor, reason => throw new InvalidOperationException(reason));
+        await resumedOwner.StartAsync(token);
+        var resumedIngress = await restarted.OpenIngressAsync(token);
+        var delivered = await resumedIngress.SendAsync(scope, new Contract.Target.Ref(started.Actor!.Value),
+            "resume-upgraded-wait", NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("upgrade-unblocks")),
+            cancellationToken: token);
+        Require(delivered.Outcome is Contract.AdmissionOutcome.Accepted, "The upgraded owner must accept the existing workflow's continuation.");
+        while (true)
+        {
+            var completed = await next.ReadFirstRootAsync(scope.Tenant, id, token);
+            if (completed is { Status: InstanceStatus.Finished } && completed.Revision > before!.Revision) break;
+            await Task.Delay(20, token);
+        }
+        await resumedOwner.StopAsync(token);
     }
 
     private static async Task PostgresAsync(CancellationToken token)

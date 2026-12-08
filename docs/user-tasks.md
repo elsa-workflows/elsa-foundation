@@ -36,6 +36,11 @@ Use the selected kernel hosting feature name for that shell. Remove the setting 
 is ready. The upgrade checks the installed roles, publisher scope and store definitions before
 advancing the protocol. Existing workflow checkpoints and reusable forms are retained.
 
+For the SQLite store shipped in Essentials `4.0.0-preview.3078`, the upgrade also rebuilds four
+Actor tables in a single transaction and retains their referenced rows. Keep a complete stopped
+copy of the original store, including any SQLite companion files, before upgrading. To roll
+back, stop the upgraded owner and restore the stopped copy before starting the previous image.
+
 The Actor profile accepts up to 64 outstanding tasks per workflow run. Each task's prefill
 and response data can use up to 64 KiB of JSON. Test Run remains available for workflows
 that do not open user tasks.
