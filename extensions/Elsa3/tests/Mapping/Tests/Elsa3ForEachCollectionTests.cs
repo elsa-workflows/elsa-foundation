@@ -306,6 +306,42 @@ public sealed class Elsa3ForEachCollectionTests
         AssertRefused(result, reason);
     }
 
+    /// <summary>
+    /// Elsa 3.6.3 ran each of these to Done in a loop without a body, or with a null one: no pass ran, so no item reached
+    /// one. Items Elsa 4 cannot hold, or items that depended on the host's culture, convert to an empty list then.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"a\ud83d\ude00"}}""", false)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"a\ud83d\ude00"}}""", true)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":"a\ud83d\ude00"}}""", false)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""", false)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":2.5}}""", true)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Object","value":-1}}""", false)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[{\"$ref\":\"1\"}]}"}}""", false)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[{\"$ref\":\"1\"}]}"}}""", true)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"{\"$id\":\"1\",\"$values\":[\"a\",{\"$ref\":\"1\"}]}"}}""", false)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"[\"\\ud83d\"]"}}""", false)]
+    [InlineData("""{"typeName":"Object","expression":{"type":"Literal","value":"[{\"\\ud83d\":1}]"}}""", false)]
+    public async Task A_loop_without_a_body_converts_items_no_pass_read_to_an_empty_list(string json, bool nullBody)
+    {
+        var result = await ConvertWithoutBodyAsync(Binding(json), nullBody);
+
+        AssertCollection(result, "[]");
+    }
+
+    /// <summary>Without a body, Elsa 3.6.3 still faulted on a blank literal, and ran a literal it could read as its items.</summary>
+    [Fact]
+    public async Task A_loop_without_a_body_keeps_its_items_and_its_refusals()
+    {
+        var blank = await ConvertWithoutBodyAsync(Literal("", "Object"), nullBody: false);
+        var nullBodyBlank = await ConvertWithoutBodyAsync(Literal("", "Object"), nullBody: true);
+        var text = await ConvertWithoutBodyAsync(Literal("ab", "Object"), nullBody: false);
+
+        AssertRefused(blank, "is blank");
+        AssertRefused(nullBodyBlank, "is blank");
+        AssertCollection(text, "[\"a\",\"b\"]");
+    }
+
     /// <summary>Elsa 3 read a value without the typed wrapper as its JSON text, <c>true</c> as <c>True</c>, and ran the text as a literal's.</summary>
     [Theory]
     [InlineData("42", "[\"4\",\"2\"]")]
@@ -411,6 +447,10 @@ public sealed class Elsa3ForEachCollectionTests
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\"}}")]
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Object\",\"value\":null}}")]
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Object\"}}")]
+    // Elsa 3 checked only that the wrapper had a typeName, whatever its JSON kind, and faulted on the missing value.
+    [InlineData("{\"typeName\":null,\"expression\":{\"type\":\"Literal\"}}")]
+    [InlineData("{\"typeName\":1,\"expression\":{\"type\":\"Literal\"}}")]
+    [InlineData("{\"typeName\":null,\"expression\":{\"type\":\"Literal\",\"value\":null}}")]
     public async Task A_value_expression_without_a_value_is_refused_as_null(string json)
     {
         using var items = JsonDocument.Parse(json);
@@ -496,6 +536,15 @@ public sealed class Elsa3ForEachCollectionTests
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(JsonElement items)
     {
         var loop = Activity("loop", "Elsa.ForEach", ("items", items), ("body", Port(Sequence("body"))));
+        return ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(loop));
+    }
+
+    // A loop with no body property, or with a body of JSON null.
+    private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertWithoutBodyAsync(JsonElement items, bool nullBody)
+    {
+        var loop = nullBody
+            ? Activity("loop", "Elsa.ForEach", ("items", items), ("body", Binding("null")))
+            : Activity("loop", "Elsa.ForEach", ("items", items));
         return ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(loop));
     }
 }

@@ -33,8 +33,29 @@ public sealed class ForEachLiteralItemsRunTests(ITestOutputHelper output)
     [InlineData("JavaScript", "\"return ['acme-a', 'acme-b'];\"", "0:acme-a (string);1:acme-b (string);")]
     public async Task A_literal_collection_runs_the_passes_Elsa_3_ran(string? syntax, string value, string expected)
     {
+        Assert.Equal(expected, await ImportAndRunAsync(Collection(syntax, value)));
+    }
+
+    /// <summary>
+    /// A loop without a body ran no pass on Elsa 3.6.3 and went on from Done: with each of these, the activity after the
+    /// loop recorded <c>after-ran</c>. Items Elsa 4 cannot hold, or that depended on the host's culture, convert to an
+    /// empty list, and the converted workflow runs on the same way.
+    /// </summary>
+    [Theory]
+    [InlineData("Literal", "\"ab\"")]
+    [InlineData("Literal", "\"a\\ud83d\\ude00\"")]
+    [InlineData("Object", "2.5")]
+    [InlineData("Literal", "\"{\\\"$id\\\":\\\"1\\\",\\\"$values\\\":[{\\\"$ref\\\":\\\"1\\\"}]}\"")]
+    public async Task A_loop_without_a_body_runs_on_from_Done(string syntax, string value)
+    {
+        Assert.Equal("after-ran", await ImportAndRunAsync(WithoutBody(Collection(syntax, value))));
+    }
+
+    // Imports, publishes and runs the collection's workflow, and returns the value it left in 'seen'.
+    private async Task<string?> ImportAndRunAsync(string collection)
+    {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var handle = await host.UploadCollectionJsonAsync(Collection(syntax, value));
+        var handle = await host.UploadCollectionJsonAsync(collection);
         var (planId, items) = await host.AnalyzeAsync(handle);
         await host.SelectAsync(handle, planId, SourceVersionId);
         var apply = await host.ApplyAsync(handle, planId, "import-foreach-literal-items", SourceVersionId);
@@ -49,7 +70,7 @@ public sealed class ForEachLiteralItemsRunTests(ITestOutputHelper output)
         Assert.Empty(run.Incidents);
         var frame = run.Workflow!.RootVariableFrame ?? throw new Xunit.Sdk.XunitException(run.Describe());
         Assert.True(frame.Values.TryGetValue("seen", out var seen), string.Join(", ", frame.Values.Keys));
-        Assert.Equal(expected, seen.InlineValue?.GetString());
+        return seen.InlineValue?.GetString();
     }
 
     /// <summary>A blank literal faulted the loop on every Elsa 3 run; the import refuses it, with guidance, before any write.</summary>
@@ -87,6 +108,20 @@ public sealed class ForEachLiteralItemsRunTests(ITestOutputHelper output)
             expression["value"] = JsonNode.Parse(value);
         }
 
+        return collection.ToJsonString();
+    }
+
+    // The collection with the loop's body removed and an activity that records 'after-ran' connected to its Done, as the
+    // Elsa 3.6.3 replay ran it.
+    private static string WithoutBody(string json)
+    {
+        var collection = JsonNode.Parse(json)!.AsArray();
+        var root = collection[0]!["root"]!;
+        var activities = root["activities"]!.AsArray();
+        activities[0]!.AsObject().Remove("body");
+        activities.Add(JsonNode.Parse(
+            """{"id":"after","nodeId":"Workflow1:root:after","type":"Elsa.SetVariable","version":1,"variable":{"id":"seen","name":"Seen","typeName":"Object"},"value":{"typeName":"Object","expression":{"type":"JavaScript","value":"return 'after-ran';"}}}"""));
+        root["connections"] = JsonNode.Parse("""[{"source":{"activity":"loop","port":"Done"},"target":{"activity":"after","port":"In"}}]""");
         return collection.ToJsonString();
     }
 }

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Serialization.Core;
 using Elsa3.Mapping.ActivityMap.Rewrites;
+using Elsa3.Models;
 using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
 
 namespace Elsa3.Mapping.Conversion;
@@ -11,7 +12,7 @@ namespace Elsa3.Mapping.Conversion;
 internal sealed partial class Elsa3ActivityNormalizer
 {
     private const string ForEachCollectionGuidance =
-        "In Elsa 3, write Items as a JSON array of the items the loop runs over, such as [\"acme-a\", \"acme-b\"], or use a JavaScript expression that returns a list, and run the migration again.";
+        "In Elsa 3, set Items to a JavaScript expression that returns the items the loop runs over, such as return ['acme-a', 'acme-b'];, or, in the definition's JSON, write Items as a JSON array of those items, such as [\"acme-a\", \"acme-b\"], and run the migration again.";
 
     private const string ForEachWrapperGuidance =
         "In Elsa 3, set Items again in the designer, which writes its typeName and expression type, or write it as a JSON array of the items the loop runs over, such as [\"acme-a\", \"acme-b\"], and run the migration again.";
@@ -78,8 +79,10 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// The value converts to a literal holding the JSON array of the items Elsa 3 iterated. It is refused where Elsa 3
     /// faulted on every run or could not load the workflow, where the items depended on the Elsa 3 host's culture, and
     /// where Elsa 4 cannot hold an item: half of a character outside the Basic Multilingual Plane, or a list that holds
-    /// itself. A binding with an escaped half of such a character is refused too: Elsa 3 could not load it. Each case was
-    /// replayed on Elsa 3.6.3 (elsa-core <c>7eac7de6</c>).
+    /// itself. A binding with an escaped half of such a character is refused too: Elsa 3 could not load it. A loop without
+    /// a body ran no pass on Elsa 3 and runs none on Elsa 4, so no item reached one: where only the host's culture or an
+    /// item Elsa 4 cannot hold stands in the way, it converts to an empty list. Each case was replayed on Elsa 3.6.3
+    /// (elsa-core <c>7eac7de6</c>).
     /// </summary>
     private static JsonElement? CheckForEachCollection(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
@@ -87,6 +90,7 @@ internal sealed partial class Elsa3ActivityNormalizer
         // A bare value, without the typed wrapper: Elsa 3 read it when it loaded the workflow, then read the list it gave
         // again each time the loop ran.
         var bare = value.ValueKind != JsonValueKind.Object;
+        var withoutBody = !HasBody(context.Activity);
         if (HoldsEscapedHalfCharacter(value))
             return Outside(EscapedHalfMessage, ForEachDefinitionGuidance);
         string text;
@@ -146,10 +150,11 @@ internal sealed partial class Elsa3ActivityNormalizer
                         // decimal written with digits alone, such as 100 for 1e2, reads the same in every culture.
                         if (!literal.TryGetDecimal(out var number))
                             return Outside("is an Object expression holding a number too large for a decimal, which Elsa 3 could not load, so the workflow never ran", ForEachDefinitionGuidance);
-                        var digits = number.ToString(CultureInfo.InvariantCulture);
-                        if (!digits.All(char.IsAsciiDigit))
-                            return Outside("is an Object expression holding a number Elsa 3 wrote with a sign or a decimal separator. Elsa 3 ran one pass for each character of the number as its host's culture wrote it, which the workflow does not record");
-                        text = digits;
+                        text = number.ToString(CultureInfo.InvariantCulture);
+                        if (!text.All(char.IsAsciiDigit))
+                            return withoutBody
+                                ? NoPass()
+                                : Outside("is an Object expression holding a number Elsa 3 wrote with a sign or a decimal separator. Elsa 3 ran one pass for each character of the number as its host's culture wrote it, which the workflow does not record");
                         break;
                     }
                     case JsonValueKind.Number when !literal.TryGetDecimal(out _):
@@ -169,7 +174,7 @@ internal sealed partial class Elsa3ActivityNormalizer
         // Elsa 3 split a character outside the Basic Multilingual Plane into two halves. A bare value's second read found
         // U+FFFD for each half, which Elsa 4 holds; a literal's or Object expression's passes read the halves themselves.
         if (!bare && text.Any(char.IsSurrogate))
-            return Outside(SplitCharacterMessage);
+            return withoutBody ? NoPass() : Outside(SplitCharacterMessage);
 
         return Fitted(writer =>
         {
@@ -191,13 +196,17 @@ internal sealed partial class Elsa3ActivityNormalizer
                 case Elsa3CollectionText.HoldsItself when bare:
                     return Outside("is a JSON list that holds itself through a $ref, which Elsa 3 could not load, so the workflow never ran", ForEachDefinitionGuidance);
                 case Elsa3CollectionText.HoldsItself:
-                    return Outside("is a JSON list that holds itself through a $ref; Elsa 3 gave the list itself to a pass, which Elsa 4 cannot hold");
+                    return withoutBody ? NoPass() : Outside("is a JSON list that holds itself through a $ref; Elsa 3 gave the list itself to a pass, which Elsa 4 cannot hold");
             }
 
             if (items.Any(HoldsEscapedHalfCharacter))
-                return bare
-                    ? Outside(EscapedHalfMessage, ForEachDefinitionGuidance)
+            {
+                if (bare)
+                    return Outside(EscapedHalfMessage, ForEachDefinitionGuidance);
+                return withoutBody
+                    ? NoPass()
                     : Outside("holds an escaped half of a character outside the Basic Multilingual Plane, which Elsa 3 could not run and Elsa 4 cannot hold");
+            }
 
             if (bare)
             {
@@ -213,7 +222,7 @@ internal sealed partial class Elsa3ActivityNormalizer
             // The list as written when Elsa 3 read it unchanged, so the literal keeps its spelling.
             var original = written ?? ParsedText(json);
             var unchanged = original.ValueKind == JsonValueKind.Array && original.GetArrayLength() == items.Count &&
-                            original.EnumerateArray().Zip(items).All(pair => JsonElement.DeepEquals(pair.First, pair.Second));
+                            original.EnumerateArray().Zip(items).All(pair => JsonCanonicalForm.Equals(pair.First, pair.Second));
             return Fitted(writer =>
             {
                 if (unchanged)
@@ -228,6 +237,13 @@ internal sealed partial class Elsa3ActivityNormalizer
                 writer.WriteEndArray();
             });
         }
+
+        // A loop without a body: the empty list, as no pass read an item.
+        JsonElement? NoPass() => Fitted(writer =>
+        {
+            writer.WriteStartArray();
+            writer.WriteEndArray();
+        });
 
         // The typed value bound to a literal holding the array, or null when an item cannot be written as JSON text.
         JsonElement? Fitted(Action<Utf8JsonWriter> writeArray)
@@ -256,6 +272,15 @@ internal sealed partial class Elsa3ActivityNormalizer
             return null;
         }
     }
+
+    /// <summary>
+    /// Whether the ForEach has a body: a <c>Body</c> property, in any letter case as the conversion reads members, that is
+    /// not JSON null. Without one, Elsa 3 completed the loop at its first item (<c>ForEach&lt;T&gt;.HandleIteration</c>)
+    /// and Elsa 4 completes it before any pass (<c>ForEach.ExecuteStructureAsync</c>).
+    /// </summary>
+    private static bool HasBody(Elsa3Activity activity) =>
+        activity.AdditionalProperties?.Any(property =>
+            StringComparer.OrdinalIgnoreCase.Equals(property.Key, "Body") && property.Value.ValueKind != JsonValueKind.Null) == true;
 
     /// <summary>
     /// Whether a JSON escape in the binding writes half of a character outside the Basic Multilingual Plane, in a value or

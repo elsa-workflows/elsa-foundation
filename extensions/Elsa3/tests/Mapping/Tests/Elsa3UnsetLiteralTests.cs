@@ -73,6 +73,27 @@ public sealed class Elsa3UnsetLiteralTests
         Assert.Equal(type == "Elsa.ForEach", unset.Diagnostics.Any(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.NullUnconvertible));
     }
 
+    /// <summary>
+    /// Elsa 3's <c>InputJsonConverter</c> checked only that a wrapper had a <c>typeName</c>, so one that is JSON null or a
+    /// number still made the literal Elsa 3 read: without a value it converts as the same literal holding null does.
+    /// </summary>
+    [Theory]
+    [InlineData("Elsa.ForEach", "items", "null")]
+    [InlineData("Elsa.ForEach", "items", "1")]
+    [InlineData("Elsa.If", "condition", "null")]
+    public async Task A_typeName_that_is_not_text_keeps_the_literal(string type, string member, string typeName)
+    {
+        JsonElement Value(string expression) =>
+            JsonDocument.Parse($$"""{ "typeName": {{typeName}}, "expression": {{expression}} }""").RootElement.Clone();
+
+        var unset = await ConvertAsync(Activity("subject", type, (member, Value("""{ "type": "Literal" }"""))));
+        var holdsNull = await ConvertAsync(Activity("subject", type, (member, Value("""{ "type": "Literal", "value": null }"""))));
+
+        Assert.Equal(holdsNull.Succeeded, unset.Succeeded);
+        Assert.Equal(holdsNull.Diagnostics.Select(diagnostic => diagnostic.Code), unset.Diagnostics.Select(diagnostic => diagnostic.Code));
+        Assert.Equal(type == "Elsa.ForEach", unset.Diagnostics.Any(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.NullUnconvertible));
+    }
+
     [Theory]
     // Embedded in a known activity's property, and under an activity the conversion does not know (the scan goes on).
     [InlineData("Elsa.If")]
