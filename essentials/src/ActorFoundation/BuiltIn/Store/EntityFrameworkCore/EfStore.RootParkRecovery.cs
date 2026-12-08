@@ -231,7 +231,7 @@ public sealed partial class EfStore
     internal const string PendingResidue = """NOT m."Done" AND (m."InboxScope" <> -4 OR m."KeepUntil" IS NULL OR m."EventMatch" IS NOT NULL)""";
 
     // A page clears or restores at most 170 rows and 4 MiB of stored rows, and always has room for its first row.
-    private static int PageLength(IEnumerable<KeptRow> rows)
+    internal static int PageLength(IEnumerable<KeptRow> rows)
     {
         var (count, bytes) = (0, 0L);
         foreach (var row in rows)

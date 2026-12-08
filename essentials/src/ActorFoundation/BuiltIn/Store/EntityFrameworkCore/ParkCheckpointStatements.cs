@@ -5,7 +5,8 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The database operations of a root's Park checkpoints for one engine (#6350 step 3): the Park opening binder and the pending
-/// creator read of a creator Park; the cohort sample, the Park facts reads and the Recover binder of Park recovery. A member
+/// creator read of a creator Park; the cohort sample, the Park facts reads and the Recover binder of Park recovery; the outcome
+/// prefix rendering and the refusal and Terminate binders of parked operators. A member
 /// owns one operation's statements, parameters and result reading. The engines share no statement text here; the SQLite
 /// statements stay with the SQLite root runtime.
 /// </summary>
@@ -57,6 +58,21 @@ internal abstract class ParkCheckpointStatements
     /// back.
     /// </summary>
     internal abstract Task<bool> BindRecoverAsync(KernelDb db, RootParkRecover turn, CancellationToken token);
+
+    /// <summary>Renders the journal outcome prefix tests of <paramref name="query"/> as the engine matches them.</summary>
+    internal abstract string WithOutcomePrefixes(string query);
+
+    /// <summary>
+    /// Binds a parked operator's refusal in the turn's transaction: settles the command at the next revision and, for a protected
+    /// Delete's last page, schedules its retry or stops its clearing. False rolls the turn back.
+    /// </summary>
+    internal abstract Task<bool> BindParkedRefusalAsync(KernelDb db, RootParkedRefusal refusal, CancellationToken token);
+
+    /// <summary>
+    /// Binds a parked Terminate or Delete in the turn's transaction: clears the next page of kept rows and ends the root or
+    /// advances its clearing. False rolls the turn back.
+    /// </summary>
+    internal abstract Task<bool> BindParkedTerminateAsync(KernelDb db, RootParkedTerminate terminate, CancellationToken token);
 }
 
 /// <summary>The PostgreSQL Park checkpoint statements: row locks, array parameters and the server clock.</summary>
@@ -108,4 +124,13 @@ internal sealed class SqliteParkCheckpointStatements : ParkCheckpointStatements
 
     internal override Task<bool> BindRecoverAsync(KernelDb db, RootParkRecover turn, CancellationToken token) =>
         BindSqliteRootRecoverAsync(db, turn, token);
+
+    internal override string WithOutcomePrefixes(string query) =>
+        RenderSqliteOutcomePrefixes(query).Replace("GLOB '{", "GLOB '{{", StringComparison.Ordinal);
+
+    internal override Task<bool> BindParkedRefusalAsync(KernelDb db, RootParkedRefusal refusal, CancellationToken token) =>
+        BindSqliteParkedRefusalAsync(db, refusal, token);
+
+    internal override Task<bool> BindParkedTerminateAsync(KernelDb db, RootParkedTerminate terminate, CancellationToken token) =>
+        BindSqliteParkedTerminateAsync(db, terminate, token);
 }
