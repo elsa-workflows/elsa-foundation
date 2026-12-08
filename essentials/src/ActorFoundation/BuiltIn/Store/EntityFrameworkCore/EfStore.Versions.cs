@@ -88,6 +88,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat RootAuthoredStandaloneEventQualification => new(3, 140, 1);
     internal static StoreFormat RootPreparedWaitQualification => new(3, 141, 1);
     internal static StoreFormat RootOptionalAuthoredStandaloneEventsQualification => new(3, 144, 1);
+    internal static StoreFormat SqlServerMySqlDefinitionsQualification => Current with { MessageProtocol = 145 };
     internal bool SupportsAuthoredStandaloneEventQualification =>
         this == RootAuthoredStandaloneEventQualification || this == RootOptionalAuthoredStandaloneEventsQualification;
     internal bool SupportsIsolatedInlineQualification =>
@@ -488,11 +489,11 @@ public sealed partial class EfStore
     {
         if (formatLock == FormatLock.None || db.Database.IsSqlite()) return null;
         var exclusive = formatLock == FormatLock.Exclusive;
-        if (db.Database.IsSqlServer())
-            return $"""SELECT * FROM "KernelStoreVersions" WITH ({(exclusive ? "XLOCK, " : "")}HOLDLOCK, ROWLOCK) WHERE "Id" = {"{0}"}""";
         var predicate = withDefinitions
             ? FormattableString.Invariant($$""" "Id" IN ({0}, {{StoreDefinitionsRevision.MarkerId}}) ORDER BY "Id" """)
             : """ "Id" = {0} """;
+        if (db.Database.IsSqlServer())
+            return $"""SELECT * FROM "KernelStoreVersions" WITH ({(exclusive ? "XLOCK, " : "")}HOLDLOCK, ROWLOCK) WHERE {predicate}""";
         var sql = $"""SELECT * FROM "KernelStoreVersions" WHERE {predicate} FOR {(exclusive ? "UPDATE" : "SHARE")}""";
         return db.Database.IsNpgsql() ? sql : sql.Replace('"', '`');
     }
@@ -579,6 +580,9 @@ internal static class StoreDefinitionsRevision
     internal const int MarkerId = 2;
     private const int PostgreSql = 1;
     private const int Sqlite = 2;
+    private const int SqlServer = 3;
+    private const int MySql = 4;
+    private const int AdditionalRelationalInitialRevision = 1;
     private const int LegacyPostgreSqlRevision = 1;
     private const int PostgreSqlRevision = 10;
     private const int PostgreSqlChildrenRevision = 10;
@@ -626,6 +630,19 @@ internal static class StoreDefinitionsRevision
 
     internal static StoreVersionEntity? Seed(KernelDb db)
     {
+        if (db.RequiredFormat == StoreFormat.SqlServerMySqlDefinitionsQualification)
+            return new StoreVersionEntity
+            {
+                Id = MarkerId,
+                StoreSchema = db.Database.ProviderName switch
+                {
+                    "Microsoft.EntityFrameworkCore.SqlServer" => SqlServer,
+                    "MySql.EntityFrameworkCore" => MySql,
+                    _ => throw new InvalidOperationException("The provider definitions qualification requires SQL Server or MySQL.")
+                },
+                MessageProtocol = AdditionalRelationalInitialRevision
+            };
+
         var sqliteQualification = db.UsesSqliteShippedInstall &&
             (db.RequiredFormat == StoreFormat.SqliteParkArrivalsQualification || db.RequiredFormat == StoreFormat.SqliteParkRecoveryQualification ||
                 db.RequiredFormat == StoreFormat.RootSelfTimedQualification || db.RequiredFormat == StoreFormat.RootSelfTimedParkQualification ||

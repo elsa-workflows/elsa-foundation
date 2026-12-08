@@ -73,9 +73,6 @@ internal abstract class RootCheckpointStatements
     /// </summary>
     internal abstract Task<bool> BindRootTurnAsync(KernelDb db, EfStore.RootTurnCheckpoint turn, CancellationToken token);
 
-    /// <summary>Whether first turns of inline starts can bind in one shared commit with their admission (the atomic inline path).</summary>
-    internal abstract bool CommitsInlineStartsAtomically { get; }
-
     /// <summary>
     /// Pins the source inline promotion admits through: the root issuer key and, where the engine pins it, the physical
     /// prepared-start source and its binder.
