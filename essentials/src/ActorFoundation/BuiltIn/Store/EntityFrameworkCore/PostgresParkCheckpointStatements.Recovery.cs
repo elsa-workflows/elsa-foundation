@@ -215,7 +215,7 @@ internal sealed partial class PostgresParkCheckpointStatements
             new KeptRow(row.Id!, row.Scope!.Value, row.KeptBy!.Value, row.Digest!, row.Envelope!, row.Bytes!.Value)).ToList());
     }
 
-    internal static async Task<bool> ClearParkRowsAsync(KernelDb db, WorkerRoot root, IReadOnlyList<KeptRow> rows,
+    private static async Task<bool> ClearParkRowsAsync(KernelDb db, WorkerRoot root, IReadOnlyList<KeptRow> rows,
         long window, CancellationToken token)
     {
         foreach (var scope in rows.GroupBy(row => row.Scope))
@@ -236,7 +236,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         return true;
     }
 
-    internal static async Task<bool> VerifyClearedParkRowsAsync(KernelDb db, WorkerRoot root, IReadOnlyList<KeptRow> rows,
+    private static async Task<bool> VerifyClearedParkRowsAsync(KernelDb db, WorkerRoot root, IReadOnlyList<KeptRow> rows,
         long window, CancellationToken token)
     {
         foreach (var scope in rows.GroupBy(row => row.Scope))
