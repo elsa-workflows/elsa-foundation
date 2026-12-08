@@ -230,8 +230,14 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         }, token, readOnly: true);
 
     internal Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
-        InAdmissionTransactionAsync((db, ct) => PreparedStartStatements.For(db).HasLiveExecutableAsync(db, scope.Tenant, executable, ct),
-            token, readOnly: true);
+        InAdmissionTransactionAsync(async (db, ct) =>
+        {
+            var statements = PreparedStartStatements.For(db);
+            var exact = await statements.HasLiveExecutableAsync(db, scope.Tenant, executable, ct);
+            if (exact != false) return exact;
+            var unknown = await statements.HasLiveExecutableAsync(db, scope.Tenant, EfStore.UnknownLegacySqliteExecutable, ct);
+            return unknown == false ? false : null;
+        }, token, readOnly: true);
 
     internal Task<RootStartProof> ConfirmHeldStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
         CancellationToken token) =>

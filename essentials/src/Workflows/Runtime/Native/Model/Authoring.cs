@@ -195,6 +195,9 @@ public sealed class Workflow
     // Private M0 experiment; this request is not a product incident-strategy setting.
     internal bool InterventionRequested { get; set; }
 
+    // The host selects this only for private published graph activity test material.
+    internal bool ReturnGraphRootResult { get; init; }
+
     /// <summary>The workflow's id: on a publishing host, the published artifact's id, which an instance runs.</summary>
     public string Id { get; }
 
