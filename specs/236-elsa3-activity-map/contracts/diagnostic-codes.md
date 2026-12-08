@@ -34,6 +34,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `BulkDispatchTargetUnknown` | `ELS3-ACTIVITY-BULK-DISPATCH-TARGET-UNKNOWN` | a BulkDispatchWorkflows target is neither in the same import nor published in Elsa 4, so its declared inputs are unknown | spec 1242 FR-016 |
 | `BulkDispatchOutcomeRoute` | `ELS3-ACTIVITY-BULK-DISPATCH-OUTCOME-ROUTE` | a BulkDispatchWorkflows `Completed` or `Canceled` connection with no faithful Elsa 4 meaning, or one into a WaitAll join | spec 1242 FR-017 |
 | `BulkDispatchChildResultRead` | `ELS3-ACTIVITY-BULK-DISPATCH-CHILD-RESULT-READ` | a BulkDispatchWorkflows branch reads `ChildInstanceId`, `WorkflowOutput`, `WorkflowInstanceId`, `WorkflowStatus` or `WorkflowSubStatus` | spec 1242 FR-019 |
+| `WorkflowOptionUnsupported` | `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED` | the workflow's `options.incidentStrategyType` names a strategy other than Elsa 3's `FaultStrategy` or `ContinueWithIncidentsStrategy`, or its `options.activationStrategyType` one other than Always; not read on a reusable workflow, which converts to an activity | #6068 |
 
 ## Warnings: the item converts (W)
 
