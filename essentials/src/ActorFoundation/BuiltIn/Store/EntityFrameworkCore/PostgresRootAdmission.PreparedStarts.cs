@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
 namespace Kernel.EntityFramework;
 
@@ -141,7 +142,7 @@ internal sealed partial class PostgresRootAdmission
                 throw new MetadataLimitExceeded(nameof(spec), EfStore.RootContentBytes);
             }
 
-            var deadline = reply?.Deadline ?? RootPreparedStarts.OneWayDeadline(await RootEventAdmission.ReadPostgresClockAsync(preparation, token));
+            var deadline = reply?.Deadline ?? RootPreparedStarts.OneWayDeadline(await RootAdmissionStatements.For(preparation).ReadClockAsync(preparation, token));
             var stage = new PreparedRootStart(tenant, reference, actor.Id, actor.Partition, digest, fingerprint, deadline);
             var offer = RootPreparedStarts.Offer(stage, spec, issuer.Key);
             if (!await PreparedStartStatements.For(preparation).RecordAsync(preparation, stage, StartLabels.Executable(spec), token, query => BindPreparedStart(query, pin, source.Table, stage.Deadline)))

@@ -5,7 +5,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private static bool RecordsConsumedRootJob(KernelDb db) => db.UsesRootComposedParkRecovery && db.UsesRootTimedJobSettlement;
+    internal static bool RecordsConsumedRootJob(KernelDb db) => db.UsesRootComposedParkRecovery && db.UsesRootTimedJobSettlement;
 
     private static FormattableString WithParkJobResult(KernelDb db, FormattableString update, string? consumedId) =>
         RecordsConsumedRootJob(db) && consumedId is not null

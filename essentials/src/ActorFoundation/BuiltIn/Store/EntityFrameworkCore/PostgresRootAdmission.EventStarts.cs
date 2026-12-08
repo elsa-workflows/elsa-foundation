@@ -13,7 +13,7 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
         var pin = await PinEventStartsAsync(db, token);
-        var result = await RootEventStarts.ApplyAsync(db, tenant, slot, revision, registrations, sql => BindEventStarts(db, sql, pin), token);
+        var result = await RootEventStarts.ApplyAsync(db, tenant, slot, revision, registrations, sql => RootAdmissionStatements.For(db).BindEventStartSource(db, sql, pin), token);
         await transaction.CommitAsync(token);
         return result;
     }
@@ -51,36 +51,17 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
         var pin = await PinEventStartsAsync(db, token);
-        var result = await read(db, sql => BindEventStarts(db, sql, pin));
+        var result = await read(db, sql => RootAdmissionStatements.For(db).BindEventStartSource(db, sql, pin));
         await transaction.CommitAsync(token);
         return result;
     }
 
-    private static async Task<PinnedRootSource> PinEventStartsAsync(KernelDb db, CancellationToken token)
+    private static async Task<RootSource> PinEventStartsAsync(KernelDb db, CancellationToken token)
     {
         if (!db.UsesRootEventStarts) throw new StoreFormatException("The event start profile is unavailable.");
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
+        var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: false, token) ??
             throw new StoreFormatException("Event starts require the pinned PostgreSQL store.");
-        await LockEventStartTablesAsync(db, token);
+        await RootAdmissionStatements.For(db).LockEventStartSourcesAsync(db, token);
         return pin;
-    }
-
-    private static Task LockEventStartTablesAsync(KernelDb db, CancellationToken token)
-    {
-        const string tables = """
-            LOCK TABLE ONLY "FoundationEventStartSlots", ONLY "FoundationEventStartRegistrations", ONLY "FoundationEventStartTargets"
-            """;
-        var staged = db.UsesRootPagedPublicEvents ? """, ONLY "FoundationPagedEventStarts" """ : "";
-        return db.Database.ExecuteSqlRawAsync(tables + staged + " IN ACCESS SHARE MODE", token);
-    }
-
-    private static FormattableString BindEventStarts(KernelDb db, FormattableString sql, PinnedRootSource pin)
-    {
-        const string tables = """
-            ('"FoundationEventStartSlots"'), ('"FoundationEventStartRegistrations"'), ('"FoundationEventStartTargets"'), ('"FoundationRootBirths"')
-            """;
-        var staged = db.UsesRootPagedPublicEvents ? """ , ('"FoundationPagedEventStarts"') """ : "";
-        return WithAdmissionSource(sql, pin, RootEventStarts.Source, db.UsesRootPagedPublicEvents ? 5 : 4,
-            tables + staged, requirePermanentDirectRelations: true);
     }
 }

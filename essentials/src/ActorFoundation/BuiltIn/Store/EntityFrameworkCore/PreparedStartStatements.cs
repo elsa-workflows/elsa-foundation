@@ -11,9 +11,13 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal abstract class PreparedStartStatements
 {
-    internal static PreparedStartStatements For(KernelDb db) => db.Database.IsNpgsql() || db.Database.IsSqlite()
-        ? CommonPreparedStartStatements.Instance
+    internal static PreparedStartStatements For(KernelDb db) =>
+        db.Database.IsNpgsql() ? PostgresPreparedStartStatements.Instance
+        : db.Database.IsSqlite() ? SqlitePreparedStartStatements.Instance
         : throw new NotSupportedException("Prepared root starts have no statements for this database engine.");
+
+    /// <summary>The engine's text for the <c>/*prepared-only*/</c> placeholder: what keeps a read off inherited tables.</summary>
+    internal abstract string PreparedOnly { get; }
 
     /// <summary>
     /// Records the preparation with the <c>executable</c> label of the start it prepares (#6350), so that

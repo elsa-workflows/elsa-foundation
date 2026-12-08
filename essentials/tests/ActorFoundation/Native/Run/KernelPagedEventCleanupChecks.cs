@@ -97,9 +97,9 @@ internal static partial class KernelAuthoredEventChecks
             async Task<Func<FormattableString, FormattableString>?> BindAsync(KernelDb db)
             {
                 if (!db.Database.IsNpgsql()) return null;
-                var marker = await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
+                var marker = await PostgresRootAdmissionStatements.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
                 var bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
-                await RootEventAdmission.LockPostgresKeysAsync(db, [key], token);
+                await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
                 return bind;
             }
         }

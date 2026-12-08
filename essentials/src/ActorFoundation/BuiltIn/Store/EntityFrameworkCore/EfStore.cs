@@ -1104,9 +1104,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         {
             var writesJournal = db.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null);
             if (sharedInline)
-                db.SharedInlineCommitSource = await PostgresRootAdmission.PinSharedInlineCommitSourceAsync(db, writesJournal, cancellationToken);
+                db.SharedInlineCommitSource = await RootAdmissionStatements.For(db).PinSharedInlineSourceAsync(db, writesJournal, cancellationToken);
             db.RootCommitMarker = db.SharedInlineCommitSource?.Physical.Marker ??
-                await PostgresRootAdmission.PinRootCommitNamespaceAsync(db, writesJournal, cancellationToken);
+                await RootAdmissionStatements.For(db).PinCommitNamespaceAsync(db, writesJournal, cancellationToken);
             return db.RootCommitMarker;
         }
         catch (Exception error) when (error is not OperationCanceledException &&
@@ -1342,7 +1342,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     private async Task UseGenericPollPlanAsync(KernelDb db, CancellationToken cancellationToken)
     {
         if (PostgresSetPoll(db) && db.Database.CurrentTransaction is not null)
-            await db.Database.ExecuteSqlRawAsync("SELECT " + PostgresRootAdmission.GenericPlans, cancellationToken);
+            await RootAdmissionStatements.For(db).UseGenericPlansAsync(db, cancellationToken);
     }
 
     private string PollSql(KernelDb db) => Engine?.Poll ?? (PostgresSetPoll(db) ? PostgresPollSql(db) :

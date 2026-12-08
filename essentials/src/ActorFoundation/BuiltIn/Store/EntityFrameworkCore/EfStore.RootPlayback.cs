@@ -218,7 +218,7 @@ public sealed partial class EfStore
         if (!postgres) throw new NotSupportedException("The playback projection requires a physical foundation store.");
 
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var marker = await PostgresRootAdmission.PinPlaybackReadSourcesAsync(db, token);
+        var marker = await RootAdmissionStatements.For(db).PinPlaybackSourcesAsync(db, token);
         var stamp = FormattableStringFactory.Create($$"""
             SELECT CASE WHEN marker.tableoid = {0}::oid THEN {{physicalSource}} END AS "Stamp"
             FROM "KernelStoreVersions" marker WHERE marker."Id" = {1}

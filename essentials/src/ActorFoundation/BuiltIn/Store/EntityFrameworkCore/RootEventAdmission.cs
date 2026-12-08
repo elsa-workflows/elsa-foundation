@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text;
-using Microsoft.EntityFrameworkCore;
 using static Kernel.EntityFramework.RootAdmissionWire;
 using Contract = Kernel.Foundation.Contracts;
 
@@ -11,20 +10,6 @@ internal static partial class RootEventAdmission
     internal static bool IsValid(HeldRootRequest request, string key, string? payload) =>
         request.IsOpen && FoundationMetadataLimits.IsOutsideMessageId(request.Caller.Id) &&
         FoundationMetadataLimits.FitsLiveWaitName(key) && FoundationMetadataLimits.FitsContent(payload, FoundationMetadataLimits.EventContentBytes);
-
-    // All registrations and publications of a qualified key enter the same transaction order. The sorted lock IDs
-    // also give a multi-wait checkpoint one acquisition order even if two keys share a hash.
-    internal static Task LockPostgresKeysAsync(KernelDb db, string[] keys, CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            SELECT pg_catalog.pg_advisory_xact_lock(ordered.lock_id)
-            FROM (SELECT DISTINCT pg_catalog.hashtextextended(key COLLATE "C", 625728219) AS lock_id
-                FROM unnest({keys}::text[]) AS waits(key)) ordered
-            ORDER BY ordered.lock_id
-            """, token);
-
-    internal static Task<long> ReadPostgresClockAsync(KernelDb db, CancellationToken token) => db.Database.SqlQueryRaw<long>("""
-        SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value"
-        """).SingleAsync(token);
 
     internal static async Task<HeldRootAdmission> PublishAsync(KernelDb db, HeldRootRequest request, string key,
         string? payload, long now, TimeSpan window, RootAdmissionPressure.Attempt? attempt, CancellationToken token,

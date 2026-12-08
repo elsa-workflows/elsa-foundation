@@ -11,7 +11,7 @@ public sealed partial class EfStore
     private static string ParkInputScopes(KernelDb db) => db.UsesRootPrivateParkInputs
         ? $"{InboxKey.FoundationOccurrenceScope}, {RootSelfScope}" : $"{InboxKey.FoundationOccurrenceScope}";
 
-    private static string ParkInputPredicate(KernelDb db, string column) => db.UsesRootPrivateParkInputs
+    internal static string ParkInputPredicate(KernelDb db, string column) => db.UsesRootPrivateParkInputs
         ? $"{column} IN ({ParkInputScopes(db)})" : $"{column} = {InboxKey.FoundationOccurrenceScope}";
 
     private static string PostgresKeptParkInput(KernelDb db, string row)

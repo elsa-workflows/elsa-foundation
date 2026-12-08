@@ -41,7 +41,7 @@ public sealed partial class EfStore
     // capabilities: terminal marks with TerminalSelection, the delete of retired roots with Retirement (format 13 already
     // carries it), Park columns with ParkInspection (kept by the Park metadata trigger), and the v1 projection otherwise.
     // Written: the writer keeps the list and history (EfStore.RootListWriter.cs), and only the checkpoint writer guard stays.
-    private sealed record ActorListProjection(bool TerminalMarks, bool Retires, bool Park, bool ParkRevision, bool ParkResolution, bool Written)
+    internal sealed record ActorListProjection(bool TerminalMarks, bool Retires, bool Park, bool ParkRevision, bool ParkResolution, bool Written)
     {
         private const string CheckpointWriter = "kernel_require_root_checkpoint_writer";
         private const string QualifiedGuard = "kernel_require_root_actor_list_v13";
@@ -233,7 +233,7 @@ public sealed partial class EfStore
             WHERE child."FoundationReference" = l."Reference" AND child."FoundationTenant" = l."Tenant")
         """;
 
-    private static FormattableString ActorListQuery(KernelDb db, ActorListProjection projection, FormattableString query)
+    internal static FormattableString ActorListQuery(KernelDb db, ActorListProjection projection, FormattableString query)
     {
         var args = query.GetArguments();
         var triggers = projection.ListTriggers;
@@ -268,7 +268,7 @@ public sealed partial class EfStore
 
     // Apply the same complete-escape transform as the projector. List parameters can then be
     // cast to jsonb directly, without resolving a function through the client's search path.
-    private static string EncodeListFilter(string json) => Regex.Replace(json, """\\(?:u0000|.)""", match => match.Value switch
+    internal static string EncodeListFilter(string json) => Regex.Replace(json, """\\(?:u0000|.)""", match => match.Value switch
     {
         """\u0000""" => """\\u0000""",
         """\\""" => """\\\\""",
@@ -388,7 +388,7 @@ public sealed partial class EfStore
         return new(items, first.AsOf);
     }
 
-    private static void RequireRootActorListSource(bool ready)
+    internal static void RequireRootActorListSource(bool ready)
     {
         if (!ready) throw new StoreFormatException("The root actor projection source or a required trigger is missing or disabled.");
     }

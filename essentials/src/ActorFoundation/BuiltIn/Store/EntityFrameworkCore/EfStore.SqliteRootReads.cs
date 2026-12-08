@@ -68,35 +68,6 @@ public sealed partial class EfStore
             qualified: true, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution) with { ParentReference = row.ParentReference };
     }
 
-    private static Task<RootJournalPage> ReadSqliteRootJournalAsync(KernelDb db, string tenant, string reference,
-        long fromPosition, int limit, CancellationToken token) => ReadSqliteRootSnapshotAsync(db, async at =>
-    {
-        var rows = await db.Database.SqlQuery<JournalProjection>($"""
-            /* sqlite-root-journal */
-            WITH root AS MATERIALIZED (
-                SELECT b."Partition", b."Actor", i."Revision", p."Position" AS "HeadPosition",
-                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."FoundationTerminalRevision" END AS "CancellationRevision",
-                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."FoundationTerminalAt" END AS "CancellationAt"
-                FROM "FoundationRootBirths" b JOIN "Instances" i
-                    ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
-                JOIN "Partitions" p ON p."Id" = b."Partition"
-                WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1 AND NOT i."Retired"
-            ), page AS (
-                SELECT j."Position", j."Revision", j."Entries"
-                FROM "Journal" j
-                WHERE (j."Partition", j."Instance") = (SELECT "Partition", "Actor" FROM root)
-                    AND j."Position" >= {fromPosition} AND j."Revision" BETWEEN 1 AND (SELECT "Revision" FROM root)
-                ORDER BY j."Position" LIMIT {limit}
-            )
-            SELECT {at} AS "AsOf", page."Position", page."Revision", page."Entries", root."Revision" AS "HeadRevision",
-                root."HeadPosition", root."CancellationRevision", root."CancellationAt",
-                NULL AS "StoreSchema", NULL AS "MessageProtocol", NULL AS "JournalCodec", NULL AS "DefinitionStamp"
-            FROM (SELECT 1) stamp LEFT JOIN root ON true LEFT JOIN page ON true
-            """).ToListAsync(token);
-        return BuildRootJournalPage(rows);
-    }, token);
-
     private static Task<RootInboxPage> ReadSqliteRootInboxAsync(KernelDb db, string tenant, string reference, long afterSeq,
         string afterOccurrence, int limit, CancellationToken token) => ReadSqliteRootSnapshotAsync(db, async at =>
     {
@@ -165,7 +136,7 @@ public sealed partial class EfStore
         }
     }, token);
 
-    private static async Task<T> ReadSqliteRootSnapshotAsync<T>(KernelDb db, Func<long, Task<T>> read, CancellationToken token)
+    internal static async Task<T> ReadSqliteRootSnapshotAsync<T>(KernelDb db, Func<long, Task<T>> read, CancellationToken token)
     {
         await db.Database.OpenConnectionAsync(token);
         // Hold the version, definitions and result in one WAL snapshot without reserving the writer.

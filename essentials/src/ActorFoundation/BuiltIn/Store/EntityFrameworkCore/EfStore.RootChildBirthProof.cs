@@ -55,10 +55,10 @@ internal sealed partial class PostgresRootAdmission
     internal static async Task<(byte[] Key, Func<FormattableString, FormattableString> BindSource)> PinRootChildBirthProofAsync(
         KernelDb db, CancellationToken token)
     {
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: true, token)
+        var pin = await PostgresRootAdmissionStatements.PinRootNamespaceAsync(db, loadIssuer: true, token)
             ?? throw new StoreFormatException("Child birth proof requires the physical PostgreSQL root source.");
         var issuer = pin.Issuer ?? throw new StoreFormatException(RootIssuerMissing);
-        return (issuer.Key, query => WithAdmissionSource(query, pin, "/*child-birth-source*/", 6, """
+        return (issuer.Key, query => PostgresRootAdmissionStatements.WithAdmissionSource(query, pin, "/*child-birth-source*/", 6, """
             ('"FoundationRootIssuer"'), ('"FoundationRootBirths"'), ('"Instances"'), ('"Journal"'), ('"Messages"'), ('"Partitions"')
             """));
     }

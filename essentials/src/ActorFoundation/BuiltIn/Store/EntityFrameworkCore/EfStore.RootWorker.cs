@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Contract = Kernel.Foundation.Contracts;
@@ -214,12 +213,7 @@ public sealed partial class EfStore
     private static async Task<WorkerRoots> ReadWorkerRootsAsync(KernelDb db, WorkerRoots scope, string[] ids, string[] refs,
         CancellationToken token)
     {
-        var found = db.UsesSqliteRootRuntime
-            ? await ResolveSqliteWorkerRootsAsync(db, scope.FixedPartition, ids, refs, token)
-            : await db.Database.SqlQuery<WorkerRoot>($"""
-                SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
-                WHERE ({scope.FixedPartition}::integer IS NULL OR "Partition" = {scope.FixedPartition}) AND "Creation" = 1 AND ("Actor" = ANY({ids}) OR "Reference" = ANY({refs}))
-                """).ToListAsync(token);
+        var found = await RootWorkerStatements.For(db).ReadRootsAsync(db, scope.FixedPartition, ids, refs, token);
         if (found.Any(root => !scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition)) throw RootShape();
         return new(scope.FixedPartition, found);
     }
@@ -321,37 +315,12 @@ public sealed partial class EfStore
                 {
                     var scope = group.Key;
                     var ids = group.Select(key => scope is RootJobScope or RootTimedJobScope ? StoredJobId(key) : key.Id).ToArray();
-                    var count = db.UsesSqliteRootRuntime
-                        ? await MarkSqliteRootAsync(db, Root, Epoch, trial, scope, ids, cancellationToken)
-                        : await MarkPostgresRootAsync(db, trial, scope, ids, cancellationToken);
+                    var count = await RootWorkerStatements.For(db).MarkAsync(db, Root, Epoch, trial, scope, ids, PostgresSource,
+                        cancellationToken);
                     if (count != ids.Length) return false;
                 }
                 return true;
             }
-        }
-
-        private Task<int> MarkPostgresRootAsync(KernelDb db, bool trial, long scope, string[] ids, CancellationToken token)
-        {
-            FormattableString mark = $"""
-                UPDATE "Messages" SET "Seen" = {Epoch}, "Trial" = CASE WHEN {trial} THEN {Epoch} ELSE "Trial" END
-                WHERE "Target" = {Root.Actor} AND "Partition" = {Root.Partition} AND "InboxScope" = {scope}
-                    AND "Id" = ANY({ids}) AND "EventMatch" IS NULL AND NOT "Done"
-                """;
-            if (PostgresSource is { } source)
-            {
-                // A name can resolve to a replacement schema even with the original relations locked.
-                // The actual writes must use the inbox anchored to the pinned physical source.
-                var guarded = mark.Format + "\n" + """
-                    AND tableoid::bigint = {7} AND EXISTS (
-                        SELECT 1 FROM "KernelStoreVersions" v JOIN pg_catalog.pg_class c ON c.oid = v.tableoid
-                        WHERE v."Id" = {8} AND c.oid::bigint = {9} AND c.relnamespace::bigint = {10}
-                            AND c.oid = pg_catalog.to_regclass('"KernelStoreVersions"')
-                    )
-                    """;
-                mark = FormattableStringFactory.Create(guarded,
-                    [.. mark.GetArguments(), (long)source.Messages, StoreVersionEntity.MarkerId, (long)source.Marker, (long)source.Namespace]);
-            }
-            return db.Database.ExecuteSqlInterpolatedAsync(mark, token);
         }
     }
 
@@ -361,9 +330,7 @@ public sealed partial class EfStore
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
         {
-            var terminal = db.UsesSqliteRootRuntime
-                ? await ReadSqliteTerminalRevisionAsync(db, Root, cancellationToken)
-                : await LockQualifiedTerminalAsync(db, Root, cancellationToken);
+            var terminal = await RootWorkerStatements.For(db).ReadTerminalAsync(db, Root, cancellationToken);
             if (terminal.Count != 1) return false;
             if (SettledJobs.Length > 0 && await db.Messages.AnyAsync(m => m.Target == Root.Actor && m.Partition == Root.Partition &&
                     m.InboxScope == RootTimedJobScope && SettledJobs.Contains(m.Id) && !m.Done, cancellationToken)) return false;
@@ -376,28 +343,6 @@ public sealed partial class EfStore
                     HeldOperator is null ? null : [HeldOperator], Issue, false, cancellationToken) &&
                 (!db.UsesRootChildren || await DrainRootChildCascadeAsync(db, Root, Keys, ChildReference, ChildHandle, cancellationToken));
         }
-    }
-
-    // The terminal revision of the exact unretired root, share-locked until the transaction ends: Finished, or a status
-    // that its state family ends under the family's prefix. S5b-3b: in a parked-operator set a protected Delete ends a
-    // parked root Faulted under a terminal mark, so a Faulted root with its terminal mark has ended there too.
-    internal static Task<List<long>> LockQualifiedTerminalAsync(KernelDb db, WorkerRoot root, CancellationToken cancellationToken)
-    {
-        var family = db.RootStateFamily;
-        var endsFaulted = family.EndsFaulted || db.UsesRootParkedOperators && db.UsesRootRetirement;
-        return db.Database.SqlQuery<long>($"""
-            SELECT i."FoundationTerminalRevision" AS "Value" FROM "Instances" i
-            JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
-            WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
-                AND b."Creation" = 1 AND i."Partition" = {root.Partition} AND NOT i."Retired"
-                AND (i."Status" = {(int)InstanceStatus.Finished} OR
-                    ({family.EndsCancelled} AND i."Status" = {(int)InstanceStatus.Cancelled}
-                        AND starts_with(i."State", {family.Prefix})) OR
-                    ({endsFaulted} AND i."Status" = {(int)InstanceStatus.Faulted}
-                        AND starts_with(i."State", {family.Prefix})))
-                AND i."FoundationTerminalAt" IS NOT NULL AND i."FoundationTerminalRevision" = i."Revision" FOR SHARE OF i
-            """).ToListAsync(cancellationToken);
     }
 
     private sealed record PreparedRoot(TurnCommit? JournalTurn, QualifiedRootCheckpoint Checkpoint);
@@ -465,7 +410,7 @@ public sealed partial class EfStore
             var fences = Batch.Fenced;
             var checkFence = !Store.FenceInBatch && !Store.Unfenced && !Store.FenceIgnoresCount && !Store.UnorderedFenceLocks &&
                 Batch.DueBacklog is null;
-            var (matches, source, fenceTime) = await PostgresRootAdmission.PinRootMarkBindingsAsync(db, Scope.FixedPartition,
+            var (matches, source, fenceTime) = await RootAdmissionStatements.For(db).PinMarkBindingsAsync(db, Scope.FixedPartition,
                 inputs[true].Distinct(StringComparer.Ordinal).ToArray(), inputs[false].Distinct(StringComparer.Ordinal).ToArray(),
                 checkFence ? fences : null, token);
             if (matches.Any(root => !Scope.Includes(root.Partition) || new InstanceRef(root.Actor).Partition != root.Partition)) throw RootShape();
@@ -528,7 +473,7 @@ public sealed partial class EfStore
                     {
                         opened = await scope.Database.BeginTransactionAsync(cancellationToken);
                         // Starts of a shared commit write their history in steps of their own.
-                        pinned = new(opened.GetDbTransaction(), await PostgresRootAdmission.PinRootCommitNamespaceAsync(scope,
+                        pinned = new(opened.GetDbTransaction(), await RootAdmissionStatements.For(scope).PinCommitNamespaceAsync(scope,
                             scope.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null && !SharesCommit(turn)),
                             cancellationToken), ReleaseAsync);
                     }
