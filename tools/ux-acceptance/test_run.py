@@ -275,6 +275,7 @@ class VerdictTests(unittest.TestCase):
         for title, change in [('choose nested activity data', 'runtime'), ('choose nested activity data', 'offer'),
                               ('choose declared and scoped activity data', 'scope'), ('choose declared and scoped activity data', 'split-path'),
                               ('choose declared and scoped activity data', 'refusal'), ('choose declared and scoped activity data', 'ran'),
+                              ('choose declared and scoped activity data', 'other-refusal'),
                               ('choose data for activity outputs', 'capability')]:
             with self.subTest(title=title, change=change):
                 file = self.root / (title.replace(' ', '-') + '.json')
@@ -284,6 +285,8 @@ class VerdictTests(unittest.TestCase):
                 if change == 'scope': proof['selections'][1]['binding']['value']['declaringScopeId'] = 'root'
                 if change == 'split-path': proof['selections'][0]['binding']['value']['memberPath'] = ['a', 'b', '']
                 if change == 'refusal': proof['refusals'].pop()
+                if change == 'other-refusal': proof['refusals'][1]['explanation'] = ("Couldn’t publish\nVersion 1.0.0 was retained.\n"
+                                                                                       "activity-unsupported: Node 'consumer': VariableMember does not map yet.")
                 if change == 'ran': proof['runtime'] = [{'committed': 'inner-id', 'consumer': {'status': 'Completed'}, 'producers': []}]
                 if change == 'capability': proof['contexts'][0]['response']['analysis']['memberReadsEnabled'] = False
                 file.write_text(json.dumps(proof))

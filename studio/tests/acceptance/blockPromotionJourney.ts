@@ -52,7 +52,14 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     try {
       await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), started.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
       instance = await api<{ instance: { status: string }; incidents?: unknown[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);
-    } finally { proof[`run-${started.workflowExecutionId}`] = instance; }
+    } finally {
+      // A run that faulted or never finished still leaves its last read, with its incidents, in the proof.
+      if (!instance) {
+        const last = await page.request.fetch(`${backend}/runtime/workflows/instances/${started.workflowExecutionId}`).catch(() => undefined);
+        if (last?.ok()) instance = await last.json();
+      }
+      proof[`run-${started.workflowExecutionId}`] = instance;
+    }
     const executions = await api<{ items: { execution: { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; activityType: string; status: string } }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`);
     // Placed template nodes carry template-relative authored ids; the layout's boundary origin names the workflow call
     // (its first authored-node segment) and the occurrence path inside the reusable body.
