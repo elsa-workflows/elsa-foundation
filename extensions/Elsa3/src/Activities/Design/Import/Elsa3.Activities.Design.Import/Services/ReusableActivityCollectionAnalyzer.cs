@@ -623,6 +623,12 @@ public sealed class ReusableActivityCollectionAnalyzer(
         };
         if (source.Options?.IncidentStrategyType is { } strategy)
             fields.AddRange(["incident-strategy", strategy]);
+        if (source.Options?.ActivationStrategyType is { } activation)
+            fields.AddRange(["activation-strategy", activation]);
+        if (source.Options?.ActivityCategory is { } category)
+            fields.AddRange(["activity-category", category]);
+        if (source.Options?.CommitStrategyName is { } commit)
+            fields.AddRange(["commit-strategy", commit]);
         foreach (var input in source.Inputs ?? [])
             fields.AddRange(["input", input.Name, input.Type, input.StorageDriverType ?? string.Empty, input.DisplayName ?? string.Empty, input.Description ?? string.Empty]);
         foreach (var output in source.Outputs ?? [])
