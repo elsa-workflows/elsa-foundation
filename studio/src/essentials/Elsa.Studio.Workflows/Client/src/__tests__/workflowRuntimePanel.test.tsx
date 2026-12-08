@@ -65,6 +65,12 @@ describe("Runtime panel information hierarchy", () => {
     expect(container.textContent).not.toContain("0 incidents");
   });
 
+  it("leaves counts a host does not report out of Run details", () => {
+    flushSync(() => root.render(<WorkflowRuntimePanel testRun={receipt} observation={observation("Completed", {}, { activityCount: null, incidentCount: null })} onOpenRun={() => {}} />));
+    expect(container.querySelector(".wf-runtime-details button[aria-expanded]")?.textContent).toContain("Run details");
+    expect(container.textContent).not.toMatch(/\d+ activit|\d+ incident/);
+  });
+
   it("leads with confirmed execution and reveals exact copyable IDs on demand", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });

@@ -123,7 +123,7 @@ public sealed partial class EfStore
     private readonly ConcurrentDictionary<int, CohortSample> _cohortSamples = new();
     private int _cohortPartitionWindow;
 
-    private static readonly string CohortWaitingWork = $"""
+    internal static readonly string CohortWaitingWork = $"""
         "EventMatch" IS NULL AND NOT "Done" AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" LIKE 'operator/%'
         """;
     private static readonly string CohortEligibleRoots = $"""
@@ -163,7 +163,7 @@ public sealed partial class EfStore
             sampled.Add(fence.Partition, (fence.Epoch, sample));
         }
         if (windows.Count == 0) return ([], []);
-        var template = ParkCheckpointStatements.For(db).CohortCandidates(windows, limit / width);
+        var template = RootCohortStatements.For(db).Candidates(windows, limit / width);
         var sql = FormattableStringFactory.Create(WithParkInputScopes(db, template.Format), template.GetArguments());
         var candidates = await db.Database.SqlQuery<CohortCandidate>(sql).ToArrayAsync(token);
         foreach (var page in candidates.GroupBy(candidate => candidate.Partition))

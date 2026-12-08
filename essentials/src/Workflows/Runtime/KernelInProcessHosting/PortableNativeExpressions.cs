@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 /// <summary>
 /// Host-evaluated expressions on the kernel host (owner decision of 25 November): each one runs on the shell's
-/// <see cref="IPortableExpressionEvaluator"/>, which applies the binding-pure profile and normalizes the result by its type,
+/// <see cref="IPortableExpressionEvaluator"/>, which applies the binding-readonly-v1 profile (spec 1223) and normalizes the result by its type,
 /// in one service scope a turn opens the first time it evaluates one. The resolved parameters become the definition's
 /// parameters. One keyed <c>variables.&lt;name&gt;</c> carries a variable the source names, pinned at publication.
 /// An expression publication marked with a computed or opaque variable read also gets a lookup over the variables it
