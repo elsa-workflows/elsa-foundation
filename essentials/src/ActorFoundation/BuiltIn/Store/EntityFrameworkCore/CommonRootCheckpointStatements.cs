@@ -68,7 +68,10 @@ internal abstract class CommonRootCheckpointStatements : RootCheckpointStatement
             """).SingleOrDefaultAsync(token);
 }
 
-/// <summary>PostgreSQL root checkpoint statements: the shared text, with the run-time physical schema checks.</summary>
+/// <summary>
+/// PostgreSQL root checkpoint statements: the shared text, with the run-time physical schema checks. A publication page pins the
+/// authored event source, locks its event key and reads the server clock.
+/// </summary>
 internal sealed class PostgresRootCheckpointStatements : CommonRootCheckpointStatements
 {
     internal static readonly PostgresRootCheckpointStatements Instance = new();
@@ -80,9 +83,21 @@ internal sealed class PostgresRootCheckpointStatements : CommonRootCheckpointSta
 
     internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) =>
         EfStore.RequirePostgresRetainedRootResponsesAsync(db, token);
+
+    internal override async Task<Func<FormattableString, FormattableString>?> PinPublicationSourceAsync(KernelDb db, uint? marker,
+        CancellationToken token) => await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
+
+    internal override Task LockPublicationKeysAsync(KernelDb db, string[] keys, CancellationToken token) =>
+        RootAdmissionStatements.For(db).LockKeysAsync(db, keys, token);
+
+    internal override Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token) =>
+        RootAdmissionStatements.For(db).ReadClockAsync(db, token);
 }
 
-/// <summary>SQLite root checkpoint statements: the shared text. The SQLite store checks its schema when it opens.</summary>
+/// <summary>
+/// SQLite root checkpoint statements: the shared text. The SQLite store checks its schema when it opens. A publication page runs
+/// without a source pin or key lock and reads the SQLite millisecond clock.
+/// </summary>
 internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointStatements
 {
     internal static readonly SqliteRootCheckpointStatements Instance = new();
@@ -92,4 +107,12 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
     internal override Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
 
     internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
+
+    internal override Task<Func<FormattableString, FormattableString>?> PinPublicationSourceAsync(KernelDb db, uint? marker,
+        CancellationToken token) => Task.FromResult<Func<FormattableString, FormattableString>?>(null);
+
+    internal override Task LockPublicationKeysAsync(KernelDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
+
+    internal override Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token) =>
+        SqliteRootAdmission.ReadClockAsync(db, token);
 }
