@@ -4,6 +4,7 @@ import type { RuntimeHistoryBookmarkPage, RuntimeHistoryEvent, RuntimeHistoryPag
 import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
 import { expectQualifiedTimelineCoverage } from "./expectQualifiedTimelineCoverage";
 import { waitCapturedPlaybackReady } from "./waitCapturedPlaybackReady";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: ReturnType<typeof inputs>; outputs: never[]; structure?: unknown };
@@ -50,8 +51,8 @@ export async function nativeHistoryOwnersJourney(page: Page, info: TestInfo, cap
     return { submitted, published };
   };
   const execute = async (publication: Awaited<ReturnType<typeof publish>>) => {
-    const run = await api<{ workflowExecutionId: string }>(
-      `/runtime/workflows/executables/${publication.published.artifactId}/execute`, "POST", {
+    const run = await executeWorkflow<{ workflowExecutionId: string }>(
+      (p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d, timeout: 15_000 }), `/runtime/workflows/executables/${publication.published.artifactId}/execute`, {
         sourceReferenceId: publication.published.sourceReferenceId
       });
     await expect.poll(async () => (await api<WorkflowInstanceDetails>(

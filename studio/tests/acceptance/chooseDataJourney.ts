@@ -2,6 +2,7 @@ import { activityDataSupport, attachActivityDataJson } from "./activityDataJourn
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -237,7 +238,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     expect(activation, "Active publication").toBeTruthy();
     const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/publications/${activation}`);
     // Identical documents share an artifact, so the run names the publication's own source reference.
-    const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST",
+    const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(`${base}${p}`, { method: "POST", data: d }), `/runtime/workflows/executables/${publication.artifactId}/execute`,
       { inputs: {}, sourceReferenceId: publication.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     await expect.poll(() => runStatus(path => page.request.fetch(`${base}${path}`), run.workflowExecutionId), { timeout: 60_000 }).toBe("Completed");

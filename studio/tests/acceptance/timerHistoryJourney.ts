@@ -4,6 +4,7 @@ import type { RuntimeHistoryBookmarkPage, RuntimeHistoryPage } from "../../src/e
 import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
 import { expectQualifiedTimelineCoverage } from "./expectQualifiedTimelineCoverage";
 import { waitCapturedPlaybackReady } from "./waitCapturedPlaybackReady";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -34,8 +35,8 @@ export async function timerHistoryJourney(page: Page, info: TestInfo, capture: C
   registerCleanup(async () => { await api(`/design/workflows/definitions/${submitted.definition.id}`, "DELETE"); });
   const published = await api<{ artifactId: string; sourceReferenceId: string }>(
     `/publishing/workflows/${submitted.version.id}/publish`, "POST", {});
-  const run = await api<{ workflowExecutionId: string }>(
-    `/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+  const run = await executeWorkflow<{ workflowExecutionId: string }>(
+    (p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d, timeout: 15_000 }), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
   const runPath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
   let waiting!: WorkflowInstanceDetails;
   await expect.poll(async () => {

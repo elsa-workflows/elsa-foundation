@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import type { PlaybackPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/activityPlayback";
 import type { RuntimeHistoryBookmarkPage, RuntimeHistoryPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/runtimeHistoryTypes";
 import type { ActivityExecutionInspection, WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Cleanup = (cleanup: () => Promise<void>) => void;
@@ -84,8 +85,8 @@ async function harness(page: Page, info: TestInfo, capture: Capture, register: C
     definitions.push(submitted.definition.id);
     const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${submitted.version.id}/publish`, "POST", {});
     const startedAt = Date.now();
-    const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST",
-      { sourceReferenceId: published.sourceReferenceId, inputs }, admin, undefined, executionTimeout);
+    const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => admin.fetch(`${backend}${p}`, { method: "POST", data: d, timeout: executionTimeout }), `/runtime/workflows/executables/${published.artifactId}/execute`,
+      { sourceReferenceId: published.sourceReferenceId, inputs });
     runs.push(run.workflowExecutionId); return { ...submitted, ...published, id: run.workflowExecutionId, setupExecutionMilliseconds: Date.now() - startedAt };
   }
   const occurrences = (id: string, query: Record<string, string> = {}) => api<PlaybackPage>(`${path(id)}/history/occurrences?${new URLSearchParams({ limit: "50", ...query })}`);
@@ -378,7 +379,7 @@ export async function playbackCoverageJourney(page: Page, info: TestInfo, captur
         inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: name } }], outputs: [] } }
     }); definitionId = submitted.definition.id;
     const published = await remote<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${submitted.version.id}/publish`, "POST", {});
-    const started = await remote<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+    const started = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => client.fetch(`${profile.backendUrl}${p}`, { method: "POST", data: d, timeout: 15_000 }), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
     await expect.poll(async () => (await remote<WorkflowInstanceDetails>(h.path(started.workflowExecutionId))).instance.status, { timeout: 30_000 }).toBe("Completed");
     const admission = await remote<{ captureEnabled: boolean | null; policyId: string | null; headPresent: boolean; historyReaderPresent: boolean }>(`/__qualification/activity-playback/${started.workflowExecutionId}/admission`);
     expect(admission.captureEnabled).toBe(name === "disabled" ? false : null); expect(admission.policyId).toBeNull(); expect(admission.headPresent).toBe(false);

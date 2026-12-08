@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created, type Node, type State, resolvedFeatureClosure, optionalBackendFeatures, type FeatureFact } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Execution = { authoredActivityId: string; activityExecutionId: string; status: string };
 type CopyReceipt = { definitionId: string; operation: string; before: unknown; after: unknown; producerId?: string; consumerId: string };
@@ -129,7 +130,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const slots = await s.api<{ items: { slotName: string; activeActivationId: string }[] }>(`/runtime/workflows/activation-slots/${created.definition.id}`);
     const activation = slots.items.find(slot => slot.slotName === "default")!.activeActivationId;
     const publication = await s.api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/publications/${activation}`);
-    const run = await s.api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { inputs: {}, sourceReferenceId: publication.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(`${process.env.ELSA_WORKBENCH_URL}${p}`, { method: "POST", data: d }), `/runtime/workflows/executables/${publication.artifactId}/execute`, { inputs: {}, sourceReferenceId: publication.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     await expect.poll(() => s.runStatus(run.workflowExecutionId), { timeout: 60_000 }).toBe("Completed");
     const executions = (await s.api<{ items: { execution: Execution }[] }>(`${instance}/activity-executions`)).items.map(item => item.execution);
