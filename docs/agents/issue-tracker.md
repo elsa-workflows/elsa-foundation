@@ -29,7 +29,7 @@ Claims follow [Issue Bus Lite][org-agents-claim]. See "Concurrent work claims" i
 An issue in a program is the record of progress, so comment at each transition rather than only at the end. See [Program bookkeeping](../contributing/merging.md#program-bookkeeping).
 
 - Implementation started: the claim comment.
-- PR opened: `pr: <url>`, then request review on the PR using the [review-request receipt and router command](../contributing/merging.md#review-and-merge).
+- PR opened: `pr: <url>`, then request review on the PR using the [exact-head review-request receipt](../contributing/merging.md#review-and-merge).
 - Each review round: what was raised and how it resolved.
 - Merged or closed: the outcome, and the gate evidence if it is not already on the PR.
 
