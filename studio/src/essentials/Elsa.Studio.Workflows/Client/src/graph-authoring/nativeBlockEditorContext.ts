@@ -1,6 +1,6 @@
 import { canonicalizeStateForWire, expandStateFromWire } from "../activityInputWire";
 import { normalizeActivityStructures } from "../workflowAdapter";
-import type { ActivityCatalogItem } from "../workflowTypes";
+import type { ActivityCatalogItem, WorkflowDefinitionState } from "../workflowTypes";
 import type { NativeBlockContext, NativeBlockDocument } from "./nativeBlocks";
 
 /** The pure planner reads wire bindings; resource editors own expanded input properties. */
@@ -15,4 +15,11 @@ export function nativeBlockEditorDocument(document: NativeBlockDocument, catalog
   // preserving absent leaf structures so the host effect adds no following edit.
   const root = normalizeActivityStructures(document.rootActivity, catalog) ?? document.rootActivity;
   return { ...document, rootActivity: expandStateFromWire({ rootActivity: root }).rootActivity ?? root };
+}
+
+/** A Workflow editor's state after a native block edit: the new root, plus any workflow variables the edit declared. */
+export function nativeBlockWorkflowState<TState extends WorkflowDefinitionState>(state: TState, document: NativeBlockDocument): TState {
+  const variables = document.workflowVariables;
+  const changed = variables !== undefined && JSON.stringify(variables) !== JSON.stringify(state.variables ?? []);
+  return { ...state, rootActivity: document.rootActivity, ...(changed ? { variables } : {}) };
 }
