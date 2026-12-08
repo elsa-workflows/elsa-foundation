@@ -46,8 +46,11 @@ public sealed class PortableNativeExpressionsTests
         var evaluator = new RecordingEvaluator();
         await using var provider = new ServiceCollection().AddSingleton<IPortableExpressionEvaluator>(evaluator).BuildServiceProvider();
         await using var session = new PortableNativeExpressions(() => (provider, new Lifetime())).Open(CancellationToken.None);
-        session.Evaluate(new HostExpression("JavaScript", "variables.count > 0 && getKeepGoing()", "Object", null), None, visible);
+        session.Evaluate(new HostExpression("JavaScript", "variables.count > 0 && getVariable('keepGoing')", "Object", null), None, visible);
         Assert.Equal(["count", "keepGoing"], evaluator.AmbientVariables!.Keys.Order());
+        // There is no generated getX() accessor (ADR 0089 decision 6), so that spelling names no variable.
+        session.Evaluate(new HostExpression("JavaScript", "getKeepGoing()", "Object", null), None, visible);
+        Assert.Empty(evaluator.AmbientVariables!);
         session.Evaluate(new HostExpression("JavaScript", "1 + 1", "Object", null), None, visible);
         Assert.Empty(evaluator.AmbientVariables!);
         session.Evaluate(new HostExpression("JavaScript", "variables[name]", "Object", null), None, visible);
