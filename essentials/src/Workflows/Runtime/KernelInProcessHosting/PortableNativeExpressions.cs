@@ -13,7 +13,9 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// Host-evaluated expressions on the kernel host (owner decision of 25 November): each one runs on the shell's
 /// <see cref="IPortableExpressionEvaluator"/>, which applies the binding-readonly-v1 profile (spec 1223) and normalizes the result by its type,
 /// in one service scope a turn opens the first time it evaluates one. The resolved parameters become the definition's
-/// literal parameters; JavaScript also sees the visible variables its source names, as the old core passes them. An
+/// literal parameters. A variable read that publishing pinned arrives as a parameter keyed <c>variables.&lt;name&gt;</c>
+/// (spec 1222 FR-003) and stays under the variables root, for JavaScript and for Liquid. JavaScript also sees the visible
+/// variables its source names, which serves the reads publishing could not pin. An
 /// evaluation that does not complete synchronously faults, since a turn evaluates bindings synchronously. A shell that is
 /// not active, or that is going away, makes the evaluator unavailable: the turn rolls back and keeps its messages, so
 /// Recover runs it again without first committing a failed expression result.
@@ -47,7 +49,7 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                 expression.Language,
                 expression.Text,
                 new TypeReference(resultType),
-                values.ToDictionary(p => p.Key, p => (ExpressionParameterBinding)new LiteralExpressionParameterBinding(p.Value), StringComparer.Ordinal),
+                values.ToDictionary(p => p.Key, p => Binding(p.Key, p.Value), StringComparer.Ordinal),
                 expression.Options is { } options ? JsonSerializer.SerializeToElement(options) : NoOptions,
                 ExpressionCapabilityProfiles.BindingReadonlyV1);
             var ambient = StringComparer.OrdinalIgnoreCase.Equals(expression.Language, "JavaScript") ? AmbientVariables.Referenced(expression.Text, variables) : null;
@@ -66,6 +68,16 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
         public ValueTask DisposeAsync() => lifetime.DisposeAsync();
 
         private static JsonElement Element(JsonNode? value) => value is null ? Null : JsonSerializer.SerializeToElement(value);
+
+        // A parameter keyed variables.<name> is a variable read that publishing pinned (spec 1222 FR-003): the script reads
+        // it under the variables root, where every other parameter is an argument. Native has resolved its value from the
+        // variable's declaring scope already, so the scope this binding names is never read.
+        private static ExpressionParameterBinding Binding(string key, JsonElement value) =>
+            ExpressionParameterSurfaces.TryGetVariableName(key, out var name)
+                ? new VariableExpressionParameterBinding(ResolvedScope, name, ExpressionParameterSurfaces.Variables)
+                : new LiteralExpressionParameterBinding(value);
+
+        private const string ResolvedScope = "resolved";
     }
 }
 

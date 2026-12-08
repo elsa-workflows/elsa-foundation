@@ -37,7 +37,7 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Equal("Bearer acme-token", request.Headers["Authorization"]);
     }
 
-    [Fact(Skip = "#6664: the SendHttpRequest 'call' faults with expression.failed on the kernel host (workflow Faulted, call=Faulted).")]
+    [Fact(Skip = "#6664: the SendHttpRequest 'call' faults with http.request.invalid on the kernel host (workflow Faulted, call=Faulted).")]
     public async Task A_script_header_map_with_single_strings_and_an_authorization_variable_are_sent()
     {
         await using var receiver = await Receiver.Start();
@@ -91,7 +91,7 @@ public sealed class SendHttpRequestParityRunTests
 
     [Theory]
     [InlineData(true)]
-    [InlineData(false, Skip = "#6664: with String variable content the SendHttpRequest 'call' faults with expression.failed on the kernel host (workflow Faulted, call=Faulted).")]
+    [InlineData(false)]
     public async Task Liquid_or_String_variable_content_publishes_and_is_sent_as_text(bool liquid)
     {
         await using var receiver = await Receiver.Start();
