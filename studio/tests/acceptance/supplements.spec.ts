@@ -382,12 +382,13 @@ test("restricted principal settings access", async ({ page }, info) => {
   await attachJson(info, "identity-capabilities.json", { url: catalogUrl, method: "GET", status: catalog.status(), body: await catalog.text(),
     expectation: "identity/providers:read is absent from the actual session, so the protected provider catalog denies it" });
   expect(catalog.status(), "The identity-provider catalog denies the authenticated reader").toBe(403);
-  const settingsUrl = relation(discovered.body, "elsa.api.runtime", "runtime-diagnostics", backend);
-  const settingsResponse = await page.request.get(settingsUrl.href, { headers });
-  const runtimeSettings = await settingsResponse.json();
-  await attachJson(info, "runtime-settings.json", { url: settingsUrl.href, status: settingsResponse.status(), body: runtimeSettings });
-  expect(settingsResponse.status()).toBe(200);
-  expect(runtimeSettings.permissions.canManage).toBe(false);
+  // The kernel host serves no runtime diagnostics settings yet; value capture settings belong to #5647. Studio offers a
+  // section only when the host advertises it. When this relation appears, restore the read-only Runtime diagnostics checks
+  // (disabled level controls and Save, "Current user can view settings but cannot change them.").
+  const runtime = discovered.body.capabilities.find(item => item.id === "elsa.api.runtime" && !item.status);
+  expect(runtime, "elsa.api.runtime is available in the actual capability document").toBeTruthy();
+  expect(runtime!.links.filter(link => link.rel === "runtime-diagnostics"),
+    "The kernel host advertises no runtime diagnostics; restore the read-only settings checks once it does (#5647)").toEqual([]);
 
   const sectionSelect = page.getByRole("combobox", { name: "Settings section", exact: true });
   await expect(sectionSelect).toBeVisible();
@@ -406,21 +407,9 @@ test("restricted principal settings access", async ({ page }, info) => {
     await activateSettingsSection(page, "Appearance");
     await expect(pane.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
   }
-  await activateSettingsSection(page, "Runtime diagnostics");
-  await expect(pane.getByRole("heading", { name: "Runtime diagnostics", exact: true })).toBeVisible();
-  // Loaded from the real runtime settings response (not the pre-load disabled state), then read-only for this reader.
-  await expect(pane.getByText(/^Maximum allowed by Host Policy: /)).toBeVisible();
-  await expect(pane.getByText("Current user can view settings but cannot change them.", { exact: true })).toBeVisible();
-  const save = pane.getByRole("button", { name: "Save", exact: true });
-  await expect(save).toBeDisabled();
-  for (const role of ["radio", "combobox"] as const) {
-    const controls = pane.getByRole(role);
-    expect(await controls.count(), `Runtime settings render ${role} level controls`).toBeGreaterThan(0);
-    for (const control of await controls.all()) await expect(control).toBeDisabled();
-  }
-  // Even a forced activation of the disabled Save cannot submit.
-  await save.click({ force: true });
-  await capture(page, info, "restricted-runtime-readonly");
+  // A host without runtime diagnostics gets no section for it.
+  await expect(sectionSelect.locator("option", { hasText: "Runtime diagnostics" })).toHaveCount(0);
+  await capture(page, info, "restricted-no-runtime-diagnostics");
   await activateSettingsSection(page, "Appearance");
   await expect(sectionSelect.locator("option:checked")).toHaveText("Appearance");
   await capture(page, info, "restricted-keyboard-recovery");
