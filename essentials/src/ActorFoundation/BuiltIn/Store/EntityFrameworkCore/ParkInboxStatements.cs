@@ -6,7 +6,7 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// The Park inbox page read of a parked root for one engine (#6350 step 3). The member reads the kept deliveries, the Park
 /// checkpoint and the clock in one snapshot, owns its engine's format and source checks, and builds the result inside that
-/// read, as the caller did before.
+/// read.
 /// </summary>
 internal abstract class ParkInboxStatements
 {
