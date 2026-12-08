@@ -35,8 +35,9 @@ public sealed class StrippedAmbientCapabilityDiagnosticTests
         Assert.Contains(capability, exception.Message, StringComparison.Ordinal);
         Assert.Contains("deterministic binding sandbox", exception.Message, StringComparison.Ordinal);
         Assert.Contains("inputs or variables", exception.Message, StringComparison.Ordinal);
-        // The original Jint error is preserved, not swallowed.
+        // The original Jint error is preserved, not swallowed, and the failure keeps its place in the expression.
         Assert.NotNull(exception.InnerException);
+        Assert.Equal(1, exception.Line);
     }
 
     [Fact]
@@ -59,11 +60,11 @@ public sealed class StrippedAmbientCapabilityDiagnosticTests
         var evaluator = scope.ServiceProvider.GetRequiredService<IPortableExpressionEvaluator>();
 
         // Referencing an undeclared identifier is a plain author error, not a stripped-capability reach; it must
-        // keep surfacing as its native error rather than being mislabelled a sandbox/determinism problem.
-        var exception = await Assert.ThrowsAnyAsync<Exception>(
+        // surface as a plain evaluation error rather than being mislabelled a sandbox/determinism problem.
+        var exception = await Assert.ThrowsAsync<JavaScriptEvaluationException>(
             () => evaluator.EvaluateAsync(Request("nope.value")).AsTask());
 
-        Assert.IsNotType<JavaScriptBindingEvaluationException>(exception);
+        Assert.Contains("nope is not defined", exception.Message, StringComparison.Ordinal);
     }
 
     private static ServiceProvider BuildProvider()
