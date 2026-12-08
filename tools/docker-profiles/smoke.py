@@ -21,14 +21,14 @@ from profile_acceptance import (
 )
 
 
-CURATED = "essentials"
+ESSENTIALS = "essentials"
 ESSENTIALS_PRESETS = Path(__file__).resolve().parents[2] / "docker/profiles/essentials/presets"
 POSTGRES_IMAGE = "postgres:17-alpine"
 SHELL_FEATURES = "CShells__Shells__default__Features__"
 POSTGRES_KERNEL_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeKernelHosting__PostgresConnectionString"
 SMOKE_TLS_DIRECTORY = "/run/elsa-smoke-tls"
 CORE = "core"
-ACTOR_PROFILES = {CURATED, "elsa3-import", CORE}
+ACTOR_PROFILES = {ESSENTIALS, "elsa3-import", CORE}
 WRITE_LINE = "Elsa.Activities.Primitives.Activities.WriteLine"
 WRITE_LINE_NODE = "write-line"
 LOGIN_PATH = "/_elsa/identity/login"
@@ -331,6 +331,13 @@ def check_core_profile(capabilities, expression_types, addable_types, all_types,
     if triggers:
         raise RuntimeError(f"Core lists concrete trigger activities: {triggers}")
 
+    design = capabilities.get("elsa.api.workflow-design")
+    if design is not None and any(link["rel"] == "workflow-templates" for link in design["links"]):
+        raise RuntimeError("Core advertised the workflow template catalog")
+    extras = sorted({"elsa.api.elsa3-import", "elsa.api.attention"}.intersection(capabilities))
+    if extras:
+        raise RuntimeError(f"Core advertised Elsa 3 import or Attention: {extras}")
+
     named = sorted({capability_id for capability_id in capabilities if USER_TASK_OR_FORM_NAME.search(capability_id)} |
                    {f"{capability_id}#{link['rel']}" for capability_id, capability in capabilities.items()
                     for link in capability["links"] if USER_TASK_OR_FORM_NAME.search(link["rel"])})
@@ -417,7 +424,7 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                 else:
                     results.update(run_workflow(container, args))
                     results.update(verify_variant(args.variant, request_json))
-                    if args.variant == CURATED and not preset:
+                    if args.variant == ESSENTIALS and not preset:
                         results.update(verify_curated_profile(container, args))
                     if args.variant == CORE:
                         results.update(verify_core_profile(container))
@@ -656,9 +663,15 @@ def smoke_migrated_files(args, directory):
     smoke(mounted, MIGRATED_FIXTURE)
 
 
+def verify_foundation_host_without_attention(image_id):
+    libraries = json.loads(read_image_file(image_id, "/app/Elsa.Foundation.Host.deps.json"))["libraries"]
+    if any(package.split("/", 1)[0].casefold() == "elsa.attention.core" for package in libraries):
+        raise RuntimeError("The Foundation host carries Elsa.Attention.Core")
+
+
 def verify_profile(args):
-    providers = ("microsoft.entityframeworkcore.sqlite", "npgsql.entityframeworkcore.postgresql") if args.variant == CURATED else ()
-    args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == CURATED,
+    providers = ("microsoft.entityframeworkcore.sqlite", "npgsql.entityframeworkcore.postgresql") if args.variant == ESSENTIALS else ()
+    args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == ESSENTIALS,
                                                        image_builder=args.image_builder, required_packages=providers)
     with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:
         directory = Path(temporary)
@@ -669,16 +682,17 @@ def verify_profile(args):
             "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__IsDevelopmentOrDemo": "true",
         }
         settings["WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey"] = secrets.token_hex(32)
-        if args.variant == CURATED:
+        if args.variant == ESSENTIALS:
             settings["Secrets__EncryptionKey"] = secrets.token_hex(32)
         lines = [f"{SHELL_FEATURES}{name}={value}\n" for name, value in settings.items()]
         lines.append("Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command=Warning\n")
-        if args.variant == CURATED:
+        if args.variant == ESSENTIALS:
             args.management_key = secrets.token_hex(32)
             lines.append(f"Elsa__ModuleManagement__ApiKey={args.management_key}\n")
         args.env_file.write_text("".join(lines))
 
         if args.variant == CORE:
+            verify_foundation_host_without_attention(args.image_id)
             # Core installs no trigger activity packages, so no catalog holds their definitions.
             args.expect_activity.append(RUN_JAVASCRIPT)
             args.omit_activity.extend(OPTIONAL_TRIGGER_ACTIVITIES.values())
@@ -690,7 +704,7 @@ def verify_profile(args):
         smoke(args)
         if args.variant == "elsa3-import":
             smoke_migrated_files(args, directory)
-        elif args.variant == CURATED:
+        elif args.variant == ESSENTIALS:
             verify_essentials_presets(args, directory)
 
 
@@ -699,7 +713,7 @@ def main():
     parser.add_argument("image", help="locally available image reference")
     parser.add_argument("--env-file", type=Path, help="Docker env file with local test configuration")
     parser.add_argument("--username", default="admin", help="local seeded username")
-    parser.add_argument("--variant", choices=(CURATED, "elsa3-import", CORE),
+    parser.add_argument("--variant", choices=(ESSENTIALS, "elsa3-import", CORE),
                         help="verify a built profile with generated local test configuration")
     parser.add_argument("--shells", type=Path, help="read-only shells.json override")
     parser.add_argument("--expect-activity", action="append", default=[], help="CLR type key required in the catalog")

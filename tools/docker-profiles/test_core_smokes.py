@@ -90,6 +90,24 @@ class CoreServerSmokeTests(unittest.TestCase):
                 self.assertRefused(f"lists concrete trigger activities: ['{type_key}']",
                                    all_types={**self.all, type_key: False})
 
+    def test_core_must_not_serve_templates_elsa3_import_or_attention(self):
+        templates = dict(self.capabilities, **dict([capability("elsa.api.workflow-design", "definitions", "workflow-templates")]))
+        self.assertRefused("advertised the workflow template catalog", capabilities=templates)
+        for capability_id in ("elsa.api.elsa3-import", "elsa.api.attention"):
+            with self.subTest(capability=capability_id):
+                self.assertRefused(f"advertised Elsa 3 import or Attention: ['{capability_id}']",
+                                   capabilities=dict(self.capabilities, **dict([capability(capability_id)])))
+
+    def test_core_foundation_host_must_not_carry_attention(self):
+        def deps(*libraries):
+            return json.dumps({"libraries": dict.fromkeys(libraries, {})})
+        with mock.patch.object(smoke, "read_image_file", return_value=deps("Elsa.Workflows.Core/4.0.0")) as read:
+            smoke.verify_foundation_host_without_attention("sha256:core")
+        read.assert_called_once_with("sha256:core", "/app/Elsa.Foundation.Host.deps.json")
+        with mock.patch.object(smoke, "read_image_file", return_value=deps("Elsa.Attention.Core/4.0.0")):
+            with self.assertRaisesRegex(RuntimeError, "carries Elsa.Attention.Core"):
+                smoke.verify_foundation_host_without_attention("sha256:core")
+
     def test_core_must_not_serve_user_tasks_or_forms(self):
         cases = [
             (dict([capability("elsa.api.user-tasks")]), "elsa.api.user-tasks"),
@@ -115,7 +133,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertEqual(text, {"value": '"marker-" + (6 * 7)', "expressionType": "JavaScript"})
         self.assertEqual(output, "marker-42")
         self.assertNotIn(output, text["value"])
-        for variant in (None, smoke.CURATED, "elsa3-import"):
+        for variant in (None, smoke.ESSENTIALS, "elsa3-import"):
             with self.subTest(variant=variant):
                 self.assertEqual(smoke.write_line_text(variant, "marker"),
                                  ({"value": "marker", "expressionType": "Literal"}, "marker"))
@@ -125,12 +143,14 @@ class CoreServerSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, \
                 mock.patch.object(smoke, "verify_pinned_packages", return_value=7) as pinned, \
                 mock.patch.object(smoke, "smoke") as run, \
+                mock.patch.object(smoke, "verify_foundation_host_without_attention") as foundation, \
                 mock.patch.object(smoke.tempfile, "TemporaryDirectory", return_value=contextlib.nullcontext(temporary)):
             args = mock.Mock(variant=smoke.CORE, image_id="sha256:image", image_builder=False, expect_activity=[],
                              omit_activity=[], expect_trigger=[], omit_trigger=[])
             smoke.verify_profile(args)
             environment = Path(temporary, "smoke.env").read_text()
         pinned.assert_called_once_with("sha256:image", allow_add_ons=False, image_builder=False, required_packages=())
+        foundation.assert_called_once_with("sha256:image")
         run.assert_called_once_with(args)
         self.assertEqual(args.pinned_package_count, 7)
         self.assertIn(smoke.CORE, smoke.ACTOR_PROFILES)
@@ -143,7 +163,7 @@ class CoreServerSmokeTests(unittest.TestCase):
 
     def test_variants_are_the_canonical_profile_names(self):
         """--variant offers essentials, elsa3-import and core, and refuses the retired essentials-curated name."""
-        self.assertEqual(smoke.CURATED, "essentials")
+        self.assertEqual(smoke.ESSENTIALS, "essentials")
         self.assertFalse(hasattr(smoke, "LEAN"))
         self.assertEqual(smoke.ESSENTIALS_PRESETS, ROOT / "docker/profiles/essentials/presets")
         self.assertEqual(sorted(path.name for path in smoke.ESSENTIALS_PRESETS.iterdir()), ["postgresql.env", "sqlite.env"])
