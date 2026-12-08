@@ -286,4 +286,16 @@ public static class Elsa3ActivityDiagnosticCodes
     /// the switch. With no cases the mode decides nothing and is no longer evaluated (spec 1246).
     /// </summary>
     public const string SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME";
+
+    /// <summary>
+    /// The workflow names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
+    /// mode decides (#6068).
+    /// </summary>
+    public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY";
+
+    /// <summary>
+    /// A reusable workflow that Elsa 3 moved its consuming workflows to on every publish. Elsa 4 keeps a published workflow
+    /// on the activity version it was published with (#6068).
+    /// </summary>
+    public const string ConsumersPinned = "ELS3-BEHAVIOUR-CONSUMERS-PINNED";
 }

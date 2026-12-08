@@ -1,0 +1,162 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa3.Activities.Design.Import.Integration.Tests.Support;
+using Elsa3.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Elsa3.Activities.Design.Import.Integration.Tests;
+
+/// <summary>
+/// Real import, publication and execution of an Elsa 3 workflow's incident strategy (#6068), against the Elsa 3.6.3
+/// reference run (https://github.com/elsa-workflows/elsa-foundation/pull/5662#issuecomment-7445840236): an explicit
+/// strategy wins over the host default, and an omitted one takes the Elsa 4 host's default, as it took the Elsa 3 host's.
+/// </summary>
+public sealed class IncidentStrategyRunTests
+{
+    private const string Fault = "Elsa.Workflows.IncidentStrategies.FaultStrategy, Elsa.Workflows.Core";
+    private const string Continue = "Elsa.Workflows.IncidentStrategies.ContinueWithIncidentsStrategy, Elsa.Workflows.Core";
+
+    /// <summary>
+    /// <c>acme.import-orders</c> imports order lines side by side. Under ContinueWithIncidents a failing line raises an
+    /// incident, the other line is still imported, and the run carries on, here on a host whose default is Fault.
+    /// </summary>
+    [Fact]
+    public async Task A_failing_line_raises_an_incident_and_the_run_continues()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var workflow = await ImportAndPublish(host, ImportOrders(Continue));
+
+        var run = await host.WaitForAsync(await host.ExecuteAsync(workflow), state => Resolved(state, "line-1") && Completed(state, "line-2"));
+
+        var incident = LineOneIncident(run);
+        Assert.Equal(IncidentStatus.Open, incident.Status);
+        Assert.Equal(IncidentResolutionActionKinds.ContinueWithIncidents, incident.ResolutionOutcome!.ActionKind);
+        Assert.Equal(WorkflowExecutionStatus.Running, run.Workflow?.Status);
+        Assert.True(Completed(run, "line-2"), run.Describe());
+    }
+
+    /// <summary>
+    /// The Elsa 3.6.3 reference matrix: explicit Fault on a ContinueWithIncidents host faults, explicit
+    /// ContinueWithIncidents on a Fault host keeps running, and an omitted strategy follows the host either way.
+    /// </summary>
+    [Theory]
+    [InlineData(Fault, "ContinueWithIncidents", true)]
+    [InlineData(Continue, "Fault", false)]
+    [InlineData(null, "ContinueWithIncidents", false)]
+    [InlineData(null, "Fault", true)]
+    public async Task An_explicit_strategy_wins_and_an_omitted_one_follows_the_host(string? strategy, string hostDefault, bool faults)
+    {
+        await using var host = await Elsa3ImportHost.StartAsync(configureServices: services => services.AddSingleton(new IncidentStrategyCatalogOptions
+        {
+            DefaultStrategy = hostDefault == "Fault" ? IncidentStrategyBuiltIns.FaultReference : IncidentStrategyBuiltIns.ContinueWithIncidentsReference
+        }));
+        var workflow = await ImportAndPublish(host, ImportOrders(strategy));
+
+        var run = await host.WaitForAsync(await host.ExecuteAsync(workflow), state =>
+            Resolved(state, "line-1") && Completed(state, "line-2") && (!faults || state.Workflow?.Status == WorkflowExecutionStatus.Faulted));
+
+        var incident = LineOneIncident(run);
+        Assert.Equal(faults ? WorkflowExecutionStatus.Faulted : WorkflowExecutionStatus.Running, run.Workflow?.Status);
+        Assert.Equal(faults ? IncidentResolutionActionKinds.FaultWorkflow : IncidentResolutionActionKinds.ContinueWithIncidents,
+            incident.ResolutionOutcome!.ActionKind);
+    }
+
+    /// <summary>A custom incident strategy or a start-limiting activation strategy is refused at the import, with guidance.</summary>
+    [Theory]
+    [InlineData("incidentStrategyType", "Acme.Incidents.NotifyOperationsStrategy, Acme.Incidents")]
+    [InlineData("activationStrategyType", "Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy, Elsa.Workflows.Runtime")]
+    public async Task An_option_with_no_Elsa4_counterpart_is_refused_at_the_import(string option, string value)
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var source = ImportOrders(null);
+        source["options"]![option] = value;
+
+        var (items, apply) = await Import(host, source);
+
+        Assert.Single(items);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, apply.StatusCode);
+        Assert.Contains(Elsa3ActivityDiagnosticCodes.NoCounterpart, apply.DiagnosticCodes);
+        var body = apply.Body.ToJsonString();
+        Assert.Contains($"$.options.{option}", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Acme.Incidents", body, StringComparison.Ordinal);
+    }
+
+    /// <summary>A commit strategy imports, publishes and runs; the receipt names what Elsa 4 does instead.</summary>
+    [Fact]
+    public async Task A_commit_strategy_imports_with_a_warning_on_the_receipt()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var source = ImportOrders(null);
+        source["options"]!["commitStrategyName"] = "ActivityExecuted";
+        source["root"] = Activity("root", "Elsa.WriteLine", ("text", Literal("imported")));
+
+        var (items, apply) = await Import(host, source);
+
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
+        var warning = Assert.Single(apply.Body["warnings"]!.AsArray(), warning => (string?)warning!["code"] == Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried);
+        Assert.Contains("persistence mode", (string?)warning!["guidance"], StringComparison.Ordinal);
+        var run = await host.RunAsync(await host.PublishWorkflowAsync(Elsa3ImportHost.Required(Assert.Single(items), "workflowVersionId")));
+        Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
+    }
+
+    private static bool Resolved(RunState run, string nodeId) =>
+        run.Incidents.Any(incident => incident.ExecutableNodeId == nodeId && incident.ResolutionOutcome is not null);
+
+    /// <summary>
+    /// The failing line's incident. Elsa 4's parallel join can no longer succeed once a line faults, so the root may raise
+    /// a second incident under the same strategy; the assertions are about the line.
+    /// </summary>
+    private static IncidentState LineOneIncident(RunState run)
+    {
+        var incidents = run.Incidents.Where(incident => incident.ExecutableNodeId == "line-1").ToArray();
+        Assert.True(incidents.Length == 1, run.Describe());
+        return incidents[0];
+    }
+
+    private static bool Completed(RunState run, string nodeId) =>
+        run.Activities.Any(activity => activity.Execution.ExecutableNodeId == nodeId && activity.Status == ActivityExecutionStatus.Completed);
+
+    private static async Task<PublishedWorkflow> ImportAndPublish(Elsa3ImportHost host, JsonObject source)
+    {
+        var (items, apply) = await Import(host, source);
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
+        return await host.PublishWorkflowAsync(Elsa3ImportHost.Required(Assert.Single(items), "workflowVersionId"));
+    }
+
+    private static async Task<(IReadOnlyList<JsonNode> Items, ApplyResponse Apply)> Import(Elsa3ImportHost host, JsonObject source)
+    {
+        var handle = await host.UploadCollectionJsonAsync(new JsonArray(source).ToJsonString());
+        var (plan, items) = await host.AnalyzeAsync(handle);
+        return (items, await host.ApplyAsync(handle, plan, "import-orders", "import-orders-v1"));
+    }
+
+    /// <summary>Two order lines side by side: line 1 faults, line 2 is imported.</summary>
+    private static JsonObject ImportOrders(string? incidentStrategy)
+    {
+        var source = JsonNode.Parse(Elsa3ImportHost.Collection("fault-target"))!.AsArray()[0]!.DeepClone().AsObject();
+        source["id"] = "import-orders-v1"; source["definitionId"] = "acme.import-orders"; source["name"] = "acme.import-orders";
+        source["description"] = "Test-owned workflow: imports two order lines; the first faults.";
+        if (incidentStrategy is not null)
+            source["options"]!["incidentStrategyType"] = incidentStrategy;
+        source["root"] = Activity("root", "Elsa.Parallel", ("activities", new JsonArray(
+            Activity("line-1", "Elsa.Fault", ("message", Literal("Order line 1 is invalid."))),
+            Activity("line-2", "Elsa.WriteLine", ("text", Literal("Order line 2 imported."))))));
+        return source;
+    }
+
+    private static JsonObject Literal(string value, string type = "String") => new()
+    {
+        ["typeName"] = type, ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = value }
+    };
+
+    private static JsonObject Activity(string id, string type, params (string Key, JsonNode Value)[] properties)
+    {
+        var node = new JsonObject { ["id"] = id, ["nodeId"] = id, ["name"] = id, ["type"] = type, ["version"] = 1,
+            ["customProperties"] = new JsonObject(), ["metadata"] = new JsonObject() };
+        foreach (var (key, value) in properties) node[key] = value;
+        return node;
+    }
+}

@@ -1,0 +1,105 @@
+using Elsa3.Mapping.Tests.Support;
+using Elsa3.Models;
+using Xunit;
+using static Elsa3.Mapping.Tests.Elsa3BuiltInConversionTests;
+
+namespace Elsa3.Mapping.Tests;
+
+/// <summary>
+/// The Elsa 3.6.3 workflow options other than the incident strategy (#6068): each converts, or is reported.
+/// </summary>
+public sealed class Elsa3WorkflowOptionsTests
+{
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Elsa.Workflows.ActivationValidators.AllowAlwaysStrategy, Elsa.Workflows.Core")]
+    [InlineData("Elsa.Workflows.ActivationValidators.AllowAlwaysStrategy")]
+    [InlineData("Elsa.Workflows.Activation.Strategies.AllowAlwaysStrategy, Elsa.Workflows.Core")]
+    public async Task An_activation_strategy_that_allows_every_start_converts(string? source)
+    {
+        var result = await ConvertAsync(options => options.ActivationStrategyType = source);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Path == "$.options.activationStrategyType");
+    }
+
+    [Theory]
+    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy, Elsa.Workflows.Runtime")]
+    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.CorrelatedSingletonStrategy, Elsa.Workflows.Runtime")]
+    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.CorrelationStrategy, Elsa.Workflows.Runtime")]
+    [InlineData("Acme.Workflows.OnlyOnWeekdays, Acme")]
+    [InlineData("Elsa.Workflows.ActivationValidators.AllowAlwaysStrategy, Acme")]
+    public async Task An_activation_strategy_that_can_refuse_a_start_is_refused_with_guidance(string source)
+    {
+        var result = await ConvertAsync(options => options.ActivationStrategyType = source);
+
+        Assert.False(result.Succeeded);
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Path == "$.options.activationStrategyType");
+        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.NoCounterpart, diagnostic.Code);
+        Assert.Contains("set the workflow's activation strategy to Always", diagnostic.Guidance);
+        Assert.DoesNotContain(source, diagnostic.Message + diagnostic.Guidance, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("ActivityExecuted")]
+    [InlineData("Every 10 seconds")]
+    public async Task A_commit_strategy_converts_with_a_behaviour_warning(string name)
+    {
+        var result = await ConvertAsync(options => options.CommitStrategyName = name);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Path == "$.options.commitStrategyName");
+        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried, diagnostic.Code);
+        Assert.Contains("set the converted workflow's persistence mode to Durable", diagnostic.Guidance);
+        Assert.Null(result.Value!.State.StrategyOptions?.PersistenceMode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public async Task No_commit_strategy_means_no_warning(string? name)
+    {
+        var result = await ConvertAsync(options => options.CommitStrategyName = name);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried);
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, null, false)]
+    [InlineData(false, true, false)]
+    [InlineData(null, true, false)]
+    public async Task Consuming_workflows_that_Elsa3_updated_on_publish_are_reported(bool? reusable, bool? autoUpdate, bool reported)
+    {
+        var result = await ConvertAsync(options =>
+        {
+            options.UsableAsActivity = reusable;
+            options.AutoUpdateConsumingWorkflows = autoUpdate;
+        });
+
+        var warnings = result.Diagnostics.Where(d => d.Code == Elsa3ActivityDiagnosticCodes.ConsumersPinned).ToArray();
+        if (!reported)
+        {
+            Assert.Empty(warnings);
+            return;
+        }
+
+        var diagnostic = Assert.Single(warnings);
+        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal("$.options.autoUpdateConsumingWorkflows", diagnostic.Path);
+        Assert.Contains("publish it again", diagnostic.Guidance);
+    }
+
+    private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Action<Elsa3WorkflowOptions> configure)
+    {
+        var definition = ConversionServices.Definition(Sequence("root"));
+        configure(definition.Options);
+        return ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition,
+            feature: new Elsa3MappingFeature { ApplyElsa3NullPolicies = false });
+    }
+}

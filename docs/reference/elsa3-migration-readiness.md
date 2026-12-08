@@ -14,9 +14,25 @@ in the API response; this page is the checklist, the response is the authority f
 ## Incident handling
 
 An explicit Elsa 3 `FaultStrategy` or `ContinueWithIncidentsStrategy` becomes the corresponding Elsa 4 workflow strategy.
-For a workflow that omits the option, configure the Elsa 4 host's `IncidentStrategyCatalogOptions.DefaultStrategy` to match
-the Elsa 3 host's effective `IncidentOptions.DefaultIncidentStrategy`. The Elsa 3.6.3 example server selects
-`ContinueWithIncidentsStrategy`. The unconfigured Elsa 4 host uses `Fault`. A custom strategy requires an explicit migration.
+Any other strategy type is refused with `ELS3-ACTIVITY-NO-COUNTERPART`: set a built-in in Elsa 3 and export again, or
+write the custom handling as an Elsa 4 incident strategy and select it on the converted workflow.
+
+**The host default.** A workflow that omits the option takes the default of the Elsa 4 host that publishes it, and keeps
+it: the strategy is fixed when the workflow is published. In Elsa 3 it took the host's
+`IncidentOptions.DefaultIncidentStrategy`, or `FaultStrategy` when the host set none. The unconfigured Elsa 4 host uses
+`Fault`, so nothing changes unless the Elsa 3 host set a default. The Elsa 3.6.3 example server sets
+`ContinueWithIncidentsStrategy`. When the Elsa 3 host set a default, register the same one on the Elsa 4 host before
+publishing:
+
+```csharp
+services.AddSingleton(new IncidentStrategyCatalogOptions
+{
+    DefaultStrategy = IncidentStrategyBuiltIns.ContinueWithIncidentsReference
+});
+```
+
+Or set the strategy on each workflow in Elsa 3 before exporting, so the converter fixes it on the workflow. The other
+workflow options are listed in the mapping README's [behaviour notes](../../extensions/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
 
 ## Nulls and missing starting values (S-2)
 

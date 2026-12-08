@@ -54,11 +54,17 @@ public sealed class Elsa3WorkflowArgumentDefinition
     public string? Category { get; set; }
 }
 
+/// <summary>
+/// Every member of Elsa 3.6.3's <c>WorkflowOptions</c>. The converter carries each one over, or reports it (#6068).
+/// </summary>
 public sealed class Elsa3WorkflowOptions
 {
+    public string? ActivationStrategyType { get; set; }
     public bool? UsableAsActivity { get; set; }
     public bool? AutoUpdateConsumingWorkflows { get; set; }
+    public string? ActivityCategory { get; set; }
     public string? IncidentStrategyType { get; set; }
+    public string? CommitStrategyName { get; set; }
 }
 
 public sealed class Elsa3Variable

@@ -10,7 +10,10 @@ public sealed class Elsa3IncidentStrategyTests
     [Theory]
     [InlineData("Elsa.Workflows.IncidentStrategies.FaultStrategy, Elsa.Workflows.Core", "Fault")]
     [InlineData("Elsa.Workflows.IncidentStrategies.ContinueWithIncidentsStrategy, Elsa.Workflows.Core, Version=3.6.3.0", "ContinueWithIncidents")]
+    [InlineData("Elsa.Workflows.IncidentStrategies.ContinueWithIncidentsStrategy", "ContinueWithIncidents")]
     [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("  ", null)]
     public async Task Built_ins_are_pinned_and_an_omitted_strategy_inherits_the_host(string? source, string? alias)
     {
         var result = await ConvertAsync(source);
@@ -24,14 +27,18 @@ public sealed class Elsa3IncidentStrategyTests
     [Theory]
     [InlineData("Custom.FaultStrategy, Custom")]
     [InlineData("Elsa.Workflows.IncidentStrategies.FaultStrategy, Custom")]
+    [InlineData("elsa.workflows.incidentstrategies.faultstrategy, Elsa.Workflows.Core")]
     public async Task A_custom_strategy_is_refused_with_guidance(string source)
     {
         var result = await ConvertAsync(source);
 
         Assert.False(result.Succeeded);
         var diagnostic = Assert.Single(result.Diagnostics, d => d.Path == "$.options.incidentStrategyType");
+        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(Elsa3ActivityDiagnosticCodes.NoCounterpart, diagnostic.Code);
-        Assert.Contains("custom incident handling", diagnostic.Guidance);
+        Assert.Contains("FaultStrategy becomes Fault and ContinueWithIncidentsStrategy becomes ContinueWithIncidents", diagnostic.Guidance);
+        Assert.Contains("write it as an Elsa 4 incident strategy", diagnostic.Guidance);
+        Assert.DoesNotContain(source, diagnostic.Message + diagnostic.Guidance, StringComparison.Ordinal);
     }
 
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(string? source)

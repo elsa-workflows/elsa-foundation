@@ -177,6 +177,9 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     private static IEnumerable<Elsa3WorkflowDefinition> DispatchTargets(IEnumerable<Elsa3WorkflowDefinition> sources) =>
         sources.Where(source => source.Options?.UsableAsActivity != true);
 
+    /// <summary>The category of an imported activity whose Elsa 3 workflow names none.</summary>
+    internal const string DefaultCategory = "Elsa 3 reusable workflows";
+
     private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
     /// <summary>Structure kinds that complete only with Done or Break, so a wrapping Sequence's Done is theirs.</summary>
@@ -457,7 +460,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         {
             Id = definitionId,
             ActivityTypeKey = item.ActivityTypeKey!,
-            Category = "Elsa 3 reusable workflows",
+            // Elsa 3's activity category, taken like the display name from the definition's first version (#6068).
+            Category = string.IsNullOrWhiteSpace(lineage.Options?.ActivityCategory) ? DefaultCategory : lineage.Options.ActivityCategory,
             DisplayName = lineage.Name,
             Description = lineage.Description,
             CreatedAt = lineage.CreatedAt,
