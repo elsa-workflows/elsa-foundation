@@ -5,7 +5,7 @@
 ## Summary
 
 One new activity class in `Elsa.Activities.Primitives`, one entry in the Elsa 3 built-in activity map, two behaviour
-warning codes, and the kernel's left-out list grows by one. No new project, feature, extension point or pattern.
+warning codes. The kernel's left-out list does not hold Log. No new project, feature, extension point or pattern.
 
 ## Constitution check
 
@@ -30,8 +30,9 @@ warning codes, and the kernel's left-out list grows by one. No new project, feat
 
 ### Kernel
 
-`NativeActivityCatalog.Unsupported` gains the Log key; the counts in the kernel checks and the Workbench shell test
-move from 8/34 to 9/35.
+`NativeActivityCatalog` does not list Log: not among the activities it maps, and not in `Unsupported`. The mapping
+onto the kernel therefore places Log as a hosted node, and a kernel host runs it as an installed activity. The kernel
+checks count the left-out types without it.
 
 ### Conversion (`extensions/Elsa3/src/Mapping`)
 
@@ -50,7 +51,9 @@ move from 8/34 to 9/35.
 | `Elsa.Activities.Runtime.Tests` | `LogActivityTests`: stories 1 and 2, the edge cases, against a real `LoggerFactory` with a capturing provider. |
 | Behavioral tests | a Log drive; side-effect and background sets unchanged (Log is in neither). |
 | Activity contract snapshot | regenerated. |
-| Kernel checks, Workbench shell test | counts. |
+| Kernel checks | the left-out count, without Log. |
+| Kernel host tests | the catalog leaves Log to the host; Log writes its entry as an installed activity; a mapped workflow runs its Log step and goes on. |
+| Elsa 3 import run test | a definition with Log steps imports, publishes and runs on a kernel host, and its entries reach the host's logging. |
 | `Elsa3.Mapping.Tests` | surface fixture gets `Elsa.Log`; conversion tests per FR-014 row, including the finish-line shape (null sinks, null arguments, script message and attributes). |
 | Elsa 3 import integration tests | an `acme` fixture converts, publishes and runs, and the entries are captured (SC-001, SC-002). |
 | `Elsa3.Migration.Tests` | code table; golden report only if it changes. |
@@ -58,4 +61,4 @@ move from 8/34 to 9/35.
 ### Docs
 
 Primitives README, `specs/236-elsa3-activity-map/member-map.md` and `contracts/diagnostic-codes.md`, Mapping README,
-and the kernel pages that count the left-out activities.
+and the Primitives README's line on the kernel.
