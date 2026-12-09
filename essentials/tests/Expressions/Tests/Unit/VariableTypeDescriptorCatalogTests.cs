@@ -22,6 +22,17 @@ public sealed class VariableTypeDescriptorCatalogTests
         Assert.Contains("elsa.json", descriptor.CompatibleStorageDriverKeys);
     }
 
+    [Fact]
+    public void Object_defaults_are_edited_as_json()
+    {
+        var catalog = new VariableTypeDescriptorCatalog([new DefaultVariableTypeDescriptorProvider()]);
+        var descriptor = Assert.Single(catalog.GetDescriptors(), x => x.Alias == "Object");
+
+        Assert.Equal(typeof(object), descriptor.ClrType);
+        Assert.Equal("json", descriptor.DefaultEditor);
+        Assert.True(descriptor.SupportsNull);
+    }
+
     private sealed class StubProvider(params TypeDescriptor[] descriptors) : IVariableTypeDescriptorProvider
     {
         public IEnumerable<TypeDescriptor> GetDescriptors() => descriptors;

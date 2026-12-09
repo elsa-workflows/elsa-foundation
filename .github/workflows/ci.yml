@@ -188,6 +188,11 @@ jobs:
       - name: Check the resilient Chromium installer
         run: python3 -m unittest discover -s tools/ci -p 'test_install_playwright_chromium.py'
 
+      # The Core pair producer's tools and smoke logic (#6619), with synthetic archives. Nothing is pulled or built; the
+      # Buildx check that builds runs only when CORE_PAIR_TEST_BUILDER names a builder.
+      - name: Check the Docker profile tools
+        run: python3 -m unittest discover -s tools/docker-profiles -p 'test_*.py'
+
       # Same files and rules as CatalogLinkGuardTests, without the build. It is the documentation-reading check a
       # documentation-only PR can still break (by moving or deleting a doc a catalog or module README links to).
       - name: Check catalog and module README links

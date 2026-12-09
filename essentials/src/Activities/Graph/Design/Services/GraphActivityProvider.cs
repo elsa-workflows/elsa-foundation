@@ -53,7 +53,7 @@ public sealed class GraphActivityProvider(
     public static readonly string CompleteDefinitionId = ActivityCatalogStableIds.DefinitionId(CompleteActivityTypeKey)!;
 
     public const string Key = "elsa.activity-graph";
-    public const string Fingerprint = "elsa.activity-graph/compiler/5.1.0";
+    public const string Fingerprint = "elsa.activity-graph/compiler/5.2.0";
     public const string RuntimeConsumerKey = "elsa.graph-activity";
     public const string RuntimeDescriptorSchemaVersion = "1";
 
@@ -612,6 +612,9 @@ public sealed class GraphActivityProvider(
                          variable.ReferenceKey,
                          variable.InitialValue?.Value.ValueKind == JsonValueKind.Null))
                 diagnostics.Add(diagnostic);
+            if (!TryStructureJsonInitialValue(variable, out _))
+                diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
+                    "An Object-syntax initial value must be valid JSON.", subject, $"/variables/{index}/initialValue", variable.ReferenceKey));
         }
 
         ValidateBoundaryInputReads(graph, contract, subject, diagnostics);
@@ -1471,6 +1474,35 @@ public sealed class GraphActivityProvider(
         return canonical.RootElement.Clone();
     }
 
+    // Studio saves an Object or JSON variable's default as JSON text under the Object syntax (#3190). The graph runtimes pass
+    // an Object-syntax value through as it is, so for these JSON-valued types the text becomes the structured value here,
+    // as workflow publication does. Other types keep their value as authored.
+    private static readonly IReadOnlySet<string> JsonValuedTypeAliases = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Object",
+        "System.Text.Json.JsonElement"
+    };
+
+    private static bool TryStructureJsonInitialValue(ActivityGraphVariable variable, out ActivityInputDefault? structured)
+    {
+        var source = variable.InitialValue;
+        structured = source;
+        if (source is null || source.Value.ValueKind != JsonValueKind.String ||
+            !StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Object") ||
+            !JsonValuedTypeAliases.Contains(variable.Type.Alias))
+            return true;
+        try
+        {
+            using var document = JsonDocument.Parse(source.Value.GetString()!);
+            structured = source with { Value = document.RootElement.Clone() };
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private JsonElement BuildBoundaryPayload(
         ActivityGraphManifest graph,
         DesignActivityContract contract,
@@ -1513,7 +1545,9 @@ public sealed class GraphActivityProvider(
                     outputBindings = ReadCanonicalArray(node.Element, "outputs")
                 };
             }).ToArray(),
-            variables = graph.Variables,
+            variables = graph.Variables.Select(variable => TryStructureJsonInitialValue(variable, out var initialValue)
+                ? variable with { InitialValue = initialValue }
+                : variable).ToArray(),
             outputMappings = graph.OutputMappings,
             inputs = contract.Inputs
                 .OrderBy(x => x.ReferenceKey, StringComparer.Ordinal)

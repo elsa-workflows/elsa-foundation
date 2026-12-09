@@ -177,6 +177,22 @@ describe("workflow run history", () => {
     expect(getJson).toHaveBeenCalledWith(expect.stringMatching(/instances\/page\?.*correlationId=correlation-1.*take=25/));
   });
 
+  it("shows counts a host does not report as unknown rather than 0 and Healthy", async () => {
+    const getJson = vi.fn(async (url: string) => {
+      if (url === "/capabilities") return capabilities;
+      return page("kernel-run", { items: [{ ...page("kernel-run").items[0], status: "Faulted", subStatus: "workflow.fault",
+        activityCount: null, incidentCount: null, activeIncidentCount: null, blockingIncidentCount: null }] });
+    });
+    const container = render(context(getJson), vi.fn());
+
+    await waitFor(() => expect(container.textContent).toContain("kernel-run"));
+    const activity = container.querySelector(".wf-run-activity-indicator")!;
+    expect(activity.querySelector("[aria-hidden='true']")?.textContent).toBe("—");
+    expect(activity.querySelector(".wf-visually-hidden")?.textContent).toBe("Activity and incident counts not reported by this host");
+    expect(container.querySelector(".wf-run-health-indicator [aria-hidden='true']")?.textContent).toBe("Unknown");
+    expect(container.textContent).not.toMatch(/0 activities|0 incidents|Healthy/);
+  });
+
   it("restores filters from the URL and navigates cursor pages without rendering retained history", async () => {
     window.history.replaceState({}, "", "/workflows/instances?definitionId=definition-1&artifactId=artifact-1&pageSize=10");
     const getJson = vi.fn(async (url: string) => {
