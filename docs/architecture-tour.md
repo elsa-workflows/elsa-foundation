@@ -1,6 +1,6 @@
 # Elsa Foundation architecture tour
 
-The published Curated Essentials server runs Native and Flowchart workflows on the built-in Actor
+The published Essentials server runs Native and Flowchart workflows on the built-in Actor
 Foundation. The stock Workbench source configuration uses the same engine. The default switch
 (K13) is published, and K14 removes the earlier engine from the active source tree. See the
 [K13 publication receipt](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7231238178)
@@ -42,7 +42,7 @@ Layer 3 uses the [foundation contracts](../essentials/src/ActorFoundation/Contra
 through the [workflow actor](../essentials/src/Workflows/Runtime/WorkflowActor/README.md).
 SQLite hosts use one process per file. PostgreSQL supplies database-backed ownership. The Actor
 store and the module stores for definitions, publications and identity have separate connections
-or paths. See the [Curated Essentials deployment settings](../docker/profiles/essentials-curated/README.md#workflow-execution).
+or paths. See the [Essentials deployment settings](../docker/profiles/essentials/README.md#workflow-execution).
 
 A **shell** is a service container composed from selected features and their declared dependencies.
 The Workbench reads its selections from [`shells.json`](../server/apps/Elsa.Workbench.Host/shells.json).

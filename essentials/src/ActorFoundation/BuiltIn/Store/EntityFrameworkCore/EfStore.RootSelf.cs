@@ -18,34 +18,15 @@ public sealed partial class EfStore
     private string RootInboxSource(KernelDb db) => _ordinaryRoots is null || RootSelfIssuer is null ? "\"Messages\"" : RootSelfStatements.For(db).PrivateInbox;
     internal FoundationSelfIssuer? RootSelfIssuer { get; private set; }
 
-    private sealed record SelfInstallation(byte[] Key, bool Installed);
+    internal sealed record SelfInstallation(byte[] Key, bool Installed);
 
     internal async Task EnableRootSelfSendsAsync(CancellationToken token)
     {
         await using var db = create();
         if (!db.UsesRootSelfProtocol || !(db.Database.IsNpgsql() || db.UsesSqliteRootRuntime))
             throw new StoreFormatException("Generated-root self inputs require a qualified root runtime and continuation protocol.");
-        if (db.UsesSqliteRootRuntime)
-        {
-            await RequireSqliteOperationalFormatAsync(db, token);
-            var key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-            RootSelfIssuer = new(seed => FoundationSelfSend.Handle(key, seed), db.UsesRootTimers, db.UsesRootPrivateParkInputs,
-                db.UsesRootTimerRearm ? CheckRootTimerRearmsAsync : null);
-            return;
-        }
-        SelfInstallation install;
-        await using (var pinned = await BeginPinnedRootOperationAsync(db, token))
-        {
-            if (pinned is null) await RequireStoreVersionsAsync(db, token);
-            install = await ReadPostgresRootSelfInstallationAsync(db, token);
-        }
-        if (!install.Installed)
-        {
-            if (db.RequiredFormat == StoreFormat.RootShipped || db.UsesRootAuthoredEvents || db.UsesRootDirectTestRuns)
-                throw new StoreFormatException("The shipped store requires its installed private inbox view and insert trigger.");
-            await new PostgresRootAdmission(create, TimeSpan.Zero).InstallAsync(token);
-        }
-        RootSelfIssuer = new(seed => FoundationSelfSend.Handle(install.Key, seed), db.UsesRootTimers, db.UsesRootPrivateParkInputs,
+        var key = await RootSelfStatements.For(db).ReadIssuerKeyAsync(db, create, token);
+        RootSelfIssuer = new(seed => FoundationSelfSend.Handle(key, seed), db.UsesRootTimers, db.UsesRootPrivateParkInputs,
             db.UsesRootTimerRearm ? CheckRootTimerRearmsAsync : null);
     }
 
@@ -92,7 +73,7 @@ public sealed partial class EfStore
         await RequireUnsplitRootEventPayloadsAsync(db, token);
     }
 
-    private static Task<SelfInstallation> ReadPostgresRootSelfInstallationAsync(KernelDb db, CancellationToken token) =>
+    internal static Task<SelfInstallation> ReadPostgresRootSelfInstallationAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<SelfInstallation>("""
         SELECT "Key", EXISTS (
             SELECT 1 FROM pg_catalog.pg_trigger hook

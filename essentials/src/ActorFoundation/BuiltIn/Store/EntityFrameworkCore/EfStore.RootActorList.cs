@@ -1,7 +1,5 @@
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Kernel.EntityFramework;
 
@@ -16,9 +14,9 @@ public sealed partial class EfStore
     }
     internal sealed record RootListPage(IReadOnlyList<RootListItem> Items, long AsOf);
 
-    private sealed record RootListRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf, bool SourceReady,
+    internal sealed record RootListRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf, bool SourceReady,
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? DefinitionStamp, string? ParentReference);
-    private sealed record RootPointRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf, bool SourceReady,
+    internal sealed record RootPointRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf, bool SourceReady,
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? DefinitionStamp, string? ParentReference);
 
     internal static async Task RequirePreviewInstallSchemaAsync(KernelDb db, CancellationToken token)
@@ -227,44 +225,11 @@ public sealed partial class EfStore
     internal static Task InstallRootActorListAsync(KernelDb db, CancellationToken cancellationToken) =>
         db.Database.ExecuteSqlRawAsync(ActorListProjection.Of(db).InstallSql, cancellationToken);
 
-    private const string RootChildParentProjection = """
+    internal const string RootChildParentProjection = """
         (SELECT p."Reference" FROM "Instances" child JOIN "FoundationRootBirths" p
             ON p."Actor" = child."Parent" AND p."Tenant" = child."FoundationTenant" AND p."Creation" = 1
             WHERE child."FoundationReference" = l."Reference" AND child."FoundationTenant" = l."Tenant")
         """;
-
-    internal static FormattableString ActorListQuery(KernelDb db, ActorListProjection projection, FormattableString query)
-    {
-        var args = query.GetArguments();
-        var triggers = projection.ListTriggers;
-        string Parameter(int offset) => FormattableString.Invariant($"{{{args.Length + offset}}}");
-        var readiness = $$"""
-            EXISTS (
-                SELECT 1 FROM pg_catalog.pg_trigger source
-                JOIN pg_catalog.pg_class relation ON relation.oid = source.tgrelid
-                JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
-                    AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
-                WHERE source.tgrelid = to_regclass('"Instances"')
-                    AND source.tgname::text = ANY({{Parameter(0)}}) AND source.tgenabled IN ('O', 'A')
-                    AND (NOT {{Parameter(1)}} OR 2 = (
-                        SELECT count(*) FROM pg_catalog.pg_class dependency
-                        WHERE dependency.relnamespace = relation.relnamespace AND dependency.oid IN (
-                            to_regclass('"FoundationActorList"'), to_regclass('"KernelStoreVersions"'))))
-                GROUP BY source.tgrelid HAVING count(*) = {{Parameter(2)}}
-            )
-            """;
-        var sql = query.Format
-            .Replace("/*actor-list-ready*/", readiness, StringComparison.Ordinal)
-            .Replace("/*terminal-mark*/", projection.TerminalMarkColumn, StringComparison.Ordinal)
-            .Replace("/*park-at*/", projection.ParkAtColumn, StringComparison.Ordinal)
-            .Replace("/*park-fault*/", projection.ParkFaultColumn, StringComparison.Ordinal)
-            .Replace("/*park-revision*/", projection.ParkRevisionColumn, StringComparison.Ordinal)
-            .Replace("/*park-resolution*/", projection.ParkResolutionColumn, StringComparison.Ordinal)
-            .Replace("/*parent*/", db.UsesRootChildren ? RootChildParentProjection : "NULL::text", StringComparison.Ordinal)
-            .Replace("/*filter*/", projection.SchemaBound ? "" : "kernel_actor_list_filter", StringComparison.Ordinal)
-            .Replace("/*filter-cast*/", projection.SchemaBound ? "::jsonb" : "", StringComparison.Ordinal);
-        return FormattableStringFactory.Create(StoreDefinitionsRevision.AddPostgresStampSql(sql), [.. args, triggers, projection.SchemaBound, triggers.Length]);
-    }
 
     // Apply the same complete-escape transform as the projector. List parameters can then be
     // cast to jsonb directly, without resolving a function through the client's search path.
@@ -280,42 +245,10 @@ public sealed partial class EfStore
     {
         if (Engine is not null) throw new NotSupportedException("Qualified root actor reads require the local store.");
         await using var db = create();
-        if (!postgres && db.UsesSqliteRootRuntime) return await ReadSqliteRootActorAsync(db, tenant, reference, cancellationToken);
+        if (!postgres && db.UsesSqliteRootRuntime)
+            return await RootActorStatements.For(db).ReadActorAsync(db, tenant, reference, cancellationToken);
         if (!postgres) throw new NotSupportedException("Qualified root actor reads require PostgreSQL or a shipped SQLite root store.");
-        var expected = db.RequiredFormat;
-        var projection = ActorListProjection.Of(db);
-        RootPointRow row;
-        try
-        {
-            row = await db.Database.SqlQuery<RootPointRow>(ActorListQuery(db, projection, $"""
-                SELECT l."Reference", l."Status", l."EndedAt", /*terminal-mark*/ AS "TerminalRevision", l."Header", /*park-at*/ AS "ParkAt", /*park-fault*/ AS "ParkFault",
-                    /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference",
-                    kernel."StoreSchema", kernel."MessageProtocol", kernel."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp",
-                    floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf",
-                    /*actor-list-ready*/ AS "SourceReady"
-                FROM (VALUES (1)) stamp(id)
-                LEFT JOIN "KernelStoreVersions" kernel ON kernel."Id" = {StoreVersionEntity.MarkerId}
-                LEFT JOIN "FoundationActorList" l ON l."Tenant" = {tenant} AND l."Reference" = {reference}
-                    AND kernel."StoreSchema" = {expected.StoreSchema} AND kernel."MessageProtocol" = {expected.MessageProtocol}
-                    AND kernel."JournalCodec" = {expected.JournalCodec}
-                """)).SingleAsync(cancellationToken);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
-        {
-            throw new StoreFormatException("The root actor projection has an unreadable schema.", error);
-        }
-        catch (PostgresException error) when (error.SqlState.StartsWith("42", StringComparison.Ordinal) &&
-            error.SqlState != PostgresErrorCodes.InsufficientPrivilege)
-        {
-            // PostgreSQL may reject a changed schema during query analysis, before evaluating the marker join.
-            await RequireStoreVersionsAsync(db, cancellationToken);
-            throw;
-        }
-        RequireSnapshotFormat(db, row.StoreSchema, row.MessageProtocol, row.JournalCodec, row.DefinitionStamp);
-        RequireRootActorListSource(row.SourceReady);
-        return row.Reference is null ? null : (ToRootListItem(row.Reference, row.Status!.Value, row.EndedAt, row.TerminalRevision,
-            row.Header!, projection.TerminalMarks, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution)
-            with { ParentReference = row.ParentReference }, row.AsOf);
+        return await RootActorStatements.For(db).ReadActorAsync(db, tenant, reference, cancellationToken);
     }
 
     internal async Task<RootListPage> ReadRootActorListAsync(string tenant, string after, string? type, int? status,
@@ -324,68 +257,11 @@ public sealed partial class EfStore
         if (Engine is not null) throw new NotSupportedException("Qualified root actor lists require the local store.");
         await using var db = create();
         if (!postgres && db.UsesSqliteRootRuntime)
-            return await ReadSqliteRootActorListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit, cancellationToken);
+            return await RootActorStatements.For(db).ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit,
+                cancellationToken);
         if (!postgres) throw new NotSupportedException("Qualified root actor lists require PostgreSQL or a shipped SQLite root store.");
-        var expected = db.RequiredFormat;
-        var projection = ActorListProjection.Of(db);
-        var encodedType = type is null ? null : DurableKeyJson.Write(type);
-        var encodedLabels = DurableKeyJson.Write(labels);
-        if (projection.SchemaBound)
-        {
-            encodedType = encodedType is null ? null : EncodeListFilter(encodedType);
-            encodedLabels = EncodeListFilter(encodedLabels);
-        }
-        List<RootListRow> rows;
-        try
-        {
-            rows = await db.Database.SqlQuery<RootListRow>(ActorListQuery(db, projection, $"""
-                WITH marker AS (
-                    SELECT "StoreSchema", "MessageProtocol", "JournalCodec"
-                    FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
-                ), readiness AS (
-                    SELECT /*actor-list-ready*/ AS "SourceReady"
-                ), page AS (
-                    SELECT l."Reference", l."Status", l."EndedAt", /*terminal-mark*/ AS "TerminalRevision", l."Header", /*park-at*/ AS "ParkAt", /*park-fault*/ AS "ParkFault",
-                        /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference"
-                    FROM "FoundationActorList" l
-                    WHERE l."Tenant" = {tenant} AND l."Reference" > {after}
-                        AND (SELECT "SourceReady" FROM readiness)
-                        AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {expected.StoreSchema}
-                            AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
-                        AND ({encodedType}::text IS NULL OR l."Type" = /*filter*/({encodedType}::text)/*filter-cast*/)
-                        AND ({status}::integer IS NULL OR l."Status" = {status}::integer)
-                        AND ({endedBefore}::bigint IS NULL OR l."EndedAt" < {endedBefore}::bigint)
-                        AND ({parked}::boolean IS NULL OR (/*park-at*/ IS NOT NULL) = {parked}::boolean)
-                        AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(/*filter*/({encodedLabels})/*filter-cast*/) criterion(entry)
-                            WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(l."Labels") label(entry) WHERE label.entry = criterion.entry))
-                    ORDER BY l."Reference" LIMIT {limit}
-                )
-                SELECT page."Reference", page."Status", page."EndedAt", page."TerminalRevision", page."Header", page."ParkAt", page."ParkFault",
-                    page."ParkRevision", page."ParkResolution", page."ParentReference",
-                    marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp",
-                    (SELECT "SourceReady" FROM readiness) AS "SourceReady",
-                    floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
-                FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN marker ON true
-                ORDER BY page."Reference" COLLATE "C"
-                """)).ToListAsync(cancellationToken);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
-        {
-            throw new StoreFormatException("The root list has an unreadable schema.", error);
-        }
-        catch (PostgresException error) when (error.SqlState.StartsWith("42", StringComparison.Ordinal) &&
-            error.SqlState != PostgresErrorCodes.InsufficientPrivilege)
-        {
-            await RequireStoreVersionsAsync(db, cancellationToken);
-            throw;
-        }
-        var first = rows[0];
-        RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
-        RequireRootActorListSource(first.SourceReady);
-        var items = rows.Where(row => row.Reference is not null).Select(row => ToRootListItem(row.Reference!, row.Status!.Value, row.EndedAt,
-            row.TerminalRevision, row.Header!, projection.TerminalMarks, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution)
-            with { ParentReference = row.ParentReference }).ToArray();
-        return new(items, first.AsOf);
+        return await RootActorStatements.For(db).ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit,
+            cancellationToken);
     }
 
     internal static void RequireRootActorListSource(bool ready)
@@ -393,7 +269,7 @@ public sealed partial class EfStore
         if (!ready) throw new StoreFormatException("The root actor projection source or a required trigger is missing or disabled.");
     }
 
-    private static RootListItem ToRootListItem(string reference, int status, long? endedAt, long? terminalRevision, string encodedHeader, bool qualified, long? parkAt, string? parkFault,
+    internal static RootListItem ToRootListItem(string reference, int status, long? endedAt, long? terminalRevision, string encodedHeader, bool qualified, long? parkAt, string? parkFault,
         long? parkRevision, string? parkResolution)
     {
         // A parked root is Faulted but has not ended: its Park commit writes no terminal mark.

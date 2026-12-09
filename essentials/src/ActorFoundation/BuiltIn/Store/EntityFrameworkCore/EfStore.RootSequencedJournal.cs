@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Kernel.EntityFramework;
 
@@ -12,7 +11,7 @@ public sealed partial class EfStore
     private const int SequencedJournalPageBytes = 1024 * 1024;
     private const long MaximumJournalSequence = 9_007_199_254_740_991;
     private const int MaximumSequencedJournalPageSize = 500;
-    private const string PostgresJournalClock = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
+    internal const string PostgresJournalClock = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
     // Store one range per physical commit. The original entries remain in Journal, and retirement
     // removes their ranges through the foreign key in the same transaction.
@@ -123,7 +122,7 @@ public sealed partial class EfStore
         return db.UsesRootSequencedJournal;
     }
 
-    private sealed record SequencedJournalRow(long AsOf, bool SourceReady, long? RootRevision, int? History, long? FirstRevision, long? ExpectedFirstRevision,
+    internal sealed record SequencedJournalRow(long AsOf, bool SourceReady, long? RootRevision, int? History, long? FirstRevision, long? ExpectedFirstRevision,
         long? RetainedFromSequence, long? LatestSequence, long? LastRecordedAt, long? FirstSequence, long? LastSequence,
         long? Revision, long? RecordedAt, long? EntryBytes, string? Entries,
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, string? DefinitionStamp);
@@ -216,38 +215,11 @@ public sealed partial class EfStore
             ORDER BY p."LastSequence"
             """;
         var sql = query.Format
-            .Replace("/*first-revision*/", db.UsesRootInlinePromotion ? """b."FirstRevision" """ : "CAST(1 AS bigint)", StringComparison.Ordinal)
-            .Replace("/* journal-clock */", sqlite ? SqliteCommitDialect.MillisecondClock :
-                "floor(extract(epoch from statement_timestamp()) * 1000)::bigint", StringComparison.Ordinal)
-            .Replace("/* marker-identity */", sqlite ? "" : """, tableoid AS "PhysicalMarker" """, StringComparison.Ordinal)
-            .Replace("/* journal-ready */", sqlite ? "true" : PostgresSequencedJournalReady("""marker."PhysicalMarker" """), StringComparison.Ordinal);
-        if (sqlite)
-        {
-            // The admission policy, install stamp, actor head and page are pinned to one read snapshot.
-            var sqliteQuery = FormattableStringFactory.Create(sql.Replace("/*definitions-stamp*/", "NULL", StringComparison.Ordinal),
-                query.GetArguments());
-            return await ReadSqliteRootSnapshotAsync(db, async at =>
-                BuildSequencedJournalPage(await db.Database.SqlQuery<SequencedJournalRow>(sqliteQuery).ToListAsync(token),
-                    after, upper, limit, at), token);
-        }
-
-        List<SequencedJournalRow> rows;
-        try
-        {
-            rows = await db.Database.SqlQuery<SequencedJournalRow>(StoreDefinitionsRevision.AddPostgresStamp(
-                FormattableStringFactory.Create(sql, query.GetArguments()))).ToListAsync(token);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
-        {
-            throw new StoreFormatException("The sequenced journal has an unreadable schema.", error);
-        }
-        var format = rows[0];
-        RequireSnapshotFormat(db, format.StoreSchema, format.MessageProtocol, format.JournalCodec, format.DefinitionStamp);
-        if (!format.SourceReady) throw new StoreFormatException("The installed sequenced journal projection is incomplete.");
-        return BuildSequencedJournalPage(rows, after, upper, limit, format.AsOf);
+            .Replace("/*first-revision*/", db.UsesRootInlinePromotion ? """b."FirstRevision" """ : "CAST(1 AS bigint)", StringComparison.Ordinal);
+        return await RootJournalStatements.For(db).ReadSequencedPageAsync(db, sql, query.GetArguments(), after, upper, limit, token);
     }
 
-    private static ActorSequencedJournalPage? BuildSequencedJournalPage(List<SequencedJournalRow> rows,
+    internal static ActorSequencedJournalPage? BuildSequencedJournalPage(List<SequencedJournalRow> rows,
         long after, long? requestedUpper, int limit, long asOf)
     {
         var head = rows[0];

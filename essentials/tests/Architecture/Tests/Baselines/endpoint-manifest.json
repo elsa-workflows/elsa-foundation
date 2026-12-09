@@ -3674,6 +3674,35 @@
       "contentTypes": [
         "application/json"
       ],
+      "displayName": "HTTP: POST runtime/workflows/instances/{workflowExecutionId}/cancel",
+      "methods": [
+        "POST"
+      ],
+      "owner": "WorkflowsRuntimeKernelApi",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "Elsa.Workflows.Runtime.KernelApi.KernelRunCancellation\u002BCancellationView",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        }
+      ],
+      "route": {
+        "value": "/runtime/workflows/instances/{param}/cancel"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6TUFOQUdF"
+      },
+      "sourceIdentity": "CancelWorkflowRun"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
       "displayName": "HTTP: GET runtime/workflows/instances/{workflowExecutionId}/history",
       "methods": [
         "GET"

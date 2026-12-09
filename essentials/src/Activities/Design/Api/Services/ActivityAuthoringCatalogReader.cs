@@ -10,6 +10,7 @@ using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Microsoft.Extensions.Options;
 
@@ -54,8 +55,10 @@ public sealed class ActivityAuthoringCatalogReader(
             var featureId = string.Equals(item.Version.ConsumerKey, ActivityProvenanceConstants.ClrActivityConsumerKey, StringComparison.Ordinal)
                 ? await featureAttributionResolver.ResolveProvidingFeatureAsync(item.Definition.ActivityTypeKey, cancellationToken)
                 : null;
+            var clrType = ResolveClrType(item.Definition.ActivityTypeKey);
             persisted.Add(ToView(item.Version, item.Definition, addableKeys.Contains(item.Definition.ActivityTypeKey), featureId,
-                ResolveDeclaredActivityType(item.Definition.ActivityTypeKey), availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)));
+                clrType is null ? null : ActivityTypeMetadata.GetDeclaredActivityType(clrType),
+                availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)) with { Result = ResolveResultType(clrType) });
         }
 
         // Built-in engine intrinsics (Set Variable, Set Output, …) are code-owned and always addable: they
@@ -71,11 +74,19 @@ public sealed class ActivityAuthoringCatalogReader(
     // The runtime identity a compiled node carries for a CLR activity that declares `public const string ActivityType`
     // (e.g. Elsa.HttpEndpoint). The catalog key stays the CLR full name for compatibility; clients use this to find the
     // catalog row for a node whose stamped type is the declared one.
-    private string? ResolveDeclaredActivityType(string activityTypeKey)
+    private Type? ResolveClrType(string activityTypeKey) =>
+        wellKnownTypeRegistry is not null && wellKnownTypeRegistry.TryGetTypeOrDefault(activityTypeKey, out var clrType) && clrType != typeof(object)
+            ? clrType
+            : null;
+
+    // The type publication pins for `$result` (ExecutableNodeCompiler): the single IActivityResult<TResult> argument,
+    // aliased by TypeAliasConvention. Clients type a value read from the whole result with it.
+    private static ActivityTypeReferenceView? ResolveResultType(Type? clrType)
     {
-        if (wellKnownTypeRegistry is null || !wellKnownTypeRegistry.TryGetTypeOrDefault(activityTypeKey, out var clrType) || clrType == typeof(object))
+        if (clrType is null || ActivityTypeMetadata.GetAtomicResultType(clrType) is not { } resultType)
             return null;
-        return ActivityTypeMetadata.GetDeclaredActivityType(clrType);
+        var reference = TypeReferenceFactory.FromClrType(resultType, TypeAliasConvention.CanonicalAlias);
+        return new ActivityTypeReferenceView(reference.Alias, reference.CollectionKind.ToString());
     }
 
     private static ActivityAuthoringDescriptorView ToView(

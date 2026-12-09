@@ -1,8 +1,7 @@
 import { chromium, expect, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
 import { expectedStudioDate, selectStudioTimeZone } from "./studioDateAssertions";
 import type { QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
-import { openQuestionSection as openQuerySection, openQuestionProperties, closeQuestionProperties, selectQuestionTab } from "./questionNavigation";
-import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeWeaverBoundary, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
+import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeWeaverBoundary, openQuerySection, previewQuestion, questionAction, questionBuild, questionProperties, questionTab, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
 import { runStatus } from "./runStatus";
 
 /** Native authoring against real Workflow/Identity/Dashboard authorities; no provider or result mocks. */
@@ -35,8 +34,10 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
     }
     async function share(kind: "questions" | "dashboards", id: string, revoke = false) {
       await page.goto(`/${kind}/${id}`);
-      await page.getByRole("button", { name: kind === "dashboards" ? "Dashboard actions" : "More question actions", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Share", exact: true }).click();
+      if (kind === "dashboards") {
+        await page.getByRole("button", { name: "Dashboard actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Share", exact: true }).click();
+      } else await questionAction(page, "Share");
       const dialog = page.getByRole("dialog", { name: /^Share / });
       if (revoke) await dialog.getByRole("button", { name: "Remove dashboard-qa-reader", exact: true }).click();
       else {
@@ -119,18 +120,21 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await page.getByRole("combobox", { name: "Visualization", exact: true }).selectOption("bar");
       await page.getByRole("combobox", { name: "Horizontal axis", exact: true }).selectOption("status");
       await page.getByRole("listbox", { name: "Value columns", exact: true }).selectOption(["started", "failed", "rate"]);
-      await closeQuestionProperties(page);
-      await selectQuestionTab(page, "build");
-      await page.locator(".named-weaver-disclosure > summary").click();
-      const unavailableAuthoring = page.getByRole("region", { name: "Ask Weaver", exact: true });
-      await expect(unavailableAuthoring.getByRole("status")).toContainText(/unavailable|connection|provider|configured/i);
-      await expect(unavailableAuthoring.getByRole("textbox", { name: "Your question", exact: true })).toHaveCount(0);
-      await unavailableAuthoring.scrollIntoViewIfNeeded();
-      await expect(unavailableAuthoring).toBeInViewport();
+      await questionBuild(page);
+      const weaverDisclosure = page.locator("details.named-weaver-disclosure");
+      if (!await weaverDisclosure.evaluate(element => (element as HTMLDetailsElement).open)) await weaverDisclosure.locator("summary").click();
+      // With Weaver's provider disabled, Ask Weaver explains that ordinary editing remains and offers no question to send.
+      const askWeaver = page.getByRole("region", { name: "Ask Weaver", exact: true });
+      await expect(askWeaver.getByRole("status")).toHaveText("Weaver's provider is unavailable. Ordinary editing, saving and refresh remain available.");
+      await expect(askWeaver.getByLabel("Your question", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Ask Weaver", exact: true })).toHaveCount(0);
+      await askWeaver.scrollIntoViewIfNeeded();
+      await expect(askWeaver).toBeInViewport();
       await capture(page, info, "question-optional-provider-unavailable");
-      await openQuestionProperties(page);
-      await expect(page.getByRole("combobox", { name: "Visualization", exact: true })).toBeVisible();
-      await expect(page.getByRole("combobox", { name: "Visualization", exact: true })).toBeEnabled();
+      // Ordinary editing remains: the presentation controls in Properties stay usable.
+      const editablePresentation = (await questionProperties(page)).getByRole("combobox", { name: "Visualization", exact: true });
+      await expect(editablePresentation).toBeVisible();
+      await expect(editablePresentation).toBeEnabled();
       await capture(page, info, "question-controls");
       // A real native validation response identifies the invalid field and moves focus there.
       await openQuerySection(page, "query.sort");
@@ -148,12 +152,9 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await page.getByRole("button", { name: "Validate question", exact: true }).click();
       expect(await (await validResponse).json()).toMatchObject({ isValid: true, problems: [] });
       await expect(page.getByRole("group", { name: "Sort and limit", exact: true })).not.toHaveAttribute("aria-invalid", "true");
-      await openQuestionProperties(page);
-      await expect(page.getByLabel("Name", { exact: true })).toHaveValue(`Started run quality ${suffix}`);
-      await closeQuestionProperties(page);
-      await selectQuestionTab(page, "preview");
+      await expect((await questionProperties(page)).getByLabel("Name", { exact: true })).toHaveValue(`Started run quality ${suffix}`);
       const preview = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/dashboard-queries/preview"));
-      await page.getByRole("button", { name: "Preview", exact: true }).click();
+      await previewQuestion(page);
       const resultResponse = await preview; expect(resultResponse.ok()).toBe(true);
       const result = await resultResponse.json() as Result;
       expect(result.outcome).toBe("succeeded"); expect(result.coverage.status).toBe("unknown"); expect(result.rows).toHaveLength(1);
@@ -175,7 +176,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       expect((await backend.api<{ items: unknown[] }>(`/_elsa/studio/questions/${saved.id}/audience`)).items).toEqual([]);
       await expectResourceLocation("questions", saved.id);
       const execute = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith(`/questions/${saved.id}/execute`));
-      await page.getByRole("button", { name: "Preview", exact: true }).click();
+      await previewQuestion(page);
       const executed = await execute; expect(executed.ok()).toBe(true); expect(executed.request().headers()["if-match"]).toBe(`"${saved.revision}"`);
       await capture(page, info, "question-saved");
       const freshRun = await backend.api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${seeded.published.artifactId}/execute`, "POST", { sourceReferenceId: seeded.published.sourceReferenceId });
@@ -183,40 +184,39 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       seeded.executionIds.push(freshRun.workflowExecutionId);
       seeded.observedInstances.push({ workflowExecutionId: freshRun.workflowExecutionId, status: (await backend.api<{ instance: { status: string } }>(`/runtime/workflows/instances/${freshRun.workflowExecutionId}`)).instance.status });
       const refreshedResponse = page.waitForResponse(response => response.url().endsWith(`/questions/${saved.id}/execute`));
-      await page.getByRole("button", { name: "Preview", exact: true }).click();
+      await previewQuestion(page);
       const refreshed = await (await refreshedResponse).json() as Result;
       expect(refreshed.rows[0].values.started.value).toBe("4");
       await expect(page.getByRole("region", { name: "Exact result values", exact: true }).getByRole("cell", { name: "4", exact: true })).toBeVisible();
       await capture(page, info, "question-refreshed");
       await captureDashboardAppearances(page, info, capture, "question-editor-preview", async name => {
-        await selectQuestionTab(page, "build");
-        await expect(page.getByRole("combobox", { name: "Dataset", exact: true })).toHaveValue("elsa.workflows.runs");
-        await selectQuestionTab(page, "preview");
+        await questionTab(page, "Preview");
         await expect(page.getByRole("region", { name: "Exact result values", exact: true }).getByRole("cell", { name: "4", exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: "Save question", exact: true })).toBeEnabled();
         await capture(page, info, name);
+        await captureNativeResultSections(page, info, capture, name, page.locator(".named-preview > .named-result"));
+        await questionBuild(page);
+        await expect(page.getByRole("combobox", { name: "Dataset", exact: true })).toHaveValue("elsa.workflows.runs");
         const parameters = await openQuerySection(page, "query.parameters");
         await captureScrollPosition(page, info, capture, `${name}-parameters`, parameters.getByRole("textbox", { name: "Parameter name", exact: true }));
         await captureScrollPosition(page, info, capture, `${name}-parameters-end`, parameters.getByRole("button", { name: "Remove parameter 1", exact: true }), "end");
         const presentation = await openQuerySection(page, "visualization");
         await captureScrollPosition(page, info, capture, `${name}-presentation`, presentation.getByRole("combobox", { name: "Visualization", exact: true }));
         await captureScrollPosition(page, info, capture, `${name}-presentation-end`, presentation.getByRole("textbox", { name: "Display label", exact: true }), "end");
-        await selectQuestionTab(page, "preview");
-        await captureNativeResultSections(page, info, capture, name, page.locator(".named-preview > .named-result"));
+        await questionTab(page, "Preview");
       });
       const savedDrill = page.waitForResponse(response => response.url().endsWith(`/questions/${saved.id}/drill`));
       await page.getByRole("button", { name: "View matching records for result 1", exact: true }).click();
       expect((await savedDrill).ok()).toBe(true); await expect(drill.getByRole("cell", { name: seeded.executionIds[0], exact: true })).toBeVisible(); await drill.press("Escape");
-      await openQuestionProperties(page);
-      await page.getByRole("textbox", { name: "Description", exact: true }).fill("Native edit creates the second definition revision.");
+      await (await questionProperties(page)).getByRole("textbox", { name: "Description", exact: true }).fill("Native edit creates the second definition revision.");
       const updated = page.waitForResponse(response => response.request().method() === "PUT" && response.url().endsWith(`/questions/${saved.id}`));
       await page.getByRole("button", { name: "Save question", exact: true }).click();
       const updatedReply = await updated; expect(updatedReply.ok()).toBe(true);
       const updatedQuestion = await updatedReply.json() as Resource;
-      await selectQuestionTab(page, "preview");
+      await questionTab(page, "Preview");
       await expect(page.getByRole("button", { name: "View matching records for result 1", exact: true })).toHaveCount(0);
       const afterSaveRefresh = page.waitForResponse(response => response.url().endsWith(`/questions/${saved.id}/execute`));
-      await page.getByRole("button", { name: "Preview", exact: true }).click();
+      await previewQuestion(page);
       const afterSaveReply = await afterSaveRefresh; expect(afterSaveReply.ok()).toBe(true);
       expect(afterSaveReply.request().headers()["if-match"]).toBe(tag(updatedQuestion.revision)["If-Match"]);
       const afterSaveDrill = page.waitForResponse(response => response.url().endsWith(`/questions/${saved.id}/drill`));
@@ -227,12 +227,11 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await capture(page, info, "question-saved-refresh-drill");
       await captureReadableDrillValues(page, info, capture, "question-saved-refresh-drill-values", drill);
       await drill.press("Escape");
-      await openQuestionProperties(page);
-      await page.getByRole("textbox", { name: "Description", exact: true }).fill("Unsaved local description to replace from history.");
-      await page.getByRole("button", { name: "More question actions", exact: true }).click();
-      await page.getByRole("menuitem", { name: "History", exact: true }).click();
+      await (await questionProperties(page)).getByRole("textbox", { name: "Description", exact: true }).fill("Unsaved local description to replace from history.");
+      await questionAction(page, "History");
       const history = page.getByRole("dialog", { name: "Definition history", exact: true });
       await expect(history.getByRole("button", { name: /^Inspect revision / })).toHaveCount(2);
+      // The dialog opens on the current revision, so its preview shows the same chip; check the list row.
       await expect(history.getByRole("button", { name: `Inspect revision ${updatedQuestion.revision}`, exact: true }).getByText("Current", { exact: true })).toBeVisible();
       await expect(history.getByRole("button", { name: `Restore revision ${updatedQuestion.revision}`, exact: true })).toHaveCount(0);
       await history.getByRole("button", { name: `Inspect revision ${saved.revision}`, exact: true }).click();
@@ -254,11 +253,8 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await expect(history).toContainText("Unsaved changes will be replaced");
       await capture(page, info, "question-history-restore-confirmation");
       await history.getByRole("button", { name: `Confirm restore ${saved.revision}`, exact: true }).click();
-      await expect(history).toBeHidden();
-      await openQuestionProperties(page);
-      await expect(page.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(saved.description);
-      await page.getByRole("button", { name: "More question actions", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Copy saved version", exact: true }).click();
+      await expect(history).toBeHidden(); await expect((await questionProperties(page)).getByRole("textbox", { name: "Description", exact: true })).toHaveValue(saved.description);
+      await questionAction(page, "Copy saved version");
       const copy = page.getByRole("dialog", { name: "Save a private copy", exact: true });
       await copy.getByRole("textbox").fill(`Private question copy ${suffix}`);
       const copiedResponse = page.waitForResponse(response => response.url().endsWith(`/questions/${saved.id}/copies`));
@@ -267,16 +263,16 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       expect((await backend.api<{ items: unknown[] }>(`/_elsa/studio/questions/${copied.id}/audience`)).items).toEqual([]);
       expect((await backend.api<{ items: unknown[] }>(`/_elsa/studio/questions/${copied.id}/revisions`)).items).toHaveLength(1);
       await expectResourceLocation("questions", copied.id); await capture(page, info, "question-copy");
-      await selectQuestionTab(page, "build");
+      await questionBuild(page);
       await page.getByRole("combobox", { name: "Query form", exact: true }).selectOption("records");
       const columns = page.getByRole("group", { name: "Columns", exact: true });
       for (const label of ["Run", "Current status", "Run kind", "Started at", "Completed at"]) await columns.getByLabel(label, { exact: true }).check();
       await openQuerySection(page, "visualization");
       await page.getByRole("combobox", { name: "Visualization", exact: true }).selectOption("table");
       await page.getByRole("listbox", { name: "Value columns", exact: true }).selectOption([]);
-      await selectQuestionTab(page, "preview");
+      await questionTab(page, "Preview");
       const recordsResponse = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith(`/questions/${copied.id}/preview`));
-      await page.getByRole("button", { name: "Preview", exact: true }).click();
+      await previewQuestion(page);
       const recordsReply = await recordsResponse;
       expect(recordsReply.request().headers()["if-match"]).toBe(tag(copied.revision)["If-Match"]);
       const records = await recordsReply.json() as QueryResult;
@@ -319,17 +315,14 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await revealDashboardNavigation();
       await dashboardNavigation.click();
       await page.getByRole("dialog", { name: "Discard unsaved changes" }).getByRole("button", { name: "Cancel", exact: true }).click();
-      await expectResourceLocation("questions", copied.id);
-      await selectQuestionTab(page, "build");
-      await expect(page.getByRole("combobox", { name: "Query form", exact: true })).toHaveValue("records");
+      await expectResourceLocation("questions", copied.id); await questionBuild(page); await expect(page.getByRole("combobox", { name: "Query form", exact: true })).toHaveValue("records");
       await capture(page, info, "question-navigation-cancelled");
       const tabs = page.getByRole("tablist", { name: "Open screens", exact: true });
       const questionTabId = await tabs.getByRole("tab", { selected: true }).getAttribute("data-tab-id"); expect(questionTabId).toBeTruthy();
       await revealDashboardNavigation();
       await dashboardNavigation.click({ modifiers: ["Alt"] }); await expect(page.getByRole("heading", { name: "Dashboards", level: 2, exact: true })).toBeVisible();
       const dashboardTabId = await tabs.getByRole("tab", { selected: true }).getAttribute("data-tab-id"); expect(dashboardTabId).not.toBe(questionTabId);
-      await tabs.locator(`[data-tab-id="${questionTabId}"]`).click();
-      await selectQuestionTab(page, "build");
+      await tabs.locator(`[data-tab-id="${questionTabId}"]`).click(); await questionBuild(page);
       await expect(page.getByRole("combobox", { name: "Query form", exact: true })).toHaveValue("records");
       await expect(page.getByRole("group", { name: "Columns", exact: true }).getByLabel("Run", { exact: true })).toBeChecked();
       await capture(page, info, "question-retained-tab");
@@ -540,11 +533,12 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await capture(reader, info, "question-shared-search");
       await reader.getByRole("link", { name: saved.name, exact: true }).click();
       await expect(reader.getByRole("button", { name: "Save question", exact: true })).toHaveCount(0);
+      // A reader's question menu offers History and no Share.
       await reader.getByRole("button", { name: "More question actions", exact: true }).click();
       await expect(reader.getByRole("menuitem", { name: "History", exact: true })).toBeVisible();
       await expect(reader.getByRole("menuitem", { name: "Share", exact: true })).toHaveCount(0);
       await reader.getByRole("menuitem", { name: "History", exact: true }).press("Escape");
-      await reader.getByRole("button", { name: "Preview", exact: true }).click();
+      await previewQuestion(reader);
       await expect(reader.getByRole("region", { name: "Exact result values", exact: true }).getByRole("cell", { name: "4", exact: true })).toBeVisible();
       await capture(reader, info, "shared-question");
       await reader.goto(`/dashboards/${dashboardId}`); await expect(reader.locator(".named-tile .named-result")).toHaveCount(4);
@@ -592,25 +586,25 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await backend.api(`/_elsa/studio/questions/${questionId}/audience`, "PUT", originalAudience, tag(afterRepair.revision));
       await profile("dashboard-native-reader"); await readerContext.clearCookies(); await signInDashboardReader(reader, info);
       // With the reader's question still open, revoke only that resource's ACL through the native owner dialog.
-      await reader.goto(`/questions/${questionId}`); await reader.getByRole("button", { name: "Preview", exact: true }).click();
+      await reader.goto(`/questions/${questionId}`); await previewQuestion(reader);
       await expect(reader.getByRole("button", { name: "Save question", exact: true })).toHaveCount(0);
-      await selectQuestionTab(reader, "build");
-      await expect(reader.getByRole("combobox", { name: "Dataset", exact: true })).toHaveValue("elsa.workflows.runs");
-      await selectQuestionTab(reader, "preview");
       await expect(reader.locator(".named-result")).toBeVisible();
+      await questionBuild(reader);
+      await expect(reader.getByRole("combobox", { name: "Dataset", exact: true })).toHaveValue("elsa.workflows.runs");
+      await questionTab(reader, "Preview");
       await capture(reader, info, "question-repair-reopened");
       await expect(reader.locator(".named-result")).toBeVisible(); await share("questions", questionId, true);
-      await reader.getByRole("button", { name: "Preview", exact: true }).click();
+      await previewQuestion(reader);
       await expect(reader.getByRole("heading", { name: "Current access could not authorize this definition", exact: true })).toBeVisible();
       await expect(reader.locator(".named-result")).toHaveCount(0); await expect(reader.locator(".named-query-controls")).toHaveCount(0);
       await capture(reader, info, "question-access-lost");
       await reader.goto(`/dashboards/${dashboardId}`);
-      await expect(reader.getByText("This question is unavailable under your current access. Its reference is preserved during layout saves.", { exact: true })).toHaveCount(4);
+      // The view says the question is unavailable; the layout-save note belongs to the dashboard editor.
+      await expect(reader.getByText("This question is unavailable under your current access.", { exact: true })).toHaveCount(4);
       await expect(reader.locator(".named-result")).toHaveCount(0); await capture(reader, info, "dashboard-unavailable-tiles");
       // A dashboard reference added after the question editor opened must still earn confirmation.
       await page.goto(`/questions/${copied.id}`);
-      await openQuestionProperties(page);
-      await expect(page.getByLabel("Name", { exact: true })).toHaveValue(copied.name);
+      await expect((await questionProperties(page)).getByLabel("Name", { exact: true })).toHaveValue(copied.name);
       await expect(page.getByRole("region", { name: "Question reuse", exact: true })).toHaveCount(0);
       const lateReference = await backend.api<Resource>("/_elsa/studio/dashboards", "POST", { name: `Late question reference ${suffix}`, description: "Added after opening the question editor", operationKey: `late-reference-${suffix}`, tiles: [{ id: "late-reference", questionId: copied.id, size: "medium" }] });
       resources.push({ kind: "dashboards", id: lateReference.id });
@@ -635,8 +629,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       });
       // A current saved revision mismatch is rejected instead of silently overwriting the editor's draft.
       await page.goto(`/questions/${questionId}`); const current = await backend.api<Resource>(`/_elsa/studio/questions/${questionId}`);
-      await openQuestionProperties(page);
-      await page.getByRole("textbox", { name: "Description", exact: true }).fill("Keep this local conflicted draft");
+      await (await questionProperties(page)).getByRole("textbox", { name: "Description", exact: true }).fill("Keep this local conflicted draft");
       await openQuerySection(page, "query.sort");
       await page.getByLabel("Maximum result rows/groups", { exact: true }).fill("24");
       await backend.api(`/_elsa/studio/questions/${questionId}`, "PUT", { name: current.name, description: "Concurrent saved edit", definition: current.definition }, tag(current.revision));
@@ -644,14 +637,11 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await expect(page.getByRole("dialog", { name: "Update reused question", exact: true })).toHaveCount(0);
       await expect(page.locator(".named-inline-error")).toContainText("The saved question changed. Your unsaved draft and original revision remain here.");
       await expect(page.getByRole("region", { name: "Question reuse", exact: true })).toContainText(`Private operations ${suffix}`);
-      await expect(page.locator(".named-inline-error")).toBeVisible();
-      await openQuestionProperties(page);
-      await expect(page.getByRole("textbox", { name: "Description", exact: true })).toHaveValue("Keep this local conflicted draft");
+      await expect(page.locator(".named-inline-error")).toBeVisible(); await expect((await questionProperties(page)).getByRole("textbox", { name: "Description", exact: true })).toHaveValue("Keep this local conflicted draft");
       await openQuerySection(page, "query.sort");
       await expect(page.getByLabel("Maximum result rows/groups", { exact: true })).toHaveValue("24");
       await capture(page, info, "question-conflict");
-      await page.getByRole("button", { name: "More question actions", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Save draft as new question", exact: true }).click();
+      await questionAction(page, "Save draft as new question");
       const recovery = page.getByRole("dialog", { name: "Save draft as new question", exact: true });
       await recovery.getByRole("textbox").fill(`Recovered local draft ${suffix}`);
       const recoveredResponse = page.waitForResponse(response => response.request().method() === "POST" && /\/_elsa\/studio\/questions$/.test(response.url()));
@@ -688,10 +678,9 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       // The source requires no grouping for a single-value metric. Refine the independent
       // recovered question through ordinary controls, rather than forcing an invalid tile.
       await page.goto(`/questions/${recovered.id}`);
-      await openQuestionProperties(page);
       const longQuestionName = `Metric${"Q".repeat(140)}${suffix.replaceAll("-", "")}`;
-      await page.getByRole("textbox", { name: "Name", exact: true }).fill(longQuestionName);
-      await selectQuestionTab(page, "build");
+      await (await questionProperties(page)).getByRole("textbox", { name: "Name", exact: true }).fill(longQuestionName);
+      await questionBuild(page);
       const metricGrouping = page.getByRole("group", { name: "Group by", exact: true });
       await metricGrouping.getByRole("checkbox", { name: "Current status", exact: true }).uncheck();
       await metricGrouping.getByRole("checkbox", { name: "Run kind", exact: true }).uncheck();
@@ -699,9 +688,9 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await metricPresentation.getByRole("combobox", { name: "Visualization", exact: true }).selectOption("metric");
       await metricPresentation.getByRole("combobox", { name: "Horizontal axis", exact: true }).selectOption("");
       await metricPresentation.getByRole("listbox", { name: "Value columns", exact: true }).selectOption(["started"]);
-      await selectQuestionTab(page, "preview");
+      await questionTab(page, "Preview");
       const metricPreviewResponse = page.waitForResponse(response => response.url().endsWith(`/questions/${recovered.id}/preview`));
-      await page.getByRole("button", { name: "Preview", exact: true }).click();
+      await previewQuestion(page);
       const metricPreviewReply = await metricPreviewResponse; expect(metricPreviewReply.ok()).toBe(true); const metricPreview = await metricPreviewReply.json() as Result;
       expect(metricPreview.outcome).toBe("succeeded"); expect(metricPreview.rows).toHaveLength(1); expect(metricPreview.rows[0].values.started.value).toBe("4");
       const metricSavedResponse = page.waitForResponse(response => response.request().method() === "PUT" && response.url().endsWith(`/questions/${recovered.id}`));

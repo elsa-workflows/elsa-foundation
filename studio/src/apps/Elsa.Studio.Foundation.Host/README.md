@@ -6,7 +6,7 @@ Use it as a base for custom Studio builds that load add-on modules from a Nuplan
 | Studio host or profile | Pairs with | Studio modules |
 | --- | --- | --- |
 | `Elsa.Studio.Foundation.Host` (this app) | `Elsa.Foundation.Host` | The bare shell |
-| [Essentials Docker profile](../../../docker/profiles/essentials/README.md) | [Curated Essentials server](../../../../docker/profiles/essentials-curated/README.md) | Seven curated modules from the package feed |
+| [Essentials Docker profile](../../../docker/profiles/essentials/README.md) | [Essentials server](../../../../docker/profiles/essentials/README.md) | Seven curated modules from the package feed |
 | [`Elsa.Studio.Workbench.Host`](../Elsa.Studio.Workbench.Host) | `Elsa.Workbench.Host` | Every Studio module |
 
 Each host or profile determines which Studio modules it includes. Capability discovery determines which screens appear based on

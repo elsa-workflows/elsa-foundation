@@ -354,8 +354,25 @@ public sealed partial class ArchitectureGuardTests
             "Elsa.Workflows.Runtime.Resumption",
             "Elsa.Workflows.Runtime.Scheduling",
         ];
-        var active = ProjectFiles().Select(project => project.Name);
+        // ADR 0101 reuses the package name for a contract-only kit in the source tree.
+        var active = ProjectFiles()
+            .Where(project => project.RelativePath != "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj")
+            .Select(project => project.Name);
         Assert.Empty(retired.Intersect(active, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Activity_contract_has_only_primitive_and_build_dependencies()
+    {
+        var contract = ProjectFiles().Single(project => project.Name == "Elsa.Activities.Contracts");
+        var reachable = ReachableProjects(contract).ToArray();
+        Assert.All(reachable, project => Assert.Equal("Elsa.Primitives", project.Name));
+        Assert.All(reachable.Prepend(contract), project => Assert.Empty(PackageReferences(project)));
+
+        var lockFile = Path.Combine(Path.GetDirectoryName(contract.FullPath)!, "packages.lock.json");
+        var targets = JsonNode.Parse(File.ReadAllText(lockFile))!["dependencies"]!.AsObject();
+        Assert.All(targets, target => Assert.All(target.Value!.AsObject(),
+            package => Assert.Contains(package.Key, new[] { "elsa.primitives", "Microsoft.CodeAnalysis.PublicApiAnalyzers" })));
     }
 
     [Fact]

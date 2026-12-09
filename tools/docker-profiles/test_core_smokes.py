@@ -86,9 +86,27 @@ class CoreServerSmokeTests(unittest.TestCase):
             with self.subTest(trigger=kind):
                 self.assertRefused(f"lists concrete trigger activities: ['{type_key}']",
                                    addable=self.addable | {type_key})
-                # Lean Essentials lists the definitions unavailable; Core installs none.
+                # A host with trigger packages can list the definitions unavailable; Core installs none.
                 self.assertRefused(f"lists concrete trigger activities: ['{type_key}']",
                                    all_types={**self.all, type_key: False})
+
+    def test_core_must_not_serve_templates_elsa3_import_or_attention(self):
+        templates = dict(self.capabilities, **dict([capability("elsa.api.workflow-design", "definitions", "workflow-templates")]))
+        self.assertRefused("advertised the workflow template catalog", capabilities=templates)
+        for capability_id in ("elsa.api.elsa3-import", "elsa.api.attention"):
+            with self.subTest(capability=capability_id):
+                self.assertRefused(f"advertised Elsa 3 import or Attention: ['{capability_id}']",
+                                   capabilities=dict(self.capabilities, **dict([capability(capability_id)])))
+
+    def test_core_foundation_host_must_not_carry_attention(self):
+        def deps(*libraries):
+            return json.dumps({"libraries": dict.fromkeys(libraries, {})})
+        with mock.patch.object(smoke, "read_image_file", return_value=deps("Elsa.Workflows.Core/4.0.0")) as read:
+            smoke.verify_foundation_host_without_attention("sha256:core")
+        read.assert_called_once_with("sha256:core", "/app/Elsa.Foundation.Host.deps.json")
+        with mock.patch.object(smoke, "read_image_file", return_value=deps("Elsa.Attention.Core/4.0.0")):
+            with self.assertRaisesRegex(RuntimeError, "carries Elsa.Attention.Core"):
+                smoke.verify_foundation_host_without_attention("sha256:core")
 
     def test_core_must_not_serve_user_tasks_or_forms(self):
         cases = [
@@ -110,12 +128,18 @@ class CoreServerSmokeTests(unittest.TestCase):
                 self.assertRefused(f"offers User Task or Forms activities: ['{type_key}']",
                                    addable=self.addable | {type_key})
 
+    def test_uncounted_incidents_are_not_incidents(self):
+        self.assertEqual(smoke.incident_count({"incidentCount": None}), 0)
+        self.assertEqual(smoke.incident_count({}), 0)
+        self.assertEqual(smoke.incident_count({"incidentCount": 0}), 0)
+        self.assertEqual(smoke.incident_count({"incidentCount": 2}), 2)
+
     def test_core_runs_a_javascript_write_line(self):
         text, output = smoke.write_line_text(smoke.CORE, "marker")
         self.assertEqual(text, {"value": '"marker-" + (6 * 7)', "expressionType": "JavaScript"})
         self.assertEqual(output, "marker-42")
         self.assertNotIn(output, text["value"])
-        for variant in (None, smoke.LEAN, smoke.CURATED, "elsa3-import"):
+        for variant in (None, smoke.ESSENTIALS, "elsa3-import"):
             with self.subTest(variant=variant):
                 self.assertEqual(smoke.write_line_text(variant, "marker"),
                                  ({"value": "marker", "expressionType": "Literal"}, "marker"))
@@ -125,12 +149,14 @@ class CoreServerSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, \
                 mock.patch.object(smoke, "verify_pinned_packages", return_value=7) as pinned, \
                 mock.patch.object(smoke, "smoke") as run, \
+                mock.patch.object(smoke, "verify_foundation_host_without_attention") as foundation, \
                 mock.patch.object(smoke.tempfile, "TemporaryDirectory", return_value=contextlib.nullcontext(temporary)):
             args = mock.Mock(variant=smoke.CORE, image_id="sha256:image", image_builder=False, expect_activity=[],
                              omit_activity=[], expect_trigger=[], omit_trigger=[])
             smoke.verify_profile(args)
             environment = Path(temporary, "smoke.env").read_text()
         pinned.assert_called_once_with("sha256:image", allow_add_ons=False, image_builder=False, required_packages=())
+        foundation.assert_called_once_with("sha256:image")
         run.assert_called_once_with(args)
         self.assertEqual(args.pinned_package_count, 7)
         self.assertIn(smoke.CORE, smoke.ACTOR_PROFILES)
@@ -140,6 +166,30 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertEqual(args.expect_trigger, [])
         self.assertNotIn("Secrets__EncryptionKey", environment)
         self.assertNotIn("ModuleManagement", environment)
+
+    def test_variants_are_the_canonical_profile_names(self):
+        """--variant offers essentials, elsa3-import and core, and refuses the retired essentials-curated name."""
+        self.assertEqual(smoke.ESSENTIALS, "essentials")
+        self.assertFalse(hasattr(smoke, "LEAN"))
+        self.assertEqual(smoke.ESSENTIALS_PRESETS, ROOT / "docker/profiles/essentials/presets")
+        self.assertEqual(sorted(path.name for path in smoke.ESSENTIALS_PRESETS.iterdir()), ["postgresql.env", "sqlite.env"])
+        self.assertEqual(smoke.ACTOR_PROFILES, {"essentials", "elsa3-import", "core"})
+        image = json.dumps({"Id": "sha256:image", "Config": {"Labels": {}}})
+        for variant in ("essentials", "elsa3-import", "core"):
+            with self.subTest(variant=variant), \
+                    mock.patch.object(smoke, "docker", return_value=image), \
+                    mock.patch.object(smoke, "verify_profile") as verify, \
+                    mock.patch.object(sys, "argv", ["smoke.py", "image", "--variant", variant]):
+                smoke.main()
+                self.assertEqual(verify.call_args.args[0].variant, variant)
+        for variant in ("essentials-curated", "lean"):
+            with self.subTest(variant=variant), \
+                    mock.patch.object(sys, "argv", ["smoke.py", "image", "--variant", variant]), \
+                    contextlib.redirect_stderr(io.StringIO()) as error, \
+                    self.assertRaises(SystemExit) as raised:
+                smoke.main()
+            self.assertEqual(raised.exception.code, 2)
+            self.assertIn("invalid choice", error.getvalue())
 
 
 class CoreStudioSmokeTests(unittest.TestCase):

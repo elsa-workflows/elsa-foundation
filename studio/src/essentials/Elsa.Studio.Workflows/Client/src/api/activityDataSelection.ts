@@ -11,6 +11,8 @@ import { capabilityIds, hasCapabilityLink, resolveCapabilityLink } from "./capab
 
 export const workflowDataContextRelation = "workflow-data-context";
 export const activityDefinitionDataContextRelation = "activity-data-context";
+/** Runtime capability link of a host whose member paths split on '.': it cannot name a member with a dot or an empty name. */
+export const plainMemberNamesRelation = "member-paths-split-on-dot";
 
 /** The consuming input: a node of the analyzed document and the input's stable reference key. */
 export interface ActivityDataTarget {
