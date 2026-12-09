@@ -584,7 +584,7 @@ public sealed class ExecutableNodeCompiler(
                 ValueRepresentationDefaults.Infer(new ValueTypeDescriptor(resultReference.Alias, resultReference.CollectionKind))),
             outcomes,
             new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!,
-                activityVersion.DescriptorPayload.GetProperty("typeAlias").GetString()!),
+                activityVersion.DescriptorPayload.Deserialize<ClrActivityDescriptor>(DescriptorPayloadSerializer.Options)!.TypeAlias),
             ResolveSideEffectProfile(activityType),
             supportsBackgroundExecution: activityType.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true));
     }

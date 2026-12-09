@@ -156,7 +156,7 @@ public sealed partial class ChildControlContractTests
     [Fact]
     public void Control_and_private_state_compose_in_either_order_without_changing_fault()
     {
-        var fault = new Runtime.Core.Models.ActivityFault("runtime-fault", "Original safe fault.");
+        var fault = new global::Elsa.Activities.Runtime.Core.Models.ActivityFault("runtime-fault", "Original safe fault.");
         var control = Batch(terminal: true, failure: "authored");
         var state = ValueEnvelope.Inline(new ValueTypeDescriptor("test.state"), JsonSerializer.SerializeToElement(new { cursor = 1 }), ValueProtectionPolicy.InstanceInline);
         var first = RuntimeStructuralContinuation.Faulted(fault).WithControl(control).WithState(state);

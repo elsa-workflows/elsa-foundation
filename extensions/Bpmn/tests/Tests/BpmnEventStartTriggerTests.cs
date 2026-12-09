@@ -121,7 +121,7 @@ public sealed class BpmnEventStartTriggerTests
         SecretBindingTestSupport.AssertRefusesSecretBinding(
             typeof(BpmnProcessActivity),
             nameof(BpmnProcessActivity.CanStartWorkflow),
-            Runtime.Core.Attributes.SecretBindingRefusalReason.FixedAtPublish);
+            global::Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason.FixedAtPublish);
 
     [Fact]
     public void Extract_FailsPublish_WhenTwoStartsShareEventName()

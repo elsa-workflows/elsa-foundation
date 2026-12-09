@@ -41,9 +41,9 @@ public static class SecretBindingTestSupport
         new(inputKey, new ValueTypeDescriptor(typeAlias), SecretPolicy, RuntimeInputBindingSource.Literal, literal: Withheld(typeAlias));
 
     /// <summary>Asserts the activity type declares that <paramref name="inputKey"/> refuses a secret reference for <paramref name="reason"/>.</summary>
-    public static void AssertRefusesSecretBinding(Type activityType, string inputKey, Runtime.Core.Attributes.SecretBindingRefusalReason reason) =>
+    public static void AssertRefusesSecretBinding(Type activityType, string inputKey, global::Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason reason) =>
         Assert.Contains(
-            activityType.GetCustomAttributes<Runtime.Core.Attributes.RefusesSecretBindingAttribute>(inherit: true),
+            activityType.GetCustomAttributes<global::Elsa.Activities.Runtime.Core.Attributes.RefusesSecretBindingAttribute>(inherit: true),
             attribute => attribute.InputKey == inputKey && attribute.Reason == reason);
 
     /// <summary>Asserts a publish-time literal reader refuses a secret read with the fixed <c>VF-ACT-012</c> message.</summary>
@@ -56,7 +56,7 @@ public static class SecretBindingTestSupport
 
     private static void AssertFixedAtPublishRefusal(ArgumentException exception, string nodeId, string inputKey) =>
         Assert.Contains(
-            SecretBindingDiagnostics.SecretBindingRefused(nodeId, inputKey, Runtime.Core.Attributes.SecretBindingRefusalReason.FixedAtPublish).Message,
+            SecretBindingDiagnostics.SecretBindingRefused(nodeId, inputKey, global::Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason.FixedAtPublish).Message,
             exception.Message,
             StringComparison.Ordinal);
 }

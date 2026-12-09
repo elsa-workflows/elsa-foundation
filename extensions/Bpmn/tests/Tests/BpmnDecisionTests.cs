@@ -13,5 +13,5 @@ public sealed class BpmnDecisionTests
         SecretBindingTestSupport.AssertRefusesSecretBinding(
             typeof(BpmnDecision),
             nameof(BpmnDecision.Outcome),
-            Runtime.Core.Attributes.SecretBindingRefusalReason.EchoedToOutput);
+            global::Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason.EchoedToOutput);
 }

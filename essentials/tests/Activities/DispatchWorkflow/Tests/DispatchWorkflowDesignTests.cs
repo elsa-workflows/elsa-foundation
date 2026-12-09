@@ -265,10 +265,10 @@ public sealed class DispatchWorkflowDesignTests
     }
 
     [Theory]
-    [InlineData(nameof(DispatchWorkflowActivity.WorkflowDefinitionId), Runtime.Core.Attributes.SecretBindingRefusalReason.FixedAtPublish)]
-    [InlineData(nameof(DispatchWorkflowActivity.Inputs), Runtime.Core.Attributes.SecretBindingRefusalReason.PersistedByActivity)]
-    [InlineData(nameof(DispatchWorkflowActivity.CorrelationId), Runtime.Core.Attributes.SecretBindingRefusalReason.PersistedByActivity)]
-    public void DispatchWorkflow_declares_the_inputs_it_pins_or_persists_as_refusing_secret_bindings(string inputKey, Runtime.Core.Attributes.SecretBindingRefusalReason reason) =>
+    [InlineData(nameof(DispatchWorkflowActivity.WorkflowDefinitionId), global::Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason.FixedAtPublish)]
+    [InlineData(nameof(DispatchWorkflowActivity.Inputs), global::Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason.PersistedByActivity)]
+    [InlineData(nameof(DispatchWorkflowActivity.CorrelationId), global::Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason.PersistedByActivity)]
+    public void DispatchWorkflow_declares_the_inputs_it_pins_or_persists_as_refusing_secret_bindings(string inputKey, global::Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason reason) =>
         SecretBindingTestSupport.AssertRefusesSecretBinding(typeof(DispatchWorkflowActivity), inputKey, reason);
 
     [Fact]
