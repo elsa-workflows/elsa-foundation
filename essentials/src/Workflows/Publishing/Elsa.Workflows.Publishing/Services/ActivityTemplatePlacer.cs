@@ -731,7 +731,7 @@ public sealed class ActivityTemplatePlacer(
             descriptor.Payload,
             inputContracts ?? contract.Inputs.Values.ToArray(),
             contract.Result,
-            inputContracts is null ? contract.Outcomes : contract.Outcomes.Union(ExecutableNodeCompiler.StructureOutcomes(structure), StringComparer.Ordinal).ToArray(),
+            inputContracts is null ? contract.Outcomes : contract.Outcomes.Union(ActivityOutcomeProjection.ForStructure(structure), StringComparer.Ordinal).ToArray(),
             contract.Activation,
             contract.SideEffectProfile);
     }

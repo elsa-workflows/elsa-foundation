@@ -1,11 +1,9 @@
-global using static Elsa.Workflows.Runtime.KernelHost.Tests.FixtureActivityRegistries;
-
 using Microsoft.Extensions.DependencyInjection;
 using Activities = Elsa.Activities;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
-internal static class FixtureActivityRegistries
+internal static partial class Compiled
 {
     public static void RegisterFixtureActivities(IServiceCollection services) =>
         services.AddSingleton<Activities.IActivityRegistry>(provider =>

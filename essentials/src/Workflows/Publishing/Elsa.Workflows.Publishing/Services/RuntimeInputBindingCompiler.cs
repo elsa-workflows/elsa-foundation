@@ -625,6 +625,10 @@ public sealed class RuntimeInputBindingCompiler(
         string nodeId,
         RuntimeActivityDescriptor descriptor,
         IEnumerable<ArgumentState> inputStates)
+        => EnsureSecretBindingsAdmissible(nodeId, descriptor, inputStates, () => ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor));
+
+    internal static void EnsureSecretBindingsAdmissible(string nodeId, RuntimeActivityDescriptor descriptor,
+        IEnumerable<ArgumentState> inputStates, Func<Type?> resolveActivityType)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(inputStates);
@@ -636,8 +640,7 @@ public sealed class RuntimeInputBindingCompiler(
         if (!StringComparer.Ordinal.Equals(descriptor.ConsumerKey, WellKnownRuntimeActivityConsumers.ClrActivity))
             throw SecretBindingDiagnostics.NonClrConsumerRefused(nodeId, firstKey, descriptor.ConsumerKey);
 
-        var activityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor)
-            ?? throw SecretBindingDiagnostics.UnresolvedActivityTypeRefused(nodeId, firstKey);
+        var activityType = resolveActivityType() ?? throw SecretBindingDiagnostics.UnresolvedActivityTypeRefused(nodeId, firstKey);
         if (typeof(IRuntimeActivityCheckpointParticipant).IsAssignableFrom(activityType))
             throw SecretBindingDiagnostics.CheckpointParticipantRefused(nodeId, firstKey);
 

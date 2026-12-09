@@ -10,6 +10,7 @@ using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Microsoft.Extensions.Options;
@@ -38,7 +39,6 @@ public sealed class ActivityAuthoringCatalogReader(
             .Select(x => x.ActivityTypeKey)
             .ToHashSet(StringComparer.Ordinal);
         var registry = activityRegistry is null ? null : new ActivityRegistry(activityRegistry.All);
-        var registeredTypes = registry?.All.Select(registration => registration.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
 
         var persistedItems = versions
             .Where(version => definitionsById.ContainsKey(version.DefinitionId))
@@ -83,7 +83,7 @@ public sealed class ActivityAuthoringCatalogReader(
 
         string? RuntimeRefusal(string type, string version, string? consumer)
         {
-            if (registry is null || (consumer is not (ActivityProvenanceConstants.ClrActivityConsumerKey or ActivityRegistry.CatalogConsumer) && registeredTypes?.Contains(type) != true))
+            if (registry is null || consumer == WellKnownRuntimeActivityConsumers.GraphActivity)
                 return null;
 
             return registry.Find(type, version) is { } registered

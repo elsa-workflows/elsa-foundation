@@ -7,6 +7,7 @@ using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
+using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Design.Api.Services;
@@ -41,7 +42,6 @@ public sealed class ActivityAvailabilityOperations(
         var registry = new ActivityRegistry(activityRegistry.All);
         var versions = await versionStore.ListByDefinitionIdsAsync(definitions.Select(definition => definition.Id), cancellationToken);
         var byId = definitions.ToDictionary(definition => definition.Id, StringComparer.Ordinal);
-        var registeredTypes = registry.All.Select(registration => registration.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
         var blocked = versions.GroupBy(version => version.DefinitionId, StringComparer.Ordinal)
             .Select(group => (group.Key, Refusals: group.OrderByDescending(version => version.SemVerSortKey, StringComparer.Ordinal)
                 .Select(version => Refusal(version, byId[group.Key].ActivityTypeKey)).ToArray()))
@@ -57,7 +57,7 @@ public sealed class ActivityAvailabilityOperations(
 
         string? Refusal(ActivityDefinitionVersion version, string key)
         {
-            if (version.ConsumerKey is not (Constants.ActivityProvenanceConstants.ClrActivityConsumerKey or ActivityRegistry.CatalogConsumer) && !registeredTypes.Contains(key))
+            if (version.ConsumerKey == WellKnownRuntimeActivityConsumers.GraphActivity)
                 return null;
             return registry.Find(key, version.Version) is { } registration
                 ? registration.Unavailable

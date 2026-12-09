@@ -361,6 +361,57 @@ public sealed class WorkflowExecutableCompilerTests
     }
 
     [Fact]
+    public void Secret_admission_uses_the_class_for_the_pinned_activity_major()
+    {
+        const string key = "Fixture.PinnedSecret";
+        var registry = TestWellKnownTypeRegistry.Create();
+        registry.RegisterType(typeof(RefusingSecretVersion), key);
+        var structures = ActivityStructureService();
+        var compiler = new ExecutableNodeCompiler(structures, registry, new RuntimeInputBindingCompiler(registry), LeafOutputCompiler(),
+            installedActivities: [new(typeof(AllowingSecretVersion)), new(typeof(RefusingSecretVersion))]);
+        var projector = new ActivityTreeProjector(structures);
+
+        var accepted = Compile("1.0.0");
+        Assert.Equal(RuntimeInputBindingSource.SecretRead, accepted.InputBindings["Token"].Source);
+        Assert.Equal(key, accepted.ActivityContract!.Activation.Capability);
+        var refused = Assert.ThrowsAny<ArgumentException>(() => Compile("2.0.0"));
+        Assert.Contains("VF-ACT-012", refused.Message, StringComparison.Ordinal);
+
+        ExecutableNode Compile(string version)
+        {
+            var catalogVersion = new ActivityDefinitionVersion(version, "secret-definition")
+            {
+                Id = "secret-version",
+                Definition = new ActivityDefinition { Id = "secret-definition", ActivityTypeKey = key },
+                ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+                ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
+                ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+                ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
+                DescriptorPayload = JsonSerializer.SerializeToElement(new { typeAlias = key }),
+                Inputs = [new("Token", "Token", new("String"), null, "Token", null, IsNullable: true)]
+            };
+            var node = new ActivityNode("secret", catalogVersion.Id, [SecretBindingCompilerFixture.Secret("Token")], []);
+            return compiler.CompileRoot(node, projector.Project(node), new Dictionary<string, ActivityDefinitionVersion> { [catalogVersion.Id] = catalogVersion });
+        }
+    }
+
+    [Activity("Fixture.PinnedSecret")]
+    [Version("1.0.0")]
+    private class AllowingSecretVersion : Activity<ActivityUnit>
+    {
+        [ActivityInput]
+        public string? Token { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            throw new InvalidOperationException("Publication cannot execute an activity.");
+    }
+
+    [Activity("Fixture.PinnedSecret")]
+    [Version("2.0.0")]
+    [RefusesSecretBinding("Token", SecretBindingRefusalReason.FixedAtPublish)]
+    private sealed class RefusingSecretVersion : AllowingSecretVersion;
+
+    [Fact]
     public void A_source_owned_template_root_pins_the_declaration_and_its_occurrences_refuse_a_literal_on_the_credential()
     {
         // The pinned-contract path (ActivityTemplatePlacer) has no catalog input: it reads the template root's contract.

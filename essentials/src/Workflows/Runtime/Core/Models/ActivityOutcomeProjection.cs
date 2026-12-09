@@ -1,0 +1,45 @@
+using System.Text.Json;
+
+namespace Elsa.Workflows.Runtime.Core.Models;
+
+/// <summary>Derives outcome keys from the exact authored material shared by publication and later admission.</summary>
+internal static class ActivityOutcomeProjection
+{
+    public static IEnumerable<string> ForStructure(ExecutableActivityStructure? structure)
+    {
+        if (structure is { Kind: "elsa.switch.structure" } && structure.Payload.TryGetProperty("cases", out var cases))
+            foreach (var item in cases.EnumerateArray())
+                if (item.TryGetProperty("match", out var match) && match.GetString() is { Length: > 0 } value)
+                    yield return value;
+
+        if (structure is { Kind: "elsa.bpmn.structure" } && structure.Payload.TryGetProperty("isTransaction", out var transaction) &&
+            transaction.ValueKind == JsonValueKind.True)
+            yield return "Cancelled";
+    }
+
+    public static void AddLiteralOutcomes(HashSet<string> outcomes, IReadOnlyDictionary<string, RuntimeInputBinding>? bindings,
+        string? inputKey, string? unmatchedOutcome)
+    {
+        if (inputKey is null || bindings is null || !bindings.TryGetValue(inputKey, out var binding))
+            return;
+        if (binding.Source == RuntimeInputBindingSource.Literal && binding.Literal?.Presence is ValuePresence.Absent or ValuePresence.ExplicitNull)
+            return;
+        if (binding.LiteralValue is not { ValueKind: JsonValueKind.Array } array)
+            throw new ArgumentException($"Outcome input '{inputKey}' requires an authored literal collection.");
+
+        var added = false;
+        foreach (var item in array.EnumerateArray())
+        {
+            var name = item.ValueKind switch
+            {
+                JsonValueKind.String => item.GetString(),
+                JsonValueKind.Number => item.GetRawText(),
+                _ => null
+            };
+            if (!string.IsNullOrWhiteSpace(name) && outcomes.Add(name))
+                added = true;
+        }
+        if (added)
+            outcomes.Add(unmatchedOutcome ?? "Unmatched");
+    }
+}

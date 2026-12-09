@@ -143,7 +143,7 @@ public sealed class ExecutableNodeCompiler(
             : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
         var projectedInputs = ProjectInputs(activity, inputDefinitions, activityStructureService.ProjectInputs(activity));
         projectedInputs.States = LowerWorkflowInputReads(projectedInputs.States, workflowInputs);
-        inputBindingCompiler.EnsureSecretBindingsAdmissible(activity.NodeId, descriptor, projectedInputs.States);
+        RuntimeInputBindingCompiler.EnsureSecretBindingsAdmissible(activity.NodeId, descriptor, projectedInputs.States, () => clrActivityType);
         var inputBindings = inputBindingCompiler.CompileAll(activity.NodeId, projectedInputs.Definitions, projectedInputs.States);
         var childSlots = CompileChildSlots(activityType, activity.NodeId, projection.ChildProjections(activity), projection, activityRows, placedActivities, workflowVariables, workflowInputs);
         var executionType = clrActivityType is not null && ActivityTypeMetadata.IsTrigger(clrActivityType)
@@ -612,14 +612,6 @@ public sealed class ExecutableNodeCompiler(
         return ValuePolicyCombiner.Combine(owner, authoredMinimum, valueRole);
     }
 
-    internal static IEnumerable<string> StructureOutcomes(ExecutableActivityStructure? structure)
-    {
-        if (StringComparer.Ordinal.Equals(structure?.Kind, "elsa.switch.structure") && structure.Payload.TryGetProperty("cases", out var cases))
-            foreach (var item in cases.EnumerateArray())
-                if (item.TryGetProperty("match", out var match) && match.GetString() is { Length: > 0 } value)
-                    yield return value;
-    }
-
     private static IReadOnlyCollection<string> ResolveOutcomes(
         Type activityType,
         ExecutableActivityStructure? structure,
@@ -628,63 +620,14 @@ public sealed class ExecutableNodeCompiler(
         var outcomes = activityType.GetCustomAttributes<ActivityOutcomeAttribute>(inherit: true)
             .Select(attribute => attribute.Key)
             .ToHashSet(StringComparer.Ordinal);
+        var declaration = activityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true);
 
-        outcomes.UnionWith(StructureOutcomes(structure));
-
-        // A BPMN transaction subprocess declares the additional "Cancelled" outcome (structure-dependent,
-        // the same FlowSwitch/VF-ACT-006 pattern as Switch case labels): a cancel end event inside the transaction
-        // completes the nested process with "Cancelled" instead of "Done". A non-transaction BpmnProcess keeps only
-        // its statically declared "Done" outcome, so the contract stays byte-identical for ordinary processes.
-        if (StringComparer.Ordinal.Equals(structure?.Kind, "elsa.bpmn.structure") &&
-            structure.Payload.TryGetProperty("isTransaction", out var isTransaction) &&
-            isTransaction.ValueKind == JsonValueKind.True)
-        {
-            outcomes.Add("Cancelled");
-        }
-
-        AddValueDerivedOutcomes(activityType, inputBindings, outcomes);
+        outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(structure));
+        ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, inputBindings, declaration?.InputKey, declaration?.UnmatchedOutcome);
 
         if (outcomes.Count == 0)
             outcomes.Add(ActivityOutcomes.Done);
         return outcomes.ToArray();
-    }
-
-    /// <summary>
-    /// Pins the per-node outcome ports an activity derives from an authored collection input (see
-    /// <see cref="ActivityValueOutcomesAttribute"/>): one outcome named after each configured item plus the
-    /// unmatched catch-all. Reads the compiled literal binding so the pinned names match exactly what the runtime
-    /// emits. When the source input has no authored items the activity keeps only its statically declared outcomes,
-    /// preserving back-compat for an unconfigured node (#926).
-    /// </summary>
-    private static void AddValueDerivedOutcomes(
-        Type activityType,
-        IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings,
-        HashSet<string> outcomes)
-    {
-        var declaration = activityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true);
-        if (declaration is null || inputBindings is null ||
-            !inputBindings.TryGetValue(declaration.InputKey, out var binding)) return;
-        // Optional collections preserve their existing static/default outcomes when omitted or explicitly null.
-        if (binding.Source == RuntimeInputBindingSource.Literal && binding.Literal?.Presence is ValuePresence.Absent or ValuePresence.ExplicitNull) return;
-        // Ports are part of the published executable contract; evaluated names cannot add ports after publication.
-        if (binding.LiteralValue is not { ValueKind: JsonValueKind.Array } array)
-            throw new ArgumentException($"Outcome input '{declaration.InputKey}' requires an authored literal collection.");
-
-        var added = false;
-        foreach (var item in array.EnumerateArray())
-        {
-            var name = item.ValueKind switch
-            {
-                JsonValueKind.String => item.GetString(),
-                JsonValueKind.Number => item.GetRawText(),
-                _ => null
-            };
-            if (!string.IsNullOrWhiteSpace(name) && outcomes.Add(name))
-                added = true;
-        }
-
-        if (added)
-            outcomes.Add(declaration.UnmatchedOutcome);
     }
 
     private static Type? FindTypedActivityResult(Type activityType)

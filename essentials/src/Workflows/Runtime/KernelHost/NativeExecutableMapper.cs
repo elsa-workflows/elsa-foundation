@@ -129,11 +129,11 @@ public static class NativeExecutableMapper
         {
             foreach (var input in contract.Inputs.Values.Where(input => !input.IsStructureInput))
                 if (!inputs.TryGetValue(input.Key, out var current) || !SameType(input.Type, current.Type, current.CollectionKind) ||
-                    input.IsNullable && !current.IsNullable || !input.IsRequired && current.Required && current.DefaultValue is null ||
+                    input.IsNullable && !current.IsNullable || !input.IsRequired && current.Required ||
                     input.IsCredential != current.IsCredential || input.ConnectionType != current.ConnectionType)
                     throw Refused($"input '{input.Key}'");
 
-            if (inputs.Values.FirstOrDefault(input => input.Required && input.DefaultValue is null &&
+            if (inputs.Values.FirstOrDefault(input => input.Required &&
                     !contract.Inputs.ContainsKey(input.Key)) is { } newRequired)
                 throw Refused($"input contract, because it adds required input '{newRequired.Key}'");
             if (descriptor.Result is { } result
@@ -167,24 +167,11 @@ public static class NativeExecutableMapper
     private static HashSet<string> ResolveOutcomes(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor)
     {
         var outcomes = descriptor.Outcomes.ToHashSet(StringComparer.Ordinal);
-        if (descriptor.ValueOutcomes is not { } values ||
-            node.InputBindings.GetValueOrDefault(values.InputKey)?.LiteralValue is not { ValueKind: JsonValueKind.Array } array)
-            return outcomes;
-
-        var added = false;
-        foreach (var item in array.EnumerateArray())
-        {
-            var name = item.ValueKind switch
-            {
-                JsonValueKind.String => item.GetString(),
-                JsonValueKind.Number => item.GetRawText(),
-                _ => null
-            };
-            if (!string.IsNullOrWhiteSpace(name) && outcomes.Add(name))
-                added = true;
-        }
-        if (added)
-            outcomes.Add(values.UnmatchedOutcome ?? "Unmatched");
+        outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(node.Structure));
+        if (descriptor.ValueOutcomes is { } values)
+            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, values.UnmatchedOutcome);
+        if (outcomes.Count == 0)
+            outcomes.Add("Done");
         return outcomes;
     }
 

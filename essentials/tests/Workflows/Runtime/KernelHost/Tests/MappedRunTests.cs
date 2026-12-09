@@ -46,12 +46,14 @@ public sealed class MappedRunTests
         Assert.Contains("input 'retiredText'", invalidPin.Reason, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_compatible_minor_may_not_add_an_unbound_required_input()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_compatible_minor_may_not_add_an_unbound_required_input(bool defaultDeclared)
     {
         var node = InstalledActivityTests.Installed("producer", version: "1.0.0");
         var descriptor = new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.1.0", Activities.ActivityKind.Leaf,
-            [new("customerId", "String", false) { IsNullable = true }, new("currency", "String", true)],
+            [new("customerId", "String", false) { IsNullable = true }, new("currency", "String", true) { DefaultValue = defaultDeclared ? JsonSerializer.SerializeToElement("USD") : null }],
             [new("Customer", "Object", "customer")], ["Done", "Found"], [], null, false,
             Activities.SideEffectProfile.External, false, false, null, new("Get Customer")) { Result = new("Object") };
         var registry = new Activities.ActivityRegistry([new Activities.ActivityRegistration(descriptor,
@@ -64,21 +66,24 @@ public sealed class MappedRunTests
         Assert.Contains("adds required input 'currency'", refused.Reason, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_minor_registration_preserves_the_pinned_outcomes_derived_from_literal_inputs()
+    [Theory]
+    [InlineData("200", "Done")]
+    [InlineData("Done", null)]
+    public void A_minor_registration_preserves_the_pinned_outcomes_derived_from_literal_inputs(string authored, string? declared)
     {
         const string key = "Acme.Webhook";
         var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
         var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, key);
-        var binding = Literal("statusCodes", new[] { 200 });
+        var binding = Literal("statusCodes", new[] { authored });
+        string[] outcomes = declared is null ? [authored, "Unmatched"] : [declared, authored, "Unmatched"];
         var contract = new ActivityContract(key, "1.0.0", activation.DescriptorKind, payload,
-            [new("statusCodes", "Status codes", new ValueTypeDescriptor("Int32", CollectionKind.List), false, false, false, null, ActivityValuePolicy.Default)],
-            new(new("String"), true, ActivityValuePolicy.Default, []), ["Done", "200", "Unmatched"], activation);
+            [new("statusCodes", "Status codes", new ValueTypeDescriptor("String", CollectionKind.List), false, false, false, null, ActivityValuePolicy.Default)],
+            new(new("String"), true, ActivityValuePolicy.Default, []), outcomes, activation);
         var node = new ExecutableNode("hook", "hook", key, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
             new Dictionary<string, RuntimeInputBinding> { [binding.InputKey] = binding }, new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>(), activityContract: contract);
         var descriptor = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf,
-            [new("statusCodes", "Int32", false) { CollectionKind = "List" }], [], ["Done"], [], null, false,
+            [new("statusCodes", "String", false) { CollectionKind = "List" }], [], declared is null ? [] : [declared], [], null, false,
             Activities.SideEffectProfile.External, false, false, null, new("Webhook"))
         {
             Result = new("String"),
@@ -90,8 +95,33 @@ public sealed class MappedRunTests
 
         var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry);
 
-        Assert.Equal(["Done", "200", "Unmatched"], workflow.Root.Hosted!.Outcomes);
+        Assert.Equal(outcomes, workflow.Root.Hosted!.Outcomes);
         Assert.Equal("1.0.0", workflow.Root.Hosted.PinnedVersion);
+    }
+
+    [Fact]
+    public async Task A_newer_switch_minor_accepts_an_outcome_pinned_from_its_structure()
+    {
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = Types.Switch });
+        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, Types.Switch);
+        var value = Literal("Value", "Approved", "String");
+        var contract = new ActivityContract(Types.Switch, "1.0.0", activation.DescriptorKind, payload,
+            [new("Value", "Value", new ValueTypeDescriptor("String"), false, false, false, null, ActivityValuePolicy.Default)],
+            new(new("Object"), true, ActivityValuePolicy.Default, []), ["Default", "Break", "Approved"], activation);
+        var structure = Structure("elsa.switch.structure", new { cases = new[] { new { match = "Approved", activity = (string?)null } }, @default = (string?)null }, "2.0.0");
+        var node = new ExecutableNode("switch", "switch", Types.Switch, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new Dictionary<string, RuntimeInputBinding> { [value.InputKey] = value }, new Dictionary<string, RuntimeOutputCapture>(),
+            new Dictionary<string, string>(), activityContract: contract, structure: structure);
+        var descriptor = new Activities.ActivityDescriptor(Types.Switch, "1.1.0", Activities.ActivityKind.Composite,
+            [new("Value", "String", false)], [], ["Default", "Break"], [], new("elsa.switch.structure", "2.0.0"), false,
+            Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Switch")) { Result = new("Object") };
+        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("The native bridge executes the Switch.")), typeof(Native.Switch), typeof(Native.Switch));
+        var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null,
+            activityRegistry: new Activities.ActivityRegistry([registration]));
+
+        Assert.Equal("Approved", Assert.Single(workflow.Root.Cases).Label);
+        Assert.Equal(Contract.ActorStatus.Finished, (await NativeTurn.StartAsync(workflow)).Status);
     }
 
     [Fact]

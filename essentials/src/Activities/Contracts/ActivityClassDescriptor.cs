@@ -26,7 +26,7 @@ internal static class ActivityClassDescriptor
         var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
         var background = type.GetCustomAttribute<BackgroundAttribute>();
 
-        return new ActivityDescriptor(declaration.Type, version, Kind(type), inputs, outputs, outcomes.Length == 0 ? ["Done"] : outcomes, slots,
+        return new ActivityDescriptor(declaration.Type, version, Kind(type), inputs, outputs, outcomes, slots,
             structure is null ? null : new(structure.Kind, structure.SchemaVersion, structure.Mode, structure.SupportsScopedVariables),
             type.IsDefined(typeof(TriggerActivityAttribute)),
             type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile ?? SideEffectProfile.External,

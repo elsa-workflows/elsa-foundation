@@ -227,8 +227,7 @@ public sealed class ClrAssemblyScanner(
             }
         }
 
-        var activity = attributes.FirstOrDefault(attribute => attribute.AttributeType.FullName == ActivityAttributeFullName);
-        var typeKey = activity?.ConstructorArguments.FirstOrDefault().Value as string ?? type.FullName!;
+        var typeKey = DeclaredCatalogKey(attributes) ?? type.FullName!;
         return new ActivityVersionReconciliationModel(
             Id: null,
             Version: version,
@@ -251,6 +250,10 @@ public sealed class ClrAssemblyScanner(
             // this value in place would invalidate persisted same-version hashes during an upgrade.
             ExecutionType: ActivityExecutionType.Action);
     }
+
+    internal static string? DeclaredCatalogKey(IEnumerable<CustomAttributeData> attributes) =>
+        attributes.FirstOrDefault(attribute => attribute.AttributeType.FullName == ActivityAttributeFullName)?
+            .ConstructorArguments.FirstOrDefault().Value as string;
 
     private static IReadOnlyCollection<ActivityDesignFacet> BuildDesignFacets(Type type, IReadOnlyCollection<CustomAttributeData> attributes)
     {

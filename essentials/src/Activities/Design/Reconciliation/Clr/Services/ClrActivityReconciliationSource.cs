@@ -24,17 +24,20 @@ public sealed class ClrActivityReconciliationSource(
 
     public string SourceKind => "CLR";
 
-    public ValueTask<IEnumerable<ActivityVersionReconciliationModel>> Read(CancellationToken cancellationToken)
+    public ValueTask<IEnumerable<ActivityVersionReconciliationModel>> Read(CancellationToken cancellationToken) =>
+        ValueTask.FromResult(ReadVersions(cancellationToken));
+
+    internal IEnumerable<ActivityVersionReconciliationModel> ReadVersions(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (activityRegistry is null)
-            return ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>(scanner.Scan(_options.ResolvedFolderPath));
+            return scanner.Scan(_options.ResolvedFolderPath);
 
         var catalog = scanner is ClrAssemblyScanner declaredScanner ? declaredScanner.ReadRegistered(_registeredTypes) : [];
         var legacyFormats = catalog.ToDictionary(model => (model.ActivityTypeKey, model.Version));
         var versions = activityRegistry.All.Where(registration => registration.Descriptor.Presentation.IsDiscoverable)
             .Select(registration => RegisteredActivityCatalogModel.From(registration.Descriptor,
                 legacyFormats.GetValueOrDefault((registration.Descriptor.Type, registration.Descriptor.Version))));
-        return ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>(versions.ToArray());
+        return versions.ToArray();
     }
 }
