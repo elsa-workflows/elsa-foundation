@@ -272,6 +272,7 @@ Elsa.Activities.ActivityRegistrationOptions.ActivityRegistrationOptions() -> voi
 Elsa.Activities.ActivityRegistrationOptions.KeyPrefix.get -> string?
 Elsa.Activities.ActivityRegistrationOptions.KeyPrefix.set -> void
 Elsa.Activities.ActivityRegistrationOptions.UnavailableWhen(System.Func<System.IServiceProvider!, string?>! availability) -> void
+Elsa.Activities.ActivityRegistrationOptions.UsesKeys(string! prefix) -> void
 Elsa.Activities.ActivityRegistry
 Elsa.Activities.ActivityRegistry.ActivityRegistry(System.Collections.Generic.IEnumerable<Elsa.Activities.ActivityRegistration!>! registrations, System.Collections.Generic.IEnumerable<Elsa.Activities.IActivitySource!>? sources = null) -> void
 Elsa.Activities.ActivityRegistry.All.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ActivityRegistration!>!

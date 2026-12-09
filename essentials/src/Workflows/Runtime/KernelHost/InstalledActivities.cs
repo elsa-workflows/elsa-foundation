@@ -31,6 +31,11 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     {
         if (types is null || !types.TryGetTypeOrDefault(activity, out var type) || !IsInstalled(type))
             return $"{activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.";
+        return Refusal(type);
+    }
+
+    internal static string? Refusal(Type type)
+    {
         var (gap, unloadable) = Inspect(type);
         if (unloadable is not null)
             return $"{type.Name} cannot be loaded on this host ({unloadable.Message.TrimEnd('.')}). Deploy what it needs, or remove the node.";
@@ -73,9 +78,24 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
     /// <summary>Runs one activation of an installed activity with services from <paramref name="services"/>.</summary>
     public async ValueTask<Native.Transition> RunAsync(IServiceProvider services, Native.NativeHostedCall call, CancellationToken cancellationToken)
     {
-        if (Refusal(call.Activity) is { } refused) return Fault("hosted.unavailable", refused);
-        types!.TryGetTypeOrDefault(call.Activity, out var type);
-        var activity = (IActivity)ActivatorUtilities.CreateInstance(services, type);
+        IActivity activity;
+        if (call.PinnedVersion is { } pin)
+        {
+            var registry = services.GetService<Elsa.Activities.IActivityRegistry>();
+            var registration = registry?.Find(call.Activity, pin);
+            if (registration is null || LegacyActivitySource.BridgeFor(registration) is not { NativeTwin: null })
+                return Fault("hosted.unavailable", $"Install a compatible registration for {call.Activity} at pinned version {pin}.");
+            if (registration.Unavailable is { } unavailable)
+                return Fault("hosted.unavailable", unavailable);
+            activity = ((LegacyActivitySource.LegacyImplementation)registration.Create(services)).Activity;
+        }
+        else
+        {
+            if (Refusal(call.Activity) is { } refused) return Fault("hosted.unavailable", refused);
+            types!.TryGetTypeOrDefault(call.Activity, out var installedType);
+            activity = (IActivity)ActivatorUtilities.CreateInstance(services, installedType);
+        }
+        var type = activity.GetType();
         try
         {
             if (Hydrate(activity, type, call.Inputs) is { } invalid) return invalid;
@@ -152,7 +172,7 @@ internal sealed class InstalledActivities(IWellKnownTypeRegistry? types)
         Nullable.GetUnderlyingType(property.PropertyType) is not null ||
         !property.PropertyType.IsValueType && new NullabilityInfoContext().Create(property).WriteState is not NullabilityState.NotNull;
 
-    private static ActivityInputAttribute? FindAttribute(PropertyInfo property)
+    internal static ActivityInputAttribute? FindAttribute(PropertyInfo property)
     {
         for (var declaring = property.DeclaringType; declaring is not null; declaring = declaring.BaseType)
             if (declaring.GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)

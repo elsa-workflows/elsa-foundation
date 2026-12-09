@@ -33,10 +33,13 @@ public sealed class ExecutableNodeCompiler(
     RuntimeInputBindingCompiler inputBindingCompiler,
     RuntimeOutputCaptureCompiler outputCaptureCompiler,
     IEnumerable<IOperatorActivitySchedulingCapabilityProvider>? operatorSchedulingCapabilityProviders = null,
-    ValueConversionPlanResolver? conversionPlanResolver = null)
+    ValueConversionPlanResolver? conversionPlanResolver = null,
+    IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
 {
     private readonly IReadOnlyCollection<IOperatorActivitySchedulingCapabilityProvider> _operatorSchedulingCapabilityProviders =
         (operatorSchedulingCapabilityProviders ?? []).ToArray();
+
+    private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
 
     private readonly ValueConversionPlanResolver _conversionPlanResolver = conversionPlanResolver ?? new(wellKnownTypeRegistry: wellKnownTypeRegistry);
 
@@ -69,7 +72,7 @@ public sealed class ExecutableNodeCompiler(
             activityVersion.ConsumerKey,
             activityVersion.ConsumerSchemaVersion,
             activityVersion.DescriptorPayload);
-        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor);
+        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities);
         var inputDefinitions = activityVersion.Inputs.ToArray();
         var catalogActivityType = activityVersion.Definition?.ActivityTypeKey
             ?? throw new ArgumentException($"Activity version '{activityVersion.Id}' did not include its activity definition.");
@@ -130,7 +133,7 @@ public sealed class ExecutableNodeCompiler(
             activityVersion.ConsumerKey,
             activityVersion.ConsumerSchemaVersion,
             activityVersion.DescriptorPayload);
-        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor);
+        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities);
         var inputDefinitions = activityVersion.Inputs.ToArray();
 
         var catalogActivityType = activityVersion.Definition?.ActivityTypeKey
@@ -853,7 +856,7 @@ public sealed class ExecutableNodeCompiler(
         {
             if (precompiledNodeIds?.Contains(node.ExecutableNodeId) == true)
                 continue;
-            var activityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor);
+            var activityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor, node.ActivityTypeVersion, _installedActivities);
             if (activityType is null &&
                 wellKnownTypeRegistry.TryGetTypeOrDefault(node.ActivityType, out var registeredActivityType) &&
                 registeredActivityType != typeof(object))

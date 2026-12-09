@@ -78,7 +78,7 @@ public sealed class BpmnDecisionPublicationTests
         ActivityDefinitionVersion Version(Type type, params InputDefinition[] inputs) => new("1.0.0", $"definition:{type.Name}")
         {
             Id = type.FullName!,
-            Definition = new ActivityDefinition { Id = $"definition:{type.Name}", ActivityTypeKey = type.FullName!, Category = "BPMN" },
+            Definition = new ActivityDefinition { Id = $"definition:{type.Name}", ActivityTypeKey = ActivityTypeMetadata.GetDeclaredActivityType(type)!, Category = "BPMN" },
             ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,

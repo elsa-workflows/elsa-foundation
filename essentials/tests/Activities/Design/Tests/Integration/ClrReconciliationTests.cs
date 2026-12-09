@@ -92,6 +92,39 @@ public sealed class ClrReconciliationTests
         Assert.NotNull(rebuiltCatalog.Versions.SingleOrDefault(v => v.Id == authoredVersionId));
     }
 
+    [Fact]
+    public async Task Registry_source_reconciles_a_data_activity_without_a_CLR_scan()
+    {
+        var descriptor = new ActivityDescriptor("Acme.Invoice", "1.2.0", ActivityKind.Leaf,
+            [new("amount", "Decimal", Required: true)], [new("invoiceId", "String", "invoiceId")],
+            ["Done"], [], null, false, SideEffectProfile.ReplaySafe, false, false, null,
+            new("Invoice", "Billing", Icon: "Receipt"));
+        var options = Options.Create(new ClrReconciliationOptions { SourceId = "test-registry" });
+        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(), NullLogger<ClrAssemblyScanner>.Instance);
+        var registry = new ActivityRegistry([], [new TestActivitySource(descriptor)]);
+        var source = new ClrActivityReconciliationSource(scanner, options, activityRegistry: registry);
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        var reconciler = InMemoryReconcilerHarness.BuildReconciler(store, source);
+
+        await reconciler.Reconcile(CancellationToken.None);
+        await reconciler.Reconcile(CancellationToken.None);
+
+        var definition = Assert.Single(store.Definitions);
+        var version = Assert.Single(store.Versions);
+        Assert.Equal(definition.Id, version.DefinitionId);
+        Assert.Equal("Acme.Invoice", definition.ActivityTypeKey);
+        Assert.Equal("1.2.0", version.Version);
+        Assert.Equal("amount", Assert.Single(version.Inputs).ReferenceKey);
+        Assert.Equal("invoiceId", Assert.Single(version.Outputs).ReferenceKey);
+        Assert.Equal("Receipt", ActivityIconName.ReadFromFacets(version.DesignFacets));
+    }
+
+    private sealed class TestActivitySource(ActivityDescriptor descriptor) : IActivitySource
+    {
+        public IEnumerable<ActivityRegistration> Activities() =>
+            [new(descriptor, _ => throw new InvalidOperationException("Reconciliation cannot execute an activity."))];
+    }
+
     private static string VersionFor<TActivity>(InMemoryReconcilerHarness.CatalogStore store)
     {
         var definition = store.Definitions.Single(d => d.ActivityTypeKey == typeof(TActivity).FullName);

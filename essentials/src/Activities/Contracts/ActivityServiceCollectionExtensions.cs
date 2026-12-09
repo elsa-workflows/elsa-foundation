@@ -40,6 +40,13 @@ public sealed class ActivityRegistrationOptions
     internal Func<IServiceProvider, string?>? Availability { get; private set; }
     public string? KeyPrefix { get; set; }
 
+    /// <summary>Names the event-key prefix the activity uses.</summary>
+    public void UsesKeys(string prefix)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
+        KeyPrefix = prefix;
+    }
+
     /// <summary>Returns the author-facing refusal reason, or null when the host can run the activity.</summary>
     public void UnavailableWhen(Func<IServiceProvider, string?> availability)
     {

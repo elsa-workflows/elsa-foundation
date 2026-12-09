@@ -632,7 +632,7 @@ describe("workflow adapter", () => {
 
     expect(accessible.nodes[0]).toMatchObject({
       ariaRole: "button",
-      ariaLabel: "Write Line. Node ID: write-line-1. Activity type: Elsa.Activities.Primitives.Activities.WriteLine. Category: Primitives. Execution type: Action. State: authoring. Selected.",
+      ariaLabel: "Write Line. Node ID: write-line-1. Activity type: Elsa.WriteLine. Category: Primitives. Execution type: Action. State: authoring. Selected.",
       domAttributes: { "aria-pressed": true }
     });
     expect(accessible.nodes[1]).toMatchObject({

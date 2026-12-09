@@ -463,7 +463,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         foreach (var result in failures)
             logger.LogError("Definition {DefinitionId} slot {SlotName} did not resume serving on the kernel: {Diagnostic}",
                 result.Slot.WorkflowDefinitionId, result.Slot.SlotName, result.Diagnostic);
-        if (failures.Length > 0)
+        if (failures.Any(result => result.FailedStep != WorkflowActivationStep.ActivityRegistration))
             throw new InvalidOperationException("The kernel shell could not serve all active publications. See the host log for the affected slots.");
     }
 
@@ -509,7 +509,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         };
         return executable is null ? null : NativeExecutableMapper.Map(executable, reconstruction, definition: null,
             scopedHttpTransport: testTenant is not null,
-            activityRegistry: scope.ServiceProvider.GetService<Elsa.Activities.IActivityRegistry>());
+            activityRegistry: LegacyActivitySource.ForCapabilities(scope.ServiceProvider, reconstruction));
     }
 
     private bool ValidateGraphOutput(GraphOutputAssignment output, JsonNode value)

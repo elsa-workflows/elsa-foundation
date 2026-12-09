@@ -1,3 +1,4 @@
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -162,11 +163,14 @@ public sealed class KernelCoordinatorTests
         public RecordingObserver Observer = null!;
         private readonly ActivationChannelOptions? _channels;
         private KernelHostCapabilities _capabilities;
+        private readonly RuntimeActivityRegistration[] _installed;
 
         /// <param name="capabilities">What the host's foundation runs; a workflow that needs more is refused where it is mapped.</param>
-        public Host(ActivationChannelOptions? channels = null, KernelHostCapabilities? capabilities = null)
+        public Host(ActivationChannelOptions? channels = null, KernelHostCapabilities? capabilities = null,
+            params RuntimeActivityRegistration[] installed)
         {
             _channels = channels;
+            _installed = installed;
             _capabilities = capabilities ?? KernelHostCapabilities.All;
             References = new(Executables, Clock);
             var services = new ServiceCollection();
@@ -212,7 +216,7 @@ public sealed class KernelCoordinatorTests
                 new WorkflowExecutableRootWriteLeaseManager(Executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), Clock),
                 Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer])
             {
-                ActivityRegistry = FixtureActivityRegistry((serving ?? Serving).Capabilities)
+                ActivityRegistry = FixtureActivityRegistry((serving ?? Serving).Capabilities, [new LegacyActivitySource(_installed, _activation.ServiceProvider)])
             };
 
         public async Task<WorkflowActivationResult> ActivateAsync(WorkflowExecutable executable, string activationId, string slot = KernelServing.DefaultSlotName,
@@ -448,14 +452,14 @@ public sealed class KernelCoordinatorTests
         using var host = new Host(capabilities: KernelHostCapabilities.All with
         {
             HostedActivities = new InstalledActivities(new InstalledActivityTests.Registry((InstalledActivityTests.Alias, typeof(InstalledActivityTests.GetCustomer))))
-        });
+        }, installed: [new(typeof(InstalledActivityTests.GetCustomer))]);
         var custom = ExecutableOf("custom@1", "custom", InstalledActivityTests.Installed("producer"));
         Assert.Equal(WorkflowActivationOutcome.Activated, (await host.ActivateAsync(custom, "custom-1")).Outcome);
 
         // Publications are restored before the shell's startup tasks fill its type registry.
         host.Restart(KernelHostCapabilities.All with { HostedActivities = new InstalledActivities(new InstalledActivityTests.Registry()) });
         var restored = Assert.Single(await host.Coordinator.ServeActiveSlotsAsync());
-        var refused = await host.ActivateAsync(ExecutableOf("other@1", "other", InstalledActivityTests.Installed("producer")), "other-1");
+        var refused = await host.ActivateAsync(ExecutableOf("other@1", "other", InstalledActivityTests.Installed("producer", version: "2.0.0")), "other-1");
 
         Assert.Equal(WorkflowActivationOutcome.AlreadyActive, restored.Outcome);
         Assert.True(host.Serving.Registry.Contains("custom@1"));
@@ -990,7 +994,7 @@ public sealed class KernelCoordinatorTests
         var served = Assert.Single(await host.Coordinator.ServeActiveSlotsAsync());
 
         Assert.False(served.Succeeded);
-        Assert.Equal(WorkflowActivationStep.Mapping, served.FailedStep);
+        Assert.Equal(WorkflowActivationStep.ActivityRegistration, served.FailedStep);
         Assert.Contains(KernelHostCapabilities.DelayUnavailable, served.Diagnostic, StringComparison.Ordinal);
         Assert.False(host.Serving.Registry.Contains("pauses@1"));
     }

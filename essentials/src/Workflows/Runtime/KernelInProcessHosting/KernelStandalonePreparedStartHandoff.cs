@@ -106,7 +106,8 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
         var input = new JsonObject();
         foreach (var (name, value) in validated.NormalizedInputs) input.Add(name, JsonNode.Parse(value.GetRawText()));
         // An accepted recipient starts a published workflow: its installed activities were checked when it was published.
-        var workflow = NativeExecutableMapper.Map(material, capabilities.Published, recipient.LogicalDefinitionId);
+        var workflow = NativeExecutableMapper.Map(material, capabilities.Published, recipient.LogicalDefinitionId,
+            activityRegistry: services.GetService<Elsa.Activities.IActivityRegistry>());
         var retainsHttpResponse = item.StandaloneIngress is { } selectedSource && PreparedStandaloneHttp.IsWorkflowResponse(selectedSource);
         var native = NativeExecutionModel.Start(workflow, mode.ToString(), input);
         // A published root: its birth records the definition and executable labels (#6350).

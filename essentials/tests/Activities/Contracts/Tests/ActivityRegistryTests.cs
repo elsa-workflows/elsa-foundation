@@ -60,7 +60,7 @@ public sealed class ActivityRegistryTests
         services.AddScoped<InvoiceSequence>();
         services.AddActivity<Invoice>(activity =>
         {
-            activity.KeyPrefix = "invoice";
+            activity.UsesKeys("invoice");
             activity.UnavailableWhen(scope => scope.GetService<InvoiceSequence>() is null ? "Invoice sequence is missing." : null);
         });
         using var provider = services.BuildServiceProvider(validateScopes: true);

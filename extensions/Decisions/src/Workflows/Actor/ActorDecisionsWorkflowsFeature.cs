@@ -28,7 +28,7 @@ public sealed class ActorDecisionsWorkflowsFeature : IShellFeature
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision),
-            provider => provider.GetService<IRuntimeActivityCapabilities>() is { Decisions: false }
+            UseNativeTwin: true, Availability: capabilities => capabilities is { Decisions: false }
                 ? "Select Actor Decision Workflows on this shell to use Evaluate Decision."
                 : null));
 

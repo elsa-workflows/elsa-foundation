@@ -21,7 +21,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// </summary>
 public sealed class InstalledActivityTests
 {
-    internal const string Alias = "Tests.Installed.GetCustomer";
+    internal const string Alias = "Tests.GetCustomer";
 
     [Fact]
     public void An_installed_activity_maps_to_a_hosted_node_with_its_inputs_by_key()
@@ -416,7 +416,8 @@ public sealed class InstalledActivityTests
 
     internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, SideEffectProfile sideEffects = SideEffectProfile.External,
         ActivityExecutionPlacement placement = ActivityExecutionPlacement.Inline, ActivityInputContract[]? extraInputs = null,
-        string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false, bool projectionRequired = false, string alias = Alias)
+        string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false, bool projectionRequired = false, string alias = Alias,
+        string version = "1.0.0")
     {
         var kind = typeof(ClrActivityDescriptor).FullName!;
         var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = alias });
@@ -424,9 +425,9 @@ public sealed class InstalledActivityTests
             JsonSerializer.SerializeToElement("cust-1042"), ActivityValuePolicy.Default);
         var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), resultRequired, ActivityValuePolicy.Default,
             [new ActivityResultProjectionContract("Customer", projectionPath, new ValueTypeDescriptor("Object"), projectionRequired, ActivityValuePolicy.Default)]);
-        var contract = new ActivityContract(alias, "1.0.0", kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
+        var contract = new ActivityContract(alias, version, kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
             new ActivityActivationRequirement(kind, alias), sideEffects);
-        return new(id, id, alias, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
+        return new(id, id, alias, version, new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
             input is null ? new Dictionary<string, RuntimeInputBinding>() : new Dictionary<string, RuntimeInputBinding> { [input.InputKey] = input },
             new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), placement, activityContract: contract);
     }
@@ -442,6 +443,8 @@ public sealed class InstalledActivityTests
         public string DisplayName => "Customer from directory";
     }
 
+    [Activity(Alias)]
+    [Version("1.0.0")]
     [ActivityOutcome("Found")]
     public sealed class GetCustomer(CustomerDirectory directory) : Activity<CustomerResult>
     {

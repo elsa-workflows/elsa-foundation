@@ -39,7 +39,7 @@ internal static class ActivityClassDescriptor
                     palette.ResourceKinds, palette.Description)
             })
         {
-            Result = result is null ? null : new(TypeAliasConvention.CanonicalAlias(result)),
+            Result = result is null ? null : ResultDescriptor(result),
             ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome)
         };
     }
@@ -102,9 +102,11 @@ internal static class ActivityClassDescriptor
         if (input.IsCredential && (type != typeof(string) || !string.IsNullOrWhiteSpace(input.DefaultValue) || refusal is not null))
             throw new InvalidOperationException($"Activity '{activity.FullName}' declares credential input '{key}' which cannot accept a secret binding.");
 
-        return new ActivityInputDescriptor(key, TypeAliasConvention.CanonicalAlias(type), property.IsDefined(typeof(RequiredAttribute)),
+        var reference = TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias);
+        return new ActivityInputDescriptor(key, reference.Alias, property.IsDefined(typeof(RequiredAttribute)),
             input.IsSensitive || input.IsCredential, input.IsCredential, input.WorkflowReference, connection)
         {
+            CollectionKind = reference.CollectionKind.ToString(),
             IsNullable = new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable,
             SecretBindingRefusal = refusal?.Reason,
             DisplayName = input.DisplayName ?? property.Name,
@@ -143,13 +145,21 @@ internal static class ActivityClassDescriptor
         if (property.GetCustomAttribute<OutputAttribute>() is not { } output)
             return null;
 
-        return new ActivityOutputDescriptor(output.Key ?? property.Name, TypeAliasConvention.CanonicalAlias(property.PropertyType),
-            output.Path, output.IsRequired, output.HasSourceRepresentation ? output.SourceRepresentation : null)
+        var reference = TypeReferenceFactory.FromClrType(property.PropertyType, TypeAliasConvention.CanonicalAlias);
+        return new ActivityOutputDescriptor(output.Key ?? property.Name, reference.Alias,
+            output.Path ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name), output.IsRequired, output.HasSourceRepresentation ? output.SourceRepresentation : null)
         {
+            CollectionKind = reference.CollectionKind.ToString(),
             IsNullable = new NullabilityInfoContext().Create(property).ReadState == NullabilityState.Nullable,
             DisplayName = output.DisplayName ?? property.Name,
             Description = output.Description
         };
+    }
+
+    private static ActivityResultDescriptor ResultDescriptor(Type type)
+    {
+        var reference = TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias);
+        return new(reference.Alias, reference.CollectionKind.ToString());
     }
 
     private static ActivitySlotDescriptor ReadSlot(ActivityChildSlotAttribute slot) =>

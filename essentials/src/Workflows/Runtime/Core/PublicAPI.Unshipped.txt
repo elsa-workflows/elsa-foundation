@@ -6017,6 +6017,7 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSource.SourceId.get -> stri
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSource.SourceId.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSource.WorkflowActivationSource(string! Kind, string? SourceId = null) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep.ActivityRegistration = 9 -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep.ChannelValidation = 6 -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep.Mapping = 7 -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep.ServingCheck = 8 -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationStep

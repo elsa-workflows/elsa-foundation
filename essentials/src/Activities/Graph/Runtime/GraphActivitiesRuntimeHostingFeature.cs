@@ -24,7 +24,7 @@ public sealed class GraphActivitiesRuntimeHostingFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Complete)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Complete), UseNativeTwin: true));
 
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityActivationStrategy, GraphActivityActivationStrategy>());
         // Distinct type per capability -- see ClrActivityConsumerCapability's remarks.

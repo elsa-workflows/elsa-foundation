@@ -74,7 +74,7 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
             var activity = node.Type;
-            if (node.Hosted is { } hosted && HostedActivities?.Refusal(hosted.Activity) is { } refused) return (node.Id, refused);
+            if (node.Hosted is { PinnedVersion: null } hosted && HostedActivities?.Refusal(hosted.Activity) is { } refused) return (node.Id, refused);
             if (activity != typeof(Kernel.Native.HttpEndpoint)) continue;
             if (starts.Contains(node)) continue;
             if (!HttpWaits) return (node.Id, HttpWaitUnavailable);

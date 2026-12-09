@@ -301,7 +301,8 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         if (material is null || material.Identity.ArtifactId != source.Executable.ArtifactId ||
             material.Identity.ArtifactHash != source.Executable.ArtifactHash)
             throw new InvalidDataException("The immutable Event executable is unavailable.");
-        var workflow = NativeExecutableMapper.Map(material, capabilities.Published, value.DefinitionId);
+        var workflow = NativeExecutableMapper.Map(material, capabilities.Published, value.DefinitionId,
+            activityRegistry: services.GetService<Elsa.Activities.IActivityRegistry>());
         return Compose(value, source, workflow);
     }
 

@@ -63,9 +63,13 @@ public sealed class ActivityAuthoringCatalogReader(
                 : null;
             var clrType = ResolveClrType(item.Definition.ActivityTypeKey);
             var available = item.RuntimeRefusal is null && addableKeys.Contains(item.Definition.ActivityTypeKey);
+            var registration = registry?.Find(item.Definition.ActivityTypeKey, item.Version.Version);
+            var result = registration?.Descriptor.Result is { } registeredResult
+                ? new ActivityTypeReferenceView(registeredResult.Type, registeredResult.CollectionKind ?? CollectionKind.Single.ToString())
+                : ResolveResultType(clrType);
             persisted.Add(ToView(item.Version, item.Definition, available, featureId,
                 clrType is null ? null : ActivityTypeMetadata.GetDeclaredActivityType(clrType),
-                item.RuntimeRefusal ?? availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)) with { Result = ResolveResultType(clrType) });
+                item.RuntimeRefusal ?? availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)) with { Result = result });
         }
 
         // Built-in engine intrinsics (Set Variable, Set Output, …) are code-owned and always addable: they
@@ -88,9 +92,7 @@ public sealed class ActivityAuthoringCatalogReader(
         }
     }
 
-    // The runtime identity a compiled node carries for a CLR activity that declares `public const string ActivityType`
-    // (e.g. Elsa.HttpEndpoint). The catalog key stays the CLR full name for compatibility; clients use this to find the
-    // catalog row for a node whose stamped type is the declared one.
+    // Legacy hosts can still expose reflective result metadata for their installed CLR catalog rows.
     private Type? ResolveClrType(string activityTypeKey) =>
         wellKnownTypeRegistry is not null && wellKnownTypeRegistry.TryGetTypeOrDefault(activityTypeKey, out var clrType) && clrType != typeof(object)
             ? clrType

@@ -4,6 +4,7 @@ using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Options;
 using Elsa.Activities.Design.Core.Stores;
+using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Microsoft.Extensions.Options;
@@ -16,7 +17,8 @@ public sealed class ActivityAvailabilityOperations(
     IActivityAvailabilitySettingsStore settingsStore,
     IActivityAvailabilityDiagnosticsProjector diagnosticsProjector,
     IOptions<ActivityAvailabilityOptions> options,
-    IActivityRegistry? activityRegistry = null) : IActivityAvailabilityOperations
+    IActivityRegistry? activityRegistry = null,
+    IActivityDefinitionVersionStore? versionStore = null) : IActivityAvailabilityOperations
 {
     public async Task<ActivityAvailabilitySettings> GetSettingsAsync(GetActivityAvailabilitySettings request, CancellationToken cancellationToken)
     {
@@ -33,19 +35,34 @@ public sealed class ActivityAvailabilityOperations(
         var settings = await settingsStore.LoadAsync(ActivityAvailabilitySettings.HostDefaultScope, cancellationToken);
 
         var diagnostics = diagnosticsProjector.Project(definitions, options.Value, settings);
-        if (activityRegistry is null)
+        if (activityRegistry is null || versionStore is null)
             return diagnostics;
 
-        var blocked = activityRegistry.All.GroupBy(item => item.Descriptor.Type, StringComparer.Ordinal)
-            .Where(versions => versions.All(item => item.Unavailable is not null))
-            .ToDictionary(versions => versions.Key, versions => versions.First().Unavailable!, StringComparer.Ordinal);
+        var registry = new ActivityRegistry(activityRegistry.All);
+        var versions = await versionStore.ListByDefinitionIdsAsync(definitions.Select(definition => definition.Id), cancellationToken);
+        var byId = definitions.ToDictionary(definition => definition.Id, StringComparer.Ordinal);
+        var registeredTypes = registry.All.Select(registration => registration.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
+        var blocked = versions.GroupBy(version => version.DefinitionId, StringComparer.Ordinal)
+            .Select(group => (group.Key, Refusals: group.OrderByDescending(version => version.SemVerSortKey, StringComparer.Ordinal)
+                .Select(version => Refusal(version, byId[group.Key].ActivityTypeKey)).ToArray()))
+            .Where(group => group.Refusals.All(reason => reason is not null))
+            .ToDictionary(group => group.Key, group => group.Refusals[0]!, StringComparer.Ordinal);
         return diagnostics with
         {
             Items = diagnostics.Items.Select(item =>
-                item.ActivityDefinitionId is not null && item.ActivityTypeKey is { } key && blocked.TryGetValue(key, out var reason)
+                item.ActivityDefinitionId is { } id && blocked.TryGetValue(id, out var reason)
                     ? item with { State = ActivityAvailabilityDiagnosticState.BlockedByHostBaseline, Layer = ActivityAvailabilityPolicyLayer.HostBaseline, Reason = reason }
                     : item).ToArray()
         };
+
+        string? Refusal(ActivityDefinitionVersion version, string key)
+        {
+            if (version.ConsumerKey != Constants.ActivityProvenanceConstants.ClrActivityConsumerKey && !registeredTypes.Contains(key))
+                return null;
+            return registry.Find(key, version.Version) is { } registration
+                ? registration.Unavailable
+                : $"Install a compatible registration for {key} at pinned version {version.Version}.";
+        }
     }
 
     public async Task<ActivityAvailabilitySettings> SaveSettingsAsync(SaveActivityAvailabilitySettings command, CancellationToken cancellationToken)

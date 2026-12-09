@@ -514,15 +514,15 @@ public sealed class ActivitySerializedShapeSourceTests
     }
 
     public sealed class InheritedResult : SerializedShapeBasePayload;
-    public sealed class InheritedResultActivity : Activity<InheritedResult>
+    public sealed class InheritedResultActivity : Runtime.Core.Models.Activity<InheritedResult>
     {
-        protected override ValueTask<ActivityTransition<InheritedResult>> ExecuteAsync(ActivityExecutionContext context) =>
+        protected override ValueTask<Runtime.Core.Models.ActivityTransition<InheritedResult>> ExecuteAsync(Runtime.Core.Models.ActivityExecutionContext context) =>
             throw new InvalidOperationException("Metadata discovery cannot execute an activity.");
     }
 
-    public abstract class MetadataResultActivity<T> : Activity<T>
+    public abstract class MetadataResultActivity<T> : Runtime.Core.Models.Activity<T>
     {
-        protected override ValueTask<ActivityTransition<T>> ExecuteAsync(ActivityExecutionContext context) =>
+        protected override ValueTask<Runtime.Core.Models.ActivityTransition<T>> ExecuteAsync(Runtime.Core.Models.ActivityExecutionContext context) =>
             throw new InvalidOperationException("Metadata discovery cannot execute an activity.");
     }
     public sealed class MetadataOnlyResultActivity : MetadataResultActivity<MetadataOnlyPayload>;
@@ -565,9 +565,9 @@ public sealed class ActivitySerializedShapeSourceTests
             writer.WriteEndObject();
         }
     }
-    public sealed class UntypedActivity : IActivity
+    public sealed class UntypedActivity : Runtime.Core.Contracts.IActivity
     {
-        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        public ValueTask<Runtime.Core.Models.ActivityTransition> ExecuteAsync(Runtime.Core.Models.ActivityExecutionContext context) =>
             throw new InvalidOperationException("Metadata discovery cannot execute an activity.");
     }
 

@@ -6,6 +6,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Native = Kernel.Native;
+using Registration = Elsa.Activities.ActivityRegistration;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
@@ -63,9 +64,8 @@ public static class NativeExecutableMapper
         ArgumentNullException.ThrowIfNull(capabilities);
         try
         {
-            if (activityRegistry is not null)
-                RequireAvailableRegistrations(executable, activityRegistry);
-            var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren);
+            var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry);
+            var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren, registrations);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
             Native.Workflow workflow;
@@ -96,9 +96,10 @@ public static class NativeExecutableMapper
         }
     }
 
-    private static void RequireAvailableRegistrations(WorkflowExecutable executable, Elsa.Activities.IActivityRegistry activityRegistry)
+    private static Dictionary<string, Registration> ResolveRegistrations(WorkflowExecutable executable, Elsa.Activities.IActivityRegistry activityRegistry)
     {
         var registry = new Elsa.Activities.ActivityRegistry(activityRegistry.All);
+        var selections = new Dictionary<string, Registration>(StringComparer.Ordinal);
         foreach (var node in executable.Nodes.OrderBy(node => node.ExecutableNodeId, StringComparer.Ordinal))
         {
             if (node.IntrinsicKind is not null || node.DescriptorType == WellKnownRuntimeActivityConsumers.GraphActivity)
@@ -106,11 +107,55 @@ public static class NativeExecutableMapper
 
             var registration = registry.Find(node.ActivityType, node.ActivityTypeVersion);
             if (registration is null)
-                throw NativeMappingRefusedException.Activity(node.ExecutableNodeId,
-                    $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}.");
+                throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
+                    $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}, or republish the workflow from source.");
             if (registration.Unavailable is { } reason)
-                throw NativeMappingRefusedException.Activity(node.ExecutableNodeId, reason);
+                throw NativeMappingRefusedException.Registration(node.ExecutableNodeId, reason);
+            if (Elsa.Primitives.Versioning.SemVer.TryParse(node.ActivityTypeVersion, out var pinned) &&
+                Elsa.Primitives.Versioning.SemVer.TryParse(registration.Descriptor.Version, out var installed) && installed > pinned)
+                RequireCompatibleDescriptor(node, registration.Descriptor);
+            selections.Add(node.ExecutableNodeId, registration);
         }
+        return selections;
+    }
+
+    private static void RequireCompatibleDescriptor(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor)
+    {
+        var inputs = descriptor.Inputs.ToDictionary(input => input.Key, StringComparer.Ordinal);
+        if (node.InputBindings.Keys.FirstOrDefault(key => !inputs.ContainsKey(key) &&
+                node.ActivityContract?.Inputs.GetValueOrDefault(key)?.IsStructureInput != true) is { } unknownInput)
+            throw Refused($"input '{unknownInput}'");
+        if (node.ActivityContract is { } contract)
+        {
+            foreach (var input in contract.Inputs.Values.Where(input => !input.IsStructureInput))
+                if (!inputs.TryGetValue(input.Key, out var current) || !SameType(input.Type, current.Type, current.CollectionKind) ||
+                    input.IsNullable && !current.IsNullable || !input.IsRequired && current.Required && current.DefaultValue is null ||
+                    input.IsCredential != current.IsCredential || input.ConnectionType != current.ConnectionType)
+                    throw Refused($"input '{input.Key}'");
+
+            if (descriptor.Result is { } result && !SameType(contract.Result.Type, result.Type, result.CollectionKind))
+                throw Refused("result type");
+            var outputs = descriptor.Outputs.ToDictionary(output => output.Key, StringComparer.Ordinal);
+            foreach (var output in contract.Result.Projections.Values)
+                if (!outputs.TryGetValue(output.Key, out var current) || !SameType(output.Type, current.Type, current.CollectionKind) ||
+                    (current.Path is { } path && path != output.Path) || output.IsRequired && !current.IsRequired)
+                    throw Refused($"output '{output.Key}'");
+            if (descriptor.ValueOutcomes is null && contract.Outcomes.FirstOrDefault(outcome => !descriptor.Outcomes.Contains(outcome)) is { } missingOutcome)
+                throw Refused($"outcome '{missingOutcome}'");
+        }
+        if (node.Structure is { } structure && (descriptor.Structure?.Kind != structure.Kind ||
+                descriptor.Structure.SchemaVersion != structure.SchemaVersion))
+            throw Refused($"structure '{structure.Kind}' at schema {structure.SchemaVersion}");
+        if (node.ChildSlots.FirstOrDefault(slot => !descriptor.Slots.Any(current => current.Key == slot.Name ||
+                    current.SlotNameTemplate is not null && slot.Name.StartsWith(current.Key, StringComparison.Ordinal))) is { } missingSlot)
+            throw Refused($"child slot '{missingSlot.Name}'");
+
+        NativeMappingRefusedException Refused(string member) => NativeMappingRefusedException.Registration(node.ExecutableNodeId,
+            $"{descriptor.Type} {descriptor.Version} does not preserve pinned {member}. Install a compatible version or republish the workflow from source.");
+
+        static bool SameType(ValueTypeDescriptor old, string alias, string? shape) => old.Alias == alias && (shape is null
+            ? old.CollectionKind == CollectionKind.Single
+            : string.Equals(old.CollectionKind.ToString(), shape, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
@@ -133,7 +178,8 @@ public static class NativeExecutableMapper
     /// </summary>
     private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables);
 
-    private sealed class Mapping(WorkflowExecutable executable, bool scopedHttpTransport, bool requireTestRunChildren)
+    private sealed class Mapping(WorkflowExecutable executable, bool scopedHttpTransport, bool requireTestRunChildren,
+        IReadOnlyDictionary<string, Registration>? registrations)
     {
         private const string WorkflowScopeId = VariableReference.WorkflowScopeId;
         private const string LegacyGraphScopeId = "activity-graph";
@@ -162,7 +208,7 @@ public static class NativeExecutableMapper
 
         // Every node's Native type, resolved up front so a result read can find its producer's shape wherever it sits, and
         // so the first node in document order that the kernel does not run is the one refused.
-        private readonly Dictionary<string, Type> _types = executable.Nodes.ToDictionary(node => node.ExecutableNodeId, TypeOf, StringComparer.Ordinal);
+        private readonly Dictionary<string, Type> _types = executable.Nodes.ToDictionary(node => node.ExecutableNodeId, node => TypeOf(node, registrations), StringComparer.Ordinal);
         private readonly ILookup<string, WorkflowExecutableDependency> _testRunChildren = executable.Dependencies
             .SelectMany(dependency => dependency.DispatchNodeIds.Select(id => (Id: id, Dependency: dependency)))
             .ToLookup(edge => edge.Id, edge => edge.Dependency, StringComparer.Ordinal);
@@ -204,7 +250,7 @@ public static class NativeExecutableMapper
             _ => kind.ToString(),
         };
 
-        private static Type TypeOf(ExecutableNode node)
+        private static Type TypeOf(ExecutableNode node, IReadOnlyDictionary<string, Registration>? registrations)
         {
             var id = node.ExecutableNodeId;
             if (node.IntrinsicKind is { } kind)
@@ -219,6 +265,19 @@ public static class NativeExecutableMapper
                 };
             if (StringComparer.Ordinal.Equals(node.DescriptorType, WellKnownRuntimeActivityConsumers.GraphActivity))
                 return typeof(Native.GraphActivity);
+            if (registrations is not null)
+            {
+                var registration = registrations[id];
+                if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
+                {
+                    if (bridge.NativeTwin is { } twin)
+                        return twin;
+                    if (ClrAlias(node) is not null)
+                        return typeof(Native.HostedActivity);
+                }
+                throw NativeMappingRefusedException.Registration(id,
+                    $"This host does not run the implementation registered for {node.ActivityType} {registration.Descriptor.Version} yet.");
+            }
             try
             {
                 return Native.NativeActivityCatalog.Resolve(node.ActivityType, id);
@@ -237,7 +296,7 @@ public static class NativeExecutableMapper
         // built-in's. The host runs it (Native.HostedActivity); which aliases it runs is the host's to say where it maps
         // (KernelHostCapabilities.HostedActivities).
         private static Native.HostedActivityRef? HostedRef(ExecutableNode node) =>
-            ClrAlias(node) is { } alias && !Native.NativeActivityCatalog.IsBuiltIn(alias)
+            ClrAlias(node) is { } alias
                 ? new(alias, External: node.ActivityContract!.SideEffectProfile != SideEffectProfile.ReplaySafe)
                 {
                     Outcomes = [.. node.ActivityContract.Outcomes],
@@ -284,7 +343,9 @@ public static class NativeExecutableMapper
             var node = new Native.Node(id, type)
             {
                 TestRunChild = child,
-                Hosted = type == typeof(Native.HostedActivity) ? HostedRef(source) : null
+                Hosted = type == typeof(Native.HostedActivity) && HostedRef(source) is { } hosted
+                    ? hosted with { PinnedVersion = registrations is null ? null : source.ActivityTypeVersion }
+                    : null
             };
             if (source.IntrinsicKind is not null)
             {

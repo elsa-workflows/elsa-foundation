@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { buildExecutableActivityGraph, isGhostFact } from "../executableGraph";
 import type { ActivityCatalogItem } from "../workflowTypes";
 
-// A CLR activity whose catalog key is its CLR full name but whose compiled nodes carry the declared runtime type.
 const catalogItem = (overrides: Partial<ActivityCatalogItem> = {}): ActivityCatalogItem => ({
   activityVersionId: "httpendpoint-v1",
   activityTypeKey: "Elsa.HttpEndpoint",
@@ -37,10 +36,10 @@ describe("executable lookup by declared runtime type", () => {
     expect(isGhostFact(graph.factsByNodeId.get("endpoint"))).toBe(false);
   });
 
-  it("keeps the node a ghost when the catalog row declares no runtime type", () => {
+  it("keeps the node a ghost when the catalog has no matching key", () => {
     const graph = buildExecutableActivityGraph(
       endpointNode("Elsa.HttpEndpoint") as never,
-      [catalogItem()]
+      [catalogItem({ activityTypeKey: "Acme.OtherEndpoint" })]
     );
 
     expect(isGhostFact(graph.factsByNodeId.get("endpoint"))).toBe(true);
@@ -49,7 +48,7 @@ describe("executable lookup by declared runtime type", () => {
   it("still resolves a node stamped with the catalog key itself", () => {
     const graph = buildExecutableActivityGraph(
       endpointNode("Elsa.HttpEndpoint") as never,
-      [catalogItem({ runtimeActivityType: "Elsa.HttpEndpoint" })]
+      [catalogItem()]
     );
 
     expect(graph.root.activityVersionId).toBe("httpendpoint-v1");

@@ -20,9 +20,10 @@ public sealed class MappedRunTests
     {
         const string key = "Elsa.WriteLine";
         var descriptor = new Activities.ActivityDescriptor(key, "1.4.0", Activities.ActivityKind.Leaf,
-            [], [], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Write Line"));
-        var registry = new Activities.ActivityRegistry([new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("The native bridge still executes this activity."))]);
+            [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Write Line"));
+        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("The native bridge still executes this activity.")), typeof(Native.WriteLine), typeof(Native.WriteLine));
+        var registry = new Activities.ActivityRegistry([registration]);
 
         var earlier = Executable(Node("line", key, [Literal("text", "earlier minor")], version: "1.2.0"));
         var workflow = NativeExecutableMapper.Map(earlier, KernelHostCapabilities.All, null, activityRegistry: registry);
@@ -36,6 +37,11 @@ public sealed class MappedRunTests
             NativeExecutableMapper.Map(differentMajor, KernelHostCapabilities.All, null, activityRegistry: registry));
         Assert.Equal("line", refused.Node);
         Assert.Contains("pinned version 2.0.0", refused.Reason, StringComparison.Ordinal);
+
+        var incompatible = Executable(Node("line", key, [Literal("retiredText", "incompatible")], version: "1.2.0"));
+        var invalidPin = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(incompatible, KernelHostCapabilities.All, null, activityRegistry: registry));
+        Assert.Contains("input 'retiredText'", invalidPin.Reason, StringComparison.Ordinal);
     }
 
     [Fact]

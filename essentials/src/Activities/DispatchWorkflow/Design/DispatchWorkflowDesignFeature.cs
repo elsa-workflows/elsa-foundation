@@ -22,7 +22,7 @@ public class DispatchWorkflowDesignFeature : IShellFeature
     public virtual void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow),
-            provider => provider.GetService<IRuntimeActivityCapabilities>() is { Children: false }
+            UseNativeTwin: true, Availability: capabilities => capabilities is { Children: false }
                 ? "Dispatch Workflow is unavailable on this host. Start the other workflow from an event or an HTTP endpoint."
                 : null));
 

@@ -1,10 +1,10 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
-using Elsa.Primitives.Versioning;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Contracts = Elsa.Activities;
@@ -14,23 +14,55 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// <summary>Projects declarations from modules whose callbacks are still executed by the transitional runtime.</summary>
 internal sealed class LegacyActivitySource : Contracts.IActivitySource
 {
+    private static readonly ConditionalWeakTable<Contracts.ActivityRegistration, LegacyActivityBridge> Bridges = new();
+
+    internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType, Type? nativeTwin)
+    {
+        Bridges.Add(registration, new(activityType, nativeTwin));
+        return registration;
+    }
+
+    internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
+
+    internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin);
+
+    private readonly RuntimeActivityRegistration[] _declarations;
+    private readonly IServiceProvider _services;
     private readonly Lazy<Contracts.ActivityRegistration[]> _registrations;
 
     public LegacyActivitySource(IEnumerable<RuntimeActivityRegistration> declarations, IServiceProvider services)
     {
-        var registeredTypes = declarations.ToArray();
-        _registrations = new(() => registeredTypes.Select(declaration => Registration(declaration, services)).ToArray());
+        _declarations = declarations.ToArray();
+        _services = services;
+        _registrations = new(() => Read(services.GetService<IRuntimeActivityCapabilities>() ?? KernelHostCapabilities.All).ToArray());
     }
 
     public IEnumerable<Contracts.ActivityRegistration> Activities() => _registrations.Value;
 
-    private static Contracts.ActivityRegistration Registration(RuntimeActivityRegistration declaration, IServiceProvider services)
+    internal static Contracts.IActivityRegistry? ForCapabilities(IServiceProvider services, KernelHostCapabilities capabilities)
+    {
+        var registry = services.GetService<Contracts.IActivityRegistry>();
+        if (registry is null || Equals(services.GetService<IRuntimeActivityCapabilities>(), capabilities))
+            return registry;
+
+        var replacements = services.GetServices<Contracts.IActivitySource>().OfType<LegacyActivitySource>()
+            .SelectMany(source => source.Activities().Zip(source.Read(capabilities)))
+            .ToDictionary(pair => pair.First, pair => pair.Second);
+        return replacements.Count == 0 ? registry : new Contracts.ActivityRegistry(
+            registry.All.Select(registration => replacements.GetValueOrDefault(registration, registration)));
+    }
+
+    private IEnumerable<Contracts.ActivityRegistration> Read(IRuntimeActivityCapabilities capabilities) =>
+        _declarations.Select(declaration => Registration(declaration, _services, capabilities));
+
+    private static Contracts.ActivityRegistration Registration(RuntimeActivityRegistration declaration, IServiceProvider services,
+        IRuntimeActivityCapabilities capabilities)
     {
         var type = declaration.ActivityType;
         var activity = type.GetCustomAttribute<ActivityAttribute>(inherit: false);
         var key = activity?.Type ??
             throw new InvalidOperationException($"Activity class '{type.FullName}' must declare an activity key.");
-        var version = VersionOf(type);
+        var version = ActivityTypeMetadata.GetRegisteredVersion(type);
         var result = ActivityTypeMetadata.GetAtomicResultType(type);
         var structure = type.GetCustomAttribute<ActivityStructureAttribute>();
         var slots = type.GetCustomAttributes<ActivityChildSlotAttribute>().Select(slot =>
@@ -53,41 +85,46 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
                 : Contracts.SideEffectProfile.External,
             false, false, null, new(type.Name, Icon: activity?.Icon) { IsDiscoverable = activity?.IsDiscoverable ?? true })
         {
-            Result = result is null ? null : new(TypeAliasConvention.CanonicalAlias(result))
+            Result = result is null ? null : ReadResult(result)
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
-        return new(descriptor, scope => new LegacyImplementation((IActivity)create.Value(scope, null)),
-            declaration.Unavailable?.Invoke(services));
-    }
-
-    private static string VersionOf(Type type)
-    {
-        if (type.GetCustomAttribute<VersionAttribute>() is { } declared)
-            return declared.Version;
-        var informational = type.Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (informational is not null && SemVer.TryParse(informational, out _))
-            return informational;
-        var version = type.Assembly.GetName().Version!;
-        return $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
+        var twin = declaration.UseNativeTwin ? Kernel.Native.NativeActivityCatalog.Resolve(key, key) : null;
+        var registration = new Contracts.ActivityRegistration(descriptor, scope => new LegacyImplementation((IActivity)create.Value(scope, null)),
+            declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
+            (twin is null ? InstalledActivities.Refusal(type) : null));
+        return Register(registration, type, twin);
     }
 
     private static Contracts.ActivityInputDescriptor? ReadInput(PropertyInfo property)
     {
-        if (property.GetCustomAttribute<ActivityInputAttribute>() is not { } input)
+        if (InstalledActivities.FindAttribute(property) is not { } input)
             return null;
 
-        return new(input.Key ?? property.Name, TypeAliasConvention.CanonicalAlias(property.PropertyType),
+        var type = TypeReferenceFactory.FromClrType(property.PropertyType, TypeAliasConvention.CanonicalAlias);
+        return new(input.Key ?? property.Name, type.Alias,
             property.IsDefined(typeof(RequiredAttribute)), input.IsSensitive || input.IsCredential, input.IsCredential,
             ConnectionType: property.GetCustomAttribute<ActivityConnectionAttribute>()?.ConnectionType)
         {
-            DisplayName = input.DisplayName ?? property.Name, Description = input.Description, Category = input.Category, Order = input.Order,
+            CollectionKind = type.CollectionKind.ToString(), DisplayName = input.DisplayName ?? property.Name, Description = input.Description, Category = input.Category, Order = input.Order,
             IsNullable = new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable,
-            DefaultSyntax = input.DefaultSyntax, UIHint = input.UIHint,
+            DefaultValue = ReadDefault(property.PropertyType, input.DefaultValue), DefaultSyntax = input.DefaultSyntax, UIHint = input.UIHint,
             Options = (input.Options ?? []).Select(option => new Contracts.ActivityInputOptionDescriptor(option,
                 JsonSerializer.SerializeToElement(option))).ToArray(),
             OptionsProvider = input.OptionsProvider, OptionsProviderDependencies = input.OptionsProviderDependencies ?? []
         };
+    }
+
+    private static JsonElement? ReadDefault(Type type, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        if (type != typeof(string))
+        {
+            try { return JsonSerializer.Deserialize<JsonElement>(value); }
+            catch (JsonException) { }
+        }
+        return JsonSerializer.SerializeToElement(value);
     }
 
     private static Contracts.ActivityOutputDescriptor? ReadOutput(PropertyInfo property)
@@ -95,13 +132,20 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         if (property.GetCustomAttribute<OutputAttribute>() is not { } output)
             return null;
 
-        return new(output.Key ?? property.Name, TypeAliasConvention.CanonicalAlias(property.PropertyType), output.Path,
+        var type = TypeReferenceFactory.FromClrType(property.PropertyType, TypeAliasConvention.CanonicalAlias);
+        return new(output.Key ?? property.Name, type.Alias, output.Path ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name),
             output.IsRequired, output.HasSourceRepresentation ? output.SourceRepresentation : null)
         {
-            DisplayName = output.DisplayName ?? property.Name, Description = output.Description,
+            CollectionKind = type.CollectionKind.ToString(), DisplayName = output.DisplayName ?? property.Name, Description = output.Description,
             IsNullable = new NullabilityInfoContext().Create(property).ReadState == NullabilityState.Nullable
         };
     }
 
-    private sealed record LegacyImplementation(IActivity Activity) : Contracts.IActivityImplementation;
+    private static Contracts.ActivityResultDescriptor ReadResult(Type result)
+    {
+        var type = TypeReferenceFactory.FromClrType(result, TypeAliasConvention.CanonicalAlias);
+        return new(type.Alias, type.CollectionKind.ToString());
+    }
+
+    internal sealed record LegacyImplementation(IActivity Activity) : Contracts.IActivityImplementation;
 }

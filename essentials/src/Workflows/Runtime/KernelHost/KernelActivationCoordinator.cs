@@ -635,7 +635,7 @@ public sealed class KernelActivationCoordinator(
     private async ValueTask<PeerRefreshResult> RefreshPeerPublicationsUnderLockAsync(IWorkflowActivationSnapshot snapshot, CancellationToken token,
         bool retryMoves = false)
     {
-        var material = new KernelPeerRouteGuard(sourceReferenceStore, executableStore, serving);
+        var material = new KernelPeerRouteGuard(sourceReferenceStore, executableStore, serving, ActivityRegistry);
         for (var remaining = retryMoves ? 3 : 1; remaining > 0; remaining--)
         {
             var active = await snapshot.ListActiveAsync(token);
@@ -895,7 +895,8 @@ public sealed class KernelActivationCoordinator(
         try { workflow = NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry); }
         catch (NativeMappingRefusedException refused)
         {
-            return (null, NotServingFailure(slot, $"{refused.Code}: {refused.Message}", WorkflowActivationStep.Mapping));
+            return (null, NotServingFailure(slot, $"{refused.Code}: {refused.Message}",
+                refused.IsRegistrationRefusal ? WorkflowActivationStep.ActivityRegistration : WorkflowActivationStep.Mapping));
         }
 
         try
