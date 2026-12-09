@@ -145,7 +145,13 @@ public static class NativeExecutableMapper
                 if (!outputs.TryGetValue(output.Key, out var current) || !SameType(output.Type, current.Type, current.CollectionKind) ||
                     (current.Path is { } path && path != output.Path) || output.IsRequired && !current.IsRequired)
                     throw Refused($"output '{output.Key}'");
-            var outcomes = ResolveOutcomes(node, descriptor);
+            HashSet<string> outcomes;
+            try { outcomes = ResolveOutcomes(node, descriptor); }
+            catch (ArgumentException error)
+            {
+                throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
+                    $"{descriptor.Type} {descriptor.Version} cannot use this pinned outcome binding. {error.Message}");
+            }
             if (contract.Outcomes.FirstOrDefault(outcome => !outcomes.Contains(outcome)) is { } missingOutcome)
                 throw Refused($"outcome '{missingOutcome}'");
         }

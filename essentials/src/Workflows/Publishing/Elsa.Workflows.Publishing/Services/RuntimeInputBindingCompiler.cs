@@ -31,8 +31,11 @@ namespace Elsa.Workflows.Publishing.Services;
 /// </summary>
 public sealed class RuntimeInputBindingCompiler(
     IWellKnownTypeRegistry wellKnownTypeRegistry,
-    ValueConversionPlanResolver? conversionPlanResolver = null) : IActivityTemplateInputBindingCompiler
+    ValueConversionPlanResolver? conversionPlanResolver = null,
+    IEnumerable<RuntimeActivityRegistration>? installedActivities = null) : IActivityTemplateInputBindingCompiler
 {
+    private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
+
     private const string LiteralExpressionType = "Literal";
     private const string ObjectExpressionType = "Object";
     private const string VariableExpressionType = "Variable";
@@ -626,6 +629,10 @@ public sealed class RuntimeInputBindingCompiler(
         RuntimeActivityDescriptor descriptor,
         IEnumerable<ArgumentState> inputStates)
         => EnsureSecretBindingsAdmissible(nodeId, descriptor, inputStates, () => ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor));
+
+    internal void EnsureSecretBindingsAdmissible(string nodeId, ExecutableNode templateRoot, IEnumerable<ArgumentState> inputStates) =>
+        EnsureSecretBindingsAdmissible(nodeId, templateRoot.Descriptor, inputStates,
+            () => ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, templateRoot.Descriptor, templateRoot.ActivityTypeVersion, _installedActivities));
 
     internal static void EnsureSecretBindingsAdmissible(string nodeId, RuntimeActivityDescriptor descriptor,
         IEnumerable<ArgumentState> inputStates, Func<Type?> resolveActivityType)

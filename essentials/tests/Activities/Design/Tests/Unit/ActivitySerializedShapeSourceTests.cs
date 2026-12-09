@@ -201,6 +201,19 @@ public sealed class ActivitySerializedShapeSourceTests
     }
 
     [Fact]
+    public async Task A_declared_activity_key_does_not_select_an_older_CLR_class_with_that_full_name()
+    {
+        using var host = ResultHost(typeof(global::Fixture.VersionedResultV2), "2.0.0");
+        var version = host.Version<global::Fixture.VersionedResultV2>();
+        Assert.Equal(typeof(global::Fixture.VersionedResult).FullName, version.Definition.ActivityTypeKey);
+
+        var shape = await host.Source.DescribeResultAsync(version, "$result", [], new());
+
+        Assert.Equal(ActivitySerializedShapeState.Known, shape!.State);
+        Assert.Equal(new TypeReference("Int32"), shape.Type);
+    }
+
+    [Fact]
     public async Task Named_projection_is_bound_to_the_exact_source_version_and_output_identity()
     {
         using var host = new Host();
@@ -588,10 +601,10 @@ public sealed class ActivitySerializedShapeSourceTests
             throw new InvalidOperationException("Metadata discovery cannot execute an activity.");
     }
 
-    private static Host ResultHost(Type activityType)
+    private static Host ResultHost(Type activityType, string version = "1.0.0")
     {
         var descriptor = new ClrActivityDescriptor(Runtime.Core.Attributes.ActivityTypeMetadata.GetDeclaredActivityType(activityType) ?? activityType.FullName!);
-        var model = new ActivityVersionReconciliationModel(null, "1.0.0", descriptor.TypeAlias, "Metadata result", "Tests", null,
+        var model = new ActivityVersionReconciliationModel(null, version, descriptor.TypeAlias, "Metadata result", "Tests", null,
             "elsa.clr-activity", "1", "elsa.clr-activity", "1", descriptor, [], [], []);
         var host = new Host(scanner: new FixedScanner(model));
         host.CopyMetadataAssembly(activityType.Assembly);

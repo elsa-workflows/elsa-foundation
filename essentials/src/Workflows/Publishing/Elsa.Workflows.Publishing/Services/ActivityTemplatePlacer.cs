@@ -775,7 +775,7 @@ public sealed class ActivityTemplatePlacer(
 
         // An occurrence inside a reusable activity is authored like any node, so the same secret refusals apply
         // to it against its template root's activity kind and type.
-        inputBindingCompiler.EnsureSecretBindingsAdmissible(frame.OccurrenceId!, templateRoot.Descriptor, inputStates);
+        inputBindingCompiler.EnsureSecretBindingsAdmissible(frame.OccurrenceId!, templateRoot, inputStates);
         return inputBindingCompiler.CompileAll(frame.OccurrenceId!, overlay.InputContracts ?? contract.Inputs.Values.ToArray(), inputStates);
     }
 

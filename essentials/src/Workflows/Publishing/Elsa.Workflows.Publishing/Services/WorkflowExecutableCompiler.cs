@@ -205,7 +205,7 @@ public sealed class WorkflowExecutableCompiler(
                 placedStorageDriverRequirements.UnionWith(template.StorageDriverRequirements);
                 var sourceReference = await sourceReferences.FindAsync(publication.SourceReferenceId, cancellationToken)
                                       ?? throw new ArgumentException($"Published activity version '{publication.DefinitionVersionId}' has no Source Reference '{publication.SourceReferenceId}'.");
-                var bindings = CompileBoundaryInputs(activity, publication.Contract, template.Root.Descriptor, inputBindingCompiler, callWorkflowInputs, out var effectiveInputs);
+                var bindings = CompileBoundaryInputs(activity, publication.Contract, template.Root, inputBindingCompiler, callWorkflowInputs, out var effectiveInputs);
                 compiledBoundaryInputs.Add(activity.NodeId, effectiveInputs);
                 var outputCaptures = outputCaptureCompiler.CompileBoundaryOutputs(
                     activity.NodeId,
@@ -376,7 +376,7 @@ public sealed class WorkflowExecutableCompiler(
     private static IReadOnlyDictionary<string, RuntimeInputBinding> CompileBoundaryInputs(
         Elsa.Workflows.Design.Core.Models.ActivityNode activity,
         Elsa.Activities.Design.Core.Models.ActivityContract contract,
-        RuntimeActivityDescriptor boundaryDescriptor,
+        ExecutableNode templateRoot,
         RuntimeInputBindingCompiler compiler,
         IReadOnlyCollection<InputDefinition> workflowInputs,
         out ImmutableArray<ArgumentState> effectiveInputs)
@@ -414,7 +414,7 @@ public sealed class WorkflowExecutableCompiler(
         // whole node before any input is compiled.
         compiler.EnsureSecretBindingsAdmissible(
             activity.NodeId,
-            boundaryDescriptor,
+            templateRoot,
             inputStates.Where(x => x.State is not null).Select(x => x.State!));
         var result = new Dictionary<string, RuntimeInputBinding>(StringComparer.OrdinalIgnoreCase);
         foreach (var (input, inputState) in inputStates)

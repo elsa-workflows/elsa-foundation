@@ -67,14 +67,15 @@ public sealed class MappedRunTests
     }
 
     [Theory]
-    [InlineData("200", "Done")]
-    [InlineData("Done", null)]
-    public void A_minor_registration_preserves_the_pinned_outcomes_derived_from_literal_inputs(string authored, string? declared)
+    [InlineData("200", "Done", true)]
+    [InlineData("Done", null, true)]
+    [InlineData("Done", null, false)]
+    public void A_minor_registration_checks_the_pinned_outcomes_derived_from_inputs(string authored, string? declared, bool literal)
     {
         const string key = "Acme.Webhook";
         var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
         var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, key);
-        var binding = Literal("statusCodes", new[] { authored });
+        var binding = literal ? Literal("statusCodes", new[] { authored }) : Request("statusCodes", "codes");
         string[] outcomes = declared is null ? [authored, "Unmatched"] : [declared, authored, "Unmatched"];
         var contract = new ActivityContract(key, "1.0.0", activation.DescriptorKind, payload,
             [new("statusCodes", "Status codes", new ValueTypeDescriptor("String", CollectionKind.List), false, false, false, null, ActivityValuePolicy.Default)],
@@ -92,6 +93,16 @@ public sealed class MappedRunTests
         var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
             _ => throw new InvalidOperationException("Mapping cannot activate a class.")), typeof(InstalledActivityTests.GetCustomer), nativeTwin: null);
         var registry = new Activities.ActivityRegistry([registration]);
+
+        if (!literal)
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
+                NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry));
+            Assert.Equal("hook", refusal.Node);
+            Assert.True(refusal.IsRegistrationRefusal);
+            Assert.Contains("requires an authored literal collection", refusal.Reason, StringComparison.Ordinal);
+            return;
+        }
 
         var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry);
 

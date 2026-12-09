@@ -81,11 +81,10 @@ internal sealed class ClrActivitySerializedShapeSource(
                 Assembly assembly;
                 try { assembly = context.LoadFromAssemblyPath(dll); }
                 catch (BadImageFormatException) { continue; }
-                if (assembly.GetType(descriptor.TypeAlias, throwOnError: false, ignoreCase: false) is { } type)
-                {
-                    matchingTypes.Add(type);
-                    continue;
-                }
+                if (classNames.Length == 0 && assembly.GetType(descriptor.TypeAlias, throwOnError: false, ignoreCase: false) is { } legacyType &&
+                    ClrAssemblyScanner.DeclaredCatalogKey(legacyType.GetCustomAttributesData()) is null)
+                    matchingTypes.Add(legacyType);
+
                 var candidates = classNames.Length == 0 ? ReadTypes(assembly) : classNames
                     .Select(className => assembly.GetType(className, throwOnError: false, ignoreCase: false)).OfType<Type>();
                 foreach (var candidateType in candidates)
