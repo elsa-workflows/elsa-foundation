@@ -3,11 +3,11 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Activities;
 
-/// <summary>The common type of a registered leaf, composite or waiting activity.</summary>
-public interface IActivity;
+/// <summary>The common type of a registered leaf, composite or waiting implementation.</summary>
+public interface IActivityImplementation;
 
 /// <summary>An activity that runs once and returns a transition.</summary>
-public interface ILeafActivity : IActivity
+public interface IActivity : IActivityImplementation
 {
     ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context);
 }
@@ -22,11 +22,11 @@ public sealed record ActivityExecutionContext(
     CancellationToken CancellationToken = default);
 
 /// <summary>A leaf activity with a typed result.</summary>
-public abstract class Activity<TResult> : ILeafActivity
+public abstract class Activity<TResult> : IActivity
 {
     protected abstract ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context);
 
-    ValueTask<ActivityTransition> ILeafActivity.ExecuteAsync(ActivityExecutionContext context) => ExecuteAsync(context);
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) => ExecuteAsync(context);
 
     protected static ActivityTransition Complete(TResult result, string outcome = "Done") =>
         new(ActivityTransitionKind.Complete, ActivityValues.ToJson(result), outcome);
@@ -39,7 +39,7 @@ public abstract class Activity<TResult> : ILeafActivity
 }
 
 /// <summary>The JSON callback boundary used to run a waiting activity with its committed state.</summary>
-public interface IStatefulActivity : IActivity
+public interface IStatefulActivity : IActivityImplementation
 {
     int StateVersion { get; }
     ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, JsonElement? start);

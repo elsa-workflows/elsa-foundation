@@ -13,8 +13,11 @@ Elsa.Activities.Testing.ActivityScenarioRun<T>.CompleteChild(Elsa.Activities.Act
 Elsa.Activities.Testing.ActivityScenarioRun<T>.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context, System.Text.Json.JsonElement? start = null) -> System.Threading.Tasks.Task<Elsa.Activities.ActivityTransition!>!
 Elsa.Activities.Testing.ActivityScenarioRun<T>.FaultChild(Elsa.Activities.ActivityExecutionContext! context, Elsa.Activities.Testing.CompositeInputs! inputs, Elsa.Activities.ChildFaulted! child) -> Elsa.Activities.ActivityTransition?
 Elsa.Activities.Testing.ActivityScenarioRun<T>.MigrateState(int fromVersion, System.Text.Json.JsonElement from) -> void
+Elsa.Activities.Testing.ActivityScenarioRun<T>.MigrateStructure(Elsa.Activities.StructureMove! move) -> Elsa.Activities.StructureMigration!
+Elsa.Activities.Testing.ActivityScenarioRun<T>.PrepareRetry(Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
 Elsa.Activities.Testing.ActivityScenarioRun<T>.ResumeAsync(Elsa.Activities.ActivityExecutionContext! context, System.Text.Json.JsonElement? payload = null) -> System.Threading.Tasks.Task<Elsa.Activities.ActivityTransition!>!
 Elsa.Activities.Testing.ActivityScenarioRun<T>.Running.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ChildActivation!>!
+Elsa.Activities.Testing.ActivityScenarioRun<T>.StartChildren(System.Text.Json.JsonElement? structure) -> System.Collections.Generic.IReadOnlyList<string!>!
 Elsa.Activities.Testing.ActivityScenarioRun<T>.StartComposite(Elsa.Activities.ActivityExecutionContext! context, Elsa.Activities.Testing.CompositeInputs! inputs) -> Elsa.Activities.ActivityTransition?
 Elsa.Activities.Testing.ActivityScenarioRun<T>.State.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Testing.CompositeInputs

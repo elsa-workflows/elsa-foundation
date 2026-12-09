@@ -40,7 +40,11 @@ public sealed class ActivityConformanceTests
     public Task Composite_replays_children_with_distinct_iteration_paths() =>
         ActivityConformance.Check(new ActivityScenario<SampleComposite>(() => new(), run =>
         {
+            Assert.Empty(run.StartChildren(null));
+            var structure = JsonSerializer.SerializeToElement(new { });
+            Assert.NotNull(run.MigrateStructure(new StructureMove(structure, structure, null)).Refusal);
             Assert.Null(run.StartComposite(Context, Children));
+            Assert.Null(run.PrepareRetry(Assert.Single(run.Running)));
             Assert.Null(run.CompleteChild(Context, Children, Complete(Assert.Single(run.Running))));
             var completed = run.CompleteChild(Context, Children, Complete(Assert.Single(run.Running)));
             Assert.Equal("Done", completed?.Outcome);
@@ -76,6 +80,75 @@ public sealed class ActivityConformanceTests
                 await run.ExecuteAsync(Context))));
         Assert.Contains("transition changed during replay", error.Message);
     }
+
+    [Fact]
+    public async Task Replay_snapshots_mutable_waits_before_the_next_callback()
+    {
+        var waits = new List<Wait>();
+        var count = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<SharedWaits>(() => new(waits, ++count), async run =>
+                await run.ExecuteAsync(Context))));
+        Assert.Contains("transition changed during replay", error.Message);
+    }
+
+    [Fact]
+    public async Task A_suspension_requires_state_and_a_wait()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<InvalidSuspension>(() => new(), async run =>
+                await run.ExecuteAsync(Context))));
+        Assert.Contains("state and at least one wait", error.Message);
+    }
+
+    [Fact]
+    public async Task Migrated_state_must_reach_a_real_callback()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<SampleWait>(() => new(), async run =>
+            {
+                await run.ExecuteAsync(Context);
+                run.MigrateState(1, JsonSerializer.SerializeToElement("previous"));
+            })));
+        Assert.Contains("Exercise state migrated from version 1", error.Message);
+    }
+
+    [Fact]
+    public async Task Composite_state_reads_use_strict_number_handling()
+    {
+        await Assert.ThrowsAsync<JsonException>(() =>
+            ActivityConformance.Check(new ActivityScenario<QuotedStateComposite>(() => new(), run =>
+            {
+                run.StartComposite(Context, Children);
+                run.CompleteChild(Context, Children, Complete(Assert.Single(run.Running)));
+                return Task.CompletedTask;
+            })));
+    }
+
+    [Fact]
+    public async Task A_running_child_retains_its_original_iteration_path()
+    {
+        var inputs = new CompositeInputs(
+            new Dictionary<string, IReadOnlyList<string>> { ["body"] = ["first", "second"] },
+            new Dictionary<string, JsonElement>());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<ChangingPathComposite>(() => new(), run =>
+            {
+                run.StartComposite(Context, inputs);
+                run.CompleteChild(Context, inputs, Complete(run.Running[0]));
+                return Task.CompletedTask;
+            })));
+        Assert.Contains("changed its iteration path while running", error.Message);
+    }
+
+    [Fact]
+    public Task Each_scheduled_child_keeps_its_own_variables() =>
+        ActivityConformance.Check(new ActivityScenario<SharedVariablesComposite>(() => new(), run =>
+        {
+            run.StartComposite(Context, Children);
+            Assert.Equal(new[] { 1, 2 }, run.Running.Select(child => child.Variables["index"].GetInt32()));
+            return Task.CompletedTask;
+        }));
 
     [Fact]
     public void Contract_assembly_depends_only_on_system_and_primitives()
@@ -152,5 +225,68 @@ public sealed class ActivityConformanceTests
     private sealed class RepeatedComposite : SampleComposite
     {
         public override string IterationOf(JsonElement? state, ChildActivation child) => "once";
+    }
+
+    private sealed class SharedWaits(List<Wait> waits, int number) : IStatefulActivity
+    {
+        public int StateVersion => 1;
+
+        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, JsonElement? start)
+        {
+            waits.Clear();
+            waits.Add(Wait.On($"sample:{number}"));
+            return ValueTask.FromResult(new ActivityTransition(ActivityTransitionKind.Suspend,
+                State: JsonSerializer.SerializeToElement(0), Waits: waits));
+        }
+
+        public ValueTask<ActivityTransition> ResumeAsync(ActivityExecutionContext context, JsonElement state, JsonElement? payload) =>
+            ValueTask.FromResult(new ActivityTransition(ActivityTransitionKind.Complete));
+
+        public ValueTask<ActivityTransition?> OnCancelled(ActivityExecutionContext context, JsonElement state) =>
+            ValueTask.FromResult<ActivityTransition?>(null);
+
+        public JsonElement MigrateState(int fromVersion, JsonElement state) => state;
+    }
+
+    private sealed class InvalidSuspension : IActivity
+    {
+        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(new ActivityTransition(ActivityTransitionKind.Suspend));
+    }
+
+    private sealed class QuotedStateComposite : SampleComposite
+    {
+        public override void Execute(CompositeContext context)
+        {
+            context.SetState("1");
+            context.Schedule(context.Children("body")[0]);
+        }
+    }
+
+    private sealed class ChangingPathComposite : SampleComposite
+    {
+        public override void Execute(CompositeContext context)
+        {
+            context.SetState(1);
+            foreach (var child in context.Children("body"))
+                context.Schedule(child);
+        }
+
+        public override void OnChildCompleted(CompositeContext context, ChildCompleted child) => context.SetState(2);
+    }
+
+    private sealed class SharedVariablesComposite : SampleComposite
+    {
+        public override void Execute(CompositeContext context)
+        {
+            var variables = new Dictionary<string, JsonElement>();
+            for (var index = 1; index <= 2; index++)
+            {
+                variables["index"] = JsonSerializer.SerializeToElement(index);
+                context.Schedule(context.Children("body")[0], variables: variables);
+            }
+        }
+
+        public override string IterationOf(JsonElement? state, ChildActivation child) => child.Variables["index"].GetRawText();
     }
 }

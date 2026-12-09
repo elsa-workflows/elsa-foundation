@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Elsa.Activities;
 
 /// <summary>A composite decides which children to schedule and what to do on each child transition.</summary>
-public abstract class CompositeActivity : IActivity
+public abstract class CompositeActivity : IActivityImplementation
 {
     public virtual int StateVersion => 1;
 

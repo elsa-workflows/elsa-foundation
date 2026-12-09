@@ -248,12 +248,14 @@
     <Project Path="essentials/tests/ActorFoundation/Store/EntityFramework/Elsa.ActorFoundation.Store.EntityFramework.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Activities/">
+    <Project Path="essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
     <Project Path="essentials/src/Activities/Compensation/Elsa.Activities.Compensation.csproj" />
     <Project Path="essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
     <Project Path="essentials/src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj" />
     <Project Path="essentials/src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj" />
     <Project Path="essentials/src/Activities/Scripting/Elsa.Activities.Scripting.csproj" />
     <Project Path="essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />
+    <Project Path="essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Activities/Primitives/">
     <Project Path="essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Elsa.Activities.Primitives.csproj" />
@@ -274,10 +276,6 @@
   <Folder Name="/essentials/src/Activities/DispatchWorkflow/">
     <Project Path="essentials/src/Activities/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
     <Project Path="essentials/src/Activities/DispatchWorkflow/Runtime/Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Activities/Contracts/">
-    <Project Path="essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
-    <Project Path="essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Activities/Design/">
     <Project Path="essentials/src/Activities/Design/Api/Elsa.Activities.Design.Api.csproj" />

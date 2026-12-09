@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Activities.Testing" />
     <ProjectReference Include="../../Primitives/Primitives/Elsa.Primitives.csproj" />
   </ItemGroup>
 
