@@ -1263,9 +1263,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     private static readonly string RootRecoveryOperatorPollFilter = WithReleasedCohort(RootOperatorPollFilter);
     private static string WithReleasedCohort(string filter) => filter.Replace("/*released-cohort*/",
         """m."FoundationReleasedBy" = target."FoundationParkGeneration" OR """, StringComparison.Ordinal);
-    private string PollBirthColumns => _ordinaryRoots is { Discover: true }
+    private string PollBirthColumns(KernelDb db) => _ordinaryRoots is { Discover: true }
         ? """, b."Partition" AS "BirthPartition", b."Tenant" AS "BirthTenant", b."Reference" AS "BirthReference", b."Fingerprint" AS "BirthFingerprint" """
-            + (postgres ? """, b.tableoid::bigint AS "BirthTableOid" """ : """, NULL AS "BirthTableOid" """)
+            + RootWorkerStatements.For(db).BirthTableOid
         : "";
     private string PollMessages(KernelDb db) => _ordinaryRoots is { Discover: true }
         ? $"""
@@ -1291,23 +1291,15 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     private string PollSplitEventPayload => postgres && _ordinaryRoots is null
         ? $"""CASE WHEN m."InboxScope" = {RootSelfScope} AND m."EventMatch" IS NOT NULL THEN to_jsonb(m)->>'FoundationSelfContent' IS NOT NULL ELSE FALSE END"""
         : False;
-    // The poll's clock on PostgreSQL: the statement's start, which the planner may evaluate while it plans. Under the
-    // volatile clock_timestamp() it cannot, and takes a third of the not-done rows as due: the estimate then grows with
-    // every waiting timer, and past jit_above_cost each poll is JIT-compiled (#6485), while it reads only due rows. The
-    // worker takes the poll's time as a lower bound of the database's (Observe), which the statement's start is.
-    private string PollClock(KernelDb db) => !postgres ? Now
-        : db.UsesRootOperatorProtocol || RootTimedJobSettlementEnabled || RootSelfIssuer is { SupportsTimers: true }
-            ? "floor(extract(epoch from statement_timestamp()) * 1000)::bigint"
-            : "(extract(epoch from statement_timestamp()) * 1000)::bigint";
-    private string PollColumns => $"""
-        m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", {PollSplitEventPayload} AS "SplitEventPayload"{PollBirthColumns}
+    // The poll's clock (RootWorkerStatements.PollClock): in whole milliseconds where the store compares it with
+    // whole-millisecond times.
+    private string PollClock(KernelDb db) =>
+        db.UsesRootOperatorProtocol || RootTimedJobSettlementEnabled || RootSelfIssuer is { SupportsTimers: true }
+            ? RootWorkerStatements.For(db).StatementClock
+            : RootWorkerStatements.For(db).PollClock;
+    private string PollColumns(KernelDb db) => $"""
+        m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", {PollSplitEventPayload} AS "SplitEventPayload"{PollBirthColumns(db)}
         """;
-
-    // The owned partitions of the PostgreSQL poll and their epochs, two array parameters ({0} and {1}) for one partition
-    // as for an owned set. So every owner's poll is one statement text, which Npgsql prepares once per connection: with
-    // the sets written into the text, each owner's poll was its own statement, rarely prepared, and nearly every poll
-    // was planned again (7.5 ms each against 0.2 ms of execution; #6485).
-    private const string PostgresPollPartitions = "{0}::integer[], {1}::bigint[]";
 
     private bool PostgresSetPoll(KernelDb db) => Engine is null && postgres && db.UsesRootDueBacklog;
 
@@ -1321,9 +1313,10 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             await RootAdmissionStatements.For(db).UseGenericPlansAsync(db, cancellationToken);
     }
 
-    private string PollSql(KernelDb db) => Engine?.Poll ?? (PostgresSetPoll(db) ? PostgresPollSql(db) :
+    private string PollSql(KernelDb db) => Engine?.Poll ?? (PostgresSetPoll(db)
+        ? RootWorkerStatements.For(db).SetPoll(PollClock(db), PollMessages(db), PollQualifiedInputs(db), PollColumns(db), PageColumns) :
         $"""
-         SELECT t.now AS "Now", {PollColumns}
+         SELECT t.now AS "Now", {PollColumns(db)}
          FROM (SELECT {PollClock(db)} AS now) t
          LEFT JOIN {PollMessages(db)} ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = {False} AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
          ORDER BY m."Seq" LIMIT {"{3}"}
@@ -1337,47 +1330,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             .Concat(_ordinaryRoots is { Discover: true } ? ["BirthPartition", "BirthTenant", "BirthReference", "BirthFingerprint", "BirthTableOid"] : [])
             .Select(column => $"page.\"{column}\"")
             .Append("""COALESCE(page."SplitEventPayload", FALSE) AS "SplitEventPayload" """));
-
-    // #6485: on PostgreSQL profiles with the due-backlog index, the rows the poll reads grow with its page, the due rows it
-    // skips (seen this epoch or filtered out) and its targets' earlier pending rows, not with the due backlog: sorting every due row by Seq filtered
-    // and sorted the whole backlog on each poll, and behind 200,000 due timers each poll took seconds. The poll first picks
-    // the targets to read. Rows sent without a delay (Due 0) pick theirs first in, first out by Seq across the owned set
-    // (PARTITIONS.md, fairness); delayed rows that have come due pick theirs per owned partition in due order on
-    // IX_Messages_Partition_Due, from a random start partition so a backlog in one does not keep the others waiting, and
-    // the reads stop once a page of rows is found. Each picked target then gives its due rows in Seq order on
-    // IX_Messages_Partition_Target_Seq, so a target's rows in a page are a Seq prefix of its due rows, as the settled read
-    // of its turn requires, and its earliest due row is always among them. The page comes back in Seq order.
-    private string PostgresPollSql(KernelDb db) => $"""
-         WITH owned AS MATERIALIZED (
-             SELECT f.p, f.e, f.o FROM unnest({PostgresPollPartitions}) WITH ORDINALITY AS f(p, e, o)),
-         start AS MATERIALIZED (SELECT 1 + floor(random() * (SELECT count(*) FROM owned))::bigint AS k),
-         t AS NOT MATERIALIZED (SELECT {PollClock(db)} AS now),
-         due AS MATERIALIZED (
-             (SELECT m."Partition" AS p, m."Target" AS target
-              FROM t, owned o, {PollMessages(db)}
-              WHERE m."Partition" = o.p AND m."Seen" < o.e AND m."Done" = {False} AND m."Due" <= 0 {PollQualifiedInputs(db)}
-              ORDER BY m."Seq" LIMIT {"{3}"})
-             UNION ALL
-             (SELECT timers.* FROM t, (SELECT owned.p, owned.e FROM owned, start ORDER BY owned.o < start.k, owned.o) f
-              CROSS JOIN LATERAL (
-                  SELECT m."Partition" AS p, m."Target" AS target
-                  FROM {PollMessages(db)}
-                  WHERE m."Partition" = f.p AND m."Seen" < f.e AND m."Done" = {False} AND m."Due" > 0 AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
-                  ORDER BY m."Due" LIMIT {"{3}"}) timers
-              LIMIT {"{3}"})),
-         page AS (
-             SELECT found.* FROM (SELECT DISTINCT p, target FROM due) d JOIN owned o ON o.p = d.p
-             CROSS JOIN LATERAL (
-                 SELECT {PollColumns}
-                 FROM t, {PollMessages(db)}
-                 WHERE m."Partition" = d.p AND m."Target" = d.target AND m."Seen" < o.e AND m."Done" = {False}
-                     AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
-                 ORDER BY m."Seq" LIMIT {"{3}"}) found
-             ORDER BY found."Seq" LIMIT {"{3}"})
-         SELECT t.now AS "Now", {PageColumns}
-         FROM t LEFT JOIN page ON TRUE
-         ORDER BY page."Seq"
-         """;
 
     private Polled ToGeneratedPoll(IReadOnlyList<GeneratedPollRow> page, WorkerRoots scope, KernelDb db)
     {
