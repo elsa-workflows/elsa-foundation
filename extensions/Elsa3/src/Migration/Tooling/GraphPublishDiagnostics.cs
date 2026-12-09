@@ -111,7 +111,8 @@ internal static partial class HostRefusal
     /// The node and the text of the host's refusal, as the kernel host writes it:
     /// <c>binding-unsupported: Node 'Name' (nodeId), input 'x': reason</c>, or <c>Node 'nodeId': reason</c> for a
     /// step without a name. The host writes the name as it is, so a name may hold a quote: the node id in brackets
-    /// ends the name. A message in another form keeps its text and names no node.
+    /// ends the name. A step without a name is read first, so a quote and brackets later in the reason are not taken
+    /// for a node. A message in another form keeps its text and names no node.
     /// </summary>
     public static (string? NodeId, string Text) Read(string message)
     {
@@ -122,7 +123,7 @@ internal static partial class HostRefusal
         return (nodeId.Length == 0 ? null : nodeId, message[(match.Groups["kind"].Length + 2)..]);
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(?<kind>[a-z][a-z-]*): Node '(?:(?<name>.*?)' \((?<id>[^()']*)\)|(?<name>[^']*)')(?:, input '[^']*')?: ", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?<kind>[a-z][a-z-]*): Node '(?:(?<name>[^']*)'(?=, input '|: )|(?<name>.*?)' \((?<id>[^()']*)\))(?:, input '[^']*')?: ", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex Refusal();
 }
 
