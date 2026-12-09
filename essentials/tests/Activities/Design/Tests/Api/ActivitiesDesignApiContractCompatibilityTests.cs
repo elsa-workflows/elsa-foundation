@@ -279,7 +279,9 @@ public sealed class ActivitiesDesignApiContractCompatibilityTests
         // command constructors/deconstructors are retained and explicitly covered above.
         // It moved for RuntimeActivityType as an additive body init property on ActivityAuthoringDescriptorView: the declared
         // runtime type (e.g. Elsa.HttpEndpoint) a compiled node carries for a CLR activity whose catalog key is its CLR full name.
-        Assert.Equal("18edab5d514b3834aacbcd71004374b21f5da38fc92d50ae497e3bc92ca4bb39", PublicShapeHash(ContractTypes));
+        // It moved for Result as an additive body init property on ActivityAuthoringDescriptorView (#6707): the type publication
+        // pins for a CLR activity's whole result ($result), reusing ActivityTypeReferenceView; no new contract type.
+        Assert.Equal("d7527d05da333538a101502131293f70a9ab5ed019b35269c1d38fb0ab82cbf4", PublicShapeHash(ContractTypes));
     }
 
     [Fact]
