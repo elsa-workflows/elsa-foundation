@@ -70,7 +70,7 @@ public sealed class ImportedReusableIntrinsicsTests
         Assert.DoesNotContain("on-null", run.ExecutedNodeIds);
     }
 
-    [Fact(Skip = "#6664: publishing returns 409 definition_unsupported because the kernel host refuses a bound 'computedOutcome' on Complete ('Complete has no such input on this host'; #6279).")]
+    [Fact]
     public async Task The_S15_workflow_as_activity_definitions_publish()
     {
         // US3 AS5, SC-002 (spec 1248 T010): the S-15 JTest sub (Set Output, a Complete that computes its outcome) and its

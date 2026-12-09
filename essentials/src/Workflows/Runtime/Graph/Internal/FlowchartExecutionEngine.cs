@@ -103,7 +103,9 @@ public sealed class FlowchartExecutionEngine(
         var continuationScope = ResolveContinuationScope(state, scope);
 
         var sourceMetadata = graph.GetNodeMetadata(completionContext.CompletedChildExecutableNodeId);
-        if (sourceMetadata.PolicyKind is { } policyKind && !IsJoinPolicy(policyKind))
+        // An explicit empty selection follows no connection whatever the node's policy, so its untaken edges are routed
+        // dead and waiting joins released below, as for a node with no matching connection.
+        if (sourceMetadata.PolicyKind is { } policyKind && !IsJoinPolicy(policyKind) && !completionContext.SelectsNone)
         {
             var policy = policyRegistry.GetRequired(policyKind);
             var policyContext = new FlowchartPolicyContext(
@@ -137,7 +139,9 @@ public sealed class FlowchartExecutionEngine(
             return PersistAndMaybeComplete(context, state);
         }
 
-        var outboundConnections = graph.SelectOutboundConnections(completionContext.CompletedChildExecutableNodeId, completionContext.OutcomeNames);
+        IReadOnlyCollection<FlowchartConnection> outboundConnections = completionContext.SelectsNone
+            ? []
+            : graph.SelectOutboundConnections(completionContext.CompletedChildExecutableNodeId, completionContext.OutcomeNames);
         if (outboundConnections.Select(connection => connection.Target.NodeId).Distinct(StringComparer.Ordinal).Count() != outboundConnections.Count)
             throw new FlowchartExecutionException($"Flowchart completion for child executable node '{completionContext.CompletedChildExecutableNodeId}' contains duplicate connection targets.");
 
