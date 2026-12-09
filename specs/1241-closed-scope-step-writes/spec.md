@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-25
 
-**Status**: Implemented (PR #5786)
+**Status**: Implemented (PR #5786); amended 2026-12-09 for a kernel host (#6737, see "On a kernel host")
 
 **Input**: A step inside a reusable (graph) activity body changes that body's own variables through its variable
 session, as a step in a workflow already can. Graph bodies get the same step-write checks at publish as workflow
@@ -46,6 +46,23 @@ through outputs.
 Excluded: intrinsic writes to closed-scope rows; session writes of workflow outputs, correlation or instance name from a
 body (spec 1234 keeps refusing them there); variables that require encryption or are stored externally (still refused
 for every session); background placement (ADR 0093 C9 is unchanged).
+
+## On a kernel host
+
+*Amendment of 2026-12-09 (#6737).* Since the merge of `main` into the initiative branch (#6716) every host runs on the
+kernel (`Kernel.Native`). What this spec defines runs there in part:
+
+| In a reusable activity's body | On a kernel host |
+|---|---|
+| A step reads the body's own variable, in an expression or as a plain variable read | Publishes and runs. |
+| A Set Variable node writes the body's own variable ([spec 1244](../1244-graph-body-intrinsics/spec.md)) | Publishes and runs. |
+| A Run JavaScript step writes the body's own variable (`ApplyDiscount`, SC-001) | Does not run. The kernel's Run JavaScript gives its script `args` only, in a body as in a workflow ([definitions on the kernel](../../docs/architecture/definitions-on-the-kernel.md#outside-this-path)). The test `ApplyDiscount_imports_publishes_and_discounts_on_every_call` stays skipped under #6664; its skip reason records that the caller publishes and its run faults with `javascript.failed`. Not run again for this amendment. |
+| A C# activity writes a `VariableReference` input bound to the body's variable | Not tried on a kernel host: this amendment does not say whether it publishes or runs. |
+
+FR-003 to FR-008 describe a step's write. Of the two step writes in this table, the Run JavaScript one does not run on
+a kernel host yet and the C# one is not tried, so none of these requirements is shown there. The commit rule,
+lost-update mode and write history of FR-004 to FR-007 are rules of the variable rows of the former execution core:
+the kernel keeps a body's variables in the instance's state and commits them with the turn, and has no such rows.
 
 ## User Scenarios & Testing *(mandatory)*
 
